@@ -45,6 +45,8 @@ const SECOND: i64 = 1_000;
 /// Fifty milliseconds a round keep the tests short.
 const TICK: Duration = Duration::from_millis(50);
 const CHECK_PERIOD: Duration = Duration::from_secs(2);
+/// The file that lets a held continue of a fake CLI end.
+const RELEASE_THE_CHECK: &str = "release-the-check";
 const RESULT_LIMIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(50);
 /// Long enough for several rounds, so a run that would start has started.
@@ -2870,14 +2872,14 @@ async fn a_run_that_joined_a_wake_is_submitted_when_the_agent_runs_again() {
 
 #[tokio::test]
 async fn a_directive_during_a_schedules_wake_that_falls_back_to_a_new_session_is_typed_there() {
-    // The continue shows its prompt for a while and ends by itself, so the
-    // schedule's wake falls back to a new session. The new session of the fake
-    // CLI is ready at once, so the directive is typed there and never waits
-    // with office text.
+    // The continue shows its prompt and ends when the test creates the file
+    // of `RELEASE_THE_CHECK`, so the schedule's wake falls back to a new
+    // session. The new session of the fake CLI is ready at once, so the
+    // directive is typed there and never waits with office text.
     let (mut world, agent) = world_with_asleep_ana_that_wakes_into(|records| {
         format!(
-            "case \"$1\" in --resume) echo ready; sleep 0.8; exit 1;; *) echo ready; stty raw echo; cat >> {}/typed-Ana;; esac",
-            records.display()
+            "case \"$1\" in --resume) echo ready; while [ ! -e {folder}/{RELEASE_THE_CHECK} ]; do sleep 0.05; done; exit 1;; *) echo ready; stty raw echo; cat >> {folder}/typed-Ana;; esac",
+            folder = records.display()
         )
     })
     .await;
@@ -2911,6 +2913,7 @@ async fn a_directive_during_a_schedules_wake_that_falls_back_to_a_new_session_is
             "from the boss",
         )
         .expect("the directive is accepted");
+    fs::write(world.records().join(RELEASE_THE_CHECK), "").expect("the check is released");
 
     world.wait_for_typed("Ana", "from the boss").await;
     world.wait_for_typed("Ana", "from the schedule").await;

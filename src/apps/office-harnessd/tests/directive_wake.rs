@@ -44,6 +44,9 @@ const TICK: Duration = Duration::from_millis(50);
 const IDLE_MINUTES: &str = "5";
 const LONG_IDLE_MINUTES: &str = "1440";
 const CHECK_PERIOD: Duration = Duration::from_millis(1500);
+/// A check period that a test which holds the check open does not outlast;
+/// the new session after the held one waits for its own check period.
+const LONG_CHECK_PERIOD: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(25);
 const LIMIT: Duration = Duration::from_secs(45);
 /// How long a test watches to see that something does not happen.
@@ -53,6 +56,14 @@ const FILE_OF_TYPED_LINES: &str = "typed-line";
 /// A run that shows its prompt and keeps what is typed to it.
 const TAKES_THE_LINE: &str = "echo ready; stty raw echo; cat >> typed-line";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
+/// A continue that stays in its check period until the test creates the file
+/// of `RELEASE_THE_CHECK` in its folder, and then ends.
+const HOLDS_THE_CHECK: &str =
+    "echo 'the session is loading'; while [ ! -e release-the-check ]; do sleep 0.05; done; exit 1";
+/// The same hold, with the prompt of a CLI that a person's wake waits for.
+const SHOWS_PROMPT_AND_HOLDS_THE_CHECK: &str =
+    "echo ready; while [ ! -e release-the-check ]; do sleep 0.05; done; exit 1";
+const RELEASE_THE_CHECK: &str = "release-the-check";
 const NOT_SIGNED_IN: &str = "echo 'Not logged in.' >&2; exit 1";
 const DIRECTIVE: &str = "check the build";
 const SECOND_DIRECTIVE: &str = "then the tests";
@@ -76,7 +87,20 @@ impl World {
     /// A receiver that fell asleep; its next run follows `on_resume` for a
     /// continue and `on_new` for a new session.
     async fn asleep(on_resume: &str, on_new: &str) -> Self {
-        let mut world = Box::pin(Self::awake(on_resume, on_new)).await;
+        Box::pin(Self::asleep_with_check_period(
+            CHECK_PERIOD,
+            on_resume,
+            on_new,
+        ))
+        .await
+    }
+
+    async fn asleep_with_check_period(
+        check_period: Duration,
+        on_resume: &str,
+        on_new: &str,
+    ) -> Self {
+        let mut world = Box::pin(Self::awake(check_period, on_resume, on_new)).await;
         world
             .client
             .set_setting("idle_sleep_minutes", IDLE_MINUTES)
@@ -94,11 +118,11 @@ impl World {
     }
 
     /// A receiver that waits for input with idle sleep off.
-    async fn awake(on_resume: &str, on_new: &str) -> Self {
+    async fn awake(check_period: Duration, on_resume: &str, on_new: &str) -> Self {
         let office = Box::pin(Office::open_with_options(
             FakeClis::new(),
             ServerOptions {
-                resume_check_period: CHECK_PERIOD,
+                resume_check_period: check_period,
                 idle_sleep_tick: TICK,
                 idle_sleep_minute: MINUTE,
                 ..ServerOptions::default()
@@ -172,11 +196,23 @@ impl World {
     }
 
     /// Marks the receiver as going to sleep, so the runner of a wake waits.
-    fn hold_the_runner(&self) {
-        self.services()
-            .agent
-            .sleep_gate
-            .begin(Self::id_of(&self.receiver));
+    /// The sleep step that put the receiver to sleep removes its own mark
+    /// after it stored the status, so the mark is set only when that is done.
+    async fn hold_the_runner(&self) {
+        let receiver = Self::id_of(&self.receiver);
+        let sleeping = self.services().agent.sleep_gate.sleeping();
+        let deadline = Instant::now() + LIMIT;
+        while sleeping.contains(receiver) {
+            assert!(Instant::now() < deadline, "the sleep step never ended");
+            tokio::time::sleep(POLL).await;
+        }
+        self.services().agent.sleep_gate.begin(receiver);
+    }
+
+    /// Lets a continue that `HOLDS_THE_CHECK` end.
+    fn release_the_check(&self) {
+        fs::write(self.office.records_path().join(RELEASE_THE_CHECK), "")
+            .expect("the check is released");
     }
 
     fn release_the_runner(&self) {
@@ -594,7 +630,7 @@ async fn a_report_to_an_asleep_parent_wakes_it_with_the_reporter_as_actor() {
 #[tokio::test]
 async fn a_second_entry_joins_the_wake_that_runs_and_both_are_typed_in_accept_order() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
 
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
@@ -652,8 +688,8 @@ async fn a_wake_for_an_entry_nobody_waits_for_ends_with_no_record_and_a_later_en
 
 #[tokio::test]
 async fn a_receiver_going_to_sleep_that_stays_awake_drops_the_wake_and_keeps_the_entry() {
-    let mut world = Box::pin(World::awake(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    let mut world = Box::pin(World::awake(CHECK_PERIOD, TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    world.hold_the_runner().await;
 
     let outcome = world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
@@ -676,8 +712,8 @@ async fn a_receiver_going_to_sleep_that_stays_awake_drops_the_wake_and_keeps_the
 
 #[tokio::test]
 async fn a_receiver_going_to_sleep_that_stays_awake_still_ends_the_wake_the_person_joined() {
-    let mut world = Box::pin(World::awake(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    let mut world = Box::pin(World::awake(CHECK_PERIOD, TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     let claim = world.person_joins().await;
@@ -695,7 +731,7 @@ async fn a_receiver_going_to_sleep_that_stays_awake_still_ends_the_wake_the_pers
 #[tokio::test]
 async fn a_receiver_that_stopped_while_the_wake_waited_ends_it_with_no_longer_asleep() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     let stopped = world
@@ -725,7 +761,7 @@ async fn a_receiver_that_stopped_while_the_wake_waited_ends_it_with_no_longer_as
 #[tokio::test]
 async fn a_hold_on_the_receiver_set_after_the_accept_withdraws_every_entry_and_leaves_it_asleep() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.send_report(REPORT);
@@ -770,7 +806,7 @@ async fn a_hold_on_the_receiver_set_after_the_accept_withdraws_every_entry_and_l
 #[tokio::test]
 async fn a_held_sender_loses_its_entry_and_the_wake_goes_on_for_the_rest() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_report(REPORT);
     world.wait_until_held().await;
     world.send_directive(DIRECTIVE);
@@ -806,7 +842,7 @@ async fn a_held_sender_loses_its_entry_and_the_wake_goes_on_for_the_rest() {
 #[tokio::test]
 async fn the_earliest_sender_of_the_entries_that_remain_is_the_actor_of_the_wake() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_report(REPORT);
     world.wait_until_held().await;
     world.send_directive(DIRECTIVE);
@@ -825,7 +861,7 @@ async fn the_earliest_sender_of_the_entries_that_remain_is_the_actor_of_the_wake
 #[tokio::test]
 async fn the_person_withdraws_the_only_entry_before_the_start_and_nothing_starts() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     let waiting = world.waiting().await;
@@ -860,7 +896,7 @@ async fn the_person_withdraws_the_only_entry_before_the_start_and_nothing_starts
 #[tokio::test]
 async fn the_person_withdraws_the_first_entry_and_one_wake_delivers_the_second() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.send_report(REPORT);
@@ -956,7 +992,7 @@ async fn a_sign_in_refusal_is_not_continued_and_leaves_the_agent_failed_with_one
 #[tokio::test]
 async fn a_stopping_server_finishes_the_wake_with_no_record_no_final_result_and_the_entry_kept() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world
@@ -980,7 +1016,7 @@ async fn a_stopping_server_finishes_the_wake_with_no_record_no_final_result_and_
 async fn a_continuation_that_vanished_after_the_accept_is_not_continued_with_one_entry_by_the_sender()
  {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.lose_the_continuation();
@@ -1014,7 +1050,7 @@ async fn a_continuation_that_vanished_after_the_accept_is_not_continued_with_one
 #[tokio::test]
 async fn a_person_who_joined_before_the_start_gets_the_normal_wake_with_a_new_session() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.lose_the_continuation();
@@ -1053,7 +1089,7 @@ async fn a_person_who_joined_before_the_start_gets_the_normal_wake_with_a_new_se
 #[tokio::test]
 async fn a_start_that_fails_while_asleep_withdraws_the_entries_once_with_the_reason_of_the_start() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     fs::remove_dir_all(world.office.work_path()).expect("the working folder goes");
@@ -1085,7 +1121,7 @@ async fn a_start_that_fails_while_asleep_withdraws_the_entries_once_with_the_rea
 #[tokio::test]
 async fn the_same_failed_start_with_the_person_joined_says_the_wake_did_not_start() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     fs::remove_dir_all(world.office.work_path()).expect("the working folder goes");
@@ -1119,7 +1155,7 @@ async fn the_same_failed_start_with_the_person_joined_says_the_wake_did_not_star
 #[tokio::test]
 async fn an_answer_pushed_before_the_sweep_makes_the_wake_the_persons_and_stays_under_a_hold() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.queue_answer();
@@ -1155,7 +1191,7 @@ async fn an_answer_pushed_after_the_sweep_turns_a_continue_that_ends_into_the_pe
     let mut world = Box::pin(World::asleep(ENDS_AT_ONCE, TAKES_THE_LINE)).await;
     // The answer waits in the queue while the continue runs, as one that its
     // own claim has not reached yet.
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     world.release_the_runner();
@@ -1219,7 +1255,7 @@ async fn the_persons_wake_before_the_start_joins_the_wake_on_directive_once() {
 #[tokio::test]
 async fn the_persons_wake_during_the_going_to_sleep_wait_joins_and_the_second_press_is_refused() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
 
@@ -1241,14 +1277,20 @@ async fn the_persons_wake_during_the_going_to_sleep_wait_joins_and_the_second_pr
 
 #[tokio::test]
 async fn the_persons_wake_during_the_check_period_joins_and_a_continue_that_ends_falls_back_once() {
-    let mut world = Box::pin(World::asleep(ENDS_AT_ONCE, TAKES_THE_LINE)).await;
+    let mut world = Box::pin(World::asleep_with_check_period(
+        LONG_CHECK_PERIOD,
+        HOLDS_THE_CHECK,
+        TAKES_THE_LINE,
+    ))
+    .await;
     world.send_directive(DIRECTIVE);
     world.wait_for_result("checking").await;
 
     let first = world.press_wake().await;
+    let second = world.press_wake().await;
+    world.release_the_check();
 
     assert_eq!(first["result"]["joined"], true, "{first}");
-    let second = world.press_wake().await;
     assert_eq!(
         error_text(&second),
         ("conflict", "the agent is no longer asleep"),
@@ -1369,18 +1411,22 @@ async fn a_directive_during_the_persons_wake_joins_it_and_is_withdrawn_once_when
     world.stop().await;
 }
 
-/// The CLI of the receiver continues, shows its prompt for a while, and ends by
-/// itself, so a person's wake of it falls back to a new session.
-const ENDS_AFTER_A_WHILE: &str = "echo ready; sleep 0.8; exit 1";
-
 #[tokio::test]
 async fn a_directive_during_the_persons_wake_that_falls_back_to_a_new_session_is_typed_there() {
-    let mut world = Box::pin(World::asleep(ENDS_AFTER_A_WHILE, TAKES_THE_LINE)).await;
+    let mut world = Box::pin(World::asleep_with_check_period(
+        LONG_CHECK_PERIOD,
+        SHOWS_PROMPT_AND_HOLDS_THE_CHECK,
+        TAKES_THE_LINE,
+    ))
+    .await;
     let pressed = world.press_wake().await;
     assert_eq!(pressed["ok"], true, "{pressed}");
-    world.wait_for_result("checking").await;
+    world
+        .wait_for_stage(|stage| stage == Some(WakeStage::Checking))
+        .await;
 
     world.send_directive(DIRECTIVE);
+    world.release_the_check();
 
     let names = world.wake_results().await;
     assert_eq!(
@@ -1395,7 +1441,7 @@ async fn a_directive_during_the_persons_wake_that_falls_back_to_a_new_session_is
 #[tokio::test]
 async fn an_answer_pushed_before_a_failed_start_is_withdrawn_once_with_the_wakes_reason() {
     let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
-    world.hold_the_runner();
+    world.hold_the_runner().await;
     world.send_directive(DIRECTIVE);
     world.wait_until_held().await;
     fs::remove_dir_all(world.office.work_path()).expect("the working folder goes");

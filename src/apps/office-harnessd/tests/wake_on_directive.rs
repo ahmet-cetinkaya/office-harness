@@ -51,6 +51,9 @@ const TICK: Duration = Duration::from_millis(50);
 const IDLE_MINUTES: &str = "5";
 const LONG_IDLE_MINUTES: &str = "1440";
 const SHORT_CHECK_PERIOD: Duration = Duration::from_millis(1500);
+/// The check period of the tests whose continue ends by itself: wide enough
+/// that a starved process still ends inside it, so the end is seen as an end.
+const ENDING_CHECK_PERIOD: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(25);
 const LIMIT: Duration = Duration::from_secs(90);
 /// How long a test watches to see that something does not happen.
@@ -62,8 +65,9 @@ const SECONDS_TO_TYPE: Duration = Duration::from_secs(60);
 const SECONDS_TO_SEND: Duration = Duration::from_secs(5);
 /// A run that shows its prompt and keeps what is typed to it.
 const TAKES_THE_LINE: &str = "echo ready; stty raw echo; cat >> typed-$OFFICE_KEY";
-/// A run that ends within a second and never shows an input prompt.
-const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
+/// A run that ends within a second and never shows an input prompt. Until it
+/// ends it keeps what is typed to it, so a check of `typed-<name>` can fail.
+const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; stty raw -echo; exec 3<&0; cat <&3 >> typed-$OFFICE_KEY & recorder=$!; sleep 0.2; kill $recorder 2>/dev/null; exit 1";
 const NOT_SIGNED_IN: &str = "echo 'Not logged in.' >&2; exit 1";
 const CONTINUE_ARGUMENT: &str = "--resume";
 const SESSION_NOT_CONTINUED: &str = "the wake did not continue the session";
@@ -110,6 +114,14 @@ fn claude_script(records: &Path, on_resume: &str, on_new: &str) -> String {
 fn short_options() -> ServerOptions {
     ServerOptions {
         resume_check_period: SHORT_CHECK_PERIOD,
+        ..idle_sleep_options()
+    }
+}
+
+/// The options for a continue that ends by itself within a fraction of a second.
+fn ending_options() -> ServerOptions {
+    ServerOptions {
+        resume_check_period: ENDING_CHECK_PERIOD,
         ..idle_sleep_options()
     }
 }
@@ -253,7 +265,15 @@ impl Harness {
     }
 
     /// Marks the agent as going to sleep, so the runner of a wake waits.
-    fn hold_the_runner(&self, agent: &str) {
+    /// The sleep step that put the agent to sleep removes its own mark after
+    /// it stored the status, so the mark is set only when that is done.
+    async fn hold_the_runner(&self, agent: &str) {
+        let sleeping = self.services().agent.sleep_gate.sleeping();
+        let deadline = Instant::now() + LIMIT;
+        while sleeping.contains(id_of(agent)) {
+            assert!(Instant::now() < deadline, "the sleep step never ended");
+            tokio::time::sleep(POLL).await;
+        }
         self.services().agent.sleep_gate.begin(id_of(agent));
     }
 
@@ -569,7 +589,12 @@ async fn sc_003_three_directives_and_two_reports_in_five_seconds_make_one_wake_a
 #[tokio::test]
 async fn sc_004_ten_ends_and_ten_sign_in_refusals_withdraw_forty_directives_with_one_notification_per_failed_wake()
  {
-    let mut harness = Box::pin(Harness::open(short_options(), ENDS_AT_ONCE, TAKES_THE_LINE)).await;
+    let mut harness = Box::pin(Harness::open(
+        ending_options(),
+        ENDS_AT_ONCE,
+        TAKES_THE_LINE,
+    ))
+    .await;
     let pairs = harness.pairs(20).await;
     let members: Vec<&str> = pairs.iter().map(|pair| pair.member.as_str()).collect();
     harness.put_to_sleep(&members).await;
@@ -732,12 +757,17 @@ async fn sc_005_twenty_entries_to_agents_that_do_not_run_are_refused_and_no_agen
 #[tokio::test]
 async fn sc_006_ten_wakes_that_the_person_joins_fall_back_once_to_a_new_session_with_the_person_as_actor()
  {
-    let mut harness = Box::pin(Harness::open(short_options(), ENDS_AT_ONCE, TAKES_THE_LINE)).await;
+    let mut harness = Box::pin(Harness::open(
+        ending_options(),
+        ENDS_AT_ONCE,
+        TAKES_THE_LINE,
+    ))
+    .await;
     let pairs = harness.pairs(10).await;
     let members: Vec<&str> = pairs.iter().map(|pair| pair.member.as_str()).collect();
     harness.put_to_sleep(&members).await;
     for pair in &pairs {
-        harness.hold_the_runner(&pair.member);
+        harness.hold_the_runner(&pair.member).await;
         harness.send_directive(&pair.lead, &pair.member, &pair.directive("one"));
     }
     for pair in &pairs {
@@ -794,7 +824,7 @@ async fn sc_007_ten_directives_accepted_while_the_receiver_goes_to_sleep_are_sub
     // The sleep step is still marked as running when the directive comes: the
     // checks of the sleep are past, so the entry is accepted and waits.
     for pair in &pairs {
-        harness.hold_the_runner(&pair.member);
+        harness.hold_the_runner(&pair.member).await;
         let outcome = harness.send_directive(&pair.lead, &pair.member, &pair.directive("one"));
         assert_eq!(outcome, DirectiveOutcome::WaitingForWake { position: 1 });
         harness.wait_until_held(&pair.member).await;
@@ -946,7 +976,12 @@ async fn sc_008_ten_directives_to_asleep_members_that_cannot_continue_are_refuse
 
 #[tokio::test]
 async fn sc_009_a_continue_that_ends_in_a_second_types_no_character_and_starts_no_new_session() {
-    let mut harness = Box::pin(Harness::open(short_options(), ENDS_AT_ONCE, TAKES_THE_LINE)).await;
+    let mut harness = Box::pin(Harness::open(
+        ending_options(),
+        ENDS_AT_ONCE,
+        TAKES_THE_LINE,
+    ))
+    .await;
     let pairs = harness.pairs(10).await;
     let members: Vec<&str> = pairs.iter().map(|pair| pair.member.as_str()).collect();
     harness.put_to_sleep(&members).await;
@@ -1196,7 +1231,7 @@ async fn an_asleep_temp_that_reaches_its_idle_limit_while_its_entry_waits_ends_a
     let temp = office.temp("Quiet").await;
     office.put_to_sleep(std::slice::from_ref(&temp)).await;
     let lead = office.lead.clone();
-    office.harness.hold_the_runner(&temp);
+    office.harness.hold_the_runner(&temp).await;
     office.harness.send_directive(&lead, &temp, "job-quiet");
     office.harness.wait_until_held(&temp).await;
 
@@ -1426,7 +1461,7 @@ async fn one_asleep_lead(options: ServerOptions) -> (Harness, Pair) {
 #[tokio::test]
 async fn edge_a_stop_during_the_wake_ends_it_and_withdraws_the_entry_once_see_directive_wake() {
     let (mut harness, pair) = Box::pin(one_asleep_lead(short_options())).await;
-    harness.hold_the_runner(&pair.lead);
+    harness.hold_the_runner(&pair.lead).await;
     harness.send_directive(&harness.root.clone(), &pair.lead, "job-stopped");
     harness.wait_until_held(&pair.lead).await;
     let stopped = harness
@@ -1454,7 +1489,7 @@ async fn edge_a_stop_during_the_wake_ends_it_and_withdraws_the_entry_once_see_di
 #[tokio::test]
 async fn edge_a_delete_during_the_wake_withdraws_the_entry_once() {
     let (mut harness, pair) = Box::pin(one_asleep_lead(short_options())).await;
-    harness.hold_the_runner(&pair.lead);
+    harness.hold_the_runner(&pair.lead).await;
     let root = harness.root.clone();
     harness.send_directive(&root, &pair.lead, "job-deleted");
     harness.wait_until_held(&pair.lead).await;
@@ -1481,7 +1516,7 @@ async fn edge_a_delete_during_the_wake_withdraws_the_entry_once() {
 #[tokio::test]
 async fn edge_a_newer_report_replaces_the_waiting_one_in_the_same_place_and_makes_one_wake() {
     let (mut harness, pair) = Box::pin(one_asleep_lead(short_options())).await;
-    harness.hold_the_runner(&pair.lead);
+    harness.hold_the_runner(&pair.lead).await;
     harness.send_report(&pair.member, "report-old");
     harness.wait_until_held(&pair.lead).await;
 
@@ -1523,7 +1558,7 @@ async fn edge_a_server_end_before_the_wake_keeps_the_entry_starts_no_wake_and_a_
  {
     let (harness, pair) = Box::pin(one_asleep_lead(short_options())).await;
     let root = harness.root.clone();
-    harness.hold_the_runner(&pair.lead);
+    harness.hold_the_runner(&pair.lead).await;
     harness.send_directive(&root, &pair.lead, "job-before");
     harness.wait_until_held(&pair.lead).await;
     let Harness { office, client, .. } = harness;
