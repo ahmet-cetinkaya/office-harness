@@ -28,6 +28,7 @@ use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
 use crate::repository_links;
 use crate::server_process::{self, LoginStartError};
+use crate::system_info;
 use crate::template_files;
 
 /// The machine name when the system gives none; the server uses the same one.
@@ -184,6 +185,13 @@ pub fn machine_name() -> String {
     } else {
         name
     }
+}
+
+/// The system values of the Report window and the values that the issue text
+/// must remove (0072/D4). The webview adds the renderer and the agent kinds.
+#[tauri::command]
+pub fn system_info() -> system_info::SystemInfo {
+    system_info::read(machine_name())
 }
 
 /// What an export did. A closed dialog is not a failure.

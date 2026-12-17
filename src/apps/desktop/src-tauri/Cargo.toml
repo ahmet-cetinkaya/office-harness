@@ -27,6 +27,10 @@ tokio-tungstenite.workspace = true
 ts-rs = "=12.0.1"
 wire = { path = "../../../shared/wire" }
 
+# Linux reads the distribution from os-release; the other systems ask sysinfo.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sysinfo.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

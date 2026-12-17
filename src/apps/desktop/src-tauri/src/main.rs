@@ -10,6 +10,7 @@ mod commands;
 mod connection;
 mod repository_links;
 mod server_process;
+mod system_info;
 mod template_files;
 
 use connection::{Connection, DataFolder};
@@ -45,6 +46,7 @@ fn main() {
             commands::login_start_status,
             commands::set_window_title,
             commands::machine_name,
+            commands::system_info,
             commands::export_templates_file,
             commands::import_templates_file,
             commands::open_repository_link,
