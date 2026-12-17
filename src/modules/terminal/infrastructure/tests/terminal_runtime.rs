@@ -619,14 +619,17 @@ fn a_session_that_did_not_ask_for_the_scan_gets_no_status_event() {
 #[cfg(unix)]
 struct PacedRun {
     events: Vec<TerminalEvent>,
-    /// When the sink was first seen with a quiet period.
-    quiet_seen: Instant,
-    /// Whether the line after the last report was on the screen by then.
-    done_shown_at_quiet: bool,
+    /// Whether the line after the last report was on the screen at the first
+    /// quiet period.
+    done_shown_at_first_quiet: bool,
+    /// When the sink was first seen with a quiet period after `DONE`, which
+    /// the fixture prints after its last report.
+    last_quiet_seen: Instant,
 }
 
 /// Runs the fixture that prints a line, sends 30 `working` reports 20 ms
-/// apart (four times the quiet period of 150 ms), prints `DONE`, and idles.
+/// apart (a seventh of the quiet period of 150 ms on an idle machine), prints
+/// `DONE`, and idles.
 #[cfg(unix)]
 fn run_paced_reports(scanning: bool) -> PacedRun {
     let folder = TempDir::new().expect("temp folder");
@@ -638,65 +641,91 @@ fn run_paced_reports(scanning: bool) -> PacedRun {
     } else {
         spawn_fixture(&runtime, agent, &arguments);
     }
+    let done_shown = || {
+        runtime
+            .screen(agent)
+            .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("DONE")))
+    };
     wait_until("a quiet period", || quiet_periods(&sink) > 0);
-    let quiet_seen = Instant::now();
-    let done_shown_at_quiet = runtime
-        .screen(agent)
-        .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("DONE")));
+    let done_shown_at_first_quiet = done_shown();
+    wait_until("a quiet period after the last report", || {
+        done_shown() && after_the_last_report(&sink.events()).contains(&TerminalEvent::QuietPeriod)
+    });
+    let last_quiet_seen = Instant::now();
     wait_until("the exit", || sink.has_exited());
     PacedRun {
         events: sink.events(),
-        quiet_seen,
-        done_shown_at_quiet,
+        done_shown_at_first_quiet,
+        last_quiet_seen,
     }
 }
 
+/// The events after the last status report, or all of them with none.
+#[cfg(unix)]
+fn after_the_last_report(events: &[TerminalEvent]) -> &[TerminalEvent] {
+    let first_after = events
+        .iter()
+        .rposition(|event| matches!(event, TerminalEvent::ProgramStatus { .. }))
+        .map_or(0, |last| last + 1);
+    &events[first_after..]
+}
+
 /// A status report that the scanner found is output of the child even though
-/// it draws nothing: a run that reports more often than its quiet period
-/// never goes quiet between two reports, so an open turn is not judged
-/// silent from before its own report. The quiet period still comes once,
-/// one quiet period after the last report.
+/// it draws nothing: the run is never judged quiet within one quiet period of
+/// a report, so an open turn is not judged silent from before its own report.
+/// The quiet period still comes once, one quiet period after the last report.
+///
+/// The fixture asks for 20 ms between reports, but a loaded runner can hold
+/// one back past the quiet period, and then a quiet period between those two
+/// reports is right. So the test checks each quiet period against the times
+/// that the reports themselves carry, not against the asked pace.
 #[cfg(unix)]
 #[test]
 fn status_reports_keep_a_run_from_going_quiet() {
     let PacedRun {
         events,
-        quiet_seen,
-        done_shown_at_quiet,
+        last_quiet_seen,
+        ..
     } = run_paced_reports(true);
-    assert!(done_shown_at_quiet, "{events:?}");
 
-    let is_report = |event: &TerminalEvent| matches!(event, TerminalEvent::ProgramStatus { .. });
-    let last_report_at = events
-        .iter()
-        .rev()
-        .find_map(|event| match event {
-            TerminalEvent::ProgramStatus { at, .. } => Some(*at),
-            _ => None,
-        })
-        .expect("a report");
-    let others: Vec<_> = events.iter().filter(|event| !is_report(event)).collect();
     assert_eq!(
-        others,
+        events.first(),
+        Some(&TerminalEvent::FirstOutput),
+        "{events:?}"
+    );
+    assert_eq!(
+        after_the_last_report(&events),
         [
-            &TerminalEvent::FirstOutput,
-            &TerminalEvent::QuietPeriod,
-            &TerminalEvent::Exited { exit_code: 0 }
+            TerminalEvent::QuietPeriod,
+            TerminalEvent::Exited { exit_code: 0 }
         ],
         "{events:?}"
     );
-    let quiet = events
-        .iter()
-        .position(|event| *event == TerminalEvent::QuietPeriod)
-        .expect("a quiet period");
+    let mut report_before: Option<Instant> = None;
+    let mut quiet_since_report = false;
+    for event in &events {
+        match event {
+            TerminalEvent::ProgramStatus { at, .. } => {
+                if let (true, Some(before)) = (quiet_since_report, report_before) {
+                    let gap = at.duration_since(before);
+                    assert!(
+                        gap >= QUIET_PERIOD,
+                        "a quiet period came between two reports {gap:?} apart: {events:?}"
+                    );
+                }
+                report_before = Some(*at);
+                quiet_since_report = false;
+            }
+            TerminalEvent::QuietPeriod => quiet_since_report = true,
+            TerminalEvent::FirstOutput | TerminalEvent::Exited { .. } => {}
+            other => panic!("no {other:?} is expected: {events:?}"),
+        }
+    }
+    let last_report_at = report_before.expect("a report");
     assert!(
-        events.iter().rposition(is_report) < Some(quiet),
-        "{events:?}"
-    );
-    assert!(
-        quiet_seen.duration_since(last_report_at) < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
+        last_quiet_seen.duration_since(last_report_at) < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
         "the quiet period came {:?} after the last report",
-        quiet_seen.duration_since(last_report_at)
+        last_quiet_seen.duration_since(last_report_at)
     );
 }
 
@@ -707,7 +736,7 @@ fn status_reports_keep_a_run_from_going_quiet() {
 fn report_bytes_of_a_session_without_the_scan_do_not_delay_its_quiet_period() {
     let run = run_paced_reports(false);
 
-    assert!(!run.done_shown_at_quiet, "{:?}", run.events);
+    assert!(!run.done_shown_at_first_quiet, "{:?}", run.events);
     assert_eq!(
         run.events,
         [
