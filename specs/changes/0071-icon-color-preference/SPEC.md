@@ -196,7 +196,7 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 
 ## Assumptions
 
-- **A1:** "The UI accent color follows the icon color" means the accent elements of Terms, which today show blue or amber without meaning attention. The attention signals keep amber, as a system accent color on desktop systems leaves warning colors alone, because a needs-you sign in Grey would look like muted text. The owner may overturn this.
+- **A1:** "The UI accent color follows the icon color" means the accent elements of Terms, which today show blue or amber without meaning attention. The attention signals keep amber, as a system accent color on desktop systems leaves warning colors alone, because a needs-you sign in Grey would look like muted text. Decided on the owner's behalf on 2026-12-17; the owner may overturn this.
 - **A2:** Because Teal and navy is the default and the accent follows it, people who update see teal accent elements in place of today's blue and amber ones. This is intended.
 - **A3:** The app shows no tray icon today and this change adds none. A tray icon that a later change adds shows the choice as a running icon.
 - **A4:** A dark tile edge is nearly invisible against a dark taskbar or Dock (contrast near 1:1); the building stays visible. This is accepted. A light-tile palette is excluded because it has the same problem against light backgrounds.
@@ -225,6 +225,7 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 - Q: Does the accent color of the app follow the icon color? Answer: yes (FR-007, FR-008); which elements count as accent is A1.
 - Q: Which colors are offered? Answer: the six recommended palettes and popular editor themes: Dracula, One Dark, Nord, Monokai, Solarized, Catppuccin, Tokyo Night, and GitHub; the spec picks the final set (Palette table, 14 entries). Teal and navy stays the default.
 - Q: What happens to the installed app icon? Answer: it cannot change at run time and stays teal; Settings says so in one sentence (FR-001, FR-009). The window icon and a tray icon change at run time.
+- Q: Do the needs-you and waiting signs keep amber while the rest of the accent follows the palette? Answer: yes, decided on the owner's behalf on 2026-12-17 (FR-007, A1).
 
 ## Deviations
 
