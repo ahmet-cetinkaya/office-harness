@@ -23,6 +23,7 @@
     "core:app:allow-version",
     "allow-open-in-editor",
     "allow-pick-folder",
+    "allow-set-app-icon",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"
