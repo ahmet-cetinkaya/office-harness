@@ -14,15 +14,16 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET,
+    APP_ICON_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET,
     FOLDER_PICK_FAILED, LINK_OPEN_FAILED, LOGIN_START_FAILED, OFFICE_FILE_FAILED, START_FAILED,
     START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
+use crate::app_icon;
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
@@ -187,6 +188,33 @@ pub fn set_window_title(window: WebviewWindow, count: u32) -> Result<(), ApiErro
     window
         .set_title(&window_title(count))
         .map_err(|error| ApiError::new(WINDOW_TITLE_FAILED, error.to_string()))
+}
+
+/// Shows the icon of the picked palette in the running icons (0071/FR-002).
+/// The body is the PNG that the webview drew; `app_icon` keeps it to one
+/// small size. The webview drops a refusal: an icon that the system keeps is
+/// not an error (0071/FR-009).
+#[tauri::command]
+pub fn set_app_icon(window: WebviewWindow, request: Request<'_>) -> Result<(), ApiError> {
+    let InvokeBody::Raw(png) = request.body() else {
+        return Err(ApiError::new(
+            APP_ICON_FAILED,
+            "the icon must be raw PNG bytes",
+        ));
+    };
+    let icon = app_icon::decode_icon(png)
+        .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    window
+        .set_icon(icon)
+        .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    #[cfg(target_os = "macos")]
+    {
+        let png = png.clone();
+        window
+            .run_on_main_thread(move || app_icon::show_dock_icon(&png))
+            .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    }
+    Ok(())
 }
 
 /// The name of the machine that runs the office. The app and the server run

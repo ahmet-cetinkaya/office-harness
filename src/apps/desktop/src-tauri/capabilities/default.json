@@ -24,6 +24,7 @@
     "core:app:allow-version",
     "allow-open-in-editor",
     "allow-pick-folder",
+    "allow-set-app-icon",
     "allow-export-office-file",
     "allow-import-office-file",
     "allow-preview-office-import",

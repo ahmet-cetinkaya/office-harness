@@ -231,6 +231,11 @@ function styleControlCount(page: Page): Promise<number> {
       "button, input, select, [role='radio'], [role='switch'], [role='menuitem'], [role='menuitemradio'], [role='option'], [role='tab'], [role='checkbox']",
     );
     return [...controls].filter((control) => {
+      // The icon palette "Dark (GitHub style)" names an editor theme, not an
+      // office style (0071).
+      if (control.closest("[aria-labelledby='icon-color-heading']")) {
+        return false;
+      }
       const label =
         control.id === ""
           ? ""

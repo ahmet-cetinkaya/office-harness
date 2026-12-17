@@ -331,6 +331,8 @@ export interface MockCoreOptions {
   initialState: ConnectionState;
   /** The theme that the Tauri window reports at launch. None reports none. */
   windowTheme?: "light" | "dark";
+  /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
+  appIconRefused?: boolean;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -5261,6 +5263,11 @@ export async function installMockCore(
             if (pick !== null && typeof pick === "object") throw pick.failure;
             return pick;
           }
+          case "set_app_icon":
+            if (mock.appIconRefused === true) {
+              throw { code: "app_icon_failed", message: "icon refused" };
+            }
+            return undefined;
           case "machine_name":
             return mock.machineName ?? "test-machine";
           case "system_info":

@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: app-appearance
 supersedes: 0049/FR-001
@@ -15,7 +15,7 @@ The desktop app has one icon color today: the stepped OH building in teal on a n
 
 ## Context
 
-- No living spec covers the app icon or the accent color, so this change creates the capability `app-appearance`. It changes the Settings layout of 0049 (capability `agent-panel`) through the MODIFIED entry, and it keeps the theme and contrast rules of 0033 (capability `window-accessibility`, [living spec](../../window-accessibility/SPEC.md)).
+- No living spec covers the app icon or the accent color, so this change creates the capability `app-appearance`. It changes the Settings layout of 0049 (capability `agent-panel`) through the MODIFIED entry, and it keeps the theme and contrast rules of 0033 (capability `window-accessibility`, [living spec](../../../window-accessibility/SPEC.md)).
 - Observed in the current app: the installed app and the window show the stepped teal OH icon. The app shows no tray icon. Two colors carry meaning in the window today, in both themes: **amber** (the attention signals of Terms, and also the app mark, the underline of a pressed button, and the stripe of the selected organization row) and **blue** (primary buttons, switches, checkboxes, selections, and primary links). The focus mark uses the main text color. The theme follows the system's dark or light setting (0033/FR-007).
 - The window shows its views, Settings included, only while it is connected to the office server. Before that it shows a connection screen (loading, not reachable, not authorized, or version mismatch).
 - The Settings view shows four groups (0049/FR-001). 0049 is approved and not yet archived.
@@ -229,4 +229,5 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 
 ## Deviations
 
-None.
+- **DV-1 (2026-12-17, ship step):** 0049 was archived and folded into the Settings and About living spec before this change merged, so the MODIFIED 0049/FR-001 replaces the entry there in place, marked "modified by 0071", with a row in its table of modified requirements. `specs/app-appearance/SPEC.md` links to it and does not repeat the text.
+- **DV-2 (2026-12-17, QA):** the hands-on rows (SC-001 and SC-002 timing by hand, Windows and macOS icons, a screen reader) are waived by the owner, who uses the app daily. The QA report lists what automation covers.

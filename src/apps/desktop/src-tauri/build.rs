@@ -21,6 +21,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "open_repository_link",
     "open_in_editor",
     "pick_folder",
+    "set_app_icon",
     "export_office_file",
     "import_office_file",
     "preview_office_import",

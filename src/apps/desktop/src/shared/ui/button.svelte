@@ -57,7 +57,7 @@
     "outline-danger": "border-bad bg-card text-bad hover:bg-bad-bg",
   };
   // The bar is a shape, so the pressed state is not colour alone.
-  const PRESSED = "bg-s2 shadow-[inset_0_-2px_0_var(--acc)]";
+  const PRESSED = "bg-s2 shadow-[inset_0_-2px_0_var(--pri)]";
 </script>
 
 <button

@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api_error;
+mod app_icon;
 mod channels;
 mod code_editor;
 mod commands;
@@ -54,6 +55,7 @@ fn main() {
             commands::open_repository_link,
             commands::open_in_editor,
             commands::pick_folder,
+            commands::set_app_icon,
             commands::export_office_file,
             commands::import_office_file,
             commands::preview_office_import,

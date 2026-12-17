@@ -128,6 +128,19 @@ export async function setWindowTitleCount(count: number): Promise<void> {
   }
 }
 
+/**
+ * Shows an icon PNG in the running icons (0071/FR-002). A refusal is
+ * dropped: where the system keeps its icon, the person sees no error and
+ * the accent still changes (0071/FR-009).
+ */
+export async function setAppIcon(png: Uint8Array): Promise<void> {
+  try {
+    await invoke("set_app_icon", png);
+  } catch {
+    // The system keeps the icon it shows.
+  }
+}
+
 /** The version of the running app, as the build set it (0042/FR-002). */
 export async function readAppVersion(): Promise<string> {
   try {

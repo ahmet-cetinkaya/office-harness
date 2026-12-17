@@ -5,6 +5,7 @@
   import { CodeEditorSection } from "../../code-editor";
   import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
+  import { IconColorSection } from "../../icon-color";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
@@ -22,7 +23,7 @@
   let { store, onannounce }: Props = $props();
 
   const HEADING_ID = "settings-heading";
-  // The order and words of the groups (0049/FR-001).
+  // The order and words of the groups (0049/FR-001 as 0071 modified it).
   const GROUPS = {
     safety: {
       id: "settings-safety-heading",
@@ -39,6 +40,11 @@
       title: "Editor and terminal",
       description:
         "How you open folders, how terminals look, and which keys run actions.",
+    },
+    appearance: {
+      id: "settings-appearance-heading",
+      title: "Appearance",
+      description: "How the app icon and the accent color look.",
     },
     security: {
       id: "settings-security-heading",
@@ -75,6 +81,7 @@
     {@render group(GROUPS.agents, agentsGroup)}
     {@render group(GROUPS.editor, editorGroup)}
   {/key}
+  {@render group(GROUPS.appearance, appearanceGroup)}
   {@render group(GROUPS.security, securityGroup)}
 </section>
 
@@ -107,6 +114,10 @@
   <CodeEditorSection client={store.office.client} />
   <TerminalSection client={store.office.client} />
   <ShortcutsSection client={store.office.client} />
+{/snippet}
+
+{#snippet appearanceGroup()}
+  <IconColorSection {onannounce} />
 {/snippet}
 
 {#snippet securityGroup()}

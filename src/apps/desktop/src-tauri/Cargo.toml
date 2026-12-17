@@ -16,7 +16,8 @@ gethostname.workspace = true
 open.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri.workspace = true
+# Decodes the icon that the webview draws (0071 D5).
+tauri = { workspace = true, features = ["image-png"] }
 tauri-plugin-clipboard-manager.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-notification.workspace = true
@@ -29,6 +30,12 @@ wire = { path = "../../../shared/wire" }
 private-fs = { path = "../../../shared/private-fs" }
 base64.workspace = true
 
+# The Dock icon of the running app (0071/FR-002), as Tauri sets it itself.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+
 # Linux reads the distribution from os-release; the other systems ask sysinfo.
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 sysinfo.workspace = true
@@ -36,5 +43,14 @@ sysinfo.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 
-[lints]
-workspace = true
+# The Dock icon on macOS needs one AppKit call that is unsafe (0071), so this
+# crate may use unsafe code where it says why. The other workspace lints
+# apply unchanged.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+todo = "deny"
