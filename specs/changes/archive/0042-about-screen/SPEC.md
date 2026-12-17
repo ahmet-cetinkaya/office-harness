@@ -1,9 +1,9 @@
 ---
-status: approved
+status: shipped
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-12
 shape: lean
-capability: agent-panel
+capability: settings-and-about
 plan:
 supersedes: 0031/FR-001, 0031/SC-001, 0031/PB-8, PRD NFR-02
 ---

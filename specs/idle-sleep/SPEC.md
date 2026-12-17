@@ -29,6 +29,7 @@ Modified requirements:
 | 0018/FR-009 | 0022 | Change 0018, Requirements |
 | 0018 Terms, Idle and Idle since | 0022 | Change 0022, Terms |
 | 0018/SC-009 | removed by 0059 | Change 0018, Success criteria |
+| 0022/A10 | 0050 | Change 0022, Notes from Deviations |
 
 Changes of other capabilities that this file names:
 
@@ -178,7 +179,7 @@ Modified terms of 0018 (final text):
 - **Criteria that tests ran with fewer rounds or shorter times (QA report).** 0022/SC-001, 0022/SC-003, 0022/SC-005, and 0022/SC-007 ran with fewer agents or rounds, a shortened quiet period, a shortened idle time, or a shorter run than the criterion states. 0022/SC-004 passed in a 30-minute run with a real signed-in `claude`: 1 notification, and a sleep 311.4 seconds after the prompted wait, with no dismiss and no terminal view open.
 - **A failing stop (0018/FR-009, as modified).** The fake CLIs cannot make a stop fail, so a unit test covers the rule that a failed sleep bars the agent until a prompted wait, and no integration test covers it.
 - **Assumption that the text names.** The bare `A10` in the Terms above names this assumption of 0022:
-  **A10:** The work bound is the quiet period plus 10 seconds. The redraw output of a hint line lasts well under 1 second, but the status stays `working` until one quiet period passes with no output, so a redraw shows `working` for about one quiet period. A fixed 10 seconds would make every redraw count as work once the person sets a quiet period of 10 seconds or more. 10 more seconds keep redraws inside the bound and still end the wait for real work within seconds. A CLI that prints by itself without a break for longer than the bound while it waits, such as a long animation, gives 1 new item and 1 notification at its return.
+  **A10:** The work bound is the quiet period plus 10 seconds. A single redraw of a hint line no longer shows `working` (0050/FR-002), but a short run of visible output does, and the status then stays `working` until one quiet period passes with no visible output, so such a run shows `working` for about one quiet period. A fixed 10 seconds would make every such run count as work once the person sets a quiet period of 10 seconds or more. 10 more seconds keep these runs inside the bound and still end the wait for real work within seconds. A CLI that prints by itself without a break for longer than the bound while it waits, such as a long animation, gives 1 new item and 1 notification at its return. (modified by 0050)
 
 ## Change 0059: Wake an asleep agent on a directive or a report
 

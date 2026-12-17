@@ -1,7 +1,7 @@
 ---
-status: approved
+status: shipped
 shape: full
-capability: file-browser
+capability: open-with-editor
 supersedes:
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-11
