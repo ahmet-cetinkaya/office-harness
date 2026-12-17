@@ -323,6 +323,67 @@ describe("removal of personal values (SC-004)", () => {
   });
 });
 
+describe("a folder name with a space and office content (SC-004)", () => {
+  test("a home folder with a space is removed with the rest of its path", () => {
+    const issue = buildIssue(
+      REQUEST,
+      withValues({
+        graphicsRenderer: String.raw`C:\Users\John Smith\AppData\x`,
+      }),
+      {
+        computerName: "",
+        accountName: "John Smith",
+        homeFolder: String.raw`C:\Users\John Smith`,
+      },
+    );
+    const line = detailLine(issue.body, "Graphics renderer");
+    expect(line).toBe("- Graphics renderer: removed");
+    expect(issue.text).not.toContain("Smith");
+  });
+
+  test("a name with a space in the home folder is removed in a sentence too", () => {
+    const issue = buildIssue(
+      REQUEST,
+      withValues({
+        graphicsRenderer: "driver at /Users/John Smith/lib failed",
+      }),
+      { computerName: "", accountName: "", homeFolder: "/Users/John Smith" },
+    );
+    expect(detailLine(issue.body, "Graphics renderer")).toBe(
+      "- Graphics renderer: driver at removed failed",
+    );
+  });
+
+  test("the text holds nothing of the office: only the fixed parts and the System lines", () => {
+    const issue = buildIssue(SCENE_REQUEST, KNOWN, NO_REDACTIONS);
+    for (const marker of [
+      "Ada",
+      "Storefront",
+      "token",
+      "prompt",
+      "directive",
+      "/work/site",
+    ]) {
+      expect(issue.text).not.toContain(marker);
+    }
+  });
+});
+
+describe("a cut never splits a character", () => {
+  test("a renderer of emoji cut at 200 keeps whole characters and a valid address", () => {
+    const issue = buildIssue(
+      REQUEST,
+      withValues({ graphicsRenderer: "\u{1F600}".repeat(300) }),
+      NO_REDACTIONS,
+    );
+    const line = detailLine(issue.body, "Graphics renderer");
+    expect(Array.from(line.replace("- Graphics renderer: ", ""))).toHaveLength(
+      200,
+    );
+    expect(() => decodeURIComponent(issue.address)).not.toThrow();
+  });
+});
+
 describe("limits and cut order", () => {
   function kinds(count: number): string[] {
     return Array.from({ length: count }, (_, index) => `kind-${index}`);

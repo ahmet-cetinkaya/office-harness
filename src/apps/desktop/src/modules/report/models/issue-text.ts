@@ -61,6 +61,11 @@ function escapeForPattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
+/** Cuts by characters, so that a character of two code units is never split. */
+function cutTo(text: string, length: number): string {
+  return Array.from(text).slice(0, length).join("");
+}
+
 function homeFolderVariants(homeFolder: string): string[] {
   const withoutEnd = homeFolder.replace(/[\\/]+$/, "");
   const slashes = withoutEnd.replace(/\\/g, "/");
@@ -70,14 +75,17 @@ function homeFolderVariants(homeFolder: string): string[] {
 
 /** One pass over a value, so that "removed" is never changed by a later pattern. */
 function removalPattern(redactions: Redactions): RegExp {
-  const literals = [
-    ...homeFolderVariants(redactions.homeFolder),
-    redactions.accountName,
-  ]
-    .filter((literal) => literal.length > 0)
+  // The home folder takes the rest of its path with it, and comes before the
+  // path rule, so a folder name with a space cannot leave a part behind.
+  const homes = homeFolderVariants(redactions.homeFolder)
+    .filter((variant) => variant.length > 0)
     .sort((first, second) => second.length - first.length)
-    .map(escapeForPattern);
-  const parts = [PATH_WORD, ...literals];
+    .map((variant) => String.raw`${escapeForPattern(variant)}(?:[\\/]\S*)?`);
+  const account =
+    redactions.accountName.length > 0
+      ? [escapeForPattern(redactions.accountName)]
+      : [];
+  const parts = [...homes, PATH_WORD, ...account];
   if (redactions.computerName.length >= MIN_COMPUTER_NAME_LENGTH) {
     const name = escapeForPattern(redactions.computerName);
     parts.push(`(?<!${WORD_CHARACTER})${name}(?!${WORD_CHARACTER})`);
@@ -153,13 +161,13 @@ export function buildIssue(
   redactions: Redactions,
 ): Issue {
   const lines = readLines(values, redactions);
-  lines.graphicsRenderer = lines.graphicsRenderer.slice(0, MAX_RENDERER_LENGTH);
+  lines.graphicsRenderer = cutTo(lines.graphicsRenderer, MAX_RENDERER_LENGTH);
 
   let issue = assemble(request, lines);
   if (withinLimits(issue)) return issue;
 
-  lines.operatingSystem = lines.operatingSystem.slice(
-    0,
+  lines.operatingSystem = cutTo(
+    lines.operatingSystem,
     MAX_OPERATING_SYSTEM_LENGTH,
   );
   issue = assemble(request, lines);

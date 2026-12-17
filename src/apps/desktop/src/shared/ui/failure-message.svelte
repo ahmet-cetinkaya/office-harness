@@ -14,7 +14,8 @@
     isAnnounced?: boolean;
     /**
      * False when the message is not an error display: a check on an input or
-     * a choice (0072, Terms). Such a message has no Report button.
+     * a choice, decided by where the failure comes from, not by `id` (0072,
+     * Terms). Such a message has no Report button.
      */
     isReportable?: boolean;
   }
@@ -26,10 +27,9 @@
     isAnnounced = true,
     isReportable = true,
   }: Props = $props();
-  // A message that a field describes is a check on that field, not an error
-  // display. The lead is a text that the app owns, so it is the fixed name of
-  // the report (0072/FR-005); the message is never part of it.
-  const hasReport = $derived(isReportable && id === undefined);
+  // The lead is a text that the app owns, so it is the fixed name of the
+  // report (0072/FR-005); the message is never part of it.
+  const hasReport = $derived(isReportable);
   let element = $state<HTMLParagraphElement | null>(null);
 
   // In a dialog the message sits at the end of the scrolling body, so a new

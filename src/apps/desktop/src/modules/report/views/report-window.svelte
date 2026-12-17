@@ -11,6 +11,7 @@
   import type { ReportRequest } from "$shared/ui/report-request.svelte";
   import {
     COPIED_STATUS,
+    PREPARE_FAILED_STATUS,
     NOT_COPIED_STATUS,
     NOT_OPENED_STATUS,
     OPENED_STATUS,
@@ -32,9 +33,13 @@
 
   // The text is built when the window opens, from what the app reads then.
   onMount(() => {
-    void readSystem().then(({ values, redactions }) => {
-      issue = buildIssue(request, values, redactions);
-    });
+    void readSystem()
+      .then(({ values, redactions }) => {
+        issue = buildIssue(request, values, redactions);
+      })
+      .catch(() => {
+        status = PREPARE_FAILED_STATUS;
+      });
   });
 
   async function copy(): Promise<void> {

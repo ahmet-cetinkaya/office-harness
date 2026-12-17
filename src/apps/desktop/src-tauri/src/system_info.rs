@@ -104,7 +104,12 @@ fn operating_system() -> Option<String> {
 
 #[cfg(not(target_os = "linux"))]
 fn operating_system() -> Option<String> {
-    let name = sysinfo::System::name().ok()?;
+    // sysinfo names the kernel on Apple ("Darwin"); the person knows macOS.
+    let name = if cfg!(target_os = "macos") {
+        "macOS".to_owned()
+    } else {
+        sysinfo::System::name().ok()?
+    };
     Some(match sysinfo::System::os_version() {
         Ok(version) => format!("{name} {version}"),
         Err(_) => name,

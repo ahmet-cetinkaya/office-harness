@@ -76,6 +76,8 @@ import {
 export interface Notice {
   lead: string;
   message: string;
+  /** True for a result or a refusal that names a choice, not an error display (0072, Terms). */
+  isNote?: boolean;
 }
 
 export interface AgentDetails {
@@ -494,9 +496,9 @@ export function createOfficeController(
       showDetails(agentId);
     },
 
-    /** Shows one notice in the panel, as the failures do. */
+    /** Shows one note in the panel, as the failures do; a note has no Report button. */
     showNotice(lead: string, message: string): void {
-      update({ notice: { lead, message } });
+      update({ notice: { lead, message, isNote: true } });
     },
 
     retryDetails(): void {

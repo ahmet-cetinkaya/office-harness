@@ -9,5 +9,7 @@ export const OPENED_STATUS =
 export const NOT_OPENED_STATUS =
   "Could not open the browser. Select Copy and paste the text into a new issue on GitHub.";
 export const COPIED_STATUS = "Copied.";
+export const PREPARE_FAILED_STATUS =
+  "The text could not be prepared. Close this window and try again.";
 export const NOT_COPIED_STATUS =
   "Could not copy. Select the text and copy it by hand.";
