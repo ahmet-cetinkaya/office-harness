@@ -261,3 +261,68 @@ mod question_hold {
         }
     }
 }
+
+mod submit_deadline {
+    use super::*;
+    use crate::bridges::hook_sessions::{HelperAsks, SessionStart, StatusChannel};
+    use crate::server::{HookEventKind, HookReport};
+
+    fn exact_counting_hooks() -> (HookSessions, Arc<Mutex<usize>>) {
+        let hooks = HookSessions::default();
+        hooks.session_started_on(
+            agent(),
+            Some(RUN),
+            SessionStart {
+                channel: StatusChannel::Hooks {
+                    helper_asks: HelperAsks::Counted,
+                },
+                reason: None,
+                note: None,
+            },
+        );
+        let report = HookReport {
+            agent_id: agent(),
+            session: "s".to_owned(),
+            kind: HookEventKind::TurnStopped,
+            from_helper: false,
+            session_title: None,
+        };
+        let _ = hooks.apply_report(&report, RUN);
+        let submits = Arc::new(Mutex::new(0));
+        let seen = Arc::clone(&submits);
+        hooks.on_submit(move |_, _, _| *seen.lock().expect("lock") += 1);
+        (hooks, submits)
+    }
+
+    fn submits_after(keys: &[&[u8]]) -> usize {
+        let (hooks, submits) = exact_counting_hooks();
+        let input = PersonInput::default().with_hook_sessions(hooks);
+        for bytes in keys {
+            input.stamp(agent(), bytes);
+        }
+        *submits.lock().expect("lock")
+    }
+
+    #[test]
+    fn a_line_with_text_or_a_line_feed_is_a_submit() {
+        assert_eq!(submits_after(&[b"ls\r"]), 1);
+        assert_eq!(submits_after(&[b"ls\n"]), 1);
+    }
+
+    #[test]
+    fn typing_without_enter_is_no_submit() {
+        assert_eq!(submits_after(&[b"ls"]), 0);
+    }
+
+    #[test]
+    fn a_line_break_inside_a_bracketed_paste_is_no_submit() {
+        assert_eq!(submits_after(&[b"\x1b[200~one\rtwo\x1b[201~"]), 0);
+        assert_eq!(submits_after(&[b"\x1b[200~one\r", b"two\x1b[201~"]), 0);
+        assert_eq!(submits_after(&[b"\x1b[200~one\rtwo\x1b[201~", b"\r"]), 1);
+    }
+
+    #[test]
+    fn a_terminal_reply_is_no_submit() {
+        assert_eq!(submits_after(&[b"\x1b[12;5R"]), 0);
+    }
+}

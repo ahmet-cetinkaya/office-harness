@@ -733,3 +733,120 @@ mod program_status {
         );
     }
 }
+
+fn submits_of(sessions: &HookSessions) -> Arc<Mutex<Vec<(RunId, Instant)>>> {
+    let submits = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&submits);
+    sessions.on_submit(move |_, run, at| seen.lock().expect("lock").push((run, at)));
+    submits
+}
+
+fn submit_count(submits: &Mutex<Vec<(RunId, Instant)>>) -> usize {
+    submits.lock().expect("lock").len()
+}
+
+#[test]
+fn a_submit_to_an_exact_counting_session_with_no_open_turn_starts_a_deadline() {
+    let sessions = counting_sessions();
+    let submits = submits_of(&sessions);
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    let at = Instant::now();
+    sessions.person_submitted(agent(), at);
+    assert_eq!(*submits.lock().expect("lock"), vec![(run(), at)]);
+}
+
+#[test]
+fn a_submit_starts_no_deadline_while_a_turn_is_open_or_the_session_is_not_exact() {
+    let sessions = counting_sessions();
+    let submits = submits_of(&sessions);
+    sessions.person_submitted(agent(), Instant::now());
+    assert_eq!(
+        submit_count(&submits),
+        0,
+        "estimated until the first report"
+    );
+    let _ = apply(&sessions, HookEventKind::TurnStarted);
+    sessions.person_submitted(agent(), Instant::now());
+    assert_eq!(submit_count(&submits), 0, "a turn is open");
+}
+
+#[test]
+fn a_submit_to_a_session_that_ignores_helper_asks_starts_no_deadline() {
+    let sessions = sessions();
+    let submits = submits_of(&sessions);
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    sessions.person_submitted(agent(), Instant::now());
+    assert_eq!(submit_count(&submits), 0);
+}
+
+#[test]
+fn a_deadline_with_no_report_after_the_submit_turns_the_session_estimated_with_its_reason() {
+    let sessions = counting_sessions();
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    let state = sessions
+        .apply_submit_deadline(agent(), run(), Instant::now())
+        .expect("changed");
+    assert_eq!(state.source, StatusSource::Estimated);
+    assert_eq!(state.reason.as_deref(), Some(WORK_WITHOUT_REPORT_REASON));
+    assert_eq!(sessions.state(agent()), Some(state));
+    assert_eq!(
+        sessions.judge_terminal_event(agent(), TerminalEvent::OutputResumed),
+        TerminalVerdict::Pass,
+        "the quiet period rules apply again"
+    );
+}
+
+#[test]
+fn a_report_after_the_submit_keeps_the_session_exact() {
+    let sessions = counting_sessions();
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    let submitted_at = Instant::now();
+    let _ = apply(&sessions, HookEventKind::TurnStarted);
+    assert_eq!(
+        sessions.apply_submit_deadline(agent(), run(), submitted_at),
+        None
+    );
+    assert_eq!(
+        sessions.state(agent()).map(|state| state.source),
+        Some(StatusSource::Exact)
+    );
+}
+
+#[test]
+fn a_deadline_of_another_run_changes_nothing() {
+    let sessions = counting_sessions();
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    assert_eq!(
+        sessions.apply_submit_deadline(agent(), RunId(2), Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn the_next_report_after_work_without_a_report_makes_the_session_exact_again() {
+    let sessions = counting_sessions();
+    let _ = apply(&sessions, HookEventKind::TurnStopped);
+    let _ = sessions.apply_submit_deadline(agent(), run(), Instant::now());
+    let _ = apply(&sessions, HookEventKind::TurnStarted);
+    let state = sessions.state(agent()).expect("state");
+    assert_eq!(state.source, StatusSource::Exact);
+    assert_eq!(state.reason, None);
+    assert_eq!(
+        sessions.judge_terminal_event(agent(), TerminalEvent::OutputResumed),
+        TerminalVerdict::Drop
+    );
+}
+
+#[test]
+fn an_open_ask_of_a_counting_session_blocks_typing_and_survives_a_deadline() {
+    let sessions = counting_sessions();
+    let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
+    assert!(sessions.ask_open(agent()));
+    assert!(sessions.blocks_typing(agent()));
+    assert_eq!(
+        sessions.apply_submit_deadline(agent(), run(), Instant::now()),
+        None,
+        "a session with an open turn does not wait for a report"
+    );
+    assert!(sessions.blocks_typing(agent()));
+}

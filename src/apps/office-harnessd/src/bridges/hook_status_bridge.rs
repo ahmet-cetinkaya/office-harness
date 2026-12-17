@@ -13,7 +13,7 @@ use terminal_domain::events::ProgramState;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use super::agent_status_bridge::StatusOrder;
-use super::hook_sessions::{HookSessions, ReportOutcome};
+use super::hook_sessions::{HookSessions, ReportOutcome, SUBMIT_GRACE};
 use super::notification_bridge::NotificationBridge;
 use super::task_session_names::TaskNameChecks;
 use super::wait_tracker::WaitTracker;
@@ -25,6 +25,12 @@ enum HookWork {
     Report(HookReport),
     /// A person's input ended the agent's permission ask.
     InputEndsAsk(AgentId),
+    /// The grace after a person's submit ended with no report (0057 D10).
+    SubmitDeadline {
+        agent: AgentId,
+        run: RunId,
+        submitted_at: Instant,
+    },
 }
 
 /// Takes the reports that passed the endpoint and queues them. One consumer
@@ -92,6 +98,19 @@ impl HookStatusBridge {
         waits.on_ask_wait_end(move |agent_id| {
             let _ = input_sender.send(HookWork::InputEndsAsk(agent_id));
         });
+        let deadline_sender = sender.clone();
+        let runtime = tokio::runtime::Handle::current();
+        self.hooks.on_submit(move |agent, run, submitted_at| {
+            let sender = deadline_sender.clone();
+            runtime.spawn(async move {
+                tokio::time::sleep(SUBMIT_GRACE).await;
+                let _ = sender.send(HookWork::SubmitDeadline {
+                    agent,
+                    run,
+                    submitted_at,
+                });
+            });
+        });
         tokio::spawn(async move {
             while let Some(work) = queue.recv().await {
                 let bridge = self.clone();
@@ -113,6 +132,11 @@ impl HookStatusBridge {
                     let _ = self.change(agent_id, event, None);
                 }
             }
+            HookWork::SubmitDeadline {
+                agent,
+                run,
+                submitted_at,
+            } => self.apply_submit_deadline(agent, run, submitted_at),
         }
     }
 
@@ -129,6 +153,27 @@ impl HookStatusBridge {
         };
         let outcome = self.hooks.apply_report(report, run);
         self.apply_outcome(report.agent_id, outcome);
+    }
+
+    /// The submit at `submitted_at` got no report in time. The session is
+    /// estimated now, so output that started in the grace and was dropped
+    /// while it was exact is applied again when it is still recent.
+    fn apply_submit_deadline(&self, agent_id: AgentId, run: RunId, submitted_at: Instant) {
+        if self.runtime.current_run(agent_id) != Some(run)
+            || self
+                .hooks
+                .apply_submit_deadline(agent_id, run, submitted_at)
+                .is_none()
+        {
+            return;
+        }
+        let output_is_recent = self
+            .runtime
+            .quiet_for(agent_id)
+            .is_some_and(|quiet| quiet < self.hooks.quiet_period());
+        if output_is_recent {
+            let _ = self.change(agent_id, StatusEvent::Output, None);
+        }
     }
 
     /// Moves the status by what a report asked of the status machine.

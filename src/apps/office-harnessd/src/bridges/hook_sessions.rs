@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use agent_domain::enums::StatusEvent;
 use kernel::AgentId;
@@ -24,6 +24,18 @@ pub const DETAIL_PERMISSION_ASKED: &str = "permission_asked";
 /// Called after a session's hook state changes, with the new state, or
 /// `None` when the session ended. It runs outside the record's lock.
 type ChangeListener = Arc<dyn Fn(AgentId, Option<HookState>) + Send + Sync>;
+
+/// Called when a person submits a line to an exact session that has no open
+/// turn and counts helper asks, with the run and the instant of the submit.
+type SubmitListener = Arc<dyn Fn(AgentId, RunId, Instant) + Send + Sync>;
+
+/// How long after a submit a report must arrive for the session to stay
+/// exact (0057 D10).
+pub const SUBMIT_GRACE: Duration = Duration::from_secs(1);
+
+/// The reason of a session that a submit started work in without a report
+/// (0057 D10).
+pub const WORK_WITHOUT_REPORT_REASON: &str = "work without a report";
 
 /// Where the status of one session comes from (0024 Terms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +71,12 @@ pub struct HookState {
 }
 
 impl HookState {
+    /// An exact session with no turn, ask, or compaction open, whose next
+    /// submit starts a turn that a report must confirm (0057 D10).
+    fn waits_for_a_turn(&self) -> bool {
+        self.source == StatusSource::Exact && !self.turn_open && !self.ask_open && !self.compacting
+    }
+
     fn estimated(reason: Option<String>, note: Option<String>) -> Self {
         Self {
             source: StatusSource::Estimated,
@@ -220,6 +238,8 @@ struct SessionRecord {
     /// The office session whose hooks post the run's reports. A report that
     /// names another session is from an earlier run and changes nothing.
     hook_session: Option<String>,
+    /// When the last accepted report of the run was applied.
+    last_report_at: Option<Instant>,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
@@ -230,6 +250,7 @@ pub struct HookSessions {
     sessions: Arc<Mutex<HashMap<AgentId, SessionRecord>>>,
     waits: WaitTracker,
     listener: Arc<OnceLock<ChangeListener>>,
+    submit_listener: Arc<OnceLock<SubmitListener>>,
     /// Whether a program status run that is quiet for a whole quiet period
     /// before its first report gives up its channel (0053 D8). On for
     /// Windows, where the terminal layer may not pass the reports.
@@ -255,6 +276,7 @@ impl HookSessions {
             sessions: Arc::default(),
             waits,
             listener: Arc::default(),
+            submit_listener: Arc::default(),
             silent_channel_gives_up: Arc::new(AtomicBool::new(cfg!(windows))),
         }
     }
@@ -268,6 +290,12 @@ impl HookSessions {
     /// clients hear of it (0024 D9). The first listener stays.
     pub fn on_change(&self, listener: impl Fn(AgentId, Option<HookState>) + Send + Sync + 'static) {
         let _ = self.listener.set(Arc::new(listener));
+    }
+
+    /// Calls `listener` for each submit that may start work with no report
+    /// (0057 D10). The first listener stays.
+    pub fn on_submit(&self, listener: impl Fn(AgentId, RunId, Instant) + Send + Sync + 'static) {
+        let _ = self.submit_listener.set(Arc::new(listener));
     }
 
     fn notify(&self, agent_id: AgentId, state: Option<HookState>) {
@@ -308,6 +336,7 @@ impl HookSessions {
                 program_events_applied: 0,
                 program_events_lost: false,
                 hook_session: None,
+                last_report_at: None,
             },
         );
         self.notify(agent_id, Some(state));
@@ -444,6 +473,64 @@ impl HookSessions {
         if let Some(record) = self.locked().get_mut(&agent_id) {
             record.last_person_input = Some(at);
         }
+    }
+
+    /// The quiet period that the quiet-period rules of an estimated session
+    /// use.
+    #[must_use]
+    pub fn quiet_period(&self) -> Duration {
+        self.waits.quiet_period()
+    }
+
+    /// A person submitted a line at `at`. When the session is exact, counts
+    /// helper asks, and has no open turn, the submit listener is told, for the
+    /// deadline of `apply_submit_deadline`.
+    pub fn person_submitted(&self, agent_id: AgentId, at: Instant) {
+        let Some(listener) = self.submit_listener.get() else {
+            return;
+        };
+        let run = self.locked().get(&agent_id).and_then(|record| {
+            let counts_helpers = matches!(
+                record.channel,
+                StatusChannel::Hooks {
+                    helper_asks: HelperAsks::Counted
+                }
+            );
+            let waits_for_report = record.state.waits_for_a_turn();
+            (counts_helpers && waits_for_report)
+                .then_some(record.run)
+                .flatten()
+        });
+        if let Some(run) = run {
+            listener(agent_id, run, at);
+        }
+    }
+
+    /// The grace after the submit at `submitted_at` ended. When the run still
+    /// is `run` and no report was applied since, the session turns estimated
+    /// with its reason until the next report (0057 D10). The new state when
+    /// it did.
+    #[must_use]
+    pub fn apply_submit_deadline(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        submitted_at: Instant,
+    ) -> Option<HookState> {
+        let state = {
+            let mut sessions = self.locked();
+            let record = sessions.get_mut(&agent_id)?;
+            let reported_since = record.last_report_at.is_some_and(|at| at > submitted_at);
+            if record.run != Some(run) || !record.state.waits_for_a_turn() || reported_since {
+                return None;
+            }
+            record.state.source = StatusSource::Estimated;
+            record.state.reason = Some(WORK_WITHOUT_REPORT_REASON.to_owned());
+            self.waits.set_exact(agent_id, false);
+            record.state.clone()
+        };
+        self.notify(agent_id, Some(state.clone()));
+        Some(state)
     }
 
     /// The terminal events of every agent may have lost a `blocked` report,
@@ -635,6 +722,7 @@ impl HookSessions {
             return None;
         }
         let before = record.state.clone();
+        record.last_report_at = Some(Instant::now());
         if let Report::OfProgramStatus(at) = report {
             record.program_events_applied += 1;
             record.hold = if kind == HookEventKind::PermissionAsked {
