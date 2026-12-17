@@ -2,6 +2,8 @@
 
 use kernel::{AgentId, TextRedactor, visible_text};
 
+use crate::enums::AgentStatus;
+
 use super::fit::{Briefing, BriefingParts, MembersPart, RequestPart, fit};
 
 /// The most direct members that a briefing names (0068/FR-001).
@@ -24,6 +26,17 @@ pub enum BriefingRole {
 }
 
 impl BriefingRole {
+    /// The name of the role in the answer of "who am I" (0068 D11).
+    pub(super) fn wire_name(self) -> &'static str {
+        match self {
+            Self::Ceo => "ceo",
+            Self::TeamLead => "lead",
+            Self::Member => "member",
+            Self::Temp => "temp",
+            Self::NoRole => "none",
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Ceo => "CEO",
@@ -38,7 +51,11 @@ impl BriefingRole {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BriefingLead {
     Person,
-    Agent { name: String, role: BriefingRole },
+    Agent {
+        id: AgentId,
+        name: String,
+        role: BriefingRole,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +63,7 @@ pub struct BriefingMember {
     pub id: AgentId,
     pub name: String,
     pub role: BriefingRole,
+    pub status: AgentStatus,
 }
 
 /// The names of the environment variables that the call helper reads. Names
@@ -108,7 +126,7 @@ fn identity_line(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Strin
 
 /// The persona with its line feeds kept and every other control character
 /// shown; `None` for a persona that is blank.
-fn persona_text(persona: &str, redactor: &dyn TextRedactor) -> Option<String> {
+pub(super) fn persona_text(persona: &str, redactor: &dyn TextRedactor) -> Option<String> {
     let redacted = redactor.redact_text(persona);
     if redacted.trim().is_empty() {
         return None;
@@ -122,7 +140,7 @@ fn lead_line(lead: &BriefingLead, shown: &dyn Fn(&str) -> String) -> String {
         BriefingLead::Person => {
             "Your lead is the person. Your reports go to the person.".to_owned()
         }
-        BriefingLead::Agent { name, role } => format!(
+        BriefingLead::Agent { name, role, .. } => format!(
             "Your lead is {} ({}). Your reports go to it.",
             shown(name),
             role.label()

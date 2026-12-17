@@ -7,6 +7,7 @@
 mod fit;
 mod kind;
 mod text;
+mod who_am_i;
 
 pub use fit::{BRIEFING_MAX_CHARS, Briefing, CutPart};
 pub use kind::{
@@ -16,3 +17,4 @@ pub use text::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,
     build_briefing,
 };
+pub use who_am_i::{WhoAmI, WhoAmILead, WhoAmIMember, who_am_i};

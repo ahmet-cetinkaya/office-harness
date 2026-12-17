@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use agent_domain::services::{Briefing, BriefingWay, build_briefing};
+use agent_domain::services::{Briefing, BriefingWay, WhoAmI, build_briefing, who_am_i};
 use kernel::{AgentId, TextRedactor};
 
 use crate::common::errors::ApplicationError;
@@ -49,6 +49,34 @@ impl BriefingService {
             .facts(agent_id)?
             .ok_or_else(|| unknown_agent(agent_id))?;
         Ok(build_briefing(&facts, &*self.redactor))
+    }
+
+    /// The answer of "who am I" for the agent (0068 D11): its facts as data
+    /// and the briefing the office would give it now, read in one pass.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    pub fn who_am_i(&self, agent_id: AgentId) -> Result<WhoAmI, ApplicationError> {
+        let facts = self
+            .facts
+            .facts(agent_id)?
+            .ok_or_else(|| unknown_agent(agent_id))?;
+        let briefing = build_briefing(&facts, &*self.redactor);
+        Ok(who_am_i(agent_id, &facts, &briefing.text, &*self.redactor))
+    }
+
+    /// The persona that the agent has now, as it was stored.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    pub fn persona(&self, agent_id: AgentId) -> Result<Option<String>, ApplicationError> {
+        let facts = self
+            .facts
+            .facts(agent_id)?
+            .ok_or_else(|| unknown_agent(agent_id))?;
+        Ok(facts.persona)
     }
 
     /// # Errors

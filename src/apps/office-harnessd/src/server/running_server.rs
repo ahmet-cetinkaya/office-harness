@@ -616,6 +616,7 @@ impl Server {
             send_directive: Arc::clone(&services.hierarchy.send_directive),
             send_report: Arc::clone(&services.hierarchy.send_report),
             hierarchy_tree: Arc::clone(&services.hierarchy.tree),
+            briefing: services.briefing.clone(),
             archive_guard: archive_guard(services),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),

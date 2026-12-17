@@ -120,6 +120,7 @@ fn lead_of(
         return BriefingLead::Person;
     };
     BriefingLead::Agent {
+        id: lead.id,
         name: lead.name.as_str().to_owned(),
         role: role_of(lead, tree_role(lead.id, rows)),
     }
@@ -139,6 +140,7 @@ fn direct_members(
             id: member.id,
             name: member.name.as_str().to_owned(),
             role: role_of(member, row.role),
+            status: member.status,
         })
         .collect()
 }

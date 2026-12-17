@@ -36,6 +36,7 @@ fn lead_agent() -> BriefingFacts {
         project: "Office".to_owned(),
         persona: None,
         lead: BriefingLead::Agent {
+            id: AgentId::from_u128(900),
             name: "Boss".to_owned(),
             role: BriefingRole::Ceo,
         },
@@ -50,6 +51,7 @@ fn member(number: u128, name: &str) -> BriefingMember {
         id: AgentId::from_u128(number),
         name: name.to_owned(),
         role: BriefingRole::Member,
+        status: AgentStatus::Working,
     }
 }
 
@@ -261,6 +263,7 @@ fn longest_names(name_character: char) -> BriefingFacts {
         project: name('p'),
         persona: Some("x".repeat(2_000)),
         lead: BriefingLead::Agent {
+            id: AgentId::from_u128(900),
             name: name('l'),
             role: BriefingRole::Ceo,
         },
@@ -269,6 +272,7 @@ fn longest_names(name_character: char) -> BriefingFacts {
                 id: AgentId::from_u128(number),
                 name: name('m'),
                 role: BriefingRole::Member,
+                status: AgentStatus::Working,
             })
             .collect(),
         may_direct: true,

@@ -106,11 +106,18 @@ fn a_lead_gets_its_team_its_lead_and_its_members_in_tree_order() {
     assert_eq!(
         facts.lead,
         BriefingLead::Agent {
+            id: ceo,
             name: "Boss".to_owned(),
             role: BriefingRole::Ceo
         }
     );
     assert_eq!(member_names(&facts), vec!["Cy", "Bo"]);
+    assert!(
+        facts
+            .members
+            .iter()
+            .all(|member| member.status == office.agents[&member.id].status)
+    );
     assert!(facts.may_direct);
     assert_eq!(facts.helper.agent_token, AGENT_TOKEN_VARIABLE);
 }

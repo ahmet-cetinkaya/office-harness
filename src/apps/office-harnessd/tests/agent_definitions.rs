@@ -733,3 +733,234 @@ async fn an_agent_with_no_role_is_refused_and_recorded() {
     assert!(reason.contains("no role"), "{reason}");
     assert_eq!(fixture.agent(&member).await["name"], "Member");
 }
+
+const PERSONA_SWITCH_OFF: &str = "agents may not edit agent definitions";
+
+fn persona_of(target: &str, text: &str) -> Value {
+    json!({"agent_id": target, "persona": text})
+}
+
+impl Fixture {
+    async fn lead_sets_persona(&self, target: &str, text: &str) -> Value {
+        call(&self.lead, "agent.persona.set", &persona_of(target, text)).await
+    }
+
+    async fn persona_entries(&mut self, id: &str) -> Vec<Value> {
+        self.entries(id, "persona_change").await
+    }
+}
+
+#[tokio::test]
+async fn a_lead_sets_the_persona_of_a_member_five_times_each_with_a_record_and_a_notice() {
+    let mut fixture = fixture().await;
+    let (lead, member) = (fixture.lead_id.clone(), fixture.member_id.clone());
+
+    for number in 1..=5 {
+        let text = format!("Persona number {number}");
+        let answer = fixture.lead_sets_persona(&member, &text).await;
+
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(answer["result"]["changed"], json!(["persona"]));
+        assert_eq!(fixture.agent(&member).await["persona"], text);
+        let records = fixture.persona_entries(&member).await;
+        assert_eq!(records.len(), number, "{records:?}");
+        assert_eq!(records[0]["actor"], format!("agent:{lead}"));
+        assert_eq!(fixture.notices().await.len(), number);
+    }
+    let notices = fixture.notices().await;
+    assert!(
+        notices
+            .iter()
+            .all(|notice| !notice.to_string().contains("Persona number")),
+        "{notices:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_persona_request_that_changes_nothing_writes_no_record_and_gives_its_slot_back() {
+    let mut fixture = fixture().await;
+    fixture.client.set_setting(CREATE_LIMIT, "1").await;
+    let member = fixture.member_id.clone();
+
+    fixture
+        .client
+        .ask("agent.persona.set", persona_of(&member, "Careful"))
+        .await;
+
+    let same = fixture.lead_sets_persona(&member, "Careful").await;
+    let changed = fixture.lead_sets_persona(&member, "Careful again").await;
+
+    assert_eq!(same["ok"], true, "{same}");
+    assert_eq!(same["result"]["changed"], json!([]), "{same}");
+    assert_eq!(changed["ok"], true, "{changed}");
+    assert_eq!(fixture.persona_entries(&member).await.len(), 2);
+    assert_eq!(fixture.notices().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_lead_clears_a_persona_with_null_and_with_blank_text() {
+    let mut fixture = fixture().await;
+    let member = fixture.member_id.clone();
+    fixture.lead_sets_persona(&member, "Careful").await;
+
+    let cleared = call(
+        &fixture.lead,
+        "agent.persona.set",
+        &json!({"agent_id": member, "persona": null}),
+    )
+    .await;
+    fixture.lead_sets_persona(&member, "Careful again").await;
+    let blank = fixture.lead_sets_persona(&member, "  \n ").await;
+
+    assert_eq!(
+        cleared["result"]["changed"],
+        json!(["persona"]),
+        "{cleared}"
+    );
+    assert_eq!(blank["result"]["changed"], json!(["persona"]), "{blank}");
+    assert_eq!(fixture.agent(&member).await["persona"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_persona_request_of_a_member_a_stranger_the_lead_itself_the_switch_and_a_bad_text_is_refused_and_recorded()
+ {
+    let mut fixture = fixture().await;
+    let (lead, peer) = (fixture.lead_id.clone(), fixture.peer_id.clone());
+    let (member, outsider) = (fixture.member_id.clone(), fixture.outsider_id.clone());
+
+    let before = fixture.refusals(&peer).await;
+    let by_member = call(
+        &fixture.peer,
+        "agent.persona.set",
+        &persona_of(&member, "Taken"),
+    )
+    .await;
+    fixture
+        .assert_refused_once_more(&by_member, &peer, before)
+        .await;
+
+    let before = fixture.refusals(&lead).await;
+    let outside = fixture.lead_sets_persona(&outsider, "Taken").await;
+    fixture
+        .assert_refused_once_more(&outside, &lead, before)
+        .await;
+
+    let before = fixture.refusals(&lead).await;
+    let itself = fixture.lead_sets_persona(&lead, "Taken").await;
+    fixture
+        .assert_refused_once_more(&itself, &lead, before)
+        .await;
+
+    let before = fixture.refusals(&lead).await;
+    let bad = fixture.lead_sets_persona(&member, "Bad\u{7}text").await;
+    let reason = fixture
+        .assert_refused_once_more_as_invalid(&bad, &lead, before)
+        .await;
+    assert!(reason.contains("control character"), "{reason}");
+
+    fixture.client.set_setting(SWITCH, "off").await;
+    let before = fixture.refusals(&lead).await;
+    let switched_off = fixture.lead_sets_persona(&member, "Taken").await;
+    let reason = fixture
+        .assert_refused_once_more(&switched_off, &lead, before)
+        .await;
+    assert!(reason.contains("switched this off"), "{reason}");
+
+    for id in [&member, &outsider, &lead] {
+        assert_eq!(fixture.agent(id).await["persona"], Value::Null);
+    }
+    assert_eq!(fixture.notices().await.len(), 0);
+    assert_eq!(fixture.persona_entries(&member).await.len(), 0);
+}
+
+impl Fixture {
+    /// Like `assert_refused_once_more`, for a refusal that the persona rules
+    /// answer as `invalid`.
+    async fn assert_refused_once_more_as_invalid(
+        &mut self,
+        answer: &Value,
+        asker: &str,
+        before: usize,
+    ) -> String {
+        let (code, message) = error_text(answer);
+        assert_eq!(code, "invalid", "{answer}");
+        assert_eq!(self.refusals(asker).await, before + 1, "{answer}");
+        message.to_owned()
+    }
+}
+
+#[tokio::test]
+async fn a_create_with_a_persona_is_kept_while_the_switch_is_on_and_refused_and_recorded_while_it_is_off()
+ {
+    let mut fixture = fixture().await;
+    let lead = fixture.lead_id.clone();
+    let folder = fixture.office.work_path().to_owned();
+    let create = |name: &str| {
+        json!({"name": name, "command": "worker", "working_folder": folder,
+               "persona": "Plays the cellist"})
+    };
+
+    let kept = call(&fixture.lead, "agent.create", &create("Kept")).await;
+    fixture.client.set_setting(SWITCH, "off").await;
+    let before = fixture.refusals(&lead).await;
+    let refused = call(&fixture.lead, "agent.create", &create("Refused")).await;
+    let plain = call(
+        &fixture.lead,
+        "agent.create",
+        &json!({"name": "Plain", "command": "worker", "working_folder": folder}),
+    )
+    .await;
+
+    assert_eq!(kept["ok"], true, "{kept}");
+    let kept_id = kept["result"]["id"].as_str().expect("id").to_owned();
+    assert_eq!(
+        fixture.agent(&kept_id).await["persona"],
+        "Plays the cellist"
+    );
+    let reason = fixture
+        .assert_refused_once_more(&refused, &lead, before)
+        .await;
+    assert!(reason.contains(PERSONA_SWITCH_OFF), "{reason}");
+    assert_eq!(
+        plain["ok"], true,
+        "a create with no persona is not gated: {plain}"
+    );
+    let listed = fixture.client.ask("agent.list", json!({})).await;
+    assert!(
+        listed["result"]
+            .as_array()
+            .expect("agents")
+            .iter()
+            .all(|agent| agent["name"] != "Refused")
+    );
+}
+
+#[tokio::test]
+async fn a_secret_value_in_the_persona_of_a_lead_is_replaced_before_anything_keeps_it() {
+    let mut fixture = fixture().await;
+    let member = fixture.member_id.clone();
+    save(&mut fixture.client, "API_KEY", FIRST_VALUE).await;
+    let mut watcher = fixture.office.client().await;
+
+    let answer = fixture
+        .lead_sets_persona(&member, &format!("Use {FIRST_VALUE} first"))
+        .await;
+
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert!(!answer.to_string().contains(FIRST_VALUE), "{answer}");
+    assert_eq!(
+        fixture.agent(&member).await["persona"],
+        format!("Use {PLACEHOLDER} first")
+    );
+    let event = watcher.next_event("agent.definition.changed").await;
+    assert!(!event.to_string().contains(FIRST_VALUE), "{event}");
+    let records = fixture.persona_entries(&member).await;
+    assert!(!json!(records).to_string().contains(FIRST_VALUE));
+    assert!(
+        !json!(fixture.notices().await)
+            .to_string()
+            .contains(FIRST_VALUE)
+    );
+    let bytes = data_folder_bytes(&fixture.office.serving.office.config.data_folder.clone());
+    assert!(!contains(&bytes, FIRST_VALUE));
+}

@@ -8,8 +8,9 @@ mod temp_namer;
 
 pub use briefing::{
     BRIEFING_MAX_CHARS, Briefing, BriefingFacts, BriefingKind, BriefingLead, BriefingMember,
-    BriefingRole, BriefingWay, CutPart, HelperVariables, MAX_LISTED_MEMBERS, WayChoice,
-    briefing_kind, build_briefing, choose_way, toml_basic_string,
+    BriefingRole, BriefingWay, CutPart, HelperVariables, MAX_LISTED_MEMBERS, WayChoice, WhoAmI,
+    WhoAmILead, WhoAmIMember, briefing_kind, build_briefing, choose_way, toml_basic_string,
+    who_am_i,
 };
 pub use command_line::{command_program_stem, passes_option, program_stem, split_command};
 pub use file_rules::{
