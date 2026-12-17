@@ -4,7 +4,7 @@ import {
   CHARACTER_KINDS,
   characterKindOf,
   type CharacterKind,
-} from "../../../shell/assets/characters/character-kind";
+} from "./assets/characters/character-kind";
 
 /** How the issue writes the general kind. */
 const GENERAL_KIND_NAME = "other";

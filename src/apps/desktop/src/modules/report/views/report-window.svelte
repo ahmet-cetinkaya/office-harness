@@ -8,7 +8,7 @@
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import { buildIssue } from "../models/issue-text";
   import { focusAfterReport } from "../models/focus-after-report";
-  import type { ReportRequest } from "../models/report-request.svelte";
+  import type { ReportRequest } from "$shared/ui/report-request.svelte";
   import {
     COPIED_STATUS,
     NOT_COPIED_STATUS,

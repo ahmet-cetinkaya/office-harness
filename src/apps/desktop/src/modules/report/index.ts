@@ -6,6 +6,6 @@ export {
   shownReport,
   type ReportReason,
   type ReportRequest,
-} from "./models/report-request.svelte";
+} from "$shared/ui/report-request.svelte";
 export { default as ReportWindow } from "./views/report-window.svelte";
-export { setAgentCommandsSource } from "./services/system-info";
+export { setAgentKindsSource } from "./services/system-info";

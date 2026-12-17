@@ -5,7 +5,6 @@ import {
   readSystemInfo,
   type SystemInfo,
 } from "../../../core/api/tauri-core-client";
-import { agentKindsOf } from "../models/agent-kinds";
 import type {
   Redactions,
   SystemReading,
@@ -23,10 +22,10 @@ export interface GraphicsReading {
 }
 
 type SystemReader = () => Promise<SystemReading>;
-type AgentCommandsSource = () => string[] | null;
+type AgentKindsSource = () => string[] | null;
 
 let replacedReader: SystemReader | null = null;
-let agentCommandsSource: AgentCommandsSource = () => null;
+let agentKindsSource: AgentKindsSource = () => null;
 
 /** Tests give the values; null puts the real reader back (0072/A17, D6). */
 export function setSystemReader(reader: SystemReader | null): void {
@@ -34,13 +33,11 @@ export function setSystemReader(reader: SystemReader | null): void {
 }
 
 /**
- * The app gives the commands of the agents of the office snapshot, or null
- * while it is not connected; only their kinds reach the issue.
+ * The app gives the kinds of the agents of the office snapshot, or null while
+ * it is not connected; only kinds reach the issue, never a command.
  */
-export function setAgentCommandsSource(
-  source: AgentCommandsSource | null,
-): void {
-  agentCommandsSource = source ?? (() => null);
+export function setAgentKindsSource(source: AgentKindsSource | null): void {
+  agentKindsSource = source ?? (() => null);
 }
 
 function rendererOf(context: WebGLRenderingContext): string | null {
@@ -88,11 +85,6 @@ async function settled<Value>(read: Promise<Value>): Promise<Value | null> {
   }
 }
 
-function agentKinds(): string[] | null {
-  const commands = agentCommandsSource();
-  return commands === null ? null : agentKindsOf(commands);
-}
-
 /** An empty text replaces nothing, so a value the app could not read removes nothing. */
 function redactionsOf(info: SystemInfo | null): Redactions {
   return {
@@ -113,7 +105,7 @@ async function readFromApp(): Promise<SystemReading> {
     architecture: info?.architecture ?? null,
     ...readGraphicsRenderer(),
     displayServer: info?.displayServer ?? null,
-    agentKinds: agentKinds(),
+    agentKinds: agentKindsSource(),
   };
   return { values, redactions: redactionsOf(info) };
 }

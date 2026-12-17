@@ -35,7 +35,7 @@
   import {
     closeReport,
     ReportWindow,
-    setAgentCommandsSource,
+    setAgentKindsSource,
     shownReport,
   } from "./modules/report";
   import { SchedulesView } from "./modules/schedule";
@@ -46,6 +46,7 @@
   } from "./modules/hierarchy";
   import { TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
@@ -224,9 +225,9 @@
 
   // The Report window reads the kinds of the agents when it opens; only
   // the kinds reach an issue, and none while the app is not connected.
-  setAgentCommandsSource(() =>
+  setAgentKindsSource(() =>
     isConnected
-      ? panel.office.snapshot.agents.map((agent) => agent.command)
+      ? agentKindsOf(panel.office.snapshot.agents.map((agent) => agent.command))
       : null,
   );
 

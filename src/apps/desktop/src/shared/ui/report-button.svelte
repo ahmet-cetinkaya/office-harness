@@ -1,9 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import {
-    openReport,
-    type ReportReason,
-  } from "../../modules/report/models/report-request.svelte";
+  import { openReport, type ReportReason } from "./report-request.svelte";
 
   interface Props {
     /** The fixed name of the error display (0072/FR-005), never inserted text. */

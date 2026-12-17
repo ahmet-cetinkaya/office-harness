@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { ReportRequest } from "./report-request.svelte";
+import type { ReportRequest } from "$shared/ui/report-request.svelte";
 import type { Redactions, SystemValues } from "./system-values";
 
 /** The issue text built for one Report window (0072/FR-005, FR-006). */

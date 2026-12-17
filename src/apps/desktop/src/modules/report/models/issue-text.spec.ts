@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { buildIssue } from "./issue-text";
-import type { ReportRequest } from "./report-request.svelte";
+import type { ReportRequest } from "$shared/ui/report-request.svelte";
 import type { Redactions, SystemValues } from "./system-values";
 
 const REQUEST: ReportRequest = { name: "Could not load the office" };

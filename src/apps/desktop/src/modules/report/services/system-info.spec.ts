@@ -5,7 +5,7 @@ import type { SystemReading } from "../models/system-values";
 import {
   readGraphicsRenderer,
   readSystem,
-  setAgentCommandsSource,
+  setAgentKindsSource,
   setSystemReader,
 } from "./system-info";
 
@@ -53,7 +53,7 @@ function canvasWith(
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "__TAURI_INTERNALS__");
   setSystemReader(null);
-  setAgentCommandsSource(null);
+  setAgentKindsSource(null);
 });
 
 describe("readGraphicsRenderer", () => {
@@ -107,7 +107,7 @@ describe("readSystem", () => {
       system_info: CORE_ANSWER,
       "plugin:app|version": "1.2.3",
     });
-    setAgentCommandsSource(() => ["codex", "./tool", "claude"]);
+    setAgentKindsSource(() => ["claude", "codex", "other"]);
 
     const reading = await readSystem();
 
