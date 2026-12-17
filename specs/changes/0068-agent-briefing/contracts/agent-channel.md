@@ -8,18 +8,18 @@ Fields: none. The request names no target, so it answers only about the caller. 
 
 Answer:
 
-| Field        | Type                             | Meaning                                                                                                     |
-| ------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `agent_id`   | text                             | The id of the caller.                                                                                       |
-| `name`       | text                             | Its name.                                                                                                   |
-| `role`       | `ceo`, `lead`, `member`, `temp`, `none` | A temp is `temp` whatever its place in the tree; an agent with no place is `none`.                    |
-| `team`       | text or `null`                   | The name of its team.                                                                                       |
-| `project`    | text                             | The name of its project, or `no project`.                                                                   |
-| `persona`    | text or `null`                   | Its persona, with its line breaks.                                                                          |
-| `lead`       | `person` or object               | `person`, or `{agent_id, name, role}` of its lead; `role` takes the same words as above.                    |
-| `members`    | list                             | All direct members that are not archived, in tree order, each `{agent_id, name, role, status}`.             |
-| `may_direct` | boolean                          | Whether the caller may send directives: whether it has at least one member.                                 |
-| `briefing`   | text                             | The briefing that the office would give the caller now, as it is built, cut to its limit.                   |
+| Field        | Type                                    | Meaning                                                                                         |
+| ------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `agent_id`   | text                                    | The id of the caller.                                                                           |
+| `name`       | text                                    | Its name.                                                                                       |
+| `role`       | `ceo`, `lead`, `member`, `temp`, `none` | A temp is `temp` whatever its place in the tree; an agent with no place is `none`.              |
+| `team`       | text or `null`                          | The name of its team.                                                                           |
+| `project`    | text                                    | The name of its project, or `no project`.                                                       |
+| `persona`    | text or `null`                          | Its persona, with its line breaks.                                                              |
+| `lead`       | `person` or object                      | `person`, or `{agent_id, name, role}` of its lead; `role` takes the same words as above.        |
+| `members`    | list                                    | All direct members that are not archived, in tree order, each `{agent_id, name, role, status}`. |
+| `may_direct` | boolean                                 | Whether the caller may send directives: whether it has at least one member.                     |
+| `briefing`   | text                                    | The briefing that the office would give the caller now, as it is built, cut to its limit.       |
 
 Every text of the answer has each stored secret value replaced by `[secret NAME]` and each control character shown as a visible symbol, the persona one line at a time so that its line breaks stay. The answer holds no agent outside the caller's lead, the caller, and its own subtree.
 
@@ -35,4 +35,4 @@ Answer: `{ "agent_id", "name", "changed": ["persona"] }`, with `changed` empty w
 
 ## `agent.create` with `persona` (FR-007, D6)
 
-`agent.create` on the agent connection takes the optional field `persona`, with the rules above. While the switch `agents_edit_definitions` is off, a create that holds a persona is refused with the same reason as `agent.persona.set` and the refusal is recorded; a create with no persona is not affected.
+`agent.create` on the agent connection takes the optional field `persona`, with the rules above. While the switch `agents_edit_definitions` is off, a create that holds a persona is refused with the same reason as `agent.persona.set` and the refusal is recorded; a create with no persona is not affected. A create that holds a persona sends no notification for the persona: the creation is itself the visible event (FR-007).
