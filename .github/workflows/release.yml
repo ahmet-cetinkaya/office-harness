@@ -110,6 +110,18 @@ jobs:
           path: installers
           merge-multiple: true
 
+      # Each artifact keeps its bundle folder (appimage, deb, dmg, nsis); the
+      # checksums and the release take plain files only.
+      - name: Flatten the installers
+        working-directory: installers
+        run: |
+          find . -mindepth 2 -type f -exec mv -n -- {} . \;
+          find . -mindepth 1 -type d -empty -delete
+          if find . -mindepth 1 -type d | grep -q .; then
+            echo "Installers left in a folder." >&2
+            exit 1
+          fi
+
       # The release notes are the section of CHANGELOG.md for the tag version.
       - name: Take the release notes from the changelog
         run: |
