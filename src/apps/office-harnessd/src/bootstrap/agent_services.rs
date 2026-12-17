@@ -27,8 +27,8 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
-    LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
-    SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
+    LateBriefingViews, LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore,
+    SettingsStore, SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -36,6 +36,7 @@ use agent_application::common::session_process_recorder::SessionProcessRecorder;
 use agent_application::common::sign_in_check::SIGN_IN_TIMEOUT;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
+use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
@@ -113,6 +114,9 @@ pub struct AgentServices {
     /// The entries of the temps that ended (0020).
     pub finished_temps: Arc<dyn FinishedTempStore>,
     pub project_teams: Arc<LateProjectTeams>,
+    /// The Briefing section of an agent; the host connects it after the
+    /// hierarchy is built, because the briefing facts read the hierarchy.
+    pub briefing_views: Arc<LateBriefingViews>,
     /// The tasks, task sessions, and task deliveries (0052).
     pub tasks: Arc<dyn TaskStore>,
     /// Opens the task session of a task directive (0052 D8); the
@@ -213,6 +217,7 @@ pub fn build_agent_services(
         presence,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
+    let briefing_views = Arc::new(LateBriefingViews::default());
     // One launcher, so every start sees the tracking that a run holds until
     // its submit (amendment A1).
     let launcher = launcher_of(&wiring);
@@ -225,6 +230,7 @@ pub fn build_agent_services(
             &launcher,
             machine_id,
             Arc::clone(&project_teams),
+            Arc::clone(&briefing_views),
         ))),
         audit: AuditHandlers::new(ListActionsHandler::new(Arc::clone(&action_log))),
         actions: ListActionsHandler::new(Arc::clone(&action_log)),
@@ -259,6 +265,7 @@ pub fn build_agent_services(
         sleep_gate,
         settings: Arc::clone(&wiring.settings),
         project_teams,
+        briefing_views,
     }
 }
 
@@ -385,6 +392,7 @@ fn use_cases(
     launcher: &SessionLauncher,
     machine_id: MachineId,
     project_teams: Arc<LateProjectTeams>,
+    briefing_views: Arc<LateBriefingViews>,
 ) -> AgentUseCases {
     let ender = session_ender(wiring);
     let journal = &wiring.journal;
@@ -447,6 +455,7 @@ fn use_cases(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.additions),
         ),
+        get_briefing: GetBriefingHandler::new(Arc::clone(&wiring.agents), briefing_views),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.projects),

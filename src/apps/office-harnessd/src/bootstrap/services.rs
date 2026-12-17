@@ -288,6 +288,7 @@ pub fn start_with(
         Arc::new(GivenBriefingRepository::new(connection.clone())),
         Arc::clone(&redactor) as Arc<dyn TextRedactor>,
     );
+    agent.briefing_views.connect(Arc::new(briefing.clone()));
     let secret = build_secret_services(
         &connection,
         config,

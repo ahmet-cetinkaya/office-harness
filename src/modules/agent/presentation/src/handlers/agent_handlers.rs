@@ -29,6 +29,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
+use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
@@ -55,10 +56,11 @@ use crate::contracts::{
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json, changes_json,
-    commit_json, comparison_json, content_json, definition_changed_event, diff_json, history_json,
-    listing_json, project_changed_event, project_json, session_json, session_line_json,
-    setting_json, worktree_info_json, worktree_outcome_json, worktree_status_json,
+    agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
+    briefing_view_json, changes_json, commit_json, comparison_json, content_json,
+    definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
+    project_json, session_json, session_line_json, setting_json, worktree_info_json,
+    worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -85,6 +87,7 @@ pub struct AgentUseCases {
     pub set_persona: SetPersonaHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
+    pub get_briefing: GetBriefingHandler,
     pub list_sessions: ListSessionsHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
     pub current_task: CurrentTaskHandler,
@@ -255,6 +258,7 @@ impl AgentHandlers {
             "agent.wake" => self.wake_agent(request),
             "agent.additions.get" => self.get_additions(request),
             "agent.additions.set" => self.set_additions(request),
+            "agent.briefing.get" => self.get_briefing(request),
             "agent.task.set" => self.set_task_text(request),
             "agent.persona.set" => self.set_persona(request),
             "agent.update" => self.update_definition(request),
@@ -630,6 +634,13 @@ impl AgentHandlers {
         let agent_id = parse_agent_id(request)?;
         let view = self.use_cases.get_office_additions.handle(agent_id)?;
         Ok(Success::result(additions_json(&view)))
+    }
+
+    /// `agent.briefing.get` (0068 D14): the Briefing section of one agent.
+    fn get_briefing(&self, request: &Request) -> Result<Success, HandlerError> {
+        let agent_id = parse_agent_id(request)?;
+        let view = self.use_cases.get_briefing.handle(agent_id)?;
+        Ok(Success::result(briefing_view_json(&view)))
     }
 
     fn set_additions(&self, request: &Request) -> Result<Success, HandlerError> {

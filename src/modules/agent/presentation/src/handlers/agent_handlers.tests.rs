@@ -22,6 +22,7 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
+use agent_application::common::interfaces::BriefingViews;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
     FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
@@ -29,15 +30,16 @@ use agent_application::common::interfaces::{
     TaskStore, TerminalHost,
 };
 use agent_application::common::models::{
-    AgentActionEntry, BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent,
-    FileDiff, FolderListing, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
-    SessionProcess, StartTerminal, StoredProcess,
+    AgentActionEntry, BranchComparison, BriefingState, BriefingView, ChangeDelivery, ChangeList,
+    CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, PrepareLaunch, PreparedLaunch,
+    ProbeError, ProcessKind, SessionProcess, StartTerminal, StoredProcess,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
+use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
@@ -738,6 +740,10 @@ fn current_task_handler(stores: &FakeStores) -> CurrentTaskHandler {
     CurrentTaskHandler::new(Arc::clone(&stores.sessions), Arc::clone(&stores.tasks))
 }
 
+fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
+    GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
+}
+
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let ender = SessionEnder::new(
@@ -814,6 +820,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.additions),
         ),
+        get_briefing: briefing_handler(stores),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.projects),
@@ -903,6 +910,33 @@ impl FileView for FakeFileView {
         _: bool,
     ) -> Result<FileDiff, FileViewError> {
         Err(FileViewError::Failed("git is not available".to_owned()))
+    }
+}
+
+/// A briefing that changed after it was given, so the answer shows the text
+/// to come and when it comes.
+struct ChangedBriefing;
+
+impl BriefingViews for ChangedBriefing {
+    fn view(
+        &self,
+        _agent_id: AgentId,
+        is_running: bool,
+    ) -> Result<BriefingView, agent_application::common::errors::ApplicationError> {
+        Ok(BriefingView {
+            state: BriefingState::Changed,
+            text: "given".to_owned(),
+            way: None,
+            given_at: None,
+            reason: None,
+            cut_parts: Vec::new(),
+            current_text: Some("current".to_owned()),
+            delivery: Some(if is_running {
+                ChangeDelivery::NextUpdate
+            } else {
+                ChangeDelivery::NextStart
+            }),
+        })
     }
 }
 
@@ -1896,4 +1930,48 @@ fn a_comparison_request_maps_its_refusals_to_the_contract_codes() {
         &json!({"agent_id": without_worktree}),
     )));
     assert_eq!(text, "this agent has no own worktree");
+}
+
+#[test]
+fn a_briefing_request_answers_the_section_by_the_status_of_the_agent_and_sends_no_event() {
+    let running = AgentId::generate();
+    let stopped = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(running, AgentStatus::Working);
+    agents.insert_new(stopped, AgentStatus::Stopped);
+
+    let working = handlers.handle(&request("agent.briefing.get", &agent_id_field(running)));
+    let idle = handlers.handle(&request("agent.briefing.get", &agent_id_field(stopped)));
+
+    let (
+        Response::Success {
+            result: working_view,
+            ..
+        },
+        Response::Success {
+            result: idle_view, ..
+        },
+    ) = (&working.response, &idle.response)
+    else {
+        panic!("expected two answers, got {working:?} and {idle:?}");
+    };
+    assert_eq!(working_view["state"], "changed");
+    assert_eq!(working_view["current_text"], "current");
+    assert_eq!(working_view["delivery"], "next_update");
+    assert_eq!(idle_view["delivery"], "next_start");
+    assert!(working.events.is_empty() && idle.events.is_empty());
+}
+
+#[test]
+fn a_briefing_request_for_an_unknown_agent_is_not_found_and_without_an_id_is_invalid() {
+    let (_agents, handlers) = single_agent_office();
+
+    let unknown = handlers.handle(&request(
+        "agent.briefing.get",
+        &agent_id_field(AgentId::generate()),
+    ));
+    let missing = handlers.handle(&request("agent.briefing.get", &json!({})));
+
+    assert_eq!(failure_of(&unknown).0, "not_found");
+    assert_eq!(failure_of(&missing).0, "invalid");
 }

@@ -7,7 +7,7 @@ use agent_domain::services::{Briefing, BriefingWay, WhoAmI, build_briefing, who_
 use kernel::{AgentId, TextRedactor};
 
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{BriefingFactsSource, GivenBriefingStore};
+use crate::common::interfaces::{BriefingFactsSource, BriefingViews, GivenBriefingStore};
 use crate::common::models::{BriefingState, BriefingView, ChangeDelivery, GivenBriefing};
 
 /// Builds the current briefing of an agent, keeps the one that reached it,
@@ -129,6 +129,12 @@ impl BriefingService {
 
     fn failed_builds(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {
         self.failures.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl BriefingViews for BriefingService {
+    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
+        Self::view(self, agent_id, is_running)
     }
 }
 

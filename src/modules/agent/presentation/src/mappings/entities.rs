@@ -2,7 +2,10 @@
 
 use agent_application::commands::delete_agent::WorktreeOutcome;
 use agent_application::common::interfaces::WorktreeInfo;
-use agent_application::common::models::{AdditionsView, SessionLine, SessionView, TaskSessionLine};
+use agent_application::common::models::{
+    AdditionsView, BriefingState, BriefingView, ChangeDelivery, SessionLine, SessionView,
+    TaskSessionLine,
+};
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
@@ -205,6 +208,40 @@ pub fn additions_json(view: &AdditionsView) -> Value {
     body["updated_at"] = json!(view.record.updated_at.as_unix_millis());
     body["applies_next_session"] = json!(view.applies_next_session);
     body
+}
+
+/// The Briefing section of an agent for `agent.briefing.get` (0068 D14).
+/// `way`, `given_at`, `reason`, `current_text`, and `delivery` are null when
+/// the state has none; `cut_parts` lists the words of the parts that were cut.
+#[must_use]
+pub fn briefing_view_json(view: &BriefingView) -> Value {
+    json!({
+        "state": briefing_state_word(view.state),
+        "text": view.text,
+        "way": view.way.map(agent_domain::services::BriefingWay::as_str),
+        "given_at": view.given_at.map(kernel::Timestamp::as_unix_millis),
+        "reason": view.reason,
+        "cut_parts": view.cut_parts.iter().map(|part| part.as_str()).collect::<Vec<_>>(),
+        "current_text": view.current_text,
+        "delivery": view.delivery.map(briefing_delivery_word),
+    })
+}
+
+fn briefing_state_word(state: BriefingState) -> &'static str {
+    match state {
+        BriefingState::NeverBriefed => "never_briefed",
+        BriefingState::Briefed => "briefed",
+        BriefingState::Changed => "changed",
+        BriefingState::NoBriefing => "no_briefing",
+        BriefingState::CouldNotBeGiven => "could_not_be_given",
+    }
+}
+
+fn briefing_delivery_word(delivery: ChangeDelivery) -> &'static str {
+    match delivery {
+        ChangeDelivery::NextUpdate => "next_update",
+        ChangeDelivery::NextStart => "next_start",
+    }
 }
 
 /// A session with `can_continue` and, when it is false, `reason`.
