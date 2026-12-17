@@ -10,4 +10,4 @@ Evaluated 2026-12-17 by the spec writer; an independent read follows.
 - [x] At least two PRESERVED statements name behavior that must keep working.
 - [x] At most ten requirements in this change.
 - [x] Defaults are recorded under Assumptions.
-- [x] No open [NEEDS CLARIFICATION] marker. Deferred owner decisions are listed under Clarifications; the spec stays draft until they are settled.
+- [x] No open [NEEDS CLARIFICATION] marker. The owner-side decisions are recorded under Clarifications (decided on the owner's behalf, the owner may overturn); the spec stays draft until a gate approves it.

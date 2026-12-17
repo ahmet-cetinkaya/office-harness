@@ -15,10 +15,10 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 
 ## Context
 
-- This change depends on 0068 (agent briefing, in progress, not merged). It adds one part to the briefing of 0068/FR-001, so it changes 0068 entries only after 0068 has shipped (the dependency rule of the spec contract). Until then the plan of this change waits.
+- This change depends on 0068 (agent briefing, in progress, not merged). It adds one part to the briefing of 0068/FR-001 and one cut step to 0068/FR-009, so it modifies those entries, and 0068/SC-009, in the MODIFIED block below, and its ship step waits until 0068 has shipped (the dependency rule of the spec contract). Until then the plan of this change waits.
 - 0068 gives each agent a briefing about itself and the office channel (0068/FR-001), at each session start (0068/FR-002), and updates it while the agent runs (0068/FR-004). It has no text that teaches the office as a whole, and it has no setting that the person edits other than the persona of one agent (0068/FR-006).
 - The requests that a CEO may send today are in [Agent API](../../../docs/agent-api.md): create leads and members, start, stop, give new tasks to, and send directives to its descendants, report, read the board and schedules, and change the definition of its descendants. 0074 (CEO office control) adds more requests; the default guide names only the requests that the running office answers (FR-001).
-- The word "expert approval" in the owner's request has no meaning in the product today. The assumptions record the default that this spec adopts.
+- The words "expert approval" in the owner's request have no meaning in the product today. A1 records what they mean here: a confirmation dialog.
 - The requirements describe behavior only. The plan decides how to build them.
 
 ## Terms
@@ -80,6 +80,14 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 - **FR-009** (US1): THE SYSTEM SHALL keep the briefing at most 8,192 characters under 0068/FR-009 with the guide counted in, and SHALL cut the guide only after the persona and from its end, so that the briefing never loses the office channel rule or the request names of 0068/FR-001; a cut guide SHALL name itself in the note of 0068/FR-009 as "guide".
 - **FR-010** (US1, US2): THE SYSTEM SHALL replace each stored secret value in the guide as 0026/FR-012 does and SHALL show the guide in visible form (0015/FR-003) in the briefing and in Settings; WHILE the guide is the default guide and the app has a newer default, THE SYSTEM SHALL use the newer one, and WHILE the guide is custom, THE SYSTEM SHALL keep it and show "A newer default guide exists" with a way to read it.
 
+### MODIFIED
+
+Text taken from the 0068 draft on its branch; the numbers 4,000 and 8,192 follow that text. If 0068 changes before it ships, these three entries follow it.
+
+- **0068/FR-001** (US1): WHEN the office gives an agent a briefing, THE SYSTEM SHALL build it from the current tree and definition and include, in this order: the agent's name, role (CEO, team lead, member, "temp" for a temp, and "no role" for an agent without a role), team ("no team" when it has none) and project; its persona when it has one; its lead's name and role, or that its lead is the person; the names and roles of its direct members, at most 20, and "and <k> more" after them, or that it has no members and cannot send directives; that the office channel is the only path to other agents of the office; the call helper and the request names, with one example each, to ask who it is and who it can reach (FR-008), to read the state of its subtree, to send a directive to a descendant, and to send a report to its lead or to the person; and the names of the environment variables that the call helper reads, never their values; and, for an agent whose role is CEO, after these parts the CEO guide of 0073; SHALL show each name of an agent, team, and project and the persona in visible form (0015/FR-003); THE SYSTEM SHALL NOT put a call credential, a hook secret, or the value of an environment variable of the office additions into a briefing, SHALL replace each stored secret value in it as 0026/FR-012 does, and SHALL keep a briefing at most 8,192 characters long under FR-009, with the CEO guide counted in. (modified by 0073)
+- **0068/FR-009** (US1): WHEN the briefing that FR-001 builds, after the replacement of secret values, passes 8,192 characters, THE SYSTEM SHALL cut parts in this order and stop as soon as the briefing, with the note of this requirement, fits: first the listed names of direct members, one at a time from the end of the list, each counted in "and <k> more"; then the example of each request, keeping the request names; then the end of the persona, down to no persona; then, for a CEO, the end of the CEO guide of 0073, down to no guide; THE SYSTEM SHALL never cut the agent's name, role, team, or project, its lead, the number of its direct members, whether it may send directives, the office channel rule, the rule about the CLI's own messaging, the call helper, the request names, or the names of the environment variables; and SHALL end a shortened briefing with the note "This briefing was shortened (<cut parts>). Ask the office who you are for the rest.", where the cut parts are "member names", "request examples", "persona", and "guide" as they apply. (modified by 0073)
+- **0068/SC-009:** Of 5 briefings built with parts that pass 8,192 characters, one for each stop of FR-009 (after member names, after request examples, inside the persona, at no persona, inside the CEO guide), 5 of 5 are at most 8,192 characters, hold every part that FR-009 never cuts, cut only in the order of FR-009, and end with the note that names the cut parts; 1 of 1 briefing under the limit has nothing cut and no note. (modified by 0073)
+
 ### PRESERVED
 
 - **PB-1:** The briefing of 0068/FR-001 keeps its parts and its order; the guide only follows them.
@@ -128,7 +136,7 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 
 ## Assumptions
 
-- **A1 (expert approval):** The product has no "expert" role. The default is that the person gives the approval in a dialog that names the risk (FR-004); no second person and no password are needed. The owner may ask for a stronger gate. [NEEDS CLARIFICATION: Does "expert approval" mean this confirmation dialog, or a separate expert mode in Settings that unlocks other advanced edits too?]
+- **A1 (expert approval):** The product has no "expert" role. The default is that the person gives the approval in a dialog that names the risk (FR-004); no second person and no password are needed. Decided on the owner's behalf (2026-12-17; the owner may overturn): "expert approval" is this confirmation dialog that explains the risk before a changed guide is saved, and there is no separate expert mode.
 - **A2:** One guide serves the whole office. A guide per project or per CEO is not part of this change.
 - **A3:** The limit of 4,000 characters leaves room in the briefing limit of 8,192 for the facts, the persona, and the request lines of 0068.
 - **A4:** The default guide text is written in plain English and is part of the app. Its exact words are a plan decision; FR-001 fixes what it must cover.
@@ -137,14 +145,13 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 ## Out of scope
 
 - Briefing text for team leads and members beyond what 0068 gives them.
-- MODIFIED blocks for 0068/FR-001 and 0068/FR-009 (the guide joins them): written after 0068 ships, when its final text and limits can be checked; this worktree holds no copy of 0068, so the numbers 4,000 and 8,192 follow its branch text.
 - A guide per agent or per project, and a library of guide versions.
 - A second approver or a password for the edit.
 - New requests that a CEO may send (0074).
 
 ## Clarifications
 
-None.
+- Q: What does "expert approval" for a changed CEO briefing mean? Answer: a confirmation dialog that explains the risk before the changed guide is saved; there is no separate expert mode (FR-004, A1). Decided on the owner's behalf, owner may overturn.
 
 ## Deviations
 

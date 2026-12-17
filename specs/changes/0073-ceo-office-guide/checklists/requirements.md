@@ -10,4 +10,4 @@ Evaluated 2026-12-17 by the spec writer; an independent read follows.
 - [x] At least two PRESERVED statements name behavior that must keep working.
 - [x] At most ten requirements in this change.
 - [x] Defaults are recorded under Assumptions.
-- [ ] One open [NEEDS CLARIFICATION] marker (A1: meaning of "expert approval"); the spec stays draft until it is answered or the default is accepted.
+- [x] No open [NEEDS CLARIFICATION] marker. The owner-side decisions are recorded under Clarifications (decided on the owner's behalf, the owner may overturn); the spec stays draft until a gate approves it.
