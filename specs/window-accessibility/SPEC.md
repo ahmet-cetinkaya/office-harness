@@ -72,8 +72,6 @@ The new window of 0031 and 0032 must work for a user who uses only the keyboard,
 
 ### Key entities
 
-
-
 ### Success criteria
 
 - **0033/SC-001:** With the keyboard alone, from the app start, the user reaches each of the 3 regions with F6 and with Shift+F6, 3 of 3 each way, with 0 pointer actions.
@@ -288,6 +286,10 @@ All criteria are checked by automated tests in a browser against the app with a 
 - Q: What does the new Close button in the header do? → A: Exactly what the dialog's Cancel or Close does, with the accessible name "Close", reachable by the keyboard, with the focus mark.
 
 ### Notes from Deviations
+
+- **Close button when Cancel is unavailable (0045/FR-008).** The shared dialog has no unavailable state for its Close button: the button is always available. The rule holds only because no dialog disables its Cancel or Close action today (0045/A6). A later dialog that disables Cancel needs a new option of the shared dialog first.
+- **First focus (0045/FR-009).** The dialog finds the first control of the body with one selector for focusable elements. The selector does not skip a control that is hidden, and it does not match a `contenteditable` element or a `summary` element. A body whose first control is one of these gets a different first focus than FR-009 names. The dialog also watches only its body and the first child of the body for a size change, so a change in a later child does not recompute the footer room of FR-005.
+- **Extra sentence in two dialogs of 0049.** The "Delete S?" and "Reset the store?" dialogs of the Secrets card end their body with "Press Escape to cancel.", which 0049/FR-006 and 0049/FR-007 do not name. It repeats what the Close button and Escape do (0045/PB-2).
 
 ## Change 0046: App-styled choice fields
 
