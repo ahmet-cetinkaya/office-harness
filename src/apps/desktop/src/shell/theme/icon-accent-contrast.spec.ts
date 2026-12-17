@@ -56,6 +56,10 @@ const inkMatch = INK_ENTRY.exec(palettesSource);
 const INK = { dark: inkMatch?.[1] ?? "", light: inkMatch?.[2] ?? "" };
 
 const HOVER_OPACITY = 0.85;
+// A selected row or choice chip is the accent at 15 percent under main text,
+// on the window and the region surfaces.
+const TINT_OPACITY = 0.15;
+const TINTED_SURFACES = ["bg", "s1"];
 
 /** `front` at `opacity` over `back`, as the browser paints it. */
 function blend(front: string, back: string, opacity: number): string {
@@ -126,6 +130,13 @@ describe("icon palette accents", () => {
           const back = THEMES[theme].get(surface) ?? "";
           expect(
             contrastRatio(INK[theme], blend(accent, back, HOVER_OPACITY)),
+          ).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+        }
+        for (const surface of TINTED_SURFACES) {
+          const back = THEMES[theme].get(surface) ?? "";
+          const text = THEMES[theme].get("fg") ?? "";
+          expect(
+            contrastRatio(text, blend(accent, back, TINT_OPACITY)),
           ).toBeGreaterThanOrEqual(TEXT_MINIMUM);
         }
       });
