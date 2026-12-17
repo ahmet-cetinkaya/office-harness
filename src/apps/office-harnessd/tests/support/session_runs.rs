@@ -20,6 +20,8 @@ pub struct Run {
     pub credential: Option<String>,
     /// The status hook secret the start got in its environment.
     pub hook_secret: Option<String>,
+    /// Every variable the start got, as `(name, value)`.
+    pub environment: Vec<(String, String)>,
 }
 
 impl Run {
@@ -40,6 +42,14 @@ impl Run {
         let (_, after_prefix) = file.split_once(HOOK_PATH_PREFIX)?;
         let (session, _) = after_prefix.split_once('"')?;
         Some(session.to_owned())
+    }
+
+    /// The value of the variable the start got.
+    pub fn variable(&self, name: &str) -> Option<&str> {
+        self.environment
+            .iter()
+            .find(|(candidate, _)| candidate == name)
+            .map(|(_, value)| value.as_str())
     }
 
     pub fn argument_after(&self, option: &str) -> Option<&str> {
@@ -81,6 +91,12 @@ pub fn runs_of(records: &Path) -> Vec<Run> {
                 cli_session_id: sibling("id").filter(|id| !id.is_empty()),
                 credential: sibling("token").filter(|token| !token.is_empty()),
                 hook_secret: sibling("hook-secret").filter(|secret| !secret.is_empty()),
+                environment: sibling("env")
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|line| line.split_once('='))
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .collect(),
             }
         })
         .collect()

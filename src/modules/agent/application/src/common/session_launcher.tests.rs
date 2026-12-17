@@ -13,7 +13,7 @@ use kernel::{AgentId, Timestamp};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AdditionsStore, AgentStore, SessionStore};
-use crate::common::models::{AgentAction, StatusRunResult};
+use crate::common::models::{AgentAction, StatusHookStyle, StatusRunResult};
 use crate::common::session_launcher::{HOOKS_REFUSED_NOTE, LaunchKind};
 use crate::common::sign_in_check::SIGN_IN_TIMEOUT;
 use crate::test_support::Office;
@@ -375,8 +375,29 @@ fn a_batch_script_that_cannot_take_the_settings_path_starts_without_the_hook_arg
     let started = office.terminals.started();
     assert_eq!(started.len(), 1);
     assert!(!started[0].arguments.iter().any(|word| word == "--settings"));
-    assert!(!started[0].has_hook_arguments);
+    assert_eq!(started[0].hook_style, StatusHookStyle::None);
     assert_eq!(started[0].hook_note.as_deref(), Some(HOOKS_REFUSED_NOTE));
+}
+
+#[test]
+fn a_batch_script_that_cannot_take_the_status_options_starts_without_them_and_says_why() {
+    let office = Office::new();
+    office.terminals.make_batch_script("optioned");
+    office
+        .terminals
+        .give_hook_arguments(&["-c", "hooks=%Work%"]);
+    let agent = agent_with(&office, "optioned", AgentStatus::Stopped);
+
+    office.start_agent().handle(agent.id).expect("start");
+
+    let started = office.terminals.started();
+    assert_eq!(started.len(), 1);
+    assert!(!started[0].arguments.iter().any(|word| word == "-c"));
+    assert_eq!(started[0].hook_style, StatusHookStyle::None);
+    assert_eq!(
+        started[0].hook_note.as_deref(),
+        Some("the status options cannot be passed to this command safely")
+    );
 }
 
 #[test]

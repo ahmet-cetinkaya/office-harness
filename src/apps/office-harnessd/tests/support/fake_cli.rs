@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPresence};
 use agent_infrastructure::services::{
     AttributionTiming, CliSessionPresence, Environment, LoginEnvironment,
@@ -99,6 +100,9 @@ pub struct FakeClis {
     /// How long each presence check waits before it answers, as a check of
     /// a slow folder does; none for the real check alone.
     presence_delay: Option<Duration>,
+    /// What the office offers a CLI with run options, in place of the real
+    /// offer of this system.
+    status_options: Option<StatusOptionsOffer>,
 }
 
 /// The real presence check after a wait.
@@ -146,6 +150,7 @@ impl FakeClis {
             sign_in_watch: SignInWatchTiming::default(),
             cli_version: DEFAULT_CLI_VERSION.to_owned(),
             presence_delay: None,
+            status_options: None,
         }
     }
 
@@ -154,6 +159,14 @@ impl FakeClis {
     #[must_use]
     pub fn with_presence_delay(mut self, delay: Duration) -> Self {
         self.presence_delay = Some(delay);
+        self
+    }
+
+    /// Makes the office offer `offer` to a CLI with run options, so a test
+    /// of one system can run on another.
+    #[must_use]
+    pub fn with_status_options(mut self, offer: StatusOptionsOffer) -> Self {
+        self.status_options = Some(offer);
         self
     }
 
@@ -336,6 +349,7 @@ impl FakeClis {
                     real: CliSessionPresence::new(),
                 }) as Arc<dyn SessionPresence>
             }),
+            status_options: self.status_options.clone(),
         }
     }
 
@@ -549,6 +563,7 @@ impl CliShape {
                 "title=\"${5#*:\\\"}\"; printf '%s' \"${title%\\\"*}\" > \"$d/${3##*/}\"; exit 0\n",
                 "fi\n",
             ),
+            Self::Codex => "if [ \"$1 $2\" = 'features list' ]; then exit 0; fi\n",
             _ => "",
         }
     }
@@ -889,7 +904,9 @@ pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiS
             "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\n{start}echo ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\n{submit}wait\n"
         ),
     );
-    format!("{export}{record}")
+    // Before the record of the arguments, so a start that has its arguments
+    // listed has its environment listed.
+    format!("{export}env > \"{folder}/env-$$\"\n{record}")
 }
 
 /// A script body that prints `text` and then keeps the CLI alive for the

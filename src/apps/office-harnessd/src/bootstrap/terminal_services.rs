@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{FileView, SessionPresence, WorktreeManager};
 use agent_domain::value_objects::Settings;
 use agent_infrastructure::services::{
@@ -66,6 +67,10 @@ pub struct LoginSetup {
     /// The check that a CLI still stores a session; `None` is the real one.
     /// Tests give a slow or scripted one (0053 D5).
     pub session_presence: Option<Arc<dyn SessionPresence>>,
+    /// What the office offers a CLI with run options; `None` is the real
+    /// one for this system. A test gives one that a Windows run can take
+    /// (0057 D8).
+    pub status_options: Option<StatusOptionsOffer>,
 }
 
 impl LoginSetup {
@@ -79,6 +84,7 @@ impl LoginSetup {
             attribution: AttributionTiming::default(),
             sign_in_watch: SignInWatchTiming::default(),
             session_presence: None,
+            status_options: None,
         }
     }
 }

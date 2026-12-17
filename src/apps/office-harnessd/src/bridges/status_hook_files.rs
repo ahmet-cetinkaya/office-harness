@@ -4,25 +4,15 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use access_application::common::interfaces::HookSecretStore;
-use agent_application::common::hook_options_gate::{
-    HOOK_STATUS_OFF_REASON, SETTINGS_UNREADABLE_REASON,
-};
-use agent_application::common::interfaces::SettingsStore;
-use agent_application::common::models::StatusHooksRequest;
 use agent_domain::services::program_stem;
-use kernel::AgentId;
 use serde_json::{Value, json};
 use wire::HOOK_PATH_PREFIX;
 
+use super::status_hook_launch::HOOK_SECRET_VARIABLE;
 use crate::bootstrap::ServerLog;
-
-/// The environment variable that carries the session secret to the hooks of
-/// the CLI. The settings file holds no secret (0024 D3).
-pub const HOOK_SECRET_VARIABLE: &str = "OFFICE_HARNESS_HOOK_SECRET";
 
 /// The option that names the office settings file.
 pub const SETTINGS_OPTION: &str = "--settings";
@@ -60,27 +50,9 @@ const HOOK_EVENTS: [&str; 6] = [
 
 const SETTINGS_FILE_EXTENSION: &str = "json";
 
-const NOTE_NO_HOOKS: &str = "this CLI has no status hooks";
-const NOTE_SWITCHED_OFF: &str = HOOK_STATUS_OFF_REASON;
-const NOTE_NOT_LISTENING: &str = "the office was not listening yet";
-const NOTE_SETTINGS_UNREADABLE: &str = SETTINGS_UNREADABLE_REASON;
-const NOTE_OLD_VERSION: &str = "the CLI version does not support status hooks";
-const NOTE_FILE_FAILED: &str = "the office settings file could not be written";
-pub(super) const NOTE_FIRST_REPORT: &str = "no report has arrived yet";
-
-/// What `plan` decided for one session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HookPlan {
-    /// The arguments that name the office settings file, empty for a session
-    /// that gets none.
-    pub arguments: Vec<String>,
-    /// Why the session is estimated, until its first report arrives.
-    pub note: String,
-}
-
-/// The office settings files of the `claude` sessions and the secrets that
-/// go with them (0024 D3, D13). A file and its secret live from the spawn of
-/// a session to its end. Clones share one record.
+/// The office settings files of the `claude` sessions (0024 D3, D13) and the
+/// probe of the CLI version that decides whether a program takes them. Clones
+/// share one record.
 #[derive(Clone)]
 pub struct StatusHookFiles {
     inner: Arc<Inner>,
@@ -88,11 +60,7 @@ pub struct StatusHookFiles {
 
 struct Inner {
     folder: PathBuf,
-    secrets: Arc<dyn HookSecretStore>,
-    settings: Arc<dyn SettingsStore>,
     log: ServerLog,
-    /// The port of the server's listener, known once it is bound.
-    port: OnceLock<u16>,
     /// The programs that answered a version with hooks, for the server's
     /// life. A failed probe, or a version without hooks, is not kept, so the
     /// next start asks again and sees an update. A probe that timed out is
@@ -100,190 +68,45 @@ struct Inner {
     hook_programs: Mutex<HashSet<String>>,
     /// When each program last timed out, so it is not asked again for a while.
     slow_programs: Mutex<HashMap<String, Instant>>,
-    /// The session whose file each running agent has.
-    sessions: Mutex<HashMap<AgentId, String>>,
 }
 
 impl StatusHookFiles {
     #[must_use]
-    pub fn new(
-        folder: PathBuf,
-        secrets: Arc<dyn HookSecretStore>,
-        settings: Arc<dyn SettingsStore>,
-        log: ServerLog,
-    ) -> Self {
+    pub fn new(folder: PathBuf, log: ServerLog) -> Self {
         Self {
             inner: Arc::new(Inner {
                 folder,
-                secrets,
-                settings,
                 log,
-                port: OnceLock::new(),
                 hook_programs: Mutex::default(),
                 slow_programs: Mutex::default(),
-                sessions: Mutex::default(),
             }),
         }
     }
 
-    /// Files over default settings and a fresh secret store, for the tests
-    /// of the bridges that only need something to end.
-    #[cfg(test)]
-    pub(crate) fn for_tests(folder: PathBuf, log: ServerLog) -> Self {
-        struct DefaultSettings;
-        impl SettingsStore for DefaultSettings {
-            fn load(
-                &self,
-            ) -> Result<
-                agent_domain::value_objects::Settings,
-                agent_application::common::errors::PortError,
-            > {
-                Ok(agent_domain::value_objects::Settings::default())
-            }
-            fn save(
-                &self,
-                _settings: &agent_domain::value_objects::Settings,
-            ) -> Result<(), agent_application::common::errors::PortError> {
-                Ok(())
-            }
-        }
-        Self::new(
-            folder,
-            Arc::new(access_infrastructure::services::MemoryHookSecretStore::new().expect("store")),
-            Arc::new(DefaultSettings),
-            log,
-        )
-    }
-
-    /// Tells the files where the listener is. The first port stays.
-    pub fn set_port(&self, port: u16) {
-        let _ = self.inner.port.set(port);
-    }
-
-    /// Decides whether the session of `session_id` gets the office settings
-    /// file, and names its arguments. Nothing is written yet: the host
-    /// writes the file right before the spawn, so a start that never runs
-    /// leaves nothing behind.
+    /// The arguments that name the file of `session_id`. Nothing is written
+    /// yet: the file is written right before the spawn, so a start that
+    /// never runs leaves nothing behind.
     #[must_use]
-    pub fn plan(
-        &self,
-        request: &StatusHooksRequest,
-        session_id: &str,
-        program: &str,
-        environment: &[(String, String)],
-    ) -> HookPlan {
-        match self.reason_for_none(request, program, environment) {
-            Some(note) => HookPlan {
-                arguments: Vec::new(),
-                note,
-            },
-            None => HookPlan {
-                arguments: vec![
-                    SETTINGS_OPTION.to_owned(),
-                    self.file_path(session_id).display().to_string(),
-                ],
-                note: NOTE_FIRST_REPORT.to_owned(),
-            },
-        }
+    pub fn arguments_for(&self, session_id: &str) -> Vec<String> {
+        vec![
+            SETTINGS_OPTION.to_owned(),
+            self.file_path(session_id).display().to_string(),
+        ]
     }
 
-    fn reason_for_none(
-        &self,
-        request: &StatusHooksRequest,
-        program: &str,
-        environment: &[(String, String)],
-    ) -> Option<String> {
-        match request {
-            StatusHooksRequest::Unsupported => return Some(NOTE_NO_HOOKS.to_owned()),
-            StatusHooksRequest::Refused(reason) => return Some(reason.clone()),
-            StatusHooksRequest::Wanted(_) => {}
-        }
-        if let Some(note) = self.switched_off_reason() {
-            return Some(note);
-        }
-        if self.inner.port.get().is_none() {
-            return Some(NOTE_NOT_LISTENING.to_owned());
-        }
-        if !self.supports_hooks(program, environment) {
-            return Some(NOTE_OLD_VERSION.to_owned());
-        }
-        None
-    }
-
-    /// Why the status reports are off for a start: the hook status setting
-    /// is off or cannot be read. `None` when they are on.
-    #[must_use]
-    pub fn switched_off_reason(&self) -> Option<String> {
-        match self.inner.settings.load() {
-            Ok(settings) if !settings.hook_status => Some(NOTE_SWITCHED_OFF.to_owned()),
-            Ok(_) => None,
-            Err(error) => {
-                self.inner
-                    .log
-                    .error(&format!("the status hook setting cannot be read: {error}"));
-                Some(NOTE_SETTINGS_UNREADABLE.to_owned())
-            }
-        }
-    }
-
-    /// Writes the file of `session_id` and issues its secret, for the agent.
-    /// Returns the environment variable for the spawn, or the reason that
-    /// the session runs without hooks.
+    /// Writes the file of `session_id`, which posts to the listener at `port`.
     ///
     /// # Errors
-    /// The note for the agent's details when the secret or the file cannot
-    /// be made.
-    pub fn activate(
-        &self,
-        agent_id: AgentId,
-        session_id: &str,
-    ) -> Result<(String, String), String> {
-        let Some(port) = self.inner.port.get().copied() else {
-            return Err(NOTE_NOT_LISTENING.to_owned());
-        };
-        // A new session replaces the files of the agent's earlier one.
-        self.end(agent_id);
-        let secret = self
-            .inner
-            .secrets
-            .issue(agent_id, session_id)
-            .map_err(|error| {
-                self.inner
-                    .log
-                    .error(&format!("a hook secret cannot be made: {error}"));
-                NOTE_FILE_FAILED.to_owned()
-            })?;
-        if let Err(error) = self.write_file(session_id, port) {
-            self.inner.secrets.revoke_session(session_id);
-            self.inner.log.error(&format!(
-                "the office settings file of a session cannot be written: {error}"
-            ));
-            return Err(NOTE_FILE_FAILED.to_owned());
-        }
-        self.sessions().insert(agent_id, session_id.to_owned());
-        Ok((
-            HOOK_SECRET_VARIABLE.to_owned(),
-            secret.expose_secret().to_owned(),
-        ))
+    /// The folder or the file cannot be made.
+    pub fn write_file(&self, session_id: &str, port: u16) -> std::io::Result<()> {
+        private_fs::create_private_dir_all(&self.inner.folder)?;
+        let contents = settings_file_text(port, session_id);
+        private_fs::replace_private_file(&self.file_path(session_id), contents.as_bytes())
     }
 
-    /// The agent's session ends, or never ran: its secret and its file go.
-    pub fn end(&self, agent_id: AgentId) {
-        self.inner.secrets.revoke_agent(agent_id);
-        let session = self.sessions().remove(&agent_id);
-        if let Some(session_id) = session {
-            self.remove_file(&self.file_path(&session_id));
-        }
-    }
-
-    /// The server stops: every session ends, so every secret and file goes
-    /// (0024/FR-010).
-    pub fn end_all(&self) {
-        let agents: Vec<AgentId> = self.sessions().keys().copied().collect();
-        for agent_id in agents {
-            self.end(agent_id);
-        }
-        self.sweep_stale();
+    /// Deletes the file of `session_id`.
+    pub fn remove_file_of(&self, session_id: &str) {
+        self.remove_file(&self.file_path(session_id));
     }
 
     /// Deletes every office settings file in the folder. At the server's
@@ -303,23 +126,10 @@ impl StatusHookFiles {
         }
     }
 
-    fn sessions(&self) -> MutexGuard<'_, HashMap<AgentId, String>> {
-        self.inner
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn file_path(&self, session_id: &str) -> PathBuf {
         self.inner
             .folder
             .join(format!("{session_id}.{SETTINGS_FILE_EXTENSION}"))
-    }
-
-    fn write_file(&self, session_id: &str, port: u16) -> std::io::Result<()> {
-        private_fs::create_private_dir_all(&self.inner.folder)?;
-        let contents = settings_file_text(port, session_id);
-        private_fs::replace_private_file(&self.file_path(session_id), contents.as_bytes())
     }
 
     fn remove_file(&self, path: &Path) {
@@ -344,7 +154,9 @@ impl StatusHookFiles {
         self.version_at_least(program, environment, MIN_NAME_VERSION)
     }
 
-    fn supports_hooks(&self, program: &str, environment: &[(String, String)]) -> bool {
+    /// Whether `program` answers a version whose CLI has `http` hooks.
+    #[must_use]
+    pub fn supports_hooks(&self, program: &str, environment: &[(String, String)]) -> bool {
         self.version_at_least(program, environment, MIN_HOOK_VERSION)
     }
 
@@ -384,6 +196,19 @@ impl StatusHookFiles {
         self.slow_programs()
             .get(program)
             .is_some_and(|timed_out| timed_out.elapsed() < SLOW_PROGRAM_PAUSE)
+    }
+
+    /// Marks `program` as one that timed out just now.
+    #[cfg(test)]
+    pub(super) fn mark_slow(&self, program: &str) {
+        self.slow_programs()
+            .insert(program.to_owned(), Instant::now());
+    }
+
+    /// Forgets every program that timed out.
+    #[cfg(test)]
+    pub(super) fn forget_slow(&self) {
+        self.slow_programs().clear();
     }
 
     fn slow_programs(&self) -> MutexGuard<'_, HashMap<String, Instant>> {

@@ -269,7 +269,7 @@ mod runs {
             journal: ActionJournal::new(records.clone(), Arc::new(crate::bridges::SystemClock)),
             waits: crate::bridges::WaitTracker::default(),
             hooks: crate::bridges::HookSessions::default(),
-            hook_files: crate::bridges::StatusHookFiles::for_tests(
+            hook_launch: crate::bridges::StatusHookLaunch::for_tests(
                 log_folder.path().join("hooks"),
                 log,
             ),

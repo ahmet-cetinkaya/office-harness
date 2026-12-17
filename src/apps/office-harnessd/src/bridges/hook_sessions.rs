@@ -100,10 +100,18 @@ pub struct ReportOutcome {
 pub enum StatusChannel {
     /// The run reports nothing: its status is estimated.
     None,
-    /// The office settings file of the CLI posts the reports (0024).
-    Hooks,
+    /// The hooks of the CLI post the reports (0024, 0057).
+    Hooks { helper_asks: HelperAsks },
     /// The CLI writes the reports into its terminal output (0053 D7).
     ProgramStatus,
+}
+
+/// Whether the permission ask of a helper sub-agent of the CLI counts as the
+/// agent's own ask (0057 D9). Every other report of a helper is ignored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelperAsks {
+    Ignored,
+    Counted,
 }
 
 /// What a session starts with.
@@ -209,6 +217,9 @@ struct SessionRecord {
     program_events_applied: u64,
     /// The receiver of the terminal events lagged, so the count is unknown.
     program_events_lost: bool,
+    /// The office session whose hooks post the run's reports. A report that
+    /// names another session is from an earlier run and changes nothing.
+    hook_session: Option<String>,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
@@ -296,9 +307,18 @@ impl HookSessions {
                 last_person_input: None,
                 program_events_applied: 0,
                 program_events_lost: false,
+                hook_session: None,
             },
         );
         self.notify(agent_id, Some(state));
+    }
+
+    /// The run of the agent posts its reports under `session`: a report of
+    /// another session, such as a late one of the run before, is dropped.
+    pub fn bind_hook_session(&self, agent_id: AgentId, session: &str) {
+        if let Some(record) = self.locked().get_mut(&agent_id) {
+            record.hook_session = Some(session.to_owned());
+        }
     }
 
     /// The agent's session ends for any reason.
@@ -511,14 +531,32 @@ impl HookSessions {
     }
 
     /// Applies a report of the session that runs in `run`, and says what the
-    /// status machine does with it. A report of a helper sub-agent, of a
-    /// session that is not running, or of an earlier run changes nothing.
+    /// status machine does with it. A report of a helper sub-agent changes
+    /// nothing unless it is a permission ask of a run that counts them; a
+    /// report of a session that is not running or of an earlier run changes
+    /// nothing.
     #[must_use]
     pub fn apply_report(&self, report: &HookReport, run: RunId) -> Option<ReportOutcome> {
-        if report.from_helper {
+        if !self.is_session_of_run(report) {
             return None;
         }
-        self.apply_kind(report.agent_id, report.kind, run, Report::OfHooks)
+        self.apply_kind(
+            report.agent_id,
+            report.kind,
+            run,
+            Report::OfHooks {
+                from_helper: report.from_helper,
+            },
+        )
+    }
+
+    /// False for a report that names another session than the one that the
+    /// run's hooks post under: a run that ended while its report waited.
+    fn is_session_of_run(&self, report: &HookReport) -> bool {
+        self.locked()
+            .get(&report.agent_id)
+            .and_then(|record| record.hook_session.as_deref())
+            .is_none_or(|session| session == report.session)
     }
 
     /// Applies a status report that the CLI wrote into its terminal output.
@@ -593,7 +631,7 @@ impl HookSessions {
     ) -> Option<(ReportOutcome, HookState, HookState)> {
         let mut sessions = self.locked();
         let record = sessions.get_mut(&agent_id)?;
-        if record.run != Some(run) || !record.channel.accepts(report.channel()) {
+        if record.run != Some(run) || !record.channel.accepts(report, kind) {
             return None;
         }
         let before = record.state.clone();
@@ -662,27 +700,28 @@ impl HookSessions {
 /// terminal read it.
 #[derive(Debug, Clone, Copy)]
 enum Report {
-    OfHooks,
+    OfHooks { from_helper: bool },
     OfProgramStatus(Instant),
 }
 
-impl Report {
-    const fn channel(self) -> StatusChannel {
-        match self {
-            Self::OfHooks => StatusChannel::Hooks,
-            Self::OfProgramStatus(_) => StatusChannel::ProgramStatus,
-        }
-    }
-}
-
 impl StatusChannel {
-    /// Whether a report that came over `report` reaches a run of this
-    /// channel. A run of no known channel keeps taking hook reports, as every
-    /// run did before 0053; a terminal report needs its own channel.
-    const fn accepts(self, report: Self) -> bool {
+    /// Whether a report of `kind` reaches a run of this channel. A run of no
+    /// known channel keeps taking hook reports, as every run did before
+    /// 0053; a terminal report needs its own channel. A helper's report
+    /// reaches only a run that counts its asks, and only as an ask.
+    const fn accepts(self, report: Report, kind: HookEventKind) -> bool {
         match report {
-            Self::ProgramStatus => matches!(self, Self::ProgramStatus),
-            Self::Hooks | Self::None => !matches!(self, Self::ProgramStatus),
+            Report::OfProgramStatus(_) => matches!(self, Self::ProgramStatus),
+            Report::OfHooks { from_helper: false } => !matches!(self, Self::ProgramStatus),
+            Report::OfHooks { from_helper: true } => matches!(
+                (self, kind),
+                (
+                    Self::Hooks {
+                        helper_asks: HelperAsks::Counted
+                    },
+                    HookEventKind::PermissionAsked
+                )
+            ),
         }
     }
 }

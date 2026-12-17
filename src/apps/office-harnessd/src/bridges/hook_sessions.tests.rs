@@ -189,6 +189,129 @@ fn a_silent_open_ask_is_not_a_stalled_turn_but_a_silent_compaction_is() {
     );
 }
 
+fn counting_sessions() -> HookSessions {
+    let sessions = HookSessions::new(WaitTracker::default());
+    sessions.session_started_on(
+        agent(),
+        Some(run()),
+        SessionStart {
+            channel: StatusChannel::Hooks {
+                helper_asks: HelperAsks::Counted,
+            },
+            reason: None,
+            note: None,
+        },
+    );
+    sessions
+}
+
+fn helper_report(kind: HookEventKind) -> HookReport {
+    HookReport {
+        from_helper: true,
+        ..report(kind)
+    }
+}
+
+#[test]
+fn a_helper_ask_opens_an_ask_of_a_run_that_counts_helper_asks() {
+    let sessions = counting_sessions();
+    apply(&sessions, HookEventKind::TurnStarted);
+
+    let asked = sessions
+        .apply_report(&helper_report(HookEventKind::PermissionAsked), run())
+        .expect("outcome");
+
+    assert!(asked.ask_opened);
+    assert_eq!(asked.detail, Some(DETAIL_PERMISSION_ASKED));
+    assert!(sessions.ask_open(agent()));
+}
+
+#[test]
+fn every_other_helper_report_changes_nothing_in_a_run_that_counts_helper_asks() {
+    let sessions = counting_sessions();
+    apply(&sessions, HookEventKind::TurnStarted);
+    let before = sessions.state(agent());
+    for kind in [
+        HookEventKind::TurnStopped,
+        HookEventKind::TurnFailed,
+        HookEventKind::TurnStarted,
+        HookEventKind::CompactionStarted,
+        HookEventKind::CompactionEnded,
+    ] {
+        assert_eq!(sessions.apply_report(&helper_report(kind), run()), None);
+    }
+    assert_eq!(sessions.state(agent()), before);
+}
+
+#[test]
+fn a_helper_ask_changes_nothing_in_a_run_that_ignores_helper_asks() {
+    for channel in [
+        StatusChannel::None,
+        StatusChannel::Hooks {
+            helper_asks: HelperAsks::Ignored,
+        },
+    ] {
+        let sessions = HookSessions::new(WaitTracker::default());
+        sessions.session_started_on(
+            agent(),
+            Some(run()),
+            SessionStart {
+                channel,
+                reason: None,
+                note: None,
+            },
+        );
+        assert_eq!(
+            sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run()),
+            None
+        );
+        assert!(!sessions.ask_open(agent()));
+    }
+}
+
+#[test]
+fn a_report_that_names_an_earlier_session_changes_nothing_and_the_bound_one_counts() {
+    let sessions = counting_sessions();
+    sessions.bind_hook_session(agent(), "run-b");
+    let late = HookReport {
+        session: "run-a".to_owned(),
+        ..report(HookEventKind::TurnStarted)
+    };
+    let current = HookReport {
+        session: "run-b".to_owned(),
+        ..report(HookEventKind::TurnStarted)
+    };
+
+    assert_eq!(sessions.apply_report(&late, run()), None);
+    assert_eq!(
+        sessions.state(agent()).expect("state").source,
+        StatusSource::Estimated
+    );
+    assert!(sessions.apply_report(&current, run()).is_some());
+}
+
+#[test]
+fn a_run_without_a_bound_session_takes_the_report_of_any_session() {
+    let sessions = counting_sessions();
+
+    assert!(
+        sessions
+            .apply_report(&report(HookEventKind::TurnStarted), run())
+            .is_some()
+    );
+}
+
+#[test]
+fn a_report_of_the_main_conversation_ends_an_ask_that_a_helper_opened() {
+    let sessions = counting_sessions();
+    let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
+
+    let resumed = apply(&sessions, HookEventKind::TurnStarted);
+
+    assert_eq!(resumed.status_event, StatusEvent::Output);
+    assert!(!sessions.ask_open(agent()));
+}
+
 #[test]
 fn reports_of_helpers_earlier_runs_and_unknown_sessions_change_nothing() {
     let sessions = sessions();
@@ -306,7 +429,12 @@ mod program_status {
 
     #[test]
     fn a_run_on_another_channel_ignores_a_program_status_report() {
-        for channel in [StatusChannel::None, StatusChannel::Hooks] {
+        for channel in [
+            StatusChannel::None,
+            StatusChannel::Hooks {
+                helper_asks: HelperAsks::Ignored,
+            },
+        ] {
             let sessions = HookSessions::new(WaitTracker::default());
             sessions.session_started_on(
                 agent(),

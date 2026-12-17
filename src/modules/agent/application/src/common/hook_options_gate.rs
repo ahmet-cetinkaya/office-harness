@@ -56,7 +56,8 @@ pub const HOOK_STATUS_OFF_REASON: &str = "hook status is off";
 pub const SETTINGS_UNREADABLE_REASON: &str = "the office settings could not be read";
 const NO_VERSION_REASON: &str = "codex gave no version, so it runs without status hooks";
 const OPTIONS_NOT_ACCEPTED_REASON: &str = "codex did not accept the status options";
-const OPTIONS_UNSAFE_REASON: &str = "the status options cannot be passed to this command safely";
+pub(crate) const OPTIONS_UNSAFE_REASON: &str =
+    "the status options cannot be passed to this command safely";
 
 fn older_reason(release: &CheckedRelease) -> String {
     format!(

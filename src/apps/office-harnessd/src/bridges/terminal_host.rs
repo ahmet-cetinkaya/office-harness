@@ -6,7 +6,9 @@ use std::time::Duration;
 use access_application::common::interfaces::AgentCallStore;
 use agent_application::common::errors::TerminalHostError;
 use agent_application::common::interfaces::TerminalHost;
-use agent_application::common::models::{PrepareLaunch, PreparedLaunch, StartTerminal};
+use agent_application::common::models::{
+    PrepareLaunch, PreparedLaunch, StartTerminal, StatusHookStyle,
+};
 use agent_domain::services::program_stem;
 use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
@@ -16,13 +18,13 @@ use terminal_domain::services::{BatchRefusal, first_batch_refusal, is_batch_scri
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
-use super::hook_sessions::{HookSessions, SessionStart, StatusChannel};
+use super::hook_sessions::{HelperAsks, HookSessions, SessionStart, StatusChannel};
 use super::person_input::PersonInput;
 use super::program_status_plan::{
     PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
 };
 use super::sign_in_watch::SignInWatch;
-use super::status_hook_files::{NOTE_FIRST_REPORT, SETTINGS_OPTION, StatusHookFiles};
+use super::status_hook_launch::{NOTE_FIRST_REPORT, StatusHookLaunch};
 use super::terminal_events::AgentTerminalEvent;
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
@@ -54,9 +56,9 @@ pub struct TerminalHostBridge {
     /// Told when a session starts, so that it is estimated until its first
     /// report (0024).
     hook_sessions: HookSessions,
-    /// Makes and removes the office settings file of each `claude` session
-    /// (0024).
-    hook_files: StatusHookFiles,
+    /// Makes the secret, and for `claude` the settings file, of each session
+    /// with status hooks, and takes them back at its end (0024, 0057).
+    hook_launch: StatusHookLaunch,
 }
 
 /// What an agent session needs to call the office back: the store that
@@ -64,8 +66,8 @@ pub struct TerminalHostBridge {
 pub struct AgentCalls {
     pub store: Arc<dyn AgentCallStore>,
     pub helper: CallHelper,
-    /// The office settings files and secrets of the status hooks (0024).
-    pub hook_files: StatusHookFiles,
+    /// The secrets and settings files of the status hooks (0024, 0057).
+    pub hook_launch: StatusHookLaunch,
 }
 
 /// How an agent finds the office again from inside its session.
@@ -99,7 +101,7 @@ impl TerminalHostBridge {
             person_input: PersonInput::default(),
             sign_in_watch: None,
             hook_sessions: HookSessions::default(),
-            hook_files: agent_calls.hook_files,
+            hook_launch: agent_calls.hook_launch,
         }
     }
 
@@ -155,7 +157,7 @@ impl TerminalHost for TerminalHostBridge {
             })
             .map_err(|error| failed(&error))?;
         let program = prepared.program.to_string_lossy().into_owned();
-        let hooks = self.hook_files.plan(
+        let hooks = self.hook_launch.plan(
             &request.status_hooks,
             &request.session_id.to_string(),
             &program,
@@ -163,7 +165,7 @@ impl TerminalHost for TerminalHostBridge {
         );
         let takes_name_option = request.wants_name_option
             && self
-                .hook_files
+                .hook_launch
                 .takes_name_option(&program, &prepared.environment);
         Ok(PreparedLaunch {
             is_batch_script: is_batch_script(&program),
@@ -210,10 +212,10 @@ impl TerminalHost for TerminalHostBridge {
             .typed_input
             .as_ref()
             .map(|_| self.events.subscribe());
-        let mut hooks = self.activate_hooks(request);
+        let mut hooks = spawn_hooks(&self.hook_launch, request);
         self.plan_program_status(request, &mut hooks);
         if let Err(error) = self.add_call_credential(request, &mut hooks.environment) {
-            self.hook_files.end(request.agent_id);
+            self.hook_launch.end(request.agent_id);
             return Err(error);
         }
         self.launcher
@@ -230,7 +232,7 @@ impl TerminalHost for TerminalHostBridge {
             .inspect_err(|_| {
                 self.calls
                     .revoke_session(request.agent_id, &request.session_id.to_string());
-                self.hook_files.end(request.agent_id);
+                self.hook_launch.end(request.agent_id);
             })
             .map_err(|error| match error {
                 LaunchError::Runtime(TerminalRuntimeError::AlreadyRunning(_)) => {
@@ -258,6 +260,10 @@ impl TerminalHost for TerminalHostBridge {
                 note: request.session_note.clone(),
             },
         );
+        if matches!(hooks.channel, StatusChannel::Hooks { .. }) {
+            self.hook_sessions
+                .bind_hook_session(request.agent_id, &request.session_id.to_string());
+        }
         // After the session record exists, so that the question hold of a Pi
         // run is read from its first moment. A start holds the status order,
         // so the status bridge applies no event of this run before then.
@@ -348,7 +354,7 @@ impl TerminalHostBridge {
             return;
         }
         let plan = ProgramStatusPlan::decide(&ProgramStatusInputs {
-            switched_off: self.hook_files.switched_off_reason(),
+            switched_off: self.hook_launch.switched_off_reason(),
             environment: &hooks.environment,
             without_terminal_interface: request.without_terminal_interface,
         });
@@ -365,47 +371,69 @@ impl TerminalHostBridge {
             ProgramStatusPlan::Estimated(reason) => hooks.reason = Some(reason),
         }
     }
+}
 
-    /// Makes the file and the secret right before the spawn. A session whose
-    /// file cannot be made runs without the option that names it.
-    fn activate_hooks(&self, request: &StartTerminal) -> SpawnHooks {
-        let mut hooks = SpawnHooks {
-            arguments: request.arguments.clone(),
-            environment: request.environment.clone(),
-            reason: request.hook_note.clone(),
-            channel: StatusChannel::None,
-        };
-        if !request.has_hook_arguments {
-            return hooks;
+/// Makes the secret, and for `claude` the file, right before the spawn. A
+/// session whose secret or file cannot be made runs without the arguments
+/// that the office added, and says why.
+fn spawn_hooks(launch: &StatusHookLaunch, request: &StartTerminal) -> SpawnHooks {
+    // Every start ends what the earlier run of the agent had, also one that
+    // gets no hooks: the exit of that run is dropped when a start replaced it.
+    launch.end(request.agent_id);
+    let mut hooks = SpawnHooks {
+        arguments: request.arguments.clone(),
+        environment: request.environment.clone(),
+        reason: request.hook_note.clone(),
+        channel: StatusChannel::None,
+    };
+    if request.hook_style == StatusHookStyle::None {
+        return hooks;
+    }
+    let session_id = request.session_id.to_string();
+    match launch.activate(request.agent_id, &session_id, request.hook_style) {
+        Ok(environment) => {
+            hooks.environment.extend(environment);
+            hooks.channel = StatusChannel::Hooks {
+                helper_asks: helper_asks_of(request.hook_style),
+            };
         }
-        match self
-            .hook_files
-            .activate(request.agent_id, &request.session_id.to_string())
-        {
-            Ok(secret) => {
-                hooks.environment.push(secret);
-                hooks.channel = StatusChannel::Hooks;
-            }
-            Err(reason) => {
-                remove_settings_arguments(&mut hooks.arguments);
-                hooks.reason = Some(reason);
-            }
+        Err(reason) => {
+            let added = launch.arguments_added(request.hook_style, &session_id);
+            remove_hook_arguments(&mut hooks.arguments, &added);
+            hooks.reason = Some(reason);
         }
-        hooks
+    }
+    hooks
+}
+
+/// A CLI with run options reports the permission asks of its helper
+/// sub-agents too, as its own (0057 D9); a CLI with a settings file does not.
+const fn helper_asks_of(style: StatusHookStyle) -> HelperAsks {
+    match style {
+        StatusHookStyle::RunOptions => HelperAsks::Counted,
+        StatusHookStyle::SettingsFile | StatusHookStyle::None => HelperAsks::Ignored,
     }
 }
 
-/// Removes the last `--settings <file>` pair, the one that the office added.
-fn remove_settings_arguments(arguments: &mut Vec<String>) {
+/// Removes the last occurrence of `added`, the arguments that the office put
+/// at the end of the command. Arguments of the person that look the same are
+/// never the last occurrence, because the office's come after them.
+fn remove_hook_arguments(arguments: &mut Vec<String>, added: &[String]) {
+    if added.is_empty() {
+        return;
+    }
     if let Some(position) = arguments
-        .iter()
-        .rposition(|argument| argument == SETTINGS_OPTION)
+        .windows(added.len())
+        .rposition(|window| window == added)
     {
-        let end = (position + 2).min(arguments.len());
-        arguments.drain(position..end);
+        arguments.drain(position..position + added.len());
     }
 }
 
 fn refused(error: &TerminalError) -> TerminalHostError {
     TerminalHostError::Refused(error.to_string())
 }
+
+#[cfg(test)]
+#[path = "terminal_host.tests.rs"]
+mod tests;

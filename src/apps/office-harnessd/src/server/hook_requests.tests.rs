@@ -11,6 +11,8 @@ fn each_cli_event_name_maps_to_one_kind_and_others_to_none() {
         ("PermissionRequest", HookEventKind::PermissionAsked),
         ("PreCompact", HookEventKind::CompactionStarted),
         ("PostCompact", HookEventKind::CompactionEnded),
+        ("PostToolUse", HookEventKind::TurnStarted),
+        ("Interrupt", HookEventKind::TurnStopped),
     ];
     for (name, kind) in pairs {
         assert_eq!(HookEventKind::from_cli_event(name), Some(kind));

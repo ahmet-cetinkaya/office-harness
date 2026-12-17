@@ -57,6 +57,7 @@ mod secret_bridges;
 mod sign_in_watch;
 mod status_command_bridge;
 mod status_hook_files;
+mod status_hook_launch;
 mod status_hook_options;
 mod subtree_requests;
 mod system_clock;
@@ -98,8 +99,8 @@ pub use directive_bridges::{
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
-    DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HookSessions, HookState,
-    SessionStart, StatusChannel, StatusSource, TypingBlock,
+    DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HelperAsks, HookSessions,
+    HookState, SessionStart, StatusChannel, StatusSource, TypingBlock,
 };
 pub use hook_status_bridge::{HookStatusBridge, ProgramStatusFollower};
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
@@ -130,7 +131,8 @@ pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
-pub use status_hook_files::{HOOK_SECRET_VARIABLE, HookPlan, SETTINGS_OPTION, StatusHookFiles};
+pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
+pub use status_hook_launch::{HOOK_SECRET_VARIABLE, HOOK_URL_VARIABLE, HookPlan, StatusHookLaunch};
 pub use status_hook_options::status_options_offer;
 pub use subtree_requests::{
     SubtreeRequestsBridge, delete_worktrees, subtree_worktrees, worktree_report,

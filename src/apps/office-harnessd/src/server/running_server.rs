@@ -103,7 +103,7 @@ fn spawn_terminal_bridges(
         journal: services.agent.journal.clone(),
         waits: services.terminal.person_input.wait_tracker().clone(),
         hooks: services.terminal.hook_sessions.clone(),
-        hook_files: services.hook_files.clone(),
+        hook_launch: services.hook_launch.clone(),
         program_status: Arc::new(hook_bridge),
     }
     .spawn(services.terminal.events.subscribe());
@@ -490,7 +490,7 @@ impl Server {
             .map_err(ServerError::Bind)?;
         let address = listener.local_addr().map_err(ServerError::Bind)?;
         let port = address.port();
-        services.hook_files.set_port(port);
+        services.hook_launch.set_port(port);
         let start_nonce = RandomNonceSource
             .next_nonce()
             .map_err(ServerError::StartNonce)?;

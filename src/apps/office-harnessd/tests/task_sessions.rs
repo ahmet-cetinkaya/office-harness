@@ -481,6 +481,44 @@ per_shape!(a_second_directive_for_a_task_continues_its_session_by_id:
     Pi => a_pi_task_directive_for_an_earlier_task_continues_it_with_its_session_id,
 );
 
+/// 0057 T5a: a `codex` task run and the reopen of its session get the status
+/// option last, after the `resume` words of the reopen.
+#[tokio::test]
+async fn a_codex_task_run_and_its_reopen_get_the_status_option_at_the_end() {
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office =
+        TaskOffice::open_with_clis(CliShape::Codex, None, DEFAULT_QUIET_PERIOD_MS, clis).await;
+    let offered = match office_harnessd::bridges::status_options_offer() {
+        agent_application::common::hook_options_gate::StatusOptionsOffer::Value(value) => value,
+        agent_application::common::hook_options_gate::StatusOptionsOffer::Unavailable(reason) => {
+            panic!("this system offers no status options: {reason}")
+        }
+    };
+    let option = ["-c".to_owned(), offered];
+    office.person_types().await;
+    let (index, first_id) = office.first_task(json!({"task_name": "fix login"})).await;
+    office
+        .send(TASK_TEXT, json!({"task_name": "add search"}))
+        .await;
+    office
+        .wait_for_typed(index + 1, &submitted(CliShape::Codex, TASK_TEXT))
+        .await;
+
+    office.send(FOLLOW_UP_TEXT, json!({"task_id": "T-1"})).await;
+
+    let runs = office
+        .wait_for_typed(index + 2, &submitted(CliShape::Codex, FOLLOW_UP_TEXT))
+        .await;
+    assert_eq!(runs[index].arguments, option, "the new task run");
+    let reopen = [
+        continue_arguments(CliShape::Codex, &first_id),
+        option.to_vec(),
+    ]
+    .concat();
+    assert_eq!(runs[index + 2].arguments, reopen, "the reopen");
+    Box::pin(office.stop()).await;
+}
+
 /// FR-005 failure: the CLI no longer has T-1's session, so the office starts
 /// no continue, opens a new task session, lists the earlier one as "cannot
 /// be reopened", and records why for the sender and the target.

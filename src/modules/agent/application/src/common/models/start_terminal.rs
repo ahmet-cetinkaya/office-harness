@@ -83,9 +83,10 @@ pub struct StartTerminal {
     pub environment: Vec<(String, String)>,
     /// Typed into the terminal after its first output, as a paste.
     pub typed_input: Option<String>,
-    /// True when `arguments` carry the office settings file of 0024, which
-    /// the host makes right before the spawn.
-    pub has_hook_arguments: bool,
+    /// The style of the status hook arguments that `arguments` carry, which
+    /// the host backs with a secret (and a settings file) right before the
+    /// spawn (0024); `None` when they carry none.
+    pub hook_style: StatusHookStyle,
     /// The note of `PreparedLaunch::hook_note`.
     pub hook_note: Option<String>,
     /// The note of `SessionCommand::note`: why the office cannot continue

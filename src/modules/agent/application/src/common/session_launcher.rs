@@ -15,7 +15,9 @@ use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
-use crate::common::hook_options_gate::{HookOptionsDecision, HookOptionsGate, StatusOptionsOffer};
+use crate::common::hook_options_gate::{
+    HookOptionsDecision, HookOptionsGate, OPTIONS_UNSAFE_REASON, StatusOptionsOffer,
+};
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, Presence,
     PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore, SessionTracking,
@@ -768,7 +770,8 @@ impl SessionLauncher {
         };
         let unchecked = launch.clone();
         let mut command = session_command(&*adapter, &plan, kind)?;
-        if let Err(refused) = self.validate_with_hooks(&mut launch, &mut command) {
+        let hook_style = adapter.status_hook_style();
+        if let Err(refused) = self.validate_with_hooks(&mut launch, &mut command, hook_style) {
             if plan.session_name.is_none() {
                 return Err(refused);
             }
@@ -777,7 +780,7 @@ impl SessionLauncher {
             plan.session_name = None;
             launch = unchecked;
             command = session_command(&*adapter, &plan, kind)?;
-            self.validate_with_hooks(&mut launch, &mut command)?;
+            self.validate_with_hooks(&mut launch, &mut command, hook_style)?;
         }
         Ok(Prepared {
             folder: folder.to_path_buf(),
@@ -816,12 +819,14 @@ impl SessionLauncher {
 
     /// Adds the hook arguments of 0024 to the command and checks the whole
     /// line. A line that the host refuses only because of them (a settings
-    /// path that a batch script cannot receive safely) starts without them,
-    /// as a session with estimated status, instead of refusing the start.
+    /// path or status options that a batch script cannot receive safely)
+    /// starts without them, as a session with estimated status, instead of
+    /// refusing the start.
     fn validate_with_hooks(
         &self,
         launch: &mut PreparedLaunch,
         command: &mut SessionCommand,
+        style: StatusHookStyle,
     ) -> Result<(), PrepareError> {
         let own_length = command.arguments.len();
         command
@@ -839,7 +844,7 @@ impl SessionLauncher {
         }
         command.arguments.truncate(own_length);
         launch.hook_arguments.clear();
-        launch.hook_note = Some(HOOKS_REFUSED_NOTE.to_owned());
+        launch.hook_note = Some(hooks_refused_note(style).to_owned());
         self.terminals
             .validate_arguments(launch, &command.arguments)
             .map_err(|error| PrepareError::Refused(host_failure(error)))
@@ -862,7 +867,7 @@ impl SessionLauncher {
             working_folder: prepared.folder.clone(),
             environment: prepared.launch.environment.clone(),
             typed_input: prepared.command.typed_input.clone(),
-            has_hook_arguments: !prepared.launch.hook_arguments.is_empty(),
+            hook_style: hook_style_of(prepared),
             hook_note: prepared
                 .general_reason
                 .clone()
@@ -1242,6 +1247,25 @@ const OWN_SETTINGS_OPTION_NOTE: &str =
 /// characters of a folder name safely).
 pub(crate) const HOOKS_REFUSED_NOTE: &str =
     "the settings file path of the office cannot be passed to this command safely";
+
+/// The note when the host refuses the command line only because of the
+/// hook arguments, by the style of the CLI.
+fn hooks_refused_note(style: StatusHookStyle) -> &'static str {
+    match style {
+        StatusHookStyle::RunOptions => OPTIONS_UNSAFE_REASON,
+        StatusHookStyle::SettingsFile | StatusHookStyle::None => HOOKS_REFUSED_NOTE,
+    }
+}
+
+/// The style of the hook arguments that a start passes, `None` when it
+/// passes none.
+fn hook_style_of(prepared: &Prepared) -> StatusHookStyle {
+    if prepared.launch.hook_arguments.is_empty() {
+        StatusHookStyle::None
+    } else {
+        prepared.adapter.status_hook_style()
+    }
+}
 
 /// The text that the refusal of a continue starts with when the CLI fell
 /// back to the general adapter.
