@@ -6,7 +6,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockCore, type MockCoreOptions } from "./support/mock-core";
-import { navigationRow } from "./support/navigation";
+import { navigationRow, openView } from "./support/navigation";
+import {
+  agent,
+  officeScene,
+  openWindow,
+  organizationTree,
+} from "./support/window-fixtures";
 
 const STORAGE_KEY = "office-harness.icon-color";
 const SERIOUS_IMPACTS = ["serious", "critical"];
@@ -512,4 +518,44 @@ test.describe("Accent", () => {
       .toBe(nordRgb);
   });
 
+  test("FR-007: the selected desk, the selected organization row, and a pressed button show the accent", async ({
+    page,
+  }) => {
+    await seedStorage(page, { text: '{"palette":"nord"}' });
+    await openWindow(page, {
+      agents: [agent("agent-ada", "Ada")],
+      hierarchy: {
+        ceo: { id: "agent-ada", role: "ceo" },
+        teams: [],
+        unassigned: [],
+      },
+    });
+    const nordRgb = "rgb(136, 192, 208)";
+    const desk = officeScene(page).locator("button[data-agent-id='agent-ada']");
+    await desk.click();
+    await expect(desk).toHaveAttribute("aria-current", "true");
+    await expect
+      .poll(() =>
+        desk
+          .locator("[data-plate-name]")
+          .evaluate(
+            (name) =>
+              getComputedStyle(name.closest(".border") ?? name).backgroundColor,
+          ),
+      )
+      .toBe(nordRgb);
+
+    await openView(page, "Organization");
+    const row = organizationTree(page).getByRole("treeitem", { name: /^Ada,/ });
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    expect(
+      await row.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(nordRgb);
+    const pressed = page
+      .getByRole("group", { name: "Status filter" })
+      .getByRole("button", { pressed: true });
+    expect(
+      await pressed.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(nordRgb);
+  });
 });
