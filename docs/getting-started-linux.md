@@ -1,6 +1,6 @@
 # Getting started on Linux
 
-This page tells you how to install office-harness on Linux and use it for the first time. For all features, see the [README](../README.md).
+This page tells you how to install office-harness on Linux and use it for the first time. For all features, see the [documentation index](README.md).
 
 office-harness has two programs:
 
@@ -131,4 +131,4 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 - **"The server has another version".** This happens after you install a new version while the old server runs. Choose "Restart server" and confirm. This stops the running agents.
 - **Before you install a new version,** copy `~/.local/share/office-harness/office.db`. The database upgrade cannot be undone.
 
-For more, see [Troubleshooting](../README.md#troubleshooting) in the README.
+For more, see [Troubleshooting](operations.md#troubleshooting).
