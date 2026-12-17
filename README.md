@@ -472,9 +472,48 @@ The office shows at most one line of what the CLI printed, at most 200 character
 
 ### Status from CLI hooks
 
-For an agent whose CLI is `claude`, the office takes the status from the hooks of the CLI, not from a guess on the output. The office starts the session with its own settings file, which holds report-only hooks. It keeps the file in the `hooks/` folder of the data folder, never in the configuration of the CLI, and your own hooks and settings stay in effect. The status shows within about a second when a turn ends, and a request for permission shows as "asks permission". The details of the agent show the status source, `exact`, `estimated`, or `late`. `pi` reports its status in its own terminal output (see [Pi](#pi)). The other CLIs use the quiet period.
+For an agent whose CLI is `claude`, the office takes the status from the hooks of the CLI, not from a guess on the output. The office starts the session with its own settings file, which holds report-only hooks. It keeps the file in the `hooks/` folder of the data folder, never in the configuration of the CLI, and your own hooks and settings stay in effect. The status shows within about a second when a turn ends, and a request for permission shows as "asks permission". The details of the agent show the status source, `exact`, `estimated`, or `late`. `codex` reports through one option that the office adds to its command line (see [Status hooks for codex](#status-hooks-for-codex)). `pi` reports its status in its own terminal output (see [Pi](#pi)). The other CLIs use the quiet period.
 
 The setting is on by default. To turn it off, open "Status from CLI hooks" in the "Settings" view. A client can use `settings.set` and the key `hook_status` (`on` or `off`). A change applies from the next session start of each agent. When an agent's command or additions already pass a settings option to `claude`, the office adds no file and the session stays estimated.
+
+### Status hooks for codex
+
+An agent whose command runs `codex` gets the same exact status. It needs `codex` 0.166.0 or later, up to the newest version that the office has checked (0.166.0 in this release). A newer version runs as before, estimated, until a later office release has checked it. A version inside that range that the office did not check itself is trusted.
+
+What the office adds to a `codex` start:
+
+- One `-c` option at the end of the command line. It holds seven report-only status hooks, and the trust of exactly those hooks, for that run only. Each hook runs `office-harnessd hook-report <event>`, found through `OFFICE_HARNESS_CLI`.
+- Two environment values, `OFFICE_HARNESS_HOOK_SECRET` and `OFFICE_HARNESS_HOOK_URL`, so the report program can send the report to the office. The secret is on no command line.
+- No file. The office writes nothing in the folders of `codex`, and reads nothing from them to find the status.
+
+The office never skips hook trust: it passes no `--dangerously-bypass-hook-trust`, and the trust of its own hooks travels in the option. Your own hooks, their trust, and your settings stay as they are. The report program always ends within 2 seconds and has no effect on `codex`, also when the office does not answer.
+
+Before it adds the option, the office checks the version of `codex` and asks `codex` itself to load the option, offline and within 5 seconds. The answer is kept for the life of the server for that program and version.
+
+`codex` starts a session that has a `-c` option without the shared background server. The session shows and works in its terminal as before.
+
+The session stays `estimated`, with the reason in the details, when:
+
+- the hook status setting is off;
+- the `codex` version is older than 0.166.0, newer than the checked range, or not known;
+- `codex` did not accept the options, or did not answer the check within 5 seconds;
+- the command, or the additions, already set `codex` hook options (`-c hooks...`, `--enable hooks`, `--dangerously-bypass-hook-trust`);
+- the command runs `codex` without its interactive screen (`exec`, `review`, `--remote`, and similar);
+- the command holds `--`, so the office adds no option;
+- the command is a batch script that cannot take the option safely;
+- your login shell is PowerShell on Linux or macOS;
+- the system is Windows. The office does not use the hooks there until the hook shell of `codex` has been checked on a real Windows machine;
+- a turn starts and no report arrives within one second (work without a report). The next report makes the session exact again;
+- the first start ended early with a non-zero exit code. The office then starts the session once more without the options and says so in the details. This restart is only for a start that ends in its first seconds with no report and no input. A task session that ends this way is not restarted; its directive is withdrawn with the reason.
+
+The setting and the way to turn it off are the same as for `claude` (see above).
+
+Known limits:
+
+- A `codex` that you start from an npm `codex.cmd` shim on Windows follows the Windows rule. When a later release enables the Windows hooks, the office can still refuse the option for a `.cmd` shim as an unsafe batch start, so that agent stays estimated.
+- A `codex` tool or a `!` command of yours can read the session secret from the environment. It authorizes only the status reports of its own session.
+- `codex` reports no failed turn. After a turn that ends with an error, the session turns `late` after the quiet period.
+- Output that the start files of your shell print can reach a hook before its command runs. The office cannot silence it.
 
 ### Pi
 
@@ -507,7 +546,7 @@ When the command already chooses its own session (`--session`, `--session-id`, `
 
 ## Calling the office from an agent
 
-While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
+While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. A `codex` session with the status hooks on gets that one and a fifth, `OFFICE_HARNESS_HOOK_URL`, the address that the reports go to. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
 
 | Variable                     | Value                                                                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

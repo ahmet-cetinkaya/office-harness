@@ -28,6 +28,7 @@ use super::terminal_requests::{
     ConnectionTerminals, FRAME_BACKLOG, TERMINAL_PREFIX, TerminalAnswer,
 };
 use super::waiting_requests::WaitingGateway;
+use crate::bridges::{OFFICE_ONLY_RETRY, RETRY_START_REQUEST};
 
 /// How many answers of agent requests may wait for one connection to send them.
 const RESPONSE_BACKLOG: usize = 64;
@@ -53,6 +54,7 @@ fn refusal_for_clients(kind: &str) -> Option<&'static str> {
     match kind {
         SLEEP_REQUEST => Some(OFFICE_ONLY_SLEEP),
         WAKE_REQUEST => Some(WAKE_THROUGH_WATCH),
+        RETRY_START_REQUEST => Some(OFFICE_ONLY_RETRY),
         _ => None,
     }
 }

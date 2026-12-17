@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPresence};
 use agent_infrastructure::services::{
     AttributionTiming, CliSessionPresence, Environment, LoginEnvironment,
@@ -99,6 +100,9 @@ pub struct FakeClis {
     /// How long each presence check waits before it answers, as a check of
     /// a slow folder does; none for the real check alone.
     presence_delay: Option<Duration>,
+    /// What the office offers a CLI with run options, in place of the real
+    /// offer of this system.
+    status_options: Option<StatusOptionsOffer>,
 }
 
 /// The real presence check after a wait.
@@ -146,6 +150,7 @@ impl FakeClis {
             sign_in_watch: SignInWatchTiming::default(),
             cli_version: DEFAULT_CLI_VERSION.to_owned(),
             presence_delay: None,
+            status_options: None,
         }
     }
 
@@ -154,6 +159,14 @@ impl FakeClis {
     #[must_use]
     pub fn with_presence_delay(mut self, delay: Duration) -> Self {
         self.presence_delay = Some(delay);
+        self
+    }
+
+    /// Makes the office offer `offer` to a CLI with run options, so a test
+    /// of one system can run on another.
+    #[must_use]
+    pub fn with_status_options(mut self, offer: StatusOptionsOffer) -> Self {
+        self.status_options = Some(offer);
         self
     }
 
@@ -290,6 +303,63 @@ impl FakeClis {
         self.add(shape.program(), &session_store_body(shape, records));
     }
 
+    /// As `add_session_cli` for `codex`, which ends a start that has the
+    /// office's status option at once with exit code 1, as a `codex` that
+    /// does not accept it does (0057 D11); `error_line` is what it prints
+    /// first, if anything. Its check of the option still passes, and a start
+    /// without the option runs as usual.
+    #[cfg(unix)]
+    pub fn add_codex_refusing_options(&self, records: &Path, error_line: Option<&str>) {
+        let print = error_line.map_or_else(String::new, |line| format!("echo '{line}'; "));
+        let refusal = format!(
+            "for argument in \"$@\"; do case \"$argument\" in hooks=*) {print}exit 1;; esac; done\n"
+        );
+        let body = session_store_body(CliShape::Codex, records).replacen(
+            "id=''\n",
+            &format!("{refusal}id=''\n"),
+            1,
+        );
+        self.add(CliShape::Codex.program(), &body);
+    }
+
+    /// Adds a fake `codex` that runs the office's status hooks as `codex`
+    /// does: each typed key names an event, and the fake runs the command
+    /// that the office's `-c` value holds for that event through `sh -c`,
+    /// with the event's JSON on standard input (0057 T7). `office_program`
+    /// stands in for the office program that `OFFICE_HARNESS_CLI` names in a
+    /// real session; the key `e` runs `Stop` with the variable empty. The
+    /// fake prints `ran <event> <exit code> <output>` after each hook.
+    #[cfg(unix)]
+    pub fn add_codex_running_hooks(&self, office_program: &Path) {
+        let program = office_program.display();
+        let body = format!(
+            concat!(
+                "if [ \"$1 $2\" = 'features list' ]; then exit 0; fi\n",
+                "value=''; previous=''\n",
+                "for argument in \"$@\"; do [ \"$previous\" = -c ] && value=\"$argument\"; previous=\"$argument\"; done\n",
+                "command_of() {{ printf '%s' \"$value\" | sed -n \"s/.*[{{,]$1=\\[{{hooks=\\[{{type=\\\"command\\\",command=\\\"\\([^,]*\\)\\\",timeout=3}}\\]}}\\].*/\\1/p\" | sed 's/\\\\\"/\"/g'; }}\n",
+                "echo ready\n",
+                "while IFS= read -r key; do\n",
+                "key=$(printf '%s' \"$key\" | tr -d '\\r')\n",
+                "cli='{program}'; helper=''\n",
+                "case \"$key\" in\n",
+                "u) event=UserPromptSubmit;; s) event=Stop;; a) event=PermissionRequest;;\n",
+                "h) event=PermissionRequest; helper=',\"agent_id\":\"helper-1\"';; t) event=PostToolUse;;\n",
+                "i) event=Interrupt;; c) event=PreCompact;; C) event=PostCompact;;\n",
+                "e) event=Stop; cli='';;\n",
+                "*) continue;;\n",
+                "esac\n",
+                "hook=$(command_of \"$event\")\n",
+                "[ -n \"$hook\" ] || {{ echo \"no hook for $event\"; continue; }}\n",
+                "output=$(printf '{{\"hook_event_name\":\"%s\"%s}}' \"$event\" \"$helper\" | OFFICE_HARNESS_CLI=\"$cli\" sh -c \"$hook\" 2>&1)\n",
+                "echo \"ran $event $? $output\"\n",
+                "done\n",
+            ),
+            program = program,
+        );
+        self.add(CliShape::Codex.program(), &body);
+    }
+
     /// Adds the fake `pi` with the scripted behavior of `script` (see
     /// `PiScript`). Its sessions go to `$PI_CODING_AGENT_DIR`, which a test
     /// sets through the agent's variables, or else to the fake home.
@@ -336,6 +406,7 @@ impl FakeClis {
                     real: CliSessionPresence::new(),
                 }) as Arc<dyn SessionPresence>
             }),
+            status_options: self.status_options.clone(),
         }
     }
 
@@ -430,8 +501,12 @@ fn delete_files_named_with(folder: &Path, text: &str) {
 /// ends the script as soon as it has started.
 #[cfg(unix)]
 fn write_executable(path: &Path, script: &str) {
-    fs::write(path, script).expect("write script");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("make executable");
+    // Written aside and renamed, because a shell reads a running script as it
+    // goes, so a test can replace a fake that already runs.
+    let aside = path.with_extension("new");
+    fs::write(&aside, script).expect("write script");
+    fs::set_permissions(&aside, fs::Permissions::from_mode(0o755)).expect("make executable");
+    fs::rename(&aside, path).expect("replace script");
     for _ in 0..START_TRIES {
         match Command::new(path)
             .arg("--version")
@@ -549,6 +624,7 @@ impl CliShape {
                 "title=\"${5#*:\\\"}\"; printf '%s' \"${title%\\\"*}\" > \"$d/${3##*/}\"; exit 0\n",
                 "fi\n",
             ),
+            Self::Codex => "if [ \"$1 $2\" = 'features list' ]; then exit 0; fi\n",
             _ => "",
         }
     }
@@ -889,7 +965,9 @@ pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiS
             "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\n{start}echo ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\n{submit}wait\n"
         ),
     );
-    format!("{export}{record}")
+    // Before the record of the arguments, so a start that has its arguments
+    // listed has its environment listed.
+    format!("{export}env > \"{folder}/env-$$\"\n{record}")
 }
 
 /// A script body that prints `text` and then keeps the CLI alive for the

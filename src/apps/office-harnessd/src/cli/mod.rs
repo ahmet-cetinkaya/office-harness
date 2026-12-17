@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The login-start subcommands `register`, `unregister`, and `status`
-//! (plan D13). They run instead of the server and exit.
+//! The subcommands that run instead of the server and exit: the login-start
+//! commands `register`, `unregister`, and `status` (plan D13), the
+//! `agent-call` helper of an agent session, and the `hook-report` sender of a
+//! status hook.
 
 pub mod agent_call;
 mod cli_error;
 mod command;
+pub mod hook_report;
 mod login_item;
 mod login_start;
 mod run;

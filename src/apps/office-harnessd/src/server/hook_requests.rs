@@ -35,8 +35,8 @@ impl HookEventKind {
     #[must_use]
     pub fn from_cli_event(name: &str) -> Option<Self> {
         match name {
-            "UserPromptSubmit" => Some(Self::TurnStarted),
-            "Stop" => Some(Self::TurnStopped),
+            "UserPromptSubmit" | "PostToolUse" => Some(Self::TurnStarted),
+            "Stop" | "Interrupt" => Some(Self::TurnStopped),
             "StopFailure" => Some(Self::TurnFailed),
             "PermissionRequest" => Some(Self::PermissionAsked),
             "PreCompact" => Some(Self::CompactionStarted),
@@ -79,8 +79,9 @@ struct TitleBody {
     session_title: Option<String>,
 }
 
-/// The session title that the CLI shows, from a `UserPromptSubmit` body
-/// (0052 D11); `None` when the body has none.
+/// The session title that the CLI shows, from the body of a report that
+/// starts a turn (0052 D11); `None` when the body has none, as that of a
+/// `codex` `PostToolUse` has not.
 #[must_use]
 pub fn read_session_title(body: &[u8]) -> Option<String> {
     serde_json::from_slice::<TitleBody>(body)
