@@ -3,6 +3,10 @@
 //! What the Report window reads about the computer (0072/FR-005, D4). The
 //! parsing is pure so that tests give it text and environment values.
 
+// The os-release and display-server parsing is used on Linux only; the other
+// systems ask sysinfo, and the tests still cover the parsing everywhere.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
 use std::env;
 use std::path::Path;
 
@@ -100,10 +104,10 @@ fn operating_system() -> Option<String> {
 
 #[cfg(not(target_os = "linux"))]
 fn operating_system() -> Option<String> {
-    let name = sysinfo::System::name()?;
+    let name = sysinfo::System::name().ok()?;
     Some(match sysinfo::System::os_version() {
-        Some(version) => format!("{name} {version}"),
-        None => name,
+        Ok(version) => format!("{name} {version}"),
+        Err(_) => name,
     })
 }
 
