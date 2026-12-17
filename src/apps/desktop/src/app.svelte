@@ -32,6 +32,12 @@
     rowText,
   } from "./modules/notification";
   import { OrganizationView, type SelectedPlace } from "./modules/organization";
+  import {
+    closeReport,
+    ReportWindow,
+    setAgentCommandsSource,
+    shownReport,
+  } from "./modules/report";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -215,6 +221,14 @@
   // swapped for the not-reachable view (0028/FR-002).
   let boardSnapshot = $state(INITIAL_BOARD);
   $effect(() => panel.board.subscribe((next) => (boardSnapshot = next)));
+
+  // The Report window reads the kinds of the agents when it opens; only
+  // the kinds reach an issue, and none while the app is not connected.
+  setAgentCommandsSource(() =>
+    isConnected
+      ? panel.office.snapshot.agents.map((agent) => agent.command)
+      : null,
+  );
 
   onMount(() => {
     void connection.start();
@@ -478,4 +492,8 @@
     announcement={boardSnapshot.announcement}
     count={boardSnapshot.announcementCount}
   />
+{/if}
+<!-- One Report window for every Report button of the app (0072/FR-004). -->
+{#if shownReport() !== null}
+  <ReportWindow request={shownReport()!} onclose={closeReport} />
 {/if}

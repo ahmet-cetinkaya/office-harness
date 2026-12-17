@@ -7,3 +7,5 @@ export {
   type ReportReason,
   type ReportRequest,
 } from "./models/report-request.svelte";
+export { default as ReportWindow } from "./views/report-window.svelte";
+export { setAgentCommandsSource } from "./services/system-info";
