@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use agent_application::common::hook_options_gate::HookCheckKey;
+use agent_application::common::hook_options_gate::{HookCheckKey, OPTIONS_RETRY_WINDOW};
 use agent_domain::value_objects::SessionId;
 use kernel::AgentId;
 use terminal_application::common::models::RunId;
@@ -13,7 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 /// A run with the status options that `codex` ends with an error inside this
 /// time after its spawn did not accept them, and is started once more without
 /// them (0057 D11).
-pub const RETRY_WINDOW: Duration = Duration::from_secs(5);
+pub const RETRY_WINDOW: Duration = OPTIONS_RETRY_WINDOW;
 
 /// The office's own request that starts such a run again.
 pub const RETRY_START_REQUEST: &str = "agent.retry_start";
@@ -49,6 +49,8 @@ struct Registry {
     options_runs: HashMap<AgentId, OptionsRun>,
     entries: HashMap<AgentId, PendingRetry>,
     stop_marks: HashMap<AgentId, RunId>,
+    /// The run that each agent's open task delivery waits for.
+    task_waits: HashMap<AgentId, SessionId>,
 }
 
 /// The pending retries of D11 and what decides them: the runs with the
@@ -72,6 +74,27 @@ impl PendingRetries {
     /// Records the spawn of a run that got the status options.
     pub fn options_run_started(&self, agent_id: AgentId, run: OptionsRun) {
         self.registry().options_runs.insert(agent_id, run);
+    }
+
+    /// A task delivery waits for the run `session`, until it is submitted or
+    /// abandoned. The run is never started again, because its id is what the
+    /// delivery holds (0057 D11 part 4).
+    pub fn task_waits_for(&self, agent_id: AgentId, session: SessionId) {
+        self.registry().task_waits.insert(agent_id, session);
+    }
+
+    /// The task delivery of the agent no longer waits for `session`.
+    pub fn task_stops_waiting(&self, agent_id: AgentId, session: SessionId) {
+        let mut registry = self.registry();
+        if registry.task_waits.get(&agent_id) == Some(&session) {
+            registry.task_waits.remove(&agent_id);
+        }
+    }
+
+    /// Whether a task delivery waits for the run `session` of the agent.
+    #[must_use]
+    pub fn is_awaited_by_task(&self, agent_id: AgentId, session: SessionId) -> bool {
+        self.registry().task_waits.get(&agent_id) == Some(&session)
     }
 
     /// Takes the record of `run`, if it got the status options.
@@ -162,6 +185,7 @@ impl PendingRetries {
         registry.entries.clear();
         registry.stop_marks.clear();
         registry.options_runs.clear();
+        registry.task_waits.clear();
     }
 
     /// Drops what the agents that `exists` no longer knows left behind, and
@@ -174,6 +198,7 @@ impl PendingRetries {
             .keys()
             .chain(registry.stop_marks.keys())
             .chain(registry.options_runs.keys())
+            .chain(registry.task_waits.keys())
             .copied()
             .filter(|agent_id| !exists(*agent_id))
             .collect();
@@ -181,6 +206,7 @@ impl PendingRetries {
             registry.entries.remove(agent_id);
             registry.stop_marks.remove(agent_id);
             registry.options_runs.remove(agent_id);
+            registry.task_waits.remove(agent_id);
         }
         deleted
     }

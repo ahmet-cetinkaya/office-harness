@@ -24,7 +24,7 @@ use hierarchy_application::common::ports::{
 use kernel::AgentId;
 
 use super::task_session_names::{NameCheck, TaskNameChecks, TaskSessionStores, TitleStep};
-use super::{PersonInput, StatusOrder, StoppingFlag, take_recorded_events};
+use super::{PendingRetries, PersonInput, StatusOrder, StoppingFlag, take_recorded_events};
 
 const STOPPING: &str = "the server is stopping and opens no task session";
 /// The empty line between the startup prompt and the task (0052 D7).
@@ -47,6 +47,8 @@ pub struct OpenerServices {
     /// which decides whether its name counts as shown (0053 D10).
     pub presence: Arc<dyn SessionPresence>,
     pub name_checks: TaskNameChecks,
+    /// Tells the status bridge which run a task delivery waits for.
+    pub pending_retries: PendingRetries,
 }
 
 /// The hierarchy's `TaskSessionOpener` over the agent module.
@@ -169,6 +171,14 @@ impl TaskSessionOpenerBridge {
         });
     }
 
+    fn stop_waiting(&self, target: AgentId, opened: &OpenedTaskSession) {
+        if let Some(run_id) = SessionId::from_uuid_text(&opened.run_id) {
+            self.services
+                .pending_retries
+                .task_stops_waiting(target, run_id);
+        }
+    }
+
     /// What waited for the submit of a task session that will get none:
     /// its name steps, and the tracking of a `codex` task run, which would
     /// otherwise keep its folder from matching other starts (A1).
@@ -217,6 +227,10 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         });
         match opening {
             Ok(TaskSessionOpening::Opened(opened)) => {
+                // Under the status order, so no exit of the run is judged before.
+                self.services
+                    .pending_retries
+                    .task_waits_for(request.target, opened.run.id);
                 self.publish_open(request.target, None);
                 self.keep_name_step(request.target, &opened, request.sender);
                 Opening::Opened(opened_for_delivery(&opened, request.sender))
@@ -281,6 +295,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
+        self.stop_waiting(target, opened);
         let (Some(task_session_id), Some(run_id)) = (
             TaskSessionId::from_uuid_text(&opened.task_session_id),
             SessionId::from_uuid_text(&opened.run_id),
@@ -315,6 +330,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn abandoned(&self, target: AgentId, opened: &OpenedTaskSession) {
+        self.stop_waiting(target, opened);
         self.release_waits(target, opened);
     }
 }

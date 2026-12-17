@@ -585,8 +585,6 @@ impl SessionLauncher {
             ApplicationError::Conflict(format!("agent {} is already running", agent.name))
         })?;
         let prepared = self.claim_starting(agent, kind, prepared)?;
-        // The one start without the options is claimed, so the mark is spent.
-        self.hook_options.claim_skip(agent.id, prepared.session_id);
         self.session_keys
             .starting(agent.id, matches!(kind, LaunchKind::Continue { .. }));
         let PreparedStart {
@@ -902,6 +900,9 @@ impl SessionLauncher {
         if let Err(error) = started {
             return self.fail_after_start(agent, session, error.to_string());
         }
+        // Only a start that spawned spends the mark of a start without the
+        // options; a failed spawn leaves it for the next start.
+        self.hook_options.claim_skip(agent.id, session.id);
         // Before the caller publishes the session as started (0017/FR-001).
         self.processes.record_cli(&session);
         if let Some(tracking) = tracking {

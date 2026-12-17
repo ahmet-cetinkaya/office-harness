@@ -297,6 +297,7 @@ pub fn build_hierarchy_services(
                 titler: Arc::new(CliSessionTitler::new()),
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
+                pending_retries: terminal.pending_retries.clone(),
             },
         ))),
     );

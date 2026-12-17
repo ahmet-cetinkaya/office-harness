@@ -277,4 +277,7 @@ No new view. The office-wide hook status switch of 0024/FR-024 also covers `code
 - **L5 (R6 and R12).** The argument scan matches the literal key `hooks`. A key that the person writes with a TOML escape gives the reason R12 and not R6. Only the reason is wrong.
 - **L6 (late reports).** A late report of an earlier run can make a new run, whose hook session is not bound yet, exact. The window is milliseconds.
 - **L7 (report time).** The time of a report is the time the bridge applied it, and it is compared with the time of the submit. The grace of 1 second equals the wait of the sender for its payload.
+- **N3 (wake and retry).** A retried run that fails inside the check period of a wake that the person joined makes the fall back meet a changed agent (`Conflict`), so the wake reports "continued" while the agent is failed. Only the person's join and a second early failure together cause it.
+- **N5 (store read error).** A store that cannot be read when the retry starts drops the pending retry and leaves the agent with a running status and no child. It needs a disk failure, which raises the storage alert.
+- **Verdict timing (FR-005).** "Not accepted" for a release after a task run is kept when the start without the options ends or is replaced by another start, not at 5 seconds, so another agent of that release may get the options in between and retry once.
 - SC-001, SC-002, SC-003 open on macOS and Windows, owner sign-off at ship.

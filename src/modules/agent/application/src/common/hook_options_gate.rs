@@ -39,6 +39,11 @@ pub const CHECKED_UP_TO: CliVersion = CliVersion::new(0, 166, 0);
 /// whether the CLI loads the options.
 pub const OPTIONS_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// A run with the status options that `codex` ends with an error inside this
+/// time did not accept them (0057 D11); a run without them that lives this
+/// long shows that the options were the cause.
+pub const OPTIONS_RETRY_WINDOW: Duration = Duration::from_secs(5);
+
 const _: () = assert!(
     VERSION_CHECK_TIMEOUT.as_millis() <= OPTIONS_CHECK_TIMEOUT.as_millis(),
     "the version question must fit in the time of the whole check"
@@ -353,10 +358,15 @@ impl HookOptionsGate {
     /// Spends the mark of the agent for the start of `session`, which runs
     /// without the options. The mark is remembered until that run ends, so
     /// [`Self::settle_claimed_skip`] can tell whether the run lived on.
+    ///
+    /// A run that this start replaces never reports its own end here, so its
+    /// claim is settled now, as if it ended at this moment.
     pub fn claim_skip(&self, agent_id: AgentId, session: SessionId) {
         let at = (self.now)();
         let mut state = self.state();
-        state.claimed.remove(&agent_id);
+        if let Some(replaced) = state.claimed.remove(&agent_id) {
+            Self::keep_if_lived_on(&mut state, replaced, at, OPTIONS_RETRY_WINDOW);
+        }
         if let Some(skip) = state.skips.remove(&agent_id) {
             state
                 .claimed
@@ -386,6 +396,15 @@ impl HookOptionsGate {
         let Some(claimed) = state.claimed.remove(&agent_id) else {
             return;
         };
+        Self::keep_if_lived_on(&mut state, claimed, ended_at, window);
+    }
+
+    fn keep_if_lived_on(
+        state: &mut GateState,
+        claimed: ClaimedSkip,
+        ended_at: Instant,
+        window: Duration,
+    ) {
         if ended_at.saturating_duration_since(claimed.at) >= window {
             state.verdicts.insert(
                 claimed.skip.check_key,

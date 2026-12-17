@@ -341,6 +341,45 @@ fn a_run_without_the_options_that_ended_early_keeps_nothing() {
 }
 
 #[test]
+fn a_start_that_replaces_a_long_lived_run_without_the_options_keeps_not_accepted() {
+    let rig = Rig::new();
+    let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+        panic!("accepted first");
+    };
+    let skip = HookOptionsSkip {
+        check_key,
+        run: SessionId::generate(),
+    };
+    rig.gate.mark_skip(rig.agent.id, skip.clone());
+    rig.gate.claim_skip(rig.agent.id, SessionId::generate());
+    rig.advance(OPTIONS_RETRY_WINDOW);
+    rig.gate.mark_skip(rig.agent.id, skip);
+
+    rig.gate.claim_skip(rig.agent.id, SessionId::generate());
+
+    assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
+}
+
+#[test]
+fn a_start_that_replaces_a_short_lived_run_without_the_options_keeps_nothing() {
+    let rig = Rig::new();
+    let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+        panic!("accepted first");
+    };
+    let skip = HookOptionsSkip {
+        check_key,
+        run: SessionId::generate(),
+    };
+    rig.gate.mark_skip(rig.agent.id, skip.clone());
+    rig.gate.claim_skip(rig.agent.id, SessionId::generate());
+    rig.gate.mark_skip(rig.agent.id, skip);
+
+    rig.gate.claim_skip(rig.agent.id, SessionId::generate());
+
+    assert!(is_accepted(&rig.decide()));
+}
+
+#[test]
 fn the_end_of_another_session_does_not_settle_a_claimed_mark() {
     let rig = Rig::new();
     let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
@@ -830,5 +869,54 @@ mod order_in_the_launcher {
         drop(scope);
 
         assert_eq!(rig.features_runs().len(), 0);
+    }
+
+    #[test]
+    fn a_start_that_never_spawned_leaves_the_mark_for_the_next_start() {
+        let rig = Rig::new();
+        let launcher = rig.office.launcher();
+        let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+            panic!("accepted first");
+        };
+        let skip = HookOptionsSkip {
+            check_key,
+            run: SessionId::generate(),
+        };
+        launcher
+            .hook_options()
+            .mark_skip(rig.agent.id, skip.clone());
+        rig.office.terminals.make_unstartable("optioned");
+        let mut agent = rig.agent.clone();
+
+        let outcome = launcher
+            .launch(&mut agent, &LaunchKind::NewTask)
+            .expect("outcome");
+
+        assert!(outcome.failure.is_some());
+        assert_eq!(launcher.hook_options().skip_of(rig.agent.id), Some(skip));
+    }
+
+    #[test]
+    fn a_start_that_spawned_spends_the_mark() {
+        let rig = Rig::new();
+        let launcher = rig.office.launcher();
+        let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+            panic!("accepted first");
+        };
+        launcher.hook_options().mark_skip(
+            rig.agent.id,
+            HookOptionsSkip {
+                check_key,
+                run: SessionId::generate(),
+            },
+        );
+        let mut agent = rig.agent.clone();
+
+        let outcome = launcher
+            .launch(&mut agent, &LaunchKind::NewTask)
+            .expect("outcome");
+
+        assert!(outcome.failure.is_none());
+        assert_eq!(launcher.hook_options().skip_of(rig.agent.id), None);
     }
 }

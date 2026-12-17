@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
 use agent_application::common::interfaces::{AgentStore, SessionStore};
+use agent_domain::entities::Session;
 use kernel::AgentId;
 
 use super::agent_status_bridge::StoppingFlag;
@@ -68,9 +69,10 @@ impl OptionsRetry {
         if !self.is_early_failure(exit) {
             return ExitWithOptions::Ended;
         }
-        if session.task_session_id.is_some() {
-            // A task run is never started again: its run id is what the task
-            // waits for. Its next start runs without the options (part 4).
+        if self.is_task_run(agent_id, &session) {
+            // A run that a task delivery waits for is never started again:
+            // its run id is what the delivery holds. Its next start runs
+            // without the options (part 4).
             self.gate.mark_skip(
                 agent_id,
                 HookOptionsSkip {
@@ -90,6 +92,14 @@ impl OptionsRetry {
             return ExitWithOptions::Retried;
         }
         ExitWithOptions::Ended
+    }
+
+    /// A new task run, or a run that a task delivery waits for. A wake that
+    /// continues a task session has no such delivery and is retried like any
+    /// continue.
+    fn is_task_run(&self, agent_id: AgentId, session: &Session) -> bool {
+        let is_new_task_run = session.task_session_id.is_some() && session.continued_from.is_none();
+        is_new_task_run || self.pending.is_awaited_by_task(agent_id, session.id)
     }
 
     /// The exit of a run that got no status options. When it is the start

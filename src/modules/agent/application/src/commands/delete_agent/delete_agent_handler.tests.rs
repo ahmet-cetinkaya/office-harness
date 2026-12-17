@@ -192,6 +192,9 @@ fn a_refused_delete_ends_the_waiting_retry_of_a_child_that_ended_on_its_own() {
     assert!(matches!(error, ApplicationError::Conflict(_)));
     assert!(!office.terminals.has_waiting_retry(agent.id));
     assert_eq!(office.agents.all()[0].status, AgentStatus::Stopped);
+    let entries = office.recorder.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].action, AgentAction::Stop);
 }
 
 #[test]

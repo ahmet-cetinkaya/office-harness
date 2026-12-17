@@ -458,9 +458,7 @@ impl AgentGateway {
         drop(take_recorded_events());
         let had_place = self.has_place(request);
         let deleting = self.temps_before_delete(request);
-        let statuses_before = STARTING_REQUESTS
-            .contains(&request.kind.as_str())
-            .then(|| self.agent_statuses());
+        let statuses_before = fills_in_status_events(&request.kind).then(|| self.agent_statuses());
         let Handled {
             mut response,
             mut events,
@@ -963,6 +961,13 @@ fn agent_objects(result: &mut Value) -> Vec<&mut Value> {
 /// True for an `agent.create` that makes a temp.
 fn is_temp_create(request: &Request) -> bool {
     request.kind == CREATE_REQUEST && request.fields.get("temp") == Some(&Value::Bool(true))
+}
+
+/// Whether a failed request of this kind may leave a stored status that no
+/// answer carries: a start that failed, or a refused delete whose stop ended
+/// a run that waited for its retry (0057 D11).
+fn fills_in_status_events(kind: &str) -> bool {
+    STARTING_REQUESTS.contains(&kind) || kind == DELETE_REQUEST
 }
 
 /// True for a start request once the server is stopping. Checked after the

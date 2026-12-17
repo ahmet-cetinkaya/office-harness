@@ -88,6 +88,13 @@ fn only_a_kept_idle_time_reaches_the_idle_setting() {
     assert_eq!(kept_idle_minutes(&request, &refused), None);
 }
 
+#[test]
+fn a_refused_delete_fills_in_the_status_events_of_a_start() {
+    assert!(fills_in_status_events("agent.delete"));
+    assert!(fills_in_status_events("agent.start"));
+    assert!(!fills_in_status_events("agent.stop"));
+}
+
 /// A start writes `starting` and stores its session row; holding the status
 /// order there keeps every answer check out of that step (0055 D10). A temp's
 /// first start and the bulk resume and wake run these same requests, and the

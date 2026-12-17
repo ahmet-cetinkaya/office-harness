@@ -309,6 +309,8 @@ impl DeleteAgentHandler {
         let mut stopped = agent.clone();
         stopped.apply(StatusEvent::StoppedByUser)?;
         self.agents.update_status(agent.id, stopped.status)?;
+        // The record of a stop, as a stop that ended the run writes it.
+        self.journal.record(agent.id, AgentAction::Stop, None)?;
         Ok(())
     }
 }
