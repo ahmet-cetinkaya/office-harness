@@ -59,6 +59,12 @@ pub struct AcceptedAnswer {
     pub waits_for_wake: bool,
 }
 
+/// An answer that the queue holds, and whether its agent needs a wake first.
+struct Accepted {
+    queued: QueuedAnswer,
+    wakes: bool,
+}
+
 /// Why an answer was not taken: the wire error code follows from the kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnswerFailure {
@@ -136,10 +142,10 @@ impl AnswerBridge {
     /// fixed words when a store could not keep the answer.
     pub fn answer(&self, request: &AnswerRequest) -> Result<AcceptedAnswer, AnswerFailure> {
         match self.check_and_queue(request) {
-            Ok(queued) => {
+            Ok(Accepted { queued, wakes }) => {
                 self.outcomes.accepted(&queued.entry, queued.position);
                 let shown = self.shown_place(request.agent_id, &queued);
-                self.start_wake_if_waiting(&queued);
+                self.start_wake_if_waiting(&queued, wakes);
                 Ok(shown)
             }
             Err(failure) => {
@@ -149,7 +155,7 @@ impl AnswerBridge {
         }
     }
 
-    fn check_and_queue(&self, request: &AnswerRequest) -> Result<QueuedAnswer, AnswerFailure> {
+    fn check_and_queue(&self, request: &AnswerRequest) -> Result<Accepted, AnswerFailure> {
         check_text(&request.text)?;
         let _status = self
             .status_order
@@ -158,18 +164,19 @@ impl AnswerBridge {
         let turn = self.needs_you.begin_answer();
         let session = self.sessions.key_of(request.agent_id);
         let (item, status) = self.checked_item(&turn, request, session.as_deref())?;
-        let awaiting_wake = self.is_asleep_or_going_to_sleep(request.agent_id, status);
-        let answer = answer_entry_of(request, &item, session.unwrap_or_default(), awaiting_wake);
+        let wakes = self.is_asleep_or_going_to_sleep(request.agent_id, status);
+        let answer = answer_entry_of(request, &item, session.unwrap_or_default());
         let quoted = answer
             .quoted
             .as_ref()
             .map(|quoted| (quoted.kind.as_str().to_owned(), quoted.at));
         let queued = self.queue(request, answer)?;
         let entry = queued.entry.entry_id.as_uuid_text();
-        match turn.keep_waiting(item, entry, quoted) {
-            Ok(()) => Ok(queued),
-            Err(error) => self.settle_unsaved_item(&queued, &error.to_string()),
-        }
+        let queued = match turn.keep_waiting(item, entry, quoted) {
+            Ok(()) => queued,
+            Err(error) => self.settle_unsaved_item(&queued, &error.to_string())?,
+        };
+        Ok(Accepted { queued, wakes })
     }
 
     /// The checks of the contract after the text, in its order. The queue
@@ -223,9 +230,9 @@ impl AnswerBridge {
         Ok(agent.status)
     }
 
-    /// An asleep agent, or one that is going to sleep, types nothing until
-    /// the wake ends (0055/D7). Read under `StatusOrder`, which `agent.sleep`
-    /// holds from its check to the switch to asleep.
+    /// An asleep agent, or one that is going to sleep, needs a wake before it
+    /// can take the answer (0055/D7). Read under `StatusOrder`, which
+    /// `agent.sleep` holds from its check to the switch to asleep.
     fn is_asleep_or_going_to_sleep(&self, agent_id: AgentId, status: AgentStatus) -> bool {
         status == AgentStatus::Asleep || self.sleeping.contains(agent_id)
     }
@@ -233,13 +240,9 @@ impl AnswerBridge {
     /// Starts the wake of an answer that waits for one. The locks of the
     /// accept are released by now, because `agent.wake` takes `StatusOrder`
     /// (0055/D10).
-    fn start_wake_if_waiting(&self, queued: &QueuedAnswer) {
+    fn start_wake_if_waiting(&self, queued: &QueuedAnswer, wakes: bool) {
         let entry = &queued.entry;
-        let is_awaiting_wake = entry
-            .origin
-            .answer()
-            .is_some_and(|answer| answer.awaiting_wake);
-        if is_awaiting_wake {
+        if wakes {
             self.wake.start(entry.target, entry.entry_id);
         } else {
             self.needs_you.wake_stages().clear(entry.entry_id);
@@ -344,12 +347,7 @@ pub(super) fn is_in_answer_session(item: &NeedsYouItem, current_session: Option<
     current_session.is_some() && current_session == item.answer_session()
 }
 
-fn answer_entry_of(
-    request: &AnswerRequest,
-    item: &NeedsYouItem,
-    session: String,
-    awaiting_wake: bool,
-) -> AnswerEntry {
+fn answer_entry_of(request: &AnswerRequest, item: &NeedsYouItem, session: String) -> AnswerEntry {
     AnswerEntry {
         quoted: item.report.as_ref().and_then(quoted_of),
         session,
@@ -357,7 +355,6 @@ fn answer_entry_of(
             report_id: item.report.as_ref().map(|report| report.id.clone()),
             event_id: request.event_id.clone(),
         },
-        awaiting_wake,
     }
 }
 

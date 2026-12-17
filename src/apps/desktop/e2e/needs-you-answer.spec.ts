@@ -387,7 +387,7 @@ test.describe("what an item shows of its answer", () => {
     await expect(rowOf(page, "Ada")).toContainText(
       "Answer waits, place 1: waits for the wake",
     );
-    await expect(rowOf(page, "Ada")).toContainText("Wake: checking");
+    await expect(rowOf(page, "Ada")).toContainText("Wake: Checking");
   });
 
   test("an answer typed but not sent shows its state and offers no Answer", async ({

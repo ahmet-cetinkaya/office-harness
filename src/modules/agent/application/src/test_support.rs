@@ -1092,12 +1092,19 @@ fn digest_of(text: &str) -> [u8; 32] {
 #[derive(Default)]
 pub struct FakeSleepGate {
     reason: Mutex<Option<String>>,
+    reason_after_begin: Mutex<Option<String>>,
     calls: Mutex<Vec<&'static str>>,
 }
 
 impl FakeSleepGate {
     pub fn block_with(&self, reason: &str) {
         *locked(&self.reason) = Some(reason.to_owned());
+    }
+
+    /// Blocks from the moment the sleep step tells the gate that it begins, as
+    /// an entry that is accepted after the first check does.
+    pub fn block_after_begin_with(&self, reason: &str) {
+        *locked(&self.reason_after_begin) = Some(reason.to_owned());
     }
 
     /// `"begin"` and `"end"`, in the order the gate was told.
@@ -1114,6 +1121,9 @@ impl SleepGate for FakeSleepGate {
 
     fn begin(&self, _agent_id: AgentId) {
         locked(&self.calls).push("begin");
+        if let Some(reason) = locked(&self.reason_after_begin).take() {
+            *locked(&self.reason) = Some(reason);
+        }
     }
 
     fn end(&self, _agent_id: AgentId) {

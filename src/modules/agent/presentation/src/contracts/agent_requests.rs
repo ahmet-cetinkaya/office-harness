@@ -233,10 +233,13 @@ impl ResumeAgentRequest {
     }
 }
 
-/// `agent.wake`: the agent to wake, nothing else.
+/// `agent.wake`: the agent to wake. Only the office sends `continue_only`
+/// (never a new session) and the `detail` that the record keeps (0059).
 #[derive(Debug)]
 pub struct WakeAgentRequest {
     pub agent_id: String,
+    pub continue_only: bool,
+    pub detail: Option<String>,
 }
 
 impl WakeAgentRequest {
@@ -244,9 +247,11 @@ impl WakeAgentRequest {
     /// The text names the field at fault.
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         let fields = Fields(body);
-        fields.refuse_other_than("agent.wake", &["agent_id"])?;
+        fields.refuse_other_than("agent.wake", &["agent_id", "continue_only", "detail"])?;
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
+            continue_only: fields.optional_bool("continue_only")?.unwrap_or(false),
+            detail: fields.optional_text("detail")?,
         })
     }
 }

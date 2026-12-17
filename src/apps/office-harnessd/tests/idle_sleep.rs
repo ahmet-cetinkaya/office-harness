@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use hierarchy_application::commands::send_directive::{AnswerEntry, AnswerItemState};
 use kernel::AgentId;
+use office_harnessd::bridges::{Claim, WakeCause};
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
@@ -253,7 +254,18 @@ async fn idle_agent_with_item(client: &mut Client, office: &Office, command: &st
     let agent = client.create_agent(office, "Ana", command, None).await;
     client.start(&agent).await;
     client.wait_for_status(&agent, "waiting_for_input").await;
+    wait_for_item(client, &agent).await;
     agent
+}
+
+/// Waits until the agent has a Needs you item: it is recorded just after the
+/// status turns, so a read right after the status can find none.
+async fn wait_for_item(client: &mut Client, agent: &str) {
+    let deadline = Instant::now() + RESULT_WAIT;
+    while items_of(client, agent).await.is_empty() {
+        assert!(Instant::now() < deadline, "the item never appeared");
+        tokio::time::sleep(TICK).await;
+    }
 }
 
 /// Waits until the agent's item has turned into a bell item. The agent is
@@ -391,17 +403,16 @@ async fn a_hold_keeps_the_agent_awake() {
     office.serving.stop().await;
 }
 
-/// An answer that waits for the wake of its agent: it stays in the queue
-/// whatever the delivery conditions are, so only idle sleep can be asked.
-fn waiting_answer() -> AnswerEntry {
+/// An answer that stays queued while a wake of its agent runs, so only idle
+/// sleep can be asked.
+fn waiting_answer(session: String) -> AnswerEntry {
     AnswerEntry {
         quoted: None,
-        session: "session-1".to_owned(),
+        session,
         item_state: AnswerItemState {
             report_id: None,
             event_id: "event-1".to_owned(),
         },
-        awaiting_wake: true,
     }
 }
 
@@ -411,21 +422,28 @@ async fn a_waiting_answer_keeps_the_agent_awake() {
     office.clis.add("plain-cli", KEEPS_RUNNING);
     let mut client = office.client().await;
     let agent = idle_agent(&mut client, &office, "Ana", "plain-cli").await;
-    office
+    let agent_id = AgentId::from_uuid_text(&agent).expect("agent id");
+    let services = &office.serving.office.services.hierarchy;
+    // The session of the agent now: an answer of another session is withdrawn.
+    let session = office
         .serving
         .office
         .services
-        .hierarchy
+        .agent
+        .current_sessions
+        .key_of(agent_id)
+        .expect("the agent has a session");
+    let Claim::Started(ticket) = services.wake_book.claim(agent_id, WakeCause::Answer).await else {
+        panic!("the agent has no wake yet");
+    };
+    services
         .send_directive
-        .queue_answer(
-            AgentId::from_uuid_text(&agent).expect("agent id"),
-            "use option B",
-            waiting_answer(),
-        )
+        .queue_answer(agent_id, "use option B", waiting_answer(session))
         .expect("accepted");
 
     turn_on(&mut client, IDLE_MINUTES).await;
     stays_awake(&mut client, &agent).await;
+    ticket.finish(None);
     office.serving.stop().await;
 }
 
@@ -632,9 +650,17 @@ async fn two_wakes_at_once_start_the_agent_once() {
         .iter()
         .find(|answer| answer["ok"] == false)
         .expect("one refusal");
-    assert_eq!(
-        error_text(refused),
-        ("conflict", "the agent is no longer asleep")
+    // The second press finds the first wake still starting, or already
+    // checking, which decides the words (0059/OD-17).
+    let (code, message) = error_text(refused);
+    assert_eq!(code, "conflict");
+    assert!(
+        [
+            "the agent is already being woken",
+            "the agent is no longer asleep"
+        ]
+        .contains(&message),
+        "{message}"
     );
     office.serving.stop().await;
 }

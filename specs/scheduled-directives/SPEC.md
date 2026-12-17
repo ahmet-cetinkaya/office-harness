@@ -11,19 +11,22 @@ Archived change specs merged here:
 - [0025-scheduled-directives](../changes/archive/0025-scheduled-directives/SPEC.md)
 - [0034-scheduled-temp](../changes/archive/0034-scheduled-temp/SPEC.md)
 - [0035-agent-schedules](../changes/archive/0035-agent-schedules/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 
 - An id such as `0003/FR-004` names the requirement `FR-004` of change 0003.
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
-- Requirements removed by a later change: none.
+- Requirements removed by a later change: 0025/PB-6 (removed by 0059). Its entry stays under the original id and states the removal.
 
 Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0025/FR-001, 0025/FR-010, 0025/PB-1 | 0034 | Change 0025, Requirements |
+| 0025/FR-001, 0025/PB-1 | 0034 | Change 0025, Requirements |
+| 0025/FR-010 | 0034, 0059 | Change 0025, Requirements |
+| 0025/PB-6 | removed by 0059 | Change 0025, Preserved behaviors |
 | 0025/FR-011 | 0058, 0063 | Change 0025, Requirements |
 | 0025/FR-012 | 0034, 0058 | Change 0025, Requirements |
 | 0025/FR-014 | 0035 | Change 0025, Requirements |
@@ -36,7 +39,7 @@ Changes of other capabilities that this file names:
 - 0013: [Resume all interrupted agents](../bulk-resume/SPEC.md)
 - 0019: [CLI sign-in check before a start](../cli-sign-in-check/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
-- 0018: [Idle sleep](../idle-sleep/SPEC.md)
+- 0018, 0059: [Idle sleep](../idle-sleep/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
@@ -59,7 +62,7 @@ The person gives some directives again and again at the same time: a nightly "ru
 - **0025/FR-007** (US3): THE SYSTEM SHALL treat each run as an agent-made action for the holds of 0007 and SHALL check the holds when the run starts and again when its directive enters the target's queue: WHILE the office is on hold, or an agent hold covers the target, THE SYSTEM SHALL refuse the run with the hold as the reason; IF a scheduled directive would make the target's schedule window exceed the value of the rate limit "directives sent to one target agent" (0007 A3), THEN THE SYSTEM SHALL refuse the run with a reason that names the limit and its value; THE SYSTEM SHALL count a scheduled directive only in the target's schedule window and never in the count of directives that agents send to that target, so that no agent's directive is refused because of a schedule; and THE SYSTEM SHALL NOT make a refused run later and SHALL NOT count a refused run toward the automatic hold of any agent (0007/FR-008).
 - **0025/FR-008** (US3): IF a schedule's latest run has no result yet (for example while its target wakes), or its directive still waits in a queue, when a new run of that schedule starts, THEN THE SYSTEM SHALL skip the new run with the reason "previous run still waiting".
 - **0025/FR-009** (US1, US3): WHEN a run passes FR-007 and FR-008 and its target is running, THE SYSTEM SHALL put the text into the target's queue as a scheduled directive whose sender is the schedule itself, never the target and never an agent, typed under 0012/FR-001 to 0012/FR-005 as modified by this change; SHALL record the run result as 0012 answers it (`submitted`, `waiting` with the place in the queue, or `unsubmitted`), or as `refused` with the reason when the queue is full (0012/FR-004); and SHALL change a `waiting` result to `submitted`, `unsubmitted`, or `withdrawn` with the reason when 0012 settles that directive.
-- **0025/FR-010** (US1, US3): WHEN a run of an agent schedule passes FR-007 and FR-008 and its target is asleep, THE SYSTEM SHALL wake the target as 0018/FR-007 wakes it for the person, with the sign-in check of 0019/FR-001, the fallback of 0013/FR-004, and the hold of 0013/FR-005, and with the schedule as the actor of the wake entry, and SHALL then go on under FR-009 WHEN the wake result is `continued` or `new session`; WHERE the target is going to sleep, THE SYSTEM SHALL wait until it is asleep and then wake it; IF the wake ends `on hold`, or the session does not start, THEN THE SYSTEM SHALL send no directive and record the run as `failed` with the wake's reason; IF the target is `stopped`, `exited`, `failed`, or `interrupted`, THEN THE SYSTEM SHALL start nothing and record the run as `skipped` with the target's status as the reason; and WHEN the target of an agent schedule is deleted by the person, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL switch that schedule off at once and show the off reason; and THE SYSTEM SHALL NOT switch a new-temp schedule (0034) off when a temp that one of its runs created ends, because such a schedule has no lasting target and only 0034/FR-006 switches it off. *(Modified by change 0034.)*
+- **0025/FR-010** (US1, US3): WHEN a run of an agent schedule passes FR-007 and FR-008 and its target is asleep, THE SYSTEM SHALL wake the target as 0018/FR-007 wakes it for the person, with the sign-in check of 0019/FR-001, the fallback of 0013/FR-004, and the hold of 0013/FR-005, and with the schedule as the actor of the wake entry, and SHALL then go on under FR-009 WHEN the wake result is `continued` or `new session`; WHERE the target is going to sleep, THE SYSTEM SHALL wait until it is asleep and then wake it; WHERE a wake of the target already runs or waits (0059/FR-001), THE SYSTEM SHALL make no wake of its own, SHALL put the scheduled directive at once into the target's queue as one of the waiting entries of that wake (0059/FR-003), and SHALL record the run result under FR-009, or `failed` with that wake's reason when 0059/FR-004 withdraws it; IF the wake ends `on hold`, or the session does not start, THEN THE SYSTEM SHALL send no directive and record the run as `failed` with the wake's reason; IF the target is `stopped`, `exited`, `failed`, or `interrupted`, THEN THE SYSTEM SHALL start nothing and record the run as `skipped` with the target's status as the reason; and WHEN the target of an agent schedule is deleted by the person, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL switch that schedule off at once and show the off reason; and THE SYSTEM SHALL NOT switch a new-temp schedule (0034) off when a temp that one of its runs created ends, because such a schedule has no lasting target and only 0034/FR-006 switches it off. *(Modified by change 0034 and 0059.)*
 - **0025/FR-011** (US3): WHEN a run ends `skipped` because its target does not run, `failed`, `refused` for a reason other than a hold, `unsubmitted`, or `withdrawn` for a reason other than a withdrawal by the person (0058/FR-003) or the loss of its entry at a start (0063/FR-003), or WHEN the system switches a schedule off under FR-010, THE SYSTEM SHALL notify the person with the schedule's name, its target, the run result, and the reason, and SHALL add no further such notification for that schedule until a run of it succeeds; THE SYSTEM SHALL add no Needs you item for a schedule notification; and WHEN the person opens a schedule notification, THE SYSTEM SHALL show that schedule in the schedules view, or the schedules view itself for a notification of missed runs (FR-006), and SHALL open no terminal. *(Modified by changes 0058 and 0063.)*
 - **0025/FR-012** (US1, US2, US3): THE SYSTEM SHALL add each run result and each schedule-made action, refusal, unsubmitted directive, and withdrawal to the action record once, with the schedule as the actor, named by its name and its id, in the target's details, where for a run of a new-temp schedule (0034) the target is the temp that the run created, or the schedule's parent when the run created no temp; SHALL add each save, edit, switch, Run now, and delete of a schedule with the person as the actor, in the details of its target while the target exists, or of its parent for a new-temp schedule; and SHALL keep the last 20 run results of each schedule in its history, newest first, each with its due time, the time the run started, whether it was due or Run now, the result, the reason, and, for a run that created a temp, the temp's name and id; except the run result that a withdrawal by the person settles, which 0058/FR-003 records with the person as actor. *(Modified by change 0034 and 0058.)*
 - **0025/FR-013** (US1, US4): THE SYSTEM SHALL show the person, in one schedules view of the desktop app, every schedule with its name, its target, its repeat in words, its switch as text, its next due time, its last run result with its time, its last missed time, and its off reason; SHALL let the person, with the keyboard alone, make, edit, switch off and on, run now, open the history of, and delete each schedule, a delete only after one confirmation that says that the history goes, that the action record stays, and that a waiting directive stays; SHALL apply an edit and a switch at once under FR-003, where a switch on makes no run for a time the schedule was off and is refused for a once schedule whose time has passed or a schedule with an off reason until the person edits it; and SHALL make a Run now a run under FR-007 to FR-012 that changes neither the next due time nor the switch.
@@ -67,7 +70,7 @@ The person gives some directives again and again at the same time: a nightly "ru
 
 This change modified: 0003 Key entities (Notification), 0007/FR-010, 0012/FR-003, 0012/FR-005, 0018/FR-004. The final text is under the change that owns each id.
 
-A later change, 0034, modified 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, and A14 of this change. The final text of each is above, and the section of change 0034 below adds the new-temp target.
+A later change, 0034, modified 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, and A14 of this change. The final text of each is above, and the section of change 0034 below adds the new-temp target. Change 0059 modified 0025/FR-010 again and removed 0025/PB-6; the text above is final.
 
 ### Preserved behaviors
 
@@ -76,7 +79,7 @@ A later change, 0034, modified 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1,
 - **0025/PB-3:** A scheduled directive keeps every 0012 behavior: one queue per target, the readiness and question checks, the input-line check before Enter, the 20-entry queue, the 10-minute limit, and the withdrawals other than the subtree one. Person input reaches the terminal at once and unchanged (0012/PB-5).
 - **0025/PB-4:** The rate limits of agents count as before (0007 A3): a scheduled directive adds nothing to any count of directives that agents send, and an agent is refused or put on automatic hold only for its own actions (0007/FR-007, 0007/FR-008).
 - **0025/PB-5:** The agent's connection to the office gets no new request, except from an agent whose role is CEO or team lead (0035/FR-001), and the 0002 tree rules stay as they are: directives from agents go down to descendants only, and every other agent request is refused and recorded (0002/FR-008, 0002/FR-009).
-- **0025/PB-6:** Idle sleep stays as before: a scheduled directive that waits in a queue keeps its target awake as any waiting directive does (0018/FR-002 d), and a directive or report from an agent to an asleep agent is still refused (0018/FR-005).
+- **0025/PB-6:** Removed by 0059. Its first half repeats 0018/FR-002 (d), and its second half, the refusal of a directive or a report to an asleep agent, is replaced by 0059/FR-001. (removed by 0059)
 - **0025/PB-7:** Every desktop app action is available from the keyboard, the actions of this change included, and every status shows as text (0001/FR-014, 0001/FR-028).
 - **0025/PB-8:** office-harness creates, changes, or deletes nothing in a CLI's configuration (0001/FR-021).
 

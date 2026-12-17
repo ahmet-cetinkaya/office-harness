@@ -328,7 +328,6 @@ fn entry_with(text: &str, quoted: bool) -> WaitingDirective {
                 report_id: None,
                 event_id: "event-1".to_owned(),
             },
-            awaiting_wake: false,
         }),
         from_temp: false,
         typing_begun: false,

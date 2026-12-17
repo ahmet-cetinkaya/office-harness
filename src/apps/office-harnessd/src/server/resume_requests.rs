@@ -15,8 +15,11 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_requests::STOPPING_MESSAGE;
 use super::resume_order::start_order;
-use super::resume_run::{ResumeContext, run_resume};
+use super::resume_run::{
+    ALREADY_BEING_WOKEN_REASON, NO_LONGER_ASLEEP_REASON, ResumeContext, run_resume,
+};
 use super::unclean_stop::UncleanStop;
+use crate::bridges::{Claim, WakeCause, WakeStage, WakeTicket};
 use crate::sweep::{SweepGate, SweepState};
 
 const RESUME_PLAN: &str = "resume.plan";
@@ -113,7 +116,36 @@ impl ResumeGateway {
                     "agent_id must be an agent id".to_owned(),
                 )
             })?;
-        self.context.wake(agent_id, Actor::User).await
+        let claim = self
+            .context
+            .book
+            .claim_for_person(agent_id, WakeCause::Person)
+            .await;
+        match claim {
+            Claim::Started(ticket) => self.start_wake(agent_id, ticket).await,
+            Claim::Joined {
+                ticket,
+                joined_now: true,
+                cause,
+                stage,
+                ..
+            } => {
+                self.context.record_join(ticket, cause, stage).await;
+                Ok(json!({ "joined": true }))
+            }
+            Claim::Joined { stage, .. } => Err((ErrorCode::Conflict, second_press_reason(stage))),
+        }
+    }
+
+    async fn start_wake(&self, agent_id: AgentId, ticket: WakeTicket) -> Result<Value, Refusal> {
+        match self.context.wake(agent_id, Actor::User, ticket).await {
+            Ok(result) => Ok(result),
+            Err(refused) => {
+                let code = refused.code;
+                let refusal = self.context.end_refused_wake(refused).await;
+                Err((code, refusal.reason))
+            }
+        }
     }
 
     fn answer(&self, request: &Request) -> Result<(Value, Vec<AgentId>), Refusal> {
@@ -266,6 +298,16 @@ impl ResumeGateway {
         );
         Ok(order)
     }
+}
+
+/// A second press joins nothing: while the wake still starts, the status reads
+/// `asleep` yet, so "no longer asleep" would be false (0059/OD-17).
+fn second_press_reason(stage: WakeStage) -> String {
+    match stage {
+        WakeStage::GoingToSleep | WakeStage::Waking => ALREADY_BEING_WOKEN_REASON,
+        WakeStage::Checking => NO_LONGER_ASLEEP_REASON,
+    }
+    .to_owned()
 }
 
 /// 1 to `MAX_AGENT_IDS` distinct agent ids.

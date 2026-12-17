@@ -6,6 +6,11 @@ export {
   type SleepController,
   type SleepSnapshot,
 } from "./state/sleep-controller";
-export { ASLEEP_STATUS, isWakeBusy, wakeText } from "./models/sleep";
+export {
+  ASLEEP_STATUS,
+  isWakeBusy,
+  readWakeResult,
+  wakeText,
+} from "./models/sleep";
 export { default as IdleSleepSection } from "./components/idle-sleep-section.svelte";
 export { default as WakePanel } from "./components/wake-panel.svelte";

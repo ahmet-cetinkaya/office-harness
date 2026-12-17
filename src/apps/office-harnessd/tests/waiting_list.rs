@@ -612,7 +612,6 @@ fn answer_entry() -> AnswerEntry {
             report_id: Some("report-1".to_owned()),
             event_id: "event-1".to_owned(),
         },
-        awaiting_wake: false,
     }
 }
 

@@ -228,13 +228,16 @@ fn a_failed_remove_of_an_expired_entry_records_nothing_and_the_next_round_record
     harness.set_readiness(Readiness::Busy);
     harness
         .handler
-        .queue_scheduled(&ScheduledDirective {
-            schedule: ScheduleId::from_u128(9),
-            schedule_name: "Nightly".to_owned(),
-            target: family.member,
-            text: "slow".to_owned(),
-            run_id: 5,
-        })
+        .queue_scheduled(
+            &ScheduledDirective {
+                schedule: ScheduleId::from_u128(9),
+                schedule_name: "Nightly".to_owned(),
+                target: family.member,
+                text: "slow".to_owned(),
+                run_id: 5,
+            },
+            false,
+        )
         .expect("accepted");
     harness.clock.advance(WAIT_LIMIT);
     harness.kept_store.fail_on("remove_all");
