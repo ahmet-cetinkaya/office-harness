@@ -80,6 +80,32 @@ export interface TemplateFilesOptions {
 
 /** One answer of the folder dialog (0041): a picked path, null for a dialog
  * closed without a pick, or a failure as the core words it. */
+/** A refusal of the faked core or server, as the webview receives it. */
+export interface MockRefusal {
+  code: string;
+  message: string;
+  fields?: unknown;
+}
+
+/** The office export and import of 0061: the core's dialogs and the server. */
+export interface OfficeBackupOptions {
+  /** The `office.export.prepare` answer; a small office when left out. */
+  prepared?: Record<string, unknown>;
+  /** The name of the file that the save dialog picks; null closes it. */
+  savedName?: string | null;
+  /** The upload id of the file that the open dialog picks; null closes it. */
+  uploadId?: string | null;
+  /** The joined preview; an empty one when left out. */
+  preview?: Record<string, unknown>;
+  previewFailure?: MockRefusal;
+  /** The joined result; empty counts when left out. */
+  result?: Record<string, unknown>;
+  confirmFailure?: MockRefusal;
+  /** The agents that a confirm brings in; the confirm then sends
+   * `office.replaced`, as the server does after its commit. */
+  importedAgents?: SeededAgent[];
+}
+
 export type FolderPick =
   string | null | { failure: { code: string; message: string } };
 
@@ -316,6 +342,8 @@ export interface MockCoreOptions {
   hierarchyTreeFailure?: { code: string; message: string };
   /** The save and open dialogs of the template files (0009 D6). */
   templateFiles?: TemplateFilesOptions;
+  /** The office export and import (0061). */
+  officeBackup?: OfficeBackupOptions;
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
@@ -854,6 +882,19 @@ export async function installMockCore(
         applies_next_session: false,
       };
     }
+
+    // What `office.export.prepare` answers when a test names no export.
+    const DEFAULT_PREPARED_EXPORT: Record<string, unknown> = {
+      export_id: "export-1",
+      size_bytes: 2048,
+      notice: {
+        not_held: ["secrets and their grants"],
+        environment_values_emptied: 0,
+        placeholders_made_nameless: 0,
+        written_as_is: ["flags"],
+      },
+      counts: { agents: 1, projects: 0 },
+    };
 
     const pushEvent = (event: ServerEvent) => {
       eventChannels.forEach((id) => send(id, event));
@@ -4432,6 +4473,16 @@ export async function installMockCore(
           }
           return startWake(agent);
         }
+        case "office.export.prepare":
+          return mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT;
+        case "office.export.done":
+          return {
+            counts: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
+              .counts,
+          };
+        case "office.export.cancel":
+        case "office.import.cancel":
+          return {};
         case "office.actions":
           return office.actions
             .filter((entry) => entry.agent_id === null)
@@ -5078,13 +5129,30 @@ export async function installMockCore(
             }
             return mock.templateFiles?.importText ?? null;
           case "export_office_file":
-            return "office-backup.json";
+            return mock.officeBackup?.savedName === undefined
+              ? "office-backup.json"
+              : mock.officeBackup.savedName;
           case "import_office_file":
-            return "upload-1";
+            return mock.officeBackup?.uploadId === undefined
+              ? "upload-1"
+              : mock.officeBackup.uploadId;
           case "preview_office_import":
-            return { import_id: "import-1", preview: {} };
-          case "confirm_office_import":
-            return { counts: {} };
+            if (mock.officeBackup?.previewFailure) {
+              throw mock.officeBackup.previewFailure;
+            }
+            return {
+              import_id: "import-1",
+              preview: mock.officeBackup?.preview ?? {},
+            };
+          case "confirm_office_import": {
+            if (mock.officeBackup?.confirmFailure) {
+              throw mock.officeBackup.confirmFailure;
+            }
+            office.agents.push(...(mock.officeBackup?.importedAgents ?? []));
+            // After the answer, as the server publishes after its commit.
+            setTimeout(() => pushEvent({ type: "office.replaced" }), 0);
+            return mock.officeBackup?.result ?? { counts: {} };
+          }
           case "open_in_editor": {
             // As the core: the program comes from the office setting (0043).
             const program = office.settings.code_editor ?? "";
