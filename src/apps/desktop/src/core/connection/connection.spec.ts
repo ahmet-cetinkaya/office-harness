@@ -28,6 +28,10 @@ function fakeClient(overrides: Partial<CoreClient> = {}): CoreClient & {
     retryConnection: async () => {},
     exportTemplatesFile: async () => "cancelled",
     importTemplatesFile: async () => null,
+    exportOfficeFile: async () => null,
+    importOfficeFile: async () => null,
+    previewOfficeImport: async () => ({ import_id: "", preview: {} }),
+    confirmOfficeImport: async () => ({}),
     ...overrides,
     push: (state) => onState(state),
   };

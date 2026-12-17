@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/0061-office-backup-restore/SPEC.md
+status: completed
+spec: specs/changes/archive/0061-office-backup-restore/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 49c0052 on 2026-12-13; the owner may overturn it)
 approved_at: 2026-12-13
@@ -33,7 +33,7 @@ The person exports the whole office to one plain-text JSON file and imports it i
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0061-office-backup-restore/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/archive/0061-office-backup-restore/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
@@ -125,7 +125,7 @@ Outcome: the person exports and imports from the Settings view by keyboard and p
 
 ### T1 Baseline, start re-read, guard, and coverage check (D1, D13)
 
-Files: `specs/changes/0061-office-backup-restore/SPEC.md` (Deviations), `HT/support/scratch_office.rs`, `HT/support/guard.rs` (+ `guard.tests.rs`), `src/modules/secret/infrastructure/src/keyring_vault.rs` (new `pub fn account_for`), `H/bridges/backup_rules/coverage.rs` (the manifest of data-model.md as data, with the data-folder manifest and the D18 lines of every neighbour change on `main`), `HT/office_backup_coverage.rs`, `data-model.md` if the re-read changes it.
+Files: `specs/changes/archive/0061-office-backup-restore/SPEC.md` (Deviations), `HT/support/scratch_office.rs`, `HT/support/guard.rs` (+ `guard.tests.rs`), `src/modules/secret/infrastructure/src/keyring_vault.rs` (new `pub fn account_for`), `H/bridges/backup_rules/coverage.rs` (the manifest of data-model.md as data, with the data-folder manifest and the D18 lines of every neighbour change on `main`), `HT/office_backup_coverage.rs`, `data-model.md` if the re-read changes it.
 Steps: check that the spec's Deviations hold the four lines below (OD-5, OD-9, OD-17 with D18, OD-4) and add any other that the run records, before any code; run the project checks on a clean `main` and record them green; record the length of `ActionKind::ALL` (D12) and whether the tree allows a temp to lead a team (D4); read the final 0044 and 0052 scripts and amend `data-model.md`; write the guard and the 10 trial inputs; write the manifest and the coverage test.
 Tests: guard refuses the default data folder, a symlink to it, a relative path that resolves to it, a path with `..` into it, a parent of it, a child of it, a path with a trailing slash, a folder that already holds a file, an account built from another folder's id, and the real default account, 10 of 10 (SC-008), with no read or write in the refused case (the test counts calls through a fake file system); the coverage test passes on the final tables of 0044 and 0052 and of every neighbour change on `main`, and fails when a test migration adds an unlisted table, an unlisted column, or an unlisted setting key, and when the scratch data folder holds an unlisted entry.
 Deviation lines that the spec's Deviations hold (T1 checks them before code, and the run adds any other it records):

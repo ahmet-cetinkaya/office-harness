@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: server-and-terminal
 supersedes: 0025/FR-013, 0035/FR-003
@@ -15,7 +15,7 @@ The office keeps everything the owner built in one place on one machine: agents,
 
 ## Context
 
-- This change adds to the capability `server-and-terminal` ([living spec](../../server-and-terminal/SPEC.md)): the office is kept across restarts (0001/FR-003) and stays on the owner's machine (0001/FR-005). It reuses the trust rule of the template import (0009/FR-007, 0009/FR-008, 0009/FR-009) for every command that a file brings, and it keeps the secret rules of 0026 (0026/FR-004, 0026/FR-012, 0026/FR-014). It changes two rules of earlier changes (the MODIFIED entries): the person switches on an imported schedule without an edit, and an agent never switches one on.
+- This change adds to the capability `server-and-terminal` ([living spec](../../../server-and-terminal/SPEC.md)): the office is kept across restarts (0001/FR-003) and stays on the owner's machine (0001/FR-005). It reuses the trust rule of the template import (0009/FR-007, 0009/FR-008, 0009/FR-009) for every command that a file brings, and it keeps the secret rules of 0026 (0026/FR-004, 0026/FR-012, 0026/FR-014). It changes two rules of earlier changes (the MODIFIED entries): the person switches on an imported schedule without an edit, and an agent never switches one on.
 - Two approved changes add stored office data and are not on `main` yet. **0044** (agent archive) adds the archive state of an agent. **0052** (task sessions) adds tasks and task sessions. Each adds a database script, and both script numbers are provisional: the change that merges to `main` second takes the next number. So this change names data by what it is and never by a script number, its file has its own format version that is not a database version (A2), and its build starts from `main` after both changes are merged (A1). 0044 lists "export or move of an archived agent to another machine" as out of scope; this change now covers it.
 - No test and no hands-on run of this change touches the owner's real office, its data folder, or its keyring entry (Test constraint below).
 - A CLI keeps its own sessions in its own storage. The office cannot move them, so no session is carried (FR-007).
@@ -273,4 +273,5 @@ The person imports the file into an empty office. The person sees what it will c
 - DV-10 (plan D13): the round trip of every carried column runs inside the whole-office scenario of T12, not as a test of its own. Each carried column must hold a value other than its default in the source and the same values after the import. Link columns, environment values (written empty, A5), and texts with secret placeholders (their names removed, A12) are compared by count, and the worktree branch, which the file carries as plain text and an import does not write back (A8), is left out. Decided on the owner's behalf on 2026-12-14; the owner may overturn it.
 - DV-11 (plan T12): the host scenarios run on the in-process test office of the other host tests, not on `ScratchOffice`, which only the coverage test uses. Both put the data folder under a new temporary folder, so no scenario reads or writes the owner's office. Decided on the owner's behalf on 2026-12-14; the owner may overturn it.
 - DV-12 (FR-004): two limits that no other change names: a hold reason has at most 1000 characters (every reason the office writes is far shorter), and the name that a `not_carried` link keeps follows the agent name rule (1 to 64 characters), because a schedule stores it as its maker. Decided on the owner's behalf on 2026-12-14; the owner may overturn it.
+- Gap: the hands-on desktop run through `scripts/scratch-desktop.sh` has not been done. It was waived as a merge blocker on the owner's behalf on 2026-12-17, because the owner uses the app daily this week; the plan and this spec are closed with the gap open, and the Windows path is tested only in CI.
 - Gap: the independent reviews that T6, T8, T9, T10, and T11 ask for have no separate record; the gate review of the phase 1 pull request covers those tasks.
