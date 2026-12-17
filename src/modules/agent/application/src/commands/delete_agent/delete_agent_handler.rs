@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_domain::entities::Agent;
+use agent_domain::enums::StatusEvent;
 use agent_domain::value_objects::AgentWorktree;
 use kernel::AgentId;
 
@@ -289,10 +290,26 @@ impl DeleteAgentHandler {
         }
         let grace = Duration::from_millis(self.settings.load()?.stop_grace_ms);
         match self.terminals.stop(agent.id, grace) {
-            // The child ended on its own a moment ago.
-            Ok(()) | Err(TerminalHostError::NotRunning) => Ok(true),
+            Ok(()) => Ok(true),
+            Err(TerminalHostError::NotRunning) => {
+                // The child ended on its own a moment ago. A run that waits
+                // for its retry is ended here, or a refused delete would
+                // leave the retry to start the agent again.
+                self.end_waiting_retry(agent)?;
+                Ok(true)
+            }
             Err(error) => Err(ApplicationError::Internal(error.to_string())),
         }
+    }
+
+    fn end_waiting_retry(&self, agent: &Agent) -> Result<(), ApplicationError> {
+        if !self.terminals.take_pending_retry(agent.id) {
+            return Ok(());
+        }
+        let mut stopped = agent.clone();
+        stopped.apply(StatusEvent::StoppedByUser)?;
+        self.agents.update_status(agent.id, stopped.status)?;
+        Ok(())
     }
 }
 

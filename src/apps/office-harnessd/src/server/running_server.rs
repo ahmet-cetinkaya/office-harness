@@ -139,6 +139,8 @@ fn gateway_retries(services: &Services) -> GatewayRetries {
         pending: services.terminal.pending_retries.clone(),
         change_status: services.agent.change_status.clone(),
         gate: services.agent.sign_in_checks.hook_options().clone(),
+        agents: Arc::clone(&services.agent_bridge_store),
+        sessions: Arc::clone(&services.agent.sessions),
     }
 }
 

@@ -302,14 +302,61 @@ fn a_run_without_a_bound_session_takes_the_report_of_any_session() {
 }
 
 #[test]
-fn a_report_of_the_main_conversation_ends_an_ask_that_a_helper_opened() {
+fn a_tool_or_compaction_report_of_the_main_conversation_keeps_the_ask_of_a_helper_open() {
+    for kind in [
+        HookEventKind::TurnStarted,
+        HookEventKind::CompactionStarted,
+        HookEventKind::CompactionEnded,
+    ] {
+        let sessions = counting_sessions();
+        let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
+
+        let _ = apply(&sessions, kind);
+
+        assert!(sessions.ask_open(agent()), "{kind:?}");
+        assert_eq!(
+            sessions.typing_block(agent()),
+            Some(TypingBlock::PermissionAsk),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn the_end_of_the_turn_closes_the_ask_of_a_helper() {
+    for kind in [HookEventKind::TurnStopped, HookEventKind::TurnFailed] {
+        let sessions = counting_sessions();
+        let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
+
+        let _ = apply(&sessions, kind);
+
+        assert!(!sessions.ask_open(agent()), "{kind:?}");
+    }
+}
+
+#[test]
+fn a_person_answering_closes_the_ask_of_a_helper_and_a_later_report_finds_none() {
     let sessions = counting_sessions();
     let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
 
-    let resumed = apply(&sessions, HookEventKind::TurnStarted);
+    assert!(sessions.input_ends_ask(agent()).is_some());
+    let _ = apply(&sessions, HookEventKind::TurnStarted);
 
-    assert_eq!(resumed.status_event, StatusEvent::Output);
     assert!(!sessions.ask_open(agent()));
+}
+
+#[test]
+fn a_new_ask_of_the_main_conversation_replaces_the_ask_of_a_helper() {
+    let sessions = counting_sessions();
+    let _ = sessions.apply_report(&helper_report(HookEventKind::PermissionAsked), run());
+    let _ = apply(&sessions, HookEventKind::PermissionAsked);
+
+    let _ = apply(&sessions, HookEventKind::TurnStarted);
+
+    assert!(
+        !sessions.ask_open(agent()),
+        "the main ask ended with the next report"
+    );
 }
 
 #[test]

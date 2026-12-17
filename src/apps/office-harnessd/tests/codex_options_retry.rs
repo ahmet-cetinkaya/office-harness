@@ -88,6 +88,16 @@ async fn hook_of(client: &mut Client, agent: &str) -> Value {
 /// Types a line, so that the fake stores its session, and waits until the
 /// office knows the session's id.
 async fn store_session(client: &mut Client, office: &Office, agent: &str) -> String {
+    let index = runs_of(office.records_path()).len() - 1;
+    // The fake sets up its terminal after it records its arguments, and a
+    // line typed before that is dropped. Its input file exists once it is
+    // ready, so the line is typed only then.
+    wait_for("the fake to be ready for input", || {
+        runs_of(office.records_path())
+            .get(index)
+            .and_then(|current| current.typed.clone())
+    })
+    .await;
     let typed = client
         .ask(
             "terminal.input",
@@ -95,7 +105,6 @@ async fn store_session(client: &mut Client, office: &Office, agent: &str) -> Str
         )
         .await;
     assert_eq!(typed["ok"], true, "{typed}");
-    let index = runs_of(office.records_path()).len() - 1;
     let id = wait_for("the stored id", || {
         runs_of(office.records_path())
             .get(index)

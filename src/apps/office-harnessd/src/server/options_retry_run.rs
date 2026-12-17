@@ -12,6 +12,7 @@ use std::sync::{Arc, PoisonError};
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
+use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::enums::{AgentStatus, StatusEvent};
 use agent_presentation::Handled;
 use kernel::{Actor, AgentId};
@@ -41,6 +42,8 @@ pub struct GatewayRetries {
     pub pending: PendingRetries,
     pub change_status: ChangeAgentStatusHandler,
     pub gate: HookOptionsGate,
+    pub agents: Arc<dyn AgentStore>,
+    pub sessions: Arc<dyn SessionStore>,
 }
 
 impl GatewayRetries {
@@ -50,6 +53,28 @@ impl GatewayRetries {
         for agent_id in self.pending.forget_deleted_agents(exists) {
             self.gate.clear_skip(agent_id);
         }
+    }
+}
+
+impl GatewayRetries {
+    /// True when the agent's pending retry belongs to its latest run, which
+    /// still runs by its stored status. Any other entry is dropped. A store
+    /// that cannot be read counts as a run that is not current.
+    fn owns_current_run(&self, agent_id: AgentId) -> bool {
+        let latest_run = self
+            .sessions
+            .latest_for_agent(agent_id)
+            .ok()
+            .flatten()
+            .map(|session| session.id);
+        let is_running = self
+            .agents
+            .find(agent_id)
+            .ok()
+            .flatten()
+            .is_some_and(|agent| agent.status.is_running());
+        self.pending
+            .keep_if_current(agent_id, latest_run, is_running)
     }
 }
 
@@ -102,6 +127,9 @@ impl AgentGateway {
         let Some(agent_id) = agent_id_of(request) else {
             return Response::failure(request.id, ErrorCode::Invalid, "agent_id is required");
         };
+        if !retries.owns_current_run(agent_id) {
+            return done;
+        }
         let Some(pending) = self.take_retry_and_end(retries, agent_id) else {
             return done;
         };

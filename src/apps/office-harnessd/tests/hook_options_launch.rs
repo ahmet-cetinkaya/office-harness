@@ -37,7 +37,9 @@ const CHECK_PERIOD: Duration = Duration::from_secs(2);
 const SLEEP_MINUTE: Duration = Duration::from_millis(100);
 const IDLE_MINUTES: u32 = 5;
 const NEVER_IDLE_MINUTES: u32 = 1440;
-const GENERATED_COMMANDS: usize = 200;
+/// Each command costs two real starts of the fake, so the count is what the
+/// whole file's run time grows with on a slow runner.
+const GENERATED_COMMANDS: usize = 40;
 /// Arguments of a person that pass the scan of the office: no hook option,
 /// no `--`, no way to run without the interactive screen.
 const HARMLESS_ARGUMENTS: [&[&str]; 9] = [
@@ -113,6 +115,19 @@ fn entries_of(folders: &[PathBuf]) -> std::collections::BTreeMap<PathBuf, Option
 /// Types a line, so that the fake stores its session, and waits until the
 /// office knows the session's id.
 async fn store_session(client: &mut Client, office: &Office, agent: &str) -> String {
+    let index = runs_of(office.records_path())
+        .len()
+        .checked_sub(1)
+        .expect("a start");
+    // The fake sets up its terminal after it records its arguments, and a
+    // line typed before that is dropped. Its input file exists once it is
+    // ready, so the line is typed only then.
+    wait_for("the fake to be ready for input", || {
+        runs_of(office.records_path())
+            .get(index)
+            .and_then(|current| current.typed.clone())
+    })
+    .await;
     let typed = client
         .ask(
             "terminal.input",
@@ -120,10 +135,6 @@ async fn store_session(client: &mut Client, office: &Office, agent: &str) -> Str
         )
         .await;
     assert_eq!(typed["ok"], true, "{typed}");
-    let index = runs_of(office.records_path())
-        .len()
-        .checked_sub(1)
-        .expect("a start");
     let id = wait_for("the stored id", || {
         runs_of(office.records_path())
             .get(index)

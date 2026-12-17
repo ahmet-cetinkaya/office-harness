@@ -707,6 +707,8 @@ pub struct FakeStatusCommands {
     result: Mutex<StatusRunResult>,
     /// The answer to a run of `--version`, version 1.9.1 by default.
     version_result: Mutex<StatusRunResult>,
+    /// The answer to the features list without any option, exit 0 by default.
+    plain_features_result: Mutex<StatusRunResult>,
 }
 
 impl Default for FakeStatusCommands {
@@ -720,6 +722,10 @@ impl Default for FakeStatusCommands {
             version_result: Mutex::new(StatusRunResult::Ended {
                 exit_code: Some(0),
                 output: "1.9.1\n".to_owned(),
+            }),
+            plain_features_result: Mutex::new(StatusRunResult::Ended {
+                exit_code: Some(0),
+                output: String::new(),
             }),
         }
     }
@@ -739,14 +745,22 @@ impl FakeStatusCommands {
     pub fn answer_with(&self, result: StatusRunResult) {
         *locked(&self.result) = result;
     }
+
+    /// The answer to the features list that carries no option.
+    pub fn answer_plain_features_with(&self, result: StatusRunResult) {
+        *locked(&self.plain_features_result) = result;
+    }
 }
 
 impl StatusCommandRunner for FakeStatusCommands {
     fn run(&self, run: &StatusRun) -> StatusRunResult {
         locked(&self.runs).push(run.clone());
         let is_version_check = run.arguments == ["--version"];
+        let is_plain_features = run.arguments == ["features", "list"];
         let answer = if is_version_check {
             &self.version_result
+        } else if is_plain_features {
+            &self.plain_features_result
         } else {
             &self.result
         };
@@ -852,6 +866,7 @@ pub struct FakeTerminals {
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
+    agents_with_waiting_retry: Mutex<Vec<AgentId>>,
 }
 
 impl FakeTerminals {
@@ -876,6 +891,18 @@ impl FakeTerminals {
     /// exited just before the request.
     pub fn end_children_on_their_own(&self) {
         *locked(&self.ended_on_its_own) = true;
+    }
+
+    /// The agent's run ended early and its retry waits, as the host holds it
+    /// after an early exit with the status options.
+    pub fn hold_retry_of(&self, agent_id: AgentId) {
+        locked(&self.agents_with_waiting_retry).push(agent_id);
+    }
+
+    /// Whether the agent's retry still waits.
+    #[must_use]
+    pub fn has_waiting_retry(&self, agent_id: AgentId) -> bool {
+        locked(&self.agents_with_waiting_retry).contains(&agent_id)
     }
 
     /// From now on a stop takes the whole grace period, as when the child
@@ -969,6 +996,13 @@ impl TerminalHost for FakeTerminals {
         }
         locked(&self.stopped).push((agent_id, grace));
         Ok(())
+    }
+
+    fn take_pending_retry(&self, agent_id: AgentId) -> bool {
+        let mut waiting = locked(&self.agents_with_waiting_retry);
+        let before = waiting.len();
+        waiting.retain(|waiting_agent| *waiting_agent != agent_id);
+        waiting.len() != before
     }
 }
 

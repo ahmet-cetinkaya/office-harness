@@ -92,6 +92,18 @@ impl OptionsRetry {
         ExitWithOptions::Ended
     }
 
+    /// The exit of a run that got no status options. When it is the start
+    /// that spent a mark, and it lived on past the retry window, the options
+    /// were the cause, so "not accepted" is kept for that release (a task run
+    /// is never retried, so this is where its verdict is kept).
+    pub fn settle_run_without_options(&self, agent_id: AgentId, at: Instant) {
+        let Some(latest) = self.sessions.latest_for_agent(agent_id).ok().flatten() else {
+            return;
+        };
+        self.gate
+            .settle_claimed_skip(agent_id, latest.id, at, RETRY_WINDOW);
+    }
+
     /// The exit of a run that `codex` ended with an error inside the retry
     /// window, with nothing of the person, the office, or a report in it.
     fn is_early_failure(&self, exit: &OptionsExit<'_>) -> bool {

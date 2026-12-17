@@ -240,6 +240,9 @@ struct SessionRecord {
     hook_session: Option<String>,
     /// When the last accepted report of the run was applied.
     last_report_at: Option<Instant>,
+    /// The open ask was opened by a helper sub-agent, so a tool or compaction
+    /// report of the main conversation does not close it.
+    ask_opened_by_helper: bool,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
@@ -337,6 +340,7 @@ impl HookSessions {
                 program_events_lost: false,
                 hook_session: None,
                 last_report_at: None,
+                ask_opened_by_helper: false,
             },
         );
         self.notify(agent_id, Some(state));
@@ -739,8 +743,17 @@ impl HookSessions {
             self.waits.set_exact(agent_id, true);
         }
         let state = &mut record.state;
-        // Every report but a permission ask ends an open ask: the CLI went on.
-        state.ask_open = kind == HookEventKind::PermissionAsked;
+        let by_helper = matches!(report, Report::OfHooks { from_helper: true });
+        let helper_ask_stays = record.ask_opened_by_helper && !ends_helper_ask(kind);
+        // Every report but a permission ask ends an open ask: the CLI went
+        // on. A helper's ask is the exception: the main conversation goes on
+        // while the helper waits, and only a turn end or a new ask closes it.
+        state.ask_open = kind == HookEventKind::PermissionAsked || helper_ask_stays;
+        record.ask_opened_by_helper = if kind == HookEventKind::PermissionAsked {
+            by_helper
+        } else {
+            helper_ask_stays
+        };
         match kind {
             HookEventKind::TurnStarted => state.turn_open = true,
             HookEventKind::TurnStopped | HookEventKind::TurnFailed => state.turn_open = false,
@@ -767,11 +780,13 @@ impl HookSessions {
     pub fn input_ends_ask(&self, agent_id: AgentId) -> Option<StatusEvent> {
         let (event, state) = {
             let mut sessions = self.locked();
-            let state = &mut sessions.get_mut(&agent_id)?.state;
+            let record = sessions.get_mut(&agent_id)?;
+            let state = &mut record.state;
             if state.source != StatusSource::Exact || !state.ask_open {
                 return None;
             }
             state.ask_open = false;
+            record.ask_opened_by_helper = false;
             let event = if state.works() {
                 StatusEvent::Output
             } else {
@@ -812,6 +827,12 @@ impl StatusChannel {
             ),
         }
     }
+}
+
+/// Whether a report of the main conversation ends the ask of a helper: the
+/// end of the turn does, a tool or compaction report does not.
+const fn ends_helper_ask(kind: HookEventKind) -> bool {
+    matches!(kind, HookEventKind::TurnStopped | HookEventKind::TurnFailed)
 }
 
 const fn kind_of_program_state(state: ProgramState) -> HookEventKind {

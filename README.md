@@ -504,7 +504,7 @@ The session stays `estimated`, with the reason in the details, when:
 - your login shell is PowerShell on Linux or macOS;
 - the system is Windows. The office does not use the hooks there until the hook shell of `codex` has been checked on a real Windows machine;
 - a turn starts and no report arrives within one second (work without a report). The next report makes the session exact again;
-- the first start ended at once with a configuration error. The office then starts the session once more without the options and says so in the details. This restart is only for a start that ends in its first seconds with no report and no input. A task session that ends this way is not restarted; its directive is withdrawn with the reason.
+- the first start ended early with a non-zero exit code. The office then starts the session once more without the options and says so in the details. This restart is only for a start that ends in its first seconds with no report and no input. A task session that ends this way is not restarted; its directive is withdrawn with the reason.
 
 The setting and the way to turn it off are the same as for `claude` (see above).
 

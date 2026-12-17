@@ -204,6 +204,7 @@ impl AgentStatusBridge {
         };
         let was_stopped = retry.pending.take_stop_mark(item.agent_id, item.run);
         let Some(options_run) = retry.pending.take_options_run(item.agent_id, item.run) else {
+            retry.settle_run_without_options(item.agent_id, item.at);
             return ExitWithOptions::Ended;
         };
         if was_stopped {

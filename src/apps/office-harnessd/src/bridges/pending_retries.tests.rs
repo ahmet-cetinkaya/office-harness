@@ -128,3 +128,50 @@ fn the_server_stop_clears_everything() {
 
     assert_eq!(retries.take(agent), None);
 }
+
+#[test]
+fn a_retry_of_the_latest_running_run_stays() {
+    let retries = PendingRetries::default();
+    let (sender, _receiver) = mpsc::unbounded_channel();
+    retries.connect(sender);
+    let agent = AgentId::generate();
+    let held = retry();
+    let run = held.expected_run;
+    assert!(retries.hold(agent, held));
+
+    assert!(retries.keep_if_current(agent, Some(run), true));
+    assert!(retries.take(agent).is_some());
+}
+
+#[test]
+fn a_retry_of_an_earlier_run_or_of_an_agent_that_does_not_run_is_dropped() {
+    let cases = [
+        (Some(SessionId::generate()), true),
+        (None, true),
+        (None, false),
+    ];
+    for (latest_run, is_running) in cases {
+        let retries = PendingRetries::default();
+        let (sender, _receiver) = mpsc::unbounded_channel();
+        retries.connect(sender);
+        let agent = AgentId::generate();
+        assert!(retries.hold(agent, retry()));
+
+        assert!(!retries.keep_if_current(agent, latest_run, is_running));
+        assert_eq!(retries.take(agent), None, "{latest_run:?} {is_running}");
+    }
+}
+
+#[test]
+fn a_retry_of_the_latest_run_is_dropped_when_the_agent_does_not_run() {
+    let retries = PendingRetries::default();
+    let (sender, _receiver) = mpsc::unbounded_channel();
+    retries.connect(sender);
+    let agent = AgentId::generate();
+    let held = retry();
+    let run = held.expected_run;
+    assert!(retries.hold(agent, held));
+
+    assert!(!retries.keep_if_current(agent, Some(run), false));
+    assert_eq!(retries.take(agent), None);
+}

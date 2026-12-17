@@ -144,6 +144,13 @@ pub struct HookOptionsSkip {
     pub run: SessionId,
 }
 
+/// A start that spent a mark: the session it began and the moment it did.
+struct ClaimedSkip {
+    skip: HookOptionsSkip,
+    session: SessionId,
+    at: Instant,
+}
+
 /// Why a rule keeps the options off a start. `unreadable_setting` is the
 /// error to report when the setting could not be read.
 struct RuleRefusal {
@@ -168,6 +175,9 @@ struct GateState {
     verdicts: HashMap<HookCheckKey, Verdict>,
     paused_until: HashMap<String, Instant>,
     skips: HashMap<AgentId, HookOptionsSkip>,
+    /// The start without the options that spent each agent's mark, until
+    /// its run ends.
+    claimed: HashMap<AgentId, ClaimedSkip>,
     /// The key of each agent's latest start that got the options.
     accepted: HashMap<AgentId, HookCheckKey>,
 }
@@ -333,10 +343,55 @@ impl HookOptionsGate {
         self.state().skips.get(&agent_id).cloned()
     }
 
-    /// Clears the mark of the agent, once a start without the options has
-    /// been claimed.
+    /// Clears the mark of the agent, and what its spent mark left.
     pub fn clear_skip(&self, agent_id: AgentId) {
-        self.state().skips.remove(&agent_id);
+        let mut state = self.state();
+        state.skips.remove(&agent_id);
+        state.claimed.remove(&agent_id);
+    }
+
+    /// Spends the mark of the agent for the start of `session`, which runs
+    /// without the options. The mark is remembered until that run ends, so
+    /// [`Self::settle_claimed_skip`] can tell whether the run lived on.
+    pub fn claim_skip(&self, agent_id: AgentId, session: SessionId) {
+        let at = (self.now)();
+        let mut state = self.state();
+        state.claimed.remove(&agent_id);
+        if let Some(skip) = state.skips.remove(&agent_id) {
+            state
+                .claimed
+                .insert(agent_id, ClaimedSkip { skip, session, at });
+        }
+    }
+
+    /// The end, at `ended_at`, of the run of `session`. A run without the
+    /// options that spent a mark and lived for `window` or more shows that
+    /// the options were the cause, so "not accepted" is kept for the release
+    /// that the mark names. Any other run changes nothing.
+    pub fn settle_claimed_skip(
+        &self,
+        agent_id: AgentId,
+        session: SessionId,
+        ended_at: Instant,
+        window: Duration,
+    ) {
+        let mut state = self.state();
+        if state
+            .claimed
+            .get(&agent_id)
+            .is_none_or(|claimed| claimed.session != session)
+        {
+            return;
+        }
+        let Some(claimed) = state.claimed.remove(&agent_id) else {
+            return;
+        };
+        if ended_at.saturating_duration_since(claimed.at) >= window {
+            state.verdicts.insert(
+                claimed.skip.check_key,
+                Err(OPTIONS_NOT_ACCEPTED_REASON.to_owned()),
+            );
+        }
     }
 
     /// Keeps "not accepted" for `key` in place of the verdict it had, after
@@ -461,8 +516,10 @@ impl HookOptionsGate {
 
     /// Asks the CLI to list its features with the options, which it does
     /// only when it loads them. A verdict is kept for the key when the
-    /// question ran to an answer or to its time-out; an unsafe batch start
-    /// spawns nothing, and no time left means no question was asked.
+    /// options passed, the question timed out, or the options failed where
+    /// the same question without them passes. A start that could not spawn,
+    /// an unsafe batch start, a failure of the agent's own setup, and no
+    /// time left are refused for this start only.
     fn ask_to_load(
         &self,
         key: &HookCheckKey,
@@ -474,28 +531,35 @@ impl HookOptionsGate {
         if timeout.is_zero() {
             return Err(timed_out_reason());
         }
-        let result = self.runner.run(&StatusRun {
-            program: key.program.clone(),
-            arguments: FEATURES_LIST_ARGUMENTS
-                .iter()
-                .copied()
-                .chain([CONFIG_OPTION, value])
-                .map(str::to_owned)
-                .collect(),
-            working_folder: folder.to_path_buf(),
-            environment_additions: environment_pairs(additions),
-            key_variables: &[],
+        let asked = (self.now)();
+        let verdict = match self.run_features_list(
+            key,
+            &[CONFIG_OPTION, value],
+            folder,
+            additions,
             timeout,
-        });
-        let verdict = match result {
+        ) {
             StatusRunResult::Ended {
                 exit_code: Some(0), ..
             } => Ok(()),
             StatusRunResult::TimedOut => Err(timed_out_reason()),
             StatusRunResult::UnsafeBatch => return Err(OPTIONS_UNSAFE_REASON.to_owned()),
-            StatusRunResult::Ended { .. }
-            | StatusRunResult::CouldNotRun(_)
-            | StatusRunResult::Skipped => Err(OPTIONS_NOT_ACCEPTED_REASON.to_owned()),
+            StatusRunResult::Ended { .. } => {
+                let remaining = timeout.saturating_sub((self.now)() - asked);
+                if !self.lists_features_plain(key, folder, additions, remaining) {
+                    // The agent's own folder or environment may be the cause,
+                    // and the key is shared by every agent of the program, so
+                    // only this start is refused.
+                    return Err(OPTIONS_NOT_ACCEPTED_REASON.to_owned());
+                }
+                // The plain question passes, so the options are the cause and
+                // the verdict is kept for the release.
+                Err(OPTIONS_NOT_ACCEPTED_REASON.to_owned())
+            }
+            StatusRunResult::CouldNotRun(_) | StatusRunResult::Skipped => {
+                // A spawn that failed says nothing about the options.
+                return Err(OPTIONS_NOT_ACCEPTED_REASON.to_owned());
+            }
         };
         // Two checks of one key may overlap: the first answer stays.
         self.state()
@@ -503,6 +567,49 @@ impl HookOptionsGate {
             .entry(key.clone())
             .or_insert(verdict)
             .clone()
+    }
+
+    /// Whether the same question without the options passes, which shows
+    /// that a refusal with them comes from the options and not from the
+    /// agent's setup.
+    fn lists_features_plain(
+        &self,
+        key: &HookCheckKey,
+        folder: &Path,
+        additions: &OfficeAdditions,
+        timeout: Duration,
+    ) -> bool {
+        !timeout.is_zero()
+            && matches!(
+                self.run_features_list(key, &[], folder, additions, timeout),
+                StatusRunResult::Ended {
+                    exit_code: Some(0),
+                    ..
+                }
+            )
+    }
+
+    fn run_features_list(
+        &self,
+        key: &HookCheckKey,
+        options: &[&str],
+        folder: &Path,
+        additions: &OfficeAdditions,
+        timeout: Duration,
+    ) -> StatusRunResult {
+        self.runner.run(&StatusRun {
+            program: key.program.clone(),
+            arguments: FEATURES_LIST_ARGUMENTS
+                .iter()
+                .chain(options)
+                .copied()
+                .map(str::to_owned)
+                .collect(),
+            working_folder: folder.to_path_buf(),
+            environment_additions: environment_pairs(additions),
+            key_variables: &[],
+            timeout,
+        })
     }
 
     fn state(&self) -> MutexGuard<'_, GateState> {

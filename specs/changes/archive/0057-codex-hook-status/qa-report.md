@@ -28,8 +28,8 @@
 
 - The hands-on checks in the app (SC-001 to SC-003, SC-012, SC-013 by hand) were not run. Only the ignored `hands_on_codex` test ran against a real `codex`.
 - macOS and Windows: no run. Windows stays estimated for every `codex` session (R16) until T1 check (g) passes on a real Windows machine.
-- The T5 owner and timing cases that DV-5 names are covered by unit tests of `PendingRetries` only.
-- Two review notes on the retry stay open: the retry does not check that the run it replaces is still the expected run, and a delete that is refused after its stop still lets a waiting retry run.
+- The T5 owner and timing cases that DV-5 names have no host test. Unit tests cover `PendingRetries`, the check that a retry still belongs to the latest running run, the stop of a waiting retry by a delete, and the gate.
+- The two review notes on the retry are closed: the retry starts only for the latest running run, and a delete takes the waiting retry when its stop finds the child gone.
 
 ## Notes
 

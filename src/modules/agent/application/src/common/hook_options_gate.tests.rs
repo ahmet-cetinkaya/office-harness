@@ -260,6 +260,113 @@ fn a_cli_that_does_not_load_the_options_gives_the_not_accepted_reason() {
 }
 
 #[test]
+fn a_failure_that_the_plain_question_shares_is_not_kept_for_other_agents() {
+    let rig = Rig::new();
+    rig.office
+        .status_commands
+        .answer_with(ended(1, "bad CODEX_HOME"));
+    rig.office
+        .status_commands
+        .answer_plain_features_with(ended(1, "bad CODEX_HOME"));
+
+    assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
+    rig.office.status_commands.answer_with(ended(0, ""));
+
+    assert!(is_accepted(&rig.decide()), "another setup is not poisoned");
+}
+
+#[test]
+fn a_start_that_could_not_spawn_or_ran_not_is_not_kept() {
+    for result in [
+        StatusRunResult::CouldNotRun("resource temporarily unavailable".to_owned()),
+        StatusRunResult::Skipped,
+    ] {
+        let rig = Rig::new();
+        rig.office.status_commands.answer_with(result);
+
+        assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
+        rig.office.status_commands.answer_with(ended(0, ""));
+
+        assert!(is_accepted(&rig.decide()));
+    }
+}
+
+#[test]
+fn a_run_without_the_options_that_lived_on_keeps_not_accepted_for_the_release() {
+    let rig = Rig::new();
+    let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+        panic!("accepted first");
+    };
+    let session = SessionId::generate();
+    rig.gate.mark_skip(
+        rig.agent.id,
+        HookOptionsSkip {
+            check_key,
+            run: SessionId::generate(),
+        },
+    );
+    rig.gate.claim_skip(rig.agent.id, session);
+    let window = Duration::from_secs(5);
+
+    rig.gate
+        .settle_claimed_skip(rig.agent.id, session, Instant::now() + window, window);
+
+    assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
+}
+
+#[test]
+fn a_run_without_the_options_that_ended_early_keeps_nothing() {
+    let rig = Rig::new();
+    let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+        panic!("accepted first");
+    };
+    let session = SessionId::generate();
+    rig.gate.mark_skip(
+        rig.agent.id,
+        HookOptionsSkip {
+            check_key,
+            run: SessionId::generate(),
+        },
+    );
+    rig.gate.claim_skip(rig.agent.id, session);
+
+    rig.gate.settle_claimed_skip(
+        rig.agent.id,
+        session,
+        Instant::now(),
+        Duration::from_secs(5),
+    );
+
+    assert!(is_accepted(&rig.decide()));
+}
+
+#[test]
+fn the_end_of_another_session_does_not_settle_a_claimed_mark() {
+    let rig = Rig::new();
+    let HookOptionsDecision::Accepted(check_key) = rig.decide() else {
+        panic!("accepted first");
+    };
+    rig.gate.mark_skip(
+        rig.agent.id,
+        HookOptionsSkip {
+            check_key,
+            run: SessionId::generate(),
+        },
+    );
+    rig.gate.claim_skip(rig.agent.id, SessionId::generate());
+    let window = Duration::from_secs(5);
+
+    rig.gate.settle_claimed_skip(
+        rig.agent.id,
+        SessionId::generate(),
+        Instant::now() + window,
+        window,
+    );
+
+    assert!(is_accepted(&rig.decide()));
+}
+
+#[test]
 fn an_unsafe_batch_start_gives_its_reason_and_is_not_kept() {
     let rig = Rig::new();
     rig.office
@@ -334,9 +441,11 @@ fn a_rejection_is_kept_and_a_new_version_checks_again() {
     rig.office.status_commands.answer_with(ended(1, ""));
 
     assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
+    let asked = rig.features_runs().len();
+    assert_eq!(asked, 2, "the question with the options, then without");
     rig.office.status_commands.answer_with(ended(0, ""));
     assert_eq!(rig.decide(), refused(NOT_ACCEPTED_REASON_TEXT));
-    assert_eq!(rig.features_runs().len(), 1);
+    assert_eq!(rig.features_runs().len(), asked, "the rejection is kept");
 }
 
 #[test]
@@ -710,5 +819,16 @@ mod order_in_the_launcher {
             StatusHooksRequest::Wanted(crate::common::models::StatusHookStyle::RunOptions)
         );
         assert_eq!(rig.features_runs().len(), 1);
+    }
+
+    #[test]
+    fn the_check_ahead_of_a_retry_runs_no_options_check() {
+        let rig = Rig::new();
+        let launcher = rig.office.launcher();
+
+        let scope = launcher.check_retry_ahead(rig.agent.id);
+        drop(scope);
+
+        assert_eq!(rig.features_runs().len(), 0);
     }
 }

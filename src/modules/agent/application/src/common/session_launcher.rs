@@ -384,20 +384,40 @@ impl SessionLauncher {
         self.check_ahead(run.agent_id, Some(run))
     }
 
+    /// As [`Self::check_starts_ahead`], for the start that the office makes
+    /// again without the status options: no options check runs for it
+    /// (0057 D11).
+    #[must_use]
+    pub fn check_retry_ahead(&self, agent_id: kernel::AgentId) -> Option<StartChecksScope> {
+        let (agent, folder, additions) = self.place_to_check_ahead(agent_id)?;
+        let sign_in = self.sign_in.check_ahead(&agent, &folder, &additions);
+        let version = self.version_gate.check_ahead(&agent, &folder, &additions);
+        StartChecksScope::of(sign_in, version, None, None)
+    }
+
     fn check_ahead(
         &self,
         agent_id: kernel::AgentId,
         continuing: Option<&Session>,
     ) -> Option<StartChecksScope> {
-        let agent = require_agent(&*self.agents, agent_id).ok()?;
-        let folder = self.existing_working_folder(&agent).ok()?;
-        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
+        let (agent, folder, additions) = self.place_to_check_ahead(agent_id)?;
         let sign_in = self.sign_in.check_ahead(&agent, &folder, &additions);
         // Before the presence check, which reads the answer that it keeps.
         let version = self.version_gate.check_ahead(&agent, &folder, &additions);
         let presence = continuing.and_then(|from| self.check_presence_ahead(&agent, from, &folder));
         let hook_options = self.hook_options.check_ahead(&agent, &folder, &additions);
         StartChecksScope::of(sign_in, version, hook_options, presence)
+    }
+
+    /// The agent, folder, and additions that a check ahead asks about.
+    fn place_to_check_ahead(
+        &self,
+        agent_id: kernel::AgentId,
+    ) -> Option<(Agent, PathBuf, OfficeAdditions)> {
+        let agent = require_agent(&*self.agents, agent_id).ok()?;
+        let folder = self.existing_working_folder(&agent).ok()?;
+        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
+        Some((agent, folder, additions))
     }
 
     /// The presence check of the continue of `from`, for a CLI that checks
@@ -566,7 +586,7 @@ impl SessionLauncher {
         })?;
         let prepared = self.claim_starting(agent, kind, prepared)?;
         // The one start without the options is claimed, so the mark is spent.
-        self.hook_options.clear_skip(agent.id);
+        self.hook_options.claim_skip(agent.id, prepared.session_id);
         self.session_keys
             .starting(agent.id, matches!(kind, LaunchKind::Continue { .. }));
         let PreparedStart {

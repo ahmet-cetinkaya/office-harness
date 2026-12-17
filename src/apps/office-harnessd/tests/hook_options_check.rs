@@ -43,7 +43,9 @@ fn add_codex(office: &Office, name: &str, version: &str, features_exit: u32) {
         &codex_script(
             &records,
             &format!("echo 'codex-cli {version}'"),
-            &format!("exit {features_exit}"),
+            // Only the question with the options fails: the same question
+            // without them passes, so the options are the cause.
+            &format!("[ \"$#\" -gt 2 ] && exit {features_exit}"),
         ),
     );
 }
@@ -123,7 +125,11 @@ async fn the_verdict_is_kept_so_a_second_start_asks_only_the_version() {
 
     client.start(&agent).await;
 
-    assert_eq!(runs_of(&office), ["version", "features", "version"]);
+    assert_eq!(
+        runs_of(&office),
+        ["version", "features", "features", "version"],
+        "the first start asked with and without the options, the second only the version"
+    );
     assert_eq!(hook_reason(&mut client, &agent).await, NOT_ACCEPTED_REASON);
 }
 

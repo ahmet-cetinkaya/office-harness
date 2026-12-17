@@ -501,8 +501,12 @@ fn delete_files_named_with(folder: &Path, text: &str) {
 /// ends the script as soon as it has started.
 #[cfg(unix)]
 fn write_executable(path: &Path, script: &str) {
-    fs::write(path, script).expect("write script");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("make executable");
+    // Written aside and renamed, because a shell reads a running script as it
+    // goes, so a test can replace a fake that already runs.
+    let aside = path.with_extension("new");
+    fs::write(&aside, script).expect("write script");
+    fs::set_permissions(&aside, fs::Permissions::from_mode(0o755)).expect("make executable");
+    fs::rename(&aside, path).expect("replace script");
     for _ in 0..START_TRIES {
         match Command::new(path)
             .arg("--version")

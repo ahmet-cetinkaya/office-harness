@@ -60,6 +60,8 @@ const WAIT_LIMIT: Duration = Duration::from_secs(45);
 /// delivery, which wait for the quiet period, however slow the runner is.
 const SLOW_QUIET_PERIOD_MS: u64 = 2500;
 const POLL: Duration = Duration::from_millis(50);
+/// The retry window of the status options, and a second more.
+const RETRY_WINDOW_PLUS_ONE: Duration = Duration::from_secs(6);
 
 /// The quiet period that `Office::open_with_options` gives an office.
 const DEFAULT_QUIET_PERIOD_MS: u64 = 400;
@@ -516,6 +518,48 @@ async fn a_codex_task_run_and_its_reopen_get_the_status_option_at_the_end() {
     ]
     .concat();
     assert_eq!(runs[index + 2].arguments, reopen, "the reopen");
+    Box::pin(office.stop()).await;
+}
+
+/// 0057 D11 part 4: a task run that `codex` ends early with the options is
+/// not restarted. The start that follows runs without them, and when it lives
+/// on, "not accepted" is kept for that release, so the start after it gets no
+/// options either.
+#[tokio::test]
+async fn a_start_after_a_refused_task_run_that_lives_on_keeps_the_options_off() {
+    const REFUSAL_LINE: &str = "Error loading config.toml: invalid hooks";
+    const OPTION: &str = "-c";
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office =
+        TaskOffice::open_with_clis(CliShape::Codex, None, DEFAULT_QUIET_PERIOD_MS, clis).await;
+    office
+        .office
+        .clis
+        .add_codex_refusing_options(office.office.records_path(), Some(REFUSAL_LINE));
+    office.person_types().await;
+    let member = office.member.clone();
+    let has_option = |run: &Run| run.arguments.iter().any(|argument| argument == OPTION);
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    let refused = wait_for("the refused task run", || office.runs().into_iter().nth(1)).await;
+    office.client.wait_for_status(&member, "failed").await;
+    assert!(has_option(&refused), "{:?}", refused.arguments);
+    office.client.start(&member).await;
+    let without = wait_for("the start after it", || office.runs().into_iter().nth(2)).await;
+    assert!(!has_option(&without), "{:?}", without.arguments);
+    tokio::time::sleep(RETRY_WINDOW_PLUS_ONE).await;
+    office
+        .client
+        .ask("agent.stop", json!({"agent_id": member}))
+        .await;
+    office.client.wait_for_status(&member, "stopped").await;
+
+    office.client.start(&member).await;
+
+    let later = wait_for("the later start", || office.runs().into_iter().nth(3)).await;
+    assert!(!has_option(&later), "{:?}", later.arguments);
     Box::pin(office.stop()).await;
 }
 

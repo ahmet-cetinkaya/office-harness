@@ -126,6 +126,27 @@ impl PendingRetries {
         self.registry().entries.remove(&agent_id)
     }
 
+    /// Whether the agent's pending retry still belongs to the agent's latest
+    /// run, which still shows a running status. A retry that does not is
+    /// dropped, so it never ends or replaces a run that another start made.
+    #[must_use]
+    pub fn keep_if_current(
+        &self,
+        agent_id: AgentId,
+        latest_run: Option<SessionId>,
+        is_running: bool,
+    ) -> bool {
+        let mut registry = self.registry();
+        let is_current = registry
+            .entries
+            .get(&agent_id)
+            .is_some_and(|retry| is_running && latest_run == Some(retry.expected_run));
+        if !is_current {
+            registry.entries.remove(&agent_id);
+        }
+        is_current
+    }
+
     /// The check key of the agent's pending retry, if it has one.
     #[must_use]
     pub fn check_key_of(&self, agent_id: AgentId) -> Option<HookCheckKey> {
