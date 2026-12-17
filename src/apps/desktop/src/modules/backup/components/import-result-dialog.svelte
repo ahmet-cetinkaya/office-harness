@@ -8,6 +8,7 @@
   import {
     countsText,
     linkText,
+    scheduleOffText,
     type ImportResult,
   } from "../models/office-result";
 
@@ -77,11 +78,11 @@
       {/if}
       {#if result.schedules_off.length > 0}
         <li class="flex flex-col gap-1">
-          <h3 class="font-semibold">Schedules that need an edit</h3>
+          <h3 class="font-semibold">Schedules that came in off</h3>
           <ul class="list-disc pl-5">
             {#each result.schedules_off as schedule, index (index)}
               <li class="break-all">
-                {schedule.name}: {schedule.reason.replaceAll("_", " ")}
+                {schedule.name}: {scheduleOffText(schedule.reason)}
               </li>
             {/each}
           </ul>

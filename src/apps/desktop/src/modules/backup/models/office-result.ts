@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { visibleText } from "../../agent";
+import { OFF_REASON_TEXT, type OffReason } from "../../schedule";
 import {
   readBoolean,
   readNumber,
@@ -212,4 +213,15 @@ export function readImportResult(value: unknown): ImportResult {
     secrets_not_carried: readBoolean(fields.secrets_not_carried),
     left_to_do: readTextList(fields.left_to_do),
   };
+}
+
+function isOffReason(reason: string): reason is OffReason {
+  return Object.hasOwn(OFF_REASON_TEXT, reason);
+}
+
+/** Why a schedule came in off, in the words of the schedule list. */
+export function scheduleOffText(reason: string): string {
+  return isOffReason(reason)
+    ? OFF_REASON_TEXT[reason]
+    : reason.replaceAll("_", " ");
 }

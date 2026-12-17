@@ -358,7 +358,7 @@ The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in
 
 **Flow:**
 
-1. Export: the person picks "Export office" in the office menu. The app lists what the file does not hold, the number of environment values left empty, the number of secret placeholders made nameless, and what is written as it is. The person picks a file name. The app writes the file and says how many records of each kind it wrote.
+1. Export: the person picks "Export office" in the Office backup section of Settings. The app lists what the file does not hold, the number of environment values left empty, the number of secret placeholders made nameless, and what is written as it is. The person picks a file name. The app writes the file and says how many records of each kind it wrote.
 2. Import: the person picks "Import office" and a file. The app checks the file and shows the preview. The person reads it, with the keyboard or the pointer, and confirms or cancels.
 3. After a confirmed import, the app shows the result of FR-008. The agents show as stopped, the schedules as off.
 
@@ -467,6 +467,15 @@ The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in
 - Moving the stored data folder itself, and changing the data folder of the office.
 - Carrying the start at login item, window layout, desktop preferences, and the editor command.
 - Mapping the folders of the old machine to folders of the new machine.
+
+### Notes from Deviations
+
+- **The actions sit in Settings, not in an office menu (OD-4, 0061/FR-001).** The app has no office menu, so "Export office" and "Import office" are in an Office backup section of the Settings view, in the Security group.
+- **A task session of a temp is not created (OD-5, 0061/FR-006, 0061/SC-015).** The task comes in, and the result names the session as not carried, because a task session cannot exist without its agent.
+- **Two limits that no other change names (DV-12, 0061/FR-004).** A hold reason has at most 1000 characters, and the name that a `not_carried` link keeps follows the agent name rule (1 to 64 characters).
+- **An open window reads the imported office (0061 D17).** After an import, every store and every Settings section reads the office again, so no form writes an old value back.
+- **Gap: the hands-on desktop run is open.** The run through `scripts/scratch-desktop.sh` on a real desktop has not been done; it was waived as a merge blocker on the owner's behalf on 2026-12-17. The Windows path is tested only in CI.
+- **User stories, edge cases, and the other deviations** (OD-9, OD-17, DV-1, DV-10, DV-11) are in the archived spec.
 
 ## History
 

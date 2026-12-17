@@ -425,12 +425,13 @@ describe("maker, last changer, and changes (0035)", () => {
       "changed_by_agent",
       "switched_off_by_person",
       "template_refused",
+      "agent_archived",
       "imported",
     ] as const;
     for (const reason of officeReasons) {
       expect(OFF_REASON_TEXT[reason]).toContain("only you can switch it on");
     }
-    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(11);
+    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(12);
     expect(
       offReasonText(schedule({ off_reason: "switched_off_by_person" })),
     ).toStartWith("Switched off by you:");

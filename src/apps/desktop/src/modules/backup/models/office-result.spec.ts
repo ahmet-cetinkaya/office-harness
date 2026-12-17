@@ -6,6 +6,7 @@ import {
   linkText,
   readImportResult,
   readPreparedExport,
+  scheduleOffText,
   sizeText,
 } from "./office-result";
 
@@ -83,5 +84,14 @@ describe("the import result (FR-008)", () => {
       schedules_off: [{ name: "Daily\u202e", reason: "imported" }],
     });
     expect(result.schedules_off[0]?.name).not.toContain("\u202e");
+  });
+});
+
+describe("a schedule that came in off", () => {
+  test("reads its reason in the words of the schedule list", () => {
+    expect(scheduleOffText("maker_gone")).toBe(
+      "the agent that made it is gone; only you can switch it on again",
+    );
+    expect(scheduleOffText("a_later_reason")).toBe("a later reason");
   });
 });
