@@ -20,9 +20,9 @@ Archived change specs merged here:
 
 Requirements of other capabilities that 0071 modified, with their final text:
 
-| Requirement | Final text is under |
-| --- | --- |
-| 0049/FR-001 | This file, "Change 0049 as 0071 modified it", until change 0049 merges into [Agent panel](../agent-panel/SPEC.md) |
+| Requirement | Modified by | Final text is under |
+| --- | --- | --- |
+| 0049/FR-001 | 0071 | [Settings and About](../settings-and-about/SPEC.md), Change 0049, Requirements |
 
 ## Change 0071: App icon color preference
 
@@ -110,8 +110,4 @@ The shape is the stepped OH building of the current app icon in every palette. T
 - **0071/A9:** 0049 waits for 0038 and 0042 to ship (0049/A8), and this change modifies 0049/FR-001, so the order is 0038 and 0042, then 0049, then 0071.
 - **0071/A10:** Similar colors are accepted because every attention signal and status carries text or a distinct shape (the banner stripe sits beside the banner text, the dashed desk ring is dashed, PB-1), a danger button names its action and every confirmation that deletes, stops, or replaces starts with focus on Cancel (0045/PB-4), and a success or change mark carries its text. A filled primary button and a danger button may differ by color only, as today.
 
-## Change 0049 as 0071 modified it
-
-The Settings layout of change 0049 is in the app, but its spec is not archived or merged into a living spec yet. Its FR-001 has this final text; the merge of 0049 takes it from here.
-
-- **0049/FR-001** (0071/US1, modified by 0071): The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "How the app icon and the accent color look.", with App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them.
+This change modified 0049/FR-001. The final text is under [Change 0049](../settings-and-about/SPEC.md), Requirements.

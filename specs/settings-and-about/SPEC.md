@@ -2,7 +2,7 @@
 
 ## Intent
 
-The person sees which version of the app runs and whether a newer release exists, and sets up the office in one calm Settings view: four named groups, with dialogs for the forms that the person seldom uses. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+The person sees which version of the app runs and whether a newer release exists, and sets up the office in one calm Settings view: five named groups, with dialogs for the forms that the person seldom uses. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
 
 ## Sources
 
@@ -23,6 +23,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0042/FR-001 | 0049 | Change 0042, Requirements |
+| 0049/FR-001 | 0071 | Change 0049, Requirements |
 
 Requirements of other capabilities that a change here modified, with their final text there:
 
@@ -120,7 +121,7 @@ This change modified 0031/FR-001. The final text is under [Change 0031](../agent
 
 ### Intent
 
-The Settings view shows every form open at the same time. For example, the Secrets card shows the full "Add a secret" form, and each secret can open more forms inside the list. Next to it, the Safety view holds the office hold and the limits, and the Settings icon reads as a sun. This change makes Settings the one calm place for the office: related cards sit in four named groups, the Safety content moves into the first group and the Safety view goes, a card shows its current state and a short list, a form that the person seldom uses opens in a dialog from a button, and the Settings icon becomes a gear. The change is to the screen only; every setting, rule, and limit stays as it is.
+The Settings view shows every form open at the same time. For example, the Secrets card shows the full "Add a secret" form, and each secret can open more forms inside the list. Next to it, the Safety view holds the office hold and the limits, and the Settings icon reads as a sun. This change makes Settings the one calm place for the office: related cards sit in five named groups, the Safety content moves into the first group and the Safety view goes, a card shows its current state and a short list, a form that the person seldom uses opens in a dialog from a button, and the Settings icon becomes a gear. The change is to the screen only; every setting, rule, and limit stays as it is.
 
 ### Context
 
@@ -132,7 +133,7 @@ The Settings view shows every form open at the same time. For example, the Secre
 
 ### Requirements
 
-- **0049/FR-001** The Settings view shows four groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of FR-011; "Agents" with Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement below changes them.
+- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "How the app icon and the accent color look.", with App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071)
 - **0049/FR-002** The Secrets card shows the store status line, the reset area when the store is locked or keeps its key, the list of secrets, and an "Add secret…" button. It shows no name or value field. While the store is locked, the "Add secret…" button is disabled. With no secret saved, the card says "No secret is saved. Use Add secret to give an agent a key."
 - **0049/FR-003** "Add secret…" opens the dialog "Add a secret" with the field Name and the masked field Value, with today's hints and checks, and "Save secret" and Cancel in the footer. When the save succeeds, the dialog closes, the new secret shows in the list, and focus goes back to "Add secret…". When the server refuses, the dialog stays open, keeps the name, empties the value, and shows the failure in the dialog.
 - **0049/FR-004** Each secret has a "Replace value…" button, disabled while the store is locked as today. It opens the dialog "Replace the value of S" (S is the secret name) with the masked field "New value of S" and today's hint, and "Save new value" and Cancel in the footer. A success closes the dialog and the list shows the new version.
@@ -213,3 +214,4 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0042-about-screen - 2026-12-17 - new capability; 0042 named `agent-panel`, which was at its size limit; modified 0031/FR-001
 - 0049-settings-calm - 2026-12-17 - new capability, with 0042; 0049 named `agent-panel`; modified 0031/FR-001, 0031/SC-001, 0031/SC-005, 0033/SC-004, 0026/FR-017, 0026/FR-018, 0036/FR-002, 0038/FR-001, and 0042/FR-001
+- 0071-icon-color-preference - 2026-12-17 - modified 0049/FR-001; its own requirements are in [App appearance](../app-appearance/SPEC.md)

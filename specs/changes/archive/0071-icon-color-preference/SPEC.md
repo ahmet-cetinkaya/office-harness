@@ -229,5 +229,5 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 
 ## Deviations
 
-- **DV-1 (2026-12-17, ship step):** 0049 is in the app but its spec is still `approved` and not archived, so the MODIFIED 0049/FR-001 cannot be merged into the Agent panel living spec. Its final text goes into `specs/app-appearance/SPEC.md` under "Change 0049 as 0071 modified it", for the merge of 0049 to take over. Decision: the owner's dispatch states that 0038, 0042, and 0049 shipped; ship 0071 now.
+- **DV-1 (2026-12-17, ship step):** 0049 was archived and folded into the Settings and About living spec before this change merged, so the MODIFIED 0049/FR-001 replaces the entry there in place, marked "modified by 0071", with a row in its table of modified requirements. `specs/app-appearance/SPEC.md` links to it and does not repeat the text.
 - **DV-2 (2026-12-17, QA):** the hands-on rows (SC-001 and SC-002 timing by hand, Windows and macOS icons, a screen reader) are waived by the owner, who uses the app daily. The QA report lists what automation covers.
