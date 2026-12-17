@@ -14,5 +14,9 @@ thiserror.workspace = true
 # Identifiers of projects and machines are UUIDs.
 uuid.workspace = true
 
+[dev-dependencies]
+# Parses the escaped developer instructions of the briefing in a test.
+toml = "1"
+
 [lints]
 workspace = true
