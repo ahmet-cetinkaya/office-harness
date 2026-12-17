@@ -1,0 +1,148 @@
+# Using the app
+
+## First use
+
+1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
+2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
+3. Enter a name, a command, and a working folder. You can also choose a project.
+   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Pi, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
+4. Select the agent and choose "Start agent".
+5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
+6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
+7. Close the app when you want. The agents keep running and the server keeps recording their output.
+
+## Edit an agent
+
+Select an agent and open the "Settings" tab of the agent region. The "Agent definition" form shows the name, the command, the working folder, the project, and the own worktree of the agent.
+
+- **Name.** You can rename an agent in any status. A running session keeps running; every view shows the new name at once, in every open window. The name must be unique when letter case is ignored and at most 64 characters.
+- **Command, working folder, and project.** These change only while the agent is not running. While the agent is starting, working, waiting for input, or asleep, they show as values that cannot change, with the reason "Stop the agent to change its command, folder, or project." If you have unsaved values when a lock arrives, they stay beside the field until you discard them. An agent with its own worktree keeps its working folder and project.
+- **Save.** "Save definition" sends only the fields that you changed. A save that breaks a rule changes nothing and names each field with the reason. A change that another window saved meanwhile shows "The definition changed in another window." and keeps your draft. The next start uses the new values.
+- **Sessions.** A session that started under another program or in another folder cannot be continued: the session list shows "Started with another command or folder; it cannot be continued." A resume or a wake then starts a new session.
+- **Action record.** Each kept save adds one "Changed the definition" entry that names the changed fields and never holds a command.
+
+The shapes of the request and the event are in [the definition protocol](../specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
+
+## Keyboard shortcuts
+
+Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
+
+| Action                               | Linux and Windows | macOS             |
+| ------------------------------------ | ----------------- | ----------------- |
+| Leave the terminal (focus the app)   | `Alt+0`           | `Cmd+0`           |
+| Next region / previous region        | `F6` / `Shift+F6` | `F6` / `Shift+F6` |
+| Switch agent (find an agent by name) | `Ctrl+Shift+K`    | `Cmd+K`           |
+| Next that needs you (see below)      | `Ctrl+Shift+J`    | `Cmd+J`           |
+| Hold the office                      | `Ctrl+Shift+H`    | `Cmd+Shift+H`     |
+
+Every shortcut except the region keys also works while a terminal has focus, and the CLI does not get its keys. The region keys go to the CLI while a terminal has focus.
+
+The defaults avoid keys that CLIs read, keys that the system takes, and screen reader keys. The app refuses such keys when you change a shortcut, and tells you why:
+
+- a key without `Ctrl`, `Alt`, or `Cmd` that types or edits text (an F-key alone is allowed),
+- `Ctrl` with one character, such as `Ctrl+C` or `Ctrl+R`, which a terminal sends to the CLI, and `Ctrl+Shift+C`, `Ctrl+Shift+V` (copy and paste in terminals) and `Ctrl+Shift+U` (Unicode input on Linux),
+- `Alt` with a letter, which CLIs read as a word command (on macOS it types a character),
+- `Ctrl+Alt` with a character on Linux and Windows, which is how `AltGr` types characters on many keyboards, and `Ctrl+Alt` with an F-key, which switches the console on Linux,
+- the `Meta` (Windows or Super) key on Linux and Windows, which belongs to the desktop,
+- keys that the system takes first, such as `Alt+Tab`, `Alt+F4`, `Cmd+Q`, `Cmd+H`, `Cmd+Space`, and `Cmd+Tab`,
+- `Insert` and `Caps Lock`, which screen readers use as their own key.
+
+The app also refuses keys that another shortcut has: free them there first. A digit shortcut follows the key, not the character it types, so `Alt+0` works on AZERTY keyboards too, and the number pad does not press it.
+
+The server stores the changes as the setting `app_shortcuts`: a JSON object from an action to its keys, for example `{"switcher": "Ctrl+Shift+P", "jump": ""}`. An empty text turns the action off; the focus shortcut always keeps keys. The action names are `focus`, `region_next`, `region_previous`, `switcher`, `jump`, and `office_hold`. No shortcut opens an agent by its position: the app ignores a stored `agent_1` to `agent_9` value from an older version and keeps the other changes. A client can change it with the `settings.set` request (see [the client protocol](../specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The older setting `focus_shortcut` is still accepted for older clients. The app uses it as the focus keys only while `app_shortcuts` holds no focus change and `focus_shortcut` is not its old default `Ctrl+Shift+F12`, so a focus shortcut chosen before keeps working.
+
+## The terminal
+
+**Text-edit keys.** These keys work in the terminal as in other text fields. Some send the control code that shells and most CLI line editors bind to the same edit; selection, copy, paste, and select all stay in the app, and the CLI does not get them.
+
+| Keys                           | Linux and Windows                                  | macOS                                      | What the CLI gets                                   |
+| ------------------------------ | -------------------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| Word left / right              | `Ctrl+Left` / `Ctrl+Right`                         | `Option+Left` / `Option+Right`             | `CSI 1;5D` / `CSI 1;5C`; on macOS `ESC b` / `ESC f` |
+| Delete the word before / after | `Ctrl+Backspace` / `Ctrl+Delete`                   | `Option+Backspace` / `Option+Delete`       | `^W` / `ESC d`                                      |
+| Line start / end               | `Home` / `End`                                     | `Home` / `End`, `Cmd+Left` / `Cmd+Right`   | the `Home` / `End` sequence; `^A` / `^E` for `Cmd`  |
+| Delete to line start           |                                                    | `Cmd+Backspace`                            | `^U`                                                |
+| Select                         | `Shift` with the arrows, `Shift+Home`, `Shift+End` | the same                                   | nothing                                             |
+| Select by word                 | `Ctrl+Shift+Left` / `Ctrl+Shift+Right`             | `Option+Shift+Left` / `Option+Shift+Right` | nothing                                             |
+| Select to line start / end     | `Shift+Home` / `Shift+End`                         | `Cmd+Shift+Left` / `Cmd+Shift+Right` too   | nothing                                             |
+| Copy / paste / select all      | `Ctrl+Shift+C` / `Ctrl+Shift+V` / `Ctrl+Shift+A`   | `Cmd+C` / `Cmd+V` / `Cmd+A`                | the pasted text only                                |
+
+A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
+
+**Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+
+## Needs you
+
+The "Needs you" view lists the agents that wait for you. The navigation also shows a short list of them. An agent gets one item when it asks for input (it was quiet for the quiet period), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent, an agent that starts working again, and an agent that you stop have no item.
+
+The items are in groups: failed agents first, then agents that wait for input, ring the bell, or were held by the office, then exited agents. Inside a group the longest wait comes first. The number of items shows next to "Needs you" in the navigation, in the status bar, and in the office building. The server keeps the items, so events that happened while the app was closed show when it opens.
+
+Press `Ctrl+Shift+J` (`Cmd+J` on macOS) to open the terminal of the agent at the top of the list, with keyboard focus, from any view of the window, from a focused terminal, or from the Office building view. The item leaves the list. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent's terminal by any route also removes its item. In the Office view, the "Next waiting" button, or the key `N` on a desk, moves keyboard focus to the desk of the next agent that needs you. It opens nothing and removes no item.
+
+If two shortcuts have the same keys (a stored setting can hold that), the shortcut higher in the table keeps them and the other has none. When the jump loses its keys this way, the Needs you section says which shortcut has them. Change one of them in Settings, under Shortcuts.
+
+A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again, and leaves when you open its terminal or dismiss it. Answer the agent from the item (see below) or in its terminal.
+
+### Answer from an item
+
+An item of an agent that sent a report, or that finished its turn and waits, has an "Answer" button. It opens a one-line field under the item text. Press `Enter` or "Send" to send, and `Escape` to close the field and keep your draft. The text has 1 to 8,192 characters and no line break or other control character. Typing in the field is not input to the agent's terminal, so it does not move the idle time. An item for a permission ask, a bell, a failure, an exit, or a hold has no "Answer" button. Answer those in the terminal.
+
+The office types the answer as your text, under the same rules as a directive: it waits while a question shows on the agent's screen, while you typed in the terminal in the last 30 seconds, and while other text waits at the input line. It starts with a heading line, so the agent knows what the answer is for: `[answer from the person to your <kind> report of <time>: "<first 200 characters of the report>"]`, then your text on the same line. An item with no report gets `[answer from the person]`. A hold and the rate limits do not refuse an answer. An answer to an asleep agent wakes it first.
+
+An answer belongs to the session in which the agent sent the report. If the agent shows another session when you send, the office refuses the answer with "the agent shows another session". If the agent starts another session while the answer waits, the office withdraws the answer and types nothing. A wake that starts a new session is such a case.
+
+The item shows what became of the answer:
+
+- "Answer waits": the answer is in the agent's queue, with its place and the reason it waits. The item stays. A newer report from the agent shows on the item, and the item says which report your answer quotes. You can withdraw or edit the answer in the waiting list of the agent's Details tab.
+- Submitted: the item leaves the list, unless the agent sent a newer report after you sent the answer.
+- "Answer typed but not sent": the office typed the answer and could not press `Enter`. The text stays at the input line. Open the terminal to send or clear it.
+- "Answer not delivered": the answer was withdrawn, was cut off by a stop of the background server (it may have reached the agent), or was lost at a start. The item shows the reason and your text with a "Copy" button, and, when you can still answer, offers the text in the field again. After a loss at a start the office has no text to show.
+
+Every accepted answer and every result has one entry in the agent's action record, with you as the actor.
+
+A client sends an answer with the `needs_you.answer` request. The shapes are in [the answer contract](../specs/changes/archive/0055-answer-from-needs-you/contracts/interfaces.md).
+
+A client reaches the list with the `needs_you.list` and `needs_you.dismiss` requests and the `needs_you.changed` event. The shapes are in [the needs-you protocol](../specs/changes/archive/0008-needs-you-queue/contracts/needs-you-protocol.md).
+
+## The task line
+
+Each agent row can show one more line under the last output line: the last task the office gave the agent, with its age, for example `Task given 3 min ago: Fix the login form`. The line shows the first line of the text, at most 80 characters, with an ellipsis when it is cut. The age counts whole minutes ("0 min ago" to "59 min ago") and then hours ("2 h ago").
+
+**Where the text comes from.**
+
+- A directive that the office entered into the agent's terminal sets the text, from the time it arrived. A directive that the office refused sets nothing.
+- You can set, edit, or clear the text in the agent's Details tab, in the "Task" section: choose "Set task" or "Edit task", type, and choose "Save task"; choose "Clear task" to remove it. The text can have at most 8,192 characters. Empty text clears it. This writes nothing to the terminal.
+- A new task (the "Start new task" action) clears the text. Starting an agent, continuing a session, and a restart of the server keep it.
+- The office never reads the text from terminal output, prompts, or window titles.
+
+**Safe display.** The row and the details show control characters and terminal escape codes as visible symbols (for example ESC shows as the symbol U+241B) and never apply them. The details show the full text. The scene's desks and the "Needs you" list do not show the task text.
+
+The shapes of the request and the event are in [the task protocol](../specs/changes/archive/0011-task-line/contracts/task-protocol.md).
+
+## Browse an agent's files
+
+To review what an agent did, open the Files tab of the agent region. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
+
+- **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
+- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes tab opens on **Since last commit** each time.
+- **History:** the commits that changed this folder, 50 at a time ("Show more" adds the next 50). Open a commit to see its message and its files, and a file to see its diff against the commit's first parent.
+
+**What it shows and what it does not.**
+
+- Only the agent's folder: a path that leads outside it, also through a link, is refused. The repository's `.git` folder is never listed or opened.
+- Files and diffs up to 512 KiB; a larger one shows its size only. Binary files are not shown. A folder lists at most 1,000 entries and the Changes tab at most 1,000 files; the rest is counted.
+- Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs or the Changes choice, or refresh.
+- Everything shows as plain text: no markup is rendered, no image loads, and control characters show as visible symbols.
+- The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. It shows the state at the time of the last load; choose "Refresh" to load again.
+
+Agents cannot use this view. The shapes of the requests are in [the file view protocol](../specs/changes/archive/0016-agent-file-browser/contracts/file-view-protocol.md) and, for "Against base", in [the branch comparison requests](../specs/changes/archive/0062-branch-compare/contracts/compare-requests.md).
+
+## The task board
+
+Open the "Tasks" view for the board of the office. It has four columns in a fixed order: To do, Doing, Blocked, and Done. A card has a title (at most 200 characters), a note (at most 8,192 characters), a status, and an optional project and assignee. The office keeps at most 200 cards.
+
+- Choose "New card" in a column to add a card. Open a card to read or edit it. Move a card by pointer drop, or with the keyboard to the previous column, the next column, or any column from the card's action list. Delete asks first.
+- The project choice of the panel also filters the board. A card with no project shows under "All projects".
+- Every card shows who changed it last, as text: you, an agent, or the office. A change shows in every open window within 2 seconds. A change that is based on an older version of a card is refused, and your typed text stays in the form.
+- Titles and notes show as plain text. Control characters show as visible symbols.
+- Deleting a project or an agent clears that link on its cards. The cards stay.
