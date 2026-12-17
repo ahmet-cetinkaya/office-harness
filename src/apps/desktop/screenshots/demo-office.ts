@@ -4,7 +4,11 @@
 // made up, and every time counts from one fixed instant, so each run draws
 // the same pixels.
 
-import type { Agent, Project } from "../src/modules/agent/models/agent";
+import type {
+  Agent,
+  Project,
+  Session,
+} from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import type {
   NeedsYouItem,
@@ -111,6 +115,33 @@ const AGENTS: Agent[] = [
   }),
 ];
 
+/** The exit result of the session of an agent whose CLI has ended. */
+const EXIT_RESULT_BY_ENDED_STATUS: Record<string, string> = {
+  failed: "1",
+  asleep: "0",
+};
+
+/** The one session of an agent, which started when its task was given. */
+function sessionOf(agent: Agent): Session {
+  const startedAt = agent.task?.set_at ?? DEMO_NOW;
+  const exitResult = EXIT_RESULT_BY_ENDED_STATUS[agent.status] ?? null;
+  return {
+    id: `session-${agent.id}`,
+    agent_id: agent.id,
+    cli_session_id: `cli-${agent.id}`,
+    continued_from: null,
+    additions_snapshot: { flags: [], env: [], startup_prompt: null },
+    started_at: startedAt,
+    ended_at: exitResult === null ? null : DEMO_NOW - MINUTE_MS,
+    exit_result: exitResult,
+    can_continue: true,
+  };
+}
+
+const SESSIONS: Record<string, Session[]> = Object.fromEntries(
+  AGENTS.map((agent) => [agent.id, [sessionOf(agent)]]),
+);
+
 const HIERARCHY: HierarchyTree = {
   ceo: { id: ID.maya, role: "ceo" },
   teams: [
@@ -188,6 +219,7 @@ export const DEMO_OFFICE: OfficeSeed = {
   projects: PROJECTS,
   hierarchy: HIERARCHY,
   needsYou: NEEDS_YOU,
+  sessions: SESSIONS,
   snapshots: { [ID.ivy]: TERMINAL_TEXT },
   board: [
     {
