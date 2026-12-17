@@ -21,5 +21,6 @@ export {
   readAppVersion,
   pickFolder,
   readMachineName,
+  setAppIcon,
   setWindowTitleCount,
 } from "./tauri-core-client";

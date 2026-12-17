@@ -14,10 +14,10 @@
 </script>
 
 <!-- A token colour, not the mockup's orange: 0032/FR-001 allows no vendor
-     brand colour in the app's own art. -->
+     brand colour in the app's own art. It follows the icon color (0071/FR-007). -->
 <span
   aria-hidden="true"
-  class="flex shrink-0 items-center justify-center bg-acc font-bold text-acc-ink {sizes[
+  class="flex shrink-0 items-center justify-center bg-pri font-bold text-pri-ink {sizes[
     size
   ]}">oh</span
 >

@@ -124,7 +124,7 @@
   tabindex={isTabStop ? 0 : -1}
   class={[
     "group flex min-h-7 w-full flex-col rounded-md pr-2 text-left text-ui text-fg hover:bg-s2",
-    isSelected && "bg-s2 shadow-[inset_2px_0_0_var(--acc)]",
+    isSelected && "bg-s2 shadow-[inset_2px_0_0_var(--pri)]",
     isFocused && "outline-2 outline-offset-[-2px] outline-foc",
   ]}
   onclick={activateFromClick}
