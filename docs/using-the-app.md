@@ -94,7 +94,7 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 ## App icon color
 
-Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.
+Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, the app icon in the navigation and the About view, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.
 
 The choice stays on this computer for your OS user, applies at launch before the window connects to the office, and is not part of the office backup. The installed app keeps the teal icon in your launcher, file manager, pinned shortcuts, and installer, and some desktops (many Wayland desktops, a pinned Windows taskbar item) show that installed icon for the open window too.
 

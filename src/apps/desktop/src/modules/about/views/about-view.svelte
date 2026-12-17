@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import Announcer from "$shared/ui/announcer.svelte";
-  import AppMark from "$shared/ui/app-mark.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SettingsCard from "$shared/ui/settings-card.svelte";
@@ -10,6 +9,7 @@
     readAppVersion,
     toCoreRequestError,
   } from "../../../core/api";
+  import { AppIcon } from "../../icon-color";
   import { PROJECT_LINKS } from "../models/project-links";
   import {
     updateStateOf,
@@ -22,6 +22,7 @@
   const UPDATES_HEADING_ID = "about-updates-heading";
   const LINKS_HEADING_ID = "about-links-heading";
   const PRODUCT_NAME = "office-harness";
+  const ABOUT_ICON_SIZE = 56;
   // The README's first sentence, without the product name.
   const TAGLINE = "A self-hosted control room for AI agent CLIs.";
   const UNKNOWN_VERSION = "unknown";
@@ -122,7 +123,7 @@
   <div
     class="flex items-center gap-4 rounded-[10px] border border-hair bg-card p-4"
   >
-    <AppMark size="large" />
+    <AppIcon size={ABOUT_ICON_SIZE} />
     <div class="flex min-w-0 flex-col gap-1">
       <p class="text-base font-semibold text-fg">{PRODUCT_NAME}</p>
       <p class="text-ui text-mut">{TAGLINE}</p>

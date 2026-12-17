@@ -8,7 +8,7 @@
     type IconPalette,
   } from "../models/icon-palettes";
   import { iconColor, pickIconColor } from "../services/icon-color-service";
-  import IconPreview from "./icon-preview.svelte";
+  import AppIcon from "./app-icon.svelte";
 
   interface Props {
     /** Speaks a text through the window's one live region. */
@@ -17,6 +17,8 @@
 
   let { onannounce }: Props = $props();
 
+  // At least 24 CSS px wide (0071/FR-001).
+  const PREVIEW_SIZE = 28;
   const HEADING_ID = "icon-color-heading";
   const SUMMARY =
     "The color of the app icon and of buttons, switches, and selections.";
@@ -100,7 +102,7 @@
         >
           {#if isSelected}<span class="h-2 w-2 rounded-full bg-fg"></span>{/if}
         </span>
-        <IconPreview {palette} />
+        <AppIcon {palette} size={PREVIEW_SIZE} />
         <span>{palette.name}</span>
       </button>
     {/each}

@@ -14,6 +14,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ### Fixed
 
+- The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 
 ## [0.1.0] - 2026-12-17
