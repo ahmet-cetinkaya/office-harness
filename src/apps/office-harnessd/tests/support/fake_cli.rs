@@ -322,6 +322,44 @@ impl FakeClis {
         self.add(CliShape::Codex.program(), &body);
     }
 
+    /// Adds a fake `codex` that runs the office's status hooks as `codex`
+    /// does: each typed key names an event, and the fake runs the command
+    /// that the office's `-c` value holds for that event through `sh -c`,
+    /// with the event's JSON on standard input (0057 T7). `office_program`
+    /// stands in for the office program that `OFFICE_HARNESS_CLI` names in a
+    /// real session; the key `e` runs `Stop` with the variable empty. The
+    /// fake prints `ran <event> <exit code> <output>` after each hook.
+    #[cfg(unix)]
+    pub fn add_codex_running_hooks(&self, office_program: &Path) {
+        let program = office_program.display();
+        let body = format!(
+            concat!(
+                "if [ \"$1 $2\" = 'features list' ]; then exit 0; fi\n",
+                "value=''; previous=''\n",
+                "for argument in \"$@\"; do [ \"$previous\" = -c ] && value=\"$argument\"; previous=\"$argument\"; done\n",
+                "command_of() {{ printf '%s' \"$value\" | sed -n \"s/.*[{{,]$1=\\[{{hooks=\\[{{type=\\\"command\\\",command=\\\"\\([^,]*\\)\\\",timeout=3}}\\]}}\\].*/\\1/p\" | sed 's/\\\\\"/\"/g'; }}\n",
+                "echo ready\n",
+                "while IFS= read -r key; do\n",
+                "key=$(printf '%s' \"$key\" | tr -d '\\r')\n",
+                "cli='{program}'; helper=''\n",
+                "case \"$key\" in\n",
+                "u) event=UserPromptSubmit;; s) event=Stop;; a) event=PermissionRequest;;\n",
+                "h) event=PermissionRequest; helper=',\"agent_id\":\"helper-1\"';; t) event=PostToolUse;;\n",
+                "i) event=Interrupt;; c) event=PreCompact;; C) event=PostCompact;;\n",
+                "e) event=Stop; cli='';;\n",
+                "*) continue;;\n",
+                "esac\n",
+                "hook=$(command_of \"$event\")\n",
+                "[ -n \"$hook\" ] || {{ echo \"no hook for $event\"; continue; }}\n",
+                "output=$(printf '{{\"hook_event_name\":\"%s\"%s}}' \"$event\" \"$helper\" | OFFICE_HARNESS_CLI=\"$cli\" sh -c \"$hook\" 2>&1)\n",
+                "echo \"ran $event $? $output\"\n",
+                "done\n",
+            ),
+            program = program,
+        );
+        self.add(CliShape::Codex.program(), &body);
+    }
+
     /// Adds the fake `pi` with the scripted behavior of `script` (see
     /// `PiScript`). Its sessions go to `$PI_CODING_AGENT_DIR`, which a test
     /// sets through the agent's variables, or else to the fake home.
