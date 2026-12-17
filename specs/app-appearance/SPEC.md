@@ -87,6 +87,44 @@ The shape is the stepped OH building of the current app icon in every palette. T
 - **0071/PB-6:** The installed app icon is the stepped teal OH icon in every installer and package.
 - **0071/PB-7:** Every other Settings card keeps its title, summary, "Read more" text, fields, and behavior, and every action stays available from the keyboard (0001/FR-028).
 
+### User experience
+
+**Flow:**
+
+1. The person opens Settings and reaches the Appearance group, with the pointer or the keyboard.
+2. The person picks a palette from the list. The running icons and the accent change at once; no Save button exists.
+3. The person can activate "Reset to default" to return to Teal and navy.
+
+**Visible states:**
+
+| State | What the person sees | Covered by |
+|---|---|---|
+| Choice shown | The 14 options, the current one selected, the installed-icon sentence. | FR-001, US1/S1 |
+| Applied | The new palette in the running icons and accent elements. | FR-002, US1/S2 |
+| Icon kept by the system | The accent changes, the icon that the system shows stays teal, no error. | FR-009, US1/S3 |
+| Fallback | Teal and navy selected after a bad saved value, no error. | FR-005, US2/S3 |
+| Reset | Teal and navy selected and the announcement. | FR-006, US2/S4 |
+| Save failed | The palette applies, with the text "Could not save the icon color. It applies until you close the app.", announced once. | FR-009, US2/S5 |
+| Not connected | No Settings view and no card, as today; the connection screen and the running icons already show the saved choice. | FR-004, US2/S2 |
+
+No loading or empty state exists: the list is fixed and the choice is read before the window shows. The card needs no permission of its own; it shows only where the Settings view shows, that is while the window is connected.
+
+**Design:** no fixed design exists. The card follows the existing Settings card pattern (0049): title, summary, "Read more". The Palette table is the fixed color reference.
+
+**Accessibility:**
+
+- The list works by keyboard alone and by screen reader (FR-003); the color name is always text, so no choice depends on color.
+- Accent contrast meets FR-008 in both themes for all 14 palettes; the focus mark is unchanged (PB-2).
+- No animation plays on a change, so "reduce motion" needs no exception (0033/PB-4).
+- A dark tile edge can be hard to see against a dark taskbar or Dock; the building stays visible (A4).
+
+### Key entities
+
+| Entity | Represents | Key attributes | Identity and relationships |
+|---|---|---|---|
+| Palette | One fixed icon color set. | id, display name, tile, roof, front wall, side wall, accent per theme, default flag | Identified by its id; the 14 entries of the Palette table, one of them the default. |
+| Icon color choice | The person's pick on this computer. | palette id | One per OS user of the desktop app on a computer; names one palette; not office data. |
+
 ### Success criteria
 
 - **0071/SC-001:** Starting from the Office view, a keyboard-only person opens Settings and changes the icon color in under 30 seconds; for 14 of 14 palettes, the window icon (the Dock and Cmd+Tab icon on macOS) and the accent elements show the pick within 1 second, on Windows, macOS, and a Linux desktop that uses the window's own icon.
@@ -96,6 +134,20 @@ The shape is the stepped OH building of the current app icon in every palette. T
 - **0071/SC-005:** For the group and 14 of 14 options, assistive technology gets the group name, each option's name, its position out of 14, and its selected state, and the reset announcement after "Reset to default". On Linux this is checked with the accessibility tree in an automated test; a screen reader check stays a residual that the QA report states, as for 0033/SC-008.
 - **0071/SC-006:** For 4 of 4 kinds of bad saved value of FR-005 (missing, empty, unreadable or of the wrong kind, unknown id), the app starts normally with Teal and navy and shows no error.
 - **0071/SC-007:** Where an icon cannot change (FR-009), 100% of picks are saved, change the accent within 1 second, and show no error.
+
+### Edge cases
+
+- **Empty:** no saved choice for this OS user gives Teal and navy (FR-004).
+- **Invalid:** each of the four bad kinds of FR-005 gives Teal and navy with no error; a palette removed in a later version counts as an unknown id.
+- **Boundary:** selecting the current choice changes nothing and announces no live-region message (FR-002); "Reset to default" while Teal and navy is the choice saves nothing and still announces (FR-006). Moving through all 14 options quickly with the arrow keys ends with the last selected palette in every running icon and the accent within 1 second of the last key.
+- **Update:** an update of the app keeps the saved choice; a choice that the new version does not list falls back as FR-005 says.
+- **Concurrent:** the app can run as two copies at once. A pick in one copy applies to that copy at once; the other copy keeps its own palette and card until it restarts, and the last saved pick applies at the next launch.
+- **Unauthorized:** the saved choice applies at launch without the office server or the office token (FR-004). The picker is in Settings, so it is usable only while the window is connected. No agent can read or change the choice.
+- **Failure:** a failed save keeps the palette for the session and shows and announces the save error (FR-009). A failed icon change leaves that icon and shows no error (FR-009).
+- **Theme change:** the accent changes to the new theme's accent within 1 second (FR-008).
+- **macOS quit:** after the app quits, a pinned Dock item shows the installed teal icon; at the next launch the Dock shows the teal icon until FR-004 applies the choice.
+- **Forced colors:** while a system high-contrast or forced-colors mode is on, its colors win over the accent; the running icons still change.
+- **Similar colors:** the accents of Amber and indigo, Gold and black, and Solarized Dark are close to the attention amber; the Monokai accent is close to the error red, and the Dark (GitHub style) accent is close to the success green. A10 records why these are accepted.
 
 ### Assumptions
 
@@ -109,5 +161,15 @@ The shape is the stepped OH building of the current app icon in every palette. T
 - **0071/A8:** The 1-second and 2-second limits are defaults for a change that a person reads as immediate; they were not measured against the current app. The owner may change them.
 - **0071/A9:** 0049 waits for 0038 and 0042 to ship (0049/A8), and this change modifies 0049/FR-001, so the order is 0038 and 0042, then 0049, then 0071.
 - **0071/A10:** Similar colors are accepted because every attention signal and status carries text or a distinct shape (the banner stripe sits beside the banner text, the dashed desk ring is dashed, PB-1), a danger button names its action and every confirmation that deletes, stops, or replaces starts with focus on Cancel (0045/PB-4), and a success or change mark carries its text. A filled primary button and a danger button may differ by color only, as today.
+
+### Out of scope
+
+- Changing the installed app icon at run time (launcher, file manager, pinned shortcut, pinned taskbar or Dock item, installer).
+- Adding a tray icon.
+- A free color picker or custom palettes; palettes other than the 14 listed, including the light-tile palette; light variants of editor themes.
+- Changing the attention amber, the focus mark, the office scene, the terminal colors, or the error and success colors.
+- Changing the shape of the app mark in the window to the stepped icon.
+- The icon in system notifications.
+- Making the app a single running copy; sharing the choice between computers, between copies while they run, or through the office backup.
 
 This change modified 0049/FR-001. The final text is under [Change 0049](../settings-and-about/SPEC.md), Requirements.
