@@ -24,6 +24,10 @@ const SHIPPED_CRATES = ["office-harness-desktop", "office-harnessd"];
 const DESKTOP_PACKAGE_DIR = "src/apps/desktop";
 const LICENSE_FILE_PATTERN = /^(licen[cs]e|copying|notice)([-._].*)?$/i;
 const SEPARATOR = "=".repeat(78);
+/** Packages whose package.json names no license, with the license of their LICENSE file. */
+const LICENSE_OVERRIDES: Record<string, string> = {
+  "svelte-toolbelt": "MIT",
+};
 
 interface ShippedPackage {
   ecosystem: "Rust crate" | "JavaScript package";
@@ -129,7 +133,8 @@ function shippedJavaScriptPackages(): ShippedPackage[] {
       ecosystem: "JavaScript package",
       name: packageJson.name,
       version: packageJson.version,
-      license: packageJson.license ?? "UNKNOWN",
+      license:
+        packageJson.license ?? LICENSE_OVERRIDES[packageJson.name] ?? "UNKNOWN",
       directory,
     });
     for (const name of Object.keys(packageJson.dependencies ?? {}))
