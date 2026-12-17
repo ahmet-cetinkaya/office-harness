@@ -362,7 +362,8 @@
   {/if}
   {#if shownView === "office"}
     <BuildingView
-      store={panel.office}
+      {panel}
+      {hierarchy}
       {building}
       needsYou={needsYouSnapshot}
       projectChoice={panel.projectChoice}

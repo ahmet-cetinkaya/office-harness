@@ -1,0 +1,515 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// 0075: the agent menu of the Office view. A secondary click or the Menu key
+// on a desk opens the menu of the Organization row, runs the same actions,
+// and keeps the focus where the Organization view puts it.
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  agentId,
+  agentName,
+  company,
+  deskOf,
+  pushStatus,
+} from "./support/building-fixtures";
+import { openView } from "./support/navigation";
+import {
+  agentHeading,
+  agentRegion,
+  agentTreeRow,
+  expectNoViolations,
+  officeScene,
+  openWindow,
+} from "./support/window-fixtures";
+
+const AGENTS_IN_COUNT = 10;
+const STATUS_REFRESH_RUNS = 5;
+const MENU_BUDGET_MS = 2_000;
+const SMALL_VIEWPORT = { width: 360, height: 360 };
+const TAKEN_NAME_REASON = "another agent already has this name";
+const HOLD_REFUSAL = {
+  code: "refused",
+  message: "refused: the hold covers this agent",
+};
+
+/** A CEO, a team of 3 and a team of 3, and three agents with no role: 10 agents. */
+const TEN = () => company({ teamSizes: [3, 3], looseAgents: 3 });
+/** A CEO, a lead with one member below, and two loose agents. */
+const SMALL = () => company({ teamSizes: [2], looseAgents: 2 });
+
+const menuOf = (page: Page, id: string): Locator =>
+  page.getByRole("menu", { name: `Actions for agent ${nameOfId(id)}` });
+const nameOfId = (id: string): string => agentName(Number(id.split("-")[1]));
+
+const labelsOf = async (menu: Locator): Promise<string[]> =>
+  (await menu.getByRole("menuitem").allInnerTexts()).map((text) => text.trim());
+
+async function sentRequests(
+  page: Page,
+  kinds: string[],
+): Promise<{ kind: unknown; fields: unknown }[]> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls
+    .filter(
+      (call) =>
+        call.command === "send_request" &&
+        kinds.includes(String(call.args.kind)),
+    )
+    .map((call) => ({ kind: call.args.kind, fields: call.args.fields }));
+}
+
+/** Reads the menu of each agent's Organization row, then returns to the Office view. */
+async function organizationMenus(
+  page: Page,
+  ids: string[],
+): Promise<Record<string, string[]>> {
+  await openView(page, "Organization");
+  const menus: Record<string, string[]> = {};
+  for (const id of ids) {
+    const row = agentTreeRow(page, nameOfId(id));
+    await row.focus();
+    await page.keyboard.press("Shift+F10");
+    const menu = menuOf(page, id);
+    await expect(menu).toBeVisible();
+    menus[id] = await labelsOf(menu);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  await openView(page, "Office");
+  await expect(deskOf(page, ids[0])).toBeVisible();
+  return menus;
+}
+
+/** Records, in the page, whether the app stopped the default menu of each event. */
+async function recordContextMenus(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    (window as unknown as { __contextMenus: boolean[] }).__contextMenus = seen;
+    window.addEventListener("contextmenu", (event) =>
+      seen.push(event.defaultPrevented),
+    );
+  });
+}
+
+const contextMenusSeen = (page: Page): Promise<boolean[]> =>
+  page.evaluate(
+    () => (window as unknown as { __contextMenus: boolean[] }).__contextMenus,
+  );
+
+/** The page behind an open menu takes no pointer events, so the click goes to the point. */
+async function clickAt(
+  page: Page,
+  target: Locator,
+  button: "left" | "right" = "left",
+): Promise<void> {
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    button,
+  });
+}
+
+async function openMenuOnDesk(page: Page, id: string): Promise<Locator> {
+  await deskOf(page, id).click({ button: "right" });
+  const menu = menuOf(page, id);
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+test("SC-001: 10 of 10 secondary clicks open the app's menu with the actions of the Organization row, and none shows the default menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = TEN();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const ids = agents.map((known) => known.id);
+  expect(ids).toHaveLength(AGENTS_IN_COUNT);
+  await pushStatus(page, agentId(2), "stopped");
+  await pushStatus(page, agentId(4), "asleep");
+  await pushStatus(page, agentId(5), "waiting_for_input");
+  await expect(deskOf(page, agentId(2))).toHaveAccessibleName(/stopped/);
+  const expected = await organizationMenus(page, ids);
+  await recordContextMenus(page);
+
+  for (const id of ids) {
+    const menu = await openMenuOnDesk(page, id);
+    expect(await labelsOf(menu), `the menu of ${id}`).toEqual(expected[id]);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  expect(await contextMenusSeen(page)).toEqual(ids.map(() => true));
+});
+
+test("a secondary click at the mascot and on the plate opens the menu of the desk", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [8], looseAgents: 0 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const desk = deskOf(page, agentId(3));
+  await expect(desk).toBeVisible();
+  const box = (await desk.boundingBox())!;
+  const mascot = { x: box.width / 2, y: 6 };
+
+  await desk.click({ button: "right", position: mascot });
+  await expect(menuOf(page, agentId(3))).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await desk.locator("[data-plate-name]").click({ button: "right" });
+  await expect(menuOf(page, agentId(3))).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+test("a secondary click where two desks overlap opens the menu of the desk that a left click opens", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [8], looseAgents: 0 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await expect(deskOf(page, agentId(3))).toBeVisible();
+
+  // A point that lies in the buttons of two desks: the desk on top gets both clicks.
+  const overlap = await page.evaluate(() => {
+    const desks = [
+      ...document.querySelectorAll<HTMLElement>("button[data-agent-id]"),
+    ];
+    for (const [index, first] of desks.entries()) {
+      for (const second of desks.slice(index + 1)) {
+        const a = first.getBoundingClientRect();
+        const b = second.getBoundingClientRect();
+        const left = Math.max(a.left, b.left);
+        const right = Math.min(a.right, b.right);
+        const top = Math.max(a.top, b.top);
+        const bottom = Math.min(a.bottom, b.bottom);
+        if (right - left < 2 || bottom - top < 2) continue;
+        const x = (left + right) / 2;
+        const y = (top + bottom) / 2;
+        const onTop = document
+          .elementFromPoint(x, y)
+          ?.closest<HTMLElement>("button[data-agent-id]");
+        if (onTop) return { x, y, id: onTop.dataset.agentId as string };
+      }
+    }
+    return null;
+  });
+  test.skip(
+    overlap === null,
+    "the fixtures place no two desk buttons so that they overlap",
+  );
+  if (overlap === null) return;
+  await page.mouse.click(overlap.x, overlap.y, { button: "right" });
+  await expect(menuOf(page, overlap.id)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(overlap.x, overlap.y);
+  await expect(agentHeading(page)).toHaveText(new RegExp(nameOfId(overlap.id)));
+});
+
+test("the Menu key and Shift+F10 open the menu at the focused desk with the first item focused", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  for (const key of ["ContextMenu", "Shift+F10"]) {
+    await deskOf(page, agentId(1)).focus();
+    await page.keyboard.press(key);
+    const menu = menuOf(page, agentId(1));
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem").nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(deskOf(page, agentId(1))).toBeFocused();
+  }
+});
+
+test("SC-002: Start and then Stop send the requests that the Organization row sends, and the stop question shows for an agent with agents below it", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  agents[1].status = "stopped";
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const startStop = ["agent.start", "agent.stop"];
+
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await menu.getByRole("menuitem", { name: "Start", exact: true }).click();
+  await expect(deskOf(page, agentId(1))).toHaveAccessibleName(
+    /starting|working/,
+  );
+  await expect(deskOf(page, agentId(1))).toBeFocused();
+  const second = await openMenuOnDesk(page, agentId(1));
+  await second.getByRole("menuitem", { name: "Stop", exact: true }).click();
+  const question = page.getByRole("dialog", { name: /^Stop/ });
+  await expect(question).toBeVisible();
+  await expect(question).toContainText("1 agent below");
+  await question.getByRole("button", { name: /^Stop/ }).first().click();
+  await expect(question).toHaveCount(0);
+  await expect(deskOf(page, agentId(1))).toHaveAccessibleName(/stopped/);
+  const fromOffice = await sentRequests(page, startStop);
+  expect(fromOffice.map((request) => request.kind)).toEqual(startStop);
+
+  await openView(page, "Organization");
+  const row = agentTreeRow(page, nameOfId(agentId(1)));
+  await row.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Start", exact: true }).click();
+  await expect(agentTreeRow(page, nameOfId(agentId(1)))).toHaveAccessibleName(
+    /starting|working/,
+  );
+  await row.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop", exact: true }).click();
+  const rowQuestion = page.getByRole("dialog", { name: /^Stop/ });
+  await rowQuestion.getByRole("button", { name: /^Stop/ }).first().click();
+  await expect(rowQuestion).toHaveCount(0);
+
+  const all = await sentRequests(page, startStop);
+  expect(all.slice(fromOffice.length)).toEqual(fromOffice);
+});
+
+async function renameFromOffice(
+  page: Page,
+  id: string,
+  newName: string,
+): Promise<Locator> {
+  const menu = await openMenuOnDesk(page, id);
+  await menu.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename agent" });
+  const field = dialog.getByRole("textbox", {
+    name: `New name for agent ${nameOfId(id)}`,
+  });
+  await expect(field).toBeFocused();
+  await field.fill(newName);
+  await page.keyboard.press("Enter");
+  return dialog;
+}
+
+async function renameFromRow(
+  page: Page,
+  id: string,
+  newName: string,
+): Promise<void> {
+  await agentTreeRow(page, nameOfId(id)).focus();
+  await page.keyboard.press("F2");
+  const field = page.getByRole("textbox", {
+    name: `New name for agent ${nameOfId(id)}`,
+  });
+  await field.fill(newName);
+  await page.keyboard.press("Enter");
+}
+
+test("FR-002: Rename from the Office menu and from the Organization row send the same agent.update fields and show the same refusal", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const taken = nameOfId(agentId(3)).toLowerCase();
+
+  const dialog = await renameFromOffice(page, agentId(1), taken);
+  const officeReason = (await dialog.getByRole("alert").innerText()).trim();
+  expect(officeReason).toBe(TAKEN_NAME_REASON);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(deskOf(page, agentId(1))).toBeFocused();
+
+  await openView(page, "Organization");
+  await renameFromRow(page, agentId(1), taken);
+  const field = page.getByRole("textbox", {
+    name: `New name for agent ${nameOfId(agentId(1))}`,
+  });
+  await expect(field).toHaveAccessibleDescription(officeReason);
+  await page.keyboard.press("Escape");
+  await openView(page, "Office");
+
+  const saved = await renameFromOffice(page, agentId(1), "Renamed Office");
+  await expect(saved).toHaveCount(0);
+  await openView(page, "Organization");
+  await renameFromRow(page, agentId(2), "Renamed Row");
+  const updates = await sentRequests(page, ["agent.update"]);
+  const named = updates.filter((update) =>
+    ["Renamed Office", "Renamed Row"].includes(
+      String((update.fields as { name: string }).name),
+    ),
+  );
+  expect(named).toEqual([
+    {
+      kind: "agent.update",
+      fields: {
+        agent_id: agentId(1),
+        name: "Renamed Office",
+        expected_name: nameOfId(agentId(1)),
+      },
+    },
+    {
+      kind: "agent.update",
+      fields: {
+        agent_id: agentId(2),
+        name: "Renamed Row",
+        expected_name: nameOfId(agentId(2)),
+      },
+    },
+  ]);
+});
+
+test("FR-002: a hold refusal of a rename shows the same text in the Office dialog and in the Organization row", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, {
+    agents,
+    projects: [],
+    hierarchy,
+    refusals: { "agent.update": HOLD_REFUSAL },
+  });
+
+  const dialog = await renameFromOffice(page, agentId(1), "Held");
+  const officeText = (await dialog.getByRole("alert").innerText()).trim();
+  expect(officeText).toContain("the hold covers this agent");
+  await page.keyboard.press("Escape");
+
+  await openView(page, "Organization");
+  await renameFromRow(page, agentId(1), "Held");
+  const field = page.getByRole("textbox", {
+    name: `New name for agent ${nameOfId(agentId(1))}`,
+  });
+  await expect(field).toHaveAccessibleDescription(officeText);
+});
+
+test("SC-004: Escape returns focus to the desk and a click elsewhere leaves focus where the click put it", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  await openMenuOnDesk(page, agentId(1));
+  await page.keyboard.press("Escape");
+  await expect(deskOf(page, agentId(1))).toBeFocused();
+
+  await openMenuOnDesk(page, agentId(1));
+  await clickAt(page, page.getByRole("heading", { name: "Office building" }));
+  await expect(menuOf(page, agentId(1))).toHaveCount(0);
+  await expect(deskOf(page, agentId(1))).not.toBeFocused();
+});
+
+test("SC-004: Open, Rename, Archive, and Start put focus where FR-004 says", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [1], looseAgents: 3 });
+  agents[2].status = "stopped";
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await menu.getByRole("menuitem", { name: "Open", exact: true }).click();
+  await expect(agentHeading(page)).toHaveText(new RegExp(nameOfId(agentId(1))));
+  await expect
+    .poll(() =>
+      agentRegion(page).evaluate((region) =>
+        region.contains(document.activeElement),
+      ),
+    )
+    .toBe(true);
+
+  await deskOf(page, agentId(1)).focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename agent" });
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(deskOf(page, agentId(1))).toBeFocused();
+
+  const start = await openMenuOnDesk(page, agentId(2));
+  await start.getByRole("menuitem", { name: "Start", exact: true }).click();
+  await expect(deskOf(page, agentId(2))).toHaveAccessibleName(
+    /starting|working/,
+  );
+  await expect(deskOf(page, agentId(2))).toBeFocused();
+
+  const archive = await openMenuOnDesk(page, agentId(3));
+  await archive.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  const question = page.getByRole("dialog", { name: /^Archive/ });
+  await question.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(deskOf(page, agentId(3))).toHaveCount(0);
+  await expect(deskOf(page, agentId(4))).toBeFocused();
+});
+
+test("a secondary click on desk B while the menu of desk A is open closes A and opens B", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  await openMenuOnDesk(page, agentId(1));
+  await clickAt(page, deskOf(page, agentId(2)), "right");
+
+  await expect(menuOf(page, agentId(2))).toBeVisible();
+  await expect(menuOf(page, agentId(1))).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(1);
+});
+
+test("SC-006: a status change while the menu is open shows the new actions within 2 seconds, 5 of 5", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [], looseAgents: 5 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  for (let run = 1; run <= STATUS_REFRESH_RUNS; run += 1) {
+    const menu = await openMenuOnDesk(page, agentId(run));
+    await expect(
+      menu.getByRole("menuitem", { name: "Stop", exact: true }),
+    ).toBeVisible();
+    await pushStatus(page, agentId(run), "stopped");
+    await expect(
+      menu.getByRole("menuitem", { name: "Start", exact: true }),
+    ).toBeVisible({ timeout: MENU_BUDGET_MS });
+    await expect(
+      menu.getByRole("menuitem", { name: "Stop", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  expect(await sentRequests(page, ["agent.stop", "agent.start"])).toEqual([]);
+});
+
+test("SC-006: an agent that leaves while its menu is open closes the menu, says that it is gone, and runs nothing", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  const menu = await openMenuOnDesk(page, agentId(3));
+  await page.evaluate(
+    (id) =>
+      window.__mockCore.pushEvent({ type: "agent.deleted", agent_id: id }),
+    agentId(3),
+  );
+
+  await expect(menu).toHaveCount(0, { timeout: MENU_BUDGET_MS });
+  await expect(
+    officeScene(page)
+      .getByRole("status")
+      .filter({ hasText: "The agent is gone" }),
+  ).toBeVisible();
+  expect(
+    await sentRequests(page, ["agent.stop", "agent.start", "agent.update"]),
+  ).toEqual([]);
+});
+
+test("at 360 by 360 pixels the menu stays reachable", async ({ page }) => {
+  await page.setViewportSize(SMALL_VIEWPORT);
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  const menu = await openMenuOnDesk(page, agentId(1));
+  const last = menu.getByRole("menuitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(SMALL_VIEWPORT.width);
+});
+
+test("SC-005: the page with the agent menu open has no serious accessibility violation", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await expect(menu.getByRole("menuitem").first()).toBeVisible();
+  await expectNoViolations(page);
+});

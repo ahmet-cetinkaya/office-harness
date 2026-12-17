@@ -10,18 +10,27 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ReportButton from "$shared/ui/report-button.svelte";
-  import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
+  import { AgentFormDialog } from "../../modules/agent";
+  import type { HierarchyController } from "../../modules/hierarchy";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
     currentSceneCheck,
     type SceneCheck,
   } from "../../modules/notification";
   import {
+    RowActionHost,
+    rowActions,
+    type MenuAnchor,
+    type RowActionSubject,
+  } from "../../modules/organization";
+  import {
     effectiveChoice,
     projectNameOf,
     ProjectSwitcher,
+    type PanelStore,
   } from "../../modules/panel";
   import type { Building, Desk, Floor as FloorModel } from "./building";
+  import { deskActionRow } from "./desk-actions";
   import {
     deskGoneAnnouncement,
     deskKey,
@@ -47,10 +56,15 @@
     type SceneState,
   } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
+  import { pointerAnchorOf } from "./pointer-anchor";
+  import RenameAgentDialog from "./rename-agent-dialog.svelte";
   import { revealDesk } from "./show-floor";
 
   interface Props {
-    store: OfficeStore;
+    /** The panel store: the office, and the project choice the menu's dialogs use. */
+    panel: PanelStore;
+    /** The hierarchy the menu's stop, archive, and place dialogs act through. */
+    hierarchy: HierarchyController;
     /** The floors and desks that the window built for the choice and the search. */
     building: Building;
     needsYou: NeedsYouSnapshot;
@@ -83,7 +97,8 @@
   }
 
   let {
-    store,
+    panel,
+    hierarchy,
     building,
     needsYou,
     projectChoice,
@@ -103,6 +118,9 @@
   const HEADING_ID = "building-heading";
   const NEXT_WAITING_HINT_ID = "next-waiting-hint";
   const NO_WAITING_SHOWN_MS = 5_000;
+  const AGENT_GONE_TEXT = "The agent is gone";
+  const ROW_KEY_PREFIX = "agent:";
+  const MENU_SELECTOR = '[role="menu"]';
 
   let isCreatingAgent = $state(false);
 
@@ -112,8 +130,8 @@
     (window as Window & { __OFFICE_SCENE_PROPS__?: boolean })
       .__OFFICE_SCENE_PROPS__ !== false;
 
-  const office = $derived(store.snapshot);
-  const controller = $derived(store.controller);
+  const office = $derived(panel.office.snapshot);
+  const controller = $derived(panel.office.controller);
 
   // A choice that names a project the office no longer has shows every
   // project, as the Agents view does.
@@ -314,13 +332,188 @@
       return;
     }
     const result = deskKey(floorRows, desk.agentId, event.key, event.shiftKey);
-    // The menu result is wired with the desk menu (0075).
-    if (result === null || result.action === "menu") return;
+    if (result === null) return;
     event.preventDefault();
-    if (result.action === "focus") revealDeskOf(result.agentId);
+    if (result.action === "menu") {
+      openAgentMenu(desk, event.currentTarget as HTMLElement);
+    } else if (result.action === "focus") revealDeskOf(result.agentId);
     else if (result.action === "open")
       onopen(result.agentId, event.currentTarget as HTMLElement);
     else onselect(result.agentId);
+  }
+
+  // The agent menu (0075/FR-001): the host owns the menu and its dialogs;
+  // the view holds which agent the menu is for, so the list follows the
+  // live office (FR-006).
+  let actionHost = $state<ReturnType<typeof RowActionHost>>();
+  let agentMenu = $state<{ agentId: string; anchor: MenuAnchor } | null>(null);
+  let renaming = $state<{ agentId: string; name: string } | null>(null);
+  let goneMessage = $state<string | null>(null);
+  let goneTimer: ReturnType<typeof setTimeout> | null = null;
+  // Where the desk of the last menu stood, for focus after it leaves.
+  let menuSeat = 0;
+  let menuDeskName = "";
+  // A click outside the menu puts focus where the click went; the desk
+  // takes it back only for Escape and after an action (FR-004).
+  let isMenuLeftByPointer = false;
+
+  const rowKeyOf = (agentId: string): string => `${ROW_KEY_PREFIX}${agentId}`;
+  const agentIdOfKey = (key: string): string =>
+    key.slice(ROW_KEY_PREFIX.length);
+
+  function deskOnFloorOf(
+    agentId: string,
+  ): { desk: Desk; floor: FloorModel } | null {
+    for (const floor of building.floors) {
+      const desk = [
+        ...(floor.lead === null ? [] : [floor.lead]),
+        ...floor.others,
+      ].find((candidate) => candidate.agentId === agentId);
+      if (desk !== undefined) return { desk, floor };
+    }
+    return null;
+  }
+
+  function subjectOf(desk: Desk, floor: FloorModel): RowActionSubject {
+    return {
+      ...deskActionRow(desk, floor),
+      key: rowKeyOf(desk.agentId),
+      id: desk.agentId,
+      name: desk.name,
+    };
+  }
+
+  function openAgentMenu(desk: Desk, anchor: MenuAnchor): void {
+    const placed = deskOnFloorOf(desk.agentId);
+    if (placed === null) return;
+    clearGoneMessage();
+    isMenuLeftByPointer = false;
+    menuSeat = shownDeskIds.indexOf(desk.agentId);
+    menuDeskName = desk.name;
+    agentMenu = { agentId: desk.agentId, anchor };
+    actionHost?.openMenu(subjectOf(placed.desk, placed.floor), anchor);
+  }
+
+  // The open menu blocks pointer events on the page, so a secondary click
+  // on another desk reaches no desk: the view finds the desk under the
+  // point and opens its menu in place of the open one (edge case "Concurrent").
+  function reopenMenuOnDeskUnder(event: MouseEvent): void {
+    if (agentMenu === null || event.target !== document.documentElement) return;
+    event.preventDefault();
+    const agentId = [
+      ...(buildingRoot?.querySelectorAll<HTMLElement>(
+        "button[data-agent-id]",
+      ) ?? []),
+    ]
+      .filter((desk) => {
+        const box = desk.getBoundingClientRect();
+        return (
+          event.clientX >= box.left &&
+          event.clientX <= box.right &&
+          event.clientY >= box.top &&
+          event.clientY <= box.bottom
+        );
+      })
+      .at(-1)?.dataset.agentId;
+    const placed = agentId === undefined ? null : deskOnFloorOf(agentId);
+    if (placed !== null) openAgentMenu(placed.desk, pointerAnchorOf(event));
+  }
+
+  function markMenuLeftByPointer(event: PointerEvent): void {
+    if (agentMenu === null) return;
+    if ((event.target as Element).closest(MENU_SELECTOR) !== null) return;
+    isMenuLeftByPointer = true;
+  }
+
+  const isMenuAgentGone = $derived(
+    agentMenu !== null &&
+      !office.agents.some((agent) => agent.id === agentMenu?.agentId),
+  );
+  // A desk that the search hides keeps its menu: the agent is still there.
+  const menuSubject = $derived.by(() => {
+    const placed = agentMenu && deskOnFloorOf(agentMenu.agentId);
+    return placed ? subjectOf(placed.desk, placed.floor) : null;
+  });
+  const menuListKey = $derived(
+    menuSubject === null
+      ? ""
+      : `${menuSubject.name}|${rowActions(menuSubject)
+          .map((action) => action.id)
+          .join(",")}`,
+  );
+
+  // A status change shows the new list at once; the host runs only what
+  // its current list holds (FR-006).
+  $effect(() => {
+    void menuListKey;
+    untrack(() => {
+      if (agentMenu === null || menuSubject === null || isMenuAgentGone) return;
+      actionHost?.openMenu(menuSubject, agentMenu.anchor);
+    });
+  });
+
+  $effect(() => {
+    if (isMenuAgentGone) void closeMenuOfGoneAgent();
+  });
+
+  async function closeMenuOfGoneAgent(): Promise<void> {
+    const agentId = agentMenu?.agentId;
+    actionHost?.dismissMenu();
+    agentMenu = null;
+    showGoneMessage();
+    await tick();
+    // Focus went with the menu, so the desk that took the seat gets it.
+    if (agentId === focusedDeskId && document.activeElement === document.body)
+      void moveFocusFromGoneDesk();
+  }
+
+  function showGoneMessage(): void {
+    goneMessage = AGENT_GONE_TEXT;
+    onannounce(AGENT_GONE_TEXT);
+    if (goneTimer !== null) clearTimeout(goneTimer);
+    goneTimer = setTimeout(clearGoneMessage, NO_WAITING_SHOWN_MS);
+  }
+
+  function clearGoneMessage(): void {
+    goneMessage = null;
+    if (goneTimer !== null) clearTimeout(goneTimer);
+    goneTimer = null;
+  }
+
+  $effect(() => () => {
+    if (goneTimer !== null) clearTimeout(goneTimer);
+  });
+
+  function focusDeskOf(key: string): void {
+    if (!isMenuLeftByPointer) deskElement(agentIdOfKey(key))?.focus();
+  }
+
+  // After an action the desk has focus again; when the action removed the
+  // desk, focus goes to the desk that took its seat (FR-004).
+  async function returnFocusToDesk(key: string): Promise<void> {
+    await tick();
+    const agentId = agentIdOfKey(key);
+    const desk = deskElement(agentId);
+    if (desk !== null) {
+      desk.focus();
+      return;
+    }
+    focusedDeskId = agentId;
+    focusedSeat = menuSeat;
+    focusedDeskName = menuDeskName;
+    await moveFocusFromGoneDesk();
+  }
+
+  function startRename(subject: RowActionSubject): void {
+    if (subject.id !== null)
+      renaming = { agentId: subject.id, name: subject.name };
+  }
+
+  function closeRename(savedName: string | null): void {
+    const agentId = renaming?.agentId;
+    renaming = null;
+    if (savedName !== null) onannounce(`Renamed to ${savedName}.`);
+    if (agentId !== undefined) void returnFocusToDesk(rowKeyOf(agentId));
   }
 
   function deskNameOf(agentId: string): string {
@@ -525,6 +718,11 @@
         </Button>
       </div>
     {:else}
+      {#if goneMessage !== null}
+        <p class="text-mut" data-agent-gone>
+          <span role="status">{goneMessage}</span>
+        </p>
+      {/if}
       {#if building.hasNoSearchMatch}
         <div class="flex flex-wrap items-center gap-3">
           <p class="text-mut">
@@ -595,6 +793,7 @@
               onkey={ondeskkey}
               {onopen}
               onfocusdesk={ondeskfocus}
+              onmenu={(desk, anchor) => openAgentMenu(desk, anchor)}
               oncreateagent={() => (isCreatingAgent = true)}
               onfailure={onSceneReport}
             />
@@ -613,6 +812,36 @@
     {/if}
   </div>
 </div>
+
+<svelte:window
+  onpointerdowncapture={markMenuLeftByPointer}
+  oncontextmenucapture={reopenMenuOnDeskUnder}
+/>
+
+<RowActionHost
+  bind:this={actionHost}
+  store={panel}
+  {hierarchy}
+  {onopen}
+  onrename={startRename}
+  elementOf={(key) => deskElement(agentIdOfKey(key))}
+  focusRow={focusDeskOf}
+  returnFocus={returnFocusToDesk}
+  returnFocusToRestored={(agentId) => returnFocusToDesk(rowKeyOf(agentId))}
+  onresult={onannounce}
+  onresultclear={clearGoneMessage}
+  onmenuclose={() => (agentMenu = null)}
+/>
+
+{#if renaming !== null}
+  <RenameAgentDialog
+    agentId={renaming.agentId}
+    agentName={renaming.name}
+    store={panel}
+    {hierarchy}
+    onclose={closeRename}
+  />
+{/if}
 
 {#if isCreatingAgent}
   <AgentFormDialog

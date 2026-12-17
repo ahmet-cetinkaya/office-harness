@@ -50,6 +50,8 @@
     onresult: (text: string) => void;
     /** A new action starts: the text of the last change is out of date. */
     onresultclear: () => void;
+    /** The menu closed, picked or not; a view that keeps the menu's subject drops it. */
+    onmenuclose?: () => void;
   }
 
   let {
@@ -63,6 +65,7 @@
     returnFocusToRestored,
     onresult,
     onresultclear,
+    onmenuclose,
   }: Props = $props();
 
   const office = $derived(store.office.snapshot);
@@ -115,9 +118,17 @@
     return true;
   }
 
-  function closeMenu(isPicked: boolean): void {
-    const key = menu?.subject.key ?? null;
+  /** Closes the menu with no focus move, for a view that moves focus itself. */
+  export function dismissMenu(): void {
     menu = null;
+  }
+
+  function closeMenu(isPicked: boolean, openedKey: string): void {
+    const key = menu?.subject.key ?? null;
+    // A menu that another subject replaced closes late; it changes nothing.
+    if (key !== openedKey) return;
+    menu = null;
+    onmenuclose?.();
     // A picked action places focus itself: a dialog, a field, or the agent.
     if (!isPicked && key !== null) void focusRow(key);
   }
@@ -309,13 +320,16 @@
   />
 {/if}
 {#if menu !== null}
-  <RowActionMenu
-    label={`Actions for ${menu.subject.kind} ${menu.subject.name}`}
-    actions={rowActions(menu.subject)}
-    anchor={menu.anchor}
-    onpick={(id) => menu !== null && run(id, menu.subject)}
-    onclose={closeMenu}
-  />
+  {#key menu.subject.key}
+    {@const openedKey = menu.subject.key}
+    <RowActionMenu
+      label={`Actions for ${menu.subject.kind} ${menu.subject.name}`}
+      actions={rowActions(menu.subject)}
+      anchor={menu.anchor}
+      onpick={(id) => menu !== null && run(id, menu.subject)}
+      onclose={(isPicked) => closeMenu(isPicked, openedKey)}
+    />
+  {/key}
 {/if}
 {#if agentQuestion !== null}
   {#key agentQuestion}

@@ -15,6 +15,7 @@
     type Desk as DeskModel,
     type Floor,
   } from "../building";
+  import type { MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
   import type { DeskFacts } from "../desk-text";
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
@@ -57,6 +58,7 @@
     onkey: (event: KeyboardEvent, desk: DeskModel) => void;
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
+    onmenu: (desk: DeskModel, anchor: MenuAnchor) => void;
     oncreateagent: () => void;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
     onfailure: (failure: SceneFailure, error: unknown) => void;
@@ -72,6 +74,7 @@
     onkey,
     onopen,
     onfocusdesk,
+    onmenu,
     oncreateagent,
     onfailure,
   }: Props = $props();
@@ -397,6 +400,7 @@
           {onkey}
           {onopen}
           {onfocusdesk}
+          {onmenu}
           sceneArt={{
             width: placedDesk.artBox.width,
             height: placedDesk.artBox.height,

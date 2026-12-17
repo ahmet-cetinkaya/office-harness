@@ -23,4 +23,10 @@ export {
   default as RowActionHost,
   type RowActionSubject,
 } from "./components/row-action-host.svelte";
-export { rowActions, type RowActionId } from "./models/row-actions";
+export {
+  rowActions,
+  type MenuAnchor,
+  type RowActionId,
+} from "./models/row-actions";
+export { default as RenameField } from "./components/rename-field.svelte";
+export { renameTarget } from "./state/rename-target";
