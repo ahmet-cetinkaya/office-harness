@@ -1,6 +1,6 @@
 # Requirements checklist: 0071 App icon color preference
 
-Checked on 2026-12-17 against `SPEC.md` (status `draft`, shape `full`), after the independent review was folded in.
+Checked on 2026-12-17 against `SPEC.md` (status `approved`, shape `full`), after the independent review was folded in.
 
 ## Content quality
 
