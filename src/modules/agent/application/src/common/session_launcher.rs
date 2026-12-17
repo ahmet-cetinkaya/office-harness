@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::StatusEvent;
+use agent_domain::services::passes_option;
 use agent_domain::value_objects::{
     AgentWorktree, ExitResult, OfficeAdditions, SessionId, SessionName, TaskSessionId,
 };
@@ -1196,9 +1197,7 @@ const CANNOT_CONTINUE_PREFIX: &str = "cannot be continued: ";
 const SETTINGS_OPTION: &str = "--settings";
 
 fn passes_settings_option(arguments: &[String]) -> bool {
-    arguments.iter().any(|argument| {
-        argument == SETTINGS_OPTION || argument.starts_with(&format!("{SETTINGS_OPTION}="))
-    })
+    passes_option(arguments, &[SETTINGS_OPTION])
 }
 
 /// Whether a session of the adapter's CLI wants the office settings file.

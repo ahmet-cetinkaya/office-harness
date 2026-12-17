@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use kernel::{AgentId, TextRedactor, visible_text};
+
+use super::fit::{Briefing, BriefingParts, MembersPart, RequestPart, fit};
+
+/// The most direct members that a briefing names (0068/FR-001).
+pub const MAX_LISTED_MEMBERS: usize = 20;
+
+const NO_TEAM: &str = "no team";
+const NO_MEMBERS: &str = "You have no members and cannot send directives.";
+const CANNOT_DIRECT: &str = "You cannot send directives.";
+const MESSAGING_RULE: &str = "Use only the office channel to reach other agents of this office. Do not use the CLI's own messaging between sessions.";
+
+/// What a briefing says an agent is. `NoRole` is an agent with no role of
+/// the tree; `Temp` is a temp, whatever its tree role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BriefingRole {
+    Ceo,
+    TeamLead,
+    Member,
+    Temp,
+    NoRole,
+}
+
+impl BriefingRole {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Ceo => "CEO",
+            Self::TeamLead => "team lead",
+            Self::Member => "member",
+            Self::Temp => "temp",
+            Self::NoRole => "no role",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BriefingLead {
+    Person,
+    Agent { name: String, role: BriefingRole },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingMember {
+    pub id: AgentId,
+    pub name: String,
+    pub role: BriefingRole,
+}
+
+/// The names of the environment variables that the call helper reads. Names
+/// only: the briefing has no way to carry a value of the office.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelperVariables {
+    pub cli: String,
+    pub agent_token: String,
+    pub server_file: String,
+}
+
+/// Everything that a briefing says, as plain data. It has no field for a
+/// call credential, a hook secret, or the value of an environment variable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingFacts {
+    pub name: String,
+    pub role: BriefingRole,
+    pub team: Option<String>,
+    pub project: String,
+    pub persona: Option<String>,
+    pub lead: BriefingLead,
+    /// The direct members that are not archived, in tree order.
+    pub members: Vec<BriefingMember>,
+    pub may_direct: bool,
+    pub helper: HelperVariables,
+}
+
+/// The briefing of 0068/FR-001, cut to the limit by FR-009. Each stored
+/// secret value is replaced first, then every text is shown in visible form,
+/// so the length check counts what the agent gets.
+#[must_use]
+pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Briefing {
+    let shown = |text: &str| visible_text(&redactor.redact_text(text));
+    let parts = BriefingParts {
+        identity: identity_line(facts, &shown),
+        persona: facts
+            .persona
+            .as_deref()
+            .and_then(|text| persona_text(text, redactor)),
+        lead: lead_line(&facts.lead, &shown),
+        members: members_part(facts, &shown),
+        rules: rule_lines(&facts.helper),
+        requests: request_parts(&facts.helper.cli),
+    };
+    fit(&parts)
+}
+
+fn identity_line(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> String {
+    let team = facts
+        .team
+        .as_deref()
+        .map_or_else(|| NO_TEAM.to_owned(), shown);
+    format!(
+        "You are {}, {} in this office. Team: {team}. Project: {}.",
+        shown(&facts.name),
+        facts.role.label(),
+        shown(&facts.project),
+    )
+}
+
+/// The persona with its line feeds kept and every other control character
+/// shown; `None` for a persona that is blank.
+fn persona_text(persona: &str, redactor: &dyn TextRedactor) -> Option<String> {
+    let redacted = redactor.redact_text(persona);
+    if redacted.trim().is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = redacted.split('\n').map(visible_text).collect();
+    Some(lines.join("\n"))
+}
+
+fn lead_line(lead: &BriefingLead, shown: &dyn Fn(&str) -> String) -> String {
+    match lead {
+        BriefingLead::Person => {
+            "Your lead is the person. Your reports go to the person.".to_owned()
+        }
+        BriefingLead::Agent { name, role } => format!(
+            "Your lead is {} ({}). Your reports go to it.",
+            shown(name),
+            role.label()
+        ),
+    }
+}
+
+fn members_part(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> MembersPart {
+    if facts.members.is_empty() {
+        return MembersPart {
+            heading: NO_MEMBERS.to_owned(),
+            names: Vec::new(),
+            unlisted: 0,
+            closing: String::new(),
+        };
+    }
+    let names = facts
+        .members
+        .iter()
+        .take(MAX_LISTED_MEMBERS)
+        .map(|member| {
+            format!(
+                "{} ({}, id {})",
+                shown(&member.name),
+                member.role.label(),
+                member.id
+            )
+        })
+        .collect();
+    MembersPart {
+        heading: format!("Your direct members ({}):", facts.members.len()),
+        names,
+        unlisted: facts.members.len().saturating_sub(MAX_LISTED_MEMBERS),
+        closing: if facts.may_direct {
+            String::new()
+        } else {
+            CANNOT_DIRECT.to_owned()
+        },
+    }
+}
+
+fn rule_lines(helper: &HelperVariables) -> Vec<String> {
+    vec![
+        MESSAGING_RULE.to_owned(),
+        format!(
+            "Office channel: run \"${}\" agent-call <request> [<json fields>]. It reads {} and {}.",
+            helper.cli, helper.agent_token, helper.server_file
+        ),
+    ]
+}
+
+fn request_parts(cli_variable: &str) -> Vec<RequestPart> {
+    let call = |request: &str, fields: Option<&str>| match fields {
+        Some(fields) => format!("Example: \"${cli_variable}\" agent-call {request} '{fields}'"),
+        None => format!("Example: \"${cli_variable}\" agent-call {request}"),
+    };
+    vec![
+        RequestPart {
+            line: "- agent.whoami: who you are and who you can reach.".to_owned(),
+            example: call("agent.whoami", None),
+        },
+        RequestPart {
+            line: "- agent.subtree: the state of your subtree.".to_owned(),
+            example: call("agent.subtree", None),
+        },
+        RequestPart {
+            line: "- directive.send: a directive to a descendant.".to_owned(),
+            example: call(
+                "directive.send",
+                Some(r#"{"target_agent_id":"<id>","text":"<text>"}"#),
+            ),
+        },
+        RequestPart {
+            line:
+                "- report.send: a report to your lead, or to the person with \"for_person\":true."
+                    .to_owned(),
+            example: call("report.send", Some(r#"{"kind":"done","text":"<text>"}"#)),
+        },
+    ]
+}
+
+#[cfg(test)]
+#[path = "text.tests.rs"]
+mod tests;
