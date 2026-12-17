@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: issue-reporting
 supersedes: 0070/FR-004, 0070/PB-1, 0051/PB-1
