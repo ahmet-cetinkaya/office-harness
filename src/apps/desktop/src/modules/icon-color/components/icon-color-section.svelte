@@ -37,11 +37,14 @@
     if (outcome === "not-saved" && !wasSaveFailed) onannounce(SAVE_FAILED_TEXT);
   }
 
+  /** Always says the reset (0071/FR-006), and the first failed save in a row too (0071/FR-009). */
   function reset(): void {
     const wasSaveFailed = $iconColor.isSaveFailed;
     const outcome = pickIconColor(DEFAULT_PALETTE);
     const isFirstFailure = outcome === "not-saved" && !wasSaveFailed;
-    onannounce(isFirstFailure ? SAVE_FAILED_TEXT : RESET_TEXT);
+    onannounce(
+      isFirstFailure ? `${RESET_TEXT} ${SAVE_FAILED_TEXT}` : RESET_TEXT,
+    );
   }
 
   /** Arrows move focus and the choice together, in table order, wrapping (0071/FR-003). */

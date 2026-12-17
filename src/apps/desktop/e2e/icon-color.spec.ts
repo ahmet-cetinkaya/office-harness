@@ -430,11 +430,28 @@ test.describe("Saved icon color", () => {
     expect(await savedText(page)).toBe('{"palette":"teal-navy"}');
     await expect.poll(liveTexts).toEqual([RESET_TEXT]);
 
+    // With the saved value gone, a second reset that saved would write it back.
+    await page.evaluate(
+      (key) => window.localStorage.removeItem(key),
+      STORAGE_KEY,
+    );
     await reset.click();
-    await expect(
-      page.locator(LIVE_REGION, { hasText: RESET_TEXT }),
-    ).toHaveCount(1);
+    await expect.poll(liveTexts).toEqual([RESET_TEXT, RESET_TEXT]);
+    expect(await savedText(page)).toBeNull();
     await expect(reset).toBeFocused();
+  });
+
+  test("FR-006, FR-009: a reset whose save fails says the reset and the save error once", async ({
+    page,
+  }) => {
+    await seedStorage(page, { text: '{"palette":"monokai"}' });
+    const card = await openSettings(page, { throws: "write" });
+    const liveTexts = await recordLiveRegion(page);
+    const reset = card.getByRole("button", { name: "Reset to default" });
+    await reset.click();
+    await expect.poll(() => accentOf(page)).toBe(ACCENTS["teal-navy"].dark);
+    await expect(card.getByText(SAVE_FAILED_TEXT)).toBeVisible();
+    await expect.poll(liveTexts).toEqual([`${RESET_TEXT} ${SAVE_FAILED_TEXT}`]);
   });
 
   test("US2/S5: a failed save keeps the pick for the session, shows the text, and says it once", async ({
@@ -494,4 +511,5 @@ test.describe("Accent", () => {
       )
       .toBe(nordRgb);
   });
+
 });
