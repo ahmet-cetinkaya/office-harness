@@ -405,6 +405,18 @@ Exit codes:
 
 The program is in the folder where the installer put the app (the app calls it the sidecar), and a registered copy is in the data folder.
 
+## Back up and restore the office
+
+Open Settings and find "Office backup" in the Security group. Every step works from the keyboard.
+
+**Export.** Choose "Export office". The app first tells you what the file will hold and its size, and what it leaves out: secrets and their grants, environment values (each variable keeps its name and gets an empty value), the store key and the office token, the files of this machine, sessions and stored output, the action record, Needs you items and notifications, the state of a running office, temps, and the settings of this machine. A secret placeholder in a text keeps its place but loses the name of the secret. CLI commands, flags, startup prompts, schedule texts, card notes, and folders are written as they are, so remove a secret from them first. Choose "Choose file" and pick the file in the system dialog. The file is created so that only you can read it. Keep it private: anyone who can read it can read your commands, prompts, and notes. The row under the buttons then names the file and the number of records of each kind, or the reason it was not saved. The action record keeps one entry with the counts.
+
+**Import.** An import goes only into an empty office, for example on a new machine. Choose "Import office" and pick the file. Nothing is written yet: the app shows every agent with its command, folder, flags, environment variable names, startup prompt, and holds, every project, schedule, and template, the settings that differ from this office (the two switches that let agents act for you come first), and a warning for each folder that is not an absolute path on this computer. Choose "Import this office" to write it all in one step, or Cancel. A file that the office cannot read, or a check that fails, is refused with the record, the field, and the reason, never with a value of the file. An office that is not empty is refused, and the app names what it already holds.
+
+**After an import nothing runs by itself.** Every agent is stopped and starts a new session the first time you start it. Every schedule is off; one whose links all came shows the reason "it came in off with an imported office", and you switch it on without an edit. A schedule whose target, parent, or maker did not come keeps the reason of that link and needs an edit first. The result lists what is left to do: start the agents you need, create the secrets again and grant them, name the placeholders, set the empty environment values, check the schedules, the holds, and the links that did not come. An open window shows the imported office without a restart.
+
+The shapes of the requests are in [the office request contract](specs/changes/archive/0061-office-backup-restore/contracts/office-requests.md), the behavior is in [the office backup spec](specs/changes/archive/0061-office-backup-restore/SPEC.md), and the one-transaction design is in [ADR 0001](docs/adr/0001-office-backup-one-transaction.md).
+
 ## Data folder
 
 The server keeps its state in your local application data folder:
@@ -717,6 +729,8 @@ Tauri needs the server program for the desktop app to exist, so the recipes that
 `bunfig.toml` in the repository root sets a minimum release age of 14 days. `bun install` and `bun add` then pick only package versions that are at least 14 days old, also when you run them in `src/apps/desktop`. Versions that are already in `bun.lock` are not checked again. To take a newer version early, add its exact version to `minimumReleaseAgeExcludes` in that file, and say why in the pull request.
 
 CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linux. The `justfile` sets PowerShell as the Windows shell. Every recipe is written to run there, but CI does not run `just` on Windows. The boundary check runs through `bash`, which Git for Windows provides. The commands are the same ones that `.github/workflows/ci.yml` runs.
+
+To try the desktop app by hand without touching your own office, build it with `bunx tauri build --debug --no-bundle` in `src/apps/desktop`, then run `scripts/scratch-desktop.sh <app binary> <office-harnessd binary>`. The script refuses your own data folder, runs the app in a scratch home, stops the scratch server at the end, and fails when your login items changed.
 
 `bun run tauri build` builds the installers for your OS. They appear under `target/release/bundle/`.
 
