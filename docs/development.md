@@ -1,0 +1,47 @@
+# Development
+
+You need Rust 1.100.0 (the repository pins it in `rust-toolchain.toml`), Bun 1.4.4, and Node 24. On Linux you also need the Tauri system packages. The list is in the `Install Linux system packages for Tauri` step of `.github/workflows/ci.yml`.
+
+With nix flakes enabled, run `nix develop` in the repository root. The shell has the Rust toolchain from `rust-toolchain.toml` (with rustfmt and clippy), Bun, Node 24, and on Linux the Tauri system packages. On macOS it has the toolchain, Bun, and Node only. With [direnv](https://direnv.net), run `direnv allow` once: the repository has an `.envrc` that loads the same shell whenever you enter the folder. The shell sets no `RUSTFLAGS`, and you do not need to. The lines below are for people without flakes.
+
+On a machine without rustup, run the Rust lint gates with scripts/lint-rust.sh through the pinned toolchain, so that a wrong rustc cannot hide lints from CI:
+
+```sh
+nix-shell -p rustup --run "rustup run 1.100.0 scripts/lint-rust.sh -p <crate>"
+```
+
+The `justfile` in the repository root runs every project command. Install [just](https://github.com/casey/just) with `cargo install just`, `brew install just`, `winget install Casey.Just`, or `scoop install just`. On NixOS, or anywhere with flakes, `nix develop` gives a shell that already has it, and `nix develop -c just check` runs a recipe without opening one. It needs just 1.56 or later. Run `just` to list the recipes:
+
+| Command            | What it runs                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `just setup`       | `bun install --frozen-lockfile`                                                                                                      |
+| `just sidecar`     | builds the server program that the desktop app needs                                                                                 |
+| `just dev`         | builds the sidecar, then `bun run tauri dev`                                                                                         |
+| `just build`       | `bun run tauri build --no-bundle`                                                                                                    |
+| `just test`        | the Rust tests and the webview unit tests (`just test-rust`, `just test-web`)                                                        |
+| `just e2e-install` | installs Chromium and its system packages for Playwright (it calls `sudo`, so it does not work on NixOS)                             |
+| `just e2e`         | Playwright                                                                                                                           |
+| `just lint`        | the Rust format and clippy checks, the boundary check, and the webview checks (`just lint-rust`, `just boundaries`, `just lint-web`) |
+| `just fmt`         | `cargo fmt --all` and Prettier on the webview (`just fmt-web`)                                                                       |
+| `just check`       | every step of the Linux CI job, in its order                                                                                         |
+| `just clean`       | removes the build output                                                                                                             |
+
+Tauri needs the server program for the desktop app to exist, so the recipes that build or lint Rust build it first (`just sidecar`).
+
+`bunfig.toml` in the repository root sets a minimum release age of 14 days. `bun install` and `bun add` then pick only package versions that are at least 14 days old, also when you run them in `src/apps/desktop`. Versions that are already in `bun.lock` are not checked again. To take a newer version early, add its exact version to `minimumReleaseAgeExcludes` in that file, and say why in the pull request.
+
+CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linux. The `justfile` sets PowerShell as the Windows shell. Every recipe is written to run there, but CI does not run `just` on Windows. The boundary check runs through `bash`, which Git for Windows provides. The commands are the same ones that `.github/workflows/ci.yml` runs.
+
+`bun run tauri build` builds the installers for your OS. They appear under `target/release/bundle/`.
+
+## README screenshots
+
+`scripts/readme-screenshots.sh` takes the screenshots of the README into `docs/images/`, in the dark and the light theme. It runs the desktop webview headless in the Playwright Chromium against the faked office server of the end-to-end tests, with a fixed demo office (`src/apps/desktop/screenshots/demo-office.ts`), a fixed clock, window size, time zone, and locale, and a scratch home folder. Each run gives the same pictures, so a changed picture in a diff is a changed view. Every name, folder, and text in the pictures is made up.
+
+Run it after `bun install --frozen-lockfile` and the Playwright Chromium install (`just e2e-install`, or `bunx playwright install chromium` in `src/apps/desktop`):
+
+```sh
+scripts/readme-screenshots.sh
+```
+
+The script uses its own preview port (4391), so it never takes the pictures from a server that another checkout runs. To change what the pictures show, edit the demo office or `src/apps/desktop/screenshots/readme.spec.ts`, run the script, and commit the changed pictures.
