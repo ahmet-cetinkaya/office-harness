@@ -51,9 +51,9 @@ import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
  * without a logo or name.
  */
 
-/** A faded mascot keeps this much of its color, as the faded Flat art does. */
+/** A faded mascot keeps this much of its color. */
 const FADED_SATURATION = 0.4;
-/** A faded mascot shows at the opacity of the faded Flat art. */
+/** A faded mascot shows at this opacity. */
 export const FADED_OPACITY = 0.55;
 
 /** Where a mascot stands in its art: the bottom middle of the body. */
@@ -686,7 +686,7 @@ export function eyeInkOf(kind: ArtKind): EyeInk {
   return CHOSEN_MASCOTS[kind]?.eyeInk ?? "dark";
 }
 
-/** Whether the faded mascot of `kind` lets the room show through it, as the faded Flat art does. */
+/** Whether the faded mascot of `kind` lets the room show through it. */
 export function isSeeThroughWhenFaded(kind: ArtKind): boolean {
   return CHOSEN_MASCOTS[kind]?.isOpaqueWhenFaded !== true;
 }

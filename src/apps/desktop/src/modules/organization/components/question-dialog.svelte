@@ -11,6 +11,7 @@
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
+  import ReportButton from "$shared/ui/report-button.svelte";
   import { tick } from "svelte";
 
   interface Props {
@@ -63,7 +64,11 @@
   <!-- In the page from the start, so that a screen reader hears each text. -->
   <p role="status" class="text-ui text-fg">{status ?? ""}</p>
   {#if alert !== null}
-    <p role="alert" class="text-ui text-bad">{alert}</p>
+    <div class="flex items-start gap-2">
+      <p role="alert" class="min-w-0 flex-1 text-ui text-bad">{alert}</p>
+      <!-- A fixed name: the confirm label is the app's own word. -->
+      <ReportButton name="The {confirmLabel} request did not go through." />
+    </div>
   {/if}
   <DialogFooter>
     <Button disabled={isBusy} onclick={onconfirm} bind:element={confirmButton}>

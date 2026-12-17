@@ -12,6 +12,27 @@
 6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
 7. Close the app when you want. The agents keep running and the server keeps recording their output.
 
+## The Office view
+
+The Office view shows your agents as a building: the CEO on top, one floor for each team, a desk for each agent. It has one look, the 3D office. There is no setting to change it.
+
+If the computer cannot draw the 3D office, the Office view shows only an error in place of the building: why the 3D office is missing, a "Try again" button, and a "Report this problem" button. The three reasons are "cannot start", "too slow", and "lost". "Try again" checks again and shows the building when the computer can draw it. You still reach every agent through the Organization view, the Needs you list, and the jump shortcut.
+
+### Report a problem
+
+Every error display of the app has a small report button next to its message (the error of the Office view shows the text "Report this problem" too). Select it to open the Report window. The window shows, as read-only text you can select:
+
+- A sentence that the issue will be public on GitHub.
+- The title and the body of the issue, exactly as the browser will receive them.
+
+The issue holds only the fixed name of the error, the reason (for the Office view), and six system lines: the app version, the operating system and its version, the processor architecture, the graphics renderer, the display server (Linux only), and the kinds of agents in use (for example `claude`, `codex`, or `other`, with no count and no name). It holds no agent, project, team, or folder name, no path, no token, no prompt, no terminal output, and no error message text. The name of the computer, the name of your account, and your home folder are replaced by "removed" if they appear. The issue is cut to at most 2,000 characters.
+
+Nothing is sent until you choose. The window has three buttons:
+
+- **Open GitHub issue** opens the new-issue page of the repository in your default browser with that title and body. The window stays open. Nothing is posted until you submit the page on GitHub, where you sign in yourself.
+- **Copy** puts the shown text on the clipboard, so you can paste it into the page if the page shows no text.
+- **Close** (or Escape) closes the window and returns keyboard focus to where you were.
+
 ## Edit an agent
 
 Select an agent and open the "Settings" tab of the agent region. The "Agent definition" form shows the name, the command, the working folder, the project, and the own worktree of the agent.

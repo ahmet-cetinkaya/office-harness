@@ -5,10 +5,9 @@ import { motionTimingOf } from "../motion";
 import { BOB_LIFT_PX, BREATHE_SCALE, DRIFT_LIFT_PX } from "./isometric-layout";
 
 /*
- * The poses of the Flat characters' CSS motion, as pure functions of the time
+ * The poses of the characters' motion, as pure functions of the time
  * and the agent, so that the scene needs no timer per character (0051/D7).
- * Each motion holds one pose per step, as the keyframes of `character.svelte`
- * do: a pose changes at most twice per period.
+ * Each motion holds one pose per step: a pose changes at most twice per period.
  */
 
 const MS_PER_SECOND = 1000;

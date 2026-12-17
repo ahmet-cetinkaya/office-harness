@@ -2,8 +2,6 @@
 
 /** The body class under which no character moves (0032/FR-005). */
 export const MOTION_OFF_CLASS = "motion-off";
-/** The attribute that says whether a floor is in the visible area. */
-export const IN_VIEW_ATTRIBUTE = "data-in-view";
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 const DELAY_STEPS = 50;
@@ -100,36 +98,4 @@ export function motionTimingOf(agentId: string): MotionTiming {
     delaySeconds: (hash % DELAY_STEPS) * DELAY_STEP_SECONDS,
     bobSeconds: BOB_PERIOD_MIN_SECONDS + (hash % BOB_PERIOD_SPREAD),
   };
-}
-
-const SCROLL_AREA_SELECTOR = "[data-scroll-area]";
-
-/**
- * A Svelte action that sets `data-in-view` on a floor while it is visible.
- * The sticky card header covers the top `topInset` px of the scroll area, so
- * a floor that only reaches under it is out of view.
- */
-export function trackInView(
-  node: HTMLElement,
-  topInset = 0,
-): { update: (topInset: number) => void; destroy: () => void } {
-  node.setAttribute(IN_VIEW_ATTRIBUTE, "false");
-  let observer: IntersectionObserver;
-  const observe = (inset: number) => {
-    observer?.disconnect();
-    observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          node.setAttribute(IN_VIEW_ATTRIBUTE, String(entry.isIntersecting));
-        }
-      },
-      {
-        root: node.closest(SCROLL_AREA_SELECTOR),
-        rootMargin: `-${inset}px 0px 0px 0px`,
-      },
-    );
-    observer.observe(node);
-  };
-  observe(topInset);
-  return { update: observe, destroy: () => observer.disconnect() };
 }

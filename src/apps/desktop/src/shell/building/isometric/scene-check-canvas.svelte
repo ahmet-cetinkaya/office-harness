@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
-  The speed check of the scene (0051/FR-006, D8): a canvas over the Flat
-  building, almost fully see-through so that the page still composites it,
-  draws the current building while the user sees and uses Flat. The canvas is
+  The speed check of the scene (0051/FR-006, D8): a canvas under the Preparing
+  text, almost fully see-through so that the page still composites it,
+  draws the current building while the user sees the Preparing text. The canvas is
   inert and hidden from assistive technology, and takes no pointer events.
 -->
 <script lang="ts">

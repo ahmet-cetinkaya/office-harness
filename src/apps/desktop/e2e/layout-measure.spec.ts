@@ -13,20 +13,14 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import {
-  CEO_PIN_MIN_HEIGHT,
-  layoutModeOf,
-  MIN_REGION,
-  WIDE,
-} from "../src/shell/layout-mode";
-import {
-  agentId,
-  company,
-  deskOf,
-  openFlatWindow,
-} from "./support/building-fixtures";
+import { layoutModeOf, MIN_REGION, WIDE } from "../src/shell/layout-mode";
+import { agentId, company, deskOf } from "./support/building-fixtures";
 import { navigationRow, openAgentTab, shownView } from "./support/navigation";
-import { agentRegion, officeScene } from "./support/window-fixtures";
+import {
+  agentRegion,
+  officeScene,
+  openWindow,
+} from "./support/window-fixtures";
 
 /** How far a measurement may differ from the design brief, in CSS px. */
 const TOLERANCE = 4;
@@ -74,7 +68,7 @@ const OFFICE = company({ teamSizes: [7], looseAgents: 2 });
 const FIRST_AGENT = agentId(1);
 
 async function openOffice(page: Page): Promise<void> {
-  await openFlatWindow(page, {
+  await openWindow(page, {
     agents: OFFICE.agents,
     hierarchy: OFFICE.hierarchy,
   });
@@ -96,90 +90,6 @@ const width = async (locator: Locator): Promise<number> =>
 
 test.describe("the design brief numbers", () => {
   test.use({ viewport: { width: WIDE, height: 900 } });
-
-  test("member column, fixed part, two columns, the regions, and the CEO floor", async ({
-    page,
-  }, info) => {
-    await openOffice(page);
-    const floor = page.locator("[data-floor='team-1']");
-    const members = floor.locator("ul");
-    const columnTracks = (await members.evaluate(
-      (list) => getComputedStyle(list).gridTemplateColumns,
-    )) as string;
-
-    // A member column: the desk with its status mark, from its own left edge.
-    const columnNeed = await members.locator("li").evaluateAll((items) =>
-      Math.max(
-        ...items.map((item) => {
-          const left = item.getBoundingClientRect().left;
-          const rights = [...item.querySelectorAll("*")].map(
-            (part) => part.getBoundingClientRect().right,
-          );
-          return Math.max(...rights) - left;
-        }),
-      ),
-    );
-    record(info, "member column need", columnNeed);
-    expect(columnNeed).toBeLessThanOrEqual(BRIEF.memberColumn);
-    expectNear(columnNeed, BRIEF.deskNeed);
-
-    // The member column the grid gives each desk, as laid out.
-    const memberTrack = Number.parseFloat(columnTracks.split(" ")[0] ?? "0");
-    record(info, "member column track", memberTrack);
-    expectNear(memberTrack, BRIEF.memberColumn);
-
-    // The fixed part: what a lead office beside the member rows takes.
-    const insets = await floor.evaluate((node) => {
-      const view = node.closest("[data-building-view]") as HTMLElement;
-      const list = node.querySelector("ul") as HTMLElement;
-      const style = getComputedStyle(node);
-      const viewBox = view.getBoundingClientRect();
-      const floorBox = node.getBoundingClientRect();
-      const listBox = list.getBoundingClientRect();
-      const viewStyle = getComputedStyle(view);
-      const rightInset =
-        viewBox.right -
-        floorBox.right +
-        parseFloat(style.paddingRight) +
-        parseFloat(style.borderRightWidth);
-      return {
-        fixedPart: listBox.left - viewBox.left + rightInset,
-        viewPadding: parseFloat(viewStyle.paddingLeft),
-      };
-    });
-    record(info, "fixed part", insets.fixedPart);
-    expectNear(insets.fixedPart, BRIEF.fixedPart);
-
-    const twoColumns = insets.fixedPart + 2 * memberTrack;
-    record(info, "two member columns beside the lead office need", twoColumns);
-    expectNear(twoColumns, BRIEF.twoColumns);
-
-    // The real layout at 1300: two columns beside the lead office.
-    const middleWidth = await width(officeScene(page));
-    record(info, "middle region width at 1300", middleWidth);
-    expect(columnTracks.split(" ")).toHaveLength(2);
-    expect(middleWidth).toBeGreaterThanOrEqual(twoColumns - TOLERANCE);
-
-    const navigationWidth = await width(
-      page.getByRole("navigation", { name: "Navigation" }),
-    );
-    const agentWidth = await width(agentRegion(page));
-    record(info, "navigation region with labels", navigationWidth);
-    record(info, "agent region at its default width", agentWidth);
-    const threeRegions = navigationWidth + twoColumns + agentWidth;
-    record(info, "three regions with labels need", threeRegions);
-    expectNear(threeRegions, BRIEF.threeRegionsWithLabels);
-
-    const ceoHeight =
-      (await page.locator("[data-floor='ceo']").boundingBox())?.height ?? 0;
-    record(info, "CEO floor height", ceoHeight);
-    record(
-      info,
-      "CEO floor height minus the brief",
-      ceoHeight - BRIEF.ceoFloorHeight,
-    );
-    expectNear(2 * ceoHeight, CEO_PIN_MIN_HEIGHT);
-  });
 
   test("the icon navigation, the agent region, and the middle region at its minimum need 940", async ({
     page,

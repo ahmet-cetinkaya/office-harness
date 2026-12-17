@@ -114,12 +114,11 @@ export function pushStatus(
 }
 
 /**
- * Opens the window with the Office in the Flat fallback, for the specs of the
- * Flat building, which keeps its behavior (0051/PB-1): the scene is stored as
- * not able to start on this app version, so the fallback shows at once with
- * its notice and no check (0070/D8). A spec's own stored view still wins.
+ * Opens the window with the scene stored as not able to start on this app
+ * version, so the Office view shows the error of 0051/FR-005 at once, with no
+ * check (0070/D8). A spec's own stored view still wins.
  */
-export function openFlatWindow(
+export function openUnavailableWindow(
   page: Page,
   office: OfficeSeed = {},
   options: Partial<MockCoreOptions> = {},

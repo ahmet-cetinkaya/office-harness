@@ -4,10 +4,11 @@ import type {
   SceneCheck,
   SceneCheckFailure,
 } from "../../../modules/notification";
+import type { ReportReason } from "../../../modules/report";
 
 /*
  * Whether this computer shows the scene (0051/D8, FR-005, FR-006): it is
- * checked, it shows, or the Flat building shows in its place with the reason.
+ * checked, it shows, or an error with the reason shows in its place.
  */
 
 /** A stored reason of the check, or a loss that holds for this session only. */
@@ -107,15 +108,15 @@ export function nextSceneState(
 }
 
 /** What the Office view shows in place of the building (0070/D1). */
-export type OfficeShow = "preparing" | "scene" | "fallback";
+export type OfficeShow = "preparing" | "scene" | "error";
 
 /**
- * The one rule for what the Office view shows: the Flat building only in the
- * fallback, which always holds its notice (0070/FR-004), and the Preparing
- * state until the last view and the app version are read and the check ends
- * (0070/FR-005). An unknown version (`""`) counts as read (0051/FR-006).
- * The limit of the Preparing state can end it before the last view or the
- * version is read, so an Unavailable state shows the fallback first (D5).
+ * The one rule for what the Office view shows: the error of 0051/FR-005 while
+ * the scene is Unavailable, and the Preparing state until the last view and
+ * the app version are read and the check ends (0070/FR-005). An unknown
+ * version (`""`) counts as read (0051/FR-006). The limit of the Preparing
+ * state can end it before the last view or the version is read, so an
+ * Unavailable state shows the error first (D5).
  */
 export function officeShowOf({
   isLastViewRestored,
@@ -126,23 +127,48 @@ export function officeShowOf({
   appVersion: string | null;
   sceneState: SceneState | null;
 }): OfficeShow {
-  if (sceneState?.kind === "unavailable") return "fallback";
+  if (sceneState?.kind === "unavailable") return "error";
   const isReady =
     isLastViewRestored && appVersion !== null && sceneState !== null;
   return isReady && sceneState.kind === "available" ? "scene" : "preparing";
 }
 
-/** The notice of each reason: what happened, the fallback, and one next step (0070/FR-002). */
-export const SCENE_NOTICES: Record<UnavailableReason, string> = {
+/** The error text of each reason: what happened and the next steps (0072, table "Error by reason"). */
+export const SCENE_ERRORS: Record<UnavailableReason, string> = {
   cannot_start:
-    "The 3D office cannot start on this computer. The flat office shows instead. Select Try again to check again.",
+    "The 3D office cannot start on this computer. Select Try again to check again, or report the problem.",
   too_slow:
-    "This computer draws the 3D office too slowly. The flat office shows instead. Close other busy apps, then select Try again.",
-  lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
+    "This computer draws the 3D office too slowly. Close other busy apps, then select Try again, or report the problem.",
+  lost: "The 3D office stopped drawing. Select Try again to start it again, or report the problem.",
+};
+
+/** The fixed name of the error of the Unavailable scene in a report (0072/FR-005). */
+export const SCENE_ERROR_NAME = "The Unavailable 3D office";
+
+/** The reason of the error as the report writes it (0072/FR-005). */
+export const REPORT_REASONS: Record<UnavailableReason, ReportReason> = {
+  cannot_start: "cannot start",
+  too_slow: "too slow",
+  lost: "lost",
 };
 
 /** The text in place of the building while the scene prepares (0070/FR-005). */
 export const PREPARING_TEXT = "Preparing the 3D office.";
+
+/**
+ * The text that the Office view shows in place of the building, the Preparing
+ * text or the error text, or null while the scene shows (0070/FR-005,
+ * 0051/FR-005).
+ */
+export function officeTextOf(
+  show: OfficeShow,
+  sceneState: SceneState | null,
+): string | null {
+  if (show === "preparing") return PREPARING_TEXT;
+  if (sceneState?.kind === "unavailable")
+    return SCENE_ERRORS[sceneState.reason];
+  return null;
+}
 
 /** How long the Preparing state may show before the scene counts as not able to start (0070/FR-005). */
 export const PREPARING_LIMIT_MS = 10_000;

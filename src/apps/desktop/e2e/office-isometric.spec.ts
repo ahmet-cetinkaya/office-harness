@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// 0051 and 0070: the Office view shows the Isometric scene, or the Flat
-// fallback with a notice. The scene is checked on the mock's app version
+// 0051, 0070, and 0072: the Office view shows the Isometric scene, or an
+// error with "Try again" and a Report button and no building. The scene is checked on the mock's app version
 // unless a test stores its own last view (spec A12); the
 // desks are HTML over the canvas, so most checks need no pixels. A test that
 // runs the speed check pauses the page's clock, so the result does not depend
@@ -31,9 +31,11 @@ import {
   runClockUntil,
   sceneCanvas,
   sceneCheckCanvas,
-  sceneNotice,
+  sceneError,
   setPageHidden,
+  timesSaid,
 } from "./support/isometric-fixtures";
+import { openView } from "./support/navigation";
 import {
   checkedUnavailable,
   MOCK_APP_VERSION,
@@ -43,6 +45,7 @@ import {
   agent,
   agentHeading,
   agentRegion,
+  agentTreeRowWithStatus,
   expectNoViolations,
   LAST_VIEW_WRITE_MS,
   lastWrittenView,
@@ -56,7 +59,7 @@ import {
 const TWELVE_AGENTS = { teamSizes: [4, 4, 3], looseAgents: 0 };
 const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
 const SC001_LIMIT_MS = 10_000;
-const NOTICE_LIMIT_MS = 2_000;
+const ERROR_LIMIT_MS = 2_000;
 const NOTICE_TRIES = 10;
 const IDLE_WINDOW_MS = 10_000;
 /** A held check that ends well inside the limit of the Preparing state. */
@@ -76,6 +79,8 @@ const TABS_FROM_SEARCH_TO_DESK = 2;
 const PLATE_TEXT_MIN_PX = 11;
 /** The layer of the focused desk, over every row (isometric-building). */
 const FOCUSED_LAYER = 1001;
+/** The least width of the mark around a focused desk, in CSS px. */
+const MIN_FOCUS_OUTLINE_PX = 2;
 const OPAQUE = 255;
 const RGBA_CHANNELS = 4;
 const TOO_SLOW_TEXT = "draws the 3D office too slowly";
@@ -204,16 +209,6 @@ async function keepDrawings(page: Page): Promise<void> {
   });
 }
 
-/** The plate texts in the order the desks show, as a reader meets them. */
-async function plateTexts(page: Page): Promise<string[]> {
-  return allDesks(page).evaluateAll((desks) =>
-    desks.map(
-      (desk) =>
-        `${desk.querySelector("[data-plate-name]")?.textContent} ${desk.querySelector("[data-plate-status]")?.textContent}`,
-    ),
-  );
-}
-
 const MASCOT_COMMANDS = [
   "claude",
   "codex",
@@ -254,6 +249,27 @@ const isPixelDrawn = (
 const officeHeading = (page: Page) =>
   officeScene(page).getByRole("heading", { name: "Office building" });
 
+/** The text of each row of the Floors list, from the top. */
+async function floorsListRows(page: Page): Promise<string[]> {
+  return page
+    .getByRole("navigation", { name: "Navigation" })
+    .getByRole("region", { name: "Floors" })
+    .getByRole("listitem")
+    .allInnerTexts();
+}
+
+/** The name and the status word on the plate of each desk, in reading order. */
+async function plateTexts(
+  page: Page,
+): Promise<{ name: string; status: string }[]> {
+  return allDesks(page).evaluateAll((desks) =>
+    desks.map((desk) => ({
+      name: desk.querySelector("[data-plate-name]")?.textContent ?? "",
+      status: desk.querySelector("[data-plate-status]")?.textContent ?? "",
+    })),
+  );
+}
+
 async function floorLabels(page: Page): Promise<string[]> {
   return page
     .locator("[data-building-view] [role='group'][aria-label^='Floor ']")
@@ -275,7 +291,7 @@ test("SC-001: the Office shows the scene, and a named agent opens in under 10 se
   expect(Date.now() - startedAt).toBeLessThan(SC001_LIMIT_MS);
 });
 
-test("SC-002: the plates and floor labels of 12 agents are equal and in the same order in the scene and the fallback", async ({
+test("SC-002: the plate names and status words and the floor labels of 12 agents in the scene equal the Organization view and the Floors list, which keeps its rows while the error shows", async ({
   page,
 }) => {
   const office = twelveAgents();
@@ -289,28 +305,47 @@ test("SC-002: the plates and floor labels of 12 agents are equal and in the same
   });
   await expect(sceneCanvas(page)).toBeVisible();
   await expect(allDesks(page)).toHaveCount(12);
-  const isometricPlates = await plateTexts(page);
-  const isometricFloors = await floorLabels(page);
+  const plates = await plateTexts(page);
+  expect(plates).toHaveLength(12);
+  const sceneFloors = (await floorLabels(page)).map((label) =>
+    label.replace(/^Floor /, ""),
+  );
+  const listRows = await floorsListRows(page);
+  expect(listRows).toHaveLength(sceneFloors.length);
+  sceneFloors.forEach((label, index) =>
+    expect(listRows[index]).toContain(label),
+  );
+
+  await openView(page, "Organization");
+  for (const { name, status } of plates) {
+    await expect(agentTreeRowWithStatus(page, name, status)).toHaveCount(1);
+  }
+  await openView(page, "Office");
+  await expect(sceneCanvas(page)).toBeVisible();
 
   await loseSceneContext(page);
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   await expect(sceneCanvas(page)).toHaveCount(0);
-  await expect(allDesks(page)).toHaveCount(12);
-  expect(await plateTexts(page)).toEqual(isometricPlates);
-  expect(await floorLabels(page)).toEqual(isometricFloors);
+  await expect(allDesks(page)).toHaveCount(0);
+  expect(await floorLabels(page)).toEqual([]);
+  expect(await floorsListRows(page)).toEqual(listRows);
 });
 
-test("SC-003: a scene set Unavailable shows Flat and the notice within 2 seconds in 10 of 10 tries", async ({
+test("SC-003: a scene set Unavailable shows the error, Try again, and Report this problem within 2 seconds, with 0 desks, in 10 of 10 tries", async ({
   context,
 }) => {
   const office = twelveAgents();
   for (let attempt = 0; attempt < NOTICE_TRIES; attempt += 1) {
     const tab = await context.newPage();
     await openWindow(tab, { ...office, lastView: UNAVAILABLE_TOO_SLOW });
-    await expect(sceneNotice(tab)).toContainText(TOO_SLOW_TEXT, {
-      timeout: NOTICE_LIMIT_MS,
+    await expect(sceneError(tab)).toContainText(TOO_SLOW_TEXT, {
+      timeout: ERROR_LIMIT_MS,
     });
-    await expect(allDesks(tab)).toHaveCount(12);
+    await expect(tab.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(
+      tab.getByRole("button", { name: "Report this problem" }),
+    ).toBeVisible();
+    await expect(allDesks(tab)).toHaveCount(0);
     await expect(sceneCanvas(tab)).toHaveCount(0);
     await tab.close();
   }
@@ -321,13 +356,13 @@ test("SC-003: Try again checks the scene again and shows it once it draws", asyn
 }) => {
   await page.clock.install();
   await openWindow(page, { ...twelveAgents(), lastView: UNAVAILABLE_TOO_SLOW });
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   await pauseClock(page);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(preparingText(page)).toBeVisible();
   await expect(officeHeading(page)).toBeFocused();
   await runClockUntil(page, () => isSceneShown(page));
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
 });
 
 test("FR-006: with no stored result the Office shows only Preparing, then the scene, and the pass is stored", async ({
@@ -354,21 +389,21 @@ test("FR-006: a page hidden during the check checks again once shown, and passes
   await expect(sceneCheckCanvas(page)).toHaveCount(0);
   await setPageHidden(page, false);
   await runClockUntil(page, () => isSceneShown(page));
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
   await runClockUntil(page, () => hasWritten(page, AVAILABLE_WRITTEN));
 });
 
-test("FR-005: a lost drawing context shows Flat and the notice within 2 seconds, said once, and stores nothing", async ({
+test("FR-005: a lost drawing context shows the error within 2 seconds, said once, and stores nothing", async ({
   page,
 }) => {
   await openWindow(page, twelveAgents());
   await expect(sceneCanvas(page)).toBeVisible();
   await recordLiveTexts(page);
   await loseSceneContext(page);
-  await expect(sceneNotice(page)).toContainText(LOST_TEXT, {
-    timeout: NOTICE_LIMIT_MS,
+  await expect(sceneError(page)).toContainText(LOST_TEXT, {
+    timeout: ERROR_LIMIT_MS,
   });
-  await expect(allDesks(page)).toHaveCount(12);
+  await expect(allDesks(page)).toHaveCount(0);
   await expect(sceneCanvas(page)).toHaveCount(0);
   await expectSaidOnce(page, LOST_TEXT);
   // A write of the loss would come within one interval of the writer.
@@ -376,20 +411,20 @@ test("FR-005: a lost drawing context shows Flat and the notice within 2 seconds,
   expect(await lastWrittenView(page)).not.toContain('"result":"unavailable"');
 });
 
-test("SC-007: a scene that draws no frame within 2 seconds shows Flat and the notice, and stores that it cannot start", async ({
+test("SC-007: a scene that draws no frame within 2 seconds shows the error, and stores that it cannot start", async ({
   page,
 }) => {
   await stopDisplayFrames(page);
   await openWindow(page, twelveAgents());
-  await expect(sceneNotice(page)).toContainText(CANNOT_START_TEXT, {
-    timeout: FIRST_FRAME_LIMIT_MS + NOTICE_LIMIT_MS,
+  await expect(sceneError(page)).toContainText(CANNOT_START_TEXT, {
+    timeout: FIRST_FRAME_LIMIT_MS + ERROR_LIMIT_MS,
   });
-  await expect(allDesks(page)).toHaveCount(12);
+  await expect(allDesks(page)).toHaveCount(0);
   await expect(sceneCanvas(page)).toHaveCount(0);
   await expect.poll(() => hasWritten(page, CANNOT_START_WRITTEN)).toBe(true);
 });
 
-test("FR-006: a check whose display frames stop after 2 frames ends at 2 seconds with Flat and stores too slow", async ({
+test("FR-006: a check whose display frames stop after 2 frames ends at 2 seconds with the error and stores too slow", async ({
   page,
 }) => {
   // On the paused clock the load time of the scene never reaches the limit
@@ -399,10 +434,10 @@ test("FR-006: a check whose display frames stop after 2 frames ends at 2 seconds
   await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
   await expect(preparingText(page)).toBeVisible();
   await pauseClock(page);
-  await runClockUntil(page, async () => (await sceneNotice(page).count()) > 0);
-  await expect(sceneNotice(page)).toContainText(TOO_SLOW_TEXT);
+  await runClockUntil(page, async () => (await sceneError(page).count()) > 0);
+  await expect(sceneError(page)).toContainText(TOO_SLOW_TEXT);
   await expect(preparingText(page)).toHaveCount(0);
-  await expect(allDesks(page)).toHaveCount(12);
+  await expect(allDesks(page)).toHaveCount(0);
   await expect.poll(() => hasWritten(page, TOO_SLOW_WRITTEN)).toBe(true);
 });
 
@@ -413,12 +448,12 @@ test("FR-005: a lost drawing holds across a switch to another view, until Try ag
   await openWindow(page, twelveAgents());
   await expect(sceneCanvas(page)).toBeVisible();
   await loseSceneContext(page);
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Navigation" });
   await navigation.getByRole("link", { name: /^Needs you/ }).click();
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
   await navigation.getByRole("link", { name: /^Office/ }).click();
-  await expect(sceneNotice(page)).toContainText(LOST_TEXT);
+  await expect(sceneError(page)).toContainText(LOST_TEXT);
   await expect(sceneCanvas(page)).toHaveCount(0);
 
   await pauseClock(page);
@@ -426,16 +461,31 @@ test("FR-005: a lost drawing holds across a switch to another view, until Try ag
   await runClockUntil(page, () => isSceneShown(page));
 });
 
-test("FR-005: a desk with focus keeps it when the scene is lost and Flat shows", async ({
+test("FR-005: a desk with focus gives it to Try again when the scene is lost, and only the error is said", async ({
   page,
 }) => {
   await openWindow(page, twelveAgents());
   await expect(sceneCanvas(page)).toBeVisible();
   await deskOf(page, agentId(3)).focus();
+  await recordLiveTexts(page);
   await loseSceneContext(page);
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   await expect(sceneCanvas(page)).toHaveCount(0);
-  await expect(deskOf(page, agentId(3))).toBeFocused();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await expectSaidOnce(page, LOST_TEXT);
+  expect(await timesSaid(page, "is gone.")).toBe(0);
+});
+
+test("FR-005: a scene lost while a desk was left earlier does not take the focus", async ({
+  page,
+}) => {
+  await openWindow(page, twelveAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await deskOf(page, agentId(3)).focus();
+  await searchField(page).focus();
+  await loseSceneContext(page);
+  await expect(sceneError(page)).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
 });
 
 test("PB-2: while the Office prepares, the check canvas has the size of the visible view, unclipped and not hidden, and the area then returns to the building's height", async ({
@@ -560,6 +610,16 @@ test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens,
   for (let stop = 0; stop < TABS_FROM_SEARCH_TO_DESK; stop += 1) {
     await page.keyboard.press("Tab");
   }
+  const outline = await deskOf(page, (await focusedDeskId(page))!).evaluate(
+    (desk) => {
+      const style = getComputedStyle(desk);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    },
+  );
+  expect(outline.style).not.toBe("none");
+  expect(Number.parseFloat(outline.width)).toBeGreaterThanOrEqual(
+    MIN_FOCUS_OUTLINE_PX,
+  );
   const visited = new Set<string>();
   // Floor by floor: Home, then Right to the end of the floor, then Page Down.
   for (;;) {
@@ -584,6 +644,10 @@ test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens,
   await deskOf(page, agentId(10)).focus();
   await page.keyboard.press("Space");
   await expect(agentHeading(page)).toHaveText(new RegExp(agentName(10)));
+  await expect(deskOf(page, agentId(10))).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await focusedDeskId(page)).toBeNull();
+  await page.keyboard.press("Shift+Tab");
   await expect(deskOf(page, agentId(10))).toBeFocused();
   await deskOf(page, agentId(4)).focus();
   await page.keyboard.press("Enter");
@@ -721,7 +785,7 @@ test("0053/SC-007: six commands draw six mascots, and the scene is not blank at 
   expect(problems).toEqual([]);
 });
 
-test("axe finds no serious violation in the header, the overlay, or the notice", async ({
+test("axe finds no serious violation in the header, the overlay, or the error", async ({
   page,
 }) => {
   await openWindow(page, twelveAgents());
@@ -729,7 +793,7 @@ test("axe finds no serious violation in the header, the overlay, or the notice",
   await expectNoViolations(page);
 
   await loseSceneContext(page);
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   await expectNoViolations(page);
 });
 

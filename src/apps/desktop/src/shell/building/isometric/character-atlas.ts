@@ -21,7 +21,7 @@ import {
  * The atlas of 0051/D19: every eye form, and the sleep sign, is one cell of
  * one texture. A solid mascot shows its eyes on a small panel in front of its
  * face that picks its cell, so a blink or a new status changes one number,
- * and the eyes stay the ones of the Flat style (`eye-shapes.ts`). Each form
+ * and the eyes stay the ones of `eye-shapes.ts`. Each form
  * comes in two inks: dark for a light face, light for a dark one.
  */
 
@@ -67,7 +67,7 @@ const STATUS_OF_VARIANT: Record<Exclude<EyeVariant, "blink">, string> = {
   "faded-open-forward": "stopped",
 };
 const FALLBACK_STATUS = "starting";
-/** The closed frame of the Flat blink keyframe. */
+/** The closed frame of the blink. */
 const BLINK_SCALE_Y = 0.1;
 const BLINK_SOURCE_VARIANT = "open-forward";
 const BLINKING_VARIANTS: readonly EyeVariant[] = ["open-down", "open-forward"];
@@ -146,7 +146,7 @@ export const BODY_BOX: ArtBox = { x: 17, y: 12, width: 30, height: 34 };
 /** Where a character stands: the bottom centre of its body, in art units. */
 const STAND_POINT: Point = { x: ART_SIZE / 2, y: 46 };
 
-/** Flat draws the 64 art units at 96 CSS px. */
+/** The art of 64 units is drawn at 96 CSS px. */
 export const CSS_PX_PER_ART_UNIT = 1.5;
 /** The atlas holds twice the CSS size so that a character stays sharp. */
 const ATLAS_SCALE = 2;
