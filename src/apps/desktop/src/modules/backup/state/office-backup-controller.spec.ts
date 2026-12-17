@@ -181,6 +181,20 @@ describe("the office export flow", () => {
     expect(run.last().exportStatus).toBe(EXPORT_CANCELLED_TEXT);
   });
 
+  test("a cancel while the file is saved changes nothing", async () => {
+    const run = observe();
+    await run.controller.exportOffice();
+    const saving = run.controller.saveExport();
+    await run.controller.cancelExport();
+    await saving;
+    expect(run.sent.map((item) => item.kind)).toEqual([
+      "office.export.prepare",
+      "office.export.done",
+    ]);
+    expect(run.spoken).not.toContain(EXPORT_CANCELLED_TEXT);
+    expect(run.last().exportStatus).toStartWith("The office was exported to ");
+  });
+
   test("a closed save dialog cancels the export and records nothing", async () => {
     const run = observe({ savedName: null });
     await run.controller.exportOffice();
@@ -202,7 +216,7 @@ describe("the office export flow", () => {
     await run.controller.saveExport();
     expect(run.sent.at(-1)?.kind).toBe("office.export.cancel");
     expect(run.last().exportStatus).toBe(
-      "The file was not saved. the file is inside the data folder",
+      "The office was not exported. the file is inside the data folder",
     );
   });
 
@@ -264,6 +278,19 @@ describe("the office import flow", () => {
     expect(run.commands).not.toContain("confirm_office_import import-1");
     expect(run.last().dialog).toBeNull();
     expect(run.spoken.at(-1)).toBe(IMPORT_CANCELLED_TEXT);
+  });
+
+  test("a cancel while the import is written changes nothing", async () => {
+    const run = observe();
+    await run.controller.importOffice();
+    const confirming = run.controller.confirmImport();
+    await run.controller.cancelImport();
+    await confirming;
+    expect(run.sent.map((item) => item.kind)).not.toContain(
+      "office.import.cancel",
+    );
+    expect(run.spoken).not.toContain(IMPORT_CANCELLED_TEXT);
+    expect(run.last().dialog?.kind).toBe("import_result");
   });
 
   test("a refused file shows the record, the field, and the reason, never a value", async () => {

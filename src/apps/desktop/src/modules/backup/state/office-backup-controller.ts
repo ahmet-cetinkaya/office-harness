@@ -159,7 +159,7 @@ export function createOfficeBackupController(client: CoreClient) {
       fileName = await service.saveExport(exportId);
     } catch (rejection) {
       await dropSlot(() => service.cancelExport(exportId));
-      endExport(`The file was not saved. ${describe(rejection)}`);
+      endExport(`The office was not exported. ${describe(rejection)}`);
       return;
     }
     if (fileName === null) {
@@ -177,9 +177,13 @@ export function createOfficeBackupController(client: CoreClient) {
     }
   }
 
+  /**
+   * Refused while a request is open: the server may already be writing, so a
+   * cancel then would tell the person that nothing happened when it did.
+   */
   async function cancelExport(): Promise<void> {
     const { dialog } = snapshot;
-    if (dialog?.kind !== "export_notice") return;
+    if (dialog?.kind !== "export_notice" || snapshot.isBusy) return;
     endExport(EXPORT_CANCELLED_TEXT);
     await dropSlot(() => service.cancelExport(dialog.prepared.export_id));
   }
@@ -237,22 +241,18 @@ export function createOfficeBackupController(client: CoreClient) {
         announcement: announce(importedText(result)),
       });
     } catch (rejection) {
-      const failure = describe(rejection);
-      publish({
-        isBusy: false,
-        failure,
-        announcement: announce(`The office was not imported. ${failure}`),
-      });
+      // The dialog shows the failure as an alert, which speaks it once.
+      publish({ isBusy: false, failure: describe(rejection) });
     }
   }
 
+  /** Refused while the confirm is open, as `cancelExport` is. */
   async function cancelImport(): Promise<void> {
     const { dialog } = snapshot;
-    if (dialog?.kind !== "import_preview") return;
+    if (dialog?.kind !== "import_preview" || snapshot.isBusy) return;
     publish({
       dialog: null,
       failure: null,
-      isBusy: false,
       announcement: announce(IMPORT_CANCELLED_TEXT),
     });
     await dropSlot(() => service.cancelImport(dialog.importId));

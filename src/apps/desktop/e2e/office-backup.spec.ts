@@ -163,12 +163,14 @@ test.describe("office export (SC-010, PB-5)", () => {
   }) => {
     const section = await openSettings(page);
     await pressButton(section, "Export office");
+    await expect(
+      page.getByRole("dialog", { name: "Export office" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
 
     await expect(section).toContainText("The export was cancelled.");
-    const kinds = await sentKinds(page);
-    expect(kinds).toContain("office.export.cancel");
-    expect(kinds).not.toContain("export_office_file");
+    await expect.poll(() => sentKinds(page)).toContain("office.export.cancel");
+    expect(await sentKinds(page)).not.toContain("export_office_file");
   });
 });
 
@@ -183,7 +185,11 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     const list = preview.getByRole("list", { name: "What the file holds" });
     await expect(list).toBeVisible();
     // The permission switches show first (SC-012).
-    await expect(list.getByRole("listitem").first()).toContainText(
+    const settings = list
+      .getByRole("listitem")
+      .filter({ hasText: "Settings that change" })
+      .getByRole("listitem");
+    await expect(settings.first()).toHaveText(
       "Agents may manage schedules: off",
     );
     await expect(
@@ -215,6 +221,25 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     await expect(page.getByText(IMPORTED_NAME).first()).toBeVisible();
   });
 
+  test("the open Settings sections read the imported office (D17)", async ({
+    page,
+  }) => {
+    const section = await openSettings(page, {
+      importedSettings: { limit_directives_per_agent: "7" },
+    });
+    const limit = page.getByLabel("Directives sent by one agent");
+    await expect(limit).not.toHaveValue("7");
+
+    await pressButton(section, "Import office");
+    const preview = page.getByRole("dialog", { name: "Import preview" });
+    await pressButton(preview, "Import this office");
+    const result = page.getByRole("dialog", { name: "Office imported" });
+    await pressButton(result.locator("[data-dialog-footer]"), "Close");
+
+    // A stale form would write the old limit back on Save.
+    await expect(limit).toHaveValue("7");
+  });
+
   test("a cancel of the preview sends cancel and imports nothing", async ({
     page,
   }) => {
@@ -225,9 +250,8 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     ).toBeVisible();
     await page.keyboard.press("Escape");
 
-    const kinds = await sentKinds(page);
-    expect(kinds).toContain("office.import.cancel");
-    expect(kinds).not.toContain("confirm_office_import");
+    await expect.poll(() => sentKinds(page)).toContain("office.import.cancel");
+    expect(await sentKinds(page)).not.toContain("confirm_office_import");
     await expect(
       section.getByRole("button", { name: "Import office" }),
     ).toBeFocused();

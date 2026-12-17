@@ -78,8 +78,6 @@ export interface TemplateFilesOptions {
   exportFailure?: { code: string; message: string };
 }
 
-/** One answer of the folder dialog (0041): a picked path, null for a dialog
- * closed without a pick, or a failure as the core words it. */
 /** A refusal of the faked core or server, as the webview receives it. */
 export interface MockRefusal {
   code: string;
@@ -104,8 +102,12 @@ export interface OfficeBackupOptions {
   /** The agents that a confirm brings in; the confirm then sends
    * `office.replaced`, as the server does after its commit. */
   importedAgents?: SeededAgent[];
+  /** The settings that a confirm writes, as an imported file does. */
+  importedSettings?: Record<string, string>;
 }
 
+/** One answer of the folder dialog (0041): a picked path, null for a dialog
+ * closed without a pick, or a failure as the core words it. */
 export type FolderPick =
   string | null | { failure: { code: string; message: string } };
 
@@ -5149,6 +5151,10 @@ export async function installMockCore(
               throw mock.officeBackup.confirmFailure;
             }
             office.agents.push(...(mock.officeBackup?.importedAgents ?? []));
+            Object.assign(
+              office.settings,
+              mock.officeBackup?.importedSettings ?? {},
+            );
             // After the answer, as the server publishes after its commit.
             setTimeout(() => pushEvent({ type: "office.replaced" }), 0);
             return mock.officeBackup?.result ?? { counts: {} };

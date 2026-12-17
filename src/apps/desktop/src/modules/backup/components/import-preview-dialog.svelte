@@ -133,6 +133,8 @@
   {/if}
   <DialogFooter>
     <Button disabled={isBusy} onclick={onconfirm}>Import this office</Button>
-    <Button variant="secondary" onclick={oncancel}>Cancel</Button>
+    <Button variant="secondary" disabled={isBusy} onclick={oncancel}
+      >Cancel</Button
+    >
   </DialogFooter>
 </Dialog>

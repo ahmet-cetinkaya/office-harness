@@ -28,11 +28,16 @@
   let exportButton = $state<HTMLButtonElement | null>(null);
   let importButton = $state<HTMLButtonElement | null>(null);
   // Not reactive: only the change of serial speaks, so each state is said once.
-  let lastSerial = INITIAL_BACKUP.announcement?.serial ?? 0;
+  let lastSerial = 0;
   let lastFlow: BackupFlow | null = null;
   let wasDialogOpen = false;
 
-  onMount(() => controller.subscribe(show));
+  onMount(() => {
+    // A text said before this section mounted is not said again on a return
+    // to Settings.
+    lastSerial = controller.snapshot.announcement?.serial ?? 0;
+    return controller.subscribe(show);
+  });
 
   function show(next: typeof snapshot): void {
     snapshot = next;
