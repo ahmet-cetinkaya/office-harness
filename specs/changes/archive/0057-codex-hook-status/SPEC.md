@@ -252,13 +252,13 @@ No new view. The office-wide hook status switch of 0024/FR-024 also covers `code
 
 ### Session 2026-12-13
 
-- Q: Does an office-owned option that the office passes to `codex` for one run count as touching the CLI's configuration (owner decision B2)? → A: No, when it writes zero files in the CLI's folders; the same stance as 0024 for `claude` (FR-001, FR-002). Decided on the owner's behalf, owner may overturn.
-- Q: May the office pass the option that runs hooks without trust, so that its hooks need no trust entry? → A: No. That option would also run the person's untrusted project and plugin hooks. The office passes the trust of its own hooks only, for that run (FR-002). Decided on the owner's behalf, owner may overturn.
-- Q: When the person turned the hooks of `codex` off, or turned the office's hooks off in the hook manager, does the office turn them on? → A: No; the person's setting wins and the session is estimated (FR-002, SC-008). Decided on the owner's behalf, owner may overturn.
-- Q: Does an interrupt end the turn at once? → A: Yes, it is read as turn stopped (FR-004, A5). Decided on the owner's behalf, owner may overturn.
-- Q: Should the office use the TUI notifications or the `notify` program as an extra source for approvals? → A: No; both change settings of the person for the run, and `notify` replaces his own program (Out of scope). Decided on the owner's behalf, owner may overturn.
-- Q: Does an approval question of a helper sub-agent show `asks permission`? → A: Yes; it waits for the person in the agent's own terminal, and a permission report only makes the office stricter (FR-004). This differs from 0024, where helper reports are ignored. Decided on the owner's behalf, owner may overturn.
-- Q: Is there a separate switch for `codex`? → A: No; the switch of 0024/FR-024 covers it (A6). Decided on the owner's behalf, owner may overturn.
+- Q: Does an office-owned option that the office passes to `codex` for one run count as touching the CLI's configuration (owner decision B2)? Answer: No, when it writes zero files in the CLI's folders; the same stance as 0024 for `claude` (FR-001, FR-002). Decided on the owner's behalf, owner may overturn.
+- Q: May the office pass the option that runs hooks without trust, so that its hooks need no trust entry? Answer: No. That option would also run the person's untrusted project and plugin hooks. The office passes the trust of its own hooks only, for that run (FR-002). Decided on the owner's behalf, owner may overturn.
+- Q: When the person turned the hooks of `codex` off, or turned the office's hooks off in the hook manager, does the office turn them on? Answer: No; the person's setting wins and the session is estimated (FR-002, SC-008). Decided on the owner's behalf, owner may overturn.
+- Q: Does an interrupt end the turn at once? Answer: Yes, it is read as turn stopped (FR-004, A5). Decided on the owner's behalf, owner may overturn.
+- Q: Should the office use the TUI notifications or the `notify` program as an extra source for approvals? Answer: No; both change settings of the person for the run, and `notify` replaces his own program (Out of scope). Decided on the owner's behalf, owner may overturn.
+- Q: Does an approval question of a helper sub-agent show `asks permission`? Answer: Yes; it waits for the person in the agent's own terminal, and a permission report only makes the office stricter (FR-004). This differs from 0024, where helper reports are ignored. Decided on the owner's behalf, owner may overturn.
+- Q: Is there a separate switch for `codex`? Answer: No; the switch of 0024/FR-024 covers it (A6). Decided on the owner's behalf, owner may overturn.
 
 ## Deviations
 
