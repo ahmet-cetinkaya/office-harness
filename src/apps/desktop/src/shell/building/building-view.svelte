@@ -9,6 +9,7 @@
   import AgentSearch from "$shared/ui/agent-search.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import ReportButton from "$shared/ui/report-button.svelte";
   import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
@@ -28,18 +29,18 @@
     type FloorRows,
   } from "./desk-focus";
   import { deskFacts } from "./desk-text";
-  import { columnsFor, floorLayout, memberRows } from "./floor-layout";
-  import FloorView from "./floor.svelte";
   import IsometricBuilding from "./isometric/isometric-building.svelte";
   import { isometricLayout } from "./isometric/isometric-layout";
   import SceneCheckCanvas from "./isometric/scene-check-canvas.svelte";
   import {
     nextSceneState,
     officeShowOf,
+    officeTextOf,
     PREPARING_LIMIT_MS,
     PREPARING_TEXT,
     preparingCauseOf,
-    SCENE_NOTICES,
+    REPORT_REASONS,
+    SCENE_ERROR_NAME,
     sceneStateAtStart,
     type CheckStage,
     type SceneEvent,
@@ -121,17 +122,14 @@
     new Map(needsYou.items.map((item) => [item.agent_id, item])),
   );
 
-  // The view measures the middle region and the area in which the floors
-  // scroll; the layout rules turn both into the rows that the keys follow.
+  // The view measures the area in which the floors scroll, which the scene
+  // lays out its floors in.
   let buildingRoot = $state<HTMLElement | null>(null);
   const SCROLL_AREA_SELECTOR = "[data-scroll-area]";
-  let regionWidth = $state(0);
   let floorAreaHeight = $state(0);
-  let pinnedHeight = $state(0);
   // The header stays on top of the card, so what sticks or scrolls to
   // it starts below it.
   let headerHeight = $state(0);
-  const layout = $derived(floorLayout({ regionWidth, floorAreaHeight }));
   $effect(() => {
     const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
     if (!area) return;
@@ -148,19 +146,9 @@
     };
   });
 
-  // The lead office is a row of its own, and the member desks follow in rows
-  // of the layout's column count.
-  function rowsOf(floor: FloorModel): FloorRows {
-    const lead = floor.lead === null ? [] : [[floor.lead.agentId]];
-    const members = memberRows(
-      floor.others.map((desk) => desk.agentId),
-      columnsFor(layout, floor.kind),
-    );
-    return [...lead, ...members];
-  }
   // The scene shows once the stored check result and the app version are
-  // read, after a speed check of this computer, and gives way to the Flat
-  // building with a notice when the scene is not available (0070/D1).
+  // read, after a speed check of this computer, and gives way to an error
+  // when the scene is not available (0051/FR-005).
   let buildingWidth = $state(0);
   $effect(() => {
     if (!isLastViewRestored || appVersion === null || sceneState !== null)
@@ -197,20 +185,16 @@
   const isCheckingScene = $derived(
     officeShow === "preparing" && sceneState?.kind === "preparing",
   );
-  const sceneNotice = $derived(
-    officeShow === "fallback" && sceneState?.kind === "unavailable"
-      ? SCENE_NOTICES[sceneState.reason]
+  const unavailableReason = $derived(
+    officeShow === "error" && sceneState?.kind === "unavailable"
+      ? sceneState.reason
       : null,
   );
-  // The Preparing text and the notice show only where the view renders a
+  // The Preparing text and the error show only where the view renders a
   // building, once the office is loaded (0070/D1).
   const isOfficeReady = $derived(office.phase === "ready");
   const shownStatusText = $derived(
-    !isOfficeReady
-      ? null
-      : officeShow === "preparing"
-        ? PREPARING_TEXT
-        : sceneNotice,
+    isOfficeReady ? officeTextOf(officeShow, sceneState) : null,
   );
   // Each text is said once each time it shows, through the one live region
   // of the window, so the visible text needs no role of its own (0070/D4).
@@ -282,11 +266,10 @@
   );
   const floorRows = $derived(floorRowsOf(officeShow));
 
-  // The Preparing state has no desk, so the keys have no row to move in.
+  // The Preparing state and the error have no desk, so the keys have no row
+  // to move in.
   function floorRowsOf(show: typeof officeShow): FloorRows[] {
-    if (show === "preparing") return [];
-    if (show === "scene" && isometric !== null) return isometric.rows;
-    return building.floors.map(rowsOf).filter((rows) => rows.length > 0);
+    return show === "scene" && isometric !== null ? isometric.rows : [];
   }
   const shownDeskIds = $derived(floorRows.flat(2));
 
@@ -365,6 +348,12 @@
     if (deskElement(lostId) !== null) return;
     // Forget the gone desk, so a second trigger does not announce it again.
     focusedDeskId = null;
+    // The error replaced the scene: only the error text is said, and focus
+    // goes to "Try again" (0070/FR-006).
+    if (officeShow === "error") {
+      tryAgainButton?.focus();
+      return;
+    }
     const nextId = shownDeskIds[seat] ?? shownDeskIds[seat - 1];
     const next = nextId === undefined ? null : deskElement(nextId);
     (next ?? buildingRoot?.querySelector<HTMLElement>("h1"))?.focus();
@@ -382,9 +371,10 @@
   let noWaitingTimer: ReturnType<typeof setTimeout> | null = null;
 
   function goToNextWaiting(): void {
-    // No desk shows yet, so focus stays and the user hears why (0070/D10).
-    if (officeShow === "preparing") {
-      onannounce(PREPARING_TEXT);
+    // No desk shows, so focus stays and the user hears why (0070/D10,
+    // 0072/FR-001).
+    if (shownStatusText !== null) {
+      onannounce(shownStatusText);
       return;
     }
     const order = needsYou.items.map((item) => item.agent_id);
@@ -412,7 +402,7 @@
     void moveFocusFromGoneDesk();
   }
 
-  // A change between the scene, the Preparing state, and the fallback
+  // A change between the scene, the Preparing state, and the error
   // replaces every desk element, and the desk keeps its
   // id, so the gone-desk move above does not apply: the desk that had focus
   // gets it back, and a screen reader user keeps their place. Whether a desk
@@ -447,8 +437,9 @@
     void restoreFocusToSameDesk();
   });
 
-  // The notice and its button stop showing once the check starts, so the
+  // The error and its button stop showing once the check starts, so the
   // focus moves to the heading, as it does for a gone desk.
+  let tryAgainButton = $state<HTMLButtonElement | null>(null);
   async function tryAgain(): Promise<void> {
     onSceneEvent("try-again");
     await tick();
@@ -465,7 +456,6 @@
 
 <div
   bind:this={buildingRoot}
-  bind:clientWidth={regionWidth}
   data-building-view
   role="region"
   aria-labelledby={HEADING_ID}
@@ -542,12 +532,30 @@
           </Button>
         </div>
       {/if}
-      {#if sceneNotice !== null}
-        <div class="flex flex-wrap items-center gap-3" data-scene-notice>
-          <p class="text-fg">{sceneNotice}</p>
-          <Button variant="secondary" onclick={() => void tryAgain()}>
-            Try again
-          </Button>
+      {#if unavailableReason !== null && shownStatusText !== null}
+        <!-- The text is said through the window's live region, so it needs
+          no role of its own, and the buttons are not part of it (0072/FR-003). -->
+        <div class="flex flex-col items-start gap-3" data-scene-error>
+          <div class="flex flex-wrap items-center gap-3">
+            <p class="text-fg">{shownStatusText}</p>
+            <Button
+              variant="secondary"
+              bind:element={tryAgainButton}
+              onclick={() => void tryAgain()}
+            >
+              Try again
+            </Button>
+            <ReportButton
+              name={SCENE_ERROR_NAME}
+              reason={REPORT_REASONS[unavailableReason]}
+              showText
+            />
+          </div>
+          {#if office.agents.length === 0}
+            <Button size="compact" onclick={() => (isCreatingAgent = true)}>
+              New agent
+            </Button>
+          {/if}
         </div>
       {:else if officeShow === "preparing"}
         <div class="flex flex-col items-start gap-3" data-scene-preparing>
@@ -569,7 +577,8 @@
         {onfocusout}
       >
         {#if officeShow === "scene" && isometric !== null}
-          <!-- An error while the overlay renders shows the Flat style (0051/D8). -->
+          <!-- An error while the overlay renders shows the error of the
+            Unavailable scene (0051/FR-005). -->
           <svelte:boundary
             onerror={(error) => onSceneReport("draw-failed", error)}
           >
@@ -587,22 +596,6 @@
               onfailure={onSceneReport}
             />
           </svelte:boundary>
-        {:else if officeShow === "fallback"}
-          {#each building.floors as floor (floor.id)}
-            <FloorView
-              {floor}
-              {layout}
-              bind:pinnedHeight
-              {headerHeight}
-              {factsOf}
-              {selectedAgentId}
-              {tabStopAgentId}
-              onkey={ondeskkey}
-              {onopen}
-              onfocusdesk={ondeskfocus}
-              oncreateagent={() => (isCreatingAgent = true)}
-            />
-          {/each}
         {/if}
         {#if isCheckingScene && isometric !== null && buildingWidth > 0 && checkViewHeight > 0}
           <SceneCheckCanvas
