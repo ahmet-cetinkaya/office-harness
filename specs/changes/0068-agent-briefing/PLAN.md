@@ -194,12 +194,16 @@ Tests: SC-006 (5 kept with the agent as actor, 5 refused and recorded: outside s
 Depends on: T3, T5.
 Done when: `cargo test -p office-harnessd --test agent_definitions --test agent_whoami` pass. Independent review of the diff.
 
+Outcome (2026-12-17): `agent.whoami` is `BriefingService::who_am_i` over the same facts as the briefing, with `role` as `ceo`, `lead`, `member`, `temp`, or `none`; the lead and the members carry the facts they need for it (`BriefingLead::Agent.id`, `BriefingMember.status`). Whether a kept persona change counts comes from the use case (`is_persona_changed`), not from a read before the write, so a person's save at the same time cannot make the create slot or the notice wrong; `agent.persona.set` refuses fields it does not take. An agent-made `agent.create` with a persona sends no notification: the creation is itself the visible event (owner-behalf decision, FR-007 reworded).
+
 ### T9 Desktop request, event, and host scenarios (phase 1 close)
 
 Files: `AP/handlers/agent_handlers.rs` (`agent.briefing.get`), `AP/mappings/events.rs` (`agent.briefing.changed`), `HT/agent_briefing_secrets.rs`.
 Tests: SC-001 second half: put each of 3 stored secret values (plain letters and digits) into an input the briefing reads (a persona, an agent name, a team or project name); a search of the 12 stub sessions' argument vectors, typed input, given briefings, section answers, `agent.whoami` answers, action-record details, and the server log for the call credential, the hook secret, and the 3 values finds 0, and a positive control finds `[secret NAME]` where each value was; SC-004 with stubs (10 of 10 equal text, right way, time within 2 s).
 Depends on: T6, T7, T8.
 Done when: all Phase 1 gates pass on the touched crates and `scripts/check-boundaries.sh` is green; PR A is ready.
+
+Outcome (2026-12-17), presentation part: `agent.briefing.get` is `GetBriefingHandler` (reads the agent, running means `starting`, `working`, or `waiting_for_input`) over a `BriefingViews` port. The briefing facts read the hierarchy, which is built after the agent module, so `LateBriefingViews` is connected in `bootstrap/services.rs`, as `LateProjectTeams` is. The answer and the event `agent.briefing.changed` are in `contracts/desktop-requests.md`.
 
 ### T10 Desktop models, service, controller (D14)
 
