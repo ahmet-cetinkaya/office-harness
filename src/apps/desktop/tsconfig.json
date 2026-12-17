@@ -17,6 +17,7 @@
     "src/**/*.svelte",
     "e2e/**/*.ts",
     "scripts/**/*.ts",
+    "screenshots/**/*.ts",
     "*.ts"
   ]
 }
