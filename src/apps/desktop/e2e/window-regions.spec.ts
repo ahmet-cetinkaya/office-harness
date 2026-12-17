@@ -192,7 +192,7 @@ test.describe("one region at a time", () => {
   });
 });
 
-test("the Settings view holds its cards in four groups, with no open form, and showing it changes nothing (0049/SC-003)", async ({
+test("the Settings view holds its cards in five groups, with no open form, and showing it changes nothing (0049/SC-003, 0071)", async ({
   page,
 }) => {
   await openView(page, "Settings");
@@ -201,6 +201,7 @@ test("the Settings view holds its cards in four groups, with no open form, and s
     Safety: ["Office hold", "Schedules made by agents", "Limits"],
     Agents: ["Idle sleep", "Status from CLI hooks", "Worktree dependencies"],
     "Editor and terminal": ["Code editor", "Terminal appearance", "Shortcuts"],
+    Appearance: ["App icon color"],
     Security: ["Secrets", "Office token"],
   };
   const view = page.getByRole("region", { name: "Settings", exact: true });
