@@ -20,7 +20,7 @@ function fakeClient(answer: unknown) {
     retryConnection: async () => {},
     exportTemplatesFile: async () => "cancelled",
     importTemplatesFile: async () => null,
-    exportOfficeFile: async () => "cancelled",
+    exportOfficeFile: async () => null,
     importOfficeFile: async () => null,
     previewOfficeImport: async () => ({ import_id: "", preview: {} }),
     confirmOfficeImport: async () => ({}),

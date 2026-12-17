@@ -5078,7 +5078,7 @@ export async function installMockCore(
             }
             return mock.templateFiles?.importText ?? null;
           case "export_office_file":
-            return "saved";
+            return "office-backup.json";
           case "import_office_file":
             return "upload-1";
           case "preview_office_import":

@@ -285,14 +285,16 @@ fn office_task_failure(error: impl std::fmt::Display) -> ApiError {
 
 /// Takes no path: it writes only to the path the person picks in its own
 /// save dialog, never inside the data folder of the server. It pulls the
-/// prepared export and saves it owner-only (0061 D11). After `Saved` the
-/// webview sends `office.export.done`; after `Cancelled`, `cancel`.
+/// prepared export and saves it owner-only (0061 D11). It answers the name of
+/// the saved file, never its folder, or `None` when the dialog is closed.
+/// After a save the webview sends `office.export.done`; after `None`,
+/// `cancel`.
 #[tauri::command]
 pub async fn export_office_file(
     app: AppHandle,
     connection: State<'_, Connection>,
     export_id: String,
-) -> Result<ExportOutcome, ApiError> {
+) -> Result<Option<String>, ApiError> {
     let picked = tauri::async_runtime::spawn_blocking(move || {
         let picked = app
             .dialog()
@@ -305,8 +307,11 @@ pub async fn export_office_file(
     .await
     .map_err(office_task_failure)??;
     let Some(target) = picked else {
-        return Ok(ExportOutcome::Cancelled);
+        return Ok(None);
     };
+    let file_name = target
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let bytes = office_transfer::download_export(connection.inner(), &export_id).await?;
     let data_folder = connection.data_folder_path();
     tauri::async_runtime::spawn_blocking(move || {
@@ -315,7 +320,7 @@ pub async fn export_office_file(
     .await
     .map_err(office_task_failure)?
     .map_err(|error| office_file_failure(&error))?;
-    Ok(ExportOutcome::Saved)
+    Ok(Some(file_name))
 }
 
 /// Takes no path: it reads only the file the person picks in its own open

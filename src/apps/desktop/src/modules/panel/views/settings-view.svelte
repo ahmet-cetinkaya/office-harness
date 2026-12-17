@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { OfficeBackupSection } from "../../backup";
   import { CodeEditorSection } from "../../code-editor";
   import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
@@ -42,7 +43,8 @@
     security: {
       id: "settings-security-heading",
       title: "Security",
-      description: "Keys that agents read, and the token of this office.",
+      description:
+        "Keys that agents read, the token of this office, and its backup file.",
     },
   } as const;
 
@@ -102,4 +104,5 @@
 {#snippet securityGroup()}
   <SecretsSection controller={store.secrets} {agents} {onannounce} />
   <TokenSection controller={store.token} />
+  <OfficeBackupSection controller={store.backup} {onannounce} />
 {/snippet}

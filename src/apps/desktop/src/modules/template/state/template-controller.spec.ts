@@ -71,7 +71,7 @@ function fakeClient(script: Script = {}) {
       return script.exportOutcome ?? "saved";
     },
     importTemplatesFile: async () => script.importText ?? null,
-    exportOfficeFile: async () => "cancelled",
+    exportOfficeFile: async () => null,
     importOfficeFile: async () => null,
     previewOfficeImport: async () => ({ import_id: "", preview: {} }),
     confirmOfficeImport: async () => ({}),

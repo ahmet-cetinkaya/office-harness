@@ -47,9 +47,10 @@ export interface CoreClient {
   /**
    * Saves the prepared office export to a file that the user picks in the
    * system save dialog, owner-only. The webview names no path and never holds
-   * the file text (0061 D11).
+   * the file text (0061 D11). Resolves to the name of the saved file, never
+   * its folder, or null when the user closes the dialog.
    */
-  exportOfficeFile(exportId: string): Promise<ExportOutcome>;
+  exportOfficeFile(exportId: string): Promise<string | null>;
   /**
    * Sends a file that the user picks in the system open dialog to the server
    * and resolves to its upload id, or null when the user closes the dialog.
