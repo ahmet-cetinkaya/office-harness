@@ -17,6 +17,12 @@ Archived change specs merged here:
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
 
+Modified requirements:
+
+| Requirement | Modified by | Final text is under |
+|---|---|---|
+| 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
+
 Changes of other capabilities that this file names:
 
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
@@ -28,6 +34,7 @@ Changes of other capabilities that this file names:
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
+- 0049: [Settings and About](../settings-and-about/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
 
@@ -63,8 +70,8 @@ Today the person gives an agent an API key as an environment variable in the age
 - **0026/FR-014** (US5): THE SYSTEM SHALL NOT include a secret name, value, or grant in a template, in an export of templates (0009), or in any other file the person can export.
 - **0026/FR-015** (US4): WHEN the store is locked or its store key is lost, THE SYSTEM SHALL let the person reset the store after a confirmation that names how many secrets it will remove. A reset removes every secret, grant, and the store key, and the next save creates a new store key under FR-003.
 - **0026/FR-016** (US1): THE SYSTEM SHALL accept a secret name of 1 to 64 characters that starts with a letter A to Z and holds only the letters A to Z, digits, and underscore; a value of 8 to 8192 bytes of UTF-8 text without a NUL character; and at most 100 secrets. It SHALL refuse anything else with the reason named.
-- **0026/FR-017** (US1, US4): THE SYSTEM SHALL make every action of the Secrets dialog available from the keyboard (0001/FR-028), SHALL show the state of every grant and every version as text and not only as color, and SHALL confirm a delete and a reset before it acts.
-- **0026/FR-018** (US1, US5): THE SYSTEM SHALL show the value field of the dialog as masked input, SHALL empty it when the person saves, cancels, or closes the dialog, and SHALL NOT keep a typed value in the app's saved state, its URL, its logs, or an error text.
+- **0026/FR-017** (US1, US4): THE SYSTEM SHALL make every action of the Secrets card and its dialogs available from the keyboard (0001/FR-028), SHALL show the state of every grant and every version as text and not only as color, and SHALL confirm a delete and a reset in a dialog before it acts. (modified by 0049)
+- **0026/FR-018** (US1, US5): THE SYSTEM SHALL show every secret value field as masked input, only inside a dialog, SHALL empty it when the person saves, cancels, closes the dialog by its Close button or by Escape, or when the server refuses the value, and SHALL NOT keep a typed value in the app's saved state, its URL, its logs, or an error text. (modified by 0049)
 - **0026/FR-019** (US2, US4): WHILE the store is locked, THE SYSTEM SHALL refuse every read and every save with the reason `the secret store is locked: <custody>`, SHALL try the store key again at the next request without a server restart, and SHALL NOT overwrite or drop a sealed record.
 
 This change modified: 0002/FR-008, 0007/FR-007, 0007/FR-009. The final text is under the change that owns each id. The table of rate limits under Assumption A3 of 0007 gained one row, which is in Rate limits above.
@@ -188,4 +195,5 @@ The bare `A1` to `A14` in the text above and in the threat model name these assu
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0026-agent-secrets - 2026-11-23
+- 0049-settings-calm - 2026-12-17 - modified 0026/FR-017 and 0026/FR-018; the change itself is folded into [Settings and About](../settings-and-about/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
