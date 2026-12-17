@@ -22,7 +22,7 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
-use agent_application::common::interfaces::BriefingViews;
+use agent_application::common::interfaces::Briefings;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
     FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
@@ -715,6 +715,8 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
             session_keys: Arc::new(NoSessionKeys),
             presence: Arc::new(EverySessionPresent),
+            briefings: Arc::new(agent_application::common::interfaces::LateBriefings::default()),
+            journal: journal.clone(),
         },
     )
 }
@@ -917,7 +919,7 @@ impl FileView for FakeFileView {
 /// to come and when it comes.
 struct ChangedBriefing;
 
-impl BriefingViews for ChangedBriefing {
+impl Briefings for ChangedBriefing {
     fn view(
         &self,
         _agent_id: AgentId,
@@ -937,6 +939,35 @@ impl BriefingViews for ChangedBriefing {
                 ChangeDelivery::NextStart
             }),
         })
+    }
+
+    fn current(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<agent_domain::services::Briefing, agent_application::common::errors::ApplicationError>
+    {
+        never_called()
+    }
+
+    fn given(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<
+        Option<agent_application::common::models::GivenBriefing>,
+        agent_application::common::errors::ApplicationError,
+    > {
+        never_called()
+    }
+
+    fn record_given(
+        &self,
+        _given: &agent_application::common::models::GivenBriefing,
+    ) -> Result<(), agent_application::common::errors::ApplicationError> {
+        never_called()
+    }
+
+    fn record_failure(&self, _agent_id: AgentId, _reason: String) {
+        never_called()
     }
 }
 
@@ -1181,6 +1212,7 @@ fn a_start_that_changes_the_task_text_publishes_a_task_event_after_the_status_ev
         failure: None,
         sign_in_note: None,
         named_at_start: false,
+        briefing_to_queue: None,
     });
 
     let events: Vec<Value> = success
@@ -1216,6 +1248,7 @@ fn event_types_of_a_continue(task_session_id: Option<TaskSessionId>) -> Vec<Stri
         failure: None,
         sign_in_note: None,
         named_at_start: false,
+        briefing_to_queue: None,
     });
 
     success

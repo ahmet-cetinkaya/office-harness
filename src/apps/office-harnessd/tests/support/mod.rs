@@ -40,9 +40,31 @@ pub fn config_in(folder: &TempDir) -> Config {
 pub fn without_hook_settings(arguments: &[String]) -> Vec<String> {
     let mut kept = arguments.to_vec();
     if let Some(at) = kept.iter().rposition(|argument| argument == "--settings") {
-        kept.drain(at..(at + 2).min(arguments.len()));
+        kept.drain(at..(at + 2).min(kept.len()));
     }
+    drop_briefing(&mut kept);
     kept
+}
+
+/// The option that carries the agent's briefing into a Claude start. The
+/// recording stand-in writes one line per argument, so the briefing text
+/// shows as several entries; they end at the next option.
+const BRIEFING_OPTION: &str = "--append-system-prompt";
+
+/// Removes the briefing option and its text, so that a test of other behavior
+/// compares only the rest of the arguments.
+fn drop_briefing(arguments: &mut Vec<String>) {
+    let Some(start) = arguments
+        .iter()
+        .position(|argument| argument == BRIEFING_OPTION)
+    else {
+        return;
+    };
+    let text_length = arguments[start + 1..]
+        .iter()
+        .take_while(|argument| !argument.starts_with("--"))
+        .count();
+    arguments.drain(start..start + 1 + text_length);
 }
 
 pub fn agent_named(machine_id: MachineId, name: &str) -> Agent {

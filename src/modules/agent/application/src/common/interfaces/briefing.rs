@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use agent_domain::services::BriefingFacts;
+use agent_domain::services::{Briefing, BriefingFacts};
 use kernel::AgentId;
 
 use crate::common::errors::{ApplicationError, PortError};
@@ -30,39 +30,83 @@ pub trait GivenBriefingStore: Send + Sync {
     fn record(&self, given: &GivenBriefing) -> Result<(), PortError>;
 }
 
-/// The Briefing section of an agent, as `agent.briefing.get` shows it
-/// (0068 D14).
-pub trait BriefingViews: Send + Sync {
-    /// `is_running` says whether a changed briefing comes as an update now
-    /// or at the next start.
+/// The briefing service as the session launcher and the desktop request
+/// see it (0068 D7, D14).
+pub trait Briefings: Send + Sync {
+    /// The state of the Briefing section. `is_running` says whether a changed
+    /// briefing comes as an update now or at the next start.
     ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Storage` when a store cannot be
     /// read.
     fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError>;
+
+    /// The briefing the office would give the agent now.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError>;
+
+    /// The briefing that reached the agent last.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError>;
+
+    /// Keeps the briefing that reached the agent and forgets a failed build.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, else `Storage`.
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError>;
+
+    /// Keeps why the last build for the agent failed, until a briefing is
+    /// given.
+    fn record_failure(&self, agent_id: AgentId, reason: String);
 }
 
-/// The briefing views that the host connects after the hierarchy is built,
+/// The briefings that the host connects after the hierarchy is built,
 /// because the briefing facts read the hierarchy and the hierarchy is built
-/// after the agent module. A request before the connection is an internal
+/// after the agent module. A call before the connection is an internal
 /// error: the host serves none before it has wired everything.
 #[derive(Default)]
-pub struct LateBriefingViews {
-    inner: OnceLock<Arc<dyn BriefingViews>>,
+pub struct LateBriefings {
+    inner: OnceLock<Arc<dyn Briefings>>,
 }
 
-impl LateBriefingViews {
+impl LateBriefings {
     /// The host connects once; a second call has nothing to change.
-    pub fn connect(&self, views: Arc<dyn BriefingViews>) {
-        let _ = self.inner.set(views);
+    pub fn connect(&self, briefings: Arc<dyn Briefings>) {
+        let _ = self.inner.set(briefings);
+    }
+
+    fn connected(&self) -> Result<&Arc<dyn Briefings>, ApplicationError> {
+        self.inner
+            .get()
+            .ok_or_else(|| ApplicationError::Internal("the briefing is not ready yet".to_owned()))
     }
 }
 
-impl BriefingViews for LateBriefingViews {
+impl Briefings for LateBriefings {
     fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
-        let views = self.inner.get().ok_or_else(|| {
-            ApplicationError::Internal("the briefing is not ready yet".to_owned())
-        })?;
-        views.view(agent_id, is_running)
+        self.connected()?.view(agent_id, is_running)
+    }
+
+    fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        self.connected()?.current(agent_id)
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        self.connected()?.given(agent_id)
+    }
+
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError> {
+        self.connected()?.record_given(given)
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        if let Ok(briefings) = self.connected() {
+            briefings.record_failure(agent_id, reason);
+        }
     }
 }

@@ -16,6 +16,7 @@ fn new_session_arguments(program: &str, prompt: Option<&str>) -> Vec<String> {
         startup_prompt: prompt,
         proposed_cli_session_id: "id-1",
         session_name: None,
+        briefing_arguments: &[],
     };
     registry().for_program(program).new_session(&plan).arguments
 }
@@ -27,6 +28,7 @@ fn continue_arguments(program: &str) -> Option<Vec<String>> {
         startup_prompt: Some("ignored"),
         proposed_cli_session_id: "id-2",
         session_name: None,
+        briefing_arguments: &[],
     };
     registry()
         .for_program(program)
@@ -66,6 +68,7 @@ fn opencode_starts_and_records_a_session_id_in_its_own_ses_shape() {
         startup_prompt: None,
         proposed_cli_session_id: "c54938eb-c04e-4ff7-bd9c-06f1c9375f91",
         session_name: None,
+        briefing_arguments: &[],
     };
 
     let command = registry().for_program("opencode").new_session(&plan);
@@ -89,6 +92,7 @@ fn every_adapter_types_the_prompt_in() {
             startup_prompt: Some("say hi"),
             proposed_cli_session_id: "id-1",
             session_name: None,
+            briefing_arguments: &[],
         };
 
         let command = registry().for_program(program).new_session(&plan);
@@ -130,6 +134,7 @@ fn the_generic_adapter_cannot_continue_and_types_the_prompt() {
         startup_prompt: Some("say hi"),
         proposed_cli_session_id: "id-1",
         session_name: None,
+        briefing_arguments: &[],
     };
 
     assert!(!generic.supports_continue());
@@ -215,6 +220,7 @@ fn task_run_command(program: &str, session_name: &str) -> SessionCommand {
         startup_prompt: None,
         proposed_cli_session_id: "id-3",
         session_name: Some(session_name),
+        briefing_arguments: &[],
     };
     registry().for_program(program).new_session(&plan)
 }

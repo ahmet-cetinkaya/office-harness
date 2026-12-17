@@ -13,6 +13,7 @@ use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionChange, DefinitionOutcome, Project, Session,
 };
 use agent_domain::enums::AgentStatus;
+use agent_domain::services::Briefing;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, ProjectId,
     SessionId, Settings, TaskSessionId, TaskText,
@@ -33,17 +34,19 @@ use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
-use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
+use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
-    ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
-    FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
-    SessionStore, SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
-    WorktreeCreate, WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
+    ActionRecorder, AdditionsStore, AgentStore, Briefings, CliAdapter, CliAdapters, Clock,
+    CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
+    SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
+    StatusCommandRunner, TerminalHost, WorktreeCreate, WorktreeError, WorktreeInfo,
+    WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
-    AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
-    SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
-    StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
+    AgentActionEntry, BriefingView, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
+    ProbeError, ProcessKind, SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn,
+    StartTerminal, StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession,
+    TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -610,6 +613,7 @@ fn command_line(plan: &SessionPlan<'_>, middle: &[&str], with_prompt: bool) -> S
     let mut arguments: Vec<String> = plan.fixed_arguments.to_vec();
     arguments.extend(plan.flags.iter().cloned());
     arguments.extend(middle.iter().map(|word| (*word).to_owned()));
+    arguments.extend(plan.briefing_arguments.iter().cloned());
     if let Some(name) = plan.session_name {
         arguments.extend(["--name".to_owned(), name.to_owned()]);
     }
@@ -1145,6 +1149,75 @@ pub enum SessionKeyCall {
     Stored { agent_id: AgentId, key: String },
 }
 
+/// The briefing service of a test: it builds a fixed text, or fails when no
+/// text is set, so a test that does not ask for a briefing starts sessions
+/// with none. It keeps what the launcher gives and what fails.
+#[derive(Default)]
+pub struct FakeBriefings {
+    text: Mutex<Option<String>>,
+    given: Mutex<HashMap<AgentId, GivenBriefing>>,
+    failures: Mutex<Vec<(AgentId, String)>>,
+}
+
+impl FakeBriefings {
+    /// The text that every agent's briefing has from now on.
+    pub fn say(&self, text: &str) {
+        *self.text.lock().expect("text") = Some(text.to_owned());
+    }
+
+    pub fn put_given(&self, given: GivenBriefing) {
+        self.given
+            .lock()
+            .expect("given")
+            .insert(given.agent_id, given);
+    }
+
+    #[must_use]
+    pub fn given_to(&self, agent_id: AgentId) -> Option<GivenBriefing> {
+        self.given.lock().expect("given").get(&agent_id).cloned()
+    }
+
+    #[must_use]
+    pub fn failures(&self) -> Vec<(AgentId, String)> {
+        self.failures.lock().expect("failures").clone()
+    }
+}
+
+impl Briefings for FakeBriefings {
+    fn view(
+        &self,
+        _agent_id: AgentId,
+        _is_running: bool,
+    ) -> Result<BriefingView, ApplicationError> {
+        unreachable!("a start reads no view")
+    }
+
+    fn current(&self, _agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        let text = self.text.lock().expect("text").clone();
+        text.map(|text| Briefing {
+            text,
+            cut_parts: Vec::new(),
+        })
+        .ok_or_else(|| ApplicationError::Internal("no briefing in this test".to_owned()))
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        Ok(self.given_to(agent_id))
+    }
+
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError> {
+        self.put_given(given.clone());
+        Ok(())
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        self.failures
+            .lock()
+            .expect("failures")
+            .push((agent_id, reason));
+    }
+}
+
 #[derive(Default)]
 pub struct RecordedSessionKeys(Mutex<Vec<SessionKeyCall>>);
 
@@ -1184,6 +1257,7 @@ pub struct Office {
     pub sleep_gate: Arc<FakeSleepGate>,
     pub status_commands: Arc<FakeStatusCommands>,
     pub session_keys: Arc<RecordedSessionKeys>,
+    pub briefings: Arc<FakeBriefings>,
     pub machine_id: MachineId,
 }
 
@@ -1206,6 +1280,7 @@ impl Office {
             sleep_gate: Arc::new(FakeSleepGate::default()),
             status_commands: Arc::new(FakeStatusCommands::default()),
             session_keys: Arc::new(RecordedSessionKeys::default()),
+            briefings: Arc::new(FakeBriefings::default()),
             machine_id: MachineId::generate(),
         }
     }
@@ -1294,6 +1369,8 @@ impl Office {
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
                 presence,
+                briefings: self.briefings.clone(),
+                journal: self.journal(),
             },
         )
     }

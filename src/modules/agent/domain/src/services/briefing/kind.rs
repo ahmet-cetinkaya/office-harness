@@ -209,6 +209,31 @@ fn passes_positional_prompt(arguments: &[String]) -> bool {
     })
 }
 
+/// The arguments that give `text` to a CLI of `kind` the way `way` says: the
+/// option and the one argument that holds the whole text. The text is never
+/// split into words. The ways `Typed` and `None` pass no argument.
+#[must_use]
+pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> Vec<String> {
+    let option_and_text = |option: &str, value: String| vec![option.to_owned(), value];
+    match (kind, way) {
+        (BriefingKind::Claude, BriefingWay::StartInstructions) => {
+            option_and_text("--append-system-prompt", text.to_owned())
+        }
+        (BriefingKind::Codex, BriefingWay::StartInstructions) => option_and_text(
+            "-c",
+            format!("{CODEX_INSTRUCTIONS_KEY}={}", toml_basic_string(text)),
+        ),
+        (BriefingKind::Codex, BriefingWay::FirstPrompt) => vec![text.to_owned()],
+        (BriefingKind::Gemini | BriefingKind::Agy, BriefingWay::FirstPrompt) => {
+            option_and_text("-i", text.to_owned())
+        }
+        (BriefingKind::Opencode, BriefingWay::FirstPrompt) => {
+            option_and_text("--prompt", text.to_owned())
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// The text as a TOML basic string, quotes included. It escapes on its own
 /// terms: the quote and the backslash, and every control character but tab
 /// as `\uXXXX`, so no text can end the string or start another value.

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kernel::AgentId;
 
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, BriefingViews};
+use crate::common::interfaces::{AgentStore, Briefings};
 use crate::common::lookup::require_agent;
 use crate::common::models::BriefingView;
 
@@ -15,12 +15,12 @@ use crate::common::models::BriefingView;
 #[derive(Clone)]
 pub struct GetBriefingHandler {
     agents: Arc<dyn AgentStore>,
-    views: Arc<dyn BriefingViews>,
+    views: Arc<dyn Briefings>,
 }
 
 impl GetBriefingHandler {
     #[must_use]
-    pub fn new(agents: Arc<dyn AgentStore>, views: Arc<dyn BriefingViews>) -> Self {
+    pub fn new(agents: Arc<dyn AgentStore>, views: Arc<dyn Briefings>) -> Self {
         Self { agents, views }
     }
 

@@ -217,3 +217,67 @@ fn a_way_reads_back_from_its_stored_word() {
     }
     assert_eq!(BriefingWay::parse("shouted"), None);
 }
+
+#[test]
+fn each_way_of_each_kind_passes_one_argument_that_holds_the_whole_text() {
+    let text = "You are Ana.\nUse the office channel.";
+    let cases = [
+        (
+            BriefingKind::Claude,
+            BriefingWay::StartInstructions,
+            vec!["--append-system-prompt", text],
+        ),
+        (BriefingKind::Codex, BriefingWay::FirstPrompt, vec![text]),
+        (
+            BriefingKind::Gemini,
+            BriefingWay::FirstPrompt,
+            vec!["-i", text],
+        ),
+        (
+            BriefingKind::Agy,
+            BriefingWay::FirstPrompt,
+            vec!["-i", text],
+        ),
+        (
+            BriefingKind::Opencode,
+            BriefingWay::FirstPrompt,
+            vec!["--prompt", text],
+        ),
+    ];
+    for (kind, way, expected) in cases {
+        assert_eq!(briefing_arguments(kind, way, text), expected, "{kind:?}");
+    }
+}
+
+#[test]
+fn codex_gets_its_start_instructions_as_one_escaped_toml_setting() {
+    let arguments = briefing_arguments(
+        BriefingKind::Codex,
+        BriefingWay::StartInstructions,
+        "Say \"hi\"\nnow",
+    );
+
+    assert_eq!(
+        arguments,
+        vec![
+            "-c".to_owned(),
+            "developer_instructions=\"Say \\\"hi\\\"\\u000Anow\"".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn the_typed_way_the_none_way_and_a_way_the_kind_lacks_pass_no_argument() {
+    let none: Vec<String> = Vec::new();
+    for way in [BriefingWay::Typed, BriefingWay::None] {
+        assert_eq!(briefing_arguments(BriefingKind::Claude, way, "text"), none);
+    }
+    assert_eq!(
+        briefing_arguments(BriefingKind::Gemini, BriefingWay::StartInstructions, "text"),
+        none
+    );
+    assert_eq!(
+        briefing_arguments(BriefingKind::Claude, BriefingWay::FirstPrompt, "text"),
+        none
+    );
+}

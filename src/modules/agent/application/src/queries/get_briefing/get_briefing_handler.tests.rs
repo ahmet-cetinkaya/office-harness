@@ -6,9 +6,10 @@ use agent_domain::enums::AgentStatus;
 use tempfile::TempDir;
 
 use super::*;
-use crate::common::interfaces::LateBriefingViews;
-use crate::common::models::BriefingState;
+use crate::common::interfaces::LateBriefings;
+use crate::common::models::{BriefingState, GivenBriefing};
 use crate::test_support::Office;
+use agent_domain::services::Briefing;
 
 /// Answers a never-briefed view and keeps what it was asked.
 #[derive(Default)]
@@ -16,7 +17,7 @@ struct AskedViews {
     asked: Mutex<Vec<(AgentId, bool)>>,
 }
 
-impl BriefingViews for AskedViews {
+impl Briefings for AskedViews {
     fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
         self.asked
             .lock()
@@ -33,12 +34,28 @@ impl BriefingViews for AskedViews {
             delivery: None,
         })
     }
+
+    fn current(&self, _agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        unreachable!("the view reads no briefing")
+    }
+
+    fn given(&self, _agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        unreachable!("the view reads no given briefing")
+    }
+
+    fn record_given(&self, _given: &GivenBriefing) -> Result<(), ApplicationError> {
+        unreachable!("the view gives nothing")
+    }
+
+    fn record_failure(&self, _agent_id: AgentId, _reason: String) {
+        unreachable!("the view fails nothing")
+    }
 }
 
 fn handler(office: &Office, views: &Arc<AskedViews>) -> GetBriefingHandler {
     GetBriefingHandler::new(
         office.agents.clone(),
-        Arc::clone(views) as Arc<dyn BriefingViews>,
+        Arc::clone(views) as Arc<dyn Briefings>,
     )
 }
 
@@ -81,10 +98,10 @@ fn views_not_yet_connected_answer_an_internal_error() {
     let office = Office::new();
     let folder = TempDir::new().expect("folder");
     let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
-    let late = Arc::new(LateBriefingViews::default());
+    let late = Arc::new(LateBriefings::default());
     let get = GetBriefingHandler::new(
         office.agents.clone(),
-        Arc::clone(&late) as Arc<dyn BriefingViews>,
+        Arc::clone(&late) as Arc<dyn Briefings>,
     );
 
     let error = get.handle(agent.id).expect_err("not connected");

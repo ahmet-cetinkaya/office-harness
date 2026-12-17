@@ -26,9 +26,10 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
-    LateBriefingViews, LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore,
-    SettingsStore, SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
+    AdditionsStore, AgentStore, Briefings, CliAdapters, Clock, FailureReporter, FileView,
+    FinishedTempStore, LateBriefings, LateProjectTeams, ProjectStore, SessionKeys, SessionPresence,
+    SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore, TerminalHost,
+    WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -116,7 +117,7 @@ pub struct AgentServices {
     pub project_teams: Arc<LateProjectTeams>,
     /// The Briefing section of an agent; the host connects it after the
     /// hierarchy is built, because the briefing facts read the hierarchy.
-    pub briefing_views: Arc<LateBriefingViews>,
+    pub briefings: Arc<LateBriefings>,
     /// The tasks, task sessions, and task deliveries (0052).
     pub tasks: Arc<dyn TaskStore>,
     /// Opens the task session of a task directive (0052 D8); the
@@ -149,6 +150,9 @@ struct Wiring {
     sleep_gate: Arc<dyn SleepGate>,
     current_sessions: Arc<CurrentSessions>,
     presence: Arc<dyn SessionPresence>,
+    /// The briefing service, which the host connects after the hierarchy is
+    /// built.
+    briefings: Arc<LateBriefings>,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -215,9 +219,9 @@ pub fn build_agent_services(
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
         current_sessions,
         presence,
+        briefings: Arc::new(LateBriefings::default()),
     };
     let project_teams = Arc::new(LateProjectTeams::default());
-    let briefing_views = Arc::new(LateBriefingViews::default());
     // One launcher, so every start sees the tracking that a run holds until
     // its submit (amendment A1).
     let launcher = launcher_of(&wiring);
@@ -230,7 +234,6 @@ pub fn build_agent_services(
             &launcher,
             machine_id,
             Arc::clone(&project_teams),
-            Arc::clone(&briefing_views),
         ))),
         audit: AuditHandlers::new(ListActionsHandler::new(Arc::clone(&action_log))),
         actions: ListActionsHandler::new(Arc::clone(&action_log)),
@@ -265,7 +268,7 @@ pub fn build_agent_services(
         sleep_gate,
         settings: Arc::clone(&wiring.settings),
         project_teams,
-        briefing_views,
+        briefings: Arc::clone(&wiring.briefings),
     }
 }
 
@@ -323,6 +326,8 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             sign_in_timeout: SIGN_IN_TIMEOUT,
             session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
             presence: Arc::clone(&wiring.presence),
+            briefings: Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+            journal: wiring.journal.clone(),
         },
     )
 }
@@ -392,7 +397,6 @@ fn use_cases(
     launcher: &SessionLauncher,
     machine_id: MachineId,
     project_teams: Arc<LateProjectTeams>,
-    briefing_views: Arc<LateBriefingViews>,
 ) -> AgentUseCases {
     let ender = session_ender(wiring);
     let journal = &wiring.journal;
@@ -455,7 +459,10 @@ fn use_cases(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.additions),
         ),
-        get_briefing: GetBriefingHandler::new(Arc::clone(&wiring.agents), briefing_views),
+        get_briefing: GetBriefingHandler::new(
+            Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+        ),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.projects),

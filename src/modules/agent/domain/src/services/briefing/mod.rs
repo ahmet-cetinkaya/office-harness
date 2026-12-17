@@ -11,7 +11,8 @@ mod who_am_i;
 
 pub use fit::{BRIEFING_MAX_CHARS, Briefing, CutPart};
 pub use kind::{
-    BriefingKind, BriefingWay, WayChoice, briefing_kind, choose_way, toml_basic_string,
+    BriefingKind, BriefingWay, WayChoice, briefing_arguments, briefing_kind, choose_way,
+    toml_basic_string,
 };
 pub use text::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,

@@ -7,7 +7,7 @@ use agent_domain::services::{Briefing, BriefingWay, WhoAmI, build_briefing, who_
 use kernel::{AgentId, TextRedactor};
 
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{BriefingFactsSource, BriefingViews, GivenBriefingStore};
+use crate::common::interfaces::{BriefingFactsSource, Briefings, GivenBriefingStore};
 use crate::common::models::{BriefingState, BriefingView, ChangeDelivery, GivenBriefing};
 
 /// Builds the current briefing of an agent, keeps the one that reached it,
@@ -132,9 +132,25 @@ impl BriefingService {
     }
 }
 
-impl BriefingViews for BriefingService {
+impl Briefings for BriefingService {
     fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
         Self::view(self, agent_id, is_running)
+    }
+
+    fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        Self::current(self, agent_id)
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        Self::given(self, agent_id)
+    }
+
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError> {
+        Self::record_given(self, given)
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        Self::record_failure(self, agent_id, reason);
     }
 }
 

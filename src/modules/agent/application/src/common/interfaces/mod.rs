@@ -27,7 +27,7 @@ mod worktree_manager;
 pub use action_recorder::ActionRecorder;
 pub use additions_store::AdditionsStore;
 pub use agent_store::AgentStore;
-pub use briefing::{BriefingFactsSource, BriefingViews, GivenBriefingStore, LateBriefingViews};
+pub use briefing::{BriefingFactsSource, Briefings, GivenBriefingStore, LateBriefings};
 pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
 pub use clock::Clock;
 pub use failure_reporter::FailureReporter;
