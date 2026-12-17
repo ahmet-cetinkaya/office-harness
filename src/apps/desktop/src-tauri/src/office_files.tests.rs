@@ -118,6 +118,43 @@ fn a_target_that_reaches_the_data_folder_through_a_symlink_is_refused() {
     assert_eq!(fs::read_to_string(&server_file).expect("read"), "kept");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symlink_in_the_data_folder_that_points_outside_is_refused() {
+    let folders = folders();
+    let outside_file = folders.save.join("elsewhere.json");
+    fs::write(&outside_file, "kept").expect("outside file");
+    let link_in_data = folders.data.join(TARGET_NAME);
+    std::os::unix::fs::symlink(&outside_file, &link_in_data).expect("file symlink");
+
+    let refused = write_export_file(&link_in_data, OFFICE_TEXT, &folders.data);
+
+    assert!(matches!(refused, Err(OfficeFileError::InsideDataFolder)));
+    assert_eq!(names_in(&folders.data), [TARGET_NAME]);
+    assert!(
+        fs::symlink_metadata(&link_in_data)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_to_string(&outside_file).expect("read"), "kept");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_file_lands_in_the_resolved_folder_of_a_linked_folder() {
+    let folders = folders();
+    let real = folders.save.join("real");
+    fs::create_dir(&real).expect("real folder");
+    let linked = folders.save.join("linked");
+    std::os::unix::fs::symlink(&real, &linked).expect("folder symlink");
+
+    write_export_file(&linked.join(TARGET_NAME), OFFICE_TEXT, &folders.data).expect("saved");
+
+    assert_eq!(names_in(&real), [TARGET_NAME]);
+    assert_eq!(fs::read(real.join(TARGET_NAME)).expect("read"), OFFICE_TEXT);
+}
+
 #[test]
 fn a_failed_rename_onto_a_folder_leaves_no_temp_file_and_the_folder_as_it_was() {
     let folders = folders();

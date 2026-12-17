@@ -156,8 +156,11 @@ fn the_webview_cannot_send_a_kind_that_carries_the_office_file_text() {
     for kind in [
         "office.export.chunk",
         "office.import.chunk",
+        "office.import.preview",
         "office.import.preview_page",
+        "office.import.confirm",
         "office.import.result_page",
+        "office.import.a_later_kind",
     ] {
         let refused = refuse_core_only_kind(kind).expect_err("refused");
         assert_eq!(refused.code, CORE_ONLY_REQUEST);

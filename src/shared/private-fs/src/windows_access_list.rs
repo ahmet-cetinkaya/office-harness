@@ -21,6 +21,8 @@ use std::os::windows::fs::OpenOptionsExt;
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 #[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
@@ -240,8 +242,11 @@ fn current_user_sid() -> io::Result<String> {
     ]
     .iter()
     .collect();
+    // No console window flashes up on each export of the desktop app.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = Command::new(tool)
         .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()?;
     if !output.status.success() {
         return Err(io::Error::other("whoami failed"));

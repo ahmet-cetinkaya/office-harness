@@ -23,14 +23,27 @@ pub const IMPORT_PREVIEW_PAGE: &str = "office.import.preview_page";
 pub const IMPORT_CONFIRM: &str = "office.import.confirm";
 pub const IMPORT_RESULT_PAGE: &str = "office.import.result_page";
 
-/// The kinds that carry the file text or a page of it. Only the core sends
-/// them, never the webview.
-pub const CORE_ONLY_KINDS: [&str; 4] = [
-    EXPORT_CHUNK,
-    IMPORT_CHUNK,
-    IMPORT_PREVIEW_PAGE,
-    IMPORT_RESULT_PAGE,
+/// The prefixes of the office transfer kinds. The core sends every one of
+/// them except `WEBVIEW_OFFICE_KINDS`, so a new kind stays with the core.
+pub const OFFICE_TRANSFER_PREFIXES: [&str; 2] = ["office.export.", "office.import."];
+
+/// The office transfer kinds that carry no file text, which the webview may
+/// send.
+pub const WEBVIEW_OFFICE_KINDS: [&str; 4] = [
+    "office.export.prepare",
+    "office.export.done",
+    "office.export.cancel",
+    "office.import.cancel",
 ];
+
+/// True for an office transfer kind that only the core sends.
+#[must_use]
+pub fn is_core_only_kind(kind: &str) -> bool {
+    OFFICE_TRANSFER_PREFIXES
+        .iter()
+        .any(|prefix| kind.starts_with(prefix))
+        && !WEBVIEW_OFFICE_KINDS.contains(&kind)
+}
 
 /// The confirm answer carries page 0 of the result itself.
 const FIRST_RESULT_PAGE_PULLED: u64 = 1;

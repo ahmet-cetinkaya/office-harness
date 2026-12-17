@@ -63,29 +63,41 @@ fn write_export_file_with(
     data_folder: &Path,
     sync_folder: impl FnOnce(&Path) -> io::Result<()>,
 ) -> Result<(), OfficeFileError> {
-    refuse_inside_data_folder(target, data_folder)?;
-    let (temp_path, file) = create_temp_beside(target).map_err(OfficeFileError::Write)?;
-    if let Err(error) = write_and_replace(file, &temp_path, target, bytes) {
+    let landing = landing_path(target).map_err(OfficeFileError::Write)?;
+    refuse_inside_data_folder(target, &landing, data_folder)?;
+    let (temp_path, file) = create_temp_beside(&landing).map_err(OfficeFileError::Write)?;
+    if let Err(error) = write_and_replace(file, &temp_path, &landing, bytes) {
         // Only the temp file of this call is removed, never a file of the
         // person.
         let _ = fs::remove_file(&temp_path);
         return Err(OfficeFileError::Write(error));
     }
-    let _ = sync_folder(target);
+    let _ = sync_folder(&landing);
     Ok(())
 }
 
-/// Both sides are resolved first, so a symlink cannot lead the file into the
-/// data folder. The target may not exist yet, so its folder is resolved then.
-fn refuse_inside_data_folder(target: &Path, data_folder: &Path) -> Result<(), OfficeFileError> {
+/// Where the rename puts the file: the resolved folder of `target` with its
+/// file name. A final symlink is replaced, not followed, so this and not the
+/// link's target is where the bytes land.
+fn landing_path(target: &Path) -> io::Result<PathBuf> {
+    let name = target
+        .file_name()
+        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "the path names no file"))?;
+    Ok(resolved_folder_of(target)?.join(name))
+}
+
+/// Refuses when the file lands in the data folder, and also when `target` is
+/// a link into it, so neither side of a symlink leads the file there.
+fn refuse_inside_data_folder(
+    target: &Path,
+    landing: &Path,
+    data_folder: &Path,
+) -> Result<(), OfficeFileError> {
     let data_folder = fs::canonicalize(data_folder).unwrap_or_else(|_| data_folder.to_owned());
-    let resolved = match fs::canonicalize(target) {
-        Ok(resolved) => resolved,
-        Err(_) => resolved_folder_of(target)
-            .map_err(OfficeFileError::Write)?
-            .join(target.file_name().unwrap_or_default()),
-    };
-    if resolved.starts_with(&data_folder) {
+    let link_target = fs::canonicalize(target).ok();
+    let is_inside = landing.starts_with(&data_folder)
+        || link_target.is_some_and(|resolved| resolved.starts_with(&data_folder));
+    if is_inside {
         return Err(OfficeFileError::InsideDataFolder);
     }
     Ok(())

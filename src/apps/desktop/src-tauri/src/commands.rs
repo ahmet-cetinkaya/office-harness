@@ -91,10 +91,11 @@ pub async fn send_request(
     connection.request(kind, fields.unwrap_or_default()).await
 }
 
-/// The chunk and page kinds carry the office file text, which never passes
-/// the webview (0061 D6); only the core commands below send them.
+/// The chunk, page, preview, and confirm kinds carry the office file text or
+/// start its loops, which never pass the webview (0061 D6); only the core
+/// commands below send them.
 fn refuse_core_only_kind(kind: &str) -> Result<(), ApiError> {
-    if office_transfer::CORE_ONLY_KINDS.contains(&kind) {
+    if office_transfer::is_core_only_kind(kind) {
         return Err(ApiError::new(
             CORE_ONLY_REQUEST,
             format!("{kind} is sent by the app core only"),
