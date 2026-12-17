@@ -254,7 +254,18 @@ async fn idle_agent_with_item(client: &mut Client, office: &Office, command: &st
     let agent = client.create_agent(office, "Ana", command, None).await;
     client.start(&agent).await;
     client.wait_for_status(&agent, "waiting_for_input").await;
+    wait_for_item(client, &agent).await;
     agent
+}
+
+/// Waits until the agent has a Needs you item: it is recorded just after the
+/// status turns, so a read right after the status can find none.
+async fn wait_for_item(client: &mut Client, agent: &str) {
+    let deadline = Instant::now() + RESULT_WAIT;
+    while items_of(client, agent).await.is_empty() {
+        assert!(Instant::now() < deadline, "the item never appeared");
+        tokio::time::sleep(TICK).await;
+    }
 }
 
 /// Waits until the agent's item has turned into a bell item. The agent is
