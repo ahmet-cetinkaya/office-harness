@@ -13,6 +13,8 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - An exact status for Claude Code and Codex agents, read from the status hooks of the CLI when you turn on the status hook setting. When a Codex agent cannot use the hooks, its details show the reason.
 - Presets for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
 - An office view that shows your agents as people at desks in an isometric office, with rooms, furniture, and a desk for each agent.
+- When the 3D office view cannot draw, the Office view shows an error in its place with a Try again button and a Report button. Report opens a prefilled GitHub issue that you can read first.
+- Pick the color of the app icon in Settings from 14 palettes. The window icon, the macOS Dock icon, and the accent color of the app follow your pick. The default accent color is teal.
 - An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
 - A "Needs you" list for agents that wait for input, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
@@ -26,7 +28,7 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
 - Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
 - Sleep for idle agents, with one key to wake them. An asleep agent also wakes when a directive or a report comes to it. A plan helps you resume interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
-- Save the whole office to a file and import it into an empty office.
+- Back up and restore the whole office from the desktop app. Export it to one file, and import that file into an empty office after a preview of everything that the import will create.
 - Shortcuts that you can change in Settings, a switcher to find an agent by name, and an About view with an update check.
 - Open an agent project folder in your code editor and pick folders with the system folder dialog.
 - Screen reader support and keyboard access across the app.
