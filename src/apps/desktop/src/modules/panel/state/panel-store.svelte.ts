@@ -6,6 +6,7 @@ import {
   createOsNotificationService,
 } from "../../notification";
 import { createOfficeStore } from "../../agent";
+import { createOfficeBackupController } from "../../backup";
 import { createBoardController } from "../../board";
 import { createHoldController } from "../../hold";
 import { createNeedsYouController } from "../../needs-you";
@@ -25,8 +26,9 @@ import { createWorktreeDependenciesController } from "../../worktree-dependencie
  * The panel's stores over one client: the office, the project choice, the
  * notification list with its OS notifications, the holds (0007), Needs you
  * (0008), the resume of interrupted agents (0013), the orphan sweep (0017),
- * the templates (0009), and the waiting lists (0058). `terminalAgentId` names
- * the agent whose Terminal tab shows, which the attention rule needs (0031 D9).
+ * the templates (0009), the waiting lists (0058), and the office backup
+ * (0061). `terminalAgentId` names the agent whose Terminal tab shows, which
+ * the attention rule needs (0031 D9).
  */
 export function createPanelStore(
   client: CoreClient,
@@ -63,6 +65,7 @@ export function createPanelStore(
   const worktreeDependencies = createWorktreeDependenciesController(client);
   const hookStatus = createHookStatusController(client);
   const token = createTokenController(client);
+  const backup = createOfficeBackupController(client);
   let projectChoice = $state<string | null>(null);
 
   return {
@@ -95,6 +98,7 @@ export function createPanelStore(
     token,
     templates,
     board,
+    backup,
     client,
   };
 }

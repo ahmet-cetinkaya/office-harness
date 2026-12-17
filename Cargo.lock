@@ -3371,10 +3371,12 @@ dependencies = [
 name = "office-harness-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "directories",
  "futures-util",
  "gethostname",
  "open",
+ "private-fs",
  "serde",
  "serde_json",
  "sysinfo",

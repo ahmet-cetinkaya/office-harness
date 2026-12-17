@@ -2,7 +2,7 @@
 
 The desktop talks to the server by requests over the one connection (0001). A frame is at most 1 MiB (`MAX_FRAME_BYTES`), and a file can be 32 MiB, so the file moves in chunks. The webview never holds the file text and never holds a path: the desktop core does the chunk transfer and the file work (0009 D6).
 
-The desktop socket drops any message over 1 MiB, so no answer passes `MAX_FRAME_BYTES`. The preview and the result are each serialized to one text, and a page is a slice of at most `PAGE_BYTES` raw bytes of that text (about 683 KiB as base64), so one record of any size spans pages. The desktop core pulls every page, joins the slices, and parses the whole text (`preview_office_import`, `confirm_office_import`). `send_request` of the core refuses the chunk and page kinds from the webview (the file text never passes it).
+The desktop socket drops any message over 1 MiB, so no answer passes `MAX_FRAME_BYTES`. The preview and the result are each serialized to one text, and a page is a slice of at most `PAGE_BYTES` raw bytes of that text (about 683 KiB as base64), so one record of any size spans pages. The desktop core pulls every page, joins the slices, and parses the whole text (`preview_office_import`, `confirm_office_import`). `send_request` of the core refuses every `office.export.*` and `office.import.*` kind from the webview except `office.export.prepare`, `office.export.done`, `office.export.cancel`, and `office.import.cancel`, which carry no file text (an allow list, so a later kind stays with the core).
 
 All requests are for the person's connection. The agent connection offers none of them (default deny of its allowlist, PB-6, 0002/FR-008, 0002/FR-009).
 
@@ -57,7 +57,7 @@ Two new kinds in `audit-domain` `ActionKind`: `export` and `import` (the `kind` 
 
 | Command | Arguments | Behavior |
 |---|---|---|
-| `export_office_file` | `export_id` | Opens its own save dialog (`office-backup.json`, filter `json`), refuses a target inside the data folder of the core, pulls `office.export.chunk` until `last`, writes through `create_new_private_file` (plan D11), and answers `Saved`, `Cancelled`, or an error. The webview then sends `office.export.done`. |
+| `export_office_file` | `export_id` | Opens its own save dialog (`office-backup.json`, filter `json`), refuses a target whose file lands inside the data folder of the core (the resolved folder of the target joined with its file name, which the rename writes) or that is a link into it, writes the temp file and renames it at that resolved place, pulls `office.export.chunk` until `last`, writes through `create_new_private_file` (plan D11), and answers the saved file name (the name only, never the path), `None` when the dialog is closed, or an error. The webview then sends `office.export.done`. |
 | `import_office_file` | none | Opens its own open dialog, checks that the file is a regular file and not over `MAX_FILE_BYTES`, sends the file as `office.import.chunk` requests, and answers the `upload_id`, or `None` when the dialog is closed. |
 | `preview_office_import` | `upload_id` | Sends `office.import.preview`, pulls every `office.import.preview_page`, joins the slices, parses the text, and answers the whole preview, or the refusal of FR-004 or FR-005. |
 | `confirm_office_import` | `import_id` | Sends `office.import.confirm`, pulls every `office.import.result_page`, joins the slices, parses the text, and answers the whole result, or the refusal. |

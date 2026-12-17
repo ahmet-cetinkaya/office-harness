@@ -254,26 +254,36 @@
     void hierarchy.watch();
     void panel.templates.watch();
     void panel.board.watch();
+    void panel.backup.watch();
     void osNotificationTap();
   });
+
+  function loadOffice(): void {
+    void panel.office.controller.load();
+    void panel.notifications.load();
+    void panel.hold.load();
+    void panel.sweep.load();
+    void panel.needsYou.load();
+    void hierarchy.load();
+    void panel.templates.load();
+    void panel.board.load();
+    void panel.schedules.refresh();
+  }
 
   // The office is loaded again on each new connection, because events that
   // arrived while the app was disconnected are lost.
   $effect(() => {
     if (isConnected) {
-      void panel.office.controller.load();
-      void panel.notifications.load();
-      void panel.hold.load();
-      void panel.sweep.load();
-      void panel.needsYou.load();
-      void hierarchy.load();
-      void panel.templates.load();
-      void panel.board.load();
+      loadOffice();
       // The person's shortcuts apply in the scene too, so the one shared
       // copy loads before any view needs it.
       void loadShortcuts(client);
     }
   });
+
+  // An import replaces the whole office, so every store reads it again, and
+  // a window that stayed open shows the imported office (0061 D17).
+  $effect(() => panel.backup.whenReplaced(loadOffice));
 
   // The window title shows the count in both views (0008 D7, FR-009). The
   // title is set by the core, which takes only the number.

@@ -8,6 +8,8 @@ mod channels;
 mod code_editor;
 mod commands;
 mod connection;
+mod office_files;
+mod office_transfer;
 mod repository_links;
 mod server_process;
 mod system_info;
@@ -52,6 +54,10 @@ fn main() {
             commands::open_repository_link,
             commands::open_in_editor,
             commands::pick_folder,
+            commands::export_office_file,
+            commands::import_office_file,
+            commands::preview_office_import,
+            commands::confirm_office_import,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

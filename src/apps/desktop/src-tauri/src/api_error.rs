@@ -14,6 +14,8 @@ pub const EDITOR_NOT_SET: &str = "editor_not_set";
 pub const EDITOR_NOT_FOUND: &str = "editor_not_found";
 pub const EDITOR_FAILED: &str = "editor_failed";
 pub const FOLDER_PICK_FAILED: &str = "folder_pick_failed";
+pub const OFFICE_FILE_FAILED: &str = "office_file_failed";
+pub const CORE_ONLY_REQUEST: &str = "core_only_request";
 
 /// One failing field of an `invalid` answer and the rule it broke.
 /// The core passes `error.fields` on unchanged, so only the TypeScript type

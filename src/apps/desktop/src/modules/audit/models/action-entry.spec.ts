@@ -223,3 +223,13 @@ describe("archive entries (0044)", () => {
     ).toBe("Detail: place: no team (lead_not_active)");
   });
 });
+
+describe("office export and import entries (0061)", () => {
+  test("an export and an import read as text with a Detail line of counts", () => {
+    expect(actionText("export")).toBe("Exported the office");
+    expect(actionText("import")).toBe("Imported the office");
+    expect(
+      detailText({ ...entry(1), action: "import", detail: "agents: 12" }),
+    ).toBe("Detail: agents: 12");
+  });
+});

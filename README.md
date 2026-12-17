@@ -89,7 +89,7 @@ The full walk-through is in [Using the app](docs/using-the-app.md).
 - [Organizing agents](docs/organizing-agents.md): the hierarchy, templates, holds and limits, worktrees, temporary agents, and schedules.
 - [Agent lifecycle](docs/agent-lifecycle.md): resume, idle sleep, and start at login.
 - [Supported CLIs](docs/supported-clis.md) and the [agent API](docs/agent-api.md).
-- [Data, token, and troubleshooting](docs/operations.md), including the known limits.
+- [Data, token, and troubleshooting](docs/operations.md), including the office backup and the known limits.
 - [Development](docs/development.md), [architecture](docs/ARCHITECTURE.md), and [product goals](docs/PRD.md).
 
 The full index is in [docs/](docs/README.md).
