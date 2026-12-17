@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import AppMark from "$shared/ui/app-mark.svelte";
+  import { AppIcon } from "../modules/icon-color";
   import type { Floor } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
   import { VIEW_ICON_PATHS } from "./view-icons";
@@ -54,6 +54,7 @@
   }
 
   const PRODUCT_NAME = "office-harness";
+  const NAVIGATION_ICON_SIZE = 22;
   const HOLD_VIEW: MiddleView = "settings";
   const ATTENTION_VIEW: MiddleView = "needs-you";
 
@@ -144,7 +145,7 @@
   >
     <div class="flex flex-col gap-px">
       <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
-        <AppMark />
+        <AppIcon size={NAVIGATION_ICON_SIZE} />
         {#if !isCompact}
           <span class="min-w-0 truncate text-ui font-semibold text-fg"
             >{PRODUCT_NAME}</span

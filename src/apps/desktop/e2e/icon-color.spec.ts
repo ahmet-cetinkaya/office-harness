@@ -53,6 +53,7 @@ const ACCENTS = {
   dracula: { dark: "#bd93f9", light: "#7a25f3" },
 } as const;
 
+const NORD_TILE = "#2E3440";
 const LIVE_REGION = "p.sr-only[aria-live='polite']:not([role='status'])";
 
 // The accents below are the dark theme's unless a test changes the scheme.
@@ -502,20 +503,21 @@ test.describe("Accent", () => {
     expect(await attentionOf(page)).toBe("#8a5300");
   });
 
-  test("FR-007: the app mark and a primary button show the accent", async ({
+  test("the app icon in the navigation header and the About view shows the picked palette", async ({
     page,
   }) => {
     const card = await openSettings(page);
     await option(card, "Nord").click();
-    const nordRgb = "rgb(136, 192, 208)";
-    await expect
-      .poll(() =>
-        page
-          .locator("nav span[aria-hidden='true']", { hasText: "oh" })
-          .first()
-          .evaluate((mark) => getComputedStyle(mark).backgroundColor),
-      )
-      .toBe(nordRgb);
+    const navigationTile = page.locator("nav svg rect").first();
+    await expect(navigationTile).toHaveAttribute("fill", NORD_TILE);
+    await openView(page, "About");
+    await expect(
+      page
+        .getByRole("heading", { name: "About" })
+        .locator("..")
+        .locator("svg rect")
+        .first(),
+    ).toHaveAttribute("fill", NORD_TILE);
   });
 
   test("FR-007: the selected desk, the selected organization row, and a pressed button show the accent", async ({

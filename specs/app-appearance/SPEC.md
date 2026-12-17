@@ -39,7 +39,7 @@ The desktop app has one icon color today: the stepped OH building in teal on a n
 | Window icon | The icon of the open window. On Windows: the title bar, Alt+Tab, and a taskbar button that is not pinned. On Linux: the switcher and the taskbar, where the desktop uses the window's own icon. macOS has no window icon; the Dock icon and the Cmd+Tab icon take its place while the app runs. |
 | Running icons | The icons that the app can change while it runs: the window icon, the macOS Dock and Cmd+Tab icon while the app runs, and a tray icon where the app shows one. |
 | Installed app icon | The icon that the system shows from the installed app: launcher, file manager, pinned shortcut, pinned Windows taskbar item, pinned Dock item while the app does not run, and installer. It is always the teal icon. |
-| Accent elements | Every element that shows the blue today, for example primary buttons, switches that are on, checkboxes, the selected desk, selected items in lists, the selected file-browser tab, selected choice chips, the key recorder box of Shortcuts, and primary links; and three elements that show amber today without meaning attention: the app mark (navigation header and About view), the underline of a pressed button, and the stripe of the selected organization row. |
+| Accent elements | Every element that shows the blue today, for example primary buttons, switches that are on, checkboxes, the selected desk, selected items in lists, the selected file-browser tab, selected choice chips, the key recorder box of Shortcuts, and primary links; and two elements that show amber today without meaning attention: the underline of a pressed button and the stripe of the selected organization row. |
 | Attention signals | The needs-you counts and texts, the needs-you banner stripe, the waiting-for-input status, the needs-you badge and dashed ring of a desk, the office hold bar, the "On hold" text and icon of the Settings navigation row, and the sweep text of the status bar. |
 
 #### Palette table
@@ -64,6 +64,8 @@ Order, ids, and display names are fixed. Hue, saturation, and lightness below ar
 | 14 | `tokyo-night` | Tokyo Night | `#1A1B26` | `#C0CAF5` | `#7AA2F7` | `#3D59A1` |
 
 The shape is the stepped OH building of the current app icon in every palette. The accent of a palette is its front wall color, with its HSL lightness set per theme only as far as FR-008 needs; Grey keeps its blue tint (hue about 220).
+
+The app icon in the window, in the navigation header and in the About view, is this same shape in the colors of the current icon color choice, as is the preview of each option on the card. It changes with the choice at once, without a restart.
 
 ### Requirements
 
@@ -168,7 +170,6 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 - Adding a tray icon.
 - A free color picker or custom palettes; palettes other than the 14 listed, including the light-tile palette; light variants of editor themes.
 - Changing the attention amber, the focus mark, the office scene, the terminal colors, or the error and success colors.
-- Changing the shape of the app mark in the window to the stepped icon.
 - The icon in system notifications.
 - Making the app a single running copy; sharing the choice between computers, between copies while they run, or through the office backup.
 
