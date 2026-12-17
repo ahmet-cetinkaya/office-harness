@@ -19,7 +19,7 @@ use super::{Services, StorageAlerts};
 use crate::bridges::AnswerOutcomesBridge;
 
 /// Why a kept answer of an asleep agent is withdrawn at the start: no wake
-/// of its own survives a stop, and 0059 does not exist yet to give one.
+/// of its own survives a stop, and a start wakes nothing.
 pub const ASLEEP_AT_START_REASON: &str = "the background server ended before the wake";
 
 /// The answers that an earlier step of the start settled, by entry id, so

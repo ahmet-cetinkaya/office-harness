@@ -600,6 +600,7 @@ impl ScheduledOutcomes for ScheduleBridge {
             }
             ScheduledOutcome::Unsubmitted(reason) => (RunResult::Unsubmitted, Some(reason.clone())),
             ScheduledOutcome::Withdrawn(reason) => (RunResult::Withdrawn, Some(reason.clone())),
+            ScheduledOutcome::WakeFailed(reason) => (RunResult::Failed, Some(reason.clone())),
             ScheduledOutcome::LostAtStart => {
                 (RunResult::Withdrawn, Some(LOST_AT_START_REASON.to_owned()))
             }

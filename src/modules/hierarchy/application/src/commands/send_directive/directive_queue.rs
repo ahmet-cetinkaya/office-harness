@@ -77,9 +77,6 @@ pub struct AnswerEntry {
     /// The plain string of the session key of the agent's session at accept.
     pub session: String,
     pub item_state: AnswerItemState,
-    /// True from accept until the wake of an asleep agent ends. Kept in
-    /// memory only, so a restored answer never blocks its queue (0055/D8).
-    pub awaiting_wake: bool,
 }
 
 /// The report that an answer replies to, as the item held it.
@@ -226,14 +223,6 @@ impl WaitingDirective {
         self.waited(now) >= WAIT_LIMIT
     }
 
-    /// Whether this is an answer that waits for the wake of its asleep agent
-    /// (0055/D6): it is neither typed nor drained until the wake ends.
-    pub(super) fn is_awaiting_wake(&self) -> bool {
-        self.origin
-            .answer()
-            .is_some_and(|answer| answer.awaiting_wake)
-    }
-
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8).
     pub(super) fn is_editable(&self) -> bool {
@@ -273,7 +262,6 @@ impl AnswerEntry {
                 report_id: Some("report-1".to_owned()),
                 event_id: "event-1".to_owned(),
             },
-            awaiting_wake: false,
         }
     }
 }
@@ -444,10 +432,6 @@ pub struct HeadClaim {
     /// The head the caller now owns the delivery of, still in the queue; the
     /// caller ends the claim with `take_head`, `finish`, or `release`.
     pub head: Option<WaitingDirective>,
-    /// The front entry is an answer that waits for the wake of its agent, so
-    /// no head was claimed; the caller still needs to see whether the target
-    /// is gone, because the entries behind it would never leave otherwise.
-    pub held_for_wake: bool,
 }
 
 #[derive(Default)]
@@ -882,9 +866,7 @@ impl DirectiveQueue {
                 claim.expired = expired.into();
             }
             if !queue.delivering && queue.settled(now) {
-                let front = queue.waiting.front();
-                claim.held_for_wake = front.is_some_and(WaitingDirective::is_awaiting_wake);
-                claim.head = front.filter(|front| !front.is_awaiting_wake()).cloned();
+                claim.head = queue.waiting.front().cloned();
                 if claim.head.is_some() {
                     queue.start_claim();
                 }
@@ -1080,7 +1062,7 @@ impl DirectiveQueue {
         self.remove_waiting(target, entry_id).map(|_| ())
     }
 
-    fn remove_waiting(
+    pub(super) fn remove_waiting(
         &self,
         target: AgentId,
         entry_id: EntryId,
@@ -1311,20 +1293,6 @@ impl DirectiveQueue {
     /// store transaction. When the store cannot remove them, they all stay
     /// and nothing is taken; the next round tries again.
     pub fn drain(&self, target: AgentId) -> Vec<WaitingDirective> {
-        self.drain_where(target, |_| true)
-    }
-
-    /// As `drain`, but an answer that waits for the wake of its agent stays:
-    /// the wake ends first, and its result decides the answer (0055/D6).
-    pub fn drain_except_waking(&self, target: AgentId) -> Vec<WaitingDirective> {
-        self.drain_where(target, |entry| !entry.is_awaiting_wake())
-    }
-
-    fn drain_where(
-        &self,
-        target: AgentId,
-        is_drained: impl Fn(&WaitingDirective) -> bool,
-    ) -> Vec<WaitingDirective> {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target, alerted, ..
@@ -1332,12 +1300,8 @@ impl DirectiveQueue {
             let Some(queue) = by_target.get_mut(&target) else {
                 return Vec::new();
             };
-            let entry_ids: Vec<EntryId> = queue
-                .waiting
-                .iter()
-                .filter(|entry| is_drained(entry))
-                .map(|entry| entry.entry_id)
-                .collect();
+            let entry_ids: Vec<EntryId> =
+                queue.waiting.iter().map(|entry| entry.entry_id).collect();
             if entry_ids.is_empty() {
                 return Vec::new();
             }
@@ -1346,34 +1310,8 @@ impl DirectiveQueue {
                 return Vec::new();
             }
             alerted.forgive(&entry_ids);
-            let (drained, kept): (VecDeque<_>, VecDeque<_>) =
-                queue.waiting.drain(..).partition(|entry| is_drained(entry));
-            queue.waiting = kept;
-            drained.into()
+            queue.waiting.drain(..).collect()
         })
-    }
-
-    /// Ends the wait of the answer `entry_id` for the wake of its agent, so
-    /// the delivery conditions decide it again; says whether it was found
-    /// waiting (0055/D6). The flag lives in memory only, so no row changes.
-    pub fn clear_awaiting_wake(&self, target: AgentId, entry_id: EntryId) -> bool {
-        let found = self
-            .locked()
-            .by_target
-            .get_mut(&target)
-            .and_then(|queue| {
-                queue
-                    .waiting
-                    .iter_mut()
-                    .find(|entry| entry.entry_id == entry_id)
-            })
-            .and_then(|entry| match &mut entry.origin {
-                Origin::Answer(answer) => Some(std::mem::replace(&mut answer.awaiting_wake, false)),
-                _ => None,
-            })
-            .unwrap_or(false);
-        self.work.notify_all();
-        found
     }
 
     /// Closes the queue for a server stop: from now on nothing enters or is
@@ -1551,6 +1489,11 @@ pub(super) fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bo
         .saturating_sub(earlier.as_unix_millis())
         >= span_millis
 }
+
+#[path = "directive_queue_wake.rs"]
+mod wake_entries;
+
+pub(super) use self::wake_entries::SettledEntries;
 
 #[cfg(test)]
 #[path = "directive_queue.tests.rs"]

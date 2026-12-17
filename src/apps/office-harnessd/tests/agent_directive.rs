@@ -89,8 +89,14 @@ async fn actions_of(client: &mut Client, agent_id: &str) -> Vec<Value> {
 /// The live credential of the first started CLI, from the environment the
 /// server gave its session.
 async fn live_credential(records: &Path) -> (String, String) {
+    credential_in(records, "env").await
+}
+
+/// The live credential of the session whose environment the CLI dumped to
+/// `<records>/<file>`.
+async fn credential_in(records: &Path, file: &str) -> (String, String) {
     let env = wait_for("the session's environment", || {
-        fs::read_to_string(records.join("env")).ok()
+        fs::read_to_string(records.join(file)).ok()
     })
     .await;
     let value = |name: &str| {
@@ -791,7 +797,7 @@ async fn office_with_fast_idle_sleep() -> Office {
 const AWAKE_WATCH: std::time::Duration = std::time::Duration::from_millis(1_500);
 
 #[tokio::test]
-async fn a_directive_to_an_asleep_member_is_refused_as_asleep_and_recorded() {
+async fn a_directive_to_an_asleep_member_that_cannot_continue_is_refused_and_recorded() {
     let office = office_with_fast_idle_sleep().await;
     let (lead, member, token, server_file) =
         office_with_member_cli(&office, Some(Role::Lead), "echo ready; sleep 30").await;
@@ -805,9 +811,9 @@ async fn a_directive_to_an_asleep_member_is_refused_as_asleep_and_recorded() {
     let answer = answer_of(&send_directive(&token, &server_file, &request).await);
 
     let message = answer["error"]["message"].as_str().expect("message");
-    assert!(message.contains("it is asleep"), "{answer}");
+    assert!(message.contains("cannot be continued"), "{answer}");
     for agent in [&lead, &member] {
-        failure_containing(&mut client, agent, "it is asleep").await;
+        failure_containing(&mut client, agent, "cannot be continued").await;
     }
     office.serving.stop().await;
 }
@@ -1009,5 +1015,290 @@ async fn task_directives_that_break_a_task_rule_are_refused_and_recorded_for_bot
             .count();
         assert_eq!(refused, 4, "{agent}");
     }
+    office.serving.stop().await;
+}
+
+/// The check period of a wake in the tests below, short so that they pass
+/// in seconds.
+const SHORT_CHECK_PERIOD: std::time::Duration = std::time::Duration::from_millis(1500);
+const SENDER_NAME: &str = "Lead";
+const RECEIVER_NAME: &str = "Member";
+const WAKE_ANSWER: &str = "asleep_being_woken";
+const NOT_CONTINUABLE_TEXT: &str = "the agent is asleep and its session cannot be continued: Member (the agent's command does not support continuing a session)";
+const LONG_IDLE_MINUTES: &str = "1440";
+
+/// An office with fast idle sleep and a short check period for the wake.
+async fn office_with_fast_wake() -> Office {
+    Office::open_with_options(
+        FakeClis::new(),
+        ServerOptions {
+            idle_sleep_tick: std::time::Duration::from_millis(50),
+            idle_sleep_minute: std::time::Duration::from_millis(100),
+            resume_check_period: SHORT_CHECK_PERIOD,
+            ..ServerOptions::default()
+        },
+    )
+    .await
+}
+
+/// A CLI that hands its environment to the records folder and keeps what its
+/// terminal receives in `lead-typed`, so a test sees that an agent is told
+/// nothing in its terminal (0059/PB-9).
+fn listening_sender_cli(records: &Path) -> String {
+    let folder = records.display();
+    format!(
+        "env > {folder}/env.part\nmv {folder}/env.part {folder}/env\nstty raw -echo\ncat > {folder}/lead-typed\n"
+    )
+}
+
+/// A member whose command `claude` continues its last session with
+/// `--resume` and then keeps what is typed to it in `typed`.
+fn continuable_member_cli(records: &Path) -> String {
+    let folder = records.display();
+    support::office_client::recording_body(
+        records,
+        &format!(
+            "cd {folder}\ncase \"$1\" in --resume) echo ready; stty raw echo; cat >> typed;; *) echo ready; sleep 30;; esac"
+        ),
+    )
+}
+
+/// A lead over an asleep member that runs `member_command`, with the lead's
+/// call credential. The lead starts after the member sleeps, so it never
+/// sleeps in the test.
+async fn lead_over_asleep_member(
+    office: &Office,
+    member_command: &str,
+) -> (String, String, String, String) {
+    office
+        .clis
+        .add("lead-cli", &listening_sender_cli(office.records_path()));
+    let mut client = office.client().await;
+    let lead = client
+        .create_agent(office, SENDER_NAME, "lead-cli", None)
+        .await;
+    let member = client
+        .create_agent(office, RECEIVER_NAME, member_command, None)
+        .await;
+    place(office, &lead, Role::Ceo, None);
+    place(office, &member, Role::Lead, Some(&lead));
+    client.start(&member).await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    client.dismiss_needs_you(&member).await;
+    client.set_setting("idle_sleep_minutes", "5").await;
+    client.wait_for_status(&member, "asleep").await;
+    client
+        .set_setting("idle_sleep_minutes", LONG_IDLE_MINUTES)
+        .await;
+    client.start(&lead).await;
+    let (token, server_file) = live_credential(office.records_path()).await;
+    (lead, member, token, server_file)
+}
+
+#[tokio::test]
+async fn a_directive_to_an_asleep_member_answers_with_its_place_and_the_wake_and_records_the_sender_as_actor()
+ {
+    let office = office_with_fast_wake().await;
+    office
+        .clis
+        .add("claude", &continuable_member_cli(office.records_path()));
+    let (lead, member, token, server_file) = lead_over_asleep_member(&office, "claude").await;
+    let mut client = office.client().await;
+
+    let request = json!({"target_agent_id": member, "text": DIRECTIVE});
+    let answer = answer_of(&send_directive(&token, &server_file, &request).await);
+
+    assert_eq!(
+        answer["result"],
+        json!({"delivery": "waiting", "position": 1, "wake": WAKE_ANSWER}),
+        "{answer}"
+    );
+    let typed = office.records_path().join("typed");
+    wait_for("the directive in the continued session", || {
+        fs::read_to_string(&typed)
+            .ok()
+            .filter(|text| text.contains(DIRECTIVE))
+    })
+    .await;
+    let wakes: Vec<Value> = actions_of(&mut client, &member)
+        .await
+        .into_iter()
+        .filter(|entry| entry["action"] == "wake")
+        .collect();
+    assert_eq!(wakes.len(), 1, "{wakes:?}");
+    assert_eq!(
+        wakes[0]["actor"],
+        json!(format!("agent:{lead}")),
+        "{wakes:?}"
+    );
+    assert_eq!(
+        wakes[0]["detail"],
+        format!("a directive from {SENDER_NAME}"),
+        "{wakes:?}"
+    );
+    // PB-9: the sender learned of the wake from the answer alone.
+    let sender_input =
+        fs::read_to_string(office.records_path().join("lead-typed")).unwrap_or_default();
+    assert_eq!(sender_input, "", "an agent gets no event in its terminal");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_directive_to_an_asleep_member_that_cannot_continue_is_refused_with_the_text_of_the_contract_and_starts_nothing()
+ {
+    let office = office_with_fast_wake().await;
+    office.clis.add(
+        "plain-cli",
+        &support::office_client::recording_body(office.records_path(), "echo ready; sleep 30"),
+    );
+    let (lead, member, token, server_file) = lead_over_asleep_member(&office, "plain-cli").await;
+    let mut client = office.client().await;
+    let starts_before = support::office_client::records_of(office.records_path()).len();
+
+    let request = json!({"target_agent_id": member, "text": DIRECTIVE});
+    let answer = answer_of(&send_directive(&token, &server_file, &request).await);
+
+    assert_eq!(answer["error"]["code"], "refused", "{answer}");
+    // The wire gives every `Invalid` refusal the prefix "invalid: ", as it
+    // does for the refusal of an agent that does not run.
+    assert_eq!(
+        answer["error"]["message"],
+        format!("invalid: {NOT_CONTINUABLE_TEXT}"),
+        "{answer}"
+    );
+    let sender_entries = actions_of(&mut client, &lead).await;
+    let refusal = sender_entries
+        .iter()
+        .find(|entry| entry["action"] == "directive")
+        .expect("the refusal is recorded for the sender");
+    assert!(
+        refusal["result"]
+            .as_str()
+            .is_some_and(|result| result.contains(NOT_CONTINUABLE_TEXT)),
+        "{refusal}"
+    );
+    assert_eq!(
+        refusal["actor"],
+        json!(format!("agent:{lead}")),
+        "{refusal}"
+    );
+    let started = actions_of(&mut client, &member)
+        .await
+        .iter()
+        .filter(|entry| entry["action"] == "wake")
+        .count();
+    assert_eq!(started, 0, "nothing starts");
+    assert_eq!(
+        support::office_client::records_of(office.records_path()).len(),
+        starts_before
+    );
+    assert_eq!(client.status_of(&member).await, "asleep");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_made_start_of_an_asleep_member_stays_a_start_with_a_new_session_and_no_wake() {
+    let office = office_with_fast_wake().await;
+    office
+        .clis
+        .add("claude", &continuable_member_cli(office.records_path()));
+    let (_lead, member, token, server_file) = lead_over_asleep_member(&office, "claude").await;
+    let mut client = office.client().await;
+    let before = support::office_client::records_of(office.records_path()).len();
+
+    let started = call_helper(
+        "agent.start",
+        &token,
+        &server_file,
+        &json!({"agent_id": member}),
+    )
+    .await;
+
+    assert!(started.status.success(), "{started:?}");
+    let records = support::office_client::wait_for_records(office.records_path(), before + 1).await;
+    let new_run = records.last().expect("the new run");
+    assert_ne!(
+        new_run.arguments.first().map(String::as_str),
+        Some("--resume")
+    );
+    let wakes = actions_of(&mut client, &member)
+        .await
+        .iter()
+        .filter(|entry| entry["action"] == "wake")
+        .count();
+    assert_eq!(wakes, 0, "an agent-made start is not a wake (PB-8)");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_made_stop_of_an_asleep_member_makes_it_stopped() {
+    let office = office_with_fast_wake().await;
+    office
+        .clis
+        .add("claude", &continuable_member_cli(office.records_path()));
+    let (_lead, member, token, server_file) = lead_over_asleep_member(&office, "claude").await;
+    let mut client = office.client().await;
+
+    let stopped = call_helper(
+        "agent.stop",
+        &token,
+        &server_file,
+        &json!({"agent_id": member}),
+    )
+    .await;
+
+    assert!(stopped.status.success(), "{stopped:?}");
+    client.wait_for_status(&member, "stopped").await;
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_report_to_an_asleep_parent_answers_with_its_place_and_the_wake_and_records_the_reporter_as_actor()
+ {
+    let office = office_with_fast_wake().await;
+    office
+        .clis
+        .add("claude", &continuable_member_cli(office.records_path()));
+    let (_lead, member, _token, _server_file) = lead_over_asleep_member(&office, "claude").await;
+    let records = office.records_path();
+    let folder = records.display();
+    office.clis.add(
+        "leaf-cli",
+        &format!("env > {folder}/leaf.part\nmv {folder}/leaf.part {folder}/leaf.env\nsleep 600\n"),
+    );
+    let mut client = office.client().await;
+    let leaf = client.create_agent(&office, "Leaf", "leaf-cli", None).await;
+    place(&office, &leaf, Role::Member, Some(&member));
+    client.start(&leaf).await;
+    let (token, server_file) = credential_in(records, "leaf.env").await;
+
+    let request = json!({"kind": "info", "text": DIRECTIVE});
+    let outcome = call_helper("report.send", &token, &server_file, &request).await;
+
+    let answer = answer_of(&outcome);
+    assert_eq!(
+        answer["result"],
+        json!({"receiver": "parent", "delivery": "waiting", "position": 1, "wake": WAKE_ANSWER}),
+        "{answer}"
+    );
+    let typed = records.join("typed");
+    wait_for("the report in the continued session", || {
+        fs::read_to_string(&typed)
+            .ok()
+            .filter(|text| text.contains(DIRECTIVE))
+    })
+    .await;
+    let wakes: Vec<Value> = actions_of(&mut client, &member)
+        .await
+        .into_iter()
+        .filter(|entry| entry["action"] == "wake")
+        .collect();
+    assert_eq!(wakes.len(), 1, "{wakes:?}");
+    assert_eq!(
+        wakes[0]["actor"],
+        json!(format!("agent:{leaf}")),
+        "{wakes:?}"
+    );
+    assert_eq!(wakes[0]["detail"], "a report from Leaf", "{wakes:?}");
     office.serving.stop().await;
 }

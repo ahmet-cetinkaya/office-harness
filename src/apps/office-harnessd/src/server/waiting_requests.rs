@@ -7,7 +7,7 @@ use agent_application::common::interfaces::AgentStore;
 use hierarchy_application::commands::send_directive::{
     DisplaySender, EntryRefusal, ListedEntry, ListedReason, SendDirectiveHandler, WaitingList,
 };
-use hierarchy_application::common::ports::WaitCause;
+use hierarchy_application::common::ports::{WaitCause, WakeStage};
 use hierarchy_domain::{EntryId, ReportKind};
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Map, Value, json};
@@ -256,6 +256,15 @@ fn sender_json(sender: &DisplaySender) -> Value {
     }
 }
 
+/// The word the wire carries for how far the wake of the receiver has come.
+const fn wake_stage_word(stage: WakeStage) -> &'static str {
+    match stage {
+        WakeStage::GoingToSleep => "going_to_sleep",
+        WakeStage::Waking => "waking",
+        WakeStage::Checking => "checking",
+    }
+}
+
 pub(crate) fn reason_json(reason: &ListedReason) -> Value {
     let mut fields = Map::new();
     match reason {
@@ -264,8 +273,14 @@ pub(crate) fn reason_json(reason: &ListedReason) -> Value {
         }
         ListedReason::Cause(cause) => {
             fields.insert("code".to_owned(), json!(cause.code()));
-            if let WaitCause::NotRunning { status_word, .. } = cause {
-                fields.insert("status".to_owned(), json!(status_word));
+            match cause {
+                WaitCause::NotRunning { status_word, .. } => {
+                    fields.insert("status".to_owned(), json!(status_word));
+                }
+                WaitCause::BeingWoken(stage) => {
+                    fields.insert("stage".to_owned(), json!(wake_stage_word(*stage)));
+                }
+                _ => {}
             }
         }
         ListedReason::Behind { count } => {

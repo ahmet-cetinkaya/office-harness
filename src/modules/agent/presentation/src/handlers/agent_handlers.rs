@@ -531,7 +531,12 @@ impl AgentHandlers {
     fn wake_agent(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = WakeAgentRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
-        let outcome = self.use_cases.resume_agent.wake(agent_id)?;
+        let waker = &self.use_cases.resume_agent;
+        let outcome = if body.continue_only {
+            waker.wake_continue_only(agent_id, body.detail.as_deref().unwrap_or_default())?
+        } else {
+            waker.wake_with_detail(agent_id, body.detail.as_deref())?
+        };
         Ok(resumed_session(outcome))
     }
 

@@ -19,6 +19,7 @@ mod board_journal;
 mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
+mod directive_wake;
 mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
@@ -80,6 +81,7 @@ mod terminal_launcher;
 mod typed_input;
 mod wait_tracker;
 mod waiting_list_watch;
+mod wake_book;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
@@ -96,8 +98,11 @@ pub use board_journal::BoardJournal;
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
-    DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
-    TaskOrder, TempObjectiveBridge,
+    ContinueCheck, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
+    DirectiveWriterBridge, TaskOrder, TempObjectiveBridge,
+};
+pub use directive_wake::{
+    DirectiveWakeServices, DirectiveWakeSettler, DirectiveWakes, WakeRecorder,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
@@ -105,7 +110,9 @@ pub use hook_sessions::{
     HookState, SessionStart, StatusChannel, StatusSource, TypingBlock,
 };
 pub use hook_status_bridge::{HookStatusBridge, ProgramStatusFollower};
-pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
+pub use idle_sleep_gate::{
+    GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
+};
 pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
@@ -164,3 +171,7 @@ pub use terminal_launcher::{
 pub use typed_input::NOT_TYPED_NOTE;
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
 pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};
+pub use wake_book::{
+    Claim, SettleKind, SettleMark, SettleScope, TicketKey, WakeBook, WakeCause, WakeEnded,
+    WakeSettler, WakeStage, WakeTicket,
+};

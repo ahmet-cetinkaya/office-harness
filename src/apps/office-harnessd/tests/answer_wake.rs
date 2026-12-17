@@ -4,8 +4,9 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 //! The wake of an answer to an asleep agent through a real server (0055, T8a,
-//! D7): the answer waits for the wake, is typed after the session continued,
-//! and goes back when the wake gives the agent a new session. The agents are
+//! D7; 0059/D9): the answer waits for the wake, is typed after the session
+//! continued, joins the wake that already runs, and goes back when the wake
+//! gives the agent a new session. The agents are
 //! fake CLIs that sleep through an idle time and then take the typed line.
 
 mod support;
@@ -17,13 +18,14 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use agent_application::common::interfaces::SleepGate;
 use kernel::{AgentId, Timestamp};
 use notification_domain::ItemReport;
-use office_harnessd::server::ServerOptions;
+use office_harnessd::bridges::{WakeBook, WakeStage, WakeTicket};
+use office_harnessd::server::{ResumeResult, ServerOptions};
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
-use support::office_client::{Client, Office, recording_body};
+use support::held_wakes;
+use support::office_client::{Client, Office, recording_body, records_of};
 
 const ANSWER: &str = "needs_you.answer";
 const ANSWER_TEXT: &str = "use option B";
@@ -46,6 +48,7 @@ const FILE_OF_TYPED_LINES: &str = "typed-line";
 const TAKES_THE_LINE: &str = "echo ready; stty raw echo; cat >> typed-line";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 const WITHDRAWN_FOR_SESSION: &str = "the agent started a new session";
+const SENDER_NAME: &str = "Lena";
 
 struct World {
     office: Office,
@@ -186,10 +189,6 @@ impl World {
             .collect()
     }
 
-    fn sleep_gate(&self) -> &office_harnessd::bridges::IdleSleepGate {
-        &self.office.serving.office.services.agent.sleep_gate
-    }
-
     async fn stop(self) {
         Box::pin(self.office.serving.stop()).await;
     }
@@ -278,25 +277,62 @@ async fn a_wake_that_gives_a_new_session_withdraws_the_answer_with_its_reason_on
     world.stop().await;
 }
 
-#[tokio::test]
-async fn an_answer_to_an_agent_going_to_sleep_waits_for_the_end_of_the_sleep_and_then_wakes_it() {
+/// A wake on directive of the agent, held in `stage`.
+async fn hold_wake_on_directive(world: &World, stage: WakeStage) -> WakeTicket {
+    held_wakes::hold_wake_on_directive(
+        &world.office.serving.office.services,
+        world.agent_id(),
+        SENDER_NAME,
+        stage,
+    )
+    .await
+}
+
+/// An answer that is accepted while a wake on directive runs joins it: it
+/// starts no second wake and writes the one entry of the person's join.
+async fn an_answer_joins_a_wake_on_directive_at(stage: WakeStage) {
     let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
-    world.sleep_gate().begin(world.agent_id());
+    let ticket = hold_wake_on_directive(&world, stage).await;
 
     let accepted = world.answer().await;
 
     assert_eq!(accepted["ok"], true, "{accepted}");
     assert_eq!(accepted["result"]["waits_for_wake"], true, "{accepted}");
+    let deadline = Instant::now() + LIMIT;
+    while world.records("wake").await.is_empty() {
+        assert!(Instant::now() < deadline, "the join was never recorded");
+        tokio::time::sleep(POLL).await;
+    }
     tokio::time::sleep(NOTHING_HAPPENS).await;
+    let wakes = world.records("wake").await;
     assert_eq!(
-        world.records("wake").await.len(),
-        0,
-        "no wake during the sleep"
+        wakes.len(),
+        1,
+        "one person entry and no second start: {wakes:?}"
     );
-    world.sleep_gate().end(world.agent_id());
-    world.wait_for_typed_line().await;
-    assert_eq!(world.records("wake").await.len(), 1);
+    assert_eq!(wakes[0]["actor"], "user");
+    assert_eq!(
+        wakes[0]["detail"],
+        format!("joined the wake of a directive from {SENDER_NAME}")
+    );
+    assert_eq!(world.client.status_of(&world.agent).await, "asleep");
+    assert_eq!(world.typed(), "", "nothing is typed while the wake runs");
+
+    ticket.finish(Some(ResumeResult::Continued));
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    let item = world.item().await.expect("the item");
+    assert_eq!(item["answer"]["state"], "waits", "{item}");
     world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answer_accepted_while_a_wake_on_directive_is_at_waking_joins_it() {
+    Box::pin(an_answer_joins_a_wake_on_directive_at(WakeStage::Waking)).await;
+}
+
+#[tokio::test]
+async fn an_answer_accepted_while_a_wake_on_directive_is_at_checking_joins_it() {
+    Box::pin(an_answer_joins_a_wake_on_directive_at(WakeStage::Checking)).await;
 }
 
 #[tokio::test]
@@ -318,5 +354,171 @@ async fn an_answer_sent_while_the_agent_holds_the_status_order_is_accepted_after
     assert_eq!(accepted["ok"], true, "{accepted}");
     assert_eq!(accepted["result"]["waits_for_wake"], true, "{accepted}");
     world.wait_for_typed_line().await;
+    world.stop().await;
+}
+
+impl World {
+    fn book(&self) -> &WakeBook {
+        &self.office.serving.office.services.hierarchy.wake_book
+    }
+
+    async fn wait_for_join_record(&mut self) {
+        let deadline = Instant::now() + LIMIT;
+        while self.records("wake").await.is_empty() {
+            assert!(Instant::now() < deadline, "the join was never recorded");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    fn settle_and_finish(&self, ticket: WakeTicket, reason: &str, result: ResumeResult) {
+        held_wakes::settle_and_finish(
+            &self.office.serving.office.services,
+            self.agent_id(),
+            ticket,
+            reason,
+            result,
+        );
+    }
+
+    async fn withdrawn_answer_records(&mut self) -> usize {
+        self.records("answer")
+            .await
+            .iter()
+            .filter(|record| {
+                record["detail"]
+                    .as_str()
+                    .is_some_and(|detail| detail.starts_with("answer withdrawn"))
+            })
+            .count()
+    }
+}
+
+/// A joined answer whose wake ends with `reason` is withdrawn once by the
+/// settle step, and the answer flow withdraws nothing more.
+async fn a_joined_answer_is_withdrawn_once_with(reason: &str, result: ResumeResult) {
+    let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
+    let ticket = hold_wake_on_directive(&world, WakeStage::Waking).await;
+    let accepted = world.answer().await;
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    world.wait_for_join_record().await;
+
+    world.settle_and_finish(ticket, reason, result);
+
+    let item = world
+        .wait_until("the answer to come back", |item| {
+            item["answer"]["state"] == "not_delivered"
+        })
+        .await;
+    assert_eq!(item["answer"]["reason"], reason, "{item}");
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    assert_eq!(world.withdrawn_answer_records().await, 1);
+    assert_eq!(world.typed(), "");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_joined_answer_whose_wake_ends_on_hold_is_withdrawn_once_by_the_settle_step() {
+    let reason = "the wake ended on hold: the new session ended";
+    Box::pin(a_joined_answer_is_withdrawn_once_with(
+        reason,
+        ResumeResult::Held {
+            reason: reason.to_owned(),
+        },
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn a_joined_answer_whose_first_start_fails_while_asleep_is_withdrawn_once_by_the_settle_step()
+{
+    let reason = "the wake did not start: the working folder is gone";
+    Box::pin(a_joined_answer_is_withdrawn_once_with(
+        reason,
+        ResumeResult::NotContinued {
+            reason: reason.to_owned(),
+        },
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn an_answer_that_the_person_withdrew_before_its_claim_starts_no_wake() {
+    let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
+    // A settling wake holds every claim until it ends.
+    let ticket = hold_wake_on_directive(&world, WakeStage::Waking).await;
+    assert!(world.book().mark_settling(&ticket));
+    let accepted = world.answer().await;
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    let listed = world
+        .client
+        .ask("directive.waiting.list", json!({"agent_id": world.agent}))
+        .await;
+    let entry = listed["result"]["entries"][0].clone();
+    let withdrawn = world
+        .client
+        .ask(
+            "directive.waiting.withdraw",
+            json!({
+                "agent_id": world.agent,
+                "entry_id": entry["entry_id"],
+                "version": entry["version"],
+            }),
+        )
+        .await;
+    assert_eq!(withdrawn["result"]["withdrawn"], true, "{withdrawn}");
+
+    ticket.finish(None);
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+
+    assert_eq!(world.records("wake").await.len(), 0, "no wake started");
+    assert_eq!(world.client.status_of(&world.agent).await, "asleep");
+    assert_eq!(records_of(world.office.records_path()).len(), 1);
+    assert!(world.book().stage(world.agent_id()).is_none());
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answers_own_wake_that_cannot_start_withdraws_it_once_and_types_nothing() {
+    let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
+    fs::remove_dir_all(world.office.work_path()).expect("the working folder goes");
+
+    let accepted = world.answer().await;
+
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    let item = world
+        .wait_until("the answer to come back", |item| {
+            item["answer"]["state"] == "not_delivered"
+        })
+        .await;
+    let reason = item["answer"]["reason"].as_str().expect("reason");
+    assert!(reason.starts_with("the wake did not start: "), "{reason}");
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    assert_eq!(world.withdrawn_answer_records().await, 1);
+    assert_eq!(world.typed(), "");
+    assert_eq!(world.client.status_of(&world.agent).await, "asleep");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answers_own_wake_that_finds_the_agent_no_longer_asleep_starts_nothing() {
+    let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
+    // A settling wake holds the claim of the answer until it ends.
+    let ticket = hold_wake_on_directive(&world, WakeStage::Waking).await;
+    assert!(world.book().mark_settling(&ticket));
+    let accepted = world.answer().await;
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    world.client.start(&world.agent).await;
+    world
+        .client
+        .wait_for_status(&world.agent, "waiting_for_input")
+        .await;
+
+    ticket.finish(None);
+
+    // The new session of the agent is not the session of the answer, so the
+    // answer is withdrawn there; what matters is that no wake starts.
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    assert_eq!(world.records("wake").await.len(), 0, "no wake started");
+    assert!(world.book().stage(world.agent_id()).is_none());
     world.stop().await;
 }
