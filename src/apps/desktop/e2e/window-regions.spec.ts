@@ -82,6 +82,65 @@ test("a navigation row shows its view and adds its tab, and a tab closes", async
   );
 });
 
+test("a middle click closes a tab that is not shown and ignores Office", async ({
+  page,
+}) => {
+  const tabs = page.getByRole("list", { name: "Open views" });
+  const navigation = page.getByRole("navigation");
+  await navigation.getByRole("link", { name: "Templates" }).click();
+  await navigation.getByRole("link", { name: "Tasks" }).click();
+  await expect(tabs.getByRole("listitem")).toHaveText([
+    /^Office/,
+    /^Tasks/,
+    /^Templates/,
+  ]);
+
+  await tabs
+    .getByRole("button", { name: "Templates", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/, /^Tasks/]);
+  await expect(
+    tabs.getByRole("button", { name: "Tasks", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await tabs
+    .getByRole("button", { name: "Office", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/, /^Tasks/]);
+
+  await tabs
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/]);
+});
+
+test("the middle button press on a tab has its default blocked, so no selection paste or autoscroll starts", async ({
+  page,
+}) => {
+  const tab = page
+    .getByRole("list", { name: "Open views" })
+    .getByRole("button", { name: "Office", exact: true });
+  // A listener on the document runs after the tab's own handler.
+  const wasPrevented = await tab.evaluate((element) => {
+    const result: Record<string, boolean> = {};
+    for (const button of [0, 1]) {
+      const record = (event: MouseEvent): void => {
+        result[button] = event.defaultPrevented;
+      };
+      document.addEventListener("mousedown", record, { once: true });
+      element.dispatchEvent(
+        new MouseEvent("mousedown", {
+          button,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+    return result;
+  });
+  expect(wasPrevented).toEqual({ 0: false, 1: true });
+});
+
 test("the navigation counts and the status bar show as text", async ({
   page,
 }) => {

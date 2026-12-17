@@ -1,5 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import {
+    closeOnMiddleClick,
+    suppressMiddlePress,
+  } from "./focus/middle-click";
   import { tabIndexAfterKey } from "./focus/tab-keys";
   import { VIEW_ICON_PATHS } from "./view-icons";
   import { VIEW_NAMES } from "./view-names";
@@ -94,7 +98,8 @@
 </script>
 
 <!-- A list and not a tab list: every tab but Office has a close control of
-  its own, and a tab list may own only tabs. -->
+  its own, and a tab list may own only tabs. A middle click on a tab does what
+  its close control does; Office has none, so it ignores the click. -->
 <!-- The edge fades hint that more tabs sit past the edge where scrollbars
   overlay the content and stay hidden until scrolled. The close control is
   24 px wide, the least target size, though its glyph is small. -->
@@ -124,9 +129,16 @@
       class="flex gap-1 overflow-x-auto px-1 py-1"
     >
       {#each openTabs as view, index (view)}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <!-- The middle click is a pointer shortcut; the keyboard has the close
+          control. -->
         <li
           class="flex h-[26px] shrink-0 items-center rounded-md data-[shown=true]:bg-s2"
           data-shown={view === shownView}
+          onmousedown={suppressMiddlePress}
+          onauxclick={view === "office"
+            ? undefined
+            : (event) => closeOnMiddleClick(event, () => onclose(view))}
         >
           <button
             type="button"
@@ -162,9 +174,15 @@
         </li>
       {/each}
       {#each fileTabs as item, index (fileTabKey(item.tab))}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <!-- The middle click is a pointer shortcut; the keyboard has the close
+          control. -->
         <li
           class="flex h-[26px] shrink-0 items-center rounded-md data-[shown=true]:bg-s2"
           data-shown={item.isShown}
+          onmousedown={suppressMiddlePress}
+          onauxclick={(event) =>
+            closeOnMiddleClick(event, () => onclosefile(item.tab))}
         >
           <button
             type="button"

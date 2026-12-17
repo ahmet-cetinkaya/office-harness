@@ -744,6 +744,18 @@ test.describe("file tabs (0039)", () => {
     await expect(fileTab(page).getByText("second line")).toHaveCount(0);
   });
 
+  test("a middle click closes a file tab like its close control", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await openTreeItem(page, "notes.txt");
+    await expect(fileTabButton(page, "notes.txt")).toHaveCount(1);
+
+    await fileTabButton(page, "notes.txt").click({ button: "middle" });
+
+    await expect(fileTabButton(page, "notes.txt")).toHaveCount(0);
+  });
+
   test("shows a markdown file rendered", async ({ page }) => {
     await openFileView(page);
     await openTreeItem(page, "doc.md");
