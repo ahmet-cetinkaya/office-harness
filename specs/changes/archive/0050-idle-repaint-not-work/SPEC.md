@@ -1,7 +1,7 @@
 ---
-status: approved
+status: shipped
 shape: small
-capability: server-and-terminal
+capability: agent-status
 supersedes:
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-12

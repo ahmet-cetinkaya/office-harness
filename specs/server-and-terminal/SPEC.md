@@ -9,6 +9,9 @@ A background server keeps the agent CLIs running on one machine, and the desktop
 Archived change specs merged here:
 
 - [0001-office-server-and-terminal](../changes/archive/0001-office-server-and-terminal/SPEC.md)
+- [0038-terminal-appearance-and-editing](../changes/archive/0038-terminal-appearance-and-editing/SPEC.md) (modifies 0001/FR-017 only; its other entries are in [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md))
+- [0048-stale-server-build](../changes/archive/0048-stale-server-build/SPEC.md)
+- [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0001/FR-014 only; its other entries are in [Exact agent status from CLI hooks](../agent-status/SPEC.md))
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md)
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](../agent-status/SPEC.md))
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
@@ -26,8 +29,8 @@ Modified requirements:
 |---|---|---|
 | 0001/FR-011 | 0030, 0035, 0037 | Change 0001, Requirements |
 | 0001/FR-012 | 0044 | Change 0001, Requirements |
-| 0001/FR-014 | 0018, 0024 | Change 0001, Requirements |
-| 0001/FR-017 | 0003, 0008 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
+| 0001/FR-014 | 0018, 0024, 0050 | Change 0001, Requirements |
+| 0001/FR-017 | 0003, 0008, 0038 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
 | 0001/FR-020 | 0024, 0053, 0057 | Change 0001, Requirements |
 
 Changes of other capabilities that this file names:
@@ -52,6 +55,8 @@ Changes of other capabilities that this file names:
 - 0025, 0034, 0035: [Scheduled directives](../scheduled-directives/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
 - 0027: [Task board](../task-board/SPEC.md)
+- 0038: [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md)
+- 0050: [Exact agent status from CLI hooks](../agent-status/SPEC.md)
 
 ## Change 0001: Office server and terminal
 
@@ -74,10 +79,10 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and each definition change with its actor, its target agent, the names of the fields that changed, for a rename the old and the new name, and its time, and no command value, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035, 0037)
 - **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and archive it from the desktop app, and restore and delete permanently an archived agent (0044). (modified by 0044)
 - **0001/FR-013** (US1): THE SYSTEM SHALL let the user create a project with a name and a folder, and assign each agent to at most one project.
-- **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no output during the quiet period; for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024)
+- **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no visible output during the quiet period (0050/FR-001); for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024, 0050)
 - **0001/FR-015** (US1): THE SYSTEM SHALL run each agent CLI in its own pseudo-terminal, so that full-screen display, colors, cursor movement, and control keys behave as in the user's native terminal.
 - **0001/FR-016** (US1): WHEN the user attaches to an agent, THE SYSTEM SHALL show the agent's recent output followed by its live output.
-- **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003 and 0008; the final text is under [Change 0008](../needs-you-queue/SPEC.md)) [Change 0007](../hold-and-limits/SPEC.md) widened this list by one shortcut. See the note after the success criteria of change 0007. Active change 0008 (needs you queue, not shipped yet) modifies 0001/FR-017 again: it adds the jump shortcut to the list.
+- **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003, 0008, and 0038; the final text is under [Change 0008](../needs-you-queue/SPEC.md)) [Change 0007](../hold-and-limits/SPEC.md) widened this list by one shortcut. See the note after the success criteria of change 0007. Active change 0008 (needs you queue, not shipped yet) modifies 0001/FR-017 again: it adds the jump shortcut to the list.
 - **0001/FR-018** (US1): WHEN the user resizes the terminal view, THE SYSTEM SHALL resize the agent's terminal to the new size.
 - **0001/FR-019** (US1): WHEN the user detaches from a terminal or the desktop app closes, THE SYSTEM SHALL keep the agent running and keep recording its output.
 - **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run. (modified by 0024, 0053, and 0057)
@@ -252,6 +257,53 @@ The office runs `claude`, `codex`, `gemini`, and `opencode` as known agent CLIs,
 - The Pi project's separate mascot character; animation beyond 0032 and 0051.
 - Kinds for other CLIs (for example, a command `aider ...` still runs as a general command).
 - Split: proposed 0053 Pi sessions and status, then a separate change for the Pi character and mascot; kept as one because the owner asked for the Pi mascot to live in this change.
+
+## Change 0048: Replace a stale server copy and name a server of another build
+
+### Intent
+
+The app and the login start copy of the server can come from different builds of the same version. Login start keeps the first copy of a version, so a newer build of that version never replaces it, and the app then talks to an older server without a word. The person sees errors such as "unknown setting: code_editor" for each new feature instead of one clear cause. This change makes the app start replace a copy of the same version whose bytes differ, and makes the app name a running server of another build, with one action to restart it.
+
+### Context
+
+- Login start copies the server program to `bin/<version>/` in the data folder and starts that copy at login (0001, plan D13). The app asks for this at each start with `register --at-app-start`, which does nothing when the copy of this version exists.
+- The server writes `server.json` with its protocol and version at each start. The app reads it before it connects and shows "The server has another version", with a Restart action, when the version differs.
+- A copy is written beside its target and moved into place in one step, so a running server keeps its own program file.
+
+### Requirements
+
+- **0048/FR-001** WHEN the app starts and the copy of this version exists with bytes that differ from the server program next to the app, THE SYSTEM SHALL replace the copy with the app's server program. The login item keeps its entry as it is.
+- **0048/FR-002** The replacement of FR-001 writes the new copy beside the old one and moves it into place in one step. A server that runs from the old copy keeps running from its own program file.
+- **0048/FR-003** The app start replaces no copy after `office-harnessd unregister` turned login start off, and changes nothing when the copy has the same bytes.
+- **0048/FR-004** At each start the server writes a build id into `server.json`: the SHA-256 of its own program file, as lowercase hex.
+- **0048/FR-005** WHEN the server has the app's protocol and version but its build id differs from the build id of the server program next to the app, or `server.json` has no build id, THE SYSTEM SHALL show that the running server is another build of the same version, with the Restart action of a version mismatch, instead of the office.
+- **0048/FR-006** WHEN the app cannot read the server program next to it, THE SYSTEM SHALL compare protocol and version only, as before this change.
+
+### Success criteria
+
+- **0048/SC-001** A unit test shows that an app start with a copy of different bytes replaces the copy and does not enable the login item again; a copy with the same bytes and the turned-off marker each leave the copy as it is.
+- **0048/SC-002** A unit test shows that `server.json` holds the build id of FR-004.
+- **0048/SC-003** Unit tests show that the app finds no problem for the same build, a restartable mismatch for another build and for a missing build id, and no build check when its own build id is unknown.
+- **0048/SC-004** An e2e test shows the same-version text and the Restart action, with no serious or critical axe violation.
+
+### Edge cases
+
+- On Windows a running program file cannot be replaced. The replacement then fails, the old copy stays, the app writes the failure to its log, and the next app start tries again. The Restart action of FR-005 ends the old server. Before the app starts a server, it replaces the copy as in FR-001, now that no server runs from it, so the next login starts the new build.
+- A server of an earlier release of this change writes no build id: FR-005 counts it as another build.
+
+### Assumptions
+
+- **0048/A1** A build id from the program bytes is exact for every kind of build, also for a development build in which code changed without a version change.
+- **0048/A2** The build id is computed once per process; the app computes it for the server program next to it, the server for its own program file.
+
+### Out of scope
+
+- Removing copies of older versions.
+- A Restart action that keeps running agents.
+
+### Notes from Deviations
+
+- 0001 plan D13 replaced a copy only on the first start of a new version. This change also replaces a copy of the same version whose bytes differ (FR-001).
 
 ## Change 0061: Office backup and restore
 
@@ -484,7 +536,10 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0001-office-server-and-terminal - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
+- 0038-terminal-appearance-and-editing - 2026-12-17 - modified 0001/FR-017; the change itself is folded into [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md)
 - 0044-agent-archive - 2026-12-13 - modified 0001/FR-012; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
+- 0048-stale-server-build - 2026-12-17
+- 0050-idle-repaint-not-work - 2026-12-17 - modified 0001/FR-014; the change itself is folded into [Exact agent status from CLI hooks](../agent-status/SPEC.md)
 - 0053-pi-agent-kind - 2026-12-13
 - 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](../agent-status/SPEC.md)
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](../scheduled-directives/SPEC.md)

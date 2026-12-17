@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-11
 shape: full
