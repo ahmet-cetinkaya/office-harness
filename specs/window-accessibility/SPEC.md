@@ -20,7 +20,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0033/SC-004, by 0040 and 0049; its final text is under Change 0033, Success criteria. 0033, 0045, 0046, and 0073 modified no requirement of an earlier change.
+- Modified requirements: 0033/SC-004, by 0040 and 0049; its final text is under Change 0033, Success criteria. 0033, 0045, 0046, and 0077 modified no requirement of an earlier change.
 
 Changes of other capabilities that this file names:
 
@@ -344,7 +344,7 @@ Every field of the desktop app where the person picks one option from a list, su
 
 None.
 
-## Change 0073: Middle click closes a view tab
+## Change 0077: Middle click closes a view tab
 
 ### Intent
 
@@ -352,14 +352,14 @@ A middle click on a tab is the usual way to close it in a browser or an editor. 
 
 ### Requirements
 
-- **0073/FR-001** WHEN the user clicks the middle mouse button on a view tab, including a file tab, THE SYSTEM SHALL do what that tab's close control does, with the same result and the same focus afterward (0039/A7). The view tab strip is the only tab strip that closes tabs; the agent tabs have no close control and are not changed.
-- **0073/FR-002** WHEN the user clicks the middle mouse button on the Office tab, which has no close control, THE SYSTEM SHALL do nothing.
-- **0073/FR-003** WHEN the user presses the middle mouse button on a view tab, THE SYSTEM SHALL block the default action of the press, so that no primary selection paste and no autoscroll starts on the tab.
+- **0077/FR-001** WHEN the user clicks the middle mouse button on a view tab, including a file tab, THE SYSTEM SHALL do what that tab's close control does, with the same result and the same focus afterward (0039/A7). The view tab strip is the only tab strip that closes tabs; the agent tabs have no close control and are not changed.
+- **0077/FR-002** WHEN the user clicks the middle mouse button on the Office tab, which has no close control, THE SYSTEM SHALL do nothing.
+- **0077/FR-003** WHEN the user presses the middle mouse button on a view tab, THE SYSTEM SHALL block the default action of the press, so that no primary selection paste and no autoscroll starts on the tab.
 
 ### Success criteria
 
-- **0073/SC-001** A test clicks the middle button on a view tab that is not shown, on the shown tab, and on a file tab, and each closes as with its close control; the same click on the Office tab changes nothing.
-- **0073/SC-002** A test presses the middle button on a view tab and finds the default action of the press blocked, and finds it not blocked for the left button.
+- **0077/SC-001** A test clicks the middle button on a view tab that is not shown, on the shown tab, and on a file tab, and each closes as with its close control; the same click on the Office tab changes nothing.
+- **0077/SC-002** A test presses the middle button on a view tab and finds the default action of the press blocked, and finds it not blocked for the left button.
 
 ### Out of scope
 
@@ -372,4 +372,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0033-window-accessibility - 2026-12-03
 - 0045-dialog-footer - 2026-12-17
 - 0046-select-field - 2026-12-17
-- 0073-middle-click-close-tab - 2026-12-18
+- 0077-middle-click-close-tab - 2026-12-18
