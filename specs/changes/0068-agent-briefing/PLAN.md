@@ -1,9 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0068-agent-briefing/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at fddc02c on 2026-12-14; the owner may overturn it)
+approved_at: 2026-12-14
 ---
 
 # Plan: Agent briefing and the office channel (0068)
@@ -54,6 +54,16 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **CLI facts (checked offline on 2026-12-13 and 2026-12-14, `--help` of the installed program, no sign-in):** `claude` 2.1.341 takes `--append-system-prompt <text>` (adds to its own prompt and the project files) and `--disallowedTools <tools...>`. What `--append-system-prompt` does at a `--resume` start (adds the new text, keeps only the first text, or replaces it) does not show in `--help`; T2 probes it. `codex` 0.166 takes `-c developer_instructions=<toml value>` and a positional `[PROMPT]`. `gemini` 0.70 takes `-i <prompt>` (prompt, then interactive). `opencode` 2.2.5 takes `--prompt <text>`. `agy` 1.4.8 takes `-i <prompt>`. No documented start option turns off the cross-session messaging of `claude`; `--disallowedTools` with its tool names is the candidate that T2 checks.
 - **Living specs:** flat `specs/<capability>/SPEC.md`; 0031/FR-005 lives in `specs/agent-panel/SPEC.md:207`. The hierarchy protocol contract is `specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md:61` (stale); README is the live contract of the helper.
 - **Gates:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on touched crates (Rust 1.100 lints: a message on `assert!(x.is_empty())`, box large futures), touched-crate tests, `scripts/check-boundaries.sh`, `scripts/check-commit-msg.sh`; in `src/apps/desktop`: `bun test src`, `svelte-check`, eslint, prettier, Playwright. Heavy runs one at a time through the floor's lock. QA uses a scratch data folder, a scratch `HOME`, and stub programs; never the owner's office database, `.env`, or CLI configuration.
+
+### Start re-read on main 6aea853 (2026-12-17)
+
+- 0044 is on `main` (#288, `adce4ef`); its script is `0015_agent_archive.sql`, so the next free agent script is `0016` and D1's name `0016_agent_persona_briefing.sql` stands.
+- 0069 is not on `main` (A9): T12 restates 0031/FR-005 on the text of 0031.
+- `ActionKind::ALL` has 40 entries at the start (Context said 33, read before 0044, 0052, 0058, 0063, and 0061 added kinds).
+- 0053 (Pi) is on `main` (#291): `pi` is a known adapter kind now. The spec keeps `pi` out of scope for the briefing, so `pi` gets the way `none` until a later change.
+- Gates on this base: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `scripts/check-boundaries.sh` and its `--self-test`, and `cargo test --workspace` (193 test groups) pass.
+- The rollback check of T1 (an older build opens a database that holds the new script) runs in T3, because the script does not exist before T3.
+- T2 waits for the owner: its two signed-in probes cannot run while the owner is away, so T6 does not start; T3, T4, T5, and T8 go first.
 
 ## Decisions
 

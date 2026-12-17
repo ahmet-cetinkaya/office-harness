@@ -1,9 +1,9 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: agent-briefing
 plan: specs/changes/0068-agent-briefing/PLAN.md
-supersedes:
+supersedes: 0031/FR-005
 approved_by: owner (independent gate PASS at cefb8c1)
 approved_at: 2026-12-13T19:09:00Z
 ---
@@ -273,3 +273,7 @@ A definition agent sets and changes the personas of its own subtree through the 
 - Q: Do templates (0009) carry a persona, and does the Organization view show it? Answer: not in this change; a later change adds the persona to templates; decided on the owner's behalf, owner may overturn (Out of scope).
 - Q: Does the briefing list direct members only, or the whole subtree? Answer: direct members, at most 20 names, and "who am I" and the subtree read for the rest; decided on the owner's behalf, owner may overturn (FR-001, FR-008).
 - Q: Does a continued session (resume, wake, or a picked session) get the briefing again? Answer: yes for `start instructions`, which costs no turn; for `first prompt` and `typed`, only when the given briefing differs from the current one; decided on the owner's behalf, owner may overturn (FR-002, A3).
+
+## Deviations
+
+- Deviation 2 (FR-002): on Windows, when a CLI starts through a batch file, an npm `.cmd` shim included, the office uses the way `typed`, because a multi-line argument cannot pass the command interpreter unchanged and FR-002 forbids a shell. The briefing section names this reason. Accepted with the approval of the plan.
