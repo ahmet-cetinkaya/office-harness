@@ -410,9 +410,10 @@ pub async fn confirm_office_import(
     office_transfer::confirm_import(connection.inner(), &import_id).await
 }
 
-/// Opens a page of the repository in the system browser (0042). The core
-/// refuses any other address, so the webview cannot open one. The launcher
-/// can wait a moment for the browser, so it runs off the main thread.
+/// Opens a page of the repository, or the support page, in the system browser
+/// (0042). The core refuses any other address, so the webview cannot open
+/// one. The launcher can wait a moment for the browser, so it runs off the
+/// main thread.
 #[tauri::command]
 pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
     tauri::async_runtime::spawn_blocking(move || repository_links::open_repository_link(&url))
