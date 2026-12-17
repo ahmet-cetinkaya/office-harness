@@ -507,6 +507,7 @@
       <FailureMessage
         lead={office.notice.lead}
         message={office.notice.message}
+        isReportable={office.notice.isNote !== true}
       />
     {/if}
 

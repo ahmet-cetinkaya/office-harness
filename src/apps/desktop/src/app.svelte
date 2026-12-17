@@ -233,7 +233,7 @@
   // The Report window reads the kinds of the agents when it opens; only
   // the kinds reach an issue, and none while the app is not connected.
   setAgentKindsSource(() =>
-    isConnected
+    isConnected && panel.office.snapshot.phase === "ready"
       ? agentKindsOf(panel.office.snapshot.agents.map((agent) => agent.command))
       : null,
   );
