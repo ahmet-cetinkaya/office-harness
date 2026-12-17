@@ -11,11 +11,17 @@
 #[cfg(windows)]
 use std::ffi::c_void;
 #[cfg(windows)]
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 #[cfg(windows)]
 use std::io;
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt;
+#[cfg(windows)]
+use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
@@ -28,17 +34,22 @@ use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
 #[cfg(windows)]
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT,
-    SetNamedSecurityInfoW,
+    SetNamedSecurityInfoW, SetSecurityInfo,
 };
 #[cfg(windows)]
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION,
 };
+#[cfg(windows)]
+use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_WRITE, WRITE_DAC};
 
 const SYSTEM_ALIAS: &str = "SY";
 const FULL_CONTROL: &str = "FA";
 const FOLDER_ACE_FLAGS: &str = "OICI";
 const FILE_ACE_FLAGS: &str = "";
+/// No other open of the file, not even a read, while this handle lives.
+#[cfg(windows)]
+const NO_SHARING: u32 = 0;
 
 /// True for a SID in its text form, `S-1-` and then at least two groups of
 /// digits joined by `-`, so that no other text reaches the SDDL string.
@@ -92,6 +103,43 @@ pub fn restrict_folder(folder: &Path) -> io::Result<()> {
 #[cfg(windows)]
 pub fn restrict_file(path: &Path) -> io::Result<()> {
     restrict(path, FILE_ACE_FLAGS)
+}
+
+/// Creates the file with share mode 0, so no other open reaches it, and sets
+/// the protected owner-only access list through the handle before any byte is
+/// written. `WRITE_DAC` is asked for so that the handle may set the list.
+#[cfg(windows)]
+pub fn create_new_private_file(path: &Path) -> io::Result<File> {
+    let sddl = owner_only_sddl(&current_user_sid()?, FILE_ACE_FLAGS);
+    let descriptor = parse_sddl(&sddl)?;
+    let dacl = dacl_of(&descriptor)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(NO_SHARING)
+        .access_mode(FILE_GENERIC_WRITE | WRITE_DAC)
+        .open(path)?;
+    // SAFETY: the handle is open while `file` lives; `dacl` points into
+    // `descriptor`, which is alive until the end of this function; the owner,
+    // group and SACL arguments are null and are not selected by the flags.
+    let code = unsafe {
+        SetSecurityInfo(
+            file.as_raw_handle(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            dacl,
+            ptr::null(),
+        )
+    };
+    if code != ERROR_SUCCESS {
+        drop(file);
+        // The file is this call's own, so removing it touches nothing else.
+        let _ = fs::remove_file(path);
+        return Err(io::Error::from_raw_os_error(code.cast_signed()));
+    }
+    Ok(file)
 }
 
 /// Replaces the whole access list of `path` in one call. The new list is
@@ -194,8 +242,11 @@ fn current_user_sid() -> io::Result<String> {
     ]
     .iter()
     .collect();
+    // No console window flashes up on each export of the desktop app.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = Command::new(tool)
         .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()?;
     if !output.status.success() {
         return Err(io::Error::other("whoami failed"));

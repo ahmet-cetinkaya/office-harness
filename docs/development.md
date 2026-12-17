@@ -32,6 +32,8 @@ Tauri needs the server program for the desktop app to exist, so the recipes that
 
 CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linux. The `justfile` sets PowerShell as the Windows shell. Every recipe is written to run there, but CI does not run `just` on Windows. The boundary check runs through `bash`, which Git for Windows provides. The commands are the same ones that `.github/workflows/ci.yml` runs.
 
+To try the desktop app by hand without touching your own office, build it with `bunx tauri build --debug --no-bundle` in `src/apps/desktop`, then run `scripts/scratch-desktop.sh <app binary> <office-harnessd binary>`. The script refuses your own data folder, runs the app in a scratch home, stops the scratch server at the end, and fails when your login items changed.
+
 `bun run tauri build` builds the installers for your OS. They appear under `target/release/bundle/`.
 
 ## README screenshots

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-confirm-office-import"
+description = "Enables the confirm_office_import command without any pre-configured scope."
+commands.allow = ["confirm_office_import"]
+
+[[permission]]
+identifier = "deny-confirm-office-import"
+description = "Denies the confirm_office_import command without any pre-configured scope."
+commands.deny = ["confirm_office_import"]

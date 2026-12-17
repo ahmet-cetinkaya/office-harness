@@ -13,7 +13,7 @@ office-harness is a self-hosted control room for AI agent CLIs. A background ser
 | [Agent lifecycle](agent-lifecycle.md)                | Resuming interrupted agents, leftover processes, idle sleep, and starting the server at login.                                 |
 | [Supported CLIs](supported-clis.md)                  | The CLIs the presets know, the sign-in check, status from CLI hooks, and Pi.                                                   |
 | [Agent API](agent-api.md)                            | How an agent calls the office, secrets, the board, schedules, and definition changes made by agents.                           |
-| [Data, token, and troubleshooting](operations.md)    | The data folder, the office token, troubleshooting, and the known limits.                                                      |
+| [Data, token, and troubleshooting](operations.md)    | The office backup, the data folder, the office token, troubleshooting, and the known limits.                                   |
 | [Development](development.md)                        | The toolchain, the `just` recipes, the dependency age rule, CI, and the README screenshots.                                    |
 
 ## Design and behavior

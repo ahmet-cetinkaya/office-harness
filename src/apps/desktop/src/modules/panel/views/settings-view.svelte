@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { OfficeBackupSection } from "../../backup";
   import { CodeEditorSection } from "../../code-editor";
   import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
@@ -48,9 +49,16 @@
     security: {
       id: "settings-security-heading",
       title: "Security",
-      description: "Keys that agents read, and the token of this office.",
+      description:
+        "Keys that agents read, the token of this office, and its backup file.",
     },
   } as const;
+
+  // The sections read the office once when they mount, so an import mounts
+  // them again; a stale form would otherwise write the old values back
+  // (0061 D17). The backup section stays, because it shows the result.
+  let replaceCount = $state(0);
+  $effect(() => store.backup.whenReplaced(() => (replaceCount += 1)));
 
   const agents = $derived(
     store.office.snapshot.agents.map((agent) => ({
@@ -68,9 +76,11 @@
   >
     Settings
   </h1>
-  {@render group(GROUPS.safety, safetyGroup)}
-  {@render group(GROUPS.agents, agentsGroup)}
-  {@render group(GROUPS.editor, editorGroup)}
+  {#key replaceCount}
+    {@render group(GROUPS.safety, safetyGroup)}
+    {@render group(GROUPS.agents, agentsGroup)}
+    {@render group(GROUPS.editor, editorGroup)}
+  {/key}
   {@render group(GROUPS.appearance, appearanceGroup)}
   {@render group(GROUPS.security, securityGroup)}
 </section>
@@ -111,6 +121,9 @@
 {/snippet}
 
 {#snippet securityGroup()}
-  <SecretsSection controller={store.secrets} {agents} {onannounce} />
-  <TokenSection controller={store.token} />
+  {#key replaceCount}
+    <SecretsSection controller={store.secrets} {agents} {onannounce} />
+    <TokenSection controller={store.token} />
+  {/key}
+  <OfficeBackupSection controller={store.backup} {onannounce} />
 {/snippet}

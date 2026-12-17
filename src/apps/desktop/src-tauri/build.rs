@@ -21,6 +21,10 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "open_in_editor",
     "pick_folder",
     "set_app_icon",
+    "export_office_file",
+    "import_office_file",
+    "preview_office_import",
+    "confirm_office_import",
 ];
 
 fn main() {

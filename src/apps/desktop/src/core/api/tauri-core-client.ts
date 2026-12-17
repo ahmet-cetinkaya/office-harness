@@ -68,6 +68,12 @@ export function createTauriCoreClient(): CoreClient {
     exportTemplatesFile: (contents) =>
       call("export_templates_file", { contents }),
     importTemplatesFile: () => call("import_templates_file"),
+    exportOfficeFile: (exportId) => call("export_office_file", { exportId }),
+    importOfficeFile: () => call("import_office_file"),
+    previewOfficeImport: (uploadId) =>
+      call("preview_office_import", { uploadId }),
+    confirmOfficeImport: (importId) =>
+      call("confirm_office_import", { importId }),
   };
 }
 
