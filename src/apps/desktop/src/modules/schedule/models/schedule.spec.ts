@@ -425,14 +425,21 @@ describe("maker, last changer, and changes (0035)", () => {
       "changed_by_agent",
       "switched_off_by_person",
       "template_refused",
+      "imported",
     ] as const;
     for (const reason of officeReasons) {
       expect(OFF_REASON_TEXT[reason]).toContain("only you can switch it on");
     }
-    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(10);
+    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(11);
     expect(
       offReasonText(schedule({ off_reason: "switched_off_by_person" })),
     ).toStartWith("Switched off by you:");
+  });
+
+  test("a schedule that came in with an imported office reads its reason (0061)", () => {
+    expect(offReasonText(schedule({ on: false, off_reason: "imported" }))).toBe(
+      "Switched off by the office: it came in off with an imported office; only you can switch it on again.",
+    );
   });
 
   test("a change reads as who, what, and which fields", () => {

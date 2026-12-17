@@ -27,7 +27,8 @@ export type OffReason =
   | "out_of_subtree"
   | "changed_by_agent"
   | "switched_off_by_person"
-  | "template_refused";
+  | "template_refused"
+  | "imported";
 
 /** Who made a schedule: the person, or an agent by id, shown by its name. */
 export type Maker =
@@ -156,6 +157,7 @@ export const OFF_REASON_TEXT: Record<OffReason, string> = {
   changed_by_agent: `an agent changed its target, parent, or text; ${ONLY_PERSON_SWITCHES_ON}`,
   switched_off_by_person: `it was made by an agent and you switched it off; ${ONLY_PERSON_SWITCHES_ON}`,
   template_refused: `its parent, command, or folder no longer passes the rules of a new schedule; ${ONLY_PERSON_SWITCHES_ON}`,
+  imported: `it came in off with an imported office; ${ONLY_PERSON_SWITCHES_ON}`,
 };
 
 const RESULT_TEXT: Record<string, string> = {
