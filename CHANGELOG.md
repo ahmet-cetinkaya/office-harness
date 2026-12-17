@@ -2,6 +2,12 @@
 
 All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
+
 ## [0.1.0] - 2026-12-17
 
 First release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
