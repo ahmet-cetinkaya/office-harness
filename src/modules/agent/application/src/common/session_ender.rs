@@ -50,7 +50,8 @@ impl SessionEnder {
 
     /// Stops the child, then sets `stopped` and closes the session. A child
     /// that ended on its own a moment ago changes nothing here: its exit
-    /// event sets the final status.
+    /// event sets the final status. A child whose exit waits for its retry
+    /// without the status options is stopped here, and the retry never runs.
     ///
     /// # Errors
     /// `Internal` when the child cannot be ended, which leaves the status as
@@ -58,6 +59,9 @@ impl SessionEnder {
     pub fn stop(&self, agent: &mut Agent) -> Result<(), ApplicationError> {
         match self.stop_child(agent)? {
             ChildEnd::Stopped => self.record_end(agent, StatusEvent::StoppedByUser),
+            ChildEnd::AlreadyGone if self.terminals.take_pending_retry(agent.id) => {
+                self.record_end(agent, StatusEvent::StoppedByUser)
+            }
             ChildEnd::AlreadyGone => Ok(()),
         }
     }
@@ -70,7 +74,10 @@ impl SessionEnder {
     /// # Errors
     /// As `stop`.
     pub fn stop_for_restart(&self, agent: &mut Agent) -> Result<(), ApplicationError> {
-        self.stop_child(agent)?;
+        if self.stop_child(agent)? == ChildEnd::AlreadyGone {
+            // The restart replaces a retry that waited.
+            let _ = self.terminals.take_pending_retry(agent.id);
+        }
         self.record_end(agent, StatusEvent::StoppedByUser)
     }
 

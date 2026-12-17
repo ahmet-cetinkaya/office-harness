@@ -29,6 +29,7 @@ use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
+use super::options_retry_run::{GatewayRetries, spawn_options_retries};
 use super::process_scan::spawn_process_scan;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
@@ -53,7 +54,7 @@ use crate::bootstrap::{
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
-    PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
+    OptionsRetry, PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
     SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
     TempLedger, WakeRecorder,
 };
@@ -104,8 +105,16 @@ fn spawn_terminal_bridges(
         journal: services.agent.journal.clone(),
         waits: services.terminal.person_input.wait_tracker().clone(),
         hooks: services.terminal.hook_sessions.clone(),
-        hook_files: services.hook_files.clone(),
+        hook_launch: services.hook_launch.clone(),
         program_status: Arc::new(hook_bridge),
+        options_retry: Some(OptionsRetry {
+            pending: services.terminal.pending_retries.clone(),
+            agents: Arc::clone(&services.agent_bridge_store),
+            sessions: Arc::clone(&services.agent.sessions),
+            gate: services.agent.sign_in_checks.hook_options().clone(),
+            stopping: Arc::clone(&services.agent.stopping),
+            person_input: services.terminal.person_input.clone(),
+        }),
     }
     .spawn(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
@@ -122,6 +131,18 @@ fn spawn_terminal_bridges(
             hook_events.publish(&hook_changed_event(agent_id, state.as_ref()));
         });
     hook_queue
+}
+
+/// What the agent gateway needs to own the retries without the status
+/// options (0057 D11).
+fn gateway_retries(services: &Services) -> GatewayRetries {
+    GatewayRetries {
+        pending: services.terminal.pending_retries.clone(),
+        change_status: services.agent.change_status.clone(),
+        gate: services.agent.sign_in_checks.hook_options().clone(),
+        agents: Arc::clone(&services.agent_bridge_store),
+        sessions: Arc::clone(&services.agent.sessions),
+    }
 }
 
 /// What a bulk resume and a wake need after their request was answered: they
@@ -522,7 +543,7 @@ impl Server {
             .map_err(ServerError::Bind)?;
         let address = listener.local_addr().map_err(ServerError::Bind)?;
         let port = address.port();
-        services.hook_files.set_port(port);
+        services.hook_launch.set_port(port);
         let start_nonce = RandomNonceSource
             .next_nonce()
             .map_err(ServerError::StartNonce)?;
@@ -606,7 +627,13 @@ impl Server {
         .with_sweep_gate(sweep_gate.clone())
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())
-        .with_hook_sessions(services.terminal.hook_sessions.clone());
+        .with_hook_sessions(services.terminal.hook_sessions.clone())
+        .with_options_retries(gateway_retries(services));
+        spawn_options_retries(
+            agents.clone(),
+            gateway_retries(services),
+            Arc::clone(&services.terminal.runtime),
+        );
         let hierarchy = hierarchy_gateway(services, &events);
         let context = resume_context(services, &agents, &events, options.resume_check_period);
         connect_directive_wakes(services, &context, &events);

@@ -66,6 +66,14 @@ fn a_probe_is_never_cached() {
 }
 
 #[test]
+fn a_pre_release_suffix_is_kept_apart_from_the_release() {
+    assert_eq!(
+        version_of(ended("codex-cli 0.166.0-alpha.2")),
+        ProbedVersion::FoundPreRelease(CliVersion::new(0, 166, 0), "-alpha.2".to_owned())
+    );
+}
+
+#[test]
 fn each_end_of_the_run_maps_to_one_answer() {
     assert_eq!(
         version_of(ended("pi 1.6.1\n")),
@@ -87,4 +95,8 @@ fn each_end_of_the_run_maps_to_one_answer() {
         version_of(StatusRunResult::Skipped),
         ProbedVersion::NoVersion(_)
     ));
+    assert_eq!(
+        version_of(StatusRunResult::UnsafeBatch),
+        ProbedVersion::NoVersion(UNSAFE_BATCH_TEXT.to_owned())
+    );
 }

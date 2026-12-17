@@ -21,6 +21,7 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
     FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
@@ -712,6 +713,8 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
             session_keys: Arc::new(NoSessionKeys),
             presence: Arc::new(EverySessionPresent),
+            settings: Arc::clone(&stores.settings),
+            status_options: StatusOptionsOffer::Unavailable(String::new()),
         },
     )
 }

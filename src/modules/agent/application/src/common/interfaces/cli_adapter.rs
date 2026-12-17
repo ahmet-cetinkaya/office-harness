@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use crate::common::models::{
-    CliVersion, SessionCommand, SessionNaming, SessionPlan, SignIn, TrackedSession, TrackingRequest,
+    CliVersion, SessionCommand, SessionNaming, SessionPlan, SignIn, StatusHookStyle,
+    TrackedSession, TrackingRequest,
 };
 
 /// Follows a started CLI until its own session id is known.
@@ -56,10 +57,21 @@ pub trait CliAdapter: Send + Sync {
         None
     }
 
-    /// Whether sessions of the CLI get the office settings file with the
-    /// status hooks (0024). The default is no.
-    fn status_hooks(&self) -> bool {
-        false
+    /// How sessions of the CLI get the status hooks (0024). The default is
+    /// none.
+    fn status_hook_style(&self) -> StatusHookStyle {
+        StatusHookStyle::None
+    }
+
+    /// Why the office adds no status option to this command line, when the
+    /// command itself is the reason. Only a `RunOptions` CLI is asked. The
+    /// default has none.
+    fn status_options_refusal(
+        &self,
+        _fixed_arguments: &[String],
+        _flags: &[String],
+    ) -> Option<String> {
+        None
     }
 
     /// How the CLI shows the session name of a task session (0052 D2). The

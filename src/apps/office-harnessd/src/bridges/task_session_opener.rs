@@ -24,12 +24,17 @@ use hierarchy_application::common::ports::{
 use kernel::AgentId;
 
 use super::task_session_names::{NameCheck, TaskNameChecks, TaskSessionStores, TitleStep};
-use super::{PersonInput, StatusOrder, StoppingFlag, take_recorded_events};
+use super::{PendingRetries, PersonInput, StatusOrder, StoppingFlag, take_recorded_events};
 
 const STOPPING: &str = "the server is stopping and opens no task session";
 /// The empty line between the startup prompt and the task (0052 D7).
 const PROMPT_SEPARATOR: &str = "\n\n";
 const ID_NOT_FOUND: &str = "the CLI's session id was not found after the submit";
+
+/// Why a task's directive goes back when its run ended early because
+/// `codex` did not accept the status options (0057 D11 part 4).
+const OPTIONS_REFUSED_TASK: &str =
+    "codex did not accept the status options, so send the task again";
 
 /// What the host adds to the opener: the order of starts, the stop flag,
 /// the person's input, and the name steps after the submit.
@@ -42,6 +47,8 @@ pub struct OpenerServices {
     /// which decides whether its name counts as shown (0053 D10).
     pub presence: Arc<dyn SessionPresence>,
     pub name_checks: TaskNameChecks,
+    /// Tells the status bridge which run a task delivery waits for.
+    pub pending_retries: PendingRetries,
 }
 
 /// The hierarchy's `TaskSessionOpener` over the agent module.
@@ -164,6 +171,14 @@ impl TaskSessionOpenerBridge {
         });
     }
 
+    fn stop_waiting(&self, target: AgentId, opened: &OpenedTaskSession) {
+        if let Some(run_id) = SessionId::from_uuid_text(&opened.run_id) {
+            self.services
+                .pending_retries
+                .task_stops_waiting(target, run_id);
+        }
+    }
+
     /// What waited for the submit of a task session that will get none:
     /// its name steps, and the tracking of a `codex` task run, which would
     /// otherwise keep its folder from matching other starts (A1).
@@ -212,6 +227,10 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         });
         match opening {
             Ok(TaskSessionOpening::Opened(opened)) => {
+                // Under the status order, so no exit of the run is judged before.
+                self.services
+                    .pending_retries
+                    .task_waits_for(request.target, opened.run.id);
                 self.publish_open(request.target, None);
                 self.keep_name_step(request.target, &opened, request.sender);
                 Opening::Opened(opened_for_delivery(&opened, request.sender))
@@ -231,6 +250,17 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> Result<bool, String> {
+        // A task run is never started again without the options: its task
+        // goes back to the sender, who sends it to the next run (0057 D11).
+        let options_refused = self
+            .handler
+            .launcher()
+            .hook_options()
+            .skip_of(target)
+            .is_some_and(|skip| skip.run.as_uuid_text() == opened.run_id);
+        if options_refused {
+            return Err(OPTIONS_REFUSED_TASK.to_owned());
+        }
         let unreadable = |error: &dyn std::fmt::Display| {
             let reason = format!("the target's run could not be read: {error}");
             self.stores.report(&reason);
@@ -265,6 +295,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
+        self.stop_waiting(target, opened);
         let (Some(task_session_id), Some(run_id)) = (
             TaskSessionId::from_uuid_text(&opened.task_session_id),
             SessionId::from_uuid_text(&opened.run_id),
@@ -299,6 +330,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn abandoned(&self, target: AgentId, opened: &OpenedTaskSession) {
+        self.stop_waiting(target, opened);
         self.release_waits(target, opened);
     }
 }

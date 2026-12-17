@@ -60,6 +60,8 @@ const WAIT_LIMIT: Duration = Duration::from_secs(45);
 /// delivery, which wait for the quiet period, however slow the runner is.
 const SLOW_QUIET_PERIOD_MS: u64 = 2500;
 const POLL: Duration = Duration::from_millis(50);
+/// The retry window of the status options, and a second more.
+const RETRY_WINDOW_PLUS_ONE: Duration = Duration::from_secs(6);
 
 /// The quiet period that `Office::open_with_options` gives an office.
 const DEFAULT_QUIET_PERIOD_MS: u64 = 400;
@@ -480,6 +482,86 @@ per_shape!(a_second_directive_for_a_task_continues_its_session_by_id:
     Opencode => an_opencode_task_directive_for_an_earlier_task_continues_it_with_session,
     Pi => a_pi_task_directive_for_an_earlier_task_continues_it_with_its_session_id,
 );
+
+/// 0057 T5a: a `codex` task run and the reopen of its session get the status
+/// option last, after the `resume` words of the reopen.
+#[tokio::test]
+async fn a_codex_task_run_and_its_reopen_get_the_status_option_at_the_end() {
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office =
+        TaskOffice::open_with_clis(CliShape::Codex, None, DEFAULT_QUIET_PERIOD_MS, clis).await;
+    let offered = match office_harnessd::bridges::status_options_offer() {
+        agent_application::common::hook_options_gate::StatusOptionsOffer::Value(value) => value,
+        agent_application::common::hook_options_gate::StatusOptionsOffer::Unavailable(reason) => {
+            panic!("this system offers no status options: {reason}")
+        }
+    };
+    let option = ["-c".to_owned(), offered];
+    office.person_types().await;
+    let (index, first_id) = office.first_task(json!({"task_name": "fix login"})).await;
+    office
+        .send(TASK_TEXT, json!({"task_name": "add search"}))
+        .await;
+    office
+        .wait_for_typed(index + 1, &submitted(CliShape::Codex, TASK_TEXT))
+        .await;
+
+    office.send(FOLLOW_UP_TEXT, json!({"task_id": "T-1"})).await;
+
+    let runs = office
+        .wait_for_typed(index + 2, &submitted(CliShape::Codex, FOLLOW_UP_TEXT))
+        .await;
+    assert_eq!(runs[index].arguments, option, "the new task run");
+    let reopen = [
+        continue_arguments(CliShape::Codex, &first_id),
+        option.to_vec(),
+    ]
+    .concat();
+    assert_eq!(runs[index + 2].arguments, reopen, "the reopen");
+    Box::pin(office.stop()).await;
+}
+
+/// 0057 D11 part 4: a task run that `codex` ends early with the options is
+/// not restarted. The start that follows runs without them, and when it lives
+/// on, "not accepted" is kept for that release, so the start after it gets no
+/// options either.
+#[tokio::test]
+async fn a_start_after_a_refused_task_run_that_lives_on_keeps_the_options_off() {
+    const REFUSAL_LINE: &str = "Error loading config.toml: invalid hooks";
+    const OPTION: &str = "-c";
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office =
+        TaskOffice::open_with_clis(CliShape::Codex, None, DEFAULT_QUIET_PERIOD_MS, clis).await;
+    office
+        .office
+        .clis
+        .add_codex_refusing_options(office.office.records_path(), Some(REFUSAL_LINE));
+    office.person_types().await;
+    let member = office.member.clone();
+    let has_option = |run: &Run| run.arguments.iter().any(|argument| argument == OPTION);
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    let refused = wait_for("the refused task run", || office.runs().into_iter().nth(1)).await;
+    office.client.wait_for_status(&member, "failed").await;
+    assert!(has_option(&refused), "{:?}", refused.arguments);
+    office.client.start(&member).await;
+    let without = wait_for("the start after it", || office.runs().into_iter().nth(2)).await;
+    assert!(!has_option(&without), "{:?}", without.arguments);
+    tokio::time::sleep(RETRY_WINDOW_PLUS_ONE).await;
+    office
+        .client
+        .ask("agent.stop", json!({"agent_id": member}))
+        .await;
+    office.client.wait_for_status(&member, "stopped").await;
+
+    office.client.start(&member).await;
+
+    let later = wait_for("the later start", || office.runs().into_iter().nth(3)).await;
+    assert!(!has_option(&later), "{:?}", later.arguments);
+    Box::pin(office.stop()).await;
+}
 
 /// FR-005 failure: the CLI no longer has T-1's session, so the office starts
 /// no continue, opens a new task session, lists the earlier one as "cannot
@@ -1780,5 +1862,65 @@ async fn a_slow_check_of_a_pi_reopen_holds_no_status_change_of_another_agent() {
 
     assert_eq!(answer["ok"], true, "{answer}");
     assert!(waited < STATUS_WAIT_LIMIT, "{waited:?}");
+    Box::pin(office.stop()).await;
+}
+
+/// A `codex` that signs in, answers the version question only after a long
+/// sleep, and notes that the question began.
+fn slow_version_codex(records: &Path) -> String {
+    let folder = records.display();
+    format!(
+        "case \"$1 $2\" in 'login status') exit 0;; esac\n\
+         if [ \"$1\" = '--version' ]; then echo began > {folder}/slow-version-began; sleep 30 & wait; fi\n\
+         sleep {LEAD_LIFETIME_SECONDS}"
+    )
+}
+
+/// 0057 T3: the check before a task run of a `codex` member waits outside
+/// the status order, so another agent's stop is not held by it.
+#[tokio::test]
+async fn a_task_run_waiting_on_a_slow_codex_check_holds_no_status_change_of_another_agent() {
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office = TaskOffice::open_with_clis(
+        CliShape::Codex,
+        Some(STARTUP_PROMPT),
+        DEFAULT_QUIET_PERIOD_MS,
+        clis,
+    )
+    .await;
+    office.office.clis.add("worker", "sleep 600");
+    let worker = office
+        .client
+        .create_agent(&office.office, "Bo", "worker", None)
+        .await;
+    office.client.start(&worker).await;
+    office.person_types().await;
+    // Renamed over the running script, which its shell reads as it runs.
+    office.office.clis.add_raw(
+        "codex-slow",
+        &slow_version_codex(office.office.records_path()),
+    );
+    let tools = office.office.clis.tool_folder();
+    fs::rename(tools.join("codex-slow"), tools.join("codex")).expect("replace the fake codex");
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    wait_for("the slow version question", || {
+        fs::read_to_string(office.office.records_path().join("slow-version-began")).ok()
+    })
+    .await;
+    let mut other_client = office.office.client().await;
+    let stop_began = Instant::now();
+    let stopped = other_client
+        .ask("agent.stop", json!({"agent_id": worker}))
+        .await;
+
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    assert!(
+        stop_began.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        stop_began.elapsed()
+    );
     Box::pin(office.stop()).await;
 }

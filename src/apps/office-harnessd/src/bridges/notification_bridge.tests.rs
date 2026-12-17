@@ -373,6 +373,7 @@ fn frame_of_exit(agent: &Agent, exit_code: u32) -> String {
 
 fn bell_of(agent: &Agent) -> AgentTerminalEvent {
     AgentTerminalEvent {
+        at: std::time::Instant::now(),
         agent_id: agent.id,
         run: RunId(1),
         event: TerminalEvent::Bell,
@@ -505,6 +506,7 @@ mod records {
         let (bridge, store, _agents, _hub) = bridge_for(&agent, Some(RunId(3)));
 
         bridge.apply_bell(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(3),
             event: TerminalEvent::Bell,
@@ -522,6 +524,7 @@ mod records {
         let (bridge, store, _agents, _hub) = bridge_for(&agent, Some(RunId(3)));
 
         bridge.apply_bell(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::Bell,
@@ -606,11 +609,13 @@ mod records {
         let mut published = hub.subscribe();
 
         bridge.apply_bell(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(1),
             event: TerminalEvent::Bell,
         });
         bridge.apply_bell(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(1),
             event: TerminalEvent::Bell,

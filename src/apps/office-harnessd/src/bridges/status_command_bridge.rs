@@ -4,6 +4,7 @@ use agent_application::common::interfaces::StatusCommandRunner;
 use agent_application::common::models::{StatusRun, StatusRunResult};
 use agent_domain::value_objects::RESERVED_ENV_PREFIX;
 use agent_infrastructure::services::{Environment, run_status_command};
+use terminal_domain::services::{first_batch_refusal, is_batch_script};
 
 use super::terminal_launcher::{PrepareRequest, TerminalLauncher};
 
@@ -12,6 +13,8 @@ use super::terminal_launcher::{PrepareRequest, TerminalLauncher};
 /// with its office additions (0019 D7). The office's own variables, the
 /// agent-call credential among them, never reach it: the credential is only
 /// issued later, for the session, and every reserved name is dropped here.
+/// A batch script that cannot receive the command safely is not run at all,
+/// by the rule that refuses the same line for a session.
 pub struct StatusCommandBridge {
     launcher: TerminalLauncher,
 }
@@ -48,6 +51,10 @@ impl StatusCommandRunner for StatusCommandBridge {
         if sets_key {
             return StatusRunResult::Skipped;
         }
+        let program = prepared.program.to_string_lossy();
+        if refuses_unsafe_batch(&program, &run.arguments) {
+            return StatusRunResult::UnsafeBatch;
+        }
         run_status_command(
             &prepared.program,
             &run.arguments,
@@ -57,3 +64,13 @@ impl StatusCommandRunner for StatusCommandBridge {
         )
     }
 }
+
+/// True when `program` is a batch script and it or one of `arguments` holds
+/// a character that `cmd.exe` cannot receive safely.
+fn refuses_unsafe_batch(program: &str, arguments: &[String]) -> bool {
+    is_batch_script(program) && first_batch_refusal(program, arguments).is_some()
+}
+
+#[cfg(test)]
+#[path = "status_command_bridge.tests.rs"]
+mod tests;

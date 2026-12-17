@@ -15,16 +15,19 @@ use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
+use crate::common::hook_options_gate::{
+    HookOptionsDecision, HookOptionsGate, OPTIONS_UNSAFE_REASON, StatusOptionsOffer,
+};
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, Presence,
     PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore, SessionTracking,
-    StatusCommandRunner, TerminalHost,
+    SettingsStore, StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHooksRequest,
-    TrackedSession, TrackingRequest,
+    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHookStyle,
+    StatusHooksRequest, TrackedSession, TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -91,6 +94,7 @@ pub struct SessionLauncher {
     session_keys: Arc<dyn SessionKeys>,
     sign_in: SignInChecker,
     version_gate: CliVersionGate,
+    hook_options: HookOptionsGate,
     presence: Arc<dyn SessionPresence>,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
@@ -133,6 +137,11 @@ pub struct LauncherServices {
     /// Asks whether a CLI still stores a session, before a continue (0053
     /// D5) and before the reopen of a task session (0052 D10).
     pub presence: Arc<dyn SessionPresence>,
+    /// The hook status setting, read at every start of a CLI that takes the
+    /// status options on its command line (0057 D4).
+    pub settings: Arc<dyn SettingsStore>,
+    /// What the host offers such a start as status options (0057 D5).
+    pub status_options: StatusOptionsOffer,
 }
 
 /// A start that `prepare` accepted: the new session's id, the additions it
@@ -303,7 +312,14 @@ impl SessionLauncher {
             ),
             version_gate: CliVersionGate::new(
                 Arc::clone(&services.adapters),
+                Arc::clone(&services.status_commands),
+            ),
+            hook_options: HookOptionsGate::new(
+                Arc::clone(&services.adapters),
+                services.settings,
+                Arc::clone(&services.failures),
                 services.status_commands,
+                services.status_options,
             ),
             presence: services.presence,
             terminals: services.terminals,
@@ -314,6 +330,13 @@ impl SessionLauncher {
             session_keys: services.session_keys,
             held_tracking: Arc::default(),
         }
+    }
+
+    /// The gate of the status options, whose one-time marks the host sets
+    /// and clears (0057 D11).
+    #[must_use]
+    pub fn hook_options(&self) -> &HookOptionsGate {
+        &self.hook_options
     }
 
     /// What the agent starts a session under now (0037/FR-007).
@@ -361,19 +384,40 @@ impl SessionLauncher {
         self.check_ahead(run.agent_id, Some(run))
     }
 
+    /// As [`Self::check_starts_ahead`], for the start that the office makes
+    /// again without the status options: no options check runs for it
+    /// (0057 D11).
+    #[must_use]
+    pub fn check_retry_ahead(&self, agent_id: kernel::AgentId) -> Option<StartChecksScope> {
+        let (agent, folder, additions) = self.place_to_check_ahead(agent_id)?;
+        let sign_in = self.sign_in.check_ahead(&agent, &folder, &additions);
+        let version = self.version_gate.check_ahead(&agent, &folder, &additions);
+        StartChecksScope::of(sign_in, version, None, None)
+    }
+
     fn check_ahead(
         &self,
         agent_id: kernel::AgentId,
         continuing: Option<&Session>,
     ) -> Option<StartChecksScope> {
-        let agent = require_agent(&*self.agents, agent_id).ok()?;
-        let folder = self.existing_working_folder(&agent).ok()?;
-        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
+        let (agent, folder, additions) = self.place_to_check_ahead(agent_id)?;
         let sign_in = self.sign_in.check_ahead(&agent, &folder, &additions);
         // Before the presence check, which reads the answer that it keeps.
         let version = self.version_gate.check_ahead(&agent, &folder, &additions);
         let presence = continuing.and_then(|from| self.check_presence_ahead(&agent, from, &folder));
-        StartChecksScope::of(sign_in, version, presence)
+        let hook_options = self.hook_options.check_ahead(&agent, &folder, &additions);
+        StartChecksScope::of(sign_in, version, hook_options, presence)
+    }
+
+    /// The agent, folder, and additions that a check ahead asks about.
+    fn place_to_check_ahead(
+        &self,
+        agent_id: kernel::AgentId,
+    ) -> Option<(Agent, PathBuf, OfficeAdditions)> {
+        let agent = require_agent(&*self.agents, agent_id).ok()?;
+        let folder = self.existing_working_folder(&agent).ok()?;
+        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
+        Some((agent, folder, additions))
     }
 
     /// The presence check of the continue of `from`, for a CLI that checks
@@ -711,7 +755,14 @@ impl SessionLauncher {
                 environment_additions: environment_pairs(additions),
                 agent_id: agent.id,
                 session_id,
-                status_hooks: status_hooks_request(&*adapter, &fixed_arguments, additions.flags()),
+                status_hooks: self.status_hooks_for(
+                    &*adapter,
+                    agent,
+                    &program,
+                    &fixed_arguments,
+                    folder,
+                    additions,
+                ),
                 wants_name_option: name.is_some(),
             })
             .map_err(|error| match error {
@@ -739,7 +790,8 @@ impl SessionLauncher {
         };
         let unchecked = launch.clone();
         let mut command = session_command(&*adapter, &plan, kind)?;
-        if let Err(refused) = self.validate_with_hooks(&mut launch, &mut command) {
+        let hook_style = adapter.status_hook_style();
+        if let Err(refused) = self.validate_with_hooks(&mut launch, &mut command, hook_style) {
             if plan.session_name.is_none() {
                 return Err(refused);
             }
@@ -748,7 +800,7 @@ impl SessionLauncher {
             plan.session_name = None;
             launch = unchecked;
             command = session_command(&*adapter, &plan, kind)?;
-            self.validate_with_hooks(&mut launch, &mut command)?;
+            self.validate_with_hooks(&mut launch, &mut command, hook_style)?;
         }
         Ok(Prepared {
             folder: folder.to_path_buf(),
@@ -760,14 +812,41 @@ impl SessionLauncher {
         })
     }
 
+    /// What the start asks of the host for the status hooks. A CLI with run
+    /// options also passes the gate (0057 D4): the scan of its command came
+    /// first, then the rules and the check.
+    fn status_hooks_for(
+        &self,
+        adapter: &dyn CliAdapter,
+        agent: &Agent,
+        program: &str,
+        fixed_arguments: &[String],
+        folder: &Path,
+        additions: &OfficeAdditions,
+    ) -> StatusHooksRequest {
+        let request = status_hooks_request(adapter, fixed_arguments, additions.flags());
+        if request != StatusHooksRequest::Wanted(StatusHookStyle::RunOptions) {
+            return request;
+        }
+        match self
+            .hook_options
+            .decision_for_start(agent.id, program, folder, additions)
+        {
+            HookOptionsDecision::Accepted(_) => request,
+            HookOptionsDecision::Refused(reason) => StatusHooksRequest::Refused(reason),
+        }
+    }
+
     /// Adds the hook arguments of 0024 to the command and checks the whole
     /// line. A line that the host refuses only because of them (a settings
-    /// path that a batch script cannot receive safely) starts without them,
-    /// as a session with estimated status, instead of refusing the start.
+    /// path or status options that a batch script cannot receive safely)
+    /// starts without them, as a session with estimated status, instead of
+    /// refusing the start.
     fn validate_with_hooks(
         &self,
         launch: &mut PreparedLaunch,
         command: &mut SessionCommand,
+        style: StatusHookStyle,
     ) -> Result<(), PrepareError> {
         let own_length = command.arguments.len();
         command
@@ -785,7 +864,7 @@ impl SessionLauncher {
         }
         command.arguments.truncate(own_length);
         launch.hook_arguments.clear();
-        launch.hook_note = Some(HOOKS_REFUSED_NOTE.to_owned());
+        launch.hook_note = Some(hooks_refused_note(style).to_owned());
         self.terminals
             .validate_arguments(launch, &command.arguments)
             .map_err(|error| PrepareError::Refused(host_failure(error)))
@@ -808,7 +887,7 @@ impl SessionLauncher {
             working_folder: prepared.folder.clone(),
             environment: prepared.launch.environment.clone(),
             typed_input: prepared.command.typed_input.clone(),
-            has_hook_arguments: !prepared.launch.hook_arguments.is_empty(),
+            hook_style: hook_style_of(prepared),
             hook_note: prepared
                 .general_reason
                 .clone()
@@ -821,6 +900,9 @@ impl SessionLauncher {
         if let Err(error) = started {
             return self.fail_after_start(agent, session, error.to_string());
         }
+        // Only a start that spawned spends the mark of a start without the
+        // options; a failed spawn leaves it for the next start.
+        self.hook_options.claim_skip(agent.id, session.id);
         // Before the caller publishes the session as started (0017/FR-001).
         self.processes.record_cli(&session);
         if let Some(tracking) = tracking {
@@ -1189,6 +1271,25 @@ const OWN_SETTINGS_OPTION_NOTE: &str =
 pub(crate) const HOOKS_REFUSED_NOTE: &str =
     "the settings file path of the office cannot be passed to this command safely";
 
+/// The note when the host refuses the command line only because of the
+/// hook arguments, by the style of the CLI.
+fn hooks_refused_note(style: StatusHookStyle) -> &'static str {
+    match style {
+        StatusHookStyle::RunOptions => OPTIONS_UNSAFE_REASON,
+        StatusHookStyle::SettingsFile | StatusHookStyle::None => HOOKS_REFUSED_NOTE,
+    }
+}
+
+/// The style of the hook arguments that a start passes, `None` when it
+/// passes none.
+fn hook_style_of(prepared: &Prepared) -> StatusHookStyle {
+    if prepared.launch.hook_arguments.is_empty() {
+        StatusHookStyle::None
+    } else {
+        prepared.adapter.status_hook_style()
+    }
+}
+
 /// The text that the refusal of a continue starts with when the CLI fell
 /// back to the general adapter.
 const CANNOT_CONTINUE_PREFIX: &str = "cannot be continued: ";
@@ -1207,13 +1308,21 @@ fn status_hooks_request(
     fixed_arguments: &[String],
     flags: &[String],
 ) -> StatusHooksRequest {
-    if !adapter.status_hooks() {
-        return StatusHooksRequest::Unsupported;
+    let style = adapter.status_hook_style();
+    match style {
+        StatusHookStyle::None => return StatusHooksRequest::Unsupported,
+        StatusHookStyle::SettingsFile => {
+            if passes_settings_option(fixed_arguments) || passes_settings_option(flags) {
+                return StatusHooksRequest::Refused(OWN_SETTINGS_OPTION_NOTE.to_owned());
+            }
+        }
+        StatusHookStyle::RunOptions => {
+            if let Some(reason) = adapter.status_options_refusal(fixed_arguments, flags) {
+                return StatusHooksRequest::Refused(reason);
+            }
+        }
     }
-    if passes_settings_option(fixed_arguments) || passes_settings_option(flags) {
-        return StatusHooksRequest::Refused(OWN_SETTINGS_OPTION_NOTE.to_owned());
-    }
-    StatusHooksRequest::Wanted
+    StatusHooksRequest::Wanted(style)
 }
 
 /// The command line of the start that `kind` asks for.

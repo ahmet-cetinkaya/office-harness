@@ -33,7 +33,7 @@ flowchart LR
     mods --> db[("SQLite<br/>office.db")]
     mods --> pty["PTY per agent"]
     pty --> cli["agent CLIs<br/>claude · codex · gemini · opencode · pi"]
-    cli -.->|"status hook report<br/>POST 127.0.0.1, per-session secret<br/>(claude only)"| host
+    cli -.->|"status hook report<br/>POST 127.0.0.1, per-session secret<br/>(claude and codex)"| host
     login["OS login item<br/>systemd user / LaunchAgent / HKCU Run"] -->|starts| server
 ```
 
@@ -98,7 +98,7 @@ The office building (0005, redrawn by 0032) is part of the webview shell (`shell
 **Cross-module needs, resolved without a module dependency:**
 
 - **`agent` needs a running terminal.** `agent-application` declares a `TerminalHost` port (spawn, stop, and subscribe to exit and output activity). The host app implements it in `bridges/terminal_host.rs` by calling `terminal-application`. `agent` never names a `terminal` type.
-- **`agent` drives its status from terminal activity.** `terminal-application` emits plain events (first output, quiet period, exit code). The bridge turns them into `agent` status commands. For `claude` agents, the status hook reports drive the status instead (see Status Hook Route).
+- **`agent` drives its status from terminal activity.** `terminal-application` emits plain events (first output, quiet period, exit code). The bridge turns them into `agent` status commands. For `claude` and `codex` agents, the status hook reports drive the status instead (see Status Hook Route).
 - **Every module writes the action record.** Each writing module declares an `ActionRecorder` port in its own `application` crate. The host app implements it with `audit-application` (`bridges/action_recorder.rs`).
 - **Notifications and the Needs-you queue.** Modules that raise events declare their own ports. The bridges `notification_bridge.rs` and `needs_you_bridge.rs` turn the events into `notification` commands.
 - **Directives, holds, schedules, secrets, and temps cross modules the same way.** Each has bridges in the host app (`directive_bridges.rs`, `hold_bridges.rs`, `schedule_bridge.rs`, `secret_bridges.rs`, `temp_ender.rs`, `temp_run_job.rs`), and no module names another module's type.
@@ -368,6 +368,23 @@ For an agent whose CLI is `claude`, the status comes exactly from the hooks of t
 
 The route is the only HTTP route besides the health check and the WebSocket upgrade.
 
+**`codex` (0057).** A `codex` session reaches the same route without a file. The rest of this section holds what differs.
+
+1. **Per-run option.** `bridges/status_hook_options.rs` builds one `-c` value for the system (POSIX or Windows hook text). It holds seven status hooks and the trust hashes of exactly those hooks, computed with `sha2` and `serde_json`. The value holds no session data. `bridges/status_hook_launch.rs` (`StatusHookLaunch`) owns the lifecycle: the listener port, the secret store, and the setting. For a `codex` start it issues the secret, returns `OFFICE_HARNESS_HOOK_SECRET` and `OFFICE_HARNESS_HOOK_URL`, and writes nothing. The adapter (`cli_adapters/codex.rs`) scans the command first and refuses the option for own hook options, a start without an interactive screen, and `--`. The host adds the option last. If the secret cannot be made, it drops exactly the arguments that it added.
+2. **Sender.** The hook runs `office-harnessd hook-report <Event>` through `OFFICE_HARNESS_CLI` (`cli/hook_report.rs`, dispatched in `main.rs` before any server start). It reads the secret and the address from the environment and sends one report to the route above. It reads no file, starts no process, and writes no file. It ends within 2 seconds, always with exit code 0 and no output, and it sends only to an address of the exact form `http://127.0.0.1:<port>/v1/hook/<session id>`. It reads one field of the payload, whether `agent_id` is set, so that a permission ask of a helper counts as the main conversation's ask.
+3. **Gate.** `HookOptionsGate` (`agent/application`, `common/hook_options_gate.rs`) decides after the argument scan, in this order: the setting, the system rule (Windows while `WINDOWS_HOOKS_CHECKED` is false; a PowerShell login shell on Linux or macOS), the one-time mark of an agent, then one check within 5 seconds: the version must be from `0.166.0` to `CHECKED_UP_TO`, and `codex features list -c <value>` must end with exit code 0. The check runs before the start takes its turn in the status order, as a thread scope next to the sign-in and version checks of `SessionLauncher::check_starts_ahead`, so no start work runs under that order. The verdict is cached for the life of the server, per program as written and version. A refusal gives the reason that the details show, and the session runs estimated as before.
+4. **Early-exit retry.** A run with the option that ends with a non-zero exit code within `RETRY_WINDOW` (5 seconds after its spawn, measured at the time the exit was sent) and with no report, no person input, and no stop is a retry candidate (`bridges/options_retry.rs`). The status bridge ends its session row, keeps the agent's status with no frame, and writes one `PendingRetry` for the agent into `bridges/pending_retries.rs`. A task (`server/options_retry_run.rs`) waits for the sweep and runs the office-only request `agent.retry_start`, which starts the session once more, as a new task or a continue of the same session, without the option. Exactly one of these takes the entry under the status order: that request, a person's start of the agent, a stop (`TerminalHost::take_pending_retry`), a server stop, or a delete. A task run is never a candidate: its directive goes back with the reason. The details show the reason that `codex` did not accept the options, and the verdict of the cache changes only when the run without options lives past `RETRY_WINDOW`.
+5. **Work without a report.** A submit in an exact session with no open turn starts a one-second wait. When no report of that run arrives in that time, the session becomes estimated with the reason "work without a report" until the next report.
+
+**Raising `CHECKED_UP_TO`.** The constant is in `hook_options_gate.rs` and is the highest release on which the check below passed. A release inside `0.166.0..CHECKED_UP_TO` that nobody checked is trusted; a release above it runs estimated until the constant moves. To move it:
+
+1. Install the new release into a scratch npm prefix, not into the system.
+2. Run `src/apps/office-harnessd/tests/hands_on_codex.rs` with `HANDS_ON_CODEX_PROGRAM` set to the program in that prefix. The test covers loading the options without a hook notice, the trust, the event timing, and the acceptance check. Run it in a `podman run --rm --network none --read-only` box, with a scratch `CODEX_HOME` and a stub model.
+3. Read `codex --help`, `codex resume --help`, and `codex fork --help` of the new release. The argument scan of `cli_adapters/codex.rs` must know every option that takes a value, or it can read a value as a command word. A new release can add them: 0.178.0 adds `--env <ENV_ID>` and `--cloud`, so the constant stays at `0.166.0` until the scan knows them.
+4. On a pass, raise `CHECKED_UP_TO` in one commit and name the release and the evidence in the commit text.
+
+**Lifting the Windows rule.** `WINDOWS_HOOKS_CHECKED` in `status_hook_options.rs` is `false`, so every Windows `codex` session runs estimated with the reason that Windows is not checked. Set it to `true` only in an amendment after a check on a real Windows machine with the real `codex` and the built program: PowerShell runs the hook in every start kind (new, continue, fork, wake), the hook waits for the office program (the Windows form pipes it through `Out-Null`), the payload reaches its standard input, and no review notice shows. If the check finds `cmd.exe` as the hook shell in any start kind, the constant stays `false` and a `cmd.exe` hook form is a new change. A `codex.cmd` npm shim gets the unsafe batch reason as long as the batch rule reads the value, although the terminal starts `node` directly for a shim that it can resolve; applying the rule to the resolved launch is a follow-up.
+
 ### Waiting list flow (0058)
 
 The person sees the entries that wait in an agent's queue, withdraws any of them, and edits the text of most kinds. The queue lives in memory in the `hierarchy` module, and each change to it is also written to the kept store (see the next section). Apart from the action record, two actions store something: an edit of a temp objective stores the new objective on the temp (`TempObjectiveBridge`), and a withdrawn scheduled directive settles its schedule run result (step 5).
@@ -621,7 +638,7 @@ Two changes are parked, so these stay unbuilt. The structure leaves room for the
 - **R5 distributed machines (0006, parked):** a `machine` module, and a TLS listener in the host app next to the loopback one. Remote clients use the same `wire` protocol and the same token proof. The `agent` module already holds a `machine` entity.
 - **R8 meeting room (0004, parked):** a `meeting` module that sends each brief to a participant's terminal through the terminal port and reads terminal output through ports. It does not send directives of the `hierarchy` module.
 - **Docker Compose:** the container runs `office-harnessd` and the agent CLIs. It needs the R5 listener first, because the server accepts loopback only.
-- **CLIs other than `claude` for the status hooks:** the hook route and the session secret are not specific to one CLI. Another CLI needs its own settings file writer in the host app, and the spec of 0024 names `claude` first.
+- **CLIs other than `claude` and `codex` for the status hooks:** the hook route and the session secret are not specific to one CLI. Another CLI needs its own settings file writer or per-run option in the host app, and the spec of 0024 names `claude` first.
 
 ## Open Items
 

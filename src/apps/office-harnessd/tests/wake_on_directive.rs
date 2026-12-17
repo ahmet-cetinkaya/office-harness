@@ -1450,6 +1450,116 @@ async fn us1_scenario_6_a_task_directive_for_t_3_continues_the_session_of_t_2_an
     Box::pin(office.serving.stop()).await;
 }
 
+/// 0057 D11 with 0059: a directive that wakes a `codex` agent continues its
+/// task session. When `codex` ends that continue early because of the status
+/// options, the continue is started once more without them and the wake
+/// ends continued, as for any continue.
+#[tokio::test]
+async fn a_wake_that_continues_a_codex_task_session_is_retried_without_the_options() {
+    const OPTION: &str = "-c";
+    const REFUSAL_LINE: &str = "Error loading config.toml: invalid hooks";
+    let options = ServerOptions {
+        person_typing_pause: Duration::from_secs(1),
+        resume_check_period: ENDING_CHECK_PERIOD,
+        ..idle_sleep_options()
+    };
+    let office = Box::pin(Office::open_with_options_and_quiet_period(
+        FakeClis::new().with_cli_version("0.166.0"),
+        options,
+        400,
+    ))
+    .await;
+    office
+        .clis
+        .add_session_cli(CliShape::Codex, office.records_path());
+    let mut client = office.client().await;
+    let boss = client.create_agent(&office, "Boss", "lead-cli", None).await;
+    let member = client
+        .create_agent(&office, "Member", CliShape::Codex.program(), None)
+        .await;
+    place_in(&office, &boss, Role::Ceo, None);
+    place_in(&office, &member, Role::Lead, Some(&boss));
+    client.start(&member).await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    let handler = office
+        .serving
+        .office
+        .services
+        .hierarchy
+        .send_directive
+        .clone();
+    let send_task = |text: &str, task_id: Option<&str>| {
+        handler
+            .handle_task(
+                id_of(&boss),
+                id_of(&member),
+                text,
+                &TaskRequest {
+                    name: Some("task one".to_owned()),
+                    task_id: task_id.map(str::to_owned),
+                },
+            )
+            .expect("the task directive is accepted")
+    };
+    let typed = client
+        .ask(
+            "terminal.input",
+            json!({"agent_id": member, "data": "eA0="}),
+        )
+        .await;
+    assert_eq!(typed["ok"], true, "{typed}");
+    wait_typed_in_run(office.records_path(), 0, "x\r").await;
+    send_task("first task", None);
+    wait_typed_in_run(office.records_path(), 1, "first task").await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    client.dismiss_needs_you(&member).await;
+    let runs_before = typed_runs(office.records_path()).len();
+    client.set_setting("idle_sleep_minutes", IDLE_MINUTES).await;
+    client.wait_for_status(&member, "asleep").await;
+    client
+        .set_setting("idle_sleep_minutes", LONG_IDLE_MINUTES)
+        .await;
+    office
+        .clis
+        .add_codex_refusing_options(office.records_path(), Some(REFUSAL_LINE));
+
+    send_task("more on the first task", Some("T-1"));
+
+    wait_typed_in_run(
+        office.records_path(),
+        runs_before + 1,
+        "more on the first task",
+    )
+    .await;
+    let runs = typed_runs(office.records_path());
+    assert_eq!(
+        runs.len(),
+        runs_before + 2,
+        "the refused continue and its retry"
+    );
+    assert!(
+        runs[runs_before]
+            .0
+            .iter()
+            .any(|argument| argument == OPTION)
+    );
+    assert!(
+        !runs[runs_before + 1]
+            .0
+            .iter()
+            .any(|argument| argument == OPTION)
+    );
+    assert!(
+        runs[runs_before + 1]
+            .0
+            .iter()
+            .any(|argument| argument == "resume")
+    );
+    assert_ne!(client.status_of(&member).await, "failed");
+    drop(client);
+    Box::pin(office.serving.stop()).await;
+}
+
 /// A receiver that fell asleep, with a harness whose members never run.
 async fn one_asleep_lead(options: ServerOptions) -> (Harness, Pair) {
     let mut harness = Box::pin(Harness::open(options, TAKES_THE_LINE, TAKES_THE_LINE)).await;

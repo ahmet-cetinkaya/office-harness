@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use wire::{ErrorCode, Request, Response};
 
 use super::EndOutcome;
+use super::pending_retries::RETRY_START_REQUEST;
 
 /// The office-only request that checks a status under the status order and
 /// claims the temp for its end when the status is still the one the watcher
@@ -26,7 +27,8 @@ pub const END_CHECK_REQUEST: &str = "temp.end_check";
 pub const ENDING_MESSAGE: &str = "the temp is ending";
 
 /// The requests that would start the temp's CLI again.
-const STARTING_REQUESTS: [&str; 5] = [
+const STARTING_REQUESTS: [&str; 6] = [
+    RETRY_START_REQUEST,
     "agent.start",
     "agent.new_task",
     "session.continue",
