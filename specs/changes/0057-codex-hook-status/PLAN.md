@@ -236,6 +236,14 @@ Done when: the living specs hold the entries, no PRESERVED line is carried over,
 6. The hands-on run above.
 7. The ship step (T9), then `/ac:verify`.
 
+## Deviations
+
+- **DV-1 (D11 part 1, tracking window).** No `HeldFor::RetryWindow` hold, `RetryWindowEnded` event, or `Lagged` sweep was built. A `codex` new task is already held until its first line (F5, amendment A1), so its folder stays registered and the retried start drops that held tracking before its own (`drop_held_without_submit`); a continue keeps its session id whatever its tracking finds. The retried run therefore keeps its session id without the window. The exit time is still the stamp of `publish` (`AgentTerminalEvent.at`), and `spawned_at` is recorded by the host right after the spawn of a run with the options (`PendingRetries::options_run_started`).
+- **DV-2 (D11 part 3, stop port).** The stop of a run whose retry waits uses a default method on the existing `TerminalHost` port, `take_pending_retry`, instead of a new `PendingRetryStops` port: `SessionEnder::stop` and `stop_for_restart` call it on the gone-child branch, as planned.
+- **DV-3 (D11 parts 2 and 3, the one-time mark).** `agent.retry_start` sets the gate's one-time mark (R5) under the order right after it takes the entry, then runs the start as `agent.start` or `session.continue`, so their prepare and a second prepare of the claim skip the D4 check; a failed retried start clears the mark again. The check ahead of the request may still ask the gate, which answers from its kept verdict. A person's `agent.start` that takes the retry over starts with the options, as planned. A delete clears the marks of the agents it removed. R5 is cached only when the answer says that the retry took its entry and started.
+- **DV-4 (D11 part 3, `agent.new_task` and `session.continue`).** These take a waiting retry through `stop_for_restart` (the agent's status is still running), which records `stopped` before their start, instead of a take in the gateway before the handler. `agent.start` takes it in the gateway as planned. `TaskSessionOpenerBridge::open` takes nothing.
+- **DV-5 (T5 tests).** The host tests cover a new start (with and without an error line), a continue, the cache of R5 after the retried run lives on, and the client refusal. The other T5 owner and timing cases are covered by unit tests of `PendingRetries` or are open; see `qa-report.md`.
+
 ## Rollback
 
 Reverting the PR is enough. There is no migration (D14) and nothing stored: the verdict cache, the marks, the pending retries, the held tracking, and the reasons live in memory. The office writes nothing into `codex` or office folders for this change (FR-002, PB-3), so nothing needs cleaning up; after the revert, `codex` sessions start without the option and are estimated again, as before.

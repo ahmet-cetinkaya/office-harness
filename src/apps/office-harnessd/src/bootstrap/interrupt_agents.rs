@@ -23,6 +23,7 @@ pub async fn interrupt_running_agents(services: &Services, log: &ServerLog) {
     let handler = services.agent.interrupt_agents.clone();
     let order = std::sync::Arc::clone(&services.agent.status_order);
     let stopping = std::sync::Arc::clone(&services.agent.stopping);
+    let pending_retries = services.terminal.pending_retries.clone();
     let outcome = spawn_blocking(move || {
         // The status bridge takes the same lock, so no terminal event changes
         // a status while the agents end.
@@ -30,7 +31,11 @@ pub async fn interrupt_running_agents(services: &Services, log: &ServerLog) {
         // Set under the lock: a start queued behind it sees the flag, and
         // none can begin after the agents ended.
         stopping.store(true, Ordering::SeqCst);
-        handler.handle()
+        let outcome = handler.handle();
+        // An agent whose start waited for its retry ended `interrupted` with
+        // the others, so no retry is left to run (0057 D11).
+        pending_retries.clear();
+        outcome
     })
     .await;
     match outcome {

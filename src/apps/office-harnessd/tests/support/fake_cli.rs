@@ -303,6 +303,25 @@ impl FakeClis {
         self.add(shape.program(), &session_store_body(shape, records));
     }
 
+    /// As `add_session_cli` for `codex`, which ends a start that has the
+    /// office's status option at once with exit code 1, as a `codex` that
+    /// does not accept it does (0057 D11); `error_line` is what it prints
+    /// first, if anything. Its check of the option still passes, and a start
+    /// without the option runs as usual.
+    #[cfg(unix)]
+    pub fn add_codex_refusing_options(&self, records: &Path, error_line: Option<&str>) {
+        let print = error_line.map_or_else(String::new, |line| format!("echo '{line}'; "));
+        let refusal = format!(
+            "for argument in \"$@\"; do case \"$argument\" in hooks=*) {print}exit 1;; esac; done\n"
+        );
+        let body = session_store_body(CliShape::Codex, records).replacen(
+            "id=''\n",
+            &format!("{refusal}id=''\n"),
+            1,
+        );
+        self.add(CliShape::Codex.program(), &body);
+    }
+
     /// Adds the fake `pi` with the scripted behavior of `script` (see
     /// `PiScript`). Its sessions go to `$PI_CODING_AGENT_DIR`, which a test
     /// sets through the agent's variables, or else to the fake home.

@@ -31,6 +31,11 @@ const STOPPING: &str = "the server is stopping and opens no task session";
 const PROMPT_SEPARATOR: &str = "\n\n";
 const ID_NOT_FOUND: &str = "the CLI's session id was not found after the submit";
 
+/// Why a task's directive goes back when its run ended early because
+/// `codex` did not accept the status options (0057 D11 part 4).
+const OPTIONS_REFUSED_TASK: &str =
+    "codex did not accept the status options, so send the task again";
+
 /// What the host adds to the opener: the order of starts, the stop flag,
 /// the person's input, and the name steps after the submit.
 pub struct OpenerServices {
@@ -231,6 +236,17 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     }
 
     fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> Result<bool, String> {
+        // A task run is never started again without the options: its task
+        // goes back to the sender, who sends it to the next run (0057 D11).
+        let options_refused = self
+            .handler
+            .launcher()
+            .hook_options()
+            .skip_of(target)
+            .is_some_and(|skip| skip.run.as_uuid_text() == opened.run_id);
+        if options_refused {
+            return Err(OPTIONS_REFUSED_TASK.to_owned());
+        }
         let unreadable = |error: &dyn std::fmt::Display| {
             let reason = format!("the target's run could not be read: {error}");
             self.stores.report(&reason);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use access_application::common::interfaces::AgentCallStore;
 use agent_application::common::errors::TerminalHostError;
@@ -19,6 +19,7 @@ use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
 use super::hook_sessions::{HelperAsks, HookSessions, SessionStart, StatusChannel};
+use super::pending_retries::{OptionsRun, PendingRetries};
 use super::person_input::PersonInput;
 use super::program_status_plan::{
     PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
@@ -59,6 +60,9 @@ pub struct TerminalHostBridge {
     /// Makes the secret, and for `claude` the settings file, of each session
     /// with status hooks, and takes them back at its end (0024, 0057).
     hook_launch: StatusHookLaunch,
+    /// The runs with the status options, the stop marks, and the starts
+    /// that wait for their retry without the options (0057 D11).
+    pending_retries: PendingRetries,
 }
 
 /// What an agent session needs to call the office back: the store that
@@ -102,7 +106,16 @@ impl TerminalHostBridge {
             sign_in_watch: None,
             hook_sessions: HookSessions::default(),
             hook_launch: agent_calls.hook_launch,
+            pending_retries: PendingRetries::default(),
         }
+    }
+
+    /// Shares the record of the retries without the status options (0057
+    /// D11) with the status bridge and the agent gateway.
+    #[must_use]
+    pub fn with_pending_retries(mut self, pending_retries: PendingRetries) -> Self {
+        self.pending_retries = pending_retries;
+        self
     }
 
     /// Watches the first seconds of each new session for the CLI's sign-in
@@ -240,6 +253,7 @@ impl TerminalHost for TerminalHostBridge {
                 }
                 other => failed(&other),
             })?;
+        let spawned_at = Instant::now();
         if let Some(watch) = &self.sign_in_watch {
             watch.start(
                 request.agent_id,
@@ -264,6 +278,16 @@ impl TerminalHost for TerminalHostBridge {
             self.hook_sessions
                 .bind_hook_session(request.agent_id, &request.session_id.to_string());
         }
+        if let (Some(run), true) = (run, hooks.has_run_options) {
+            self.pending_retries.options_run_started(
+                request.agent_id,
+                OptionsRun {
+                    run,
+                    session_id: request.session_id,
+                    spawned_at,
+                },
+            );
+        }
         // After the session record exists, so that the question hold of a Pi
         // run is read from its first moment. A start holds the status order,
         // so the status bridge applies no event of this run before then.
@@ -274,12 +298,21 @@ impl TerminalHost for TerminalHostBridge {
     }
 
     fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalHostError> {
+        // Every stop passes here, so the exit of the run it ends is never
+        // taken for a start that `codex` refused (0057 D11).
+        if let Some(run) = self.runtime.current_run(agent_id) {
+            self.pending_retries.mark_stop(agent_id, run);
+        }
         self.runtime
             .stop(agent_id, grace)
             .map_err(|error| match error {
                 TerminalRuntimeError::NotRunning(_) => TerminalHostError::NotRunning,
                 other => TerminalHostError::Failed(other.to_string()),
             })
+    }
+
+    fn take_pending_retry(&self, agent_id: AgentId) -> bool {
+        self.pending_retries.take(agent_id).is_some()
     }
 }
 
@@ -291,6 +324,8 @@ struct SpawnHooks {
     reason: Option<String>,
     /// Where the reports of the run come from.
     channel: StatusChannel,
+    /// The run got the status options on its command line.
+    has_run_options: bool,
 }
 
 impl TerminalHostBridge {
@@ -385,6 +420,7 @@ fn spawn_hooks(launch: &StatusHookLaunch, request: &StartTerminal) -> SpawnHooks
         environment: request.environment.clone(),
         reason: request.hook_note.clone(),
         channel: StatusChannel::None,
+        has_run_options: false,
     };
     if request.hook_style == StatusHookStyle::None {
         return hooks;
@@ -396,6 +432,7 @@ fn spawn_hooks(launch: &StatusHookLaunch, request: &StartTerminal) -> SpawnHooks
             hooks.channel = StatusChannel::Hooks {
                 helper_asks: helper_asks_of(request.hook_style),
             };
+            hooks.has_run_options = request.hook_style == StatusHookStyle::RunOptions;
         }
         Err(reason) => {
             let added = launch.arguments_added(request.hook_style, &session_id);

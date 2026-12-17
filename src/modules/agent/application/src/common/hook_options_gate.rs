@@ -98,6 +98,14 @@ pub struct CheckedRelease {
 }
 
 impl CheckedRelease {
+    #[must_use]
+    pub fn new(version: CliVersion, pre_release_suffix: Option<String>) -> Self {
+        Self {
+            version,
+            pre_release_suffix,
+        }
+    }
+
     fn rank(&self) -> (CliVersion, bool) {
         (self.version, self.pre_release_suffix.is_none())
     }
@@ -160,6 +168,8 @@ struct GateState {
     verdicts: HashMap<HookCheckKey, Verdict>,
     paused_until: HashMap<String, Instant>,
     skips: HashMap<AgentId, HookOptionsSkip>,
+    /// The key of each agent's latest start that got the options.
+    accepted: HashMap<AgentId, HookCheckKey>,
 }
 
 struct Checked {
@@ -281,8 +291,18 @@ impl HookOptionsGate {
                 return HookOptionsDecision::Refused(refusal.reason);
             }
         };
-        HookOptionsScope::kept(agent_id, program)
-            .unwrap_or_else(|| self.check(value, program, folder, additions))
+        let decision = HookOptionsScope::kept(agent_id, program)
+            .unwrap_or_else(|| self.check(value, program, folder, additions));
+        if let HookOptionsDecision::Accepted(key) = &decision {
+            self.state().accepted.insert(agent_id, key.clone());
+        }
+        decision
+    }
+
+    /// What the agent's latest start with the options was checked under.
+    #[must_use]
+    pub fn accepted_key_of(&self, agent_id: AgentId) -> Option<HookCheckKey> {
+        self.state().accepted.get(&agent_id).cloned()
     }
 
     /// Runs the check before the start takes its turn, and keeps the answer

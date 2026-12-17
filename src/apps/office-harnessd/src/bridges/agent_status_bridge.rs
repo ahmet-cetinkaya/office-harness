@@ -20,6 +20,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::hook_sessions::{HookSessions, TerminalVerdict};
 use super::hook_status_bridge::ProgramStatusFollower;
+use super::options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 use super::sign_in_watch::SignInEnds;
 use super::status_hook_launch::StatusHookLaunch;
 use super::terminal_events::AgentTerminalEvent;
@@ -68,6 +69,9 @@ pub struct AgentStatusBridge {
     /// Applies the program status reports of the terminal events as reports
     /// of the session, under the status order of this bridge (0053).
     pub program_status: Arc<dyn ProgramStatusFollower>,
+    /// Starts a run whose status options `codex` did not accept once more
+    /// without them (0057 D11); `None` ends such a run as any other.
+    pub options_retry: Option<OptionsRetry>,
 }
 
 impl AgentStatusBridge {
@@ -122,11 +126,18 @@ impl AgentStatusBridge {
         };
         let mut not_signed_in = None;
         if let TerminalEvent::Exited { exit_code } = item.event {
+            let signed_out = self.sign_in_ends.take(item.agent_id, item.run);
+            // Judged while the session's hook state still says whether a
+            // report arrived.
+            let options_exit = match signed_out {
+                Some(_) => ExitWithOptions::Ended,
+                None => self.judge_options_exit(&item, exit_code, detail.as_deref()),
+            };
             self.calls.revoke_agent(item.agent_id);
             self.waits.session_ended(item.agent_id);
             self.hooks.session_ended(item.agent_id);
             self.hook_launch.end(item.agent_id);
-            match self.sign_in_ends.take(item.agent_id, item.run) {
+            match signed_out {
                 Some(reason) => {
                     self.end_session(item.agent_id, &ExitResult::NotSignedIn(reason.clone()));
                     event = StatusEvent::ExitedWithFailure;
@@ -134,6 +145,11 @@ impl AgentStatusBridge {
                     not_signed_in = Some(reason);
                 }
                 None => self.end_session(item.agent_id, &ExitResult::Code(exit_code)),
+            }
+            if options_exit == ExitWithOptions::Retried {
+                // The agent keeps its status, with no frame, until the start
+                // without the options replaces the run (0057 D11).
+                return;
             }
         }
         match self.change_status.handle(item.agent_id, event) {
@@ -173,6 +189,34 @@ impl AgentStatusBridge {
             _ => return false,
         }
         true
+    }
+
+    /// Whether the exit of a run with the status options waits for its start
+    /// without them. Every exit forgets the stop mark of its run.
+    fn judge_options_exit(
+        &self,
+        item: &AgentTerminalEvent,
+        exit_code: u32,
+        detail: Option<&str>,
+    ) -> ExitWithOptions {
+        let Some(retry) = &self.options_retry else {
+            return ExitWithOptions::Ended;
+        };
+        let was_stopped = retry.pending.take_stop_mark(item.agent_id, item.run);
+        let Some(options_run) = retry.pending.take_options_run(item.agent_id, item.run) else {
+            return ExitWithOptions::Ended;
+        };
+        if was_stopped {
+            return ExitWithOptions::Ended;
+        }
+        retry.judge(&OptionsExit {
+            agent_id: item.agent_id,
+            options_run,
+            exit_code,
+            at: item.at,
+            exit_detail: detail.unwrap_or_default(),
+            hooks: &self.hooks,
+        })
     }
 
     /// Closes the session that the child's exit ends. A stop that already

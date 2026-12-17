@@ -565,6 +565,8 @@ impl SessionLauncher {
             ApplicationError::Conflict(format!("agent {} is already running", agent.name))
         })?;
         let prepared = self.claim_starting(agent, kind, prepared)?;
+        // The one start without the options is claimed, so the mark is spent.
+        self.hook_options.clear_skip(agent.id);
         self.session_keys
             .starting(agent.id, matches!(kind, LaunchKind::Continue { .. }));
         let PreparedStart {

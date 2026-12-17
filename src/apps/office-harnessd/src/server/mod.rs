@@ -21,6 +21,7 @@ mod hook_requests;
 mod idle_sleep_run;
 mod notification_requests;
 mod office_backup_requests;
+mod options_retry_run;
 mod process_scan;
 mod restart_signal;
 mod resume_guard;

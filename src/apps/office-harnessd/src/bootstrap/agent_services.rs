@@ -280,6 +280,7 @@ fn terminal_bridge(
     )
     .with_person_input(terminal.person_input.clone())
     .with_hook_sessions(terminal.hook_sessions.clone())
+    .with_pending_retries(terminal.pending_retries.clone())
     .with_sign_in_watch(SignInWatch {
         runtime: Arc::clone(&terminal.runtime),
         person_input: terminal.person_input.clone(),

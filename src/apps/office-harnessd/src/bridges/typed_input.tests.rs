@@ -299,6 +299,7 @@ mod pi_prompt {
 
         fn send(&self, event: TerminalEvent) {
             let _ = self.sender.send(AgentTerminalEvent {
+                at: std::time::Instant::now(),
                 agent_id: self.agent,
                 run: RUN,
                 event,

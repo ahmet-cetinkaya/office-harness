@@ -35,13 +35,15 @@ use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
 use super::hook_events::hook_json;
 use super::idle_sleep_run::IdleSetting;
+use super::options_retry_run::GatewayRetries;
 use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
     END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge,
-    PersonRefusalJournal, ScheduleBridge, StatusOrder, StoppingFlag, SystemClock, TaskOrder,
-    TempHooks, TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
+    PersonRefusalJournal, RETRY_START_REQUEST, ScheduleBridge, StatusOrder, StoppingFlag,
+    SystemClock, TaskOrder, TempHooks, TempSnapshot, TerminalEvents, take_recorded_events,
+    temp_changed_event,
 };
 use crate::sweep::{ServerStopping, SweepGate};
 
@@ -61,8 +63,9 @@ const STOP_REQUEST: &str = "agent.stop";
 /// they store; they hold the task order from the store to the publish.
 const TASK_REQUESTS: [&str; 2] = ["agent.task.set", "agent.new_task"];
 
-const ORDERED_REQUESTS: [&str; 9] = [
+const ORDERED_REQUESTS: [&str; 10] = [
     END_CHECK_REQUEST,
+    RETRY_START_REQUEST,
     "agent.start",
     "agent.stop",
     DELETE_REQUEST,
@@ -74,7 +77,8 @@ const ORDERED_REQUESTS: [&str; 9] = [
 ];
 
 /// The requests that start a child, which the server refuses once it stops.
-const STARTING_REQUESTS: [&str; 5] = [
+const STARTING_REQUESTS: [&str; 6] = [
+    RETRY_START_REQUEST,
     "agent.start",
     "agent.new_task",
     CONTINUE_REQUEST,
@@ -167,6 +171,9 @@ pub struct AgentGateway {
     /// The idle setting of the idle sleep task, which a kept change of the
     /// idle time reaches at once (0018/FR-001).
     idle_setting: Arc<OnceLock<IdleSetting>>,
+    /// The starts that wait for their retry without the status options
+    /// (0057 D11), which a start, a delete, and the retry itself take.
+    retries: Option<Arc<GatewayRetries>>,
 }
 
 impl AgentGateway {
@@ -211,7 +218,15 @@ impl AgentGateway {
             board: None,
             person_refusals: None,
             idle_setting: Arc::default(),
+            retries: None,
         }
+    }
+
+    /// Lets the gateway own the pending retries of 0057 D11.
+    #[must_use]
+    pub fn with_options_retries(mut self, retries: GatewayRetries) -> Self {
+        self.retries = Some(Arc::new(retries));
+        self
     }
 
     /// Connects the idle setting of the idle sleep task, so a kept change of
@@ -428,6 +443,10 @@ impl AgentGateway {
         if refused_while_stopping(&request.kind, self.stopping.load(Ordering::SeqCst)) {
             return Response::failure(request.id, ErrorCode::Stopping, STOPPING_MESSAGE).into();
         }
+        if let Some(response) = self.run_office_retry(request) {
+            return response.into();
+        }
+        let taken_retry = self.take_retry_for_start(request);
         // Taken after the status order and held to the end of the function,
         // which is after the events are published.
         let _task_turn = TASK_REQUESTS.contains(&request.kind.as_str()).then(|| {
@@ -453,6 +472,7 @@ impl AgentGateway {
             && matches!(response, Response::Failure { .. })
         {
             events.extend(self.status_events_since(&before));
+            self.publish_taken_retry_failure(request, taken_retry.as_ref());
         }
         if request.kind == DELETE_REQUEST {
             // A deleted agent leaves no hold behind (0007 D10); a subtree
@@ -470,6 +490,8 @@ impl AgentGateway {
             if let Some(secrets) = &self.secrets {
                 secrets.forget_deleted_agents();
             }
+            // And the pending retries of 0057 D11, with their marks.
+            self.forget_deleted_retries();
         }
         self.record_refused_person_create(request, &response);
         if let Some(minutes) = kept_idle_minutes(request, &response) {
@@ -781,6 +803,52 @@ impl AgentGateway {
             caller,
             &last_output_at,
         )))
+    }
+
+    pub(super) fn retries(&self) -> Option<&GatewayRetries> {
+        self.retries.as_deref()
+    }
+
+    /// The ids of every stored agent; `None`, with the alert raised, when
+    /// the list cannot be read.
+    pub(super) fn agent_ids(&self) -> Option<HashSet<AgentId>> {
+        match self.agents.use_cases().list_agents.handle() {
+            Ok(agents) => Some(agents.into_iter().map(|agent| agent.id).collect()),
+            Err(error) => {
+                self.raise(Some(&error.to_string()));
+                None
+            }
+        }
+    }
+
+    pub(super) fn agents_handle(&self, request: &Request) -> Handled {
+        self.agents.handle(request)
+    }
+
+    pub(super) fn raise_disk_failure(&self, disk_failure: Option<&str>) {
+        self.raise(disk_failure);
+    }
+
+    pub(super) fn publish_status(
+        &self,
+        agent_id: AgentId,
+        status: AgentStatus,
+        detail: Option<&str>,
+    ) {
+        self.events
+            .publish(&agent_status_event(agent_id, status, detail));
+    }
+
+    pub(super) fn publish_event(&self, event: &Event) {
+        self.events.publish(event);
+    }
+
+    pub(super) fn status_order(&self) -> &StatusOrder {
+        &self.status_order
+    }
+
+    pub(super) fn stopping_flag(&self) -> &StoppingFlag {
+        &self.stopping
     }
 
     fn raise(&self, disk_failure: Option<&str>) {

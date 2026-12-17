@@ -22,8 +22,8 @@ use terminal_presentation::handlers::TerminalHandlers;
 
 use super::StorageAlerts;
 use crate::bridges::{
-    HookSessions, PersonInput, SignInEnds, SignInWatchTiming, TerminalEvents, TerminalLauncher,
-    WaitTracker,
+    HookSessions, PendingRetries, PersonInput, SignInEnds, SignInWatchTiming, TerminalEvents,
+    TerminalLauncher, WaitTracker,
 };
 use crate::config::Config;
 
@@ -53,6 +53,9 @@ pub struct TerminalServices {
     /// The runs that the sign-in watch stopped, for the status bridge (0019).
     pub sign_in_ends: SignInEnds,
     pub sign_in_timing: SignInWatchTiming,
+    /// The starts that wait for their retry without the status options, and
+    /// what decides them (0057 D11).
+    pub pending_retries: PendingRetries,
 }
 
 /// The environment a launched agent starts from: the server's own, and the
@@ -147,6 +150,7 @@ pub fn build_terminal_services(
             .with_hook_sessions(hook_sessions.clone()),
         hook_sessions,
         sign_in_ends: SignInEnds::default(),
+        pending_retries: PendingRetries::default(),
         sign_in_timing: sign_in_watch,
     })
 }
