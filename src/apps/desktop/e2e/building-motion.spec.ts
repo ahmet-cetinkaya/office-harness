@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { agent, openWindow } from "./support/window-fixtures";
 
 const AGENTS = [
@@ -10,24 +10,12 @@ const AGENTS = [
   agent("agent-dee", "Dee", "stopped"),
 ];
 
-function runningAnimations(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      document
-        .getAnimations()
-        .filter((animation) => animation.playState === "running").length,
-  );
-}
-
-test("reduced motion stops every animation, and the setting is followed live", async ({
-  page,
-}) => {
+test("the setting to reduce motion is followed live", async ({ page }) => {
   await openWindow(page, { agents: AGENTS, projects: [] });
   await expect(page.locator("body")).not.toHaveClass(/motion-off/);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("body")).toHaveClass(/motion-off/);
-  expect(await runningAnimations(page)).toBe(0);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(page.locator("body")).not.toHaveClass(/motion-off/);

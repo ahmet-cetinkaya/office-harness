@@ -119,10 +119,12 @@
   // it says so instead of moving focus to a floor that does not show
   // (0070/D10, 0072/FR-001).
   const officeText = $derived(
-    officeTextOf(
-      officeShowOf({ isLastViewRestored, appVersion, sceneState }),
-      sceneState,
-    ),
+    panel.office.snapshot.phase === "ready"
+      ? officeTextOf(
+          officeShowOf({ isLastViewRestored, appVersion, sceneState }),
+          sceneState,
+        )
+      : null,
   );
   const announceOfficeText = $derived(
     officeText === null ? null : () => announce(officeText),

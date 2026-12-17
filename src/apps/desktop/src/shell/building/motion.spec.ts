@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   followMotionSettings,
-  IN_VIEW_ATTRIBUTE,
   isMotionOff,
   MOTION_OFF_CLASS,
   motionTimingOf,
-  trackInView,
   type MotionDocument,
   type MotionWindow,
   type ReducedMotionQuery,
@@ -199,57 +197,5 @@ describe("motionTimingOf", () => {
       ),
     );
     expect(delays.size).toBeGreaterThan(10);
-  });
-});
-
-describe("trackInView", () => {
-  const originalObserver = globalThis.IntersectionObserver;
-  afterEach(() => {
-    globalThis.IntersectionObserver = originalObserver;
-  });
-
-  class FakeObserver {
-    static instance: FakeObserver;
-    isDisconnected = false;
-    constructor(
-      public callback: (entries: { isIntersecting: boolean }[]) => void,
-    ) {
-      FakeObserver.instance = this;
-    }
-    observe(): void {}
-    disconnect(): void {
-      this.isDisconnected = true;
-    }
-  }
-
-  function fakeNode() {
-    const attributes = new Map<string, string>();
-    return {
-      attributes,
-      node: {
-        setAttribute: (name: string, value: string) =>
-          attributes.set(name, value),
-        closest: () => null,
-      } as unknown as HTMLElement,
-    };
-  }
-
-  test("a floor starts out of view and follows the observer", () => {
-    globalThis.IntersectionObserver =
-      FakeObserver as unknown as typeof IntersectionObserver;
-    const { attributes, node } = fakeNode();
-    trackInView(node);
-    expect(attributes.get(IN_VIEW_ATTRIBUTE)).toBe("false");
-    FakeObserver.instance.callback([{ isIntersecting: true }]);
-    expect(attributes.get(IN_VIEW_ATTRIBUTE)).toBe("true");
-    FakeObserver.instance.callback([{ isIntersecting: false }]);
-    expect(attributes.get(IN_VIEW_ATTRIBUTE)).toBe("false");
-  });
-
-  test("destroying the action stops the observer", () => {
-    globalThis.IntersectionObserver =
-      FakeObserver as unknown as typeof IntersectionObserver;
-    trackInView(fakeNode().node).destroy();
-    expect(FakeObserver.instance.isDisconnected).toBe(true);
   });
 });

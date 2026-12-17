@@ -35,6 +35,7 @@ import {
   setPageHidden,
   timesSaid,
 } from "./support/isometric-fixtures";
+import { openView } from "./support/navigation";
 import {
   checkedUnavailable,
   MOCK_APP_VERSION,
@@ -44,6 +45,7 @@ import {
   agent,
   agentHeading,
   agentRegion,
+  agentTreeRowWithStatus,
   expectNoViolations,
   LAST_VIEW_WRITE_MS,
   lastWrittenView,
@@ -77,6 +79,8 @@ const TABS_FROM_SEARCH_TO_DESK = 2;
 const PLATE_TEXT_MIN_PX = 11;
 /** The layer of the focused desk, over every row (isometric-building). */
 const FOCUSED_LAYER = 1001;
+/** The least width of the mark around a focused desk, in CSS px. */
+const MIN_FOCUS_OUTLINE_PX = 2;
 const OPAQUE = 255;
 const RGBA_CHANNELS = 4;
 const TOO_SLOW_TEXT = "draws the 3D office too slowly";
@@ -254,6 +258,18 @@ async function floorsListRows(page: Page): Promise<string[]> {
     .allInnerTexts();
 }
 
+/** The name and the status word on the plate of each desk, in reading order. */
+async function plateTexts(
+  page: Page,
+): Promise<{ name: string; status: string }[]> {
+  return allDesks(page).evaluateAll((desks) =>
+    desks.map((desk) => ({
+      name: desk.querySelector("[data-plate-name]")?.textContent ?? "",
+      status: desk.querySelector("[data-plate-status]")?.textContent ?? "",
+    })),
+  );
+}
+
 async function floorLabels(page: Page): Promise<string[]> {
   return page
     .locator("[data-building-view] [role='group'][aria-label^='Floor ']")
@@ -275,7 +291,7 @@ test("SC-001: the Office shows the scene, and a named agent opens in under 10 se
   expect(Date.now() - startedAt).toBeLessThan(SC001_LIMIT_MS);
 });
 
-test("SC-002: the floor labels of 12 agents in the scene equal the Floors list, which keeps its rows while the error shows", async ({
+test("SC-002: the plate names and status words and the floor labels of 12 agents in the scene equal the Organization view and the Floors list, which keeps its rows while the error shows", async ({
   page,
 }) => {
   const office = twelveAgents();
@@ -289,6 +305,8 @@ test("SC-002: the floor labels of 12 agents in the scene equal the Floors list, 
   });
   await expect(sceneCanvas(page)).toBeVisible();
   await expect(allDesks(page)).toHaveCount(12);
+  const plates = await plateTexts(page);
+  expect(plates).toHaveLength(12);
   const sceneFloors = (await floorLabels(page)).map((label) =>
     label.replace(/^Floor /, ""),
   );
@@ -297,6 +315,13 @@ test("SC-002: the floor labels of 12 agents in the scene equal the Floors list, 
   sceneFloors.forEach((label, index) =>
     expect(listRows[index]).toContain(label),
   );
+
+  await openView(page, "Organization");
+  for (const { name, status } of plates) {
+    await expect(agentTreeRowWithStatus(page, name, status)).toHaveCount(1);
+  }
+  await openView(page, "Office");
+  await expect(sceneCanvas(page)).toBeVisible();
 
   await loseSceneContext(page);
   await expect(sceneError(page)).toBeVisible();
@@ -451,6 +476,18 @@ test("FR-005: a desk with focus gives it to Try again when the scene is lost, an
   expect(await timesSaid(page, "is gone.")).toBe(0);
 });
 
+test("FR-005: a scene lost while a desk was left earlier does not take the focus", async ({
+  page,
+}) => {
+  await openWindow(page, twelveAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await deskOf(page, agentId(3)).focus();
+  await searchField(page).focus();
+  await loseSceneContext(page);
+  await expect(sceneError(page)).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
+});
+
 test("PB-2: while the Office prepares, the check canvas has the size of the visible view, unclipped and not hidden, and the area then returns to the building's height", async ({
   page,
 }) => {
@@ -573,6 +610,16 @@ test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens,
   for (let stop = 0; stop < TABS_FROM_SEARCH_TO_DESK; stop += 1) {
     await page.keyboard.press("Tab");
   }
+  const outline = await deskOf(page, (await focusedDeskId(page))!).evaluate(
+    (desk) => {
+      const style = getComputedStyle(desk);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    },
+  );
+  expect(outline.style).not.toBe("none");
+  expect(Number.parseFloat(outline.width)).toBeGreaterThanOrEqual(
+    MIN_FOCUS_OUTLINE_PX,
+  );
   const visited = new Set<string>();
   // Floor by floor: Home, then Right to the end of the floor, then Page Down.
   for (;;) {
@@ -597,6 +644,10 @@ test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens,
   await deskOf(page, agentId(10)).focus();
   await page.keyboard.press("Space");
   await expect(agentHeading(page)).toHaveText(new RegExp(agentName(10)));
+  await expect(deskOf(page, agentId(10))).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await focusedDeskId(page)).toBeNull();
+  await page.keyboard.press("Shift+Tab");
   await expect(deskOf(page, agentId(10))).toBeFocused();
   await deskOf(page, agentId(4)).focus();
   await page.keyboard.press("Enter");

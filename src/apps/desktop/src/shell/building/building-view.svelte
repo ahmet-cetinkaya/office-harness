@@ -349,9 +349,10 @@
     // Forget the gone desk, so a second trigger does not announce it again.
     focusedDeskId = null;
     // The error replaced the scene: only the error text is said, and focus
-    // goes to "Try again" (0070/FR-006).
+    // goes to "Try again" (0070/FR-006), but only when a desk had focus at
+    // the loss: a desk the user left earlier keeps no claim on it.
     if (officeShow === "error") {
-      tryAgainButton?.focus();
+      if (deskHadFocus) tryAgainButton?.focus();
       return;
     }
     const nextId = shownDeskIds[seat] ?? shownDeskIds[seat - 1];
