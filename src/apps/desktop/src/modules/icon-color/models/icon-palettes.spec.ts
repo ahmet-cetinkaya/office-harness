@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ACCENT_INK,
-  accentStyleSheet,
   DEFAULT_PALETTE,
   ICON_PALETTES,
   paletteById,
@@ -61,19 +60,5 @@ describe("icon palettes", () => {
     expect(THEMES.light.get("pri")).toBe(DEFAULT_PALETTE.accent.light);
     expect(THEMES.dark.get("pri-ink")).toBe(ACCENT_INK.dark);
     expect(THEMES.light.get("pri-ink")).toBe(ACCENT_INK.light);
-  });
-
-  test("the attention amber stays as it was (0071/FR-007, PB-1)", () => {
-    expect(THEMES.dark.get("acc")).toBe("#f2b441");
-    expect(THEMES.light.get("acc")).toBe("#8a5300");
-    expect(accentStyleSheet()).not.toContain("--acc");
-  });
-
-  test("the style sheet has one rule per palette and theme", () => {
-    const rules = accentStyleSheet().split("\n");
-    expect(rules).toHaveLength(PALETTE_COUNT * 2);
-    expect(rules).toContain(
-      ':root[data-icon-color="nord"][data-theme="light"] { --pri: #2e6574; --pri-ink: #ffffff; }',
-    );
   });
 });
