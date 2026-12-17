@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::Mutex;
+
+use agent_domain::services::{BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables};
+use kernel::{NoRedaction, Timestamp};
+
+use super::*;
+use crate::common::errors::PortError;
+use crate::common::models::BriefingSource;
+
+const GIVEN_AT_MILLIS: i64 = 1_700_000_000_000;
+
+struct FixedFacts(Mutex<Option<BriefingFacts>>);
+
+impl BriefingFactsSource for FixedFacts {
+    fn facts(&self, _agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone())
+    }
+}
+
+#[derive(Default)]
+struct MemoryGiven(Mutex<Option<GivenBriefing>>);
+
+impl GivenBriefingStore for MemoryGiven {
+    fn find(&self, _agent_id: AgentId) -> Result<Option<GivenBriefing>, PortError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone())
+    }
+
+    fn record(&self, given: &GivenBriefing) -> Result<(), PortError> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(given.clone());
+        Ok(())
+    }
+}
+
+struct Fixture {
+    facts: Arc<FixedFacts>,
+    service: BriefingService,
+    agent_id: AgentId,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let facts = Arc::new(FixedFacts(Mutex::new(Some(facts_named("Ana")))));
+        let service = BriefingService::new(
+            facts.clone(),
+            Arc::new(MemoryGiven::default()),
+            Arc::new(NoRedaction),
+        );
+        Self {
+            facts,
+            service,
+            agent_id: AgentId::from_u128(7),
+        }
+    }
+
+    fn give_current(&self) -> GivenBriefing {
+        let current = self.service.current(self.agent_id).expect("current");
+        self.give(
+            current.text,
+            BriefingWay::StartInstructions,
+            current.cut_parts,
+        )
+    }
+
+    fn give(&self, text: String, way: BriefingWay, cut_parts: Vec<CutPart>) -> GivenBriefing {
+        let given = GivenBriefing {
+            agent_id: self.agent_id,
+            text,
+            given_at: Timestamp::from_unix_millis(GIVEN_AT_MILLIS),
+            way,
+            source: BriefingSource::SessionStart,
+            reason: None,
+            cut_parts,
+        };
+        self.service.record_given(&given).expect("record");
+        given
+    }
+
+    fn rename(&self, name: &str) {
+        *self.facts.0.lock().expect("facts") = Some(facts_named(name));
+    }
+
+    fn view(&self, is_running: bool) -> BriefingView {
+        self.service.view(self.agent_id, is_running).expect("view")
+    }
+}
+
+fn facts_named(name: &str) -> BriefingFacts {
+    BriefingFacts {
+        name: name.to_owned(),
+        role: BriefingRole::Member,
+        team: None,
+        project: "Office".to_owned(),
+        persona: None,
+        lead: BriefingLead::Person,
+        members: Vec::new(),
+        may_direct: false,
+        helper: HelperVariables {
+            cli: "CLI".to_owned(),
+            agent_token: "TOKEN".to_owned(),
+            server_file: "SERVER".to_owned(),
+        },
+    }
+}
+
+#[test]
+fn an_agent_with_no_given_briefing_shows_the_one_it_would_get() {
+    let fixture = Fixture::new();
+
+    let view = fixture.view(false);
+
+    assert_eq!(view.state, BriefingState::NeverBriefed);
+    assert_eq!(
+        view.text,
+        fixture
+            .service
+            .current(fixture.agent_id)
+            .expect("current")
+            .text
+    );
+    assert_eq!((view.way, view.given_at), (None, None));
+}
+
+#[test]
+fn an_unchanged_briefing_shows_as_given_with_its_way_and_time() {
+    let fixture = Fixture::new();
+    let given = fixture.give_current();
+
+    let view = fixture.view(true);
+
+    assert_eq!(view.state, BriefingState::Briefed);
+    assert_eq!(view.text, given.text);
+    assert_eq!(view.way, Some(BriefingWay::StartInstructions));
+    assert_eq!(view.given_at, Some(given.given_at));
+    assert_eq!((view.current_text, view.delivery), (None, None));
+}
+
+#[test]
+fn a_changed_briefing_reaches_a_running_agent_with_the_next_update() {
+    let fixture = Fixture::new();
+    let given = fixture.give_current();
+    fixture.rename("Bea");
+
+    let view = fixture.view(true);
+
+    assert_eq!(view.state, BriefingState::Changed);
+    assert_eq!(view.text, given.text);
+    assert!(
+        view.current_text
+            .as_deref()
+            .is_some_and(|text| text.contains("Bea"))
+    );
+    assert_eq!(view.delivery, Some(ChangeDelivery::NextUpdate));
+}
+
+#[test]
+fn a_changed_briefing_reaches_a_stopped_agent_at_its_next_start() {
+    let fixture = Fixture::new();
+    fixture.give_current();
+    fixture.rename("Bea");
+
+    assert_eq!(
+        fixture.view(false).delivery,
+        Some(ChangeDelivery::NextStart)
+    );
+}
+
+#[test]
+fn an_agent_of_an_unknown_kind_shows_no_briefing_with_the_reason() {
+    let fixture = Fixture::new();
+    let given = GivenBriefing {
+        reason: Some("the program is not a known kind".to_owned()),
+        ..fixture.give(String::new(), BriefingWay::None, Vec::new())
+    };
+    fixture.service.record_given(&given).expect("record");
+
+    let view = fixture.view(true);
+
+    assert_eq!(view.state, BriefingState::NoBriefing);
+    assert_eq!(view.way, Some(BriefingWay::None));
+    assert_eq!(
+        view.reason.as_deref(),
+        Some("the program is not a known kind")
+    );
+    assert_eq!(view.delivery, None);
+}
+
+#[test]
+fn a_shortened_briefing_names_its_cut_parts() {
+    let fixture = Fixture::new();
+    let text = fixture
+        .service
+        .current(fixture.agent_id)
+        .expect("current")
+        .text;
+    fixture.give(text, BriefingWay::FirstPrompt, vec![CutPart::MemberNames]);
+
+    assert_eq!(fixture.view(true).cut_parts, vec![CutPart::MemberNames]);
+}
+
+#[test]
+fn a_failed_build_shows_until_a_briefing_is_given() {
+    let fixture = Fixture::new();
+    let given = fixture.give_current();
+    fixture
+        .service
+        .record_failure(fixture.agent_id, "the paste timed out".to_owned());
+
+    let view = fixture.view(true);
+    assert_eq!(view.state, BriefingState::CouldNotBeGiven);
+    assert_eq!(view.reason.as_deref(), Some("the paste timed out"));
+    assert_eq!(view.text, given.text);
+
+    fixture.give_current();
+    assert_eq!(fixture.view(true).state, BriefingState::Briefed);
+}
+
+#[test]
+fn a_failed_first_build_shows_with_no_text() {
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .record_failure(fixture.agent_id, "the paste timed out".to_owned());
+
+    let view = fixture.view(false);
+
+    assert_eq!(view.state, BriefingState::CouldNotBeGiven);
+    assert_eq!(view.text, "");
+}
+
+#[test]
+fn an_unknown_agent_is_not_found() {
+    let fixture = Fixture::new();
+    *fixture.facts.0.lock().expect("facts") = None;
+
+    let error = fixture
+        .service
+        .view(fixture.agent_id, false)
+        .expect_err("no agent");
+
+    assert!(matches!(error, ApplicationError::NotFound(_)));
+}

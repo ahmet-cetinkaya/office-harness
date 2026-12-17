@@ -170,6 +170,7 @@ Files: `AA/common/interfaces/briefing.rs` (ports `BriefingFactsSource`, `GivenBr
 Tests: a given briefing survives a server restart (host test); the view gives each state of the section (never briefed, briefed, changed with "with the next briefing update" or "at its next start", none with reason, shortened with cut parts, could not be given); the facts skip archived members and keep tree order.
 Depends on: T3, T4.
 Done when: unit tests and `cargo test -p office-harnessd --test briefing_view` pass.
+Outcome (2026-12-17): the service is `AA/common/briefing_service.rs`, because the crate has no `services` folder and keeps its shared services in `common`. A failed build is kept by `record_failure` until `record_given` clears it. The bridge reads the agent list once per build, so a member that is archived is left out even when a tree row still names it, and an agent with no project gets "no project".
 
 ### T6 Ways at session start and the messaging switch (D2, D3, D4, D12, FR-002, FR-003)
 

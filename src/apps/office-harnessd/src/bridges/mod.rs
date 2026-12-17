@@ -16,6 +16,7 @@ pub mod backup_mapping;
 pub mod backup_rules;
 mod board_directory;
 mod board_journal;
+mod briefing_facts;
 mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
@@ -89,6 +90,7 @@ pub use answer_wake::{AnswerWake, WakeStages};
 pub use archive_bridges::{ArchiveAgentsBridge, ArchiveJournalBridge};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
+pub use briefing_facts::BriefingFactsBridge;
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{

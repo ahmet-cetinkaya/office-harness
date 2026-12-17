@@ -215,3 +215,11 @@ fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
     assert_eq!(CutPart::RequestExamples.label(), "request examples");
     assert_eq!(CutPart::Persona.label(), "persona");
 }
+
+#[test]
+fn a_cut_part_reads_back_from_its_stored_word() {
+    for part in [CutPart::MemberNames, CutPart::RequestExamples, CutPart::Persona] {
+        assert_eq!(CutPart::parse(part.as_str()), Some(part));
+    }
+    assert_eq!(CutPart::parse("member names"), None);
+}

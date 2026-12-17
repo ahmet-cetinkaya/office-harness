@@ -204,3 +204,16 @@ fn the_escaper_writes_controls_as_codes_and_keeps_the_text_on_one_line() {
     let escaped = toml_basic_string("a\nb\u{7f}c\td");
     assert_eq!(escaped, "\"a\\u000Ab\\u007Fc\td\"");
 }
+
+#[test]
+fn a_way_reads_back_from_its_stored_word() {
+    for way in [
+        BriefingWay::StartInstructions,
+        BriefingWay::FirstPrompt,
+        BriefingWay::Typed,
+        BriefingWay::None,
+    ] {
+        assert_eq!(BriefingWay::parse(way.as_str()), Some(way));
+    }
+    assert_eq!(BriefingWay::parse("shouted"), None);
+}

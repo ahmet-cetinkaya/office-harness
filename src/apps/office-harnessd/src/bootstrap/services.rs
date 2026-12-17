@@ -2,11 +2,13 @@
 
 use std::sync::Arc;
 
+use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
-    AgentRepository, LEDGER_TABLE, MachineRepository, PRE_MIGRATION_CHECKS, ProjectRepository,
-    SCRIPTS, SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
+    AgentRepository, GivenBriefingRepository, LEDGER_TABLE, MachineRepository,
+    PRE_MIGRATION_CHECKS, ProjectRepository, SCRIPTS, SessionProcessRepository, SessionRepository,
+    SettingsRepository, SharedConnection,
 };
 use agent_infrastructure::services::CliSessionPresence;
 use audit_infrastructure::persistence::{
@@ -45,8 +47,8 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
-    ProjectTeamsBridge, StatusHookFiles, SystemClock,
+    AgentCalls, BoardDirectory, BriefingFactsBridge, CallHelper, GateInputs, NeedsYouBridge,
+    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, SystemClock,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -72,6 +74,8 @@ pub struct Services {
     pub board: BoardServices,
     pub backup: BackupServices,
     pub secret: SecretServices,
+    /// The briefing of each agent and the one it was given (0068 D7, D10).
+    pub briefing: BriefingService,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
     pub notification_bridge: NotificationBridge,
@@ -275,6 +279,15 @@ pub fn start_with(
         Arc::clone(&terminal.worktrees),
         &storage_alerts,
     );
+    let briefing = BriefingService::new(
+        Arc::new(BriefingFactsBridge::new(
+            Arc::clone(&hierarchy.store),
+            Arc::clone(&agent_bridge_store),
+            Arc::new(ProjectRepository::new(connection.clone())),
+        )),
+        Arc::new(GivenBriefingRepository::new(connection.clone())),
+        Arc::clone(&redactor) as Arc<dyn TextRedactor>,
+    );
     let secret = build_secret_services(
         &connection,
         config,
@@ -313,6 +326,7 @@ pub fn start_with(
         schedule,
         board,
         secret,
+        briefing,
         backup,
         notification_bridge,
         needs_you_bridge,

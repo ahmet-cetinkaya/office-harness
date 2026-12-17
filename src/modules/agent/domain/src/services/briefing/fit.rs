@@ -28,6 +28,25 @@ impl CutPart {
             Self::Persona => "persona",
         }
     }
+
+    /// The word that the given-briefing table keeps.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MemberNames => "member_names",
+            Self::RequestExamples => "request_examples",
+            Self::Persona => "persona",
+        }
+    }
+
+    /// The part that a stored word names, or `None` for a word this build
+    /// does not know.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::MemberNames, Self::RequestExamples, Self::Persona]
+            .into_iter()
+            .find(|part| part.as_str() == word)
+    }
 }
 
 /// The briefing text and the parts that were cut to keep it within the limit.

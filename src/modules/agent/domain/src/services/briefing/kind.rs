@@ -51,6 +51,20 @@ impl BriefingWay {
             Self::None => "none",
         }
     }
+
+    /// The way that a stored word names, or `None` for a word this build
+    /// does not know.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [
+            Self::StartInstructions,
+            Self::FirstPrompt,
+            Self::Typed,
+            Self::None,
+        ]
+        .into_iter()
+        .find(|way| way.as_str() == word)
+    }
 }
 
 /// The way that a start uses and, when an earlier way was skipped, why.
