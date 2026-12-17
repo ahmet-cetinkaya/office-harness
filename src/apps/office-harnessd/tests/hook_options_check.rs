@@ -36,9 +36,21 @@ fn codex_script(records: &str, version_body: &str, features_body: &str) -> Strin
     )
 }
 
+/// Adds a fake program and forgets what writing it recorded: the helper that
+/// writes a fake starts it once with `--version` and kills it at once, and
+/// whether the script got as far as recording that question before the kill
+/// is a race, so a test must not count it as a question of the office.
+fn add_recording_codex(office: &Office, name: &str, script: &str) {
+    office.clis.add_raw(name, script);
+    for file in ["runs", "child"] {
+        let _ = std::fs::remove_file(office.records_path().join(file));
+    }
+}
+
 fn add_codex(office: &Office, name: &str, version: &str, features_exit: u32) {
     let records = office.records_path().display().to_string();
-    office.clis.add_raw(
+    add_recording_codex(
+        office,
         name,
         &codex_script(
             &records,
@@ -99,9 +111,7 @@ async fn a_version_outside_the_checked_range_gives_its_reason_and_no_second_ques
 async fn a_codex_that_gives_no_version_gives_its_reason() {
     let office = Office::open().await;
     let records = office.records_path().display().to_string();
-    office
-        .clis
-        .add_raw("codex", &codex_script(&records, "true", "exit 0"));
+    add_recording_codex(&office, "codex", &codex_script(&records, "true", "exit 0"));
 
     assert_eq!(started_reason(&office, "codex").await, NO_VERSION_REASON);
 }
@@ -143,7 +153,8 @@ fn add_slow_codex(office: &Office, question: &str) -> String {
     } else {
         ("echo 'codex-cli 0.166.0'", slow.as_str())
     };
-    office.clis.add_raw(
+    add_recording_codex(
+        office,
         "codex",
         &codex_script(&records, version_body, features_body),
     );
