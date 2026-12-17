@@ -28,19 +28,24 @@ pub struct HookPoster {
 
 impl HookPoster {
     /// Issues a secret for `agent_id`'s running session, as the launch of a
-    /// `claude` session does.
+    /// `claude` session does. A session that the office launched with hooks
+    /// keeps its own id, since the office drops reports of any other.
     pub fn for_agent(office: &Office, agent_id: &str) -> Self {
         let services = &office.serving.office.services;
         let agent = AgentId::from_str(agent_id).expect("agent id");
+        let session = services
+            .hook_launch
+            .session_of(agent)
+            .unwrap_or_else(|| HOOK_SESSION.to_owned());
         let secret = services
             .access
             .hook_secrets
-            .issue(agent, HOOK_SESSION)
+            .issue(agent, &session)
             .expect("issue");
         Self {
             port: office.serving.office.port,
             secret: secret.expose_secret().to_owned(),
-            session: HOOK_SESSION.to_owned(),
+            session,
         }
     }
 

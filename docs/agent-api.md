@@ -2,7 +2,7 @@
 
 ## Calling the office from an agent
 
-While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
+While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. A `codex` session with the status hooks on gets that one and a fifth, `OFFICE_HARNESS_HOOK_URL`, the address that the reports go to. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
 
 | Variable                     | Value                                                                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

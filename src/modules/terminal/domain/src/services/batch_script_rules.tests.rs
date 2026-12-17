@@ -17,6 +17,23 @@ fn reports_the_first_unsafe_argument() {
 }
 
 #[test]
+fn the_first_refusal_is_the_program_before_the_arguments() {
+    let arguments = ["50%".to_owned()];
+    assert_eq!(
+        first_batch_refusal("a&b.cmd", &arguments),
+        Some(BatchRefusal::Program { character: '&' })
+    );
+    assert_eq!(
+        first_batch_refusal("ab.cmd", &arguments),
+        Some(BatchRefusal::Argument {
+            index: 0,
+            character: '%'
+        })
+    );
+    assert_eq!(first_batch_refusal("ab.cmd", &[]), None);
+}
+
+#[test]
 fn refuses_every_character_that_the_command_interpreter_acts_on() {
     for character in ['%', '!', '"', '\r', '\n', '&', '|', '<', '>', '^', '(', ')'] {
         let text = format!("a{character}b");

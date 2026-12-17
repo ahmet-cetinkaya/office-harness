@@ -33,6 +33,7 @@ use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
+use crate::common::hook_options_gate::StatusOptionsOffer;
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
     FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
@@ -42,7 +43,8 @@ use crate::common::interfaces::{
 use crate::common::models::{
     AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
     SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
-    StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
+    StatusCommand, StatusHookStyle, StatusRun, StatusRunResult, StoredProcess, TrackedSession,
+    TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -502,7 +504,7 @@ impl AdditionsStore for MemoryAdditions {
 }
 
 /// Reports nothing: the tests that need no background failure.
-struct IgnoredFailures;
+pub struct IgnoredFailures;
 
 impl FailureReporter for IgnoredFailures {
     fn report(&self, _error: &PortError) {}
@@ -561,7 +563,19 @@ enum Quirk {
     ChoosesOwnSession,
     /// The adapter of `CliAdapters::general`: it starts with no session id.
     General,
+    /// The program named `optioned` takes the status options on its command
+    /// line, and refuses them for a command that holds `--own-hook`.
+    RunOptions,
 }
+
+/// The argument that keeps the status options off the fake `optioned`.
+pub const FAKE_OWN_HOOK_ARGUMENT: &str = "--own-hook";
+
+/// What the fake `optioned` says when its command holds its own hook option.
+pub const FAKE_OWN_HOOK_REASON: &str = "the command sets its own hook options";
+
+/// The value that the fake host offers as the status options.
+pub const FAKE_STATUS_OPTION_VALUE: &str = "hooks={}";
 
 /// What the program named `chooser` says when it cannot continue.
 pub const FAKE_OWN_SESSION_REASON: &str = "the command chooses its own session";
@@ -665,6 +679,25 @@ impl CliAdapter for FakeAdapter {
     fn minimum_version(&self) -> Option<CliVersion> {
         self.minimum_version
     }
+
+    fn status_hook_style(&self) -> StatusHookStyle {
+        match self.quirk {
+            Quirk::RunOptions => StatusHookStyle::RunOptions,
+            _ => StatusHookStyle::None,
+        }
+    }
+
+    fn status_options_refusal(
+        &self,
+        fixed_arguments: &[String],
+        flags: &[String],
+    ) -> Option<String> {
+        fixed_arguments
+            .iter()
+            .chain(flags)
+            .any(|argument| argument == FAKE_OWN_HOOK_ARGUMENT)
+            .then(|| FAKE_OWN_HOOK_REASON.to_owned())
+    }
 }
 
 /// A status command runner that runs nothing: it keeps each run and gives
@@ -674,6 +707,8 @@ pub struct FakeStatusCommands {
     result: Mutex<StatusRunResult>,
     /// The answer to a run of `--version`, version 1.9.1 by default.
     version_result: Mutex<StatusRunResult>,
+    /// The answer to the features list without any option, exit 0 by default.
+    plain_features_result: Mutex<StatusRunResult>,
 }
 
 impl Default for FakeStatusCommands {
@@ -687,6 +722,10 @@ impl Default for FakeStatusCommands {
             version_result: Mutex::new(StatusRunResult::Ended {
                 exit_code: Some(0),
                 output: "1.9.1\n".to_owned(),
+            }),
+            plain_features_result: Mutex::new(StatusRunResult::Ended {
+                exit_code: Some(0),
+                output: String::new(),
             }),
         }
     }
@@ -706,14 +745,22 @@ impl FakeStatusCommands {
     pub fn answer_with(&self, result: StatusRunResult) {
         *locked(&self.result) = result;
     }
+
+    /// The answer to the features list that carries no option.
+    pub fn answer_plain_features_with(&self, result: StatusRunResult) {
+        *locked(&self.plain_features_result) = result;
+    }
 }
 
 impl StatusCommandRunner for FakeStatusCommands {
     fn run(&self, run: &StatusRun) -> StatusRunResult {
         locked(&self.runs).push(run.clone());
         let is_version_check = run.arguments == ["--version"];
+        let is_plain_features = run.arguments == ["features", "list"];
         let answer = if is_version_check {
             &self.version_result
+        } else if is_plain_features {
+            &self.plain_features_result
         } else {
             &self.result
         };
@@ -746,6 +793,7 @@ impl CliAdapters for FakeAdapters {
             quirk: match program {
                 "checked" => Quirk::ChecksPresence,
                 "chooser" => Quirk::ChoosesOwnSession,
+                "optioned" => Quirk::RunOptions,
                 _ => Quirk::None,
             },
         })
@@ -818,6 +866,7 @@ pub struct FakeTerminals {
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
+    agents_with_waiting_retry: Mutex<Vec<AgentId>>,
 }
 
 impl FakeTerminals {
@@ -842,6 +891,18 @@ impl FakeTerminals {
     /// exited just before the request.
     pub fn end_children_on_their_own(&self) {
         *locked(&self.ended_on_its_own) = true;
+    }
+
+    /// The agent's run ended early and its retry waits, as the host holds it
+    /// after an early exit with the status options.
+    pub fn hold_retry_of(&self, agent_id: AgentId) {
+        locked(&self.agents_with_waiting_retry).push(agent_id);
+    }
+
+    /// Whether the agent's retry still waits.
+    #[must_use]
+    pub fn has_waiting_retry(&self, agent_id: AgentId) -> bool {
+        locked(&self.agents_with_waiting_retry).contains(&agent_id)
     }
 
     /// From now on a stop takes the whole grace period, as when the child
@@ -935,6 +996,13 @@ impl TerminalHost for FakeTerminals {
         }
         locked(&self.stopped).push((agent_id, grace));
         Ok(())
+    }
+
+    fn take_pending_retry(&self, agent_id: AgentId) -> bool {
+        let mut waiting = locked(&self.agents_with_waiting_retry);
+        let before = waiting.len();
+        waiting.retain(|waiting_agent| *waiting_agent != agent_id);
+        waiting.len() != before
     }
 }
 
@@ -1287,6 +1355,8 @@ impl Office {
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
                 presence,
+                settings: self.settings.clone(),
+                status_options: StatusOptionsOffer::Value(FAKE_STATUS_OPTION_VALUE.to_owned()),
             },
         )
     }

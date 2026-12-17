@@ -24,6 +24,7 @@ use agent_application::commands::start_task_session::{
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
     LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
@@ -144,6 +145,7 @@ struct Wiring {
     sleep_gate: Arc<dyn SleepGate>,
     current_sessions: Arc<CurrentSessions>,
     presence: Arc<dyn SessionPresence>,
+    status_options: StatusOptionsOffer,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -191,6 +193,7 @@ pub fn build_agent_services(
     let sleep_gate = Arc::new(IdleSleepGate::default());
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
     let current_sessions = Arc::new(current_sessions_of(&*agents, &*sessions, alerts));
+    let status_options = agent_calls.hook_launch.option_offer();
     let wiring = Wiring {
         agents,
         projects: Arc::new(ProjectRepository::new(connection.clone())),
@@ -210,6 +213,7 @@ pub fn build_agent_services(
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
         current_sessions,
         presence,
+        status_options,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -276,6 +280,7 @@ fn terminal_bridge(
     )
     .with_person_input(terminal.person_input.clone())
     .with_hook_sessions(terminal.hook_sessions.clone())
+    .with_pending_retries(terminal.pending_retries.clone())
     .with_sign_in_watch(SignInWatch {
         runtime: Arc::clone(&terminal.runtime),
         person_input: terminal.person_input.clone(),
@@ -315,6 +320,8 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             sign_in_timeout: SIGN_IN_TIMEOUT,
             session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
             presence: Arc::clone(&wiring.presence),
+            settings: Arc::clone(&wiring.settings),
+            status_options: wiring.status_options.clone(),
         },
     )
 }

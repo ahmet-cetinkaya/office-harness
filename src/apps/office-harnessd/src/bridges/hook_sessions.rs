@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use agent_domain::enums::StatusEvent;
 use kernel::AgentId;
@@ -24,6 +24,18 @@ pub const DETAIL_PERMISSION_ASKED: &str = "permission_asked";
 /// Called after a session's hook state changes, with the new state, or
 /// `None` when the session ended. It runs outside the record's lock.
 type ChangeListener = Arc<dyn Fn(AgentId, Option<HookState>) + Send + Sync>;
+
+/// Called when a person submits a line to an exact session that has no open
+/// turn and counts helper asks, with the run and the instant of the submit.
+type SubmitListener = Arc<dyn Fn(AgentId, RunId, Instant) + Send + Sync>;
+
+/// How long after a submit a report must arrive for the session to stay
+/// exact (0057 D10).
+pub const SUBMIT_GRACE: Duration = Duration::from_secs(1);
+
+/// The reason of a session that a submit started work in without a report
+/// (0057 D10).
+pub const WORK_WITHOUT_REPORT_REASON: &str = "work without a report";
 
 /// Where the status of one session comes from (0024 Terms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +71,12 @@ pub struct HookState {
 }
 
 impl HookState {
+    /// An exact session with no turn, ask, or compaction open, whose next
+    /// submit starts a turn that a report must confirm (0057 D10).
+    fn waits_for_a_turn(&self) -> bool {
+        self.source == StatusSource::Exact && !self.turn_open && !self.ask_open && !self.compacting
+    }
+
     fn estimated(reason: Option<String>, note: Option<String>) -> Self {
         Self {
             source: StatusSource::Estimated,
@@ -100,10 +118,18 @@ pub struct ReportOutcome {
 pub enum StatusChannel {
     /// The run reports nothing: its status is estimated.
     None,
-    /// The office settings file of the CLI posts the reports (0024).
-    Hooks,
+    /// The hooks of the CLI post the reports (0024, 0057).
+    Hooks { helper_asks: HelperAsks },
     /// The CLI writes the reports into its terminal output (0053 D7).
     ProgramStatus,
+}
+
+/// Whether the permission ask of a helper sub-agent of the CLI counts as the
+/// agent's own ask (0057 D9). Every other report of a helper is ignored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelperAsks {
+    Ignored,
+    Counted,
 }
 
 /// What a session starts with.
@@ -209,6 +235,14 @@ struct SessionRecord {
     program_events_applied: u64,
     /// The receiver of the terminal events lagged, so the count is unknown.
     program_events_lost: bool,
+    /// The office session whose hooks post the run's reports. A report that
+    /// names another session is from an earlier run and changes nothing.
+    hook_session: Option<String>,
+    /// When the last accepted report of the run was applied.
+    last_report_at: Option<Instant>,
+    /// The open ask was opened by a helper sub-agent, so a tool or compaction
+    /// report of the main conversation does not close it.
+    ask_opened_by_helper: bool,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
@@ -219,6 +253,7 @@ pub struct HookSessions {
     sessions: Arc<Mutex<HashMap<AgentId, SessionRecord>>>,
     waits: WaitTracker,
     listener: Arc<OnceLock<ChangeListener>>,
+    submit_listener: Arc<OnceLock<SubmitListener>>,
     /// Whether a program status run that is quiet for a whole quiet period
     /// before its first report gives up its channel (0053 D8). On for
     /// Windows, where the terminal layer may not pass the reports.
@@ -244,6 +279,7 @@ impl HookSessions {
             sessions: Arc::default(),
             waits,
             listener: Arc::default(),
+            submit_listener: Arc::default(),
             silent_channel_gives_up: Arc::new(AtomicBool::new(cfg!(windows))),
         }
     }
@@ -257,6 +293,12 @@ impl HookSessions {
     /// clients hear of it (0024 D9). The first listener stays.
     pub fn on_change(&self, listener: impl Fn(AgentId, Option<HookState>) + Send + Sync + 'static) {
         let _ = self.listener.set(Arc::new(listener));
+    }
+
+    /// Calls `listener` for each submit that may start work with no report
+    /// (0057 D10). The first listener stays.
+    pub fn on_submit(&self, listener: impl Fn(AgentId, RunId, Instant) + Send + Sync + 'static) {
+        let _ = self.submit_listener.set(Arc::new(listener));
     }
 
     fn notify(&self, agent_id: AgentId, state: Option<HookState>) {
@@ -296,9 +338,20 @@ impl HookSessions {
                 last_person_input: None,
                 program_events_applied: 0,
                 program_events_lost: false,
+                hook_session: None,
+                last_report_at: None,
+                ask_opened_by_helper: false,
             },
         );
         self.notify(agent_id, Some(state));
+    }
+
+    /// The run of the agent posts its reports under `session`: a report of
+    /// another session, such as a late one of the run before, is dropped.
+    pub fn bind_hook_session(&self, agent_id: AgentId, session: &str) {
+        if let Some(record) = self.locked().get_mut(&agent_id) {
+            record.hook_session = Some(session.to_owned());
+        }
     }
 
     /// The agent's session ends for any reason.
@@ -426,6 +479,64 @@ impl HookSessions {
         }
     }
 
+    /// The quiet period that the quiet-period rules of an estimated session
+    /// use.
+    #[must_use]
+    pub fn quiet_period(&self) -> Duration {
+        self.waits.quiet_period()
+    }
+
+    /// A person submitted a line at `at`. When the session is exact, counts
+    /// helper asks, and has no open turn, the submit listener is told, for the
+    /// deadline of `apply_submit_deadline`.
+    pub fn person_submitted(&self, agent_id: AgentId, at: Instant) {
+        let Some(listener) = self.submit_listener.get() else {
+            return;
+        };
+        let run = self.locked().get(&agent_id).and_then(|record| {
+            let counts_helpers = matches!(
+                record.channel,
+                StatusChannel::Hooks {
+                    helper_asks: HelperAsks::Counted
+                }
+            );
+            let waits_for_report = record.state.waits_for_a_turn();
+            (counts_helpers && waits_for_report)
+                .then_some(record.run)
+                .flatten()
+        });
+        if let Some(run) = run {
+            listener(agent_id, run, at);
+        }
+    }
+
+    /// The grace after the submit at `submitted_at` ended. When the run still
+    /// is `run` and no report was applied since, the session turns estimated
+    /// with its reason until the next report (0057 D10). The new state when
+    /// it did.
+    #[must_use]
+    pub fn apply_submit_deadline(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        submitted_at: Instant,
+    ) -> Option<HookState> {
+        let state = {
+            let mut sessions = self.locked();
+            let record = sessions.get_mut(&agent_id)?;
+            let reported_since = record.last_report_at.is_some_and(|at| at > submitted_at);
+            if record.run != Some(run) || !record.state.waits_for_a_turn() || reported_since {
+                return None;
+            }
+            record.state.source = StatusSource::Estimated;
+            record.state.reason = Some(WORK_WITHOUT_REPORT_REASON.to_owned());
+            self.waits.set_exact(agent_id, false);
+            record.state.clone()
+        };
+        self.notify(agent_id, Some(state.clone()));
+        Some(state)
+    }
+
     /// The terminal events of every agent may have lost a `blocked` report,
     /// so the office must not type into any program status run until a report
     /// that is not blocked follows a person input. The source, the status, the
@@ -511,14 +622,32 @@ impl HookSessions {
     }
 
     /// Applies a report of the session that runs in `run`, and says what the
-    /// status machine does with it. A report of a helper sub-agent, of a
-    /// session that is not running, or of an earlier run changes nothing.
+    /// status machine does with it. A report of a helper sub-agent changes
+    /// nothing unless it is a permission ask of a run that counts them; a
+    /// report of a session that is not running or of an earlier run changes
+    /// nothing.
     #[must_use]
     pub fn apply_report(&self, report: &HookReport, run: RunId) -> Option<ReportOutcome> {
-        if report.from_helper {
+        if !self.is_session_of_run(report) {
             return None;
         }
-        self.apply_kind(report.agent_id, report.kind, run, Report::OfHooks)
+        self.apply_kind(
+            report.agent_id,
+            report.kind,
+            run,
+            Report::OfHooks {
+                from_helper: report.from_helper,
+            },
+        )
+    }
+
+    /// False for a report that names another session than the one that the
+    /// run's hooks post under: a run that ended while its report waited.
+    fn is_session_of_run(&self, report: &HookReport) -> bool {
+        self.locked()
+            .get(&report.agent_id)
+            .and_then(|record| record.hook_session.as_deref())
+            .is_none_or(|session| session == report.session)
     }
 
     /// Applies a status report that the CLI wrote into its terminal output.
@@ -593,10 +722,11 @@ impl HookSessions {
     ) -> Option<(ReportOutcome, HookState, HookState)> {
         let mut sessions = self.locked();
         let record = sessions.get_mut(&agent_id)?;
-        if record.run != Some(run) || !record.channel.accepts(report.channel()) {
+        if record.run != Some(run) || !record.channel.accepts(report, kind) {
             return None;
         }
         let before = record.state.clone();
+        record.last_report_at = Some(Instant::now());
         if let Report::OfProgramStatus(at) = report {
             record.program_events_applied += 1;
             record.hold = if kind == HookEventKind::PermissionAsked {
@@ -613,8 +743,17 @@ impl HookSessions {
             self.waits.set_exact(agent_id, true);
         }
         let state = &mut record.state;
-        // Every report but a permission ask ends an open ask: the CLI went on.
-        state.ask_open = kind == HookEventKind::PermissionAsked;
+        let by_helper = matches!(report, Report::OfHooks { from_helper: true });
+        let helper_ask_stays = record.ask_opened_by_helper && !ends_helper_ask(kind);
+        // Every report but a permission ask ends an open ask: the CLI went
+        // on. A helper's ask is the exception: the main conversation goes on
+        // while the helper waits, and only a turn end or a new ask closes it.
+        state.ask_open = kind == HookEventKind::PermissionAsked || helper_ask_stays;
+        record.ask_opened_by_helper = if kind == HookEventKind::PermissionAsked {
+            by_helper
+        } else {
+            helper_ask_stays
+        };
         match kind {
             HookEventKind::TurnStarted => state.turn_open = true,
             HookEventKind::TurnStopped | HookEventKind::TurnFailed => state.turn_open = false,
@@ -641,11 +780,13 @@ impl HookSessions {
     pub fn input_ends_ask(&self, agent_id: AgentId) -> Option<StatusEvent> {
         let (event, state) = {
             let mut sessions = self.locked();
-            let state = &mut sessions.get_mut(&agent_id)?.state;
+            let record = sessions.get_mut(&agent_id)?;
+            let state = &mut record.state;
             if state.source != StatusSource::Exact || !state.ask_open {
                 return None;
             }
             state.ask_open = false;
+            record.ask_opened_by_helper = false;
             let event = if state.works() {
                 StatusEvent::Output
             } else {
@@ -662,29 +803,36 @@ impl HookSessions {
 /// terminal read it.
 #[derive(Debug, Clone, Copy)]
 enum Report {
-    OfHooks,
+    OfHooks { from_helper: bool },
     OfProgramStatus(Instant),
 }
 
-impl Report {
-    const fn channel(self) -> StatusChannel {
-        match self {
-            Self::OfHooks => StatusChannel::Hooks,
-            Self::OfProgramStatus(_) => StatusChannel::ProgramStatus,
+impl StatusChannel {
+    /// Whether a report of `kind` reaches a run of this channel. A run of no
+    /// known channel keeps taking hook reports, as every run did before
+    /// 0053; a terminal report needs its own channel. A helper's report
+    /// reaches only a run that counts its asks, and only as an ask.
+    const fn accepts(self, report: Report, kind: HookEventKind) -> bool {
+        match report {
+            Report::OfProgramStatus(_) => matches!(self, Self::ProgramStatus),
+            Report::OfHooks { from_helper: false } => !matches!(self, Self::ProgramStatus),
+            Report::OfHooks { from_helper: true } => matches!(
+                (self, kind),
+                (
+                    Self::Hooks {
+                        helper_asks: HelperAsks::Counted
+                    },
+                    HookEventKind::PermissionAsked
+                )
+            ),
         }
     }
 }
 
-impl StatusChannel {
-    /// Whether a report that came over `report` reaches a run of this
-    /// channel. A run of no known channel keeps taking hook reports, as every
-    /// run did before 0053; a terminal report needs its own channel.
-    const fn accepts(self, report: Self) -> bool {
-        match report {
-            Self::ProgramStatus => matches!(self, Self::ProgramStatus),
-            Self::Hooks | Self::None => !matches!(self, Self::ProgramStatus),
-        }
-    }
+/// Whether a report of the main conversation ends the ask of a helper: the
+/// end of the turn does, a tool or compaction report does not.
+const fn ends_helper_ask(kind: HookEventKind) -> bool {
+    matches!(kind, HookEventKind::TurnStopped | HookEventKind::TurnFailed)
 }
 
 const fn kind_of_program_state(state: ProgramState) -> HookEventKind {

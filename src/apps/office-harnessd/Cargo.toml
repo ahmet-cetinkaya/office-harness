@@ -74,9 +74,10 @@ wire = { path = "../../shared/wire" }
 # The server asks the OS for no memory dump (0026/FR-013), through nix's safe
 # wrappers.
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["resource", "process"] }
+nix = { workspace = true, features = ["resource", "process", "user"] }
 
 [dev-dependencies]
+access-domain = { path = "../../modules/access/domain" }
 base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true

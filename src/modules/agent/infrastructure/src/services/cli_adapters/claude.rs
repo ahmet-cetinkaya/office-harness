@@ -2,7 +2,7 @@
 
 use agent_application::common::interfaces::CliAdapter;
 use agent_application::common::models::{
-    SessionCommand, SessionNaming, SessionPlan, SignIn, StatusCommand,
+    SessionCommand, SessionNaming, SessionPlan, SignIn, StatusCommand, StatusHookStyle,
 };
 
 use super::command_builder::{continue_command, new_session_command};
@@ -63,8 +63,8 @@ impl CliAdapter for ClaudeAdapter {
         Some(continue_command(plan, &["--resume", cli_session_id]))
     }
 
-    fn status_hooks(&self) -> bool {
-        true
+    fn status_hook_style(&self) -> StatusHookStyle {
+        StatusHookStyle::SettingsFile
     }
 
     fn session_naming(&self) -> SessionNaming {

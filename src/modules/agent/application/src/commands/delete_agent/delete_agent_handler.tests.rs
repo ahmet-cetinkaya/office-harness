@@ -176,6 +176,28 @@ fn a_change_between_the_question_and_the_stop_keeps_everything() {
 }
 
 #[test]
+fn a_refused_delete_ends_the_waiting_retry_of_a_child_that_ended_on_its_own() {
+    let office = Office::new();
+    let worktrees = FakeWorktrees::new(&std::env::temp_dir().join("wt"));
+    let agent = agent_with_worktree(&office, &worktrees, AgentStatus::Working);
+    office.terminals.end_children_on_their_own();
+    office.terminals.hold_retry_of(agent.id);
+    worktrees.queue_statuses(vec![clean_status("h0"), clean_status("h1")]);
+
+    let error = office
+        .delete_agent_with(&worktrees)
+        .handle(agent.id, &remove_confirming(&agent, "h0"))
+        .expect_err("changed");
+
+    assert!(matches!(error, ApplicationError::Conflict(_)));
+    assert!(!office.terminals.has_waiting_retry(agent.id));
+    assert_eq!(office.agents.all()[0].status, AgentStatus::Stopped);
+    let entries = office.recorder.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].action, AgentAction::Stop);
+}
+
+#[test]
 fn a_branch_with_own_commits_or_without_its_base_is_kept() {
     for status in [
         WorktreeStatus {
