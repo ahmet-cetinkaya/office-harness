@@ -115,7 +115,7 @@ const CARPET_THICKNESS = 1;
 export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;
 /**
  * The frame of a character: the crop box of the art, upright, as wide and as
- * tall on screen as the Flat style draws it, and thin. It stands with the
+ * tall on screen as the 2D art draws it, and thin. It stands with the
  * bottom of the body on `home`; the rest of the box hangs below, behind the
  * desk. The solid mascot stands in it, and its eyes and sleep sign stand
  * where the art draws them (0051/D19).
@@ -1626,7 +1626,7 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
 
 /**
  * The Isometric building for a width: floors from the top in the order of the
- * Flat style, each a room with its back wall, its office, and its desks in
+ * floor layout, each a room with its back wall, its office, and its desks in
  * rows from the back, wrapping so that nothing reaches past `width`.
  */
 export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {

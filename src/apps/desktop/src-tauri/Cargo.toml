@@ -29,6 +29,10 @@ wire = { path = "../../../shared/wire" }
 private-fs = { path = "../../../shared/private-fs" }
 base64.workspace = true
 
+# Linux reads the distribution from os-release; the other systems ask sysinfo.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sysinfo.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

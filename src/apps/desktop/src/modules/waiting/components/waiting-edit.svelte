@@ -197,6 +197,7 @@
       id={lineBreakId}
       lead="Not inserted:"
       message={LINE_BREAK_TEXT}
+      isReportable={false}
     />
   {/if}
   {#if failure !== null}

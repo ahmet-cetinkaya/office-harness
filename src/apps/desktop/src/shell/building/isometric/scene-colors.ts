@@ -24,7 +24,7 @@ export type SceneTone = TokenTone | DecorTone;
 
 /**
  * The theme token of each part, so the scene follows the light and the dark
- * theme; the Flat art uses the same tokens where a part exists in both. Each
+ * theme. Each
  * part has one color, and the light of the scene shades its faces (0051/D18).
  */
 export const TONE_TOKENS: Record<TokenTone, string> = {

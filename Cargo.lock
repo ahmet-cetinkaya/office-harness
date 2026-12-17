@@ -3379,6 +3379,7 @@ dependencies = [
  "private-fs",
  "serde",
  "serde_json",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",

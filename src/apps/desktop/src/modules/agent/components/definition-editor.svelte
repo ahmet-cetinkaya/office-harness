@@ -201,6 +201,7 @@
       id={errorIdOf(field)}
       lead="Not saved."
       message={problem.message}
+      isReportable={false}
       isAnnounced={false}
     />
   {/if}

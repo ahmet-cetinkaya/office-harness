@@ -15,7 +15,7 @@ export const FLOOR_INSET = 24;
 /** What a lead office beside the member rows takes before any member column. */
 export const LEAD_OFFICE_FIXED_PART = FLOOR_INSET + LEAD_OFFICE_WIDTH;
 
-import type { Floor, FloorKind } from "./building";
+import type { Floor } from "./building";
 
 export interface FloorLayoutInput {
   /** The width of the middle region in CSS px. */
@@ -69,15 +69,6 @@ export function isFloorPinned(
 ): boolean {
   if (floor.kind !== "ceo" || !layout.isCeoPinned) return false;
   return !floor.others.some((desk) => desk.tag === "temp");
-}
-
-/**
- * Desks per row on a floor of this kind: the No team floor has no lead
- * office, and the CEO floor is compact, so its office is never beside rows.
- */
-export function columnsFor(layout: FloorLayout, kind: FloorKind): number {
-  if (kind === "ceo") return Math.min(layout.openColumns, CEO_FLOOR_COLUMNS);
-  return kind === "no-team" ? layout.openColumns : layout.officeColumns;
 }
 
 /** The member desks cut into rows of at most `columns`, in reading order. */

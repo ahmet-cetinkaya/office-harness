@@ -32,6 +32,12 @@
     rowText,
   } from "./modules/notification";
   import { OrganizationView, type SelectedPlace } from "./modules/organization";
+  import {
+    closeReport,
+    ReportWindow,
+    setAgentKindsSource,
+    shownReport,
+  } from "./modules/report";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -40,12 +46,13 @@
   } from "./modules/hierarchy";
   import { TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
   import {
     officeShowOf,
-    PREPARING_TEXT,
+    officeTextOf,
     type SceneState,
   } from "./shell/building/isometric/scene-state";
   import { createLastViewWriter } from "./shell/last-view-writer";
@@ -108,12 +115,19 @@
       () => (isLastViewRestored = true),
     );
   });
-  // While the Office view prepares, a Floors list row in it says so instead
-  // of moving focus to a floor that does not show yet (0070/D10).
-  const announcePreparing = $derived(
-    officeShowOf({ isLastViewRestored, appVersion, sceneState }) === "preparing"
-      ? () => announce(PREPARING_TEXT)
+  // While the Office view prepares or shows its error, a Floors list row in
+  // it says so instead of moving focus to a floor that does not show
+  // (0070/D10, 0072/FR-001).
+  const officeText = $derived(
+    panel.office.snapshot.phase === "ready"
+      ? officeTextOf(
+          officeShowOf({ isLastViewRestored, appVersion, sceneState }),
+          sceneState,
+        )
       : null,
+  );
+  const announceOfficeText = $derived(
+    officeText === null ? null : () => announce(officeText),
   );
   let lastWrittenView = "";
   $effect(() => {
@@ -215,6 +229,14 @@
   // swapped for the not-reachable view (0028/FR-002).
   let boardSnapshot = $state(INITIAL_BOARD);
   $effect(() => panel.board.subscribe((next) => (boardSnapshot = next)));
+
+  // The Report window reads the kinds of the agents when it opens; only
+  // the kinds reach an issue, and none while the app is not connected.
+  setAgentKindsSource(() =>
+    isConnected && panel.office.snapshot.phase === "ready"
+      ? agentKindsOf(panel.office.snapshot.agents.map((agent) => agent.command))
+      : null,
+  );
 
   onMount(() => {
     void connection.start();
@@ -428,7 +450,7 @@
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
-    {announcePreparing}
+    {announceOfficeText}
     bind:agentRegion
   >
     {#snippet banner()}
@@ -488,4 +510,8 @@
     announcement={boardSnapshot.announcement}
     count={boardSnapshot.announcementCount}
   />
+{/if}
+<!-- One Report window for every Report button of the app (0072/FR-004). -->
+{#if shownReport() !== null}
+  <ReportWindow request={shownReport()!} onclose={closeReport} />
 {/if}

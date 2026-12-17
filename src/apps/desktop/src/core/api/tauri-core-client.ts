@@ -91,6 +91,24 @@ export function readMachineName(): Promise<string> {
 }
 
 /**
+ * What the core reads about the computer for the Report window (0072/D4). A
+ * null value is one that could not be read. The name, the account, and the
+ * home folder are only for removal and never go into an issue.
+ */
+export interface SystemInfo {
+  operatingSystem: string | null;
+  architecture: string;
+  displayServer: string | null;
+  computerName: string;
+  accountName: string | null;
+  homeFolder: string | null;
+}
+
+export function readSystemInfo(): Promise<SystemInfo> {
+  return call("system_info");
+}
+
+/**
  * Opens a folder in the code editor of the `code_editor` setting (0043). The
  * core reads the program from the office, so the webview never names it.
  */

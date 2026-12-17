@@ -92,6 +92,11 @@
   {#if hint.lead === null}
     <p id={hintId} role="status" class="text-xs text-mut">{hint.text}</p>
   {:else}
-    <FailureMessage id={hintId} lead={hint.lead} message={hint.text} />
+    <FailureMessage
+      id={hintId}
+      lead={hint.lead}
+      message={hint.text}
+      isReportable={false}
+    />
   {/if}
 </div>

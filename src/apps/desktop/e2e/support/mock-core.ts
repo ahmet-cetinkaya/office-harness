@@ -5263,6 +5263,15 @@ export async function installMockCore(
           }
           case "machine_name":
             return mock.machineName ?? "test-machine";
+          case "system_info":
+            return {
+              operatingSystem: "Test Linux 1.0",
+              architecture: "x86_64",
+              displayServer: "Wayland",
+              computerName: mock.machineName ?? "test-machine",
+              accountName: "test-person",
+              homeFolder: "/home/test-person",
+            };
           case "plugin:app|version":
             if (mock.appVersionFailure) {
               throw { code: "internal", message: "The version is not known." };

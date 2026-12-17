@@ -464,7 +464,7 @@ export function createOfficeScene(
     slot.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** A mascot stands on `base` and breathes by growing from it, as the Flat style does. */
+  /** A mascot stands on `base` and breathes by growing from it. */
   function placeBody(slot: InstanceSlot, base: WorldPoint, factor: number) {
     position.set(base.x, base.y, base.z);
     scale.set(factor, factor, factor);
