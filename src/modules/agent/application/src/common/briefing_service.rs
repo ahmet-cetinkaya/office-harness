@@ -66,19 +66,6 @@ impl BriefingService {
         Ok(who_am_i(agent_id, &facts, &briefing.text, &*self.redactor))
     }
 
-    /// The persona that the agent has now, as it was stored.
-    ///
-    /// # Errors
-    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
-    /// read.
-    pub fn persona(&self, agent_id: AgentId) -> Result<Option<String>, ApplicationError> {
-        let facts = self
-            .facts
-            .facts(agent_id)?
-            .ok_or_else(|| unknown_agent(agent_id))?;
-        Ok(facts.persona)
-    }
-
     /// # Errors
     /// `Storage`.
     pub fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {

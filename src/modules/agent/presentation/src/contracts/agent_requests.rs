@@ -535,6 +535,7 @@ impl PersonaRequest {
     /// The text names the field at fault.
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         let fields = Fields(body);
+        fields.refuse_other_than("agent.persona.set", &["agent_id", "persona"])?;
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
             persona: fields.optional_text("persona")?,

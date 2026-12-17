@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use access_application::commands::authenticate_agent_call::AgentGrant;
 use agent_domain::entities::{DefinitionChange, DefinitionField};
-use agent_domain::value_objects::Persona;
 use agent_presentation::contracts::DefinitionRequest;
 use hierarchy_application::commands::hold::DefinitionSlot;
 use hierarchy_domain::{TreeRow, check_descendant};
@@ -204,8 +203,9 @@ async fn run_change(
         Err(response) => return response,
     };
     let kind = request.kind.clone();
-    let DefinitionAnswered { response, changed } =
-        state.agents.handle_as(request, Actor::Agent(caller)).await;
+    let DefinitionAnswered {
+        response, changed, ..
+    } = state.agents.handle_as(request, Actor::Agent(caller)).await;
     if changed.is_empty() {
         state.hold_service.release_definition_change(slot);
     }
@@ -247,10 +247,9 @@ async fn reserve_slot(
     }
 }
 
-/// Runs a persona change as the caller. The change is kept when the
-/// persona that the request names differs from the one the target has: only
-/// then does the change keep its create slot and tell the person. The use
-/// case records a kept change with the caller as actor (0068 D13).
+/// Runs a persona change as the caller. The use case says whether it changed
+/// the persona; only then does the change keep its create slot and tell the
+/// person, and it records the change with the caller as actor (0068 D13).
 async fn run_persona_change(
     state: &ServerState,
     caller: AgentId,
@@ -258,18 +257,16 @@ async fn run_persona_change(
     request: Request,
 ) -> Response {
     let target = checked.target;
-    let before = match read_persona(state, caller, &request, target).await {
-        Ok(persona) => persona,
-        Err(response) => return response,
-    };
     let slot = match reserve_slot(state, caller, &request, target, &checked.rows).await {
         Ok(slot) => slot,
         Err(response) => return response,
     };
-    let named = named_persona(&request);
     let kind = request.kind.clone();
-    let DefinitionAnswered { response, .. } =
-        state.agents.handle_as(request, Actor::Agent(caller)).await;
+    let DefinitionAnswered {
+        response,
+        is_persona_changed,
+        ..
+    } = state.agents.handle_as(request, Actor::Agent(caller)).await;
     let Response::Success { id, result } = response else {
         state.hold_service.release_definition_change(slot);
         if let Response::Failure { ref message, .. } = response {
@@ -281,36 +278,17 @@ async fn run_persona_change(
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let is_kept = named != before;
-    if is_kept {
+    if is_persona_changed {
         notify_fields(state, &checked.asker_name, target, name, PERSONA_LABEL);
     } else {
         state.hold_service.release_definition_change(slot);
     }
-    let changed: &[&str] = if is_kept { &[PERSONA_LABEL] } else { &[] };
+    let changed: &[&str] = if is_persona_changed {
+        &[PERSONA_LABEL]
+    } else {
+        &[]
+    };
     Response::success(id, change_answer(target, name, changed))
-}
-
-/// The persona that the request names after the rules of the persona: `None`
-/// for a missing, null, blank, or unreadable text.
-fn named_persona(request: &Request) -> Option<Persona> {
-    let text = request.fields.get("persona").and_then(Value::as_str)?;
-    Persona::parse(text).ok().flatten()
-}
-
-/// The persona that `target` has now, or the answer of a failed read.
-async fn read_persona(
-    state: &ServerState,
-    caller: AgentId,
-    request: &Request,
-    target: AgentId,
-) -> Result<Option<Persona>, Response> {
-    let briefing = state.briefing.clone();
-    match spawn_blocking(move || briefing.persona(target)).await {
-        Ok(Ok(stored)) => Ok(stored.and_then(|text| Persona::parse(&text).ok().flatten())),
-        Ok(Err(error)) => Err(unreadable(state, caller, request, &error.to_string())),
-        Err(error) => Err(unreadable(state, caller, request, &error.to_string())),
-    }
 }
 
 /// What an agent learns of a kept change: the target, its name, and the

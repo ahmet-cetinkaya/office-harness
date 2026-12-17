@@ -22,6 +22,7 @@ use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use serde_json::{Value, json};
+use support::archive_office::mark_archived;
 use support::office_client::{Client, Office, error_text};
 use support::secret_agents::{
     Caller, FIRST_VALUE, agent_body, call, caller_of, contains, data_folder_bytes, grant, save,
@@ -764,7 +765,12 @@ async fn a_lead_sets_the_persona_of_a_member_five_times_each_with_a_record_and_a
         assert_eq!(fixture.agent(&member).await["persona"], text);
         let records = fixture.persona_entries(&member).await;
         assert_eq!(records.len(), number, "{records:?}");
-        assert_eq!(records[0]["actor"], format!("agent:{lead}"));
+        assert!(
+            records
+                .iter()
+                .all(|record| record["actor"] == format!("agent:{lead}")),
+            "{records:?}"
+        );
         assert_eq!(fixture.notices().await.len(), number);
     }
     let notices = fixture.notices().await;
@@ -963,4 +969,61 @@ async fn a_secret_value_in_the_persona_of_a_lead_is_replaced_before_anything_kee
     );
     let bytes = data_folder_bytes(&fixture.office.serving.office.config.data_folder.clone());
     assert!(!contains(&bytes, FIRST_VALUE));
+}
+
+#[tokio::test]
+async fn a_hold_the_limit_and_an_archived_target_refuse_a_persona_request_and_record_it() {
+    let mut fixture = fixture().await;
+    let (lead, member) = (fixture.lead_id.clone(), fixture.member_id.clone());
+
+    for scope in [
+        json!({}),
+        json!({"agent_id": member}),
+        json!({"agent_id": lead}),
+    ] {
+        fixture.client.ask("hold.set", scope.clone()).await;
+        let before = fixture.refusals(&lead).await;
+        let held = fixture.lead_sets_persona(&member, "Held").await;
+        let reason = fixture.assert_refused_once_more(&held, &lead, before).await;
+        assert!(reason.contains("hold"), "{reason}");
+        fixture.client.ask("hold.release", scope).await;
+    }
+
+    fixture.client.set_setting(CREATE_LIMIT, "1").await;
+    let kept = fixture.lead_sets_persona(&member, "Kept").await;
+    let before = fixture.refusals(&lead).await;
+    let beyond = fixture.lead_sets_persona(&member, "Beyond").await;
+    let reason = fixture
+        .assert_refused_once_more(&beyond, &lead, before)
+        .await;
+    assert!(reason.contains("agents created by one agent"), "{reason}");
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_eq!(fixture.agent(&member).await["persona"], "Kept");
+
+    fixture.client.set_setting(CREATE_LIMIT, "100").await;
+    let outsider_member = fixture.member_id.clone();
+    mark_archived(&fixture.office, &outsider_member);
+    let before = fixture.refusals(&lead).await;
+    let archived = fixture.lead_sets_persona(&outsider_member, "Late").await;
+    fixture
+        .assert_refused_once_more(&archived, &lead, before)
+        .await;
+    assert_eq!(fixture.persona_entries(&member).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_persona_request_with_a_misspelled_field_is_refused_and_changes_nothing() {
+    let mut fixture = fixture().await;
+    let member = fixture.member_id.clone();
+    fixture.lead_sets_persona(&member, "Careful").await;
+
+    let answer = call(
+        &fixture.lead,
+        "agent.persona.set",
+        &json!({"agent_id": member, "Persona": "Cleared by mistake"}),
+    )
+    .await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(fixture.agent(&member).await["persona"], "Careful");
 }

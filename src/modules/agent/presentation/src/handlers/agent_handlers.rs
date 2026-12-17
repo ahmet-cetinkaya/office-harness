@@ -110,12 +110,16 @@ pub struct Handled {
     /// The fields that a kept `agent.update` changed; empty for every other
     /// request and for a save that changed nothing.
     pub changed: Vec<DefinitionField>,
+    /// Whether a kept `agent.persona.set` changed the persona. The persona is
+    /// not a definition field (0068 D6), so it has its own flag.
+    pub is_persona_changed: bool,
 }
 
 struct Success {
     result: Value,
     events: Vec<Event>,
     changed: Vec<DefinitionField>,
+    is_persona_changed: bool,
 }
 
 impl Success {
@@ -124,6 +128,7 @@ impl Success {
             result,
             events: Vec::new(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }
     }
 
@@ -205,6 +210,7 @@ impl AgentHandlers {
                 events: success.events,
                 disk_failure: None,
                 changed: success.changed,
+                is_persona_changed: success.is_persona_changed,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -216,6 +222,7 @@ impl AgentHandlers {
                 events: Vec::new(),
                 disk_failure: error.disk_failure,
                 changed: Vec::new(),
+                is_persona_changed: false,
             },
         }
     }
@@ -572,7 +579,10 @@ impl AgentHandlers {
         if !saved.is_changed {
             return Ok(success);
         }
-        Ok(success.with_event(definition_changed_event(&saved.agent, task.as_ref())))
+        Ok(Success {
+            is_persona_changed: true,
+            ..success.with_event(definition_changed_event(&saved.agent, task.as_ref()))
+        })
     }
 
     fn update_definition(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -746,11 +756,13 @@ fn subtree_outcome(
             result: Value::Null,
             events: ids.into_iter().map(event_of).collect(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }),
         SubtreeResult::Deleted { agents, worktrees } => Ok(Success {
             result: worktree_outcome_json(&worktrees),
             events: agents.into_iter().map(event_of).collect(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }),
     }
 }
