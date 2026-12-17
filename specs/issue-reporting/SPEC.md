@@ -148,6 +148,10 @@ The owner wants one office view and a way to report problems. Today the Flat bui
 - Search of existing issues, duplicate detection, and a list of known problems.
 - Changing the About view or adding a "copy system information" action (A9); the "Copy" button of the Report window copies the issue text only.
 
+### Notes from Deviations
+
+Change 0072 left four points open; the list is in the archived [Deviations](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md#deviations): no self-closing error display exists, so the keep-open clause of 0072/FR-003 is not built; a short account name or computer name can stay inside a longer word of the issue text (0072/FR-005); on macOS a pointer open does not return focus to the opener; and in the narrow layout focus returns to the drawer button.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.

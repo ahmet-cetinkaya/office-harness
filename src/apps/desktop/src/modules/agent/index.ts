@@ -84,5 +84,6 @@ export { createAgentService } from "./services/agent-service";
 export {
   LAST_AGENT_GONE_LEAD,
   LAST_AGENT_GONE_MESSAGE,
+  REQUEST_FAILED,
   type AgentDetails as AgentDetailsState,
 } from "./state/office-controller";

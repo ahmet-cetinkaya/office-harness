@@ -11,6 +11,7 @@
   import { onMount } from "svelte";
   import { COMPACT_FIELD_CLASS } from "$shared/ui/field-class";
   import ReportButton from "$shared/ui/report-button.svelte";
+  import { REQUEST_FAILED } from "../../agent";
   import type { RenameFailure } from "../state/rename-target";
 
   interface Props {
@@ -34,7 +35,6 @@
    * the name; only it is an error display (0072, Terms), the other reasons
    * name the name to change.
    */
-  const REQUEST_FAILED_TEXT = "The request failed.";
   const REPORT_NAME = "The rename request did not go through.";
 
   // svelte-ignore state_referenced_locally
@@ -106,7 +106,7 @@
     <span id={FAILURE_ID} role="alert" class="text-xs text-bad">
       {#key failureCount}<span>{failure}</span>{/key}
     </span>
-    {#if failure === REQUEST_FAILED_TEXT}
+    {#if failure === REQUEST_FAILED}
       <ReportButton name={REPORT_NAME} />
     {/if}
   {/if}

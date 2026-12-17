@@ -131,7 +131,7 @@ export const INITIAL_OFFICE: OfficeSnapshot = {
   isBusy: false,
 };
 
-const REQUEST_FAILED = "The request failed.";
+export const REQUEST_FAILED = "The request failed.";
 
 /** The restore's word for a last-view agent that no longer exists (US3). */
 export const LAST_AGENT_GONE_LEAD = "The last view's agent no longer exists.";

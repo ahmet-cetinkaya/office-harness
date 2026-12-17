@@ -346,4 +346,9 @@ Each entry below keeps the living text word for word except the changes that its
 
 ## Deviations
 
-None.
+The implementation does not meet these four points of the requirements as written. Each stays an open follow-up.
+
+- **0072/FR-003, the self-closing error display:** no error display of the app closes by itself, so the clause that keeps such a display open and puts its Report button next in the Tab order is not built. Where a modal dialog holds keyboard focus, the Report button is the next stop after the failure text inside the dialog, as for any other button.
+- **0072/FR-005, the account name:** the account name is removed as a substring. A short account name can therefore also cut a longer word of the issue text, and a home folder such as C:\Users\John Smith also matches the start of C:\Users\John Smithson. A computer name of fewer than 4 characters is not removed, so that common words are not removed with it.
+- **0072/FR-003, the opener on macOS:** when the person opens the Report window with the pointer, keyboard focus returns to the opener on close on Linux and Windows. On macOS the opener does not take focus after a pointer open, because the system does not focus a button on click.
+- **0072/FR-003, the narrow window:** in the narrow layout, where the navigation is a drawer, keyboard focus returns to the drawer button, not to the control that opened the drawer.
