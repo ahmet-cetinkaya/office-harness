@@ -313,8 +313,9 @@
       goToNextWaiting();
       return;
     }
-    const result = deskKey(floorRows, desk.agentId, event.key);
-    if (result === null) return;
+    const result = deskKey(floorRows, desk.agentId, event.key, event.shiftKey);
+    // The menu result is wired with the desk menu (0075).
+    if (result === null || result.action === "menu") return;
     event.preventDefault();
     if (result.action === "focus") revealDeskOf(result.agentId);
     else if (result.action === "open")

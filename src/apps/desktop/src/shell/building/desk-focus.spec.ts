@@ -102,6 +102,14 @@ describe("Enter, Space, and other keys", () => {
       agentId: "a12",
     });
   });
+  test("the Menu key and Shift+F10 open the desk's menu (0075/D8)", () => {
+    const menu = { action: "menu" as const, agentId: "a12" };
+    expect(deskKey(FLOORS, "a12", "ContextMenu")).toEqual(menu);
+    expect(deskKey(FLOORS, "a12", "F10", true)).toEqual(menu);
+  });
+  test("F10 without Shift gives null", () => {
+    expect(deskKey(FLOORS, "a12", "F10")).toBeNull();
+  });
   test("a key that the building does not handle gives null", () => {
     expect(deskKey(FLOORS, "a12", "x")).toBeNull();
     expect(deskKey(FLOORS, "a12", "Tab")).toBeNull();

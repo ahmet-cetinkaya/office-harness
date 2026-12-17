@@ -23,3 +23,4 @@ export {
   default as RowActionHost,
   type RowActionSubject,
 } from "./components/row-action-host.svelte";
+export { rowActions, type RowActionId } from "./models/row-actions";

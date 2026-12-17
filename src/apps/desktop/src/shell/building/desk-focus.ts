@@ -6,10 +6,11 @@
  */
 export type FloorRows = readonly (readonly string[])[];
 
-/** What a key does on a desk: move focus, open the agent, or select it. */
+/** What a key does on a desk: move focus, open the agent, select it, or open its menu. */
 export type DeskKeyResult =
   | { action: "focus"; agentId: string }
   | { action: "open"; agentId: string }
+  | { action: "menu"; agentId: string }
   | { action: "select"; agentId: string };
 
 /** Where a desk stands: its floor, its row on the floor, its column in the row. */
@@ -90,13 +91,15 @@ function focusOn(agentId: string | null, current: string): DeskKeyResult {
  * building (0005/FR-008). `floors` holds the floors that show, from top to
  * bottom, and no empty floor. A key that moves past the first or last desk
  * leaves focus where it is. Up and Down keep the column where the next row has
- * one, and take the last desk of a shorter row. Returns null for a key that
+ * one, and take the last desk of a shorter row. The Menu key and Shift+F10
+ * open the desk's menu (0075/D8). Returns null for a key that
  * the building does not handle, or for a desk that is not in `floors`.
  */
 export function deskKey(
   floors: readonly FloorRows[],
   agentId: string,
   key: string,
+  shiftKey = false,
 ): DeskKeyResult | null {
   const place = placeOf(floors, agentId);
   if (place === null) return null;
@@ -123,6 +126,10 @@ export function deskKey(
       return { action: "open", agentId };
     case " ":
       return { action: "select", agentId };
+    case "ContextMenu":
+      return { action: "menu", agentId };
+    case "F10":
+      return shiftKey ? { action: "menu", agentId } : null;
     default:
       return null;
   }
