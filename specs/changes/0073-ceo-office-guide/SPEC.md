@@ -11,13 +11,13 @@ approved_at:
 
 ## Intent
 
-A CEO agent that the office starts knows the office only as far as the briefing of 0068 tells it: its own name, role, lead, members, and the office channel. It does not know what a project, a team, a temp, the board, or a schedule is, which requests a CEO may send, what stays with the person, or how holds and limits refuse it. The person who wants to build and run a team through the CEO has to teach the office to each new CEO by hand. This change gives every CEO a default guide to the office as part of its briefing, lets the person change that guide only after a deliberate approval step, and lets the person restore the default at any time.
+A CEO agent that the office starts knows the office only as far as the briefing of 0068 tells it: its own name, role, lead, members, and the office channel. It does not know what a project, a team, a temp, the board, or a schedule is, which requests a CEO may send, what stays with the person, or how holds and limits refuse it. The person who wants to build and run the whole organization through the CEO (projects, teams, leads, members, moves, renames, and the CLI settings of agents) has to teach the office to each new CEO by hand. This change gives every CEO a default guide to the office as part of its briefing, lets the person change that guide only after a deliberate approval step, and lets the person restore the default at any time.
 
 ## Context
 
 - This change depends on 0068 (agent briefing, in progress, not merged). It adds one part to the briefing of 0068/FR-001 and one cut step to 0068/FR-009, so it modifies those entries, and 0068/SC-009, in the MODIFIED block below, and its ship step waits until 0068 has shipped (the dependency rule of the spec contract). Until then the plan of this change waits.
 - 0068 gives each agent a briefing about itself and the office channel (0068/FR-001), at each session start (0068/FR-002), and updates it while the agent runs (0068/FR-004). It has no text that teaches the office as a whole, and it has no setting that the person edits other than the persona of one agent (0068/FR-006).
-- The requests that a CEO may send today are in [Agent API](../../../docs/agent-api.md): create leads and members, start, stop, give new tasks to, and send directives to its descendants, report, read the board and schedules, and change the definition of its descendants. 0074 (CEO office control) adds more requests; the default guide names only the requests that the running office answers (FR-001).
+- The requests that a CEO may send today are in [Agent API](../../../docs/agent-api.md): create leads and members, start, stop, give new tasks to, and send directives to its descendants, report, read the board and schedules, and change the definition of its descendants. 0074 (CEO office control) adds more requests; the default guide names only the requests that the running office answers (FR-001), and the owner asked that it teach all of the organization tools of 0074: structure, moves, renames, CLI settings, and the three actions that the person confirms.
 - The words "expert approval" in the owner's request have no meaning in the product today. A1 records what they mean here: a confirmation dialog.
 - The requirements describe behavior only. The plan decides how to build them.
 
@@ -38,7 +38,7 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 
 **Why this priority:** Without it no one can set up teams through the CEO. It is the smallest slice that delivers the owner's goal.
 
-**Independent test:** The person creates a CEO that runs `claude` in a new office with no custom guide, starts it, and asks "what is a team here and how do you make one?". The CEO answers from the guide: it names the projects, teams, and roles of the office, the requests that it may send, and what only the person does.
+**Independent test:** The person creates a CEO that runs `claude` in a new office with no custom guide, starts it, and asks "what is a team here and how do you make one?". The CEO answers from the guide: it names the projects, teams, and roles of the office, the requests that it may send to build and run all of them, what it does on its own, what it asks the person to confirm, and what only the person does.
 
 1. Given a new CEO and no custom guide, When the office starts it, Then its briefing holds the facts of 0068/FR-001 and, after them, the default guide.
 2. Given a CEO that runs, When the app version brings a new default guide and the person has no custom guide, Then the CEO gets the new guide with its next briefing update or its next start.
@@ -69,7 +69,7 @@ A CEO agent that the office starts knows the office only as far as the briefing 
 
 ### ADDED
 
-- **FR-001** (US1): WHEN the office builds the briefing of an agent with the role CEO, THE SYSTEM SHALL add the CEO guide after the facts of 0068/FR-001, and, WHERE a request depends on an office switch (0035, 0037, 0074), the default guide SHALL say that the office may refuse it while the switch is off; the default guide SHALL name: what the office is and how its parts relate (project, team, role, agent, temp, directive, report, board, schedule); the requests that a CEO may send, each with one example, and only those that the running office answers; what stays with the person only; how a hold, a limit, and a refusal show; and how a CEO asks the person for a decision.
+- **FR-001** (US1): WHEN the office builds the briefing of an agent with the role CEO, THE SYSTEM SHALL add the CEO guide after the facts of 0068/FR-001, and, WHERE a request depends on an office switch (0035, 0037, 0074), the default guide SHALL say that the office may refuse it while the switch is off; the default guide SHALL name: what the office is and how its parts relate (project, team, role, agent, temp, directive, report, board, schedule); the requests that a CEO may send, each with one example, and only those that the running office answers, which for the whole organization are: to read the structure; to create and rename projects and teams; to create team leads and members; to move teams, change a team's lead, and move agents between teams; to change the name, command, working folder, and project of any agent of its subtree and its own command and working folder; to start, stop, and continue agents and give them tasks and directives; and to read the board and the schedules; what the CEO does on its own (all of these) and what it asks the person to confirm (a delete, an archive, and a grant of a secret, each as a request that waits for the person in Needs you), and what only the person does (settings, creating a CEO, holds); how a hold, a limit, and a refusal show; and how a CEO asks the person for a decision.
 - **FR-002** (US1): THE SYSTEM SHALL add no CEO guide to the briefing of an agent that is not a CEO (a temp never has the role CEO, 0020), and SHALL give a change of the guide to a running CEO as the briefing update of 0068/FR-004 (FR-007 says when).
 - **FR-003** (US2): THE SYSTEM SHALL show the guide in Settings with its source ("Default" or "Custom") and its length, read-only until the approval step is given.
 - **FR-004** (US2): WHEN the person asks to edit the guide, THE SYSTEM SHALL show what the guide does and what a wrong edit causes, and SHALL make the text editable only after the person confirms; WHILE the person has not confirmed, THE SYSTEM SHALL keep the text read-only and keep the guide unchanged.
@@ -113,7 +113,7 @@ Text taken from the 0068 draft on its branch; the numbers 4,000 and 8,192 follow
 ## Success criteria
 
 - **SC-001:** For a new CEO in an office with no custom guide, 1 of 1 briefing holds the default guide after the facts, and for a team lead, a member, and a temp, 0 of 3 briefings hold a guide.
-- **SC-002:** The default guide text covers each of the 5 topics of FR-001 (the parts of the office, the requests with an example each, what stays with the person, how refusals show, how to ask the person) in 5 of 5 checks of its text, and the independent test of US1 is run once by the person as a manual check.
+- **SC-002:** The default guide text covers each of the 5 topics of FR-001 (the parts of the office, the requests with an example each and the whole-organization tools of FR-001 by name, what the CEO does on its own and what it asks the person to confirm, how refusals show, how to ask the person) in 5 of 5 checks of its text, names each of the 7 groups of organization tools of FR-001 in 7 of 7 checks, and the independent test of US1 is run once by the person as a manual check.
 - **SC-008:** A save and a reset each add one action record entry with the person as actor and the texts with secrets replaced (2 of 2), and each reaches 1 of 1 running CEO as a briefing update; the guide shows its source and length in 1 of 1 states of FR-003; a newer default shows the note of FR-010 for a custom guide (1 of 1).
 - **SC-003:** The text becomes editable in 0 cases without the approval step, and becomes editable in 1 of 1 case after it.
 - **SC-004:** After a reset and its confirmation, 1 of 1 next CEO briefing holds exactly the default guide; after a cancel, 1 of 1 holds the custom guide.
@@ -147,7 +147,7 @@ Text taken from the 0068 draft on its branch; the numbers 4,000 and 8,192 follow
 - Briefing text for team leads and members beyond what 0068 gives them.
 - A guide per agent or per project, and a library of guide versions.
 - A second approver or a password for the edit.
-- New requests that a CEO may send (0074).
+- New requests that a CEO may send, and the rules that decide which of them wait for the person (0074); this change only teaches them.
 
 ## Clarifications
 
