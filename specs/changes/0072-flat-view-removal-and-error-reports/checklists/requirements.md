@@ -18,12 +18,12 @@ Checked on 2026-12-17 against `SPEC.md` (status `draft`, shape `full`), after th
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized (a rejected token, not signed in on GitHub), and failure inputs, plus a long renderer text, a value with machine identity, no 3D drawing, not connected, a browser that cannot open, GitHub unreachable or without a body, a failed copy, a self-closing error display, and a Report button inside a dialog.
 - [x] Key entities are listed (Issue text, System line).
 - [x] PRESERVED statements: 6 (PB-1 to PB-6), taken from the current app.
-- [x] Assumptions (A1 to A17) are listed, with the merge target of every entry (A12); the open owner decisions are A13 (agent kinds line under 0001/FR-005) and A14 (memory budget); A15 records the unverified body behavior of GitHub with its fallback.
+- [x] Assumptions (A1 to A17) are listed, with the merge target of every entry (A12); the owner approved A13 (agent kinds line under 0001/FR-005) and A14 (memory budget) on 2026-12-17; A15 records the unverified body behavior of GitHub with its fallback.
 - [x] Scope is bounded by Out of scope.
 
 ## Readiness
 
-- [x] `[NEEDS CLARIFICATION]` markers: 0. The open points are settled by defaults the owner may overturn: the error texts (A1), the issue headings (A2), no error message in the issue (A4), the agent kinds line as a narrow exception to 0001/FR-005 (A13, open owner decision), the 50 MB memory budget against the scene set Unavailable (A14, open owner decision), and the Report window that stays open with a Copy button (A15).
+- [x] `[NEEDS CLARIFICATION]` markers: 0. The open points are settled by defaults the owner may overturn: the error texts (A1), the issue headings (A2), no error message in the issue (A4), the agent kinds line as a narrow exception to 0001/FR-005 (A13, approved by the owner), the 50 MB memory budget against the scene set Unavailable (A14, approved by the owner), and the Report window that stays open with a Copy button (A15).
 - [x] No vague words or placeholders; "at once" is bounded by 1 second and 2 seconds in FR-003 and 0051/FR-005.
 - [x] Terminology is consistent: error display, Report button, Report window, Issue text, System lines, Agent kind, Fixed name (Terms). "Report link" appears only where it quotes the owner's wording (Clarifications).
 - [ ] Size: the spec spans the new capability `issue-reporting` and four existing living specs, and holds 8 ADDED and 17 MODIFIED `FR-###` entries (25 in all, above the limit of 10), with many modified success criteria, preserved behaviors, assumptions, and edge rows. The split is recorded in Out of scope as `Split: proposed 0072-error-reports, 0073-flat-view-removal; kept as one - the owner asked for one spec for one card`, with a Clarifications entry. The plan can order the Report entries and the Flat removal as separate tasks.
@@ -36,8 +36,8 @@ Checked on 2026-12-17 against `SPEC.md` (status `draft`, shape `full`), after th
 
 - Size (open): the owner asked for one spec; the item stays unchecked until the owner accepts the record or asks for the split.
 - EARS (open): the MODIFIED entries that are preserved behaviors, success criteria, assumptions, and edge rows use the form of their targets, not an EARS pattern.
-- Open decision for the owner (A13, Clarifications): the line of agent kinds is allowed as a narrow exception in 0001/FR-005 as modified; the spec does not treat it as settled. If the owner declines, the System lines number five.
-- Open decision for the owner (A14, Clarifications): the 50 MB memory budget stays with the baseline "scene set Unavailable"; the owner may keep it, change the figure, or drop it.
+- Approved by the owner on 2026-12-17 (A13, Clarifications): the line of agent kinds is allowed as a narrow exception in 0001/FR-005 as modified.
+- Approved by the owner on 2026-12-17 (A14, Clarifications): the 50 MB memory budget stays with the baseline "scene set Unavailable".
 - Unverified (A15): whether GitHub keeps the body of the address when it also names a template. The Report window stays open with a Copy button so that the person can paste the text; the plan checks it on GitHub.
 - Re-checked after the second gate: the notes of 0032/FR-001 and 0032/SC-007 declare the reworded 0051 notes; `supersedes:` lists only entries that REMOVED replaces; FR-005 covers backslash, drive-letter, and network paths and removes a computer name only from 4 characters (SC-004 tests both sides); FR-003 and A16 exclude the case of a modal dialog that holds focus; the merge list adds the 0070 state row "Unavailable, lost", the 0070 edge row "The app cannot tell its own version", and the 0070 Design sentence, each in full with a declared change.
 - The "Notes from Deviations" of 0051 are not merged or edited (stated in the MODIFIED group of 0051).
