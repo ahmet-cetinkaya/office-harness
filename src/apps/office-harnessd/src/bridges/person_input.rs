@@ -144,6 +144,9 @@ impl PersonInput {
         };
         if let Some(hooks) = self.hooks.as_ref().filter(|_| typed_by_person) {
             hooks.person_typed(agent_id, at);
+            if sends_a_line {
+                hooks.person_submitted(agent_id, at);
+            }
         }
         if sends_a_line {
             self.line_sent(agent_id);

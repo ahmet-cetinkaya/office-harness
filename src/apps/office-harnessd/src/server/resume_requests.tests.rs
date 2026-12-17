@@ -4,7 +4,8 @@ use kernel::AgentId;
 use serde_json::{Value, json};
 use wire::{ErrorCode, Request};
 
-use super::{ResumeGateway, agent_ids_of, refuse_unknown_fields};
+use super::{ResumeGateway, agent_ids_of, refuse_unknown_fields, second_press_reason};
+use crate::bridges::WakeStage;
 
 fn request(kind: &str, fields: &Value) -> Request {
     Request {
@@ -88,4 +89,20 @@ fn a_field_the_request_does_not_take_is_refused() {
         ))
     );
     assert!(matches!(start, Err((ErrorCode::Invalid, message)) if message.contains("agent_idz")));
+}
+
+#[test]
+fn a_second_press_says_the_wake_runs_until_the_session_is_checked() {
+    assert_eq!(
+        second_press_reason(WakeStage::GoingToSleep),
+        "the agent is already being woken"
+    );
+    assert_eq!(
+        second_press_reason(WakeStage::Waking),
+        "the agent is already being woken"
+    );
+    assert_eq!(
+        second_press_reason(WakeStage::Checking),
+        "the agent is no longer asleep"
+    );
 }

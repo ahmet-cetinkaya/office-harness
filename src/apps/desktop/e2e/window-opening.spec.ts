@@ -26,6 +26,19 @@ const KIND_OUTPUT = 2;
 const OPEN_BUDGET_MS = 1_000;
 /** The first open of a page does one-time start-up work, so it has its own bound. */
 const FIRST_OPEN_BUDGET_MS = 2_000;
+/**
+ * Software WebGL stops the page for about 1 second in its first frames, about
+ * 1 second after the page loads. A frame longer than `SLOW_FRAME_MS` ends the
+ * quiet, and the scene counts as settled after `SCENE_QUIET_MS` of quiet.
+ */
+const SLOW_FRAME_MS = 250;
+const SCENE_QUIET_MS = 1_500;
+const WEBGL_DRAW_CALLS = [
+  "drawElements",
+  "drawArrays",
+  "drawElementsInstanced",
+  "drawArraysInstanced",
+];
 const TRIAL_COUNT = 20;
 const AGENT_COUNT = 30;
 const POINTER_TRIALS = 10;
@@ -114,6 +127,73 @@ async function timeOpensInPage(page: Page): Promise<void> {
   );
 }
 
+type SceneWatch = {
+  firstDrawAt: number | null;
+  lastSlowFrameAt: number;
+  isWatching: boolean;
+};
+type WatchedWindow = Window & { __sceneWatch?: SceneWatch };
+
+/**
+ * Lets the test see when the Office scene has drawn and the page has stopped
+ * stalling on it. The hook only reads the draw calls of the page.
+ */
+async function watchScene(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ slowFrameMs, drawCalls }) => {
+      const watch: SceneWatch = {
+        firstDrawAt: null,
+        lastSlowFrameAt: 0,
+        isWatching: true,
+      };
+      (window as WatchedWindow).__sceneWatch = watch;
+      const prototypes = [
+        WebGLRenderingContext.prototype,
+        WebGL2RenderingContext.prototype,
+      ] as unknown as Record<string, (...args: unknown[]) => unknown>[];
+      for (const prototype of prototypes) {
+        for (const name of drawCalls) {
+          const draw = prototype[name];
+          if (typeof draw !== "function") continue;
+          prototype[name] = function (this: unknown, ...args: unknown[]) {
+            watch.firstDrawAt ??= performance.now();
+            return draw.apply(this, args);
+          };
+        }
+      }
+      let previousFrameAt = performance.now();
+      const watchFrame = (frameAt: number): void => {
+        if (!watch.isWatching) return;
+        if (frameAt - previousFrameAt > slowFrameMs) {
+          watch.lastSlowFrameAt = frameAt;
+        }
+        previousFrameAt = frameAt;
+        requestAnimationFrame(watchFrame);
+      };
+      requestAnimationFrame(watchFrame);
+    },
+    { slowFrameMs: SLOW_FRAME_MS, drawCalls: WEBGL_DRAW_CALLS },
+  );
+}
+
+/** Waits for the first scene frames to be drawn and for the page to run free. */
+async function waitForSceneToSettle(page: Page): Promise<void> {
+  await page.waitForFunction(
+    (quietMs) => {
+      const watch = (window as WatchedWindow).__sceneWatch;
+      if (watch === undefined || watch.firstDrawAt === null) return false;
+      const disturbedAt = Math.max(watch.firstDrawAt, watch.lastSlowFrameAt);
+      return performance.now() - disturbedAt >= quietMs;
+    },
+    SCENE_QUIET_MS,
+    { polling: "raf" },
+  );
+  await page.evaluate(() => {
+    const watch = (window as WatchedWindow).__sceneWatch;
+    if (watch !== undefined) watch.isWatching = false;
+  });
+}
+
 /** Opens the numbered agent with `open` and checks the open against the budget. */
 async function expectOpenWithinBudget(
   page: Page,
@@ -166,6 +246,7 @@ test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its te
   page,
 }) => {
   await timeOpensInPage(page);
+  await watchScene(page);
   await openWindow(page, {
     agents: THIRTY_AGENTS,
     snapshots: THIRTY_SNAPSHOTS,
@@ -176,6 +257,9 @@ test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its te
     officeScene(page).getByRole("button", {
       name: new RegExp(`^Agent ${numbered(openedNumber)},`),
     });
+  // The page stalls once on the software drawing of the first scene frames.
+  // That is a cost of this runner, not of the open, so it comes first.
+  await waitForSceneToSettle(page);
   // The first open in a page is slower in the page itself, up to just past
   // 1 second on a loaded runner, so it has its own bound and the 20 trials
   // come after it; a slower first open still fails.

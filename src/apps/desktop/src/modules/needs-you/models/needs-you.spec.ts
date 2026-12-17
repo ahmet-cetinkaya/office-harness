@@ -404,13 +404,20 @@ describe("answer rows", () => {
   test("the wake result shows as text only while the answer waits", () => {
     expect(
       answered({ state: "waits", wake_result: "checking" }).answer.wakeText,
-    ).toBe("Wake: checking");
+    ).toBe("Wake: Checking");
     expect(
       answered({ state: "waits", wake_result: "new_session" }).answer.wakeText,
-    ).toBe("Wake: new session");
+    ).toBe("Wake: New session");
     expect(
       answered({ state: "waits", wake_result: "held" }).answer.wakeText,
-    ).toBe("Wake: on hold");
+    ).toBe("Wake: On hold");
+    expect(
+      answered({ state: "waits", wake_result: "waking" }).answer.wakeText,
+    ).toBe("Wake: Waking");
+    expect(
+      answered({ state: "waits", wake_result: "no_longer_asleep" }).answer
+        .wakeText,
+    ).toBe("Wake: This agent is no longer asleep");
     expect(
       answered({ state: "waits", wake_result: "later" }).answer.wakeText,
     ).toBe("Wake: later");

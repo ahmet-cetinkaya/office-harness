@@ -22,6 +22,25 @@ fn output_without_three_numbers_gives_no_version() {
 }
 
 #[test]
+fn a_suffix_after_the_version_is_kept_as_printed() {
+    assert_eq!(
+        CliVersion::pre_release_suffix_in("codex-cli 0.166.0-alpha.2\n").as_deref(),
+        Some("-alpha.2")
+    );
+    assert_eq!(
+        CliVersion::pre_release_suffix_in("1.6.1-beta (x)").as_deref(),
+        Some("-beta")
+    );
+    for output in ["codex-cli 0.166.0\n", "1.6.1 (build 2-3)", "1.6.1-", "none"] {
+        assert_eq!(
+            CliVersion::pre_release_suffix_in(output),
+            None,
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
 fn versions_order_by_major_then_minor_then_patch() {
     assert!(CliVersion::new(1, 6, 0) < CliVersion::new(1, 6, 1));
     assert!(CliVersion::new(1, 10, 0) > CliVersion::new(1, 9, 9));

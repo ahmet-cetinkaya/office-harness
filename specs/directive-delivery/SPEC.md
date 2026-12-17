@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0012-safe-directive-delivery](../changes/archive/0012-safe-directive-delivery/SPEC.md)
 - [0058-waiting-directives](../changes/archive/0058-waiting-directives/SPEC.md)
 - [0063-waiting-directives-restart](../changes/archive/0063-waiting-directives-restart/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 
@@ -26,6 +27,7 @@ Modified requirements:
 | 0012/FR-002 | 0024, 0052 | Change 0012, Requirements |
 | 0012/FR-003 | 0025 | Change 0012, Requirements |
 | 0012/FR-005 | 0025, 0063 | Change 0012, Requirements |
+| 0012/PB-1 | 0059 | Change 0012, Preserved behaviors |
 
 Changes of other capabilities that this file names:
 
@@ -37,7 +39,7 @@ Changes of other capabilities that this file names:
 - 0013: [Resume all interrupted agents](../bulk-resume/SPEC.md)
 - 0025, 0034: [Scheduled directives](../scheduled-directives/SPEC.md)
 - 0014, 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
-- 0018: [Idle sleep](../idle-sleep/SPEC.md)
+- 0018, 0059: [Idle sleep](../idle-sleep/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
 - 0031: [Agent panel](../agent-panel/SPEC.md)
@@ -60,7 +62,7 @@ This change modified: 0002/FR-010. The final text is under the change that owns 
 
 ### Preserved behaviors
 
-- **0012/PB-1:** The checks at sending stay as they are, with their refusals and records: the target must be a running descendant, the text must follow the directive rules (0002/FR-009, 0002/FR-011), and holds and rate limits apply (0007).
+- **0012/PB-1:** The checks at sending stay as they are, with their refusals and records: the target must be a running, asleep, or going-to-sleep descendant (0059/FR-001, 0059/FR-002), the text must follow the directive rules (0002/FR-009, 0002/FR-011), and holds and rate limits apply (0007). (modified by 0059)
 - **0012/PB-2:** An accepted directive is recorded once in the target's action record, with the sender as the actor (0002/FR-011). A directive that waits is accepted.
 - **0012/PB-3:** The task line shows the text of the last directive that was submitted (0011/FR-002). A directive that waits, was withdrawn, or was left unsubmitted does not change it.
 - **0012/PB-4:** The office writes nothing into a CLI's configuration (0001/FR-021). Both screen checks read only the screen copy that the office keeps.

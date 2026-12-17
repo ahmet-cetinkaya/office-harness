@@ -21,6 +21,7 @@ mod hook_requests;
 mod idle_sleep_run;
 mod notification_requests;
 mod office_backup_requests;
+mod options_retry_run;
 mod process_scan;
 mod restart_signal;
 mod resume_guard;
@@ -62,7 +63,10 @@ pub use notification_requests::NotificationGateway;
 pub use office_backup_requests::{IdleTimeLink, OfficeBackupGateway, OfficeEventPublisher};
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_guard::{GuardedResume, ResumeGuard};
-pub use resume_run::{ResumeContext, WakeRefusal, WakeResult, wake_stage_of};
+pub use resume_run::{
+    Flow, NO_LONGER_ASLEEP_REASON, RefusedWake, ResumeContext, ResumeResult, WakeRefusal,
+    WakeResult, wake_stage_of,
+};
 pub use running_server::Server;
 pub(crate) use schedule_reach::subtree_schedule;
 pub use schedule_requests::ScheduleGateway;

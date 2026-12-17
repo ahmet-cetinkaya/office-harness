@@ -23,15 +23,15 @@ describe("hook status setting", () => {
 });
 
 describe("hook status texts (0053 D12)", () => {
-  test("they name claude and pi", () => {
+  test("they name claude, codex, and pi", () => {
     expect(HOOK_STATUS_HELP_TEXT).toBe(
-      "claude and pi agents report their turns, questions, and permission requests to the office, so the status is exact. Off: the office guesses the status from the quiet period. The change applies from the next session start of each agent.",
+      "claude, codex, and pi agents report their turns, questions, and permission requests to the office, so the status is exact. Off: the office guesses the status from the quiet period. The change applies from the next session start of each agent.",
     );
     expect(HOOK_STATUS_SUMMARY).toBe(
-      "claude and pi agents report their status to the office.",
+      "claude, codex, and pi agents report their status to the office.",
     );
     expect(SWITCH_ON_TEXT).toBe(
-      "On: claude and pi sessions report their status.",
+      "On: claude, codex, and pi sessions report their status.",
     );
   });
 });

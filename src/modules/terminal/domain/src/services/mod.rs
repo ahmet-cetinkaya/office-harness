@@ -10,7 +10,8 @@ mod viewer_reports;
 mod visible_output_run;
 
 pub use batch_script_rules::{
-    first_unsafe_batch_argument, first_unsafe_batch_character, is_batch_script,
+    BatchRefusal, first_batch_refusal, first_unsafe_batch_argument, first_unsafe_batch_character,
+    is_batch_script,
 };
 pub use input_draft::{InputDraft, SentLine};
 pub use input_line::shows_typed_text;

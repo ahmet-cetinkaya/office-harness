@@ -9,6 +9,7 @@ import {
   ASLEEP_STATUS,
   formProblem,
   isWakeBusy,
+  ALREADY_BEING_WOKEN_TEXT,
   NO_LONGER_ASLEEP_TEXT,
   readIdleSleepForm,
   readWakeResult,
@@ -28,6 +29,7 @@ export const INITIAL_SLEEP: SleepSnapshot = { wakes: {} };
 const EVENT_WAKE_RESULT = "wake.result";
 const EVENT_AGENT_STATUS = "agent.status";
 const CODE_CONFLICT = "conflict";
+const SERVER_ALREADY_BEING_WOKEN = "the agent is already being woken";
 const REQUEST_FAILED = "The request failed.";
 
 /**
@@ -58,15 +60,22 @@ export function createSleepController(client: CoreClient) {
 
   function describeWakeFailure(rejection: unknown): string {
     const failure = toCoreRequestError(rejection);
-    if (failure.code === CODE_CONFLICT) return NO_LONGER_ASLEEP_TEXT;
-    return failure.message || REQUEST_FAILED;
+    if (failure.code !== CODE_CONFLICT)
+      return failure.message || REQUEST_FAILED;
+    return failure.message === SERVER_ALREADY_BEING_WOKEN
+      ? ALREADY_BEING_WOKEN_TEXT
+      : NO_LONGER_ASLEEP_TEXT;
   }
 
   function handleEvent(event: ServerEvent): void {
     if (event.type === EVENT_WAKE_RESULT) {
       const result = readWakeResult(event);
       if (result !== null)
-        setEntry(result.agent_id, { kind: "result", result });
+        setEntry(result.agent_id, {
+          kind: "result",
+          result,
+          isPersons: isWakeBusy(snapshot.wakes[result.agent_id]),
+        });
       return;
     }
     if (event.type === EVENT_AGENT_STATUS && event.status === ASLEEP_STATUS) {

@@ -269,11 +269,12 @@ mod runs {
             journal: ActionJournal::new(records.clone(), Arc::new(crate::bridges::SystemClock)),
             waits: crate::bridges::WaitTracker::default(),
             hooks: crate::bridges::HookSessions::default(),
-            hook_files: crate::bridges::StatusHookFiles::for_tests(
+            hook_launch: crate::bridges::StatusHookLaunch::for_tests(
                 log_folder.path().join("hooks"),
                 log,
             ),
             program_status: Arc::new(Followed::default()),
+            options_retry: None,
         };
         (bridge, store, ends, records)
     }
@@ -299,6 +300,7 @@ mod runs {
         let (bridge, store, ends) = bridge_for(&agent, RunId(2));
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(1),
             event: TerminalEvent::Exited { exit_code: 1 },
@@ -314,6 +316,7 @@ mod runs {
         let (bridge, store, ends) = bridge_for(&agent, RunId(2));
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::Exited { exit_code: 0 },
@@ -329,6 +332,7 @@ mod runs {
         let (bridge, _store, ends) = bridge_for(&agent, RunId(2));
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::Exited { exit_code: 7 },
@@ -346,6 +350,7 @@ mod runs {
             .mark(agent.id, RunId(2), "not signed in".to_owned());
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::Exited { exit_code: 1 },
@@ -369,6 +374,7 @@ mod runs {
             .mark(agent.id, RunId(2), "not signed in".to_owned());
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::Exited { exit_code: 1 },
@@ -418,6 +424,7 @@ mod runs {
         let (bridge, followed) = followed_bridge(&agent);
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::ProgramStatus {
@@ -439,6 +446,7 @@ mod runs {
         let (bridge, followed) = followed_bridge(&agent);
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(1),
             event: TerminalEvent::ProgramStatus {
@@ -456,6 +464,7 @@ mod runs {
         let (bridge, followed) = followed_bridge(&agent);
 
         bridge.apply(AgentTerminalEvent {
+            at: std::time::Instant::now(),
             agent_id: agent.id,
             run: RunId(2),
             event: TerminalEvent::ProgramStatusDropped {
@@ -488,6 +497,7 @@ mod runs {
         for _ in 0..5 {
             sender
                 .send(AgentTerminalEvent {
+                    at: std::time::Instant::now(),
                     agent_id: agent.id,
                     run: RunId(2),
                     event: TerminalEvent::Bell,

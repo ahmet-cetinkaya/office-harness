@@ -10,7 +10,9 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::AgentStatus;
 use hierarchy_application::HierarchyApplicationError;
-use hierarchy_application::commands::send_directive::{DirectiveOutcome, ScheduledDirective};
+use hierarchy_application::commands::send_directive::{
+    DirectiveOutcome, ScheduledDirective, ScheduledQueue,
+};
 use kernel::{Actor, AgentId};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::models::{RunId, RunOutcome, RunResult};
@@ -19,18 +21,17 @@ use schedule_domain::{LastTemp, Schedule, Target};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use super::{ScheduleBridge, lasting_agent, take_recorded_events};
+use super::{
+    Claim, GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, ScheduleBridge, WakeCause, WakeTicket,
+    lasting_agent, take_recorded_events,
+};
 use crate::server::WakeResult;
 
-/// How often a run that waits for its target to fall asleep looks again.
-const GOING_TO_SLEEP_POLL: Duration = Duration::from_millis(250);
-/// The longest a run waits for a target that is going to sleep, as long as a
-/// directive may wait in a queue (0012/FR-005).
-const GOING_TO_SLEEP_LIMIT: Duration = Duration::from_secs(600);
 const STILL_GOING_TO_SLEEP: &str = "still going to sleep";
 const WAKE_DID_NOT_END: &str = "the wake did not end in time";
 const NOT_SHOWN_AT_INPUT_LINE: &str = "the text did not show at the input line";
 const TARGET_GONE_REASON: &str = "the target no longer exists";
+const FELL_ASLEEP_BEFORE_QUEUE: &str = "the agent fell asleep before the directive was queued";
 
 /// What a run did, before it is written to the history.
 pub(super) struct Ended {
@@ -97,11 +98,21 @@ impl Ended {
     }
 }
 
+/// What the queue did with the directive of a run that queued for an agent.
+struct Queued {
+    ended: Ended,
+    /// The entry waits for a wake that the run has to claim now that the entry
+    /// is in the queue (0059/D9).
+    waits_for_wake: bool,
+}
+
 /// What the run finds when it looks at its target.
 enum TargetState {
     Gone,
     NotRunning(String),
+    /// A target that is going to sleep, with no wake of it yet.
     GoingToSleep,
+    /// Asleep, or woken now: a wake decides the target.
     Asleep,
     Running,
     Unreadable(String),
@@ -169,8 +180,16 @@ impl ScheduleBridge {
                 TargetState::Gone => return self.target_gone(schedule, target).await,
                 TargetState::NotRunning(status) => return Ended::skipped(status),
                 TargetState::Unreadable(message) => return Ended::failed(message),
-                TargetState::Running => return self.queue(schedule, run, target).await,
-                TargetState::Asleep => return self.wake_then_queue(schedule, run, target).await,
+                TargetState::Running => {
+                    if let Some(ended) = self.queue_for_agent(schedule, run, target, false).await {
+                        return ended;
+                    }
+                }
+                TargetState::Asleep => {
+                    if let Some(ended) = self.wake_then_queue(schedule, run, target).await {
+                        return ended;
+                    }
+                }
                 TargetState::GoingToSleep if waited >= GOING_TO_SLEEP_LIMIT => {
                     return Ended::failed(STILL_GOING_TO_SLEEP);
                 }
@@ -208,6 +227,11 @@ impl ScheduleBridge {
                 | AgentStatus::Interrupted => TargetState::NotRunning(agent.status.to_string()),
                 AgentStatus::Asleep => TargetState::Asleep,
                 AgentStatus::Starting | AgentStatus::Working | AgentStatus::WaitingForInput
+                    if self.parts.resume.book.stage(target).is_some() =>
+                {
+                    TargetState::Asleep
+                }
+                AgentStatus::Starting | AgentStatus::Working | AgentStatus::WaitingForInput
                     if self.parts.sleeping.contains(target) =>
                 {
                     TargetState::GoingToSleep
@@ -240,34 +264,105 @@ impl ScheduleBridge {
         Ended::skipped(TARGET_GONE_REASON)
     }
 
-    /// An asleep target: the hold first, then the wake as the schedule, then
-    /// the directive when the agent runs again (FR-010).
-    async fn wake_then_queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
+    /// An asleep target: the hold first, then the wake as the schedule, or the
+    /// wake that runs (FR-010). `None` when the target ran again by the time the
+    /// directive was queued and fell asleep once more: the run looks again.
+    async fn wake_then_queue(
+        &self,
+        schedule: &Schedule,
+        run: RunId,
+        target: AgentId,
+    ) -> Option<Ended> {
         let owned = schedule.clone();
         let stopped = self
             .blocking(move |bridge| bridge.ended_before_side_effect(&owned, target))
             .await
             .unwrap_or_else(|message| Some(Ended::failed(message)));
-        if let Some(ended) = stopped {
-            return ended;
+        if stopped.is_some() {
+            return stopped;
         }
-        let woke = self
+        let claim = self
             .parts
             .resume
-            .wake_and_wait(target, Actor::Schedule(schedule.id))
+            .book
+            .claim(target, WakeCause::Schedule(schedule.id))
             .await;
-        match woke {
-            WakeResult::Continued | WakeResult::NewSession => {
-                self.queue(schedule, run, target).await
-            }
-            WakeResult::Held(reason) => Ended::failed(reason),
-            WakeResult::Refused(reason) => {
-                self.queue_if_running(schedule, run, target, reason).await
-            }
-            WakeResult::Unfinished => {
-                self.queue_if_running(schedule, run, target, WAKE_DID_NOT_END.to_owned())
+        match claim {
+            Claim::Started(ticket) => {
+                self.wake_then_queue_after(schedule, run, target, ticket)
                     .await
             }
+            // The wake that runs serves this run too: the entry goes in first
+            // and the claim after it, so no wake can end between them with
+            // the entry unseen.
+            Claim::Joined { .. } => self.queue_for_agent(schedule, run, target, true).await,
+        }
+    }
+
+    /// The run's own wake, as the schedule, then the directive when the agent
+    /// runs again.
+    async fn wake_then_queue_after(
+        &self,
+        schedule: &Schedule,
+        run: RunId,
+        target: AgentId,
+        ticket: WakeTicket,
+    ) -> Option<Ended> {
+        match self.wake_as_schedule(schedule, target, ticket).await {
+            WakeResult::Continued | WakeResult::NewSession => {
+                self.queue_for_agent(schedule, run, target, false).await
+            }
+            WakeResult::Held(reason) | WakeResult::NotContinued(reason) => {
+                Some(Ended::failed(reason))
+            }
+            WakeResult::Refused(reason) => {
+                Some(self.queue_if_running(schedule, run, target, reason).await)
+            }
+            WakeResult::Unfinished => Some(
+                self.queue_if_running(schedule, run, target, WAKE_DID_NOT_END.to_owned())
+                    .await,
+            ),
+        }
+    }
+
+    /// Wakes the target for the schedule and waits for the end of the wake.
+    async fn wake_as_schedule(
+        &self,
+        schedule: &Schedule,
+        target: AgentId,
+        ticket: WakeTicket,
+    ) -> WakeResult {
+        let resume = &self.parts.resume;
+        match resume
+            .wake_and_wait(target, Actor::Schedule(schedule.id), ticket)
+            .await
+        {
+            Ok(result) => result,
+            Err(refused) => WakeResult::Refused(resume.end_refused_wake(refused).await.reason),
+        }
+    }
+
+    /// `claim_after_push` on a task of its own: the run reads `waiting` at
+    /// once, and its final result comes from its entry while the wake runs.
+    fn claim_after_push_detached(&self, schedule: &Schedule, target: AgentId) {
+        let bridge = self.clone();
+        let schedule = schedule.clone();
+        tokio::spawn(async move { bridge.claim_after_push(&schedule, target).await });
+    }
+
+    /// The directive waits in the queue for a wake that this run claims now:
+    /// it joins the wake that runs, or, when that one ended without seeing the
+    /// entry, starts its own wake and leaves the result to the entry
+    /// (0059/D9).
+    async fn claim_after_push(&self, schedule: &Schedule, target: AgentId) {
+        let claim = self
+            .parts
+            .resume
+            .book
+            .claim(target, WakeCause::Schedule(schedule.id))
+            .await;
+        if let Claim::Started(ticket) = claim {
+            self.wake_as_schedule(schedule, target, ticket).await;
         }
     }
 
@@ -285,16 +380,50 @@ impl ScheduleBridge {
             .blocking(move |bridge| bridge.target_state(target))
             .await;
         match state {
-            Ok(TargetState::Running) => self.queue(schedule, run, target).await,
+            Ok(TargetState::Running) => self
+                .queue_for_agent(schedule, run, target, false)
+                .await
+                .unwrap_or_else(|| Ended::failed(reason)),
             Ok(_) | Err(_) => Ended::failed(reason),
         }
     }
 
+    /// The objective of a new temp, which is never asleep.
     pub(super) async fn queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
-        let owned = schedule.clone();
-        self.blocking(move |bridge| bridge.queue_blocking(&owned, run, target))
+        self.queue_for_agent(schedule, run, target, false)
             .await
-            .unwrap_or_else(Ended::failed)
+            .unwrap_or_else(|| Ended::skipped(FELL_ASLEEP_BEFORE_QUEUE))
+    }
+
+    /// Queues the directive of the run. `joined` says the run holds a claim on
+    /// the wake of an asleep target. `None` when the target fell asleep before
+    /// the push and the run holds no claim, so nothing was pushed.
+    async fn queue_for_agent(
+        &self,
+        schedule: &Schedule,
+        run: RunId,
+        target: AgentId,
+        joined: bool,
+    ) -> Option<Ended> {
+        let owned = schedule.clone();
+        let queued = self
+            .blocking(move |bridge| bridge.queue_blocking(&owned, run, target, joined))
+            .await;
+        match queued {
+            Err(message) => Some(Ended::failed(message)),
+            Ok(None) => None,
+            Ok(Some(Queued {
+                ended,
+                waits_for_wake: false,
+            })) => Some(ended),
+            Ok(Some(Queued {
+                ended,
+                waits_for_wake: true,
+            })) => {
+                self.claim_after_push_detached(schedule, target);
+                Some(ended)
+            }
+        }
     }
 
     /// The reason a hold refuses a run on the target now, from the tree as it
@@ -327,9 +456,18 @@ impl ScheduleBridge {
 
     /// The hold check at the start, then the queue, which checks again and
     /// takes the slot of the schedule window.
-    fn queue_blocking(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
+    fn queue_blocking(
+        &self,
+        schedule: &Schedule,
+        run: RunId,
+        target: AgentId,
+        joined: bool,
+    ) -> Option<Queued> {
         if let Some(ended) = self.ended_before_side_effect(schedule, target) {
-            return ended;
+            return Some(Queued {
+                ended,
+                waits_for_wake: false,
+            });
         }
         let directive = ScheduledDirective {
             schedule: schedule.id,
@@ -345,26 +483,43 @@ impl ScheduleBridge {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());
             let outcome = match schedule.target {
-                Target::Agent(_) => self.parts.directives.queue_scheduled(&directive),
-                Target::NewTemp(_) => self.parts.directives.queue_scheduled_objective(&directive),
+                Target::Agent(_) => self.parts.directives.queue_scheduled(&directive, joined),
+                Target::NewTemp(_) => self
+                    .parts
+                    .directives
+                    .queue_scheduled_objective(&directive)
+                    .map(ScheduledQueue::Outcome),
             };
             for event in take_recorded_events() {
                 self.parts.events.publish(&event);
             }
             outcome
         };
-        let ended = match outcome {
-            Ok(DirectiveOutcome::Submitted) => Ended::submitted(),
-            Ok(DirectiveOutcome::Waiting { position }) => Ended::waiting(position),
-            Ok(DirectiveOutcome::Unsubmitted) => {
-                Ended::with_reason(RunResult::Unsubmitted, NOT_SHOWN_AT_INPUT_LINE)
+        let (ended, waits_for_wake) = match outcome {
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Submitted)) => (Ended::submitted(), false),
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Waiting { position })) => {
+                (Ended::waiting(position), false)
             }
-            Err(error) => self.ended_by(&error, target),
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::WaitingForWake { position })) => {
+                (Ended::waiting(position), true)
+            }
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Unsubmitted)) => (
+                Ended::with_reason(RunResult::Unsubmitted, NOT_SHOWN_AT_INPUT_LINE),
+                false,
+            ),
+            Ok(ScheduledQueue::Asleep) => {
+                self.forget_waiting(run);
+                return None;
+            }
+            Err(error) => (self.ended_by(&error, target), false),
         };
         if ended.result != RunResult::Waiting {
             self.forget_waiting(run);
         }
-        ended
+        Some(Queued {
+            ended,
+            waits_for_wake,
+        })
     }
 
     fn ended_by(&self, error: &HierarchyApplicationError, target: AgentId) -> Ended {

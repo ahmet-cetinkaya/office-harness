@@ -216,7 +216,13 @@ pub(super) fn queue_scheduled(
     let accepted = if objective {
         harness.handler.queue_scheduled_objective(&directive)
     } else {
-        harness.handler.queue_scheduled(&directive)
+        harness
+            .handler
+            .queue_scheduled(&directive, false)
+            .map(|queued| match queued {
+                ScheduledQueue::Outcome(outcome) => outcome,
+                ScheduledQueue::Asleep => panic!("the target runs"),
+            })
     };
     assert_eq!(accepted, Ok(DirectiveOutcome::Waiting { position: 1 }));
     harness.handler.queue.entries(family.member)[0].clone()

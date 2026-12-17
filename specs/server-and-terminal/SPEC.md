@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0001-office-server-and-terminal](../changes/archive/0001-office-server-and-terminal/SPEC.md)
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md)
+- [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](../agent-status/SPEC.md))
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
 
 ## How to read this file
@@ -27,7 +28,7 @@ Modified requirements:
 | 0001/FR-012 | 0044 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024 | Change 0001, Requirements |
 | 0001/FR-017 | 0003, 0008 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
-| 0001/FR-020 | 0024, 0053 | Change 0001, Requirements |
+| 0001/FR-020 | 0024, 0053, 0057 | Change 0001, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -79,7 +80,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003 and 0008; the final text is under [Change 0008](../needs-you-queue/SPEC.md)) [Change 0007](../hold-and-limits/SPEC.md) widened this list by one shortcut. See the note after the success criteria of change 0007. Active change 0008 (needs you queue, not shipped yet) modifies 0001/FR-017 again: it adds the jump shortcut to the list.
 - **0001/FR-018** (US1): WHEN the user resizes the terminal view, THE SYSTEM SHALL resize the agent's terminal to the new size.
 - **0001/FR-019** (US1): WHEN the user detaches from a terminal or the desktop app closes, THE SYSTEM SHALL keep the agent running and keep recording its output.
-- **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, and, for `pi`, by the one environment value that turns on its status reports (0053/FR-005). (modified by 0024 and 0053)
+- **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run. (modified by 0024, 0053, and 0057)
 - **0001/FR-021** (US2): THE SYSTEM SHALL NOT create, change, or delete any file in an agent CLI's configuration files or folders.
 - **0001/FR-022** (US2): THE SYSTEM SHALL keep each agent's office additions in office-harness's own configuration and show them, editable, in the agent's details.
 - **0001/FR-023** (US2): WHEN the user edits the office additions of a running agent, THE SYSTEM SHALL keep the running session on the previous values, apply the change at the next session start, and say so in the agent's details.
@@ -485,5 +486,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0037-edit-agent-definition - 2026-12-12
 - 0044-agent-archive - 2026-12-13 - modified 0001/FR-012; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
 - 0053-pi-agent-kind - 2026-12-13
+- 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](../agent-status/SPEC.md)
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](../scheduled-directives/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

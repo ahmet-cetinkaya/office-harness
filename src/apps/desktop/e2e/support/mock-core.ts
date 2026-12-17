@@ -192,6 +192,8 @@ export interface WaitingReason {
   code: string;
   status?: string;
   count?: number;
+  /** The stage of the wake, for `being_woken`. */
+  stage?: string;
 }
 
 export interface OfficeSeed {
@@ -529,6 +531,15 @@ declare global {
         texts(agentId: string): string[];
         /** The entry ids of the queue, in order. */
         ids(agentId: string): string[];
+      };
+      /** The faked wake on directive of 0059: the office wakes an asleep agent for a waiting entry. */
+      directiveWake: {
+        /** The wake is claimed: the stage is waking, and the head entry waits for it. Unannounced, no event is sent, as for a window that opened after it. */
+        begin(agentId: string, isAnnounced?: boolean): void;
+        /** The CLI started: the stage is checking and the agent works. */
+        check(agentId: string): void;
+        /** The wake ends with a final result: `continued`, `not_continued` with its reason, or `no_longer_asleep`. */
+        end(agentId: string, result: string, reason?: string): void;
       };
       /** The answer states of Needs you items that only the server reaches (0055). */
       answers: {
@@ -4473,7 +4484,9 @@ export async function installMockCore(
           if (agent.status !== "asleep") {
             refuse("conflict", NO_LONGER_ASLEEP);
           }
-          return startWake(agent);
+          return agent.id in directiveWakes
+            ? joinDirectiveWake(agent)
+            : startWake(agent);
         }
         case "office.export.prepare":
           return mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT;
@@ -4713,6 +4726,72 @@ export async function installMockCore(
         setTimeout(() => finishWake(agent), mock.office?.wakeCheckMs ?? 0);
       }, 0);
       return { session, continued: canContinue };
+    };
+
+    // The wake on directive of 0059. Its stage is `waking` until the CLI
+    // starts, then `checking`; the person's Wake can join it while it wakes.
+    const ALREADY_BEING_WOKEN = "the agent is already being woken";
+    const JOINED_WAKE_DETAIL = "joined the wake of a directive";
+    const directiveWakes = {} as Record<
+      string,
+      { stage: "waking" | "checking"; isJoined: boolean }
+    >;
+    const showDirectiveWakeStage = (agent: Agent) => {
+      const wake = directiveWakes[agent.id];
+      waiting.headReasons[agent.id] = {
+        code: "being_woken",
+        stage: wake.stage,
+      };
+      pushWaitingChanged(agent.id);
+      pushWakeResult(
+        agent.id,
+        wake.stage,
+        wake.stage === "checking" ? { continued: true } : {},
+        false,
+      );
+    };
+    const beginDirectiveWake = (agent: Agent, isAnnounced: boolean) => {
+      directiveWakes[agent.id] = { stage: "waking", isJoined: false };
+      if (isAnnounced) showDirectiveWakeStage(agent);
+      else {
+        waiting.headReasons[agent.id] = {
+          code: "being_woken",
+          stage: "waking",
+        };
+      }
+    };
+    const checkDirectiveWake = (agent: Agent) => {
+      directiveWakes[agent.id].stage = "checking";
+      startSession(agent, office.sessions[agent.id]?.[0]?.id ?? null);
+      setStatus(agent, "working");
+      showDirectiveWakeStage(agent);
+    };
+    const endDirectiveWake = (
+      agent: Agent,
+      result: string,
+      reason?: string,
+    ) => {
+      delete directiveWakes[agent.id];
+      delete waiting.headReasons[agent.id];
+      pushWaitingChanged(agent.id);
+      pushWakeResult(
+        agent.id,
+        result,
+        reason === undefined ? {} : { reason },
+        true,
+      );
+    };
+    // The person's Wake while a wake on directive waits for its start: the
+    // first press makes it the person's wake and starts nothing; a second
+    // press finds it already being woken. At `checking` the agent works, so
+    // the status check of `wake.start` refuses before this runs.
+    const joinDirectiveWake = (agent: Agent) => {
+      const wake = directiveWakes[agent.id];
+      if (wake.isJoined) refuse("conflict", ALREADY_BEING_WOKEN);
+      wake.isJoined = true;
+      record(agent.id, "wake", "user", JOINED_WAKE_DETAIL);
+      showDirectiveWakeStage(agent);
+      return { joined: true };
     };
 
     // The schedule requests of 0025, with the server's field rules.
@@ -5461,6 +5540,13 @@ export async function installMockCore(
               descendant_count: below.length,
             });
           },
+        },
+        directiveWake: {
+          begin: (agentId: string, isAnnounced = true) =>
+            beginDirectiveWake(findAgent(agentId), isAnnounced),
+          check: (agentId: string) => checkDirectiveWake(findAgent(agentId)),
+          end: (agentId: string, result: string, reason?: string) =>
+            endDirectiveWake(findAgent(agentId), result, reason),
         },
         waiting: {
           add: (agentId: string, seed: WaitingSeed) => {

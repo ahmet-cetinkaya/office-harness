@@ -19,6 +19,7 @@ mod board_journal;
 mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
+mod directive_wake;
 mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
@@ -33,6 +34,8 @@ mod office_backup_fixtures;
 mod office_backup_journal;
 mod office_backup_rules_bridge;
 mod office_import_plan;
+mod options_retry;
+mod pending_retries;
 mod person_entries;
 mod person_input;
 mod person_refusal_journal;
@@ -57,6 +60,8 @@ mod secret_bridges;
 mod sign_in_watch;
 mod status_command_bridge;
 mod status_hook_files;
+mod status_hook_launch;
+mod status_hook_options;
 mod subtree_requests;
 mod system_clock;
 mod task_bridges;
@@ -76,6 +81,7 @@ mod terminal_launcher;
 mod typed_input;
 mod wait_tracker;
 mod waiting_list_watch;
+mod wake_book;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
@@ -92,16 +98,21 @@ pub use board_journal::BoardJournal;
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
-    DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
-    TaskOrder, TempObjectiveBridge,
+    ContinueCheck, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
+    DirectiveWriterBridge, TaskOrder, TempObjectiveBridge,
+};
+pub use directive_wake::{
+    DirectiveWakeServices, DirectiveWakeSettler, DirectiveWakes, WakeRecorder,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
-    DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HookSessions, HookState,
-    SessionStart, StatusChannel, StatusSource, TypingBlock,
+    DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HelperAsks, HookSessions,
+    HookState, SessionStart, StatusChannel, StatusSource, TypingBlock,
 };
 pub use hook_status_bridge::{HookStatusBridge, ProgramStatusFollower};
-pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
+pub use idle_sleep_gate::{
+    GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
+};
 pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
@@ -110,6 +121,10 @@ pub use office_backup_bridge::{
 };
 pub use office_backup_journal::OfficeBackupJournal;
 pub use office_backup_rules_bridge::OfficeRulesBridge;
+pub use options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
+pub use pending_retries::{
+    OFFICE_ONLY_RETRY, OptionsRun, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
+};
 pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
@@ -129,7 +144,9 @@ pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
-pub use status_hook_files::{HOOK_SECRET_VARIABLE, HookPlan, SETTINGS_OPTION, StatusHookFiles};
+pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
+pub use status_hook_launch::{HOOK_SECRET_VARIABLE, HOOK_URL_VARIABLE, HookPlan, StatusHookLaunch};
+pub use status_hook_options::status_options_offer;
 pub use subtree_requests::{
     SubtreeRequestsBridge, delete_worktrees, subtree_worktrees, worktree_report,
 };
@@ -154,3 +171,7 @@ pub use terminal_launcher::{
 pub use typed_input::NOT_TYPED_NOTE;
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
 pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};
+pub use wake_book::{
+    Claim, SettleKind, SettleMark, SettleScope, TicketKey, WakeBook, WakeCause, WakeEnded,
+    WakeSettler, WakeStage, WakeTicket,
+};
