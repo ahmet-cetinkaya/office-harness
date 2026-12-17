@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { contrastRatio } from "./contrast";
+import { contrastRatio } from "../../shared/contrast";
 
 const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;

@@ -2,11 +2,8 @@
 
 import { get, writable, type Readable } from "svelte/store";
 import { setAppIcon } from "../../../core/api";
-import {
-  accentStyleSheet,
-  DEFAULT_PALETTE,
-  type IconPalette,
-} from "../models/icon-palettes";
+import { DEFAULT_PALETTE, type IconPalette } from "../models/icon-palettes";
+import { paletteStyleSheet } from "../models/palette-scheme";
 import { readSavedChoice, saveChoice } from "../models/saved-choice";
 import { drawEveryIconInBackground, iconPngOf } from "./icon-drawing";
 
@@ -19,7 +16,7 @@ export interface IconColorState {
 /** What a pick did: nothing for the current choice, else whether it saved. */
 export type PickOutcome = "unchanged" | "saved" | "not-saved";
 
-const ACCENT_STYLE_ID = "icon-color-accents";
+const SCHEME_STYLE_ID = "icon-color-schemes";
 
 const state = writable<IconColorState>({
   palette: DEFAULT_PALETTE,
@@ -67,8 +64,8 @@ function show(palette: IconPalette): void {
  */
 export function startIconColor(): void {
   const style = document.createElement("style");
-  style.id = ACCENT_STYLE_ID;
-  style.textContent = accentStyleSheet();
+  style.id = SCHEME_STYLE_ID;
+  style.textContent = paletteStyleSheet();
   document.head.append(style);
   const palette = readSavedChoice(browserStorage());
   state.set({ palette, isSaveFailed: false });

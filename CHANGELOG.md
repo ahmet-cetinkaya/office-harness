@@ -8,6 +8,10 @@ All notable changes to this project are written here. The format follows [Keep a
 
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 
+### Changed
+
+- The palette that you pick under "App icon color" in Settings now colors the whole window, not only the accent: the background, panels, cards, text, muted text, borders, and focus mark take the hue of the palette, in the dark and the light theme. Teal and navy keeps the neutral gray look. Signs that something needs you, the status colors, the terminal, and the office scene keep their colors.
+
 ### Fixed
 
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
