@@ -25,6 +25,7 @@ use crate::commands::delete_agent::DeleteAgentHandler;
 use crate::commands::end_session::EndSessionHandler;
 use crate::commands::resume_agent::ResumeAgentHandler;
 use crate::commands::set_office_additions::SetOfficeAdditionsHandler;
+use crate::commands::set_persona::SetPersonaHandler;
 use crate::commands::set_task_text::SetTaskTextHandler;
 use crate::commands::sleep_agent::SleepAgentHandler;
 use crate::commands::start_agent::StartAgentHandler;
@@ -165,6 +166,22 @@ impl AgentStore for MemoryAgents {
                 what: format!("agent {id}"),
             })?;
         agent.task = task.cloned();
+        Ok(())
+    }
+
+    fn write_persona(
+        &self,
+        id: AgentId,
+        persona: Option<&agent_domain::value_objects::Persona>,
+    ) -> Result<(), PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        agent.persona = persona.cloned();
         Ok(())
     }
 
@@ -1343,6 +1360,11 @@ impl Office {
     #[must_use]
     pub fn set_task_text(&self) -> SetTaskTextHandler {
         SetTaskTextHandler::new(self.agents.clone(), Arc::new(FixedClock), self.journal())
+    }
+
+    #[must_use]
+    pub fn set_persona(&self) -> SetPersonaHandler {
+        SetPersonaHandler::new(self.agents.clone(), self.journal())
     }
 
     #[must_use]

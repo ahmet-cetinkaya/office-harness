@@ -522,3 +522,59 @@ fn an_office_from_before_the_archive_keeps_every_agent_team_hold_and_task_row_ac
         .expect("index");
     assert_eq!(archive_index, 1);
 }
+
+#[test]
+fn an_office_from_before_the_briefing_keeps_every_agent_with_no_persona() {
+    const BRIEFING_VERSION: usize = 16;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..BRIEFING_VERSION - 1],
+        &[],
+    )
+    .expect("version 15");
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = ON;
+             INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, definition_version)
+             VALUES ('a1', 'Ana', 'ana', 'claude', '/work', 'm1', 'stopped', 1, 3),
+                    ('a2', 'Bo', 'bo', 'claude', '/work', 'm1', 'working', 2, 1);",
+        )
+        .expect("data at version 15");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, SCRIPTS.len() - (BRIEFING_VERSION - 1));
+    let (agents, without_persona, versions): (i64, i64, i64) = connection
+        .query_row(
+            "SELECT COUNT(*), SUM(persona IS NULL), SUM(definition_version) FROM agent_agents",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("agents");
+    assert_eq!((agents, without_persona, versions), (2, 2, 4));
+    connection
+        .execute(
+            "INSERT INTO agent_given_briefings (agent_id, text, given_at, way, source) \
+             VALUES ('a1', 'You are Ana.', 5, 'first_prompt', 'session_start')",
+            [],
+        )
+        .expect("a given briefing");
+    let wrong_way = connection.execute(
+        "INSERT INTO agent_given_briefings (agent_id, text, given_at, way, source) \
+         VALUES ('a2', '', 5, 'shouted', 'session_start')",
+        [],
+    );
+    assert!(wrong_way.is_err(), "the way is checked");
+    connection
+        .execute("DELETE FROM agent_agents WHERE id = 'a1'", [])
+        .expect("delete");
+    let briefings: i64 = connection
+        .query_row("SELECT COUNT(*) FROM agent_given_briefings", [], |row| {
+            row.get(0)
+        })
+        .expect("briefings");
+    assert_eq!(briefings, 0, "the briefing goes with its agent");
+}

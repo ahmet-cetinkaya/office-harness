@@ -6,7 +6,7 @@ use agent_application::common::models::{AdditionsView, SessionLine, SessionView,
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
-    AgentWorktree, ArchiveMark, OfficeAdditions, TaskText, TempMark, creator_text,
+    AgentWorktree, ArchiveMark, OfficeAdditions, Persona, TaskText, TempMark, creator_text,
 };
 use serde_json::{Value, json};
 
@@ -39,6 +39,7 @@ pub fn agent_json_with_task(agent: &Agent, task: Option<&TaskSessionLine>) -> Va
         "task_name": task.map(|task| task.task_name.as_str()),
         "worktree": agent.worktree.as_ref().map_or(Value::Null, worktree_json),
         "temp": agent.temp.as_ref().map_or(Value::Null, temp_json),
+        "persona": agent.persona.as_ref().map(Persona::as_str),
     })
 }
 

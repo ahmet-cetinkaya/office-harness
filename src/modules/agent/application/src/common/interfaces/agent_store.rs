@@ -2,7 +2,7 @@
 
 use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{Objective, TaskText};
+use agent_domain::value_objects::{Objective, Persona, TaskText};
 use kernel::AgentId;
 
 use crate::common::errors::PortError;
@@ -77,6 +77,19 @@ pub trait AgentStore: Send + Sync {
         let _ = (current, next);
         Err(PortError::Storage {
             message: "this store cannot update a definition".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
+    /// Replaces the persona of an agent; `None` clears it (0068 D6).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, persona);
+        Err(PortError::Storage {
+            message: "this store cannot write a persona".to_owned(),
             is_disk_failure: false,
         })
     }

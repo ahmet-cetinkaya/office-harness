@@ -147,6 +147,7 @@ Owner probes, inside this task (the implementer writes the exact commands; the o
 If no option removes the `claude` messaging, record Deviation 3 in the spec and tell the owner. If the resumed session ignores the new text, record Deviation 1 in the spec ("at a continued `claude` session the office puts one briefing update into the queue, because the CLI keeps the instructions of the first start") and D3 switches to its fallback.
 Depends on: T1.
 Done when: `research.md` has a result for every cell of the D2 table and for both owner probes; T6 does not start before both owner probes are recorded.
+Outcome (2026-12-17): replaced by an owner-behalf decision on the release day, because the owner could not run the probes. Both fallbacks are taken: Deviation 3 (no messaging switch; the briefing rule alone) and Deviation 1 (a continued `claude` session gets a queued briefing update). The offline option checks of D2 stand as the T4 tests (`choose_way`, `passes_option`); `research.md` is not written. T6 is unblocked. Revisit both probes after the release.
 
 ### T3 Persona: value, storage, request, record (D6, D13, FR-006, SC-005)
 
@@ -154,6 +155,7 @@ Files: `AD/value_objects/persona.rs` (+ `persona.tests.rs`), `AD/entities/agent.
 Tests: 2,000 kept; 2,001, a C0, DEL, a C1, and a lone CR refused with the rule named and the old persona unchanged (SC-005, 5 of 5); CRLF kept as LF; blank clears; a change in each status is kept; the record holds old and new.
 Depends on: T1.
 Done when: `cargo test -p agent-domain -p agent-application -p agent-infrastructure -p agent-presentation` and `cargo test -p office-harnessd --test migrations` pass.
+Outcome (2026-12-17): the rollback check moved here from T1. An older build refuses a database at script 16 with `DatabaseTooNew` (`bootstrap/migrations.rs`), so a rollback restores a copy of the data folder made before the upgrade, as the rollback section says. The 0061 backup coverage lists `agent_agents.persona` and `agent_given_briefings` as not carried (Deviation 4). The `agent.create` persona also passes through the role create and the hierarchy seed, so a create with a role keeps it.
 
 ### T4 Briefing builder (D2, D5, FR-001, FR-009, SC-009, A7)
 

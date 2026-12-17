@@ -14,7 +14,7 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    DisplayName, ExitResult, FinishedTempId, Objective, ProjectId, SessionId, Settings,
+    DisplayName, ExitResult, FinishedTempId, Objective, Persona, ProjectId, SessionId, Settings,
     TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
@@ -86,6 +86,10 @@ impl AgentStore for AgentRepository {
         next: &Agent,
     ) -> Result<DefinitionOutcome, PortError> {
         Ok(Self::update_definition(self, current, next)?)
+    }
+
+    fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
+        Ok(Self::write_persona(self, id, persona)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

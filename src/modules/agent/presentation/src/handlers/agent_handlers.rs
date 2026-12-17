@@ -17,6 +17,7 @@ use agent_application::commands::rename_project::{
 };
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
+use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
@@ -47,9 +48,9 @@ use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
     DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
-    FilesHistoryRequest, FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody,
-    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
-    SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
+    FilesHistoryRequest, FilesListRequest, FilesReadRequest, PersonaRequest, ProjectIdRequest,
+    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
+    SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
     WorktreeStatusRequest,
 };
 use crate::mappings::{
@@ -81,6 +82,7 @@ pub struct AgentUseCases {
     pub sleep_agent: SleepAgentHandler,
     pub set_office_additions: SetOfficeAdditionsHandler,
     pub set_task_text: SetTaskTextHandler,
+    pub set_persona: SetPersonaHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub list_sessions: ListSessionsHandler,
@@ -247,6 +249,7 @@ impl AgentHandlers {
             "agent.additions.get" => self.get_additions(request),
             "agent.additions.set" => self.set_additions(request),
             "agent.task.set" => self.set_task_text(request),
+            "agent.persona.set" => self.set_persona(request),
             "agent.update" => self.update_definition(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
@@ -338,6 +341,7 @@ impl AgentHandlers {
             additions: body.additions,
             worktree: body.worktree,
             temp,
+            persona: body.persona,
         })?;
         Ok(Success::result(agent_json(&agent)).with_event(agent_changed_event(&agent)))
     }
@@ -365,6 +369,7 @@ impl AgentHandlers {
             additions: body.additions.clone(),
             worktree: body.worktree.clone(),
             temp: new_temp(body),
+            persona: body.persona.clone(),
         };
         match roles.create_role_agent(
             &seed,
@@ -551,6 +556,23 @@ impl AgentHandlers {
         let agent = self.use_cases.set_task_text.handle(agent_id, &body.text)?;
         Ok(Success::result(self.agent_wire(&agent)?)
             .with_event(agent_task_event(agent_id, agent.task.as_ref())))
+    }
+
+    /// `agent.persona.set` (0068 D6): null or a blank text clears. A change
+    /// sends `agent.definition.changed`, so every client shows the persona.
+    fn set_persona(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = PersonaRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let saved = self
+            .use_cases
+            .set_persona
+            .handle(agent_id, body.persona.as_deref())?;
+        let task = self.use_cases.current_task.handle(agent_id)?;
+        let success = Success::result(agent_json_with_task(&saved.agent, task.as_ref()));
+        if !saved.is_changed {
+            return Ok(success);
+        }
+        Ok(success.with_event(definition_changed_event(&saved.agent, task.as_ref())))
     }
 
     fn update_definition(&self, request: &Request) -> Result<Success, HandlerError> {

@@ -13,6 +13,7 @@ use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
+use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
@@ -440,6 +441,7 @@ fn use_cases(
             Arc::clone(&wiring.clock),
             journal.clone(),
         ),
+        set_persona: SetPersonaHandler::new(Arc::clone(&wiring.agents), journal.clone()),
         update_definition: definition_updater(wiring),
         get_office_additions: GetOfficeAdditionsHandler::new(
             Arc::clone(&wiring.agents),

@@ -6,8 +6,8 @@ use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, Objective, TaskSource, TaskText,
-    TempMark, creator_text, parse_creator,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, Objective, Persona, TaskSource,
+    TaskText, TempMark, creator_text, parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
@@ -20,7 +20,7 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
                             temp_creator_label, temp_creator_maker, definition_version, \
-                            archived_at, archived_by, archive_set_id FROM agent_agents";
+                            archived_at, archived_by, archive_set_id, persona FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -40,6 +40,7 @@ struct AgentRow {
     temp: StoredTemp,
     definition_version: u32,
     archive: StoredArchive,
+    persona: Option<String>,
 }
 
 /// The three archive columns as stored; they are all set or all NULL.
@@ -172,6 +173,7 @@ impl AgentRow {
                 by: row.get(21)?,
                 set_id: row.get(22)?,
             },
+            persona: row.get(23)?,
         })
     }
 
@@ -191,6 +193,11 @@ impl AgentRow {
         agent.temp = self.temp.into_temp();
         agent.definition_version = self.definition_version;
         agent.archive = self.archive.into_mark();
+        // A stored persona passed the rules when it was written; one that a
+        // later rule refuses reads as no persona rather than hiding the agent.
+        agent.persona = self
+            .persona
+            .and_then(|text| Persona::parse(&text).ok().flatten());
         Ok(agent)
     }
 }
@@ -211,9 +218,9 @@ impl AgentRepository {
                     "INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
                      project_id, machine_id, status, created_at, worktree_repository, \
                      worktree_base, worktree_branch, worktree_folder, temp_objective, \
-                     temp_creator, temp_creator_label, temp_creator_maker) \
+                     temp_creator, temp_creator_label, temp_creator_maker, persona) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, \
-                     ?16, ?17)",
+                     ?16, ?17, ?18)",
                     params![
                         agent.id.to_string(),
                         agent.name.as_str(),
@@ -241,6 +248,7 @@ impl AgentRepository {
                             .temp
                             .as_ref()
                             .and_then(|temp| temp.creator_maker.as_deref()),
+                        agent.persona.as_ref().map(Persona::as_str),
                     ],
                 )
                 .map_err(|error| {
@@ -342,6 +350,25 @@ impl AgentRepository {
                 "UPDATE agent_agents SET temp_objective = ?2 \
                  WHERE id = ?1 AND temp_objective IS NOT NULL",
                 params![id.to_string(), objective.as_str()],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// Replaces the persona of an agent; `None` clears it. A persona is not a
+    /// definition field, so the definition version stays (0068 D6).
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn write_persona(
+        &self,
+        id: AgentId,
+        persona: Option<&Persona>,
+    ) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET persona = ?2 WHERE id = ?1",
+                params![id.to_string(), persona.map(Persona::as_str)],
             )?;
             require_one_row(changed, id)
         })

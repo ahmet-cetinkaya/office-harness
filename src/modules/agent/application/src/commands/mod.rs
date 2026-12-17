@@ -11,6 +11,7 @@ pub mod interrupt_agents;
 pub mod rename_project;
 pub mod resume_agent;
 pub mod set_office_additions;
+pub mod set_persona;
 pub mod set_setting;
 pub mod set_task_text;
 pub mod sleep_agent;

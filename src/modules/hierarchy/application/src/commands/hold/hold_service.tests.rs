@@ -825,6 +825,7 @@ fn temp_seed() -> AgentSeed {
         temp: Some(TempSeed {
             objective: "try it".to_owned(),
         }),
+        persona: None,
     }
 }
 
