@@ -144,7 +144,8 @@ test("Close and Escape close only the Report window and focus returns to the Rep
   await openErrorDisplay(page);
   const button = page.getByRole("button", { name: REPORT_BUTTON }).first();
   const report = await openReportWindow(page);
-  await report.getByRole("button", { name: "Close" }).click();
+  // The dialog frame has its own close icon; the footer button is the last.
+  await report.getByRole("button", { name: "Close" }).last().click();
   await expect(report).toHaveCount(0);
   await expect(button).toBeFocused();
   await button.click();
