@@ -45,6 +45,9 @@
     ],
     "externalBin": [
       "binaries/office-harnessd"
-    ]
+    ],
+    "resources": {
+      "../../../../THIRD_PARTY_LICENSES": "THIRD_PARTY_LICENSES"
+    }
   }
 }

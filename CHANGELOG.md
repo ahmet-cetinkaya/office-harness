@@ -2,7 +2,7 @@
 
 All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-17
 
 First release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
@@ -10,6 +10,7 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 
 - A background server that runs your agents in their own terminals and keeps them running while the desktop app is closed. The server can start at login.
 - A desktop app for Linux, macOS, and Windows that shows every agent with its status and attaches to the live terminal of any agent, with copy, paste, text-edit keys, and your own font, text size, line height, and cursor shape.
+- An exact status for Claude Code and Codex agents, read from the status hooks of the CLI when you turn on the status hook setting. When a Codex agent cannot use the hooks, its details show the reason.
 - Presets for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
 - An office view that shows your agents as people at desks in an isometric office, with rooms, furniture, and a desk for each agent.
 - An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
@@ -24,12 +25,12 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - Schedules that send a directive or start a new temporary agent at a set time.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
 - Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
-- Sleep for idle agents, with one key to wake them, and a plan for resuming interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
+- Sleep for idle agents, with one key to wake them. An asleep agent also wakes when a directive or a report comes to it. A plan helps you resume interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
 - Save the whole office to a file and import it into an empty office.
 - Shortcuts that you can change in Settings, a switcher to find an agent by name, and an About view with an update check.
 - Open an agent project folder in your code editor and pick folders with the system folder dialog.
 - Screen reader support and keyboard access across the app.
-- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed.
+- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed. Each installer includes the licenses of the third-party packages it ships, in the `THIRD_PARTY_LICENSES` file.
 
 ### Security
 

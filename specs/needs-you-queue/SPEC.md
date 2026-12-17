@@ -29,6 +29,7 @@ Modified requirements:
 | 0008/FR-004 | 0031, 0055 | Change 0008, Requirements |
 | 0008/FR-005 | 0015, 0022, 0055 | Change 0008, Requirements |
 | 0008/FR-010 | removed by 0031 | Change 0008, Requirements |
+| 0008/SC-005 | 0050 | Change 0008, Success criteria |
 
 Changes of other capabilities that this file names:
 
@@ -76,9 +77,9 @@ With 12 to 30 agents, the owner must find the agents that wait for him. Today 00
 - **0008/FR-008** (US2): IF the user presses the jump shortcut while Needs you is empty, THEN THE SYSTEM SHALL keep the current view and say that no agent needs the user.
 - **0008/FR-009** (US3): WHILE Needs you has one or more items, THE SYSTEM SHALL show the number of items as text next to Needs you in the panel and in the desktop app's window title in either view. Since 0031, "in either view" means whatever middle view shows, and "the panel" is the window (modified by 0031).
 - **0008/FR-010** (US2): Removed by 0031. The special case "WHILE the office scene is open" has no place in the new window. The jump shortcut opens the top agent in the agent region whatever middle view shows, keeps the middle view and the project choice, and shows the agent's desk or row as selected and in view, as 0031/FR-004 says for every way to open an agent. 0008/FR-007 keeps its text. (removed by 0031)
-- **0001/FR-017** (as modified by 0003) (US2): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts that approved changes let out of a terminal (the focus, agent, and switcher shortcuts of 0003 A1, and any that another approved change adds, such as the 0007 office hold shortcut) and the jump shortcut.
+- **0001/FR-017** (as modified by 0003 and 0038) (US2): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts that approved changes let out of a terminal (the focus, agent, and switcher shortcuts of 0003 A1, and any that another approved change adds, such as the 0007 office hold shortcut), the jump shortcut, and the keys that the view takes for text editing (0038/FR-004 to 0038/FR-007): the selection keys outside a full-screen view, copy, paste, and select all. The keys that the table of 0038 sends to the program send the sequence it names. (modified by 0038, see [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md))
 
-Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0008/FR-003 (by 0015), 0008/FR-004 (by 0031, 0055), 0008/FR-005 (by 0015, 0022, 0055), 0008/FR-010 (removed by 0031). This change modified 0001/FR-017; its final text is the last entry above, and the entry under [Change 0001](../server-and-terminal/SPEC.md) is to be read with it.
+Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0008/FR-003 (by 0015), 0008/FR-004 (by 0031, 0055), 0008/FR-005 (by 0015, 0022, 0055), 0008/FR-010 (removed by 0031). This change modified 0001/FR-017, and 0038 modified it again; its final text is the last entry above, and the entry under [Change 0001](../server-and-terminal/SPEC.md) is to be read with it.
 
 ### Preserved behaviors
 
@@ -100,7 +101,7 @@ Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0
 - **0008/SC-002:** With 5 items, 5 presses of the jump shortcut open the 5 agents' terminals in the order of FR-003, and Needs you is empty afterwards.
 - **0008/SC-003:** An item shows in Needs you, and the count in the window title changes, within 2 seconds after the attention event (for `waiting for input`, after the quiet period ends).
 - **0008/SC-004:** After the desktop app was closed while 3 attention events occurred, 100% of their items show in Needs you within 3 seconds after the app opens.
-- **0008/SC-005:** An agent that produces output at least once per quiet period, rings no bell, and does not exit never gets an item.
+- **0008/SC-005:** An agent that produces visible output (0050/FR-001) at least once per quiet period, rings no bell, and does not exit never gets an item. (modified by 0050)
 
 ### Notes from Deviations
 

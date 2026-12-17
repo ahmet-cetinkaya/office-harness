@@ -222,6 +222,7 @@ publish = false
 - **Glob members:** Cargo rejects a glob that matches no folder. A glob stays out of the file until its first crate exists.
 - **Tests:** CI and every local check use `cargo test --workspace`. A plain `cargo test` only covers the default member.
 - **Versions:** third-party versions are fixed in `[workspace.dependencies]`, most of them with an exact `=` pin. A comment names the change that needed each one.
+- **Third-party licenses:** `THIRD_PARTY_LICENSES` lists the license of every crate and JavaScript package that the installers ship, with their license texts, and every installer includes it. After a dependency change, run `bun scripts/third-party-licenses.ts` from the repository root to write it again.
 - **Workspace lints:** `unsafe_code = "forbid"`. Three crates lower it to `deny` and allow `unsafe` in marked blocks, because they call Windows or system APIs: `private-fs`, `console-control`, and `terminal-infrastructure`. On top of that, clippy pedantic, plus deny for `unwrap_used`, `expect_used`, and `todo`. `scripts/lint-rust.sh` runs the format check and clippy with the pinned toolchain.
 
 ## Dependency Rules
