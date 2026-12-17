@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { LATEST_RELEASE_API_URL } from "../src/modules/about/models/project-links";
+import {
+  LATEST_RELEASE_API_URL,
+  SUPPORT_LABEL,
+} from "../src/modules/about/models/project-links";
 import {
   navigationRow,
   openAgentTab,
@@ -369,13 +372,15 @@ test.describe("with agents", () => {
   test("the navigation lists the 13 views in the fixed order, and the Office view shows at the start", async ({
     page,
   }) => {
-    const rows = page
+    const links = page
       .getByRole("navigation", { name: "Navigation" })
       .getByRole("link");
+    const rows = links.filter({ hasNotText: SUPPORT_LABEL });
 
     await expect(rows).toHaveText(
       NAVIGATION_ORDER.map((name) => new RegExp(`^\\s*${name}\\s*\\d*\\s*$`)),
     );
+    await expect(links.last()).toHaveText(SUPPORT_LABEL);
     await expect(shownView(page, "Office")).toBeVisible();
     await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
   });
