@@ -22,6 +22,8 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0036/FR-001 | 0040 | Change 0036, Requirements |
+| 0036/FR-002 | 0049 | Change 0036, Requirements |
+| 0036/FR-004 | 0038 | Change 0036, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -30,7 +32,9 @@ Changes of other capabilities that this file names:
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
+- 0038: [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md)
 - 0040: [Organization view](../organization-view/SPEC.md)
+- 0049: [Settings and About](../settings-and-about/SPEC.md)
 
 ## Change 0036: Easy, configurable keyboard shortcuts
 
@@ -62,9 +66,9 @@ Common conventions shaped the choice: tabbed apps and terminal emulators open ta
 ### Requirements
 
 - **0036/FR-001:** The app uses the defaults above, by the operating system it runs on, without the row "Open agent 1 to 9": no app shortcut opens an agent by its position. A stored change for an open agent action is dropped when the app loads it, and the other stored changes stay. (modified by 0040)
-- **0036/FR-002:** Settings has a Shortcuts section that lists every action with its current keys. For each action the person can change the keys by pressing them, reset them to the default, and turn them off. The focus shortcut cannot be turned off, so a terminal always has a way out. One button resets every shortcut.
+- **0036/FR-002:** Settings has a Shortcuts section. A disclosure holds the table of every action with its current keys and the button that resets every shortcut. The disclosure is closed each time the Settings view opens; its summary reads "Show all shortcuts, N changed", or "Show all shortcuts, none changed", where N is the number of actions whose keys the person changed and did not reset, a turned-off action included. In the table the person can change the keys of each action by pressing them, reset them to the default, and turn them off. The focus shortcut cannot be turned off, so a terminal always has a way out. (modified by 0049)
 - **0036/FR-003:** While the person presses new keys, no app shortcut runs. `Esc` alone cancels, and `Tab` alone leaves the control and cancels.
-- **0036/FR-004:** The app refuses keys that a CLI reads, that the system or the desktop takes first, or that a screen reader uses, and says why in text. The README lists the rules.
+- **0036/FR-004:** The app refuses keys that a CLI reads, that the system or the desktop takes first, that a screen reader uses, or that the terminal uses for text editing (0038/FR-008), and says why in text. The README lists the rules. (modified by 0038)
 - **0036/FR-005:** The app refuses keys that another action has now, and names that action. A reset to a default that another action has now is refused the same way.
 - **0036/FR-006:** A change applies at once, everywhere the old keys worked (the window, a focused terminal, the office scene), and the status bar hints and the terminal line show the new keys.
 - **0036/FR-007:** The server keeps the changes in the setting `app_shortcuts`, a JSON object from an action id to its keys text, so they survive a restart. An empty text turns an action off. The server refuses an unknown action, keys that name no key, an empty focus shortcut, two actions with the same keys, and a text over 4 KiB. A stored value that this version cannot read loads as no changes.
@@ -100,3 +104,5 @@ Common conventions shaped the choice: tabbed apps and terminal emulators open ta
 Each line is a change that was folded into this file, with the date its spec was archived.
 
 - 0036-configurable-shortcuts - 2026-12-12 - new capability; 0036 named `agent-panel`, which was at its size limit; split approved by the maintainer
+- 0038-terminal-appearance-and-editing - 2026-12-17 - modified 0036/FR-004; the change itself is folded into [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md)
+- 0049-settings-calm - 2026-12-17 - modified 0036/FR-002; the change itself is folded into [Settings and About](../settings-and-about/SPEC.md)

@@ -35,7 +35,10 @@ Modified requirements:
 | 0003 Key entities, Last view | 0005, 0031, 0070 | Change 0003, Key entities |
 | 0031 Key entities, Last view | 0070 | Change 0031, Key entities |
 | 0031/FR-005 | layout fix after 0031 shipped (#206) | Change 0031, Requirements |
-| 0031/FR-001, 0031/SC-001 | 0040 | Change 0031 |
+| 0031/FR-001 | 0040, 0042, 0049 | Change 0031, Requirements |
+| 0031/SC-001 | 0040, 0049 | Change 0031, Success criteria |
+| 0031/SC-005 | 0049 | Change 0031, Success criteria |
+| 0031 Terms, Middle view; 0031/A6 | 0049 | Change 0031, Terms and Assumptions |
 | 0011/PB-2 | 0052 | Change 0011, Preserved behaviors |
 | 0047/FR-001 | 0053 | Change 0047, Requirements |
 
@@ -48,6 +51,7 @@ Changes of other capabilities that this file names:
 - 0022: [Idle sleep](../idle-sleep/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0005, 0032: [Office scene](../office-scene/SPEC.md)
+- 0042, 0049: [Settings and About](../settings-and-about/SPEC.md)
 - 0051, 0070: [Office isometric](../office-isometric/SPEC.md)
 - 0027, 0029: [Task board](../task-board/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
@@ -185,7 +189,7 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 | Window | The one desktop app window of 0003/FR-001. Where an earlier spec says "the panel", it means the window. |
 | Navigation region | The column at the left edge of the window. It lists the middle views and the short Needs you list. |
 | Middle region | The area between the navigation region and the agent region. It shows one middle view at a time. |
-| Middle view | One of: Office (the office scene of 0005, drawn as 0032 says), Agents (the agent list of 0003), Needs you (the queue of 0008), Tasks (the board of 0027), Team (the hierarchy view of 0002/FR-004), Templates (the templates of 0009), Temps (the temps view of 0020/FR-009), Schedules (the schedules view of 0025), Notifications (the notification list of 0003/FR-006), Safety (the hold and the limits of 0007), and Settings (the office settings, the idle sleep of 0018 included). Where an earlier spec says "the agent list", it means the Agents view. Where it says "the office scene" or "the scene", it means the Office view. |
+| Middle view | One of: Office (the office scene of 0005, drawn as 0032 says), Agents (the agent list of 0003), Needs you (the queue of 0008), Tasks (the board of 0027), Team (the hierarchy view of 0002/FR-004), Templates (the templates of 0009), Temps (the temps view of 0020/FR-009), Schedules (the schedules view of 0025), Notifications (the notification list of 0003/FR-006), Settings (the office settings, the idle sleep of 0018 and, in its Safety group, the hold and the limits of 0007 included, 0049), and About (0042). Where an earlier spec says "the agent list", it means the Agents view. Where it says "the office scene" or "the scene", it means the Office view. |
 | View tab | A tab above the middle region for one open middle view. |
 | Agent region | The column at the right edge of the window. It shows the selected agent. |
 | Agent tab | One of the four tabs of the agent region: Terminal, Details, Settings, and Files. |
@@ -204,7 +208,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 ### Requirements
 
-- **0031/FR-001** (US1): THE SYSTEM SHALL show a navigation region with one row for each middle view, in the fixed order Office, Organization, Needs you, Tasks, Templates, Temps, Schedules, and, apart at the bottom of the region, Notifications, Settings, and About (0042), each row with the view's name as text, the Organization row with the number of agents in the project choice, the Needs you row with the number of items, and the Notifications row with the number of unread notifications, each number as text; and WHEN the user activates a row, THE SYSTEM SHALL show that middle view. (The Agents row and the Team row are gone. The Organization view replaces both, 0040.) (modified by 0040)
+- **0031/FR-001** (US1): THE SYSTEM SHALL show a navigation region with one row for each middle view, in the fixed order Office, Organization, Needs you, Tasks, Templates, Temps, Schedules, and, apart at the bottom of the region, Notifications, Settings, and About (0042), each row with the view's name as text, the Organization row with the number of agents in the project choice, the Needs you row with the number of items, the Notifications row with the number of unread notifications, each number as text, and the Settings row with "On hold" as text WHILE the office is on hold; and WHEN the user activates a row, THE SYSTEM SHALL show that middle view. (The Agents row and the Team row are gone. The Organization view replaces both, 0040.) (modified by 0040, 0042, and 0049; 0049 took the Safety row out and moved its content into Settings)
 - **0031/FR-002** (US3): WHILE Needs you has items and the navigation region shows its rows with labels (not in the icon layout of 0033/FR-004), THE SYSTEM SHALL show in the navigation region a short Needs you list, with the items grouped by latest event in the order of 0008/FR-003, each group under a heading with the group's name and its number of items, no heading for a group with no items, and each item with the agent's name and its wait time as text and with the agent's project and the latest event in its accessible name; WHILE Needs you has no items, THE SYSTEM SHALL say there that no agent needs the user; and WHEN the user activates an item, THE SYSTEM SHALL open that agent.
 - **0031/FR-003** (US2): WHEN the user shows a middle view, THE SYSTEM SHALL show a view tab for it above the middle region, keep the view tabs in the order of the navigation region, give every view tab except Office a close control, show above the middle view its name, the project switcher of 0003/FR-005 for the Office, Agents, and Tasks views (the board filter of 0029), and the search for an agent by name for the Office and Agents views; and WHEN the user closes the view tab of the middle view that shows, THE SYSTEM SHALL show the Office view.
 - **0031/FR-004** (US1): WHEN the user opens an agent by a click or Enter on its row or desk, by a short Needs you item, by its agent shortcut, by the switcher, by the jump shortcut, or by "Next that needs you", THE SYSTEM SHALL make it the selected agent, show it in the agent region on the Terminal tab with keyboard focus in its live terminal, keep the middle view that shows and the project choice, and, WHILE the middle view shows the agent's row or desk, show the row or desk as selected and scroll it into view; and WHEN the user presses Space on an agent's row in the Agents view or on its desk in the Office view, THE SYSTEM SHALL select the agent, show it in the agent region on the agent tab that shows, and keep keyboard focus on the row or desk.
@@ -230,14 +234,14 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 ### Success criteria
 
-- **0031/SC-001:** From the Office view, the user shows each of the 10 middle views with 1 action from the navigation region, 10 of 10 times with the keyboard and 10 of 10 times with the pointer, and each view shows its content as before. (modified by 0040)
+- **0031/SC-001:** From the Office view, the user shows each of the 10 middle views with 1 action from the navigation region, 10 of 10 times with the keyboard and 10 of 10 times with the pointer, and each view shows its content as before. (modified by 0040 and 0049)
 - **0031/SC-002:** With 30 agents running, from the Office view, the user opens any agent with 1 click or 1 key press, its terminal shows live output in the agent region within 1 second, and the Office view stays, in 20 of 20 trials.
   - Measurement note (2026-12-14): the first open of a page does one-time start-up work, so the e2e check times it against a looser bound of 2 seconds, and the 20 trials exclude it. (decided on the owner's behalf; the owner may overturn it)
   - Measurement note (2026-12-16): the page times each open itself, from the time stamp of the click or key press to the first frame that shows the new output line, so the test runner's waits before it sends the input and its polls after are not counted.
   - Measurement note (2026-12-17): on a runner that draws WebGL in software, the page stops for about 1 second in its first scene frames. The e2e check waits for the first scene frames to be drawn and for 1.5 seconds without a frame longer than 250 ms before the first open, so that stop is not counted as the time of an open. The budget, the 20 trials, and the first-open bound stay.
 - **0031/SC-003:** Over 20 switches between middle views, the project choice, the search, the selected agent, and its agent tab keep their values 20 of 20 times.
 - **0031/SC-004:** With 5 items in 3 groups, the short Needs you list shows 3 headings in the order of 0008/FR-003 with the right counts, and 5 names with their wait times; activating each item opens its agent with keyboard focus in the terminal and removes the item within 2 seconds, 5 of 5 times.
-- **0031/SC-005:** In 20 samples taken with All projects chosen while 12 agents change status and 5 items come and go, the number of agents, the number of items, and the hold state in the status bar equal those of the Agents view, the Needs you view, and the Safety view within 2 seconds, 20 of 20 times, and the status bar shows 0 hints for a shortcut that does not exist.
+- **0031/SC-005:** In 20 samples taken with All projects chosen while 12 agents change status and 5 items come and go, the number of agents, the number of items, and the hold state in the status bar equal those of the Agents view, the Needs you view, and the Safety group of the Settings view within 2 seconds, 20 of 20 times, and the status bar shows 0 hints for a shortcut that does not exist. (modified by 0049)
 - **0031/SC-006:** The jump shortcut, pressed once from each of 5 middle views, opens the top agent in the agent region with keyboard focus within 1 second and keeps the middle view and the project choice, 5 of 5 times.
 - **0031/SC-007:** After the user closes the app in 5 different states (middle view, selected agent, agent tab, and project choice), the app opens in that state within 3 seconds, 5 of 5 times; after a close with the Tasks view showing, it opens the last of the Office view and the Agents view that showed.
 - **0031/SC-008:** The existing tests of 0003, 0008, 0011, 0016, 0020, 0025, and 0027 pass with only their way into a view changed, and the Settings tab of an agent shows 0 idle sleep fields.
@@ -282,7 +286,7 @@ This change modified 0003/FR-008 and the Last view entity of this file; their fi
 - **0031/A3:** The view tabs keep the order of the navigation region, and the user cannot reorder the tabs or the rows. The owner's words were read as "arranged in a vertical column", not as "the user can drag them". The "+" tab of the design is left out until a view needs a second tab.
 - **0031/A4:** The last view keeps only the Office view or the Agents view as its middle view, so 0027/A8 stays. The open view tabs are not kept: a new start shows the Office tab and, when the last middle view is Agents, the Agents tab.
 - **0031/A5:** The search for an agent by name is one search for the Office view and the Agents view, because 0005/FR-007 asks for the same result in both.
-- **0031/A6:** Notifications, Safety, and Settings are middle views, not dialogs, so that every view of the app shows in the same place.
+- **0031/A6:** Notifications, Settings, and About are middle views, not dialogs, so that every view of the app shows in the same place. (modified by 0049: the Safety view is now the Safety group of Settings)
 - **0031/A7:** The hold and stop actions in the agent region header are the actions that the agent has today, with the confirmations that they have today.
 - **0031/A8:** The status bar names the one machine that runs the office. More than one machine is parked (0006).
 - **0031/A9:** The agent region shows the program of the agent's command, not its arguments, so that the line stays short.
@@ -303,6 +307,8 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0011-task-line - 2026-11-28
 - 0052-task-sessions - 2026-12-13
 - 0031-window-regions - 2026-12-03
+- 0042-about-screen - 2026-12-17 - new capability, folded into [Settings and About](../settings-and-about/SPEC.md); modified 0031/FR-001
+- 0049-settings-calm - 2026-12-17 - new capability, folded into [Settings and About](../settings-and-about/SPEC.md); modified 0031/FR-001, 0031/SC-001, 0031/SC-005, 0031 Terms, and 0031/A6
 - 0070-isometric-only - 2026-12-14
 - 0053-pi-agent-kind - 2026-12-13 (0047/FR-001 only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
