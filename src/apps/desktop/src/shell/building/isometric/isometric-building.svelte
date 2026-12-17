@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
   The building in the Isometric style (0051): a canvas that stays in the
-  visible part and draws the scene, and over it the same floors and desks as
-  the Flat style, placed where the scene draws them. The desks keep every
-  behavior of the Flat desks: the button, the plate, the signs, the card, and
-  the keys. The scene loads on its own, so the app does not wait for it.
+  visible part and draws the scene, and over it the floors and desks of the
+  building, placed where the scene draws them. Each desk is a button with its
+  plate, its signs, its card, and its keys. The scene loads on its own, so the app does not wait for it.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
@@ -59,7 +58,7 @@
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
     oncreateagent: () => void;
-    /** The scene stopped drawing; the view shows the Flat style instead (0051/FR-005). */
+    /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
     onfailure: (failure: SceneFailure, error: unknown) => void;
   }
 
@@ -141,7 +140,7 @@
   const motionTick = createMotionTick(pageClock, requestFrame);
 
   // A scene that draws no first frame cannot start here, and the view shows
-  // the Flat style with the notice instead of an empty canvas.
+  // the error instead of an empty canvas.
   const firstFrameWatch = createFirstFrameWatch(pageClock, canShowFrame, () =>
     onfailure(
       "start-failed",
@@ -199,7 +198,7 @@
   }
 
   // A drawing runs in a display frame, where no error boundary catches it,
-  // so a failed drawing shows the Flat style here (0051/FR-005).
+  // so a failed drawing shows the error here (0051/FR-005).
   function drawScene(view: ViewWindow, nowMs: number): void {
     if (scene === null) return;
     const isOff = isMotionOffNow();

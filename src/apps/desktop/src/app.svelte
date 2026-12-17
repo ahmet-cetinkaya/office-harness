@@ -52,7 +52,7 @@
   import BuildingView from "./shell/building/building-view.svelte";
   import {
     officeShowOf,
-    PREPARING_TEXT,
+    officeTextOf,
     type SceneState,
   } from "./shell/building/isometric/scene-state";
   import { createLastViewWriter } from "./shell/last-view-writer";
@@ -115,12 +115,17 @@
       () => (isLastViewRestored = true),
     );
   });
-  // While the Office view prepares, a Floors list row in it says so instead
-  // of moving focus to a floor that does not show yet (0070/D10).
-  const announcePreparing = $derived(
-    officeShowOf({ isLastViewRestored, appVersion, sceneState }) === "preparing"
-      ? () => announce(PREPARING_TEXT)
-      : null,
+  // While the Office view prepares or shows its error, a Floors list row in
+  // it says so instead of moving focus to a floor that does not show
+  // (0070/D10, 0072/FR-001).
+  const officeText = $derived(
+    officeTextOf(
+      officeShowOf({ isLastViewRestored, appVersion, sceneState }),
+      sceneState,
+    ),
+  );
+  const announceOfficeText = $derived(
+    officeText === null ? null : () => announce(officeText),
   );
   let lastWrittenView = "";
   $effect(() => {
@@ -433,7 +438,7 @@
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
-    {announcePreparing}
+    {announceOfficeText}
     bind:agentRegion
   >
     {#snippet banner()}

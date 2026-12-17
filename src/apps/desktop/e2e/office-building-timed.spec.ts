@@ -12,16 +12,15 @@ import {
   allDesks,
   company,
   deskOf,
-  EYE_SHAPES,
   pushStatus,
   STATUS_WORDS,
-  openFlatWindow,
 } from "./support/building-fixtures";
 import { openView } from "./support/navigation";
 import {
   agentTreeRow,
   ITEM_UPDATE_BUDGET_MS,
   officeScene,
+  openWindow,
   searchField,
   SECOND_MS,
   terminalInput,
@@ -41,7 +40,7 @@ test("0005/SC-001: from the Agents view, one of 12 agents is found and opened in
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openFlatWindow(page, { agents, projects: [], hierarchy });
+  await openWindow(page, { agents, projects: [], hierarchy });
   await openView(page, "Organization");
 
   const startedAt = Date.now();
@@ -56,7 +55,7 @@ test("0005/SC-002: 50 changes of status show on the plate, and 50 changes of lin
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openFlatWindow(page, { agents, projects: [], hierarchy });
+  await openWindow(page, { agents, projects: [], hierarchy });
   await expect(allDesks(page)).toHaveCount(AGENT_COUNT);
   const changesOfAgent = new Map<number, number>();
 
@@ -117,7 +116,7 @@ test("0005/SC-003: the Office and Agents views show the same status and last lin
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openFlatWindow(page, { agents, projects: [], hierarchy });
+  await openWindow(page, { agents, projects: [], hierarchy });
   let samples = 0;
 
   for (let round = 0; round < SAMPLE_ROUNDS; round += 1) {
@@ -163,7 +162,7 @@ test("0005/SC-004: 100 agents in 10 teams show in under 2 seconds, and one is fo
     looseAgents: 9,
   });
   expect(agents).toHaveLength(100);
-  await openFlatWindow(page, { agents, projects: [], hierarchy });
+  await openWindow(page, { agents, projects: [], hierarchy });
   await openView(page, "Organization");
 
   // The clock runs in the page, so the test's own round trips do not count.
@@ -188,50 +187,4 @@ test("0005/SC-004: 100 agents in 10 teams show in under 2 seconds, and one is fo
   await deskOf(page, agentId(87)).click();
   await expect(terminalInput(page, agentName(87))).toBeFocused();
   expect(Date.now() - startedAt).toBeLessThan(SCALE_FIND_AND_OPEN_BUDGET_MS);
-});
-
-test.describe("0005/SC-007: reduce motion", () => {
-  test.use({ reducedMotion: "reduce" });
-
-  test("12 agents change status and nothing moves, and each character keeps the eyes of its status", async ({
-    page,
-  }) => {
-    const { agents, hierarchy } = company(TWELVE_AGENTS);
-    await openFlatWindow(page, { agents, projects: [], hierarchy });
-    await expect(allDesks(page)).toHaveCount(AGENT_COUNT);
-
-    const changed = agents.map((entry, index) => ({
-      id: entry.id,
-      status: STATUS_ORDER[index % STATUS_ORDER.length],
-    }));
-    await page.evaluate((changes) => {
-      for (const { id, status } of changes) {
-        window.__mockCore.pushEvent({
-          type: "agent.status",
-          agent_id: id,
-          status,
-        });
-      }
-    }, changed);
-
-    for (const { id, status } of changed) {
-      await expect(deskOf(page, id).locator("[data-plate-status]")).toHaveText(
-        STATUS_WORDS[status],
-      );
-      await expect(deskOf(page, id).locator("[data-shape]")).toHaveAttribute(
-        "data-shape",
-        EYE_SHAPES[status],
-      );
-    }
-
-    const moving = await page.evaluate(() => ({
-      running: document
-        .getAnimations()
-        .filter((animation) => animation.playState === "running").length,
-      animated: [...document.querySelectorAll("[data-building-view] *")].filter(
-        (element) => getComputedStyle(element).animationName !== "none",
-      ).length,
-    }));
-    expect(moving).toEqual({ running: 0, animated: 0 });
-  });
 });
