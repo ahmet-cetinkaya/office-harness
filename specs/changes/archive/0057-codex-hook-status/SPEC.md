@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: agent-status
 supersedes: 0001/FR-020, 0024/FR-021, 0024/FR-023, 0024/SC-008, 0053/PB-1, 0024 US3 scenario 6 (for `codex` sessions)
@@ -259,3 +259,17 @@ No new view. The office-wide hook status switch of 0024/FR-024 also covers `code
 - Q: Should the office use the TUI notifications or the `notify` program as an extra source for approvals? → A: No; both change settings of the person for the run, and `notify` replaces his own program (Out of scope). Decided on the owner's behalf, owner may overturn.
 - Q: Does an approval question of a helper sub-agent show `asks permission`? → A: Yes; it waits for the person in the agent's own terminal, and a permission report only makes the office stricter (FR-004). This differs from 0024, where helper reports are ignored. Decided on the owner's behalf, owner may overturn.
 - Q: Is there a separate switch for `codex`? → A: No; the switch of 0024/FR-024 covers it (A6). Decided on the owner's behalf, owner may overturn.
+
+## Deviations
+
+- **Version range (A2, FR-005).** `codex` 0.178.0 passed the hands-on checks, but it adds the option `--env` and the flag `--cloud`, which the argument scan does not know. So the highest checked version, `CHECKED_UP_TO`, stays 0.166.0. A newer `codex` is estimated with a reason until an office release raises it. A release inside the range that no check ran on is trusted.
+- **Open T1 checks.** The Windows check (g), the macOS runs, the managed requirements file of (f), and the office reader of (i) are open. They are not passed.
+- **Windows (A9).** The check (g) is open, so the system rule R16 stays: every Windows `codex` session is estimated with a reason. The shell that `codex` uses for a hook on Windows is PowerShell or `%COMSPEC%`, and a test cannot tell which one. The npm `codex.cmd` case is estimated for the same reason.
+- **Limit of SC-009 (A1).** The check of FR-005 runs offline and cannot see a hook review notice. SC-009 holds for the checked versions only. A `codex` release inside the range that no check ran on is trusted, and a notice there shows only at run time.
+- **Task runs (FR-005).** A task run or reopen of 0052 that ends early with the status options is not restarted, because a restart gets a new run id that 0052 refuses. Its directive is withdrawn with "codex did not accept the status options, so send the task again". The next start of that agent runs without the options. A reopen gets one more try without options before 0052 marks the session as not reopenable.
+- **DV-1.** No retry-window hold was built; a new `codex` task is already held until its first line, so the retried run keeps its session id.
+- **DV-2.** The stop of a run whose retry waits uses a default method of the existing terminal host port, not a new port.
+- **DV-3.** The retry sets the one-time mark of the option gate itself, and a failed retried start clears it again.
+- **DV-4.** `agent.new_task` and `session.continue` take a waiting retry through the restart stop, which records `stopped` before their start.
+- **DV-5.** The host tests cover a new start, a continue, the cache after the retried run lives on, and the client refusal; the other owner and timing cases are covered by unit tests or are open.
+- SC-001, SC-002, SC-003 open on macOS and Windows, owner sign-off at ship.

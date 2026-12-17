@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0057-codex-hook-status/SPEC.md
+status: shipped
+spec: specs/changes/archive/0057-codex-hook-status/SPEC.md
 commits: per-task
 approved_by: owner
 approved_at: 2026-12-13
@@ -29,7 +29,7 @@ A `codex` session gets the exact status of 0024. The office adds one `-c` option
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0057-codex-hook-status/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run with the installed `codex`, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/archive/0057-codex-hook-status/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run with the installed `codex`, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
