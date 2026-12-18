@@ -1,6 +1,6 @@
 ---
 status: completed
-spec: specs/changes/0075-office-agent-menu/SPEC.md
+spec: specs/changes/archive/0075-office-agent-menu/SPEC.md
 commits: per-task
 approved_by: owner (independent code review PASS at 0c5b5d2)
 approved_at: 2026-12-18
