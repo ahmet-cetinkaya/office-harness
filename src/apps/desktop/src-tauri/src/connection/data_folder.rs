@@ -15,6 +15,8 @@ const QUALIFIER: &str = "dev";
 const ORGANIZATION: &str = "office-harness";
 const APPLICATION: &str = "office-harness";
 const TOKEN_FILE_NAME: &str = "token";
+const PRIVATE_FOLDER_NAME: &str = "private";
+const LEGACY_LAYOUT: &str = "legacy";
 
 #[derive(Debug, Error)]
 pub enum DataFolderError {
@@ -32,7 +34,8 @@ pub enum ReadError {
     EmptyToken,
 }
 
-/// The folder where the server keeps `server.json` and the token.
+/// The folder where the server keeps `server.json`, and the token in
+/// `private/` or beside it.
 #[derive(Debug, Clone)]
 pub struct DataFolder {
     path: PathBuf,
@@ -58,13 +61,35 @@ impl DataFolder {
 
     /// The token is read at each attempt, so a token that the user fixed or
     /// that the server replaced is picked up without a restart of the app.
+    /// The token is in `private/`, or beside `server.json` while the server
+    /// serves the layout of an older version; `server.json` says which, and
+    /// without it the private place is tried first.
     pub fn read_token(&self) -> Result<String, ReadError> {
-        let text = fs::read_to_string(self.path.join(TOKEN_FILE_NAME))?;
+        let text = self.read_token_file()?;
         let token = text.trim();
         if token.is_empty() {
             return Err(ReadError::EmptyToken);
         }
         Ok(token.to_owned())
+    }
+
+    fn read_token_file(&self) -> Result<String, ReadError> {
+        let private = self.path.join(PRIVATE_FOLDER_NAME).join(TOKEN_FILE_NAME);
+        let legacy = self.path.join(TOKEN_FILE_NAME);
+        let serves_legacy = self
+            .read_server_file()
+            .is_ok_and(|file| file.layout.as_deref() == Some(LEGACY_LAYOUT));
+        let (first, second) = if serves_legacy {
+            (legacy, private)
+        } else {
+            (private, legacy)
+        };
+        match fs::read_to_string(first) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                Ok(fs::read_to_string(second)?)
+            }
+            outcome => Ok(outcome?),
+        }
     }
 
     #[cfg(test)]

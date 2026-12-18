@@ -83,8 +83,31 @@ fn the_data_folder_and_its_files_are_owner_only() {
             & 0o777
     };
     assert_eq!(mode(&config.data_folder), 0o700);
+    assert_eq!(mode(&config.private_folder_path()), 0o700);
+    assert_eq!(mode(&config.hooks_folder_path()), 0o700);
+    assert_eq!(mode(&config.bin_folder_path()), 0o700);
     assert_eq!(mode(&config.database_path()), 0o600);
     assert_eq!(mode(&config.log_path()), 0o600);
+    assert_eq!(mode(&config.token_path()), 0o600);
+}
+
+#[test]
+fn a_new_folder_keeps_the_private_files_in_the_private_folder() {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = config_in(&folder);
+    drop(start_server_state(&config));
+
+    let beside_the_server_file: Vec<_> = ["office.db", "token", "server.log", "output"]
+        .iter()
+        .filter(|name| config.data_folder.join(name).exists())
+        .collect();
+    assert!(
+        beside_the_server_file.is_empty(),
+        "{beside_the_server_file:?}"
+    );
+    assert!(config.private_folder_path().join("office.db").is_file());
+    assert!(config.private_folder_path().join("token").is_file());
+    assert!(config.private_folder_path().join("server.log").is_file());
 }
 
 /// Writes the place columns by hand, as an office saved before 0002 A5 was

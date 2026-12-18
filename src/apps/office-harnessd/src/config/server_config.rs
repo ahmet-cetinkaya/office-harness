@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 
@@ -20,11 +20,51 @@ const SECRET_OFFICE_ID_FILE: &str = "secret-office-id";
 const OUTPUT_FOLDER: &str = "output";
 const WORKTREES_FOLDER: &str = "worktrees";
 const HOOKS_FOLDER: &str = "hooks";
+const BIN_FOLDER: &str = "bin";
+const PRIVATE_FOLDER: &str = "private";
+
+/// Where the files that agents must not read live (0080/FR-001).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    /// Inside `private/` of the data folder.
+    Private,
+    /// Beside `server.json`, as every version before 0080 kept them. The
+    /// server serves it while the files have not moved.
+    Legacy,
+}
+
+impl Layout {
+    /// The name that `server.json` carries.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Private => "private",
+            Self::Legacy => "legacy",
+        }
+    }
+
+    /// `Legacy` only for an office that kept its files in the old place and
+    /// has no private folder yet; every other folder, a new one included, is
+    /// `Private`. A `private` entry of any kind, a link included, counts as
+    /// present, so the start checks it instead of passing it by.
+    fn detect(data_folder: &Path) -> Self {
+        let has_old_files = [DATABASE_FILE, TOKEN_FILE]
+            .iter()
+            .any(|name| data_folder.join(name).exists());
+        let has_private_entry = data_folder.join(PRIVATE_FOLDER).symlink_metadata().is_ok();
+        if has_old_files && !has_private_entry {
+            Self::Legacy
+        } else {
+            Self::Private
+        }
+    }
+}
 
 /// Where the server keeps its state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub data_folder: PathBuf,
+    pub layout: Layout,
 }
 
 impl Config {
@@ -48,26 +88,52 @@ impl Config {
                 .ok_or(ConfigError::MissingValue(DATA_FOLDER_FLAG))?;
             data_folder = Some(PathBuf::from(value));
         }
+        let data_folder = data_folder.map_or_else(default_data_folder, Ok)?;
+        let layout = Layout::detect(&data_folder);
         Ok(Self {
-            data_folder: data_folder.map_or_else(default_data_folder, Ok)?,
+            data_folder,
+            layout,
         })
+    }
+
+    /// A configuration for `data_folder` with the private layout.
+    #[must_use]
+    pub const fn at(data_folder: PathBuf) -> Self {
+        Self {
+            data_folder,
+            layout: Layout::Private,
+        }
+    }
+
+    /// The folder of the files that agents must not read.
+    #[must_use]
+    pub fn private_folder_path(&self) -> PathBuf {
+        self.data_folder.join(PRIVATE_FOLDER)
+    }
+
+    /// Where the layout keeps a file that agents must not read.
+    fn private_file(&self, name: &str) -> PathBuf {
+        match self.layout {
+            Layout::Private => self.private_folder_path().join(name),
+            Layout::Legacy => self.data_folder.join(name),
+        }
     }
 
     #[must_use]
     pub fn database_path(&self) -> PathBuf {
-        self.data_folder.join(DATABASE_FILE)
+        self.private_file(DATABASE_FILE)
     }
 
     /// The store key of the secrets, when no OS keyring keeps it (0026).
     #[must_use]
     pub fn secret_key_path(&self) -> PathBuf {
-        self.data_folder.join(SECRET_KEY_FILE)
+        self.private_file(SECRET_KEY_FILE)
     }
 
     /// The random id that names this office's account in the OS keyring (0026).
     #[must_use]
     pub fn secret_office_id_path(&self) -> PathBuf {
-        self.data_folder.join(SECRET_OFFICE_ID_FILE)
+        self.private_file(SECRET_OFFICE_ID_FILE)
     }
 
     #[must_use]
@@ -77,7 +143,7 @@ impl Config {
 
     #[must_use]
     pub fn token_path(&self) -> PathBuf {
-        self.data_folder.join(TOKEN_FILE)
+        self.private_file(TOKEN_FILE)
     }
 
     #[must_use]
@@ -88,7 +154,7 @@ impl Config {
     /// One capped output file for each terminal session lives here.
     #[must_use]
     pub fn output_folder_path(&self) -> PathBuf {
-        self.data_folder.join(OUTPUT_FOLDER)
+        self.private_file(OUTPUT_FOLDER)
     }
 
     /// The own worktrees of agents live here, outside every repository
@@ -105,9 +171,16 @@ impl Config {
         self.data_folder.join(HOOKS_FOLDER)
     }
 
+    /// The copies of the program that the login item runs live here; a
+    /// session cannot change them (0080/FR-002).
+    #[must_use]
+    pub fn bin_folder_path(&self) -> PathBuf {
+        self.data_folder.join(BIN_FOLDER)
+    }
+
     #[must_use]
     pub fn log_path(&self) -> PathBuf {
-        self.data_folder.join(LOG_FILE)
+        self.private_file(LOG_FILE)
     }
 }
 

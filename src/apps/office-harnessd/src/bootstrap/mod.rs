@@ -13,6 +13,7 @@ mod kept_answers;
 mod kept_entries;
 mod migrations;
 mod notification_services;
+mod private_folder;
 mod process_hardening;
 mod schedule_services;
 mod secret_services;
@@ -36,6 +37,7 @@ pub use interrupt_agents::interrupt_running_agents;
 pub use kept_entries::restore_kept_entries;
 pub use migrations::run_migrations;
 pub use notification_services::{NotificationServices, build_notification_services};
+pub use private_folder::prepare_folders;
 pub use process_hardening::refuse_memory_dumps;
 pub use schedule_services::{
     AgentCommandCheck, ScheduleServices, TreeParentCheck, build_schedule_services,

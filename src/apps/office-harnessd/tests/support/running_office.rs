@@ -45,9 +45,7 @@ pub async fn bind_office_with(
     quiet_period_ms: Option<u64>,
 ) -> RunningOffice {
     let folder = tempfile::tempdir().expect("folder");
-    let config = Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = Config::at(folder.path().join("office"));
     let log = bootstrap::open_log(&config).expect("log");
     if let Some(quiet_period_ms) = quiet_period_ms {
         store_quiet_period(&config, quiet_period_ms);
@@ -153,9 +151,7 @@ pub struct CrashImage {
 impl CrashImage {
     pub fn of(live: &RunningOffice) -> Self {
         let folder = tempfile::tempdir().expect("image folder");
-        let config = Config {
-            data_folder: folder.path().join("office"),
-        };
+        let config = Config::at(folder.path().join("office"));
         fs::create_dir_all(&config.data_folder).expect("image data folder");
         let source =
             rusqlite::Connection::open(live.config.database_path()).expect("live database");

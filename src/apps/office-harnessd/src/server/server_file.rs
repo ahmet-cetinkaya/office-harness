@@ -8,14 +8,22 @@ use private_fs::replace_private_file;
 use serde_json::json;
 use wire::{PROTOCOL_VERSION, program_build_id};
 
+use crate::config::Layout;
+
 /// Writes `server.json` owner-only, in one step, so a client never reads half
 /// of it. `start_nonce` tells a client whether the file belongs to this start
 /// of the server or to an older one, and `build` whether the server is the
-/// same build as the app's (0048/FR-004).
+/// same build as the app's (0048/FR-004). `layout` names where the token and
+/// the other private files are (0080/FR-001).
 ///
 /// # Errors
 /// The I/O error of the write.
-pub fn write_server_file(path: &Path, port: u16, start_nonce: &str) -> io::Result<()> {
+pub fn write_server_file(
+    path: &Path,
+    port: u16,
+    start_nonce: &str,
+    layout: Layout,
+) -> io::Result<()> {
     let contents = json!({
         "port": port,
         "pid": std::process::id(),
@@ -23,6 +31,7 @@ pub fn write_server_file(path: &Path, port: u16, start_nonce: &str) -> io::Resul
         "version": env!("CARGO_PKG_VERSION"),
         "build": own_build_id(),
         "start_nonce": start_nonce,
+        "layout": layout.name(),
     });
     replace_private_file(path, contents.to_string().as_bytes())
 }

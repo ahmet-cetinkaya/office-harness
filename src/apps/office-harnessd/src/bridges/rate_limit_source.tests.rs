@@ -41,9 +41,7 @@ impl SettingsStore for SwitchableSettings {
 
 fn source_over(store: &Arc<SwitchableSettings>) -> SettingsRateLimits {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     SettingsRateLimits::new(
         GetSettingsHandler::new(Arc::clone(store) as Arc<dyn SettingsStore>),

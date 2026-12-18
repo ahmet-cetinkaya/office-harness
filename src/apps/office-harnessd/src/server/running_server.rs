@@ -548,8 +548,13 @@ impl Server {
             .next_nonce()
             .map_err(ServerError::StartNonce)?;
         let announcement_path = config.server_file_path();
-        write_server_file(&announcement_path, port, start_nonce.as_str())
-            .map_err(ServerError::ServerFile)?;
+        write_server_file(
+            &announcement_path,
+            port,
+            start_nonce.as_str(),
+            config.layout,
+        )
+        .map_err(ServerError::ServerFile)?;
 
         Ok(Self::assemble(
             listener,

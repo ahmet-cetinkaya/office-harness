@@ -31,9 +31,7 @@ use office_harnessd::config::Config;
 use tempfile::TempDir;
 
 pub fn config_in(folder: &TempDir) -> Config {
-    Config {
-        data_folder: folder.path().join("office"),
-    }
+    Config::at(folder.path().join("office"))
 }
 
 /// The arguments of a CLI start without the office settings file that a
