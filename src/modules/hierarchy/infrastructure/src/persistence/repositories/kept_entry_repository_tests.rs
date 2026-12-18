@@ -470,6 +470,70 @@ fn a_head_insert_into_an_empty_queue_or_one_of_begun_rows_goes_last() {
     assert_eq!(loaded_ids(&fixture), expected);
 }
 
+/// The ids of the loaded rows and whether their typing began.
+fn loaded_marks(fixture: &Fixture) -> Vec<(EntryId, bool)> {
+    load(fixture)
+        .readable
+        .iter()
+        .map(|row| (row.entry.entry_id, row.entry.typing_begun))
+        .collect()
+}
+
+/// The store calls of the queue, in its order: a push, `take_head` marking
+/// the front, `begin_steps` marking the next front, `end_typing_begun`
+/// clearing it, and `push_at_head`, which the queue puts after the entries
+/// at the front whose typing began. A reload gives the queue's order at
+/// every step, and the rows whose typing began stay at the front.
+#[test]
+fn marks_clears_and_head_inserts_reload_in_the_order_of_the_queue() {
+    let fixture = Fixture::new();
+    let expected = |rows: &[(u128, bool)]| -> Vec<(EntryId, bool)> {
+        rows.iter()
+            .map(|&(id, begun)| (EntryId::from_u128(id), begun))
+            .collect()
+    };
+    for id in [11, 12, 13] {
+        fixture
+            .repository
+            .insert(&directive(FIRST_TARGET, id))
+            .expect("push");
+    }
+    let mark = |id: u128, begun: bool| {
+        fixture
+            .repository
+            .mark_typing(EntryId::from_u128(id), begun)
+            .expect("mark");
+    };
+    let insert_at_head = |id: u128| {
+        fixture
+            .repository
+            .insert_at_head(&directive(FIRST_TARGET, id))
+            .expect("push at head");
+    };
+
+    mark(11, true);
+    mark(12, true);
+    mark(12, false);
+    insert_at_head(14);
+    assert_eq!(
+        loaded_marks(&fixture),
+        expected(&[(11, true), (14, false), (12, false), (13, false)])
+    );
+
+    mark(14, true);
+    insert_at_head(15);
+    assert_eq!(
+        loaded_marks(&fixture),
+        expected(&[
+            (11, true),
+            (14, true),
+            (15, false),
+            (12, false),
+            (13, false)
+        ])
+    );
+}
+
 #[test]
 fn a_replaced_report_keeps_the_place_of_the_report_it_replaces() {
     let fixture = Fixture::new();
