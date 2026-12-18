@@ -534,6 +534,30 @@ describe("office controller", () => {
     expect(state().agents[0].task_id).toBe("T-2");
   });
 
+  test("an action listener gets each live entry once, until it stops", async () => {
+    const { client, push } = fakeClient(officeHandler([agent("a")]));
+    const { controller } = observe(client);
+    await controller.watch();
+    const heard: number[] = [];
+    const stop = controller.watchActions((entry) => heard.push(entry.id));
+    const entry = (id: number): ActionEntry => ({
+      id,
+      actor: "agent:a",
+      agent_id: "b",
+      action: "directive",
+      result: "ok",
+      at: id,
+      detail: null,
+    });
+
+    push({ type: "action.recorded", entry: entry(1) });
+    push({ type: "action.recorded", entry: entry(2) });
+    stop();
+    push({ type: "action.recorded", entry: entry(3) });
+
+    expect(heard).toEqual([1, 2]);
+  });
+
   test("a refused request shows as a notice, not as an exception", async () => {
     const { client } = fakeClient((kind) => {
       if (kind === "agent.start") {
