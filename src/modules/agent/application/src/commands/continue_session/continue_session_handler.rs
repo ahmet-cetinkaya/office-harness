@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use agent_domain::entities::{Agent, Session, TaskSession};
 use agent_domain::value_objects::{SessionId, TaskSource, TaskText};
+use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
 use crate::common::continuation::{adapter_of, continuation_of, unchecked_session_note};
@@ -56,6 +57,17 @@ impl ContinueSessionHandler {
             launcher,
             journal,
         }
+    }
+
+    /// The agent that owns `session_id`, or `None` for an unknown session.
+    ///
+    /// # Errors
+    /// The storage failure.
+    pub fn agent_of(&self, session_id: SessionId) -> Result<Option<AgentId>, ApplicationError> {
+        Ok(self
+            .sessions
+            .find(session_id)?
+            .map(|session| session.agent_id))
     }
 
     /// # Errors

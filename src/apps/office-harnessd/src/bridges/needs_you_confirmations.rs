@@ -13,7 +13,9 @@ use notification_application::commands::confirmations::{
     ConfirmationService, OpenError, OpenedItem,
 };
 use notification_application::common::errors::NotificationApplicationError;
-use notification_domain::{ConfirmationItem, ConfirmationState, ConfirmationTargetKind};
+use notification_domain::{
+    ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
+};
 use serde_json::Value;
 
 use super::NeedsYouBridge;
@@ -208,6 +210,21 @@ impl NeedsYouBridge {
                 Vec::new()
             }
         }
+    }
+
+    /// Tells the asker that its accepted own change was dropped before it
+    /// applied. The line has the item id and fixed words only; the reason
+    /// is in the record.
+    pub fn tell_own_change_dropped(&self, asker: AgentId, item_id: &str) {
+        let Some(queue) = self.queue.get().and_then(Weak::upgrade) else {
+            return;
+        };
+        let line = format!(
+            "[office] request {item_id} {}: {}",
+            ConfirmationAction::OwnChange.as_str(),
+            ConfirmationState::Refused.as_str()
+        );
+        queue.push_office_notice(asker, &line);
     }
 
     fn tell_askers(&self, items: &[ConfirmationItem]) {

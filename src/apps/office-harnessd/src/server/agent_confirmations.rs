@@ -10,6 +10,8 @@ use std::fmt::Write;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use agent_domain::entities::DefinitionChange;
+use agent_presentation::contracts::DefinitionRequest;
 use hierarchy_domain::{Role, TreeRow};
 use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
 use notification_domain::{ConfirmationAction, ConfirmationItem, ConfirmationTargetKind};
@@ -20,7 +22,8 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{refuse, unreadable};
 use super::agent_call::journal_refusal;
-use super::agent_structure::listed;
+use super::agent_requests::refusal_text;
+use super::agent_structure::{SWITCH_OFF_REFUSAL, listed};
 use super::agent_structure_changes::{
     LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_lead_in_subtree,
 };
@@ -129,6 +132,81 @@ async fn requested_item(
         _ => grant_item(state, caller, request, rows.clone()).await?,
     };
     item.asker_name = asker_name;
+    Ok(item)
+}
+
+/// The change of an agent's own `agent.update` that only names the command
+/// and the working folder, or `None` for any other own change, which stays
+/// refused (0074 D8).
+pub(super) fn own_change_named(request: &Request) -> Option<DefinitionChange> {
+    let change = DefinitionRequest::read(&request.fields)
+        .and_then(|body| body.change())
+        .ok()?;
+    let names_other_field = change.name.is_some() || change.project_id.is_some();
+    let names_cli_field = change.command.is_some() || change.working_folder.is_some();
+    (names_cli_field && !names_other_field).then_some(change)
+}
+
+/// An agent's change of its own command or working folder: one confirmation
+/// item that shows the current and the new value, and changes nothing until
+/// the person accepts. The values are checked against the 0037 rules now, so
+/// an item never shows a value that could not be saved.
+pub(super) async fn request_own_change(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    change: &DefinitionChange,
+    rows: &[TreeRow],
+) -> Response {
+    if !state.structure_agent_settings.agents_change_structure() {
+        return refuse(state, caller, request, SWITCH_OFF_REFUSAL.to_owned());
+    }
+    let item = match own_change_item(state, caller, change, rows).await {
+        Ok(item) => item,
+        Err(rejection) => return target_rejected(state, caller, request, rejection),
+    };
+    open_item(state, caller, request, item, rows).await
+}
+
+async fn own_change_item(
+    state: &ServerState,
+    caller: AgentId,
+    change: &DefinitionChange,
+    rows: &[TreeRow],
+) -> Result<ConfirmationItem, Rejection> {
+    let gateway = state.agents.clone();
+    let wanted = change.clone();
+    let next = spawn_blocking(move || gateway.check_definition(caller, &wanted))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(|error| Rejection::Invalid(refusal_text(&error)))?;
+    let entry = agent_entry(state, caller)
+        .await?
+        .ok_or_else(|| Rejection::NotFound("the agent does not exist".to_owned()))?;
+    let redactor = &*state.redactor;
+    let mut item = new_item(
+        caller,
+        ConfirmationAction::OwnChange,
+        ConfirmationTargetKind::Agent,
+        caller.to_string(),
+        name_of(rows, caller),
+    );
+    if change.command.is_some() {
+        item.current_command = Some(shown(redactor, &text_of(&entry, "command")));
+        item.new_command = Some(shown(redactor, next.command.as_str()));
+        item.raw_new_command = Some(next.command.as_str().to_owned());
+    }
+    if change.working_folder.is_some() {
+        let folder = next
+            .working_folder
+            .as_ref()
+            .map(|folder| folder.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        item.current_folder = Some(shown(redactor, &text_of(&entry, "working_folder")));
+        item.new_folder = Some(shown(redactor, &folder));
+        item.raw_new_folder = Some(folder);
+    }
+    item.target_fingerprint = Some(fingerprint_of(&entry));
     Ok(item)
 }
 

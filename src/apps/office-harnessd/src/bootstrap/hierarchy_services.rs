@@ -40,11 +40,11 @@ use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, ArchiveAgentsBridge, ArchiveJournalBridge,
     CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
-    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
-    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
-    spawn_waiting_list_watch,
+    NotificationBridge, OpenerServices, PendingApplyHook, PersonReportsBridge,
+    PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
+    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
+    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    TempAgentsBridge, TempObjectiveBridge, WakeBook, spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -81,6 +81,9 @@ pub struct HierarchyServices {
     /// The hook checks of task session names (0052 D11); the hook status
     /// bridge hands them the prompt reports.
     pub task_name_checks: TaskNameChecks,
+    /// Applies a waiting own change before a task run starts; the server
+    /// connects it with the other start points (0074 D11).
+    pub pending_apply: PendingApplyHook,
     /// The agents that a bulk resume still checks; the target bridge and the
     /// resume run share it (0063/D4).
     pub resume_guard: ResumeGuard,
@@ -243,6 +246,7 @@ pub fn build_hierarchy_services(
         alerts: alerts.clone(),
     };
     let task_name_checks = TaskNameChecks::new(task_stores.clone());
+    let pending_apply = PendingApplyHook::default();
     let kept_store: Arc<dyn KeptEntryStore> =
         Arc::new(KeptEntryRepository::new(connection.handle()));
     let task_registry: Arc<dyn TaskRegistry> = Arc::new(TaskRegistryBridge::new(
@@ -298,6 +302,7 @@ pub fn build_hierarchy_services(
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
                 pending_retries: terminal.pending_retries.clone(),
+                pending_apply: pending_apply.clone(),
             },
         ))),
     );
@@ -333,6 +338,7 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
+        pending_apply,
         resume_guard,
         wake_book,
         directive_wakes,

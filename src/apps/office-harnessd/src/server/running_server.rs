@@ -30,6 +30,7 @@ use super::idle_sleep_run::IdleSleeper;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
+use super::pending_own_change::apply_pending_own_change;
 use super::process_scan::spawn_process_scan;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
@@ -634,7 +635,7 @@ impl Server {
             gateway_retries(services),
             Arc::clone(&services.terminal.runtime),
         );
-        let hierarchy = hierarchy_gateway(services, &events);
+        let hierarchy = hierarchy_gateway(services, &events).with_pending_changes(agents.clone());
         let context = resume_context(services, &agents, &events, options.resume_check_period);
         connect_directive_wakes(services, &context, &events);
         let resume = resume_gateway(services, context.clone()).with_sweep_gate(sweep_gate.clone());
@@ -717,6 +718,12 @@ impl Server {
             handshake_permits: Arc::new(Semaphore::new(max_handshakes)),
             log: log.clone(),
         };
+        // The apply needs the whole state, which the gateway is part of.
+        let applying = state.clone();
+        let apply: Arc<dyn Fn(kernel::AgentId) + Send + Sync> =
+            Arc::new(move |agent| apply_pending_own_change(&applying, agent));
+        state.agents.pending_apply().connect(Arc::clone(&apply));
+        services.hierarchy.pending_apply.connect(apply);
         Self {
             listener,
             address,

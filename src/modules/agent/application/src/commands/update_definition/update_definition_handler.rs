@@ -7,7 +7,7 @@ use agent_domain::entities::{
 };
 use agent_domain::value_objects::{
     AgentChangeMark, ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite,
-    DisplayName,
+    DisplayName, PendingValue,
 };
 use kernel::{Actor, AgentId};
 
@@ -28,6 +28,7 @@ const STATUS_LOCKED_FIELDS: [DefinitionField; 3] = [
     DefinitionField::Project,
 ];
 const FIELD_SEPARATOR: &str = ", ";
+const PERSON_SAVE_DROPPED_REASON: &str = "the person saved the field";
 const STALE_NAME_MESSAGE: &str = "the agent is now named";
 
 /// Why a definition save did not happen.
@@ -166,6 +167,94 @@ impl UpdateDefinitionHandler {
         self.agents.approve_current(agent_id)
     }
 
+    /// Checks `change` against the stored agent as a save would, and writes
+    /// nothing: the agent as the change would leave it, so a request that
+    /// breaks a rule is refused before anyone is asked about it (0074 D8).
+    ///
+    /// # Errors
+    /// As [`Self::handle`] for the rules, and `Failed` with `NotFound` or
+    /// `Archived` for a missing or archived agent.
+    pub fn check(
+        &self,
+        agent_id: AgentId,
+        change: &DefinitionChange,
+    ) -> Result<Agent, DefinitionError> {
+        let current = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&current)?;
+        self.checked(&current, change)
+    }
+
+    /// Whether the agent's status keeps its command and folder now.
+    ///
+    /// # Errors
+    /// `Failed` with `NotFound` for a missing agent.
+    pub fn locks_definition(&self, agent_id: AgentId) -> Result<bool, DefinitionError> {
+        let current = require_agent(&*self.agents, agent_id)?;
+        Ok(current.status.locks_definition())
+    }
+
+    /// Keeps an accepted own change of `field` until the agent stops.
+    ///
+    /// # Errors
+    /// The storage failure, or `NotFound`.
+    pub fn set_pending(
+        &self,
+        agent_id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PortError> {
+        self.agents.set_pending(agent_id, field, value, item_id)
+    }
+
+    /// Takes the pending value of `field`, which clears it.
+    ///
+    /// # Errors
+    /// The storage failure.
+    pub fn take_pending(
+        &self,
+        agent_id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PortError> {
+        self.agents.take_pending(agent_id, field)
+    }
+
+    /// Clears both pending values and writes one record entry with `reason`
+    /// when there was one. Returns whether any was cleared.
+    ///
+    /// # Errors
+    /// The storage failure.
+    pub fn drop_pending(&self, agent_id: AgentId, reason: &str) -> Result<bool, ApplicationError> {
+        let command = self
+            .agents
+            .clear_pending(agent_id, ApprovedField::Command)?;
+        let folder = self
+            .agents
+            .clear_pending(agent_id, ApprovedField::WorkingFolder)?;
+        let was_pending = command || folder;
+        if was_pending {
+            self.note_pending_dropped(agent_id, reason)?;
+        }
+        Ok(was_pending)
+    }
+
+    /// Writes the record entry of a pending change that was dropped.
+    ///
+    /// # Errors
+    /// `Storage` when the entry cannot be written.
+    pub fn note_pending_dropped(
+        &self,
+        agent_id: AgentId,
+        reason: &str,
+    ) -> Result<(), ApplicationError> {
+        self.journal.record_detailed(
+            agent_id,
+            AgentAction::PendingChangeDropped,
+            None,
+            Some(reason),
+        )
+    }
+
     fn save(
         &self,
         agent_id: AgentId,
@@ -243,6 +332,9 @@ impl UpdateDefinitionHandler {
         match outcome {
             DefinitionOutcome::Kept(agent) => {
                 self.record(current, &agent, &changed)?;
+                if !dropped_pending.is_empty() {
+                    self.note_pending_dropped(agent.id, PERSON_SAVE_DROPPED_REASON)?;
+                }
                 Ok(Some(DefinitionSaved {
                     agent: *agent,
                     changed,

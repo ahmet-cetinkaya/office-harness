@@ -14,6 +14,7 @@ use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
+use super::agent_requests::AgentGateway;
 use super::archived_agents::{archived_event, restored_event};
 use super::event_hub::EventHub;
 use super::hold_requests::{hold_changed_event, without_archived};
@@ -45,6 +46,8 @@ pub struct HierarchyGateway {
     schedules: Arc<OnceLock<ScheduleBridge>>,
     /// What an archive cleans up besides the tree (0044 D7).
     archive_effects: Option<ArchiveEffects>,
+    /// Drops the own change that waits for an archived agent (0074 D14).
+    pending_changes: Option<Arc<AgentGateway>>,
 }
 
 /// What the host does around an archive: the order it keeps with starts, and
@@ -75,6 +78,7 @@ impl HierarchyGateway {
             storage_alerts,
             schedules: Arc::default(),
             archive_effects: None,
+            pending_changes: None,
         }
     }
 
@@ -94,6 +98,14 @@ impl HierarchyGateway {
             needs_you,
             directives,
         });
+        self
+    }
+
+    /// Lets an archive drop the own change that waits for the agents it
+    /// archived.
+    #[must_use]
+    pub fn with_pending_changes(mut self, agents: AgentGateway) -> Self {
+        self.pending_changes = Some(Arc::new(agents));
         self
     }
 
@@ -221,6 +233,9 @@ impl HierarchyGateway {
         let mut agent_ids = agent_ids_at(result, "/archived", None);
         agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
         effects.needs_you.forget_archived_agents(&agent_ids);
+        if let Some(agents) = &self.pending_changes {
+            agents.forget_pending_of(&agent_ids);
+        }
         effects
             .needs_you
             .stale_confirmations_for(&agent_ids, ARCHIVED_REASON);

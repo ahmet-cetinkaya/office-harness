@@ -5,14 +5,17 @@ use std::str::FromStr;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, PoisonError};
 
+use agent_application::commands::update_definition::{DefinitionError, DefinitionSaved};
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::approval_scope::ApprovalScope;
 use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::start_checks_scope::StartChecksScope;
-use agent_domain::entities::DefinitionField;
+use agent_domain::entities::{Agent, DefinitionChange, DefinitionField};
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{ApprovedSettings, SessionId, SettingKey};
+use agent_domain::value_objects::{
+    ApprovedField, ApprovedSettings, PendingValue, SessionId, SettingKey,
+};
 use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
@@ -41,7 +44,7 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge, PendingApplyHook,
     PersonRefusalJournal, RETRY_START_REQUEST, ScheduleBridge, StatusOrder, StoppingFlag,
     SystemClock, TaskOrder, TempHooks, TempSnapshot, TerminalEvents, take_recorded_events,
     temp_changed_event,
@@ -99,6 +102,12 @@ const OWN_REQUEST_ID: u32 = 0;
 
 const START_REQUEST: &str = "agent.start";
 
+/// The person's request to clear the own change that waits for an agent to
+/// stop (0074 FR-004). Only the user connection routes it.
+const CANCEL_PENDING_REQUEST: &str = "agent.cancel_pending_change";
+const ARCHIVED_PENDING_REASON: &str = "the agent was archived";
+const CANCELLED_PENDING_REASON: &str = "the person cancelled the change";
+
 const NO_TEMPS: &str = "temps are not available";
 
 pub(super) const STOPPING_MESSAGE: &str = "the server is stopping and starts no agent";
@@ -132,6 +141,25 @@ impl From<Response> for Ran {
 pub(crate) struct DefinitionAnswered {
     pub response: Response,
     pub changed: Vec<DefinitionField>,
+}
+
+/// The own change that waits for an agent to stop: the pending command and
+/// folder, each with the item that asked for it.
+pub(crate) struct WaitingChange {
+    pub command: Option<PendingValue>,
+    pub folder: Option<PendingValue>,
+}
+
+/// The reason of a definition error in words that name fields, never values.
+pub(crate) fn refusal_text(error: &DefinitionError) -> String {
+    match error {
+        DefinitionError::Invalid(failures) | DefinitionError::Refused(failures) => failures
+            .iter()
+            .map(|failure| format!("{}: {}", failure.field.as_str(), failure.message))
+            .collect::<Vec<_>>()
+            .join("; "),
+        DefinitionError::Failed(error) => error.to_string(),
+    }
 }
 
 /// Runs the `agent.*`, `project.*`, `session.*`, and `settings.*` requests. The use cases
@@ -175,6 +203,8 @@ pub struct AgentGateway {
     /// The starts that wait for their retry without the status options
     /// (0057 D11), which a start, a delete, and the retry itself take.
     retries: Option<Arc<GatewayRetries>>,
+    /// Applies a waiting own change before a start (0074 D11).
+    pending_apply: PendingApplyHook,
 }
 
 impl AgentGateway {
@@ -220,7 +250,14 @@ impl AgentGateway {
             person_refusals: None,
             idle_setting: Arc::default(),
             retries: None,
+            pending_apply: PendingApplyHook::default(),
         }
+    }
+
+    /// The hook that applies a waiting own change before each start. Every
+    /// clone of the gateway shares it.
+    pub(crate) fn pending_apply(&self) -> &PendingApplyHook {
+        &self.pending_apply
     }
 
     /// Lets the gateway own the pending retries of 0057 D11.
@@ -389,6 +426,174 @@ impl AgentGateway {
             .map_err(|error| error.to_string())
     }
 
+    /// Checks `change` against the stored agent as a save would, and writes
+    /// nothing (0074 D8).
+    pub(crate) fn check_definition(
+        &self,
+        agent: AgentId,
+        change: &DefinitionChange,
+    ) -> Result<Agent, DefinitionError> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .check(agent, change)
+    }
+
+    /// Whether the status of `agent` keeps its command and folder now.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    pub(crate) fn locks_definition(&self, agent: AgentId) -> Result<bool, String> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .locks_definition(agent)
+            .map_err(|error| refusal_text(&error))
+    }
+
+    /// Saves `change` as the person's own save: the changed values become
+    /// the approved ones. The accept of an own change item and the apply of a
+    /// waiting one call it.
+    pub(crate) fn save_approved(
+        &self,
+        agent: AgentId,
+        change: &DefinitionChange,
+    ) -> Result<DefinitionSaved, DefinitionError> {
+        let _scope = ActorScope::enter(Actor::User);
+        self.agents
+            .use_cases()
+            .update_definition
+            .handle_approved_if_named(agent, change, None)
+    }
+
+    /// Keeps an accepted own change of `field` until `agent` stops.
+    ///
+    /// # Errors
+    /// The text of a failed write.
+    pub(crate) fn set_pending(
+        &self,
+        agent: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), String> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .set_pending(agent, field, value, item_id)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Takes the waiting command and folder of `agent`, which clears them.
+    ///
+    /// # Errors
+    /// The text of a failed write.
+    pub(crate) fn take_pending(&self, agent: AgentId) -> Result<WaitingChange, String> {
+        let update = &self.agents.use_cases().update_definition;
+        let take = |field| {
+            update
+                .take_pending(agent, field)
+                .map_err(|error| error.to_string())
+        };
+        Ok(WaitingChange {
+            command: take(ApprovedField::Command)?,
+            folder: take(ApprovedField::WorkingFolder)?,
+        })
+    }
+
+    /// Clears the waiting change of `agent` and records `reason`; returns
+    /// whether there was one.
+    ///
+    /// # Errors
+    /// The text of a failed write.
+    pub(crate) fn drop_pending(&self, agent: AgentId, reason: &str) -> Result<bool, String> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .drop_pending(agent, reason)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Records that a change that was already taken was dropped.
+    pub(crate) fn note_pending_dropped(&self, agent: AgentId, reason: &str) {
+        let noted = self
+            .agents
+            .use_cases()
+            .update_definition
+            .note_pending_dropped(agent, reason);
+        if let Err(error) = noted {
+            self.raise(Some(&error.to_string()));
+        }
+    }
+
+    /// The agent that a start request names, or `None` for a request that
+    /// names none.
+    fn started_agent(&self, request: &Request) -> Option<AgentId> {
+        let text = |name: &str| request.fields.get(name).and_then(Value::as_str);
+        if request.kind == CONTINUE_REQUEST {
+            let session_id = SessionId::from_str(text("session_id")?).ok()?;
+            return self
+                .agents
+                .use_cases()
+                .continue_session
+                .agent_of(session_id)
+                .ok()?;
+        }
+        AgentId::from_str(text("agent_id")?).ok()
+    }
+
+    /// Before a start, under the status order: the own change that waited
+    /// for the agent to stop goes in now, so the session starts with it.
+    fn apply_pending_before_start(&self, request: &Request) {
+        if !STARTING_REQUESTS.contains(&request.kind.as_str()) {
+            return;
+        }
+        if let Some(agent) = self.started_agent(request) {
+            self.pending_apply.apply(agent);
+            self.publish_recorded();
+        }
+    }
+
+    /// Tells every client of the record entries that this thread wrote
+    /// outside the handler of a request.
+    fn publish_recorded(&self) {
+        for event in take_recorded_events() {
+            self.events.publish(&event);
+        }
+    }
+
+    /// `agent.cancel_pending_change {agent_id}`: the person clears the own
+    /// change that waits for the agent to stop.
+    fn cancel_pending_change(&self, request: &Request) -> Response {
+        let Some(agent) = request
+            .fields
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .and_then(AgentId::from_uuid_text)
+        else {
+            return Response::failure(request.id, ErrorCode::Invalid, "agent_id is not valid");
+        };
+        let dropped = self.drop_pending(agent, CANCELLED_PENDING_REASON);
+        self.publish_recorded();
+        match dropped {
+            Ok(was_pending) => {
+                Response::success(request.id, serde_json::json!({ "cancelled": was_pending }))
+            }
+            Err(error) => Response::failure(request.id, ErrorCode::Internal, error),
+        }
+    }
+
+    /// Clears the waiting change of archived agents, which an archive takes
+    /// out of the active office (0074 D14).
+    pub(crate) fn forget_pending_of(&self, agents: &[AgentId]) {
+        for agent in agents {
+            if let Err(error) = self.drop_pending(*agent, ARCHIVED_PENDING_REASON) {
+                self.raise(Some(&error));
+            }
+        }
+        self.publish_recorded();
+    }
+
     /// Whether `agent` has an environment variable among its office
     /// additions (0037/FR-008).
     ///
@@ -443,6 +648,9 @@ impl AgentGateway {
     /// checked request here, so both entrances share one handler and one
     /// ordering.
     pub(crate) fn run(&self, request: &Request) -> Response {
+        if request.kind == CANCEL_PENDING_REQUEST {
+            return self.cancel_pending_change(request);
+        }
         self.run_detailed(request).response
     }
 
@@ -479,6 +687,7 @@ impl AgentGateway {
         if refused_while_stopping(&request.kind, self.stopping.load(Ordering::SeqCst)) {
             return Response::failure(request.id, ErrorCode::Stopping, STOPPING_MESSAGE).into();
         }
+        self.apply_pending_before_start(request);
         if let Some(response) = self.run_office_retry(request) {
             return response.into();
         }

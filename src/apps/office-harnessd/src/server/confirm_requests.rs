@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use agent_domain::value_objects::ApprovedField;
 use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant};
 use kernel::AgentId;
 use notification_domain::{
@@ -18,7 +19,9 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_confirmations::{current_fingerprint, request_detail};
+use super::agent_requests::{AgentGateway, refusal_text};
 use super::agent_structure::SWITCH_OFF_REFUSAL;
+use super::pending_own_change::{change_of, own_change_refusal_async};
 use super::server_state::ServerState;
 
 const CONFIRM_REQUEST: &str = "needs_you.confirm";
@@ -105,13 +108,20 @@ fn decision_of(request: &Request) -> Result<(String, bool), String> {
 
 /// Checks the claimed item again and runs its action as the person's.
 async fn accepted(state: &ServerState, item: &ConfirmationItem) -> Outcome {
-    let _definitions = if item.action == ConfirmationAction::GrantSecret {
+    let takes_turn = matches!(
+        item.action,
+        ConfirmationAction::GrantSecret | ConfirmationAction::OwnChange
+    );
+    let _definitions = if takes_turn {
         Some(state.definition_turn.lock().await)
     } else {
         None
     };
     if let Err(outcome) = checked_again(state, item).await {
         return outcome;
+    }
+    if item.action == ConfirmationAction::OwnChange {
+        return own_change_accepted(state, item).await;
     }
     let response = run_as_person(state, item).await;
     match response {
@@ -151,7 +161,13 @@ async fn checked_again(state: &ServerState, item: &ConfirmationItem) -> Result<(
     {
         return Err(Outcome::ended(ConfirmationState::Refused, reason));
     }
-    if item.action == ConfirmationAction::GrantSecret {
+    if item.action == ConfirmationAction::OwnChange {
+        check_own_change_rules(state, asker).await?;
+    }
+    if matches!(
+        item.action,
+        ConfirmationAction::GrantSecret | ConfirmationAction::OwnChange
+    ) {
         check_fingerprint(state, item, target).await?;
     }
     Ok(())
@@ -203,7 +219,8 @@ async fn target_in_subtree(
             check_descendant(rows, asker, lead.agent_id).map_err(|_| refused(TARGET_OUTSIDE))?;
             Ok(Some(lead.agent_id))
         }
-        ConfirmationAction::DeleteProject | ConfirmationAction::OwnChange => Ok(None),
+        ConfirmationAction::OwnChange => Ok(Some(asker)),
+        ConfirmationAction::DeleteProject => Ok(None),
     }
 }
 
@@ -211,6 +228,64 @@ fn agent_target(item: &ConfirmationItem) -> Option<AgentId> {
     (item.target_kind == ConfirmationTargetKind::Agent)
         .then(|| AgentId::from_uuid_text(&item.target_id))
         .flatten()
+}
+
+/// The switches and the secret-holder rule of an own change, which the
+/// request checked and the office can change before the accept.
+async fn check_own_change_rules(state: &ServerState, asker: AgentId) -> Result<(), Outcome> {
+    let refusal = own_change_refusal_async(state, asker)
+        .await
+        .map_err(|error| Outcome::ended(ConfirmationState::Refused, error))?;
+    match refusal {
+        Some(reason) => Err(Outcome::ended(ConfirmationState::Refused, reason)),
+        None => Ok(()),
+    }
+}
+
+/// An accepted own change goes in at once when the asker's status lets the
+/// definition change, else it waits as a pending change until the asker
+/// stops (D8). Both fields go in together or neither does.
+async fn own_change_accepted(state: &ServerState, item: &ConfirmationItem) -> Outcome {
+    let agents = state.agents.clone();
+    let stored = item.clone();
+    spawn_blocking(move || store_own_change(&agents, &stored))
+        .await
+        .unwrap_or_else(|error| Outcome::ended(ConfirmationState::Refused, error.to_string()))
+}
+
+fn store_own_change(agents: &AgentGateway, item: &ConfirmationItem) -> Outcome {
+    let asker = item.asker_id;
+    let command = item.raw_new_command.as_deref();
+    let folder = item.raw_new_folder.as_deref();
+    let is_locked = match agents.locks_definition(asker) {
+        Ok(is_locked) => is_locked,
+        Err(error) => return Outcome::ended(ConfirmationState::Refused, error),
+    };
+    if !is_locked {
+        return match agents.save_approved(asker, &change_of(command, folder)) {
+            Ok(_) => accepted_outcome(),
+            Err(error) => Outcome::ended(ConfirmationState::Refused, refusal_text(&error)),
+        };
+    }
+    let waiting = [
+        (ApprovedField::Command, command),
+        (ApprovedField::WorkingFolder, folder),
+    ];
+    for (field, value) in waiting {
+        let Some(value) = value else { continue };
+        if let Err(error) = agents.set_pending(asker, field, value, &item.id) {
+            drop(agents.drop_pending(asker, &error));
+            return Outcome::ended(ConfirmationState::Refused, error);
+        }
+    }
+    accepted_outcome()
+}
+
+fn accepted_outcome() -> Outcome {
+    Outcome {
+        state: ConfirmationState::Accepted,
+        reason: None,
+    }
 }
 
 /// A grant runs only for the command, folder, and project it showed (B1).

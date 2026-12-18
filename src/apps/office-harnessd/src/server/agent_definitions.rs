@@ -16,6 +16,7 @@ use super::agent_call::{
     MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target, refuse_outside_subtree,
     smuggled_field, target_of, truncated,
 };
+use super::agent_confirmations::{own_change_named, request_own_change};
 use super::agent_requests::DefinitionAnswered;
 use super::server_state::ServerState;
 
@@ -43,7 +44,7 @@ const NO_ROLE_REFUSAL: &str =
     "agent definitions are for CEO and team lead agents; this agent has no role";
 /// Why an open grant item for the target went stale (0074 B1).
 const GRANT_VALUES_CHANGED: &str = "an agent changed the command, the folder, or the project";
-const SWITCH_OFF_REFUSAL: &str =
+pub(super) const SWITCH_OFF_REFUSAL: &str =
     "agents may not edit agent definitions; the person switched this off in the office settings";
 
 /// Answers an `agent.update` of an agent connection (0037/FR-008): a CEO or a
@@ -89,6 +90,16 @@ pub(super) async fn answer_definition_request(
     // below would name the wrong reason for it.
     if let Some(response) = refuse_archived_target(state, caller_id, &request, target).await {
         return response;
+    }
+    // An own command or folder is the one change of the agent itself that
+    // the person may accept.
+    if target == caller_id
+        && let Some(change) = own_change_named(&request)
+    {
+        if let Some(refusal) = secret_holder_refusal(state, caller_id, &request, target).await {
+            return refusal;
+        }
+        return request_own_change(state, caller_id, &request, &change, &rows).await;
     }
     // The agent itself is no descendant of itself, so its own definition is
     // refused here too.
