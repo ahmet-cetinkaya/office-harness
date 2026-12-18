@@ -55,8 +55,8 @@ use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
     OptionsRetry, PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
-    SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
-    TempLedger, WakeRecorder,
+    SharedScheduleTime, StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder,
+    TempEndings, TempHooks, TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -693,6 +693,10 @@ impl Server {
             schedules,
             schedule_agent_settings: Arc::clone(&services.schedule.agent_settings),
             definition_agent_settings: Arc::new(DefinitionAgentSettings::new(
+                Arc::clone(&services.agent.settings),
+                log.clone(),
+            )),
+            structure_agent_settings: Arc::new(StructureAgentSettings::new(
                 Arc::clone(&services.agent.settings),
                 log.clone(),
             )),

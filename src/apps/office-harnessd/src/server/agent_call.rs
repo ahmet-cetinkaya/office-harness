@@ -24,6 +24,7 @@ use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 use super::agent_board::answer_board_request;
 use super::agent_definitions::answer_definition_request;
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
+use super::agent_structure::{answer_structure_request, is_structure_request};
 use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
@@ -172,6 +173,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         }
     } else if request.kind == DEFINITION_UPDATE {
         return answer_definition_request(state, grant, request).await;
+    } else if is_structure_request(&request.kind) {
+        return answer_structure_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {

@@ -13,7 +13,7 @@ use tokio::sync::{Semaphore, watch};
 
 use crate::bridges::{
     BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NotificationBridge,
-    ScheduleAgentSettings,
+    ScheduleAgentSettings, StructureAgentSettings,
 };
 
 use super::agent_requests::AgentGateway;
@@ -103,6 +103,9 @@ pub struct ServerState {
     /// The office setting that decides whether an agent edits definitions
     /// (0037).
     pub definition_agent_settings: Arc<DefinitionAgentSettings>,
+    /// The office setting that decides whether an agent changes the office
+    /// structure (0074).
+    pub structure_agent_settings: Arc<StructureAgentSettings>,
     /// Tells the person of a definition change by an agent (0037/FR-008).
     pub notifications: Arc<NotificationBridge>,
     /// The `board.*` requests (0027). The user's connection routes them here;

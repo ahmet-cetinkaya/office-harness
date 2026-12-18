@@ -5,6 +5,7 @@ mod agent_call;
 mod agent_definitions;
 mod agent_requests;
 mod agent_schedules;
+mod agent_structure;
 mod answer_requests;
 mod archive_guard;
 mod archived_agents;
