@@ -29,14 +29,16 @@ import {
 import {
   eyeInkOf,
   isSeeThroughWhenFaded,
+} from "../../assets/characters/mascot-looks";
+import { CSS_PX_PER_ART_UNIT } from "./character-atlas";
+import { shadeOf } from "./light";
+import {
   mascotGeometry,
   partMakersOf,
   PI_CELLS,
   piCellBox,
   type PiCell,
 } from "./mascots";
-import { CSS_PX_PER_ART_UNIT } from "./character-atlas";
-import { shadeOf } from "./scene";
 
 const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
 const ART_KINDS: readonly ArtKind[] = [...CHARACTER_KINDS, PLACEHOLDER_KIND];

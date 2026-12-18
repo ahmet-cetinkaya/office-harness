@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "test": "bun test src scripts",
+    "art:mascots": "bun scripts/mascot-pictures.ts",
     "e2e": "playwright test",
     "tauri": "tauri"
   },
