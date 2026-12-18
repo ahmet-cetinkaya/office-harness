@@ -41,6 +41,8 @@ export interface LastView {
   agent_tab: AgentTab;
   /** The speed check result, or null when the scene was never checked. */
   scene_check: SceneCheck | null;
+  /** The order of the view tabs the person set, or null (0082/FR-007). */
+  tab_order: string[] | null;
 }
 
 /** Parses the stored text. Anything that is not the documented shape is
@@ -49,7 +51,8 @@ export interface LastView {
  * `panel`, `agents`, and `team` mean Organization (0040 D10). A missing or
  * unknown `agent_tab` means the terminal. A malformed `scene_check` means not
  * checked (0051 data model). An `office_style` that an earlier version stored
- * is ignored, so the next store drops it (0070/FR-001). */
+ * is ignored, so the next store drops it (0070/FR-001). A `tab_order` that is
+ * not a list of texts means none (0082/FR-007). */
 export function parseLastView(text: unknown): LastView | null {
   if (typeof text !== "string" || text === "") return null;
   let view: unknown;
@@ -79,7 +82,14 @@ export function parseLastView(text: unknown): LastView | null {
     agent_tab:
       AGENT_TABS.find((tab) => tab === fields.agent_tab) ?? DEFAULT_AGENT_TAB,
     scene_check: parseSceneCheck(fields.scene_check),
+    tab_order: parseTabOrder(fields.tab_order),
   };
+}
+
+function parseTabOrder(value: unknown): string[] | null {
+  const isTextList =
+    Array.isArray(value) && value.every((name) => typeof name === "string");
+  return isTextList ? (value as string[]) : null;
 }
 
 function parseSceneCheck(value: unknown): SceneCheck | null {
