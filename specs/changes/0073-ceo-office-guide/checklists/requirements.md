@@ -4,6 +4,8 @@ Evaluated 2026-12-17 by the spec writer; an independent read follows.
 
 Re-evaluated 2026-12-18 after the review of #326: the dependency on 0074 is declared, the 0049/FR-001 entry is modified, the guide card has its place in the Agents group, SC-002 has a pass condition, and the three 0068 entries were compared word for word with 0068 as it stands (they only add); the comparison is repeated when 0068 merges.
 
+Re-evaluated 2026-12-18 against 0079 (on main) and 0068 after its review fixes: the 0068 entries still only add to its text; 0068/FR-004 is now modified so that a change of the guide counts as a change of the briefing; the quotes of this change in 0079 match it word for word; A1 tells the guide's approval step from the Expert mode of 0079.
+
 - [x] Every requirement uses an EARS form and has an observable result.
 - [x] No requirement names a technology, file, or design choice (code paths appear only in Context as observed facts).
 - [x] Every requirement traces to a story or, in the small shape, to the Intent.
