@@ -10,19 +10,26 @@ import {
   agentName,
   company,
   deskOf,
+  openUnavailableWindow,
   pushStatus,
 } from "./support/building-fixtures";
+import { chooseOption } from "./support/choice-field";
 import { openView } from "./support/navigation";
 import {
+  agent,
   agentHeading,
   agentRegion,
   agentTreeRow,
   expectNoViolations,
   officeScene,
   openWindow,
+  projectSwitcher,
 } from "./support/window-fixtures";
 
 const AGENTS_IN_COUNT = 10;
+const FLOOR_MENU_RUNS = 5;
+const FLOOR_EDGE_INSET_PX = 24;
+const ALPHA = { id: "p-alpha", name: "Alpha", folder: "/work/alpha" };
 const STATUS_REFRESH_RUNS = 5;
 const MENU_BUDGET_MS = 2_000;
 const SMALL_VIEWPORT = { width: 360, height: 360 };
@@ -512,4 +519,292 @@ test("SC-005: the page with the agent menu open has no serious accessibility vio
   const menu = await openMenuOnDesk(page, agentId(1));
   await expect(menu.getByRole("menuitem").first()).toBeVisible();
   await expectNoViolations(page);
+});
+
+const floorMenuOf = (page: Page): Locator =>
+  page.getByRole("menu", { name: /^Actions for floor/ });
+const floorGroup = (page: Page, floorId: string): Locator =>
+  officeScene(page).locator(`[role="group"][data-floor="${floorId}"]`);
+
+/** A secondary click at the right edge of a floor, where no desk stands. */
+async function openFloorMenuByClick(
+  page: Page,
+  floorId: string,
+): Promise<Locator> {
+  const floor = floorGroup(page, floorId);
+  const box = (await floor.boundingBox())!;
+  await floor.click({
+    button: "right",
+    position: {
+      x: box.width - FLOOR_EDGE_INSET_PX,
+      y: box.height / 2,
+    },
+  });
+  const menu = floorMenuOf(page);
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The office with every agent in the project Alpha, and the choice on Alpha. */
+async function openAlphaOffice(page: Page): Promise<void> {
+  const { agents, hierarchy } = company({ teamSizes: [2, 2], looseAgents: 1 });
+  await openWindow(page, {
+    agents: agents.map((known) => ({ ...known, project_id: ALPHA.id })),
+    projects: [ALPHA],
+    hierarchy,
+  });
+  await chooseOption(projectSwitcher(page), ALPHA.id);
+}
+
+test("SC-007: the scene has no New agent button with agents, and no floor is a tab stop", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await expect(deskOf(page, agentId(1))).toBeVisible();
+  await expect(
+    officeScene(page).getByRole("button", { name: "New agent" }),
+  ).toHaveCount(0);
+  await expect(officeScene(page).locator("[data-floor][tabindex]")).toHaveCount(
+    0,
+  );
+});
+
+test("SC-007: the empty office has no New agent button, and its CEO floor is the one tab stop", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [] });
+  await expect(floorGroup(page, "ceo")).toBeVisible();
+  await expect(
+    officeScene(page).getByRole("button", { name: "New agent" }),
+  ).toHaveCount(0);
+  await expect(floorGroup(page, "ceo")).toHaveAttribute("tabindex", "0");
+});
+
+test("SC-003: 5 of 5 secondary clicks on a team floor give New member and From template with the team as place", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [3, 3], looseAgents: 1 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await recordContextMenus(page);
+
+  for (let run = 0; run < FLOOR_MENU_RUNS; run += 1) {
+    const menu = await openFloorMenuByClick(page, "team-1");
+    expect(await labelsOf(menu)).toEqual(["New member", "From template"]);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  expect(await contextMenusSeen(page)).toEqual(
+    Array.from({ length: FLOOR_MENU_RUNS }, () => true),
+  );
+
+  const menu = await openFloorMenuByClick(page, "team-2");
+  await menu.getByRole("menuitem", { name: "New member", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "New member of team Team 2" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const again = await openFloorMenuByClick(page, "team-1");
+  await again
+    .getByRole("menuitem", { name: "From template", exact: true })
+    .click();
+  // The team is the place of the request (floor-actions.spec.ts); the dialog
+  // shows its team field only for a template of a team.
+  await expect(
+    page.getByRole("dialog", { name: "Create from template" }),
+  ).toBeVisible();
+});
+
+test("SC-003: 5 of 5 secondary clicks on the No team floor give New agent and From template for its project, and New agent only without one", async ({
+  page,
+}) => {
+  await openAlphaOffice(page);
+
+  for (let run = 0; run < FLOOR_MENU_RUNS; run += 1) {
+    const menu = await openFloorMenuByClick(page, "no-team");
+    expect(await labelsOf(menu)).toEqual(["New agent", "From template"]);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  const menu = await openFloorMenuByClick(page, "no-team");
+  await menu.getByRole("menuitem", { name: "New agent", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New agent" });
+  await expect(dialog.getByLabel("Project", { exact: true })).toContainText(
+    ALPHA.name,
+  );
+  await page.keyboard.press("Escape");
+
+  await chooseOption(projectSwitcher(page), { label: "All projects" });
+  const unfiltered = await openFloorMenuByClick(page, "no-team");
+  expect(await labelsOf(unfiltered)).toEqual(["New agent"]);
+});
+
+test("SC-008: 4 of 4 floors of an office with a CEO, 2 teams, and No team offer their add actions with the right place", async ({
+  page,
+}) => {
+  await openAlphaOffice(page);
+  const expected: [string, string[]][] = [
+    ["ceo", ["New team", "New agent"]],
+    ["team-1", ["New member", "From template"]],
+    ["team-2", ["New member", "From template"]],
+    ["no-team", ["New agent", "From template"]],
+  ];
+
+  for (const [floorId, labels] of expected) {
+    const menu = await openFloorMenuByClick(page, floorId);
+    expect(await labelsOf(menu), `the menu of ${floorId}`).toEqual(labels);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+
+  for (const floorId of ["ceo", "no-team"]) {
+    const menu = await openFloorMenuByClick(page, floorId);
+    await menu
+      .getByRole("menuitem", { name: "New agent", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "New agent" });
+    await expect(dialog.getByLabel("Project", { exact: true })).toContainText(
+      ALPHA.name,
+    );
+    await page.keyboard.press("Escape");
+  }
+  for (const [floorId, team] of [
+    ["team-1", "Team 1"],
+    ["team-2", "Team 2"],
+  ]) {
+    const menu = await openFloorMenuByClick(page, floorId);
+    await menu
+      .getByRole("menuitem", { name: "New member", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: `New member of team ${team}` }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("the empty CEO floor offers New agent, From template, and Create CEO by 5 of 5 secondary clicks, and picking New agent opens the form", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [] });
+  const emptyOffice = ["New team", "New agent", "From template", "Create CEO"];
+
+  for (let run = 0; run < FLOOR_MENU_RUNS; run += 1) {
+    const menu = await openFloorMenuByClick(page, "ceo");
+    expect(await labelsOf(menu)).toEqual(emptyOffice);
+    await menu
+      .getByRole("menuitem", { name: "New agent", exact: true })
+      .click();
+    await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(floorGroup(page, "ceo")).toBeFocused();
+  }
+});
+
+test("the Menu key and Shift+F10 on the empty CEO floor open its menu, and Escape returns focus to the floor", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [] });
+  const floor = floorGroup(page, "ceo");
+
+  for (const key of ["ContextMenu", "Shift+F10"]) {
+    await floor.focus();
+    await page.keyboard.press(key);
+    const menu = floorMenuOf(page);
+    await expect(menu).toBeVisible();
+    expect(await labelsOf(menu)).toEqual([
+      "New team",
+      "New agent",
+      "From template",
+      "Create CEO",
+    ]);
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(floor).toBeFocused();
+  }
+});
+
+test("with the scene unavailable and no agent, the New agent button shows below the error", async ({
+  page,
+}) => {
+  await openUnavailableWindow(page, { agents: [] });
+  const error = page.locator("[data-scene-error]");
+  const text = error.getByRole("paragraph");
+
+  await expect(text).toBeVisible();
+  const button = error.getByRole("button", { name: "New agent" });
+  await expect(button).toBeVisible();
+  expect((await text.boundingBox())!.y).toBeLessThan(
+    (await button.boundingBox())!.y,
+  );
+});
+
+test("a secondary click on a floor while a desk menu is open closes it and opens the floor menu, and back", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  await openMenuOnDesk(page, agentId(1));
+  const floor = floorGroup(page, "no-team");
+  const box = (await floor.boundingBox())!;
+  await page.mouse.click(
+    box.x + box.width - FLOOR_EDGE_INSET_PX,
+    box.y + box.height / 2,
+    { button: "right" },
+  );
+  await expect(floorMenuOf(page)).toBeVisible();
+  await expect(menuOf(page, agentId(1))).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(1);
+
+  await clickAt(page, deskOf(page, agentId(1)), "right");
+  await expect(menuOf(page, agentId(1))).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(1);
+});
+
+test("a first agent that arrives while the floor menu is open leaves a menu that still works", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [] });
+  const menu = await openFloorMenuByClick(page, "ceo");
+
+  await page.evaluate(
+    (added) =>
+      window.__mockCore.pushEvent({ type: "agent.changed", agent: added }),
+    agent(agentId(1), agentName(1)),
+  );
+
+  await expect(deskOf(page, agentId(1))).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "New agent" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("SC-005: the page with the floor menu open has no serious accessibility violation", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  const menu = await openFloorMenuByClick(page, "no-team");
+  await expect(menu.getByRole("menuitem").first()).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test("every secondary click on a floor, with or without a menu to open, is stopped from showing the default menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await recordContextMenus(page);
+
+  for (const floorId of ["ceo", "team-1", "no-team"]) {
+    const menu = await openFloorMenuByClick(page, floorId);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  expect(await contextMenusSeen(page)).toEqual([true, true, true]);
 });

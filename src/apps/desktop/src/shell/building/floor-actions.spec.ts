@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { Agent } from "../../modules/agent";
 import type { HierarchyTree } from "../../modules/hierarchy";
 import { buildBuilding, type Floor } from "./building";
-import { floorActions } from "./floor-actions";
+import { floorActions, floorRequestOf } from "./floor-actions";
 
 function agent(id: string): Agent {
   return {
@@ -56,17 +56,12 @@ const idsOf = (floor: Floor, tree: HierarchyTree, choice: string | null) =>
 describe("a team floor", () => {
   const floor = floorOf(WITH_CEO, "t1");
 
-  test("offers New member, New agent, and From template", () => {
+  test("offers New member and From template", () => {
     expect(floorActions(floor, WITH_CEO, null)).toEqual([
       {
         id: "new_member",
         label: "New member",
         place: { teamId: "t1", projectId: null },
-      },
-      {
-        id: "new_agent",
-        label: "New agent",
-        place: { teamId: null, projectId: "p-api" },
       },
       {
         id: "from_template",
@@ -149,4 +144,30 @@ test("every one of the four floors offers an action (SC-008)", () => {
   for (const floor of floors) {
     expect(floorActions(floor, WITH_CEO, null).length).toBeGreaterThan(0);
   }
+});
+
+describe("the dialog of a picked entry", () => {
+  const requestsOf = (
+    floor: Floor,
+    tree: HierarchyTree,
+    choice: string | null,
+  ) => floorActions(floor, tree, choice).map(floorRequestOf);
+
+  test("a team floor asks for a member and a template in the team", () => {
+    expect(requestsOf(floorOf(WITH_CEO, "t1"), WITH_CEO, null)).toEqual([
+      { kind: "new_member", teamId: "t1" },
+      { kind: "from_template", projectId: null, teamId: "t1" },
+    ]);
+  });
+
+  test("the CEO floor without a CEO asks as the Organization header does", () => {
+    expect(
+      requestsOf(floorOf(WITHOUT_CEO, "ceo"), WITHOUT_CEO, "p-web"),
+    ).toEqual([
+      { kind: "new_team", projectId: "p-web" },
+      { kind: "new_agent", projectId: "p-web" },
+      { kind: "from_template", projectId: "p-web", teamId: null },
+      { kind: "new_ceo" },
+    ]);
+  });
 });

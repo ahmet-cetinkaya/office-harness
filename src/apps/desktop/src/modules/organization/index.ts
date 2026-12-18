@@ -21,8 +21,10 @@ export { default as RestoreDialog } from "./components/restore-dialog.svelte";
 export { ARCHIVED_STATUS_TEXT, archivedPlaceText } from "./models/row-text";
 export {
   default as RowActionHost,
+  type PlaceMenu,
   type RowActionSubject,
 } from "./components/row-action-host.svelte";
+export type { PlaceRequest } from "./components/place-dialogs.svelte";
 export {
   rowActions,
   type MenuAnchor,

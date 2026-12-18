@@ -1,12 +1,23 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts" module>
   import type { OrganizationRow } from "../models/organization-tree";
+  import type { MenuAnchor } from "../models/row-actions";
+  import type { PlaceRequest } from "./place-dialogs.svelte";
 
   /** What the row actions need of a row, a desk, or a floor. */
   export type RowActionSubject = Pick<
     OrganizationRow,
     "key" | "id" | "kind" | "name" | "agent" | "place" | "archive"
   >;
+
+  /** The add entries of a place that has no row, such as a floor of the Office view. */
+  export interface PlaceMenu {
+    /** Names the opener, so that focus can go back to it when the menu closes. */
+    key: string;
+    label: string;
+    entries: readonly { id: string; label: string; request: PlaceRequest }[];
+    anchor: MenuAnchor;
+  }
 </script>
 
 <script lang="ts">
@@ -20,14 +31,10 @@
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { effectiveChoice, type PanelStore } from "../../panel";
-  import {
-    rowActions,
-    type MenuAnchor,
-    type RowActionId,
-  } from "../models/row-actions";
+  import { rowActions, type RowActionId } from "../models/row-actions";
   import { agentPlaceIn } from "../models/place-choices";
   import ArchiveDialog from "./archive-dialog.svelte";
-  import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
+  import PlaceDialogs from "./place-dialogs.svelte";
   import RestoreDialog from "./restore-dialog.svelte";
   import RowActionMenu from "./row-action-menu.svelte";
 
@@ -81,8 +88,15 @@
   /** The subject whose action opened the dialog; focus goes back to it. */
   let actionRowKey: string | null = null;
 
-  /** Opens a dialog that no row asked for, such as a header button. */
-  export function requestPlace(request: PlaceRequest): void {
+  /**
+   * Opens a dialog that no row asked for, such as a header button. With
+   * `focusKey`, focus goes back to that subject when the dialog closes.
+   */
+  export function requestPlace(
+    request: PlaceRequest,
+    focusKey: string | null = null,
+  ): void {
+    actionRowKey = focusKey;
     placeRequest = request;
   }
 
@@ -114,13 +128,39 @@
     anchor: MenuAnchor | null,
   ): boolean {
     if (anchor === null || rowActions(subject).length === 0) return false;
+    placeMenu = null;
     menu = { subject, anchor };
     return true;
+  }
+
+  // One menu at a time: the place menu and the row menu replace each other.
+  let placeMenu = $state<PlaceMenu | null>(null);
+
+  /** Opens the menu of a place with no row; its entries open the add dialogs. */
+  export function openPlaceMenu(next: PlaceMenu): void {
+    menu = null;
+    placeMenu = next;
   }
 
   /** Closes the menu with no focus move, for a view that moves focus itself. */
   export function dismissMenu(): void {
     menu = null;
+    placeMenu = null;
+  }
+
+  function closePlaceMenu(isPicked: boolean, openedKey: string): void {
+    const key = placeMenu?.key ?? null;
+    if (key !== openedKey) return;
+    placeMenu = null;
+    onmenuclose?.();
+    if (!isPicked && key !== null) void focusRow(key);
+  }
+
+  function pickPlaceEntry(id: string): void {
+    const entry = placeMenu?.entries.find((candidate) => candidate.id === id);
+    if (placeMenu !== null && entry !== undefined) {
+      requestPlace(entry.request, placeMenu.key);
+    }
   }
 
   function closeMenu(isPicked: boolean, openedKey: string): void {
@@ -328,6 +368,18 @@
       anchor={menu.anchor}
       onpick={(id) => menu !== null && run(id, menu.subject)}
       onclose={(isPicked) => closeMenu(isPicked, openedKey)}
+    />
+  {/key}
+{/if}
+{#if placeMenu !== null}
+  {#key placeMenu.key}
+    {@const openedKey = placeMenu.key}
+    <RowActionMenu
+      label={placeMenu.label}
+      actions={placeMenu.entries}
+      anchor={placeMenu.anchor}
+      onpick={pickPlaceEntry}
+      onclose={(isPicked) => closePlaceMenu(isPicked, openedKey)}
     />
   {/key}
 {/if}

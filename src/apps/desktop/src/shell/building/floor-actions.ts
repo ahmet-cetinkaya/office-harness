@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { HierarchyTree } from "../../modules/hierarchy";
-import { rowActions, type RowActionId } from "../../modules/organization";
+import {
+  rowActions,
+  type PlaceRequest,
+  type RowActionId,
+} from "../../modules/organization";
 import type { Floor } from "./building";
 
 /** The floor menu entries: the shared add actions plus Create CEO. */
@@ -55,11 +59,7 @@ function teamFloorActions(floor: Floor, tree: HierarchyTree): FloorAction[] {
   const team = tree.teams.find((candidate) => candidate.id === floor.id);
   if (team === undefined) return [];
   const inTeam = { teamId: team.id, projectId: null };
-  return [
-    action("new_member", inTeam),
-    action("new_agent", inProject(team.project_id)),
-    action("from_template", inTeam),
-  ];
+  return [action("new_member", inTeam), action("from_template", inTeam)];
 }
 
 function ceoFloorActions(
@@ -100,5 +100,23 @@ export function floorActions(
       return ceoFloorActions(tree, choice);
     case "no-team":
       return noTeamFloorActions(choice);
+  }
+}
+
+/** The dialog that a picked entry opens, as the Organization header opens it. */
+export function floorRequestOf(entry: FloorAction): PlaceRequest {
+  const { teamId, projectId } = entry.place;
+  switch (entry.id) {
+    case "new_ceo":
+      return { kind: "new_ceo" };
+    case "new_team":
+      return { kind: "new_team", projectId };
+    case "new_agent":
+      return { kind: "new_agent", projectId };
+    case "new_member":
+      if (teamId === null) throw new Error("New member needs a team");
+      return { kind: "new_member", teamId };
+    case "from_template":
+      return { kind: "from_template", projectId, teamId };
   }
 }

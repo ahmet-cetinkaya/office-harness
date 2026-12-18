@@ -86,6 +86,11 @@ function focusOn(agentId: string | null, current: string): DeskKeyResult {
   return { action: "focus", agentId: agentId ?? current };
 }
 
+/** The Menu key and Shift+F10 open the menu of what has focus (0075/D8). */
+export function isMenuKey(key: string, shiftKey: boolean): boolean {
+  return key === "ContextMenu" || (key === "F10" && shiftKey);
+}
+
 /**
  * The result of a key on the focused desk, for the roving tabindex of the
  * building (0005/FR-008). `floors` holds the floors that show, from top to
@@ -126,12 +131,8 @@ export function deskKey(
       return { action: "open", agentId };
     case " ":
       return { action: "select", agentId };
-    case "ContextMenu":
-      return { action: "menu", agentId };
-    case "F10":
-      return shiftKey ? { action: "menu", agentId } : null;
     default:
-      return null;
+      return isMenuKey(key, shiftKey) ? { action: "menu", agentId } : null;
   }
 }
 

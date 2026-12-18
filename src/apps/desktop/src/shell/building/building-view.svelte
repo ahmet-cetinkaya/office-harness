@@ -11,7 +11,10 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ReportButton from "$shared/ui/report-button.svelte";
   import { AgentFormDialog } from "../../modules/agent";
-  import type { HierarchyController } from "../../modules/hierarchy";
+  import {
+    INITIAL_HIERARCHY,
+    type HierarchyController,
+  } from "../../modules/hierarchy";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
     currentSceneCheck,
@@ -38,6 +41,7 @@
     type FloorRows,
   } from "./desk-focus";
   import { deskFacts } from "./desk-text";
+  import { floorActions, floorRequestOf } from "./floor-actions";
   import IsometricBuilding from "./isometric/isometric-building.svelte";
   import { isometricLayout } from "./isometric/isometric-layout";
   import SceneCheckCanvas from "./isometric/scene-check-canvas.svelte";
@@ -120,7 +124,9 @@
   const NO_WAITING_SHOWN_MS = 5_000;
   const AGENT_GONE_TEXT = "The agent is gone";
   const ROW_KEY_PREFIX = "agent:";
+  const FLOOR_KEY_PREFIX = "floor:";
   const MENU_SELECTOR = '[role="menu"]';
+  const FLOOR_SELECTOR = '[role="group"][data-floor]';
 
   let isCreatingAgent = $state(false);
 
@@ -129,6 +135,9 @@
   const arePropsShown =
     (window as Window & { __OFFICE_SCENE_PROPS__?: boolean })
       .__OFFICE_SCENE_PROPS__ !== false;
+
+  let tree = $state(INITIAL_HIERARCHY.tree);
+  $effect(() => hierarchy.subscribe((next) => (tree = next.tree)));
 
   const office = $derived(panel.office.snapshot);
   const controller = $derived(panel.office.controller);
@@ -347,6 +356,7 @@
   // live office (FR-006).
   let actionHost = $state<ReturnType<typeof RowActionHost>>();
   let agentMenu = $state<{ agentId: string; anchor: MenuAnchor } | null>(null);
+  let floorMenu = $state<{ floorId: string; anchor: MenuAnchor } | null>(null);
   let renaming = $state<{ agentId: string; name: string } | null>(null);
   let goneMessage = $state<string | null>(null);
   let goneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -360,6 +370,11 @@
   const rowKeyOf = (agentId: string): string => `${ROW_KEY_PREFIX}${agentId}`;
   const agentIdOfKey = (key: string): string =>
     key.slice(ROW_KEY_PREFIX.length);
+  const floorKeyOf = (floorId: string): string =>
+    `${FLOOR_KEY_PREFIX}${floorId}`;
+  const isFloorKey = (key: string): boolean => key.startsWith(FLOOR_KEY_PREFIX);
+  const floorIdOfKey = (key: string): string =>
+    key.slice(FLOOR_KEY_PREFIX.length);
 
   function deskOnFloorOf(
     agentId: string,
@@ -388,6 +403,7 @@
     if (placed === null) return;
     clearGoneMessage();
     isMenuLeftByPointer = false;
+    floorMenu = null;
     menuSeat = shownDeskIds.indexOf(desk.agentId);
     menuDeskName = desk.name;
     agentMenu = { agentId: desk.agentId, anchor };
@@ -395,18 +411,32 @@
   }
 
   // The open menu blocks pointer events on the page, so a secondary click
-  // on another desk reaches no desk: the view finds the desk under the
-  // point and opens its menu in place of the open one (edge case "Concurrent").
-  function reopenMenuOnDeskUnder(event: MouseEvent): void {
-    if (agentMenu === null || event.target !== document.documentElement) return;
+  // on another desk or floor reaches none: the view finds the desk, else the
+  // floor, under the point and opens its menu in place of the open one
+  // (edge case "Concurrent").
+  function reopenMenuUnderPointer(event: MouseEvent): void {
+    if (!isMenuOpen || event.target !== document.documentElement) return;
     event.preventDefault();
-    const agentId = [
-      ...(buildingRoot?.querySelectorAll<HTMLElement>(
-        "button[data-agent-id]",
-      ) ?? []),
-    ]
-      .filter((desk) => {
-        const box = desk.getBoundingClientRect();
+    const agentId = idUnderPointerOf(event, "button[data-agent-id]")?.dataset
+      .agentId;
+    const placed = agentId === undefined ? null : deskOnFloorOf(agentId);
+    if (placed !== null) {
+      openAgentMenu(placed.desk, pointerAnchorOf(event));
+      return;
+    }
+    const floorId = idUnderPointerOf(event, FLOOR_SELECTOR)?.dataset.floor;
+    const floor = building.floors.find((candidate) => candidate.id === floorId);
+    if (floor !== undefined) openFloorMenu(floor, pointerAnchorOf(event));
+  }
+
+  // The last match is the one drawn on top.
+  function idUnderPointerOf(
+    event: MouseEvent,
+    selector: string,
+  ): HTMLElement | undefined {
+    return [...(buildingRoot?.querySelectorAll<HTMLElement>(selector) ?? [])]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
         return (
           event.clientX >= box.left &&
           event.clientX <= box.right &&
@@ -414,17 +444,16 @@
           event.clientY <= box.bottom
         );
       })
-      .at(-1)?.dataset.agentId;
-    const placed = agentId === undefined ? null : deskOnFloorOf(agentId);
-    if (placed !== null) openAgentMenu(placed.desk, pointerAnchorOf(event));
+      .at(-1);
   }
 
   function markMenuLeftByPointer(event: PointerEvent): void {
-    if (agentMenu === null) return;
+    if (!isMenuOpen) return;
     if ((event.target as Element).closest(MENU_SELECTOR) !== null) return;
     isMenuLeftByPointer = true;
   }
 
+  const isMenuOpen = $derived(agentMenu !== null || floorMenu !== null);
   const isMenuAgentGone = $derived(
     agentMenu !== null &&
       !office.agents.some((agent) => agent.id === agentMenu?.agentId),
@@ -456,6 +485,52 @@
     if (isMenuAgentGone) void closeMenuOfGoneAgent();
   });
 
+  // The floor menu (0075/FR-003): the entries come from the one floor list,
+  // and the picked entry opens the host's dialog, as the Organization view does.
+  const menuFloor = $derived(
+    floorMenu === null
+      ? null
+      : (building.floors.find((floor) => floor.id === floorMenu?.floorId) ??
+          null),
+  );
+  const floorMenuEntries = $derived(
+    menuFloor === null
+      ? []
+      : floorActions(menuFloor, tree, choice).map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          request: floorRequestOf(entry),
+        })),
+  );
+
+  function openFloorMenu(floor: FloorModel, anchor: MenuAnchor): void {
+    clearGoneMessage();
+    isMenuLeftByPointer = false;
+    agentMenu = null;
+    floorMenu = { floorId: floor.id, anchor };
+  }
+
+  // The list follows the office while the menu is open, and a floor that
+  // leaves takes its menu with it.
+  $effect(() => {
+    const open = floorMenu;
+    const entries = floorMenuEntries;
+    untrack(() => {
+      if (open === null) return;
+      if (menuFloor === null || entries.length === 0) {
+        actionHost?.dismissMenu();
+        floorMenu = null;
+        return;
+      }
+      actionHost?.openPlaceMenu({
+        key: floorKeyOf(open.floorId),
+        label: `Actions for floor ${menuFloor.label}`,
+        entries,
+        anchor: open.anchor,
+      });
+    });
+  });
+
   async function closeMenuOfGoneAgent(): Promise<void> {
     const agentId = agentMenu?.agentId;
     actionHost?.dismissMenu();
@@ -484,14 +559,30 @@
     if (goneTimer !== null) clearTimeout(goneTimer);
   });
 
+  function floorElement(floorId: string): HTMLElement | null {
+    return (
+      buildingRoot?.querySelector<HTMLElement>(
+        `${FLOOR_SELECTOR}[data-floor="${CSS.escape(floorId)}"]`,
+      ) ?? null
+    );
+  }
+
   function focusDeskOf(key: string): void {
-    if (!isMenuLeftByPointer) deskElement(agentIdOfKey(key))?.focus();
+    if (isMenuLeftByPointer) return;
+    const element = isFloorKey(key)
+      ? floorElement(floorIdOfKey(key))
+      : deskElement(agentIdOfKey(key));
+    element?.focus();
   }
 
   // After an action the desk has focus again; when the action removed the
   // desk, focus goes to the desk that took its seat (FR-004).
   async function returnFocusToDesk(key: string): Promise<void> {
     await tick();
+    if (isFloorKey(key)) {
+      floorElement(floorIdOfKey(key))?.focus();
+      return;
+    }
     const agentId = agentIdOfKey(key);
     const desk = deskElement(agentId);
     if (desk !== null) {
@@ -794,7 +885,7 @@
               {onopen}
               onfocusdesk={ondeskfocus}
               onmenu={(desk, anchor) => openAgentMenu(desk, anchor)}
-              oncreateagent={() => (isCreatingAgent = true)}
+              onfloormenu={openFloorMenu}
               onfailure={onSceneReport}
             />
           </svelte:boundary>
@@ -815,7 +906,7 @@
 
 <svelte:window
   onpointerdowncapture={markMenuLeftByPointer}
-  oncontextmenucapture={reopenMenuOnDeskUnder}
+  oncontextmenucapture={reopenMenuUnderPointer}
 />
 
 <RowActionHost
@@ -830,7 +921,10 @@
   returnFocusToRestored={(agentId) => returnFocusToDesk(rowKeyOf(agentId))}
   onresult={onannounce}
   onresultclear={clearGoneMessage}
-  onmenuclose={() => (agentMenu = null)}
+  onmenuclose={() => {
+    agentMenu = null;
+    floorMenu = null;
+  }}
 />
 
 {#if renaming !== null}
