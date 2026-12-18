@@ -11,17 +11,29 @@ const DATA_FOLDER_FLAG: &str = "--data-folder";
 const QUALIFIER: &str = "dev";
 const ORGANIZATION: &str = "office-harness";
 const APPLICATION: &str = "office-harness";
-const DATABASE_FILE: &str = "office.db";
+pub const DATABASE_FILE: &str = "office.db";
 const LOCK_FILE: &str = "server.lock";
 const LOG_FILE: &str = "server.log";
 const TOKEN_FILE: &str = "token";
 const SECRET_KEY_FILE: &str = "secrets.key";
 const SECRET_OFFICE_ID_FILE: &str = "secret-office-id";
-const OUTPUT_FOLDER: &str = "output";
+pub const OUTPUT_FOLDER: &str = "output";
 const WORKTREES_FOLDER: &str = "worktrees";
 const HOOKS_FOLDER: &str = "hooks";
 const BIN_FOLDER: &str = "bin";
 const PRIVATE_FOLDER: &str = "private";
+
+/// The entries that the private layout keeps in the private folder, by name
+/// (0080/FR-001). The database comes first, so a move that cannot finish
+/// stops before the files that only make sense beside it.
+pub const PRIVATE_ENTRIES: [&str; 6] = [
+    DATABASE_FILE,
+    TOKEN_FILE,
+    SECRET_KEY_FILE,
+    SECRET_OFFICE_ID_FILE,
+    LOG_FILE,
+    OUTPUT_FOLDER,
+];
 
 /// Where the files that agents must not read live (0080/FR-001).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

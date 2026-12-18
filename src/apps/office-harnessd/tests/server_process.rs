@@ -116,3 +116,61 @@ fn after_an_unclean_stop_running_agents_become_interrupted_and_none_starts() {
     let status = agents.find(agent.id).expect("find").expect("exists").status;
     assert_eq!(status, AgentStatus::Interrupted);
 }
+
+/// An office as an older version kept it, every private file beside
+/// `server.json`: a server makes the office and is killed, and its files,
+/// the write log of the database included, go back to the old place.
+fn office_in_the_old_layout(folder: &tempfile::TempDir) -> Config {
+    let config = config_in(folder);
+    let server = RunningServer(spawn_server(&config));
+    wait_for_started_lines(&config, 1);
+    drop(server);
+    for entry in std::fs::read_dir(config.private_folder_path()).expect("private folder") {
+        let name = entry.expect("entry").file_name();
+        std::fs::rename(
+            config.private_folder_path().join(&name),
+            config.data_folder.join(&name),
+        )
+        .expect("old place");
+    }
+    std::fs::remove_dir(config.private_folder_path()).expect("no private folder");
+    Config {
+        layout: office_harnessd::config::Layout::Legacy,
+        ..config
+    }
+}
+
+#[test]
+fn a_server_holding_the_lock_refuses_the_start_and_nothing_moves() {
+    let folder = tempfile::tempdir().expect("folder");
+    let old = office_in_the_old_layout(&folder);
+    let _older_server = office_harnessd::bootstrap::acquire_single_instance(&old).expect("lock");
+
+    let second = spawn_server(&old)
+        .wait_with_output()
+        .expect("second server");
+
+    assert_eq!(
+        second.status.code(),
+        Some(i32::from(ALREADY_RUNNING_EXIT_CODE))
+    );
+    assert!(old.token_path().is_file());
+    assert!(old.database_path().is_file());
+    assert!(!old.private_folder_path().join("token").exists());
+}
+
+#[test]
+fn after_the_move_a_server_of_an_older_version_is_refused_by_the_same_lock() {
+    let folder = tempfile::tempdir().expect("folder");
+    let old = office_in_the_old_layout(&folder);
+    let config = config_in(&folder);
+    let _server = RunningServer(spawn_server(&config));
+    wait_for_started_lines(&config, 2);
+
+    let older = office_harnessd::bootstrap::acquire_single_instance(&old);
+
+    assert!(older.is_err(), "the lock was free");
+    assert!(config.token_path().is_file());
+    assert!(!old.token_path().exists());
+    assert!(log_text(&config).contains("the private files moved into the private folder"));
+}

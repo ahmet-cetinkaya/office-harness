@@ -71,10 +71,10 @@ futures-util.workspace = true
 tokio-tungstenite.workspace = true
 wire = { path = "../../shared/wire" }
 
-# The server asks the OS for no memory dump (0026/FR-013), through nix's safe
-# wrappers.
+# The server asks the OS for no memory dump (0026/FR-013) and moves the private
+# files between folder handles (0080/FR-004), through nix's safe wrappers.
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["resource", "process", "user"] }
+nix = { workspace = true, features = ["resource", "process", "user", "fs"] }
 
 [dev-dependencies]
 access-domain = { path = "../../modules/access/domain" }

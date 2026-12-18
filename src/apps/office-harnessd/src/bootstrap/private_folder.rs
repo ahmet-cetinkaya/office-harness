@@ -33,20 +33,29 @@ pub fn prepare_folders(config: &Config) -> Result<(), StartupError> {
 
 #[cfg(unix)]
 fn prepare_private_folder(folder: &Path) -> Result<(), StartupError> {
-    match fs::symlink_metadata(folder) {
-        Ok(_) => refuse_unsafe_folder(folder).map_err(StartupError::DataFolder),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            create_private_dir_all(folder)?;
-            refuse_unsafe_folder(folder).map_err(StartupError::DataFolder)
-        }
-        Err(error) => Err(StartupError::DataFolder(error)),
-    }
+    open_private_folder(folder)?;
+    Ok(())
 }
 
-/// The check runs on an open handle of the folder that does not follow a
-/// final link, so a swap after the check changes nothing it vouched for.
+/// Creates the private folder when it is missing and opens it. The checks run
+/// on the open handle, which does not follow a final link, so a swap after
+/// the check changes nothing they vouched for.
+///
+/// # Errors
+/// The folder cannot be created or opened, or it is a link, belongs to
+/// another user, or has a mode other than 0700.
 #[cfg(unix)]
-fn refuse_unsafe_folder(folder: &Path) -> io::Result<()> {
+pub fn open_private_folder(folder: &Path) -> io::Result<fs::File> {
+    match fs::symlink_metadata(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => create_private_dir_all(folder)?,
+        Err(error) => return Err(error),
+        Ok(_) => {}
+    }
+    refuse_unsafe_folder(folder)
+}
+
+#[cfg(unix)]
+fn refuse_unsafe_folder(folder: &Path) -> io::Result<fs::File> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
     const PRIVATE_MODE: u32 = 0o700;
@@ -64,7 +73,7 @@ fn refuse_unsafe_folder(folder: &Path) -> io::Result<()> {
     if metadata.mode() & MODE_BITS != PRIVATE_MODE {
         return Err(refusal(folder, "its mode is not 0700"));
     }
-    Ok(())
+    Ok(handle)
 }
 
 #[cfg(unix)]

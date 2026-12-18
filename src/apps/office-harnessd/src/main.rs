@@ -9,7 +9,7 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use office_harnessd::bootstrap::{self, ServerLog, Services, StartupError};
+use office_harnessd::bootstrap::{self, MoveOutcome, ServerLog, Services, StartupError};
 use office_harnessd::cli;
 use office_harnessd::config::Config;
 use office_harnessd::server::{RestartSignal, Server, ServerOptions};
@@ -52,17 +52,61 @@ async fn run_with_runtime(arguments: &[OsString]) -> ExitCode {
 
 async fn run() -> Result<(), StartupError> {
     bootstrap::enable_os_keyring();
-    let config = Config::load(env::args_os().skip(1))?;
+    let mut config = Config::load(env::args_os().skip(1))?;
+    // The lock comes first: the move of the private files runs only while
+    // this server is the only one for the data folder (0080/FR-004).
+    let _instance = match lock_data_folder(&config) {
+        Ok(lock) => lock,
+        Err(error) => {
+            log_startup_failure(&config, &error);
+            return Err(error);
+        }
+    };
+    let moved = bootstrap::move_private_files(&config);
+    if let Ok(outcome) = &moved {
+        config.layout = outcome.layout();
+    }
     let log = bootstrap::open_log(&config)?;
-    let outcome = Box::pin(start_and_wait(&config, &log)).await;
+    let outcome = match moved {
+        Ok(moved) => {
+            log_move(&log, &moved);
+            Box::pin(start_and_wait(&config, &log)).await
+        }
+        Err(error) => Err(error),
+    };
     if let Err(error) = &outcome {
         log.error(&error.to_string());
     }
     outcome
 }
 
+fn lock_data_folder(config: &Config) -> Result<bootstrap::InstanceLock, StartupError> {
+    private_fs::create_private_dir_all(&config.data_folder)?;
+    bootstrap::acquire_single_instance(config)
+}
+
+/// A refusal before the log of this start opened still goes to the log of
+/// the office, where the person looks for it.
+fn log_startup_failure(config: &Config, error: &StartupError) {
+    if let Ok(log) = bootstrap::open_log(config) {
+        log.error(&error.to_string());
+    }
+}
+
+fn log_move(log: &ServerLog, moved: &MoveOutcome) {
+    match moved {
+        MoveOutcome::NothingToMove => {}
+        MoveOutcome::Moved(names) => log.info(&format!(
+            "the private files moved into the private folder: {}",
+            names.join(", ")
+        )),
+        MoveOutcome::NotFinished(reason) => log.error(&format!(
+            "the private files stay beside server.json, because the move did not finish: {reason}"
+        )),
+    }
+}
+
 async fn start_and_wait(config: &Config, log: &ServerLog) -> Result<(), StartupError> {
-    let _instance = bootstrap::acquire_single_instance(config)?;
     let services = bootstrap::start(config, log)?;
     let server = Server::bind(config, &services, log, ServerOptions::default()).await?;
     log.info(&format!("server started on port {}", server.port()));

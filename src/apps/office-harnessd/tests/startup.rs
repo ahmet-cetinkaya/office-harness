@@ -17,6 +17,65 @@ use {
     support::server_process::{connect, spawn_server, wait_until_started},
 };
 
+/// The rows of every table of the database, by table name.
+fn row_counts(database: &std::path::Path) -> std::collections::BTreeMap<String, i64> {
+    let connection = rusqlite::Connection::open(database).expect("database");
+    let mut tables = connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .expect("tables");
+    let names: Vec<String> = tables
+        .query_map([], |row| row.get(0))
+        .expect("names")
+        .map(|name| name.expect("name"))
+        .collect();
+    names
+        .into_iter()
+        .map(|name| {
+            let count = connection
+                .query_row(&format!("SELECT COUNT(*) FROM \"{name}\""), [], |row| {
+                    row.get(0)
+                })
+                .expect("count");
+            (name, count)
+        })
+        .collect()
+}
+
+/// An office as an older version kept it: 5 agents, 3 projects, 2 secrets,
+/// and 2 stored outputs, every private file beside `server.json`.
+fn seed_office_in_the_old_layout(config: &Config, work: &tempfile::TempDir) {
+    let services = start_server_state(config);
+    for name in ["Ana", "Bo", "Cy", "Di", "Ed"] {
+        services
+            .agents
+            .insert(&agent_named(services.machine.id, name))
+            .expect("agent");
+    }
+    for name in ["Alpha", "Beta", "Gamma"] {
+        let project = agent_domain::entities::Project::new(
+            agent_domain::value_objects::ProjectId::generate(),
+            agent_domain::value_objects::DisplayName::parse("name", name).expect("name"),
+            work.path().join(name),
+        )
+        .expect("project");
+        services.projects.insert(&project).expect("project");
+    }
+    for name in ["FIRST_KEY", "SECOND_KEY"] {
+        services
+            .secret
+            .service
+            .save(
+                secret_domain::SecretName::parse(name).expect("name"),
+                &secret_domain::SecretValue::parse("value".to_owned()).expect("value"),
+            )
+            .expect("secret");
+    }
+    std::fs::create_dir_all(config.output_folder_path()).expect("output");
+    for name in ["one.out", "two.out"] {
+        std::fs::write(config.output_folder_path().join(name), "out").expect("output");
+    }
+}
+
 fn start_server_state(config: &Config) -> Services {
     let log = bootstrap::open_log(config).expect("log");
     bootstrap::start(config, &log).expect("start")
@@ -270,4 +329,54 @@ async fn a_server_started_on_an_office_folder_answers_an_authenticated_client_wi
     let frame = client.wire.receive_binary().await;
     let output = String::from_utf8_lossy(&frame[SNAPSHOT_HEADER_BYTES..]).into_owned();
     assert!(output.contains(SAVED_OUTPUT), "{output}");
+}
+
+#[test]
+fn an_office_in_the_old_layout_moves_whole_and_keeps_its_token_and_records() {
+    let folder = tempfile::tempdir().expect("folder");
+    let work = tempfile::tempdir().expect("work");
+    let old = Config {
+        layout: office_harnessd::config::Layout::Legacy,
+        ..config_in(&folder)
+    };
+    seed_office_in_the_old_layout(&old, &work);
+    let token = std::fs::read_to_string(old.token_path()).expect("token");
+    let counts = row_counts(&old.database_path());
+    let config = config_in(&folder);
+
+    let moved = bootstrap::move_private_files(&config).expect("moved");
+    let services = start_server_state(&config);
+
+    assert!(matches!(moved, bootstrap::MoveOutcome::Moved(_)));
+    assert_eq!(
+        std::fs::read_to_string(config.token_path()).expect("token"),
+        token
+    );
+    drop(services);
+    assert_eq!(row_counts(&config.database_path()), counts);
+    assert_eq!(counts["agent_agents"], 5);
+    let outputs = std::fs::read_dir(config.output_folder_path())
+        .expect("outputs")
+        .count();
+    assert_eq!(outputs, 2);
+    let left = [
+        "office.db",
+        "office.db-wal",
+        "office.db-shm",
+        "token",
+        "secrets.key",
+    ]
+    .iter()
+    .chain(&["secret-office-id", "server.log", "output"])
+    .filter(|name| folder.path().join("office").join(name).exists())
+    .count();
+    assert_eq!(left, 0);
+    let note =
+        std::fs::read_to_string(folder.path().join("office").join(bootstrap::MOVE_NOTE_FILE))
+            .expect("note");
+    assert!(!note.contains(token.trim()));
+    assert_eq!(
+        bootstrap::move_private_files(&config).expect("second start"),
+        bootstrap::MoveOutcome::NothingToMove
+    );
 }
