@@ -74,6 +74,7 @@ enum SenderBody {
     Agent { id: String },
     Schedule { id: String },
     Person,
+    Office,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,6 +101,7 @@ enum OriginBody {
         delivery_id: String,
     },
     Answer(Box<AnswerBody>),
+    BriefingUpdate,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -145,6 +147,7 @@ impl SenderBody {
                 id: schedule.as_uuid_text(),
             },
             Sender::Person => Self::Person,
+            Sender::Office => Self::Office,
         }
     }
 
@@ -153,6 +156,7 @@ impl SenderBody {
             Self::Agent { id } => AgentId::from_uuid_text(id).map(Sender::Agent),
             Self::Schedule { id } => ScheduleId::from_uuid_text(id).map(Sender::Schedule),
             Self::Person => Some(Sender::Person),
+            Self::Office => Some(Sender::Office),
         }
     }
 }
@@ -191,6 +195,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             })),
+            Origin::BriefingUpdate => Self::BriefingUpdate,
         }
     }
 
@@ -230,6 +235,7 @@ impl OriginBody {
                 },
                 awaiting_wake: false,
             }),
+            Self::BriefingUpdate => Origin::BriefingUpdate,
         })
     }
 }
@@ -278,7 +284,8 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::Report { .. }
         | Origin::Objective { .. }
         | Origin::EndNotice { .. }
-        | Origin::Answer(_) => (None, None),
+        | Origin::Answer(_)
+        | Origin::BriefingUpdate => (None, None),
     }
 }
 

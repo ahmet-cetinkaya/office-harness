@@ -88,6 +88,12 @@ impl BriefingService {
         self.failed_builds().insert(agent_id, reason);
     }
 
+    /// Forgets a failed build once the agent has the briefing it would get
+    /// now, so the section no longer says it could not be given.
+    pub fn forget_failure(&self, agent_id: AgentId) {
+        self.failed_builds().remove(&agent_id);
+    }
+
     /// The state of the Briefing section. `is_running` says whether a changed
     /// briefing comes as an update now or at the next start.
     ///

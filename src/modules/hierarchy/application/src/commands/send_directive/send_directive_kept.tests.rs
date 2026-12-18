@@ -180,6 +180,7 @@ fn the_row_of_a_typed_entry_goes_only_after_its_outcome_is_recorded() {
         clock: harness.clock.clone(),
         kept_store: watching.clone(),
         kept_alerts: harness.kept_alerts.clone(),
+        briefing_texts: None,
     });
     *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
     harness.set_readiness(Readiness::Busy);

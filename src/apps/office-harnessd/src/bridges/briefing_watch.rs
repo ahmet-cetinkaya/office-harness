@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Weak};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::interfaces::{AgentStore, BriefingQueue};
+use agent_application::common::models::GivenBriefing;
+use agent_domain::entities::Agent;
+use agent_domain::enums::AgentStatus;
+use agent_domain::services::{BriefingWay, briefing_kind, command_program_stem};
+use agent_presentation::mappings::briefing_changed_event;
+use hierarchy_application::commands::send_directive::SendDirectiveHandler;
+use kernel::{AgentId, Timestamp};
+
+use crate::bootstrap::ServerLog;
+use crate::server::EventHub;
+
+/// One pass of the watch; with the build it keeps the 2-second bound of
+/// 0068/FR-004.
+const WATCH_PASS: Duration = Duration::from_millis(500);
+
+/// What the Briefing section of an agent shows, as far as the watch knows
+/// it: a change of any part is worth an `agent.briefing.changed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SectionState {
+    given_at: Option<Timestamp>,
+    differs: bool,
+    is_running: bool,
+}
+
+/// The directive queue as the session launcher's briefing queue: a start
+/// that types its briefing puts it before everything that waits (0068 D8).
+/// It holds the handler weakly, so the launcher never keeps the delivery
+/// alive after the server stops.
+pub struct BriefingQueueBridge {
+    handler: Weak<SendDirectiveHandler>,
+}
+
+impl BriefingQueueBridge {
+    #[must_use]
+    pub fn new(handler: &Arc<SendDirectiveHandler>) -> Self {
+        Self {
+            handler: Arc::downgrade(handler),
+        }
+    }
+}
+
+impl BriefingQueue for BriefingQueueBridge {
+    fn queue_first(&self, agent_id: AgentId) {
+        if let Some(handler) = self.handler.upgrade() {
+            handler.push_briefing_update_first(agent_id);
+        }
+    }
+}
+
+/// Starts the watch of 0068/D9: on each pass it queues one briefing update
+/// for a running agent whose briefing changed, and tells the desktop when
+/// the Briefing section of an agent changes. It ends with the handler.
+pub fn spawn_briefing_watch(
+    handler: &Arc<SendDirectiveHandler>,
+    briefing: BriefingService,
+    agents: Arc<dyn AgentStore>,
+    events: EventHub,
+    log: ServerLog,
+) -> JoinHandle<()> {
+    let handler = Arc::downgrade(handler);
+    thread::spawn(move || {
+        let mut sections: HashMap<AgentId, SectionState> = HashMap::new();
+        let mut is_first_pass = true;
+        let mut is_list_failing = false;
+        while let Some(handler) = handler.upgrade() {
+            match agents.list() {
+                Ok(listed) => {
+                    is_list_failing = false;
+                    let seen = watch_pass(&handler, &briefing, &listed, &mut sections)
+                        .into_iter()
+                        .filter(|_| !is_first_pass);
+                    for agent_id in seen {
+                        events.publish(&briefing_changed_event(agent_id));
+                    }
+                    is_first_pass = false;
+                }
+                // Once per failure, not once per pass.
+                Err(error) if !is_list_failing => {
+                    is_list_failing = true;
+                    log.error(&format!("the briefing watch cannot list agents: {error}"));
+                }
+                Err(_) => {}
+            }
+            drop(handler);
+            thread::sleep(WATCH_PASS);
+        }
+    })
+}
+
+/// Runs one pass and returns the agents whose section changed since the last
+/// pass. A store that cannot be read skips the agent until the next pass;
+/// the delivery path reports such failures.
+fn watch_pass(
+    handler: &SendDirectiveHandler,
+    briefing: &BriefingService,
+    listed: &[Agent],
+    sections: &mut HashMap<AgentId, SectionState>,
+) -> Vec<AgentId> {
+    let listed_ids: HashSet<AgentId> = listed.iter().map(|agent| agent.id).collect();
+    sections.retain(|agent_id, _| listed_ids.contains(agent_id));
+    let mut changed = Vec::new();
+    for agent in listed {
+        let Ok(given) = briefing.given(agent.id) else {
+            continue;
+        };
+        let is_running = agent.status.is_running();
+        // Only a running agent's briefing is built (D10); a stopped one
+        // gets its briefing at its next start. A failed build is no
+        // difference: the next pass builds again.
+        let current = is_running
+            .then(|| briefing.current(agent.id).ok())
+            .flatten();
+        let differs = current.as_ref().is_some_and(|current| {
+            given
+                .as_ref()
+                .is_none_or(|given| given.text != current.text)
+        });
+        if let Some(current) = &current {
+            if !differs {
+                // The briefing the agent has is the one it would get now.
+                briefing.forget_failure(agent.id);
+            } else if takes_briefing_updates(agent, given.as_ref()) {
+                handler.push_briefing_update(agent.id, &current.text);
+            }
+        }
+        let state = SectionState {
+            given_at: given.as_ref().map(|given| given.given_at),
+            differs,
+            is_running,
+        };
+        if sections.insert(agent.id, state) != Some(state) {
+            changed.push(agent.id);
+        }
+    }
+    changed
+}
+
+/// Whether a briefing update may be typed into the agent now: it waits for
+/// input, its program is a known kind, and its start did not keep the way
+/// `none`. A script or a shell never takes one, since typed text there runs
+/// as commands; a starting agent gets its briefing from its start.
+pub fn takes_briefing_updates(agent: &Agent, given: Option<&GivenBriefing>) -> bool {
+    let is_ready = matches!(
+        agent.status,
+        AgentStatus::Working | AgentStatus::WaitingForInput
+    );
+    let is_known_kind = command_program_stem(&agent.command)
+        .as_deref()
+        .and_then(briefing_kind)
+        .is_some();
+    is_ready && is_known_kind && given.is_none_or(|given| given.way != BriefingWay::None)
+}
+
+#[cfg(test)]
+#[path = "briefing_watch.tests.rs"]
+mod tests;

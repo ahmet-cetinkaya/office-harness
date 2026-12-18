@@ -137,6 +137,7 @@ const KIND_LABELS: ReadonlyMap<
   ["end_notice", () => "end notice"],
   ["scheduled_directive", () => "scheduled directive"],
   [KIND_ANSWER, answerLabel],
+  ["briefing_update", () => "briefing update"],
 ]);
 
 /** One row per sender kind: how the sender reads. */

@@ -110,3 +110,33 @@ impl Briefings for LateBriefings {
         }
     }
 }
+
+/// The queue of an agent as the session launcher sees it: a start whose
+/// briefing is typed, not passed as an argument, puts a briefing update
+/// before everything that waits for the agent (0068 D8).
+pub trait BriefingQueue: Send + Sync {
+    fn queue_first(&self, agent_id: AgentId);
+}
+
+/// The queue that the host connects after the hierarchy is built, as
+/// `LateBriefings`. Before the connection nothing is queued: the watch of the
+/// host gives the briefing on its next pass.
+#[derive(Default)]
+pub struct LateBriefingQueue {
+    inner: OnceLock<Arc<dyn BriefingQueue>>,
+}
+
+impl LateBriefingQueue {
+    /// The host connects once; a second call has nothing to change.
+    pub fn connect(&self, queue: Arc<dyn BriefingQueue>) {
+        let _ = self.inner.set(queue);
+    }
+}
+
+impl BriefingQueue for LateBriefingQueue {
+    fn queue_first(&self, agent_id: AgentId) {
+        if let Some(queue) = self.inner.get() {
+            queue.queue_first(agent_id);
+        }
+    }
+}

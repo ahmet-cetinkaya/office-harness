@@ -41,6 +41,8 @@ pub enum Sender {
     Schedule(ScheduleId),
     /// The person, who sends an answer from Needs you (0055/D5).
     Person,
+    /// The office, which updates an agent's briefing (0068/D8).
+    Office,
 }
 
 /// Why an entry waits, which decides how it is recorded and when the tree
@@ -66,6 +68,8 @@ pub enum Origin {
     TaskDirective(QueuedTask),
     /// The person's answer to a report from Needs you (0055/FR-002).
     Answer(AnswerEntry),
+    /// An update to the agent's briefing (0068/D8).
+    BriefingUpdate,
 }
 
 /// What an answer entry keeps besides its text (0055 data-model): the
@@ -111,6 +115,13 @@ pub struct QueuedTask {
 }
 
 impl Origin {
+    /// Whether the office queued this entry to type the briefing of its
+    /// target (0068/D8).
+    #[must_use]
+    pub const fn is_briefing_update(&self) -> bool {
+        matches!(self, Self::BriefingUpdate)
+    }
+
     /// The record text of a report or an end notice, which share the
     /// report share of a queue and the one place per sender.
     #[must_use]
@@ -121,7 +132,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
-            | Self::Answer(_) => None,
+            | Self::Answer(_)
+            | Self::BriefingUpdate => None,
         }
     }
 
@@ -141,7 +153,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
-            | Self::Answer(_) => None,
+            | Self::Answer(_)
+            | Self::BriefingUpdate => None,
         }
     }
 
@@ -155,7 +168,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::EndNotice { .. }
             | Self::Scheduled { .. }
-            | Self::TaskDirective(_) => None,
+            | Self::TaskDirective(_)
+            | Self::BriefingUpdate => None,
         }
     }
 
@@ -237,7 +251,7 @@ impl WaitingDirective {
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8).
     pub(super) fn is_editable(&self) -> bool {
-        self.origin.report_text().is_none()
+        self.origin.report_text().is_none() && !self.origin.is_briefing_update()
     }
 
     fn is_report_of(&self, sender: Sender) -> bool {
@@ -746,6 +760,31 @@ impl DirectiveQueue {
         pushed
     }
 
+    /// Puts `entry` before every waiting entry of its target, under the cap
+    /// of `push` (0068 D8): a briefing typed at a start comes before the
+    /// entries that waited for the agent. The store keeps it first.
+    pub fn push_at_head(&self, entry: WaitingDirective) -> DirectivePush {
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return DirectivePush::Closed;
+            }
+            let queue = queues.by_target.entry(entry.target).or_default();
+            if queue.limited_count() >= QUEUE_LIMIT {
+                return DirectivePush::Full;
+            }
+            if let Err(message) = self.store.insert(&entry) {
+                messages.push(format!("{ALERT_PREFIX}{message}"));
+                return DirectivePush::NotKept;
+            }
+            queue.waiting.push_front(entry);
+            DirectivePush::Added {
+                position: queue.place_of(0),
+            }
+        });
+        self.work.notify_all();
+        pushed
+    }
+
     /// Adds an answer at the end of its target's queue under one lock: one
     /// answer per target, and it counts toward neither `QUEUE_LIMIT` nor
     /// `REPORT_SHARE` (0055/D5). The store keeps it first.
@@ -1165,6 +1204,41 @@ impl DirectiveQueue {
                 old_text,
                 entry: edited,
             })
+        })
+    }
+
+    /// Puts `text` into the claimed office entry and raises its version when
+    /// the text is new, so the briefing typed is the one built last
+    /// (0068/D8). `None` when the entry left the queue or changed since the
+    /// claim, or the store could not keep the new text; the caller then
+    /// builds again on the next round.
+    pub fn refresh_office_text(
+        &self,
+        claimed: &WaitingDirective,
+        text: &str,
+    ) -> Option<WaitingDirective> {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let queue = by_target.get_mut(&claimed.target)?;
+            let index = queue
+                .waiting
+                .iter()
+                .position(|waiting| waiting.is_same_entry(claimed))?;
+            if queue.waiting[index].text == text {
+                return Some(queue.waiting[index].clone());
+            }
+            let mut refreshed = queue.waiting[index].clone();
+            text.clone_into(&mut refreshed.text);
+            refreshed.version = refreshed.version.saturating_add(1);
+            if let Err(message) = self.store.update_body(&refreshed) {
+                alerted.note(&[refreshed.entry_id], &message, messages);
+                return None;
+            }
+            alerted.forgive(&[refreshed.entry_id]);
+            queue.waiting[index] = refreshed.clone();
+            Some(refreshed)
         })
     }
 

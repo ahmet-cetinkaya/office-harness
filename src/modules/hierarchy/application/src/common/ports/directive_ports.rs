@@ -355,3 +355,35 @@ pub trait ScheduledOutcomes: Send + Sync {
 pub trait DirectiveReceipt: Send + Sync {
     fn received(&self, target: AgentId, text: &str);
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingText {
+    pub text: String,
+    /// The words of the parts cut to keep the briefing within its limit.
+    pub cut_parts: Vec<String>,
+}
+
+/// The store of given briefings could not be read; the failure is already
+/// reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnreadableBriefing;
+
+/// The briefing of an agent for its briefing updates (0068/D8). The agent
+/// module owns the briefing; the queue only types it.
+pub trait BriefingTexts: Send + Sync {
+    /// Whether the agent waits for input in a program that takes a typed
+    /// briefing; a script or a shell would run the text as commands.
+    fn takes_updates(&self, agent_id: AgentId) -> bool;
+    /// The briefing the office would give the agent now; `None` when it
+    /// cannot be built.
+    fn current(&self, agent_id: AgentId) -> Option<BriefingText>;
+    /// The text of the briefing that reached the agent last, if any.
+    ///
+    /// # Errors
+    /// `UnreadableBriefing` when the store cannot be read.
+    fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing>;
+    /// Keeps a typed update as the given briefing and records it.
+    fn record_given(&self, agent_id: AgentId, briefing: BriefingText);
+    /// Says why the briefing could not be given, until one is given.
+    fn record_failure(&self, agent_id: AgentId, reason: String);
+}

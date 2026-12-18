@@ -29,6 +29,9 @@ mod answers;
 #[path = "send_directive_kept.tests.rs"]
 mod kept_entries;
 
+#[path = "send_directive_briefing.tests.rs"]
+mod briefing_updates;
+
 #[path = "send_directive_answer_delivery.tests.rs"]
 mod answer_delivery;
 
@@ -489,6 +492,15 @@ impl Harness {
 }
 
 fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter) -> Harness {
+    harness_with_briefing(family, targets, writer, None)
+}
+
+fn harness_with_briefing(
+    family: &Family,
+    targets: ToggledTargets,
+    writer: RecordingWriter,
+    briefing_texts: Option<Arc<dyn BriefingTexts>>,
+) -> Harness {
     let store = Arc::new(FixedRows {
         rows: Mutex::new(family.rows.clone()),
         tree_writes: Mutex::new(()),
@@ -509,6 +521,7 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
         clock: clock.clone(),
         kept_store: kept_store.clone(),
         kept_alerts: kept_alerts.clone(),
+        briefing_texts,
     });
     Harness {
         handler,

@@ -816,6 +816,7 @@ fn a_task_head_asks_readiness_for_task_and_a_plain_head_asks_readiness() {
         clock: harness.clock.clone(),
         kept_store: harness.kept_store.clone(),
         kept_alerts: harness.kept_alerts.clone(),
+        briefing_texts: None,
     })
     .with_task_registry(Arc::new(RecordingRegistry::default()))
     .with_task_opener(ScriptedOpener::new(vec![Opening::Opened(opened_session(

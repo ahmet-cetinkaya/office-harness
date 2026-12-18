@@ -20,9 +20,9 @@ pub use agent_creator_ports::{
 pub use answer_ports::{AnswerOutcomes, AnswerSessions};
 pub use archive_ports::{ArchiveAgents, ArchiveJournal, ArchivePorts};
 pub use directive_ports::{
-    Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    KeptChange, PersonChange, Readiness, ScheduledOutcome, ScheduledOutcomes, TempObjectives,
-    WaitCause,
+    BriefingText, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt,
+    DirectiveTarget, DirectiveWriter, KeptChange, PersonChange, Readiness, ScheduledOutcome,
+    ScheduledOutcomes, TempObjectives, UnreadableBriefing, WaitCause,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use kept_entry_ports::{

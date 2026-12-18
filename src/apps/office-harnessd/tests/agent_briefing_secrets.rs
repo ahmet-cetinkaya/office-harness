@@ -12,9 +12,8 @@
 //! and for a known kind the section shows the text that reached the CLI, in the
 //! right way, within 2 seconds of the start.
 //!
-//! The typed and queued ways (the Windows batch route, the queue of an update)
-//! add their texts through `Searched::add`, and are searched by the same
-//! `assert_nothing_secret_is_found`.
+//! The typed way of an update is checked in `briefing_update.rs`; the batch
+//! route of Windows types the same text through the same queue.
 
 mod support;
 

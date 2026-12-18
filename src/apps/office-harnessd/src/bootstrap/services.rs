@@ -6,9 +6,8 @@ use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
-    AgentRepository, GivenBriefingRepository, LEDGER_TABLE, MachineRepository,
-    PRE_MIGRATION_CHECKS, ProjectRepository, SCRIPTS, SessionProcessRepository, SessionRepository,
-    SettingsRepository, SharedConnection,
+    AgentRepository, LEDGER_TABLE, MachineRepository, PRE_MIGRATION_CHECKS, ProjectRepository,
+    SCRIPTS, SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
 };
 use agent_infrastructure::services::CliSessionPresence;
 use audit_infrastructure::persistence::{
@@ -47,8 +46,8 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, BriefingFactsBridge, CallHelper, GateInputs, NeedsYouBridge,
-    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, SystemClock,
+    AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
+    ProjectTeamsBridge, StatusHookFiles, SystemClock,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -266,6 +265,7 @@ pub fn start_with(
         &notification_bridge,
         &needs_you_bridge,
         &notification.read_agent,
+        &(Arc::clone(&redactor) as Arc<dyn TextRedactor>),
     )?;
     agent
         .project_teams
@@ -279,15 +279,7 @@ pub fn start_with(
         Arc::clone(&terminal.worktrees),
         &storage_alerts,
     );
-    let briefing = BriefingService::new(
-        Arc::new(BriefingFactsBridge::new(
-            Arc::clone(&hierarchy.store),
-            Arc::clone(&agent_bridge_store),
-            Arc::new(ProjectRepository::new(connection.clone())),
-        )),
-        Arc::new(GivenBriefingRepository::new(connection.clone())),
-        Arc::clone(&redactor) as Arc<dyn TextRedactor>,
-    );
+    let briefing = hierarchy.briefing.clone();
     agent.briefings.connect(Arc::new(briefing.clone()));
     let secret = build_secret_services(
         &connection,

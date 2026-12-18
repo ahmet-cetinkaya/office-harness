@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The briefing update entry of 0068/D8: one waits at most, it carries the
+//! briefing built last, an update equal to the given, typed or withdrawn
+//! briefing or with a failed build leaves quietly, only the person's
+//! withdraw of it is recorded, and the rules of the queue hold for it.
+
+use std::sync::atomic::Ordering;
+
+use super::*;
+use crate::common::ports::{BriefingText, UnreadableBriefing};
+
+const FIRST: &str = "You are Member, member in this office.";
+const SECOND: &str = "You are Member, team lead in this office.";
+
+/// The briefing of the agent as the agent module would answer it.
+#[derive(Default)]
+struct FakeBriefingTexts {
+    current: Mutex<Option<String>>,
+    given: Mutex<Option<String>>,
+    recorded: Mutex<Vec<String>>,
+    failures: Mutex<Vec<String>>,
+    refuses_updates: AtomicBool,
+    given_unreadable: AtomicBool,
+}
+
+impl FakeBriefingTexts {
+    fn with_current(text: &str) -> Arc<Self> {
+        let texts = Arc::new(Self::default());
+        texts.set_current(Some(text));
+        texts
+    }
+
+    fn set_current(&self, text: Option<&str>) {
+        *locked(&self.current) = text.map(str::to_owned);
+    }
+
+    fn set_given(&self, text: &str) {
+        *locked(&self.given) = Some(text.to_owned());
+    }
+}
+
+impl BriefingTexts for FakeBriefingTexts {
+    fn takes_updates(&self, _agent_id: AgentId) -> bool {
+        !self.refuses_updates.load(Ordering::SeqCst)
+    }
+
+    fn current(&self, _agent_id: AgentId) -> Option<BriefingText> {
+        locked(&self.current).clone().map(|text| BriefingText {
+            text,
+            cut_parts: Vec::new(),
+        })
+    }
+
+    fn given(&self, _agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing> {
+        if self.given_unreadable.load(Ordering::SeqCst) {
+            return Err(UnreadableBriefing);
+        }
+        Ok(locked(&self.given).clone())
+    }
+
+    fn record_given(&self, _agent_id: AgentId, briefing: BriefingText) {
+        locked(&self.recorded).push(briefing.text);
+    }
+
+    fn record_failure(&self, _agent_id: AgentId, reason: String) {
+        locked(&self.failures).push(reason);
+    }
+}
+
+fn briefing_harness(family: &Family, texts: &Arc<FakeBriefingTexts>) -> Harness {
+    harness_with_briefing(
+        family,
+        ToggledTargets::with_names(vec![(family.lead, "Lead"), (family.member, "Member")]),
+        RecordingWriter::new(None),
+        Some(Arc::clone(texts) as Arc<dyn BriefingTexts>),
+    )
+}
+
+/// Pushes the briefing the agent module builds now, as the watch does; no
+/// build, no push.
+fn push_current(harness: &Harness, family: &Family, texts: &FakeBriefingTexts) -> bool {
+    let current = locked(&texts.current).clone();
+    current.is_some_and(|text| harness.handler.push_briefing_update(family.member, &text))
+}
+
+fn waiting_update(harness: &Harness, family: &Family) -> WaitingDirective {
+    harness
+        .handler
+        .queue
+        .waiting_of(family.member)
+        .into_iter()
+        .find(|entry| entry.origin.is_briefing_update())
+        .expect("a briefing update waits")
+}
+
+#[test]
+fn an_update_is_not_editable_and_the_office_passes_the_recheck() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+
+    assert!(push_current(&harness, &family, &texts));
+
+    let update = waiting_update(&harness, &family);
+    assert_eq!(update.text, FIRST);
+    assert!(!update.is_editable());
+    assert!(matches!(
+        harness.handler.recheck_against(&update, &family.rows),
+        Recheck::Allowed
+    ));
+}
+
+#[test]
+fn at_most_one_update_waits() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+
+    assert!(!push_current(&harness, &family, &texts));
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}
+
+#[test]
+fn a_failed_build_queues_nothing() {
+    let family = family();
+    let texts = Arc::new(FakeBriefingTexts::default());
+    let harness = briefing_harness(&family, &texts);
+
+    assert!(!push_current(&harness, &family, &texts));
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn the_briefing_built_last_is_typed_kept_as_given_and_leaves_the_task_line() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![SECOND.to_owned()]);
+    assert_eq!(locked(&texts.recorded).clone(), vec![SECOND.to_owned()]);
+    assert_eq!(harness.receipt.received().len(), 0);
+    assert_eq!(harness.journal.attempts().len(), 0);
+}
+
+#[test]
+fn an_update_equal_to_the_given_briefing_leaves_untyped_and_unrecorded() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_given(FIRST);
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(harness.journal.by_person().len(), 0);
+    assert_eq!(harness.journal.kept().len(), 0);
+    assert_eq!(locked(&texts.recorded).len(), 0);
+}
+
+#[test]
+fn a_failed_build_at_delivery_says_why_and_types_nothing() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_current(None);
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(
+        locked(&texts.failures).clone(),
+        vec![BRIEFING_BUILD_FAILED.to_owned()]
+    );
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn a_withdrawn_update_stays_out_until_the_briefing_changes() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let update = waiting_update(&harness, &family);
+
+    harness
+        .handler
+        .withdraw_by_person(family.member, update.entry_id, update.version)
+        .expect("withdrawn");
+
+    let withdrawn = harness.journal.by_person();
+    assert_eq!(withdrawn.len(), 1);
+    assert_eq!(withdrawn[0].1, PersonChange::Withdrawn);
+    assert!(!push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+    assert!(push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn the_typed_briefing_queues_no_second_update_even_when_its_record_failed() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+
+    // The fake keeps no given row, as when its write failed.
+    assert!(!push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+    assert!(push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn an_agent_that_takes_no_update_gets_nothing_typed() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    assert!(push_current(&harness, &family, &texts));
+    texts.refuses_updates.store(true, Ordering::SeqCst);
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(harness.journal.attempts().len(), 0);
+}
+
+#[test]
+fn an_unreadable_given_briefing_keeps_the_update_for_the_next_round() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    assert!(push_current(&harness, &family, &texts));
+    texts.given_unreadable.store(true, Ordering::SeqCst);
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}
+
+#[test]
+fn an_update_for_an_archived_agent_is_refused_without_a_record() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let update = waiting_update(&harness, &family);
+    locked(&harness.targets.archived).push(family.member);
+
+    assert!(matches!(
+        harness.handler.recheck_against(&update, &family.rows),
+        Recheck::Refused(_)
+    ));
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_kept_update_cut_off_at_start_has_no_record() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+
+    harness
+        .handler
+        .cut_off_at_start(&waiting_update(&harness, &family));
+
+    assert_eq!(harness.journal.kept().len(), 0);
+}
+
+#[test]
+fn the_update_of_a_start_goes_first_and_replaces_a_waiting_one() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "the task");
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+
+    assert!(harness.handler.push_briefing_update_first(family.member));
+
+    let waiting = harness.handler.queue.waiting_of(family.member);
+    let texts_in_order: Vec<&str> = waiting.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(texts_in_order, vec![SECOND, "the task"]);
+}
+
+#[test]
+fn the_update_of_a_start_comes_after_a_withdraw_of_the_same_briefing() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let update = waiting_update(&harness, &family);
+    harness
+        .handler
+        .withdraw_by_person(family.member, update.entry_id, update.version)
+        .expect("withdrawn");
+
+    assert!(harness.handler.push_briefing_update_first(family.member));
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+}
+
+#[test]
+fn a_full_queue_keeps_the_update_of_a_start_out() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    for number in 0..QUEUE_LIMIT {
+        send(&harness, &family, &format!("step {number}"));
+    }
+
+    assert!(!harness.handler.push_briefing_update_first(family.member));
+    assert_eq!(harness.handler.waiting_count(family.member), QUEUE_LIMIT);
+}
+
+#[test]
+fn a_full_queue_holds_the_update_until_there_is_room() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    for number in 0..QUEUE_LIMIT {
+        harness
+            .handler
+            .handle(family.lead, family.member, &format!("step {number}"))
+            .expect("queued");
+    }
+
+    assert!(!push_current(&harness, &family, &texts));
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn a_claim_that_moved_during_the_build_is_not_refreshed() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let claimed = waiting_update(&harness, &family);
+
+    let refreshed = harness
+        .handler
+        .queue
+        .refresh_office_text(&claimed, SECOND)
+        .expect("the claim is current");
+
+    assert_eq!(refreshed.version, claimed.version + 1);
+    assert_eq!(
+        harness.handler.queue.refresh_office_text(&claimed, FIRST),
+        None
+    );
+    assert_eq!(waiting_update(&harness, &family).text, SECOND);
+}
