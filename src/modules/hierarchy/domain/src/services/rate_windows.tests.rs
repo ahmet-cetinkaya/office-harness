@@ -29,6 +29,7 @@ fn wide_limits() -> RateLimits {
         secret_read: 100,
         board_change: 100,
         schedule_change: 100,
+        structure_change: 100,
     }
 }
 
@@ -543,6 +544,47 @@ fn a_released_schedule_slot_is_free_again() {
         windows.try_take(
             id(SENDER),
             AgentAction::ScheduleChange,
+            &limits,
+            at_seconds(1)
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn structure_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value() {
+    let limits = RateLimits {
+        structure_change: 20,
+        ..wide_limits()
+    };
+    assert_passes_limit_then_refuses(
+        AgentAction::StructureChange,
+        &limits,
+        LimitKind::StructureChange,
+        20,
+    );
+}
+
+#[test]
+fn a_released_structure_slot_is_free_again_in_the_window() {
+    let limits = RateLimits {
+        structure_change: 1,
+        ..wide_limits()
+    };
+    let mut windows = RateWindows::default();
+    windows
+        .try_take(
+            id(SENDER),
+            AgentAction::StructureChange,
+            &limits,
+            at_seconds(0),
+        )
+        .expect("first");
+    windows.release_structure_change(id(SENDER), at_seconds(0));
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::StructureChange,
             &limits,
             at_seconds(1)
         ),

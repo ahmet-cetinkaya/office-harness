@@ -34,6 +34,18 @@ pub enum AgentAction {
     /// The person, or a CEO or team lead agent for its subtree, changed the
     /// name, command, folder, or project of an agent (0037).
     DefinitionChange,
+    /// A CEO or team lead agent changed the office structure: a project, a
+    /// team, a lead, or the place of an agent (0074/FR-007).
+    StructureChange,
+    /// An agent asked the person to confirm an action it may not run on its
+    /// own word (0074/FR-005).
+    ConfirmationRequested,
+    /// The person accepted or declined a confirmation item, or the office
+    /// found it stale or refused it (0074/FR-005).
+    ConfirmationDecided,
+    /// A pending own change of an agent was dropped, with the reason
+    /// (0074/FR-004).
+    PendingChangeDropped,
     /// The office opened a task session for a task directive (0052 D12).
     TaskSessionOpened,
     /// The office named a task session in its CLI (0052 D12).

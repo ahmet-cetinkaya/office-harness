@@ -278,6 +278,11 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
 const MACHINE_SETTING: Coverage =
     Coverage::NotCarried("a choice of this machine or this desktop app");
 
+/// A setting of 0074 that the export format of version 1 has no line for; an
+/// import keeps its default. Carrying it needs a format change of its own.
+const NOT_YET_CARRIED: Coverage =
+    Coverage::NotCarried("the export format has no line for it yet; the default applies");
+
 /// Every key of `SettingKey::ALL`, by its stored name. The office limits are
 /// carried; what belongs to the machine or the desktop app is not (OD-17).
 pub const SETTINGS: &[(&str, Coverage)] = &[
@@ -306,6 +311,8 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("app_shortcuts", MACHINE_SETTING),
     ("code_editor", MACHINE_SETTING),
     ("terminal_appearance", MACHINE_SETTING),
+    ("agents_change_structure", NOT_YET_CARRIED),
+    ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
 ];
 
 const OFFICE_FILE: Coverage = Coverage::NotCarried("a file of this office on this machine");

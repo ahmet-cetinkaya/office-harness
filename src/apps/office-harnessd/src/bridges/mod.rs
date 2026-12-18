@@ -62,6 +62,7 @@ mod status_command_bridge;
 mod status_hook_files;
 mod status_hook_launch;
 mod status_hook_options;
+mod structure_agent_settings_source;
 mod subtree_requests;
 mod system_clock;
 mod task_bridges;
@@ -147,6 +148,7 @@ pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
 pub use status_hook_launch::{HOOK_SECRET_VARIABLE, HOOK_URL_VARIABLE, HookPlan, StatusHookLaunch};
 pub use status_hook_options::status_options_offer;
+pub use structure_agent_settings_source::StructureAgentSettings;
 pub use subtree_requests::{
     SubtreeRequestsBridge, delete_worktrees, subtree_worktrees, worktree_report,
 };
