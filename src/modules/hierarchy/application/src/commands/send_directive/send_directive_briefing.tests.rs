@@ -506,3 +506,83 @@ fn a_later_update_after_a_withdrawn_start_is_recorded_as_an_update() {
     assert_eq!(harness.texts_written(), vec![SECOND.to_owned()]);
     assert_eq!(locked(&texts.recorded_starts).clone(), vec![None]);
 }
+
+#[test]
+fn the_update_of_a_start_kept_out_by_a_full_queue_goes_in_when_there_is_room() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    for number in 0..QUEUE_LIMIT {
+        send(&harness, &family, &format!("step {number}"));
+    }
+    assert!(
+        !harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    assert!(!harness.handler.push_unqueued_start(family.member));
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(harness.handler.push_unqueued_start(family.member));
+    assert!(!harness.handler.push_unqueued_start(family.member));
+    harness.deliver_all();
+
+    assert_eq!(
+        locked(&texts.recorded_starts).clone(),
+        vec![Some(batch_start())]
+    );
+}
+
+#[test]
+fn the_update_of_a_start_whose_build_failed_at_delivery_goes_in_again() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    texts.set_current(None);
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(!harness.handler.push_unqueued_start(family.member));
+
+    texts.set_current(Some(FIRST));
+    assert!(harness.handler.push_unqueued_start(family.member));
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+}
+
+#[test]
+fn a_withdrawn_or_superseded_start_is_not_queued_again() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    let start = waiting_update(&harness, &family);
+    harness
+        .handler
+        .withdraw_by_person(family.member, start.entry_id, start.version)
+        .expect("withdrawn");
+    assert!(!harness.handler.push_unqueued_start(family.member));
+
+    texts.set_current(None);
+    assert!(
+        !harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    harness.handler.briefing_session_started(family.member);
+    texts.set_current(Some(FIRST));
+    assert!(!harness.handler.push_unqueued_start(family.member));
+}

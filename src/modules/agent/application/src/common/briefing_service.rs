@@ -88,6 +88,13 @@ impl BriefingService {
         self.failed_builds().insert(agent_id, reason);
     }
 
+    /// Whether the last build for the agent failed and no briefing was given
+    /// since.
+    #[must_use]
+    pub fn has_failure(&self, agent_id: AgentId) -> bool {
+        self.failed_builds().contains_key(&agent_id)
+    }
+
     /// Forgets a failed build once the agent has the briefing it would get
     /// now, so the section no longer says it could not be given.
     pub fn forget_failure(&self, agent_id: AgentId) {
