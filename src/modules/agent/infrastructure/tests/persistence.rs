@@ -11,9 +11,9 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, ArchiveMark, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId,
-    Objective, OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText,
-    TempMark,
+    AgentChangeMark, AgentCommand, ApprovedField, ApprovedSettings, ArchiveMark,
+    DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId, Objective,
+    OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -2044,4 +2044,324 @@ fn a_stale_status_write_leaves_the_status() {
 
     assert!(!written);
     assert_eq!(stored(&office, &agent).status, AgentStatus::Stopped);
+}
+
+fn approved_of(office: &Office, agent: &Agent) -> ApprovedSettings {
+    office
+        .agents
+        .approved_settings(agent.id)
+        .expect("read")
+        .expect("settings of the stored agent")
+}
+
+fn with_folder(agent: &Agent, folder: &Path) -> Agent {
+    let mut next = agent.clone();
+    next.working_folder = Some(folder.to_path_buf());
+    next
+}
+
+fn mark_of(agent_id: AgentId) -> AgentChangeMark {
+    AgentChangeMark {
+        agent_id,
+        at: Timestamp::from_unix_millis(42),
+    }
+}
+
+const PERSON: DefinitionApproval = DefinitionApproval {
+    is_person_approved: true,
+    agent_change: None,
+};
+
+#[test]
+fn a_new_agent_has_no_approved_value_mark_or_pending_value() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    assert_eq!(approved_of(&office, &agent), ApprovedSettings::default());
+    assert_eq!(
+        office
+            .agents
+            .approved_settings(AgentId::generate())
+            .expect("read"),
+        None
+    );
+}
+
+#[test]
+fn a_flagged_save_writes_the_approved_value_of_the_changed_field_only() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    office
+        .agents
+        .update_definition_approved(&agent, &with_command(&agent, "codex"), &PERSON)
+        .expect("save");
+
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.command.as_deref(), Some("codex"));
+    assert_eq!(settings.folder, None);
+}
+
+#[test]
+fn a_flagged_folder_clear_stores_an_empty_approved_folder() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Web");
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = Some(folder.path().to_path_buf());
+    office.agents.insert(&agent).expect("agent");
+    let mut cleared = agent.clone();
+    cleared.working_folder = None;
+
+    office
+        .agents
+        .update_definition_approved(&agent, &cleared, &PERSON)
+        .expect("save");
+
+    assert_eq!(approved_of(&office, &agent).folder.as_deref(), Some(""));
+}
+
+#[test]
+fn a_save_without_approval_writes_no_approved_value() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("save");
+
+    assert_eq!(approved_of(&office, &agent), ApprovedSettings::default());
+}
+
+#[test]
+fn an_agent_change_sets_the_mark_of_the_changed_field_and_a_flagged_save_clears_it() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let asker = AgentId::generate();
+    let by_agent = DefinitionApproval {
+        is_person_approved: false,
+        agent_change: Some(mark_of(asker)),
+    };
+
+    let first = office
+        .agents
+        .update_definition_approved(&agent, &with_command(&agent, "codex"), &by_agent)
+        .expect("agent save");
+
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.command_changed_by_agent, Some(mark_of(asker)));
+    assert_eq!(settings.folder_changed_by_agent, None);
+    assert_eq!(settings.command, None);
+    let DefinitionOutcome::Kept(kept) = first.outcome else {
+        panic!("expected a kept change");
+    };
+    office
+        .agents
+        .update_definition_approved(&kept, &with_command(&kept, "gemini"), &PERSON)
+        .expect("person save");
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.command_changed_by_agent, None);
+    assert_eq!(settings.command.as_deref(), Some("gemini"));
+}
+
+#[test]
+fn a_rename_writes_no_mark_and_no_approved_value() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let by_agent = DefinitionApproval {
+        is_person_approved: false,
+        agent_change: Some(mark_of(AgentId::generate())),
+    };
+
+    office
+        .agents
+        .update_definition_approved(&agent, &renamed(&agent, "Grace"), &by_agent)
+        .expect("save");
+
+    assert_eq!(approved_of(&office, &agent), ApprovedSettings::default());
+}
+
+#[test]
+fn a_refused_save_writes_no_approved_value() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let mut agent = agent_named(&office, "Ana", None);
+    agent.status = AgentStatus::Working;
+    office.agents.insert(&agent).expect("agent");
+
+    let write = office
+        .agents
+        .update_definition_approved(&agent, &with_command(&agent, "codex"), &PERSON)
+        .expect("save");
+
+    assert!(matches!(write.outcome, DefinitionOutcome::Locked(_)));
+    assert_eq!(approved_of(&office, &agent), ApprovedSettings::default());
+}
+
+#[test]
+fn a_pending_value_is_stored_replaced_taken_and_cleared() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .expect("write");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "gemini", "item-2")
+        .expect("replace");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-2")
+        .expect("folder");
+
+    let settings = approved_of(&office, &agent);
+    let command = settings.pending_command.expect("pending command");
+    assert_eq!(
+        (command.value.as_str(), command.item_id.as_deref()),
+        ("gemini", Some("item-2"))
+    );
+    let taken = office
+        .agents
+        .take_pending(agent.id, ApprovedField::Command)
+        .expect("take")
+        .expect("a value");
+    assert_eq!(taken.value, "gemini");
+    assert_eq!(
+        office
+            .agents
+            .take_pending(agent.id, ApprovedField::Command)
+            .expect("again"),
+        None
+    );
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.pending_command, None);
+    assert_eq!(
+        settings
+            .pending_folder
+            .expect("folder kept")
+            .item_id
+            .as_deref(),
+        Some("item-2")
+    );
+    assert!(
+        office
+            .agents
+            .clear_pending(agent.id, ApprovedField::WorkingFolder)
+            .expect("clear")
+    );
+    assert!(
+        !office
+            .agents
+            .clear_pending(agent.id, ApprovedField::WorkingFolder)
+            .expect("clear again")
+    );
+    assert_eq!(approved_of(&office, &agent), ApprovedSettings::default());
+}
+
+#[test]
+fn a_pending_value_of_an_unknown_agent_is_not_found() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+
+    let result = office.agents.set_pending(
+        AgentId::generate(),
+        ApprovedField::Command,
+        "codex",
+        "item-1",
+    );
+
+    assert!(matches!(result, Err(PersistenceError::NotFound { .. })));
+}
+
+#[test]
+fn a_flagged_save_drops_the_pending_value_of_its_field_and_reports_it() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .expect("command");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-1")
+        .expect("folder");
+
+    let write = office
+        .agents
+        .update_definition_approved(&agent, &with_command(&agent, "gemini"), &PERSON)
+        .expect("save");
+
+    assert_eq!(write.dropped_pending, [ApprovedField::Command]);
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.pending_command, None);
+    assert!(settings.pending_folder.is_some());
+}
+
+#[test]
+fn an_unflagged_save_keeps_a_pending_value() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .expect("command");
+
+    let write = office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "gemini"))
+        .expect("save");
+
+    assert!(matches!(write, DefinitionOutcome::Kept(_)));
+    assert!(approved_of(&office, &agent).pending_command.is_some());
+}
+
+#[test]
+fn approving_the_current_values_copies_them_and_clears_the_marks() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let by_agent = DefinitionApproval {
+        is_person_approved: false,
+        agent_change: Some(mark_of(AgentId::generate())),
+    };
+    let moved = with_folder(&agent, folder.path());
+    office
+        .agents
+        .update_definition_approved(&agent, &moved, &by_agent)
+        .expect("agent save");
+
+    office.agents.approve_current(agent.id).expect("approve");
+
+    let settings = approved_of(&office, &agent);
+    assert_eq!(settings.command.as_deref(), Some(agent.command.as_str()));
+    assert_eq!(
+        settings.folder,
+        Some(folder.path().to_string_lossy().into_owned())
+    );
+    assert_eq!(settings.folder_changed_by_agent, None);
+    assert!(matches!(
+        office.agents.approve_current(AgentId::generate()),
+        Err(PersistenceError::NotFound { .. })
+    ));
 }

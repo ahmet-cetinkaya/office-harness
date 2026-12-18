@@ -14,8 +14,9 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    DisplayName, ExitResult, FinishedTempId, Objective, ProjectId, SessionId, Settings,
-    TaskDeliveryId, TaskSessionId, TaskText,
+    ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
+    FinishedTempId, Objective, PendingValue, ProjectId, SessionId, Settings, TaskDeliveryId,
+    TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -86,6 +87,47 @@ impl AgentStore for AgentRepository {
         next: &Agent,
     ) -> Result<DefinitionOutcome, PortError> {
         Ok(Self::update_definition(self, current, next)?)
+    }
+
+    fn update_definition_approved(
+        &self,
+        current: &Agent,
+        next: &Agent,
+        approval: &DefinitionApproval,
+    ) -> Result<DefinitionWrite, PortError> {
+        Ok(Self::update_definition_approved(
+            self, current, next, approval,
+        )?)
+    }
+
+    fn approve_current(&self, id: AgentId) -> Result<(), PortError> {
+        Ok(Self::approve_current(self, id)?)
+    }
+
+    fn set_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PortError> {
+        Ok(Self::set_pending(self, id, field, value, item_id)?)
+    }
+
+    fn take_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PortError> {
+        Ok(Self::take_pending(self, id, field)?)
+    }
+
+    fn clear_pending(&self, id: AgentId, field: ApprovedField) -> Result<bool, PortError> {
+        Ok(Self::clear_pending(self, id, field)?)
+    }
+
+    fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
+        Ok(Self::approved_settings(self, id)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

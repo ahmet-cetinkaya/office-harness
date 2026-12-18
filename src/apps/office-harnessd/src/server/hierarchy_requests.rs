@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, OnceLock, PoisonError};
 
+use agent_application::common::approval_scope::ApprovalScope;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
@@ -114,15 +115,20 @@ impl HierarchyGateway {
     pub async fn handle(&self, request: Request) -> Response {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
-            .await
-            .unwrap_or_else(|error| {
-                Response::failure(
-                    id,
-                    ErrorCode::Internal,
-                    format!("the request task failed: {error}"),
-                )
-            })
+        // Only the window reaches this entrance: a lead that `team.create`
+        // makes here starts with the person's approved values (0074 D10).
+        spawn_blocking(move || {
+            let _approval = ApprovalScope::enter();
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
     }
 
     /// The scan runs on failure too, because it is idempotent.

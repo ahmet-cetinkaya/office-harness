@@ -36,6 +36,7 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0013_agent_definition_edit.sql"),
     include_str!("0014_task_sessions.sql"),
     include_str!("0015_agent_archive.sql"),
+    include_str!("0016_agent_approved_settings.sql"),
 ];
 
 /// The data checks the server runs before it steps a database forward. Each

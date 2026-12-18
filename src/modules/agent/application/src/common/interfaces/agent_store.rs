@@ -2,7 +2,10 @@
 
 use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{Objective, TaskText};
+use agent_domain::value_objects::{
+    ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, Objective, PendingValue,
+    TaskText,
+};
 use kernel::AgentId;
 
 use crate::common::errors::PortError;
@@ -81,7 +84,97 @@ pub trait AgentStore: Send + Sync {
         })
     }
 
+    /// As [`Self::update_definition`], and in the same step writes the
+    /// approved columns of the changed command and working folder as
+    /// `approval` says (0074 D10), dropping a pending change of a field that
+    /// the person's save changed.
+    ///
+    /// # Errors
+    /// `Storage`. Every other result is an outcome.
+    fn update_definition_approved(
+        &self,
+        current: &Agent,
+        next: &Agent,
+        approval: &DefinitionApproval,
+    ) -> Result<DefinitionWrite, PortError> {
+        // A store without approved columns serves only a save that writes none.
+        if !approval.is_empty() {
+            return Err(unsupported("write approved settings"));
+        }
+        Ok(DefinitionWrite {
+            outcome: self.update_definition(current, next)?,
+            dropped_pending: Vec::new(),
+        })
+    }
+
+    /// Copies the stored command and working folder to the approved ones and
+    /// clears both agent-change marks: the agent was created by the person or
+    /// the person accepted it as shown.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn approve_current(&self, id: AgentId) -> Result<(), PortError> {
+        let _ = id;
+        Err(unsupported("approve settings"))
+    }
+
+    /// Stores an accepted own change that waits for the agent to stop. A newer
+    /// value of the same field replaces it.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn set_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PortError> {
+        let _ = (id, field, value, item_id);
+        Err(unsupported("keep a pending change"))
+    }
+
+    /// Returns the pending value of a field and clears it.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn take_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PortError> {
+        let _ = (id, field);
+        Err(unsupported("keep a pending change"))
+    }
+
+    /// Clears the pending value of a field and returns whether there was one.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn clear_pending(&self, id: AgentId, field: ApprovedField) -> Result<bool, PortError> {
+        let _ = (id, field);
+        Err(unsupported("keep a pending change"))
+    }
+
+    /// The approved values, the agent-change marks, and the pending values of
+    /// an agent; `None` when the agent does not exist.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
+        let _ = id;
+        Err(unsupported("read approved settings"))
+    }
+
     /// # Errors
     /// `NotFound` when the agent does not exist.
     fn delete(&self, id: AgentId) -> Result<(), PortError>;
+}
+
+/// The error of an optional capability that a store does not have.
+fn unsupported(what: &str) -> PortError {
+    PortError::Storage {
+        message: format!("this store cannot {what}"),
+        is_disk_failure: false,
+    }
 }

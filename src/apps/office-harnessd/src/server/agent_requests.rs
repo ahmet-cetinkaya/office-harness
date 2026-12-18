@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, PoisonError};
 
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::approval_scope::ApprovalScope;
 use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::start_checks_scope::StartChecksScope;
@@ -320,15 +321,21 @@ impl AgentGateway {
             return Response::failure(id, ErrorCode::Stopping, STOPPING_MESSAGE);
         }
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
-            .await
-            .unwrap_or_else(|error| {
-                Response::failure(
-                    id,
-                    ErrorCode::Internal,
-                    format!("the request task failed: {error}"),
-                )
-            })
+        // Only the window reaches this entrance, so its saves are the person's
+        // approved values (0074 D10); agents enter through `run` and
+        // `handle_as`, outside the approval.
+        spawn_blocking(move || {
+            let _approval = ApprovalScope::enter();
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
     }
 }
 

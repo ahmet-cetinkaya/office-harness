@@ -5,10 +5,14 @@ use std::sync::Arc;
 use agent_domain::entities::{
     Agent, DefinitionChange, DefinitionField, DefinitionOutcome, DefinitionRule, FieldFailure,
 };
-use agent_domain::value_objects::DisplayName;
-use kernel::AgentId;
+use agent_domain::value_objects::{
+    AgentChangeMark, ApprovedField, DefinitionApproval, DefinitionWrite, DisplayName,
+};
+use kernel::{Actor, AgentId};
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::actor_scope::ActorScope;
+use crate::common::approval_scope::ApprovalScope;
 use crate::common::errors::{ApplicationError, PortError};
 use crate::common::interfaces::{AgentStore, ProjectStore};
 use crate::common::lookup::{refuse_archived, require_agent};
@@ -52,10 +56,13 @@ impl From<PortError> for DefinitionError {
 
 /// The agent after a save and the fields it changed, by name only. No
 /// field changed when the request held only values the agent already has.
+/// `dropped_pending` names the pending own changes that the person's save
+/// dropped, so the host can record a note (0074 FR-004).
 #[derive(Debug, PartialEq, Eq)]
 pub struct DefinitionSaved {
     pub agent: Agent,
     pub changed: Vec<DefinitionField>,
+    pub dropped_pending: Vec<ApprovedField>,
 }
 
 /// Changes the name, command, working folder, or project of an agent for the
@@ -114,6 +121,34 @@ impl UpdateDefinitionHandler {
         change: &DefinitionChange,
         expected_name: Option<&str>,
     ) -> Result<DefinitionSaved, DefinitionError> {
+        self.save(agent_id, change, expected_name, ApprovalScope::is_entered())
+    }
+
+    /// As [`Self::handle_if_named`] for the person's own save: a kept change
+    /// of the command or the working folder writes the approved value of that
+    /// field, clears its agent-change mark, and drops a pending change of it
+    /// (0074 D10). The accept of a confirmation item calls it; the window's
+    /// own saves get the same through [`ApprovalScope`]. The actor never
+    /// implies this approval.
+    ///
+    /// # Errors
+    /// As [`Self::handle_if_named`].
+    pub fn handle_approved_if_named(
+        &self,
+        agent_id: AgentId,
+        change: &DefinitionChange,
+        expected_name: Option<&str>,
+    ) -> Result<DefinitionSaved, DefinitionError> {
+        self.save(agent_id, change, expected_name, true)
+    }
+
+    fn save(
+        &self,
+        agent_id: AgentId,
+        change: &DefinitionChange,
+        expected_name: Option<&str>,
+        is_person_approved: bool,
+    ) -> Result<DefinitionSaved, DefinitionError> {
         if change == &DefinitionChange::default() {
             return Err(DefinitionError::Failed(ApplicationError::Invalid(
                 NO_FIELD_MESSAGE.to_owned(),
@@ -121,15 +156,32 @@ impl UpdateDefinitionHandler {
         }
         let current = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&current)?;
-        if let Some(saved) = self.attempt(&current, change, expected_name)? {
+        let approval = self.approval(is_person_approved);
+        if let Some(saved) = self.attempt(&current, change, expected_name, &approval)? {
             return Ok(saved);
         }
         let reread = require_agent(&*self.agents, agent_id)?;
-        match self.attempt(&reread, change, expected_name)? {
+        match self.attempt(&reread, change, expected_name, &approval)? {
             Some(saved) => Ok(saved),
             None => Err(DefinitionError::Failed(ApplicationError::Conflict(
                 MOVED_TWICE_MESSAGE.to_owned(),
             ))),
+        }
+    }
+
+    /// The approved columns a save writes: the person's flag wins; otherwise
+    /// an agent actor leaves its mark, and any other actor writes none.
+    fn approval(&self, is_person_approved: bool) -> DefinitionApproval {
+        let agent_change = match ActorScope::current() {
+            Actor::Agent(agent_id) if !is_person_approved => Some(AgentChangeMark {
+                agent_id,
+                at: self.journal.now(),
+            }),
+            _ => None,
+        };
+        DefinitionApproval {
+            is_person_approved,
+            agent_change,
         }
     }
 
@@ -140,6 +192,7 @@ impl UpdateDefinitionHandler {
         current: &Agent,
         change: &DefinitionChange,
         expected_name: Option<&str>,
+        approval: &DefinitionApproval,
     ) -> Result<Option<DefinitionSaved>, DefinitionError> {
         if let Some(expected) = expected_name
             && current.name.as_str() != expected
@@ -154,14 +207,22 @@ impl UpdateDefinitionHandler {
             return Ok(Some(DefinitionSaved {
                 agent: current.clone(),
                 changed,
+                dropped_pending: Vec::new(),
             }));
         }
-        match self.agents.update_definition(current, &next)? {
+        let DefinitionWrite {
+            outcome,
+            dropped_pending,
+        } = self
+            .agents
+            .update_definition_approved(current, &next, approval)?;
+        match outcome {
             DefinitionOutcome::Kept(agent) => {
                 self.record(current, &agent, &changed)?;
                 Ok(Some(DefinitionSaved {
                     agent: *agent,
                     changed,
+                    dropped_pending,
                 }))
             }
             DefinitionOutcome::VersionMoved => Ok(None),

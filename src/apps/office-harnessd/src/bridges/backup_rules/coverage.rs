@@ -105,6 +105,23 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("archived_by", CARRIED),
             // Carried as a label local to the file; each label is a new set.
             ("archive_set_id", CARRIED),
+            // An imported agent starts as never approved, so an agent's grant
+            // request for it shows both values as not approved (0074 FR-010).
+            (
+                "approved_command",
+                Coverage::NotCarried("an approval of the person on this office"),
+            ),
+            (
+                "approved_folder",
+                Coverage::NotCarried("an approval of the person on this office"),
+            ),
+            ("agent_command_by", RUNTIME_STATE),
+            ("agent_command_at", RUNTIME_STATE),
+            ("agent_folder_by", RUNTIME_STATE),
+            ("agent_folder_at", RUNTIME_STATE),
+            ("pending_command", RUNTIME_STATE),
+            ("pending_folder", RUNTIME_STATE),
+            ("pending_item_id", RUNTIME_STATE),
         ]),
     ),
     (
