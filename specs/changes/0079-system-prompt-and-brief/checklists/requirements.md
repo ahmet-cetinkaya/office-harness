@@ -19,5 +19,5 @@ Evaluated 2026-12-18 by the spec writer. The independent read of this revision i
 ## Notes
 
 - Delta of 2026-12-18 after the first review: MODIFIED 0073/FR-007 and 0073/SC-008 (a change of the guide reaches only CEOs with no custom system prompt), MODIFIED 0068/FR-004 (the system prompt as a cause of a briefing update), the record of Expert mode in FR-005 and SC-005, the wording of FR-002, a split note, and the 7 topics of SC-010.
-- Revised on 2026-12-18 after the owner's clarification: Expert mode is a switch of one agent in its Settings tab (not a setting of the office), the persona is not renamed, and the change stays small. 0073 is not folded in: only its placement, its default text for the CEO, and two of its success criteria are modified (MODIFIED block); its office-wide custom guide, card, approval step, and reset stay (PB-3).
+- Revised on 2026-12-18 after the owner's clarification: Expert mode is a switch of one agent in its Settings tab (not a setting of the office), the persona is not renamed, and the change stays small. 0073 is not folded in: only its placement, its default text for the CEO, and three of its success criteria (SC-001, SC-007, SC-008) are modified (MODIFIED block); its office-wide custom guide, card, approval step, and reset stay (PB-3).
 - 0078 (draft) says "CEO guide" and needs no edit: the CEO guide stays a thing of 0073.

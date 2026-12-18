@@ -118,7 +118,7 @@ Text taken from 0068 as it stands on its branch (status in_progress, 2026-12-18)
 ### PRESERVED
 
 - **PB-1:** The persona keeps its field, its place, its name, its stored text, and every rule of 0068/FR-006 and 0068/FR-007; only its place in the briefing is after the office facts.
-- **PB-2:** The rules of 0068 for the briefing way, the session start, the briefing update, the queue, the given briefing, and the Details tab stay as they are (0068/FR-002, 0068/FR-004, 0068/FR-005).
+- **PB-2:** The rules of 0068 for the briefing way, the session start, the briefing update, the queue, the given briefing, and the Details tab stay as they are (0068/FR-002, 0068/FR-005, and 0068/FR-004 as this change modifies it).
 - **PB-3:** The CEO guide of 0073 keeps its office-wide custom text, its approval step, its reset, and its record (0073/FR-003 to 0073/FR-006, 0073/FR-008, 0073/FR-010, and 0073/FR-007 as modified here); the custom text of one agent (FR-006) wins over it for that agent only.
 - **PB-4:** The office writes nothing in a CLI's configuration files or folders (0001/FR-021), and no office data leaves the machine (0001/FR-005). The three parts reach the CLI only in the briefing way of 0068/FR-002.
 - **PB-5:** The rules of the agent channel stay as they are (0002/FR-008, 0002/FR-009): a system prompt only tells the agent what it may do; the office still checks each request, and the office facts stay whatever a text says.
