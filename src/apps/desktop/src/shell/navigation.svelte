@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { openRepositoryLink, toCoreRequestError } from "../core/api";
+  import { SUPPORT_LABEL, SUPPORT_URL } from "../modules/about";
   import { AppIcon } from "../modules/icon-color";
   import type { Floor } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
@@ -50,6 +52,25 @@
     if (event.key === "Escape" && label !== null) {
       label = null;
       event.stopPropagation();
+    }
+  }
+
+  const MIDDLE_BUTTON = 1;
+  // A heart on the 20 by 20 grid of the view icons.
+  const SUPPORT_ICON_PATH =
+    "M10 16.5S3 12.2 3 7.6A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 7 1.6c0 4.6-7 8.9-7 8.9z";
+  let supportFailure = $state<string | null>(null);
+
+  async function openSupport(event: MouseEvent): Promise<void> {
+    // The webview never leaves the app; the system browser opens the page.
+    // A middle click would ask for a new window, so it is handled the same.
+    if (event.type === "auxclick" && event.button !== MIDDLE_BUTTON) return;
+    event.preventDefault();
+    supportFailure = null;
+    try {
+      await openRepositoryLink(SUPPORT_URL);
+    } catch (rejection) {
+      supportFailure = toCoreRequestError(rejection).message;
     }
   }
 
@@ -163,6 +184,36 @@
     {#if !isCompact}
       <div class="min-h-32 flex-1 overflow-y-auto">{@render children()}</div>
     {/if}
-    {@render rows(BOTTOM_VIEWS)}
+    <div class="flex flex-col gap-px">
+      {@render rows(BOTTOM_VIEWS)}
+      <a
+        href={SUPPORT_URL}
+        onclick={openSupport}
+        onauxclick={openSupport}
+        class="flex w-full items-center rounded-md text-mut hover:bg-s2 hover:text-fg {isCompact
+          ? 'min-h-11 justify-center'
+          : 'min-h-7 gap-2 px-2 text-left text-xs'}"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          class="shrink-0 fill-none stroke-current stroke-[1.6] {isCompact
+            ? 'h-6 w-6'
+            : 'h-[15px] w-[15px]'}"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d={SUPPORT_ICON_PATH} />
+        </svg>
+        <span class={isCompact ? "sr-only" : "min-w-0 flex-1 truncate"}
+          >{SUPPORT_LABEL}</span
+        >
+      </a>
+      {#if supportFailure !== null}
+        <p role="alert" class="px-2 pt-1 text-xs text-bad">
+          The link did not open. {supportFailure}
+        </p>
+      {/if}
+    </div>
   </div>
 </nav>

@@ -7,6 +7,7 @@ All notable changes to this project are written here. The format follows [Keep a
 ### Added
 
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
+- A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
 
 ### Changed
 
