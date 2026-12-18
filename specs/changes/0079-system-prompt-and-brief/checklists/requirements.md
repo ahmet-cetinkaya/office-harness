@@ -10,7 +10,7 @@ Evaluated 2026-12-18 by the spec writer. The independent read of this revision i
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized, and failure inputs.
 - [x] Key entities are listed.
 - [x] At least two PRESERVED statements name behavior that must keep working (7).
-- [x] At most ten requirements in this change (8 ADDED; the 7 MODIFIED entries restate existing text, and the split decision is recorded under Out of scope).
+- [x] At most ten requirements in this change (8 ADDED; the 11 MODIFIED entries (7 requirements and 4 success criteria) restate existing text, and the split decision is recorded under Out of scope).
 - [x] Defaults are recorded under Assumptions and Clarifications; no open [NEEDS CLARIFICATION] marker.
 - [x] Every entry of 0068 and 0073 that this change alters has a MODIFIED entry; the MODIFIED texts were taken from the branches of 0068 (in progress) and 0073 (draft) and are compared again with the final text before approval and before ship.
 - [x] The scan for office-internal names, card keys, dashes, and arrows finds nothing.
