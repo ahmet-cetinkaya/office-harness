@@ -459,9 +459,18 @@ test("SC-006: a receiver hidden by the search while its signal runs fades within
   await openScene(page);
   await pushEntries(page, [fromAgent(agentId(1), agentId(2), "start")]);
   await expect(signals(page)).toHaveCount(1);
-  const hiddenAt = await page.evaluate(() => performance.now());
+  // The 200 ms count from the moment the receiver's desk stops showing.
+  await page.evaluate((receiver) => {
+    const desk = `button[data-agent-id="${receiver}"]`;
+    new MutationObserver((_, observer) => {
+      if (document.querySelector(desk) !== null) return;
+      window.deskGoneAt = performance.now();
+      observer.disconnect();
+    }).observe(document.body, { childList: true, subtree: true });
+  }, agentId(2));
   await page.getByLabel("Search agents").fill(agentName(1));
   await expect(signals(page)).toHaveCount(0);
+  const hiddenAt = await page.evaluate(() => window.deskGoneAt);
   const [signal] = (await readLog(page)).signals;
   expect((signal.endMs ?? 0) - hiddenAt).toBeLessThanOrEqual(
     EARLY_END_MS + FRAME_SLACK_MS,
@@ -568,5 +577,6 @@ test("SC-010: a reload after signals shows no stored signal", async ({
 declare global {
   interface Window {
     said: string[];
+    deskGoneAt: number;
   }
 }
