@@ -98,7 +98,7 @@
   const SELECTED_LAYER = 900;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
-  /** The attribute of the root that `followSystemTheme` sets. */
+  /** The attribute of the root that the theme choice sets. */
   const THEME_ATTRIBUTE = "data-theme";
   // The icon color tints the main text, which the sleep sign shows in.
   const ICON_COLOR_ATTRIBUTE = "data-icon-color";

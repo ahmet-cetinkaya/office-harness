@@ -44,16 +44,19 @@ const PALETTE_NAMES = [
   "Tokyo Night",
 ];
 
+// Nord, Tokyo Night, and Dracula show their published theme colors, so the
+// contrast fit moves their accent a little from the 0071 value (0083/FR-004).
 const ACCENTS = {
   "teal-navy": { dark: "#22aaa3", light: "#156a66" },
-  nord: { dark: "#88c0d0", light: "#2e6574" },
+  nord: { dark: "#8fc4d3", light: "#2e6574" },
   "electric-blue": { dark: "#4f8ff7", light: "#0a58d7" },
-  "tokyo-night": { dark: "#7aa2f7", light: "#0e53e5" },
+  "tokyo-night": { dark: "#7aa2f7", light: "#0e52e3" },
   "gold-black": { dark: "#f2b705", light: "#765902" },
-  dracula: { dark: "#bd93f9", light: "#7a25f3" },
+  dracula: { dark: "#caa8fa", light: "#7a25f3" },
 } as const;
 
 const NORD_TILE = "#2E3440";
+const NORD_FRONT_WALL = "#88C0D0";
 const LIVE_REGION = "p.sr-only[aria-live='polite']:not([role='status'])";
 
 // The accents below are the dark theme's unless a test changes the scheme.
@@ -220,7 +223,9 @@ test.describe("App icon color card", () => {
       "Security",
     ]);
     await expect(
-      page.getByText("How the app icon and the accent color look."),
+      page.getByText(
+        "Light or dark, and the colors of the app icon and the window.",
+      ),
     ).toBeVisible();
     await expect(card.getByText(INSTALLED_ICON_TEXT)).toBeVisible();
     const group = card.getByRole("radiogroup", { name: "App icon color" });
@@ -508,8 +513,13 @@ test.describe("Accent", () => {
   }) => {
     const card = await openSettings(page);
     await option(card, "Nord").click();
-    const navigationTile = page.locator("nav svg rect").first();
-    await expect(navigationTile).toHaveAttribute("fill", NORD_TILE);
+    // The navigation header shows the building alone (0083/FR-007).
+    const navigationIcon = page.locator("nav svg").first();
+    await expect(navigationIcon.locator("rect")).toHaveCount(0);
+    await expect(navigationIcon.locator("path").first()).toHaveAttribute(
+      "fill",
+      NORD_FRONT_WALL,
+    );
     await openView(page, "About");
     await expect(
       page
@@ -532,7 +542,7 @@ test.describe("Accent", () => {
         unassigned: [],
       },
     });
-    const nordRgb = "rgb(136, 192, 208)";
+    const nordRgb = "rgb(143, 196, 211)";
     const desk = officeScene(page).locator("button[data-agent-id='agent-ada']");
     await desk.click();
     await expect(desk).toHaveAttribute("aria-current", "true");

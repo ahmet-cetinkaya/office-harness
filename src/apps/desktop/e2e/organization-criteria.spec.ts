@@ -1780,7 +1780,6 @@ async function openShortcutList(page: Page): Promise<Locator> {
   await openView(page, "Settings");
   const section = page.getByRole("region", { name: "Shortcuts" });
   await expect(section).toBeVisible();
-  await section.getByText(/^Show all shortcuts/).click();
   return section;
 }
 
