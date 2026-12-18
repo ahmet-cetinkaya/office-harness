@@ -363,6 +363,14 @@ pub struct BriefingText {
     pub cut_parts: Vec<String>,
 }
 
+/// A start that could not pass its briefing as an argument, so its briefing
+/// is typed from the queue (0068 FR-002).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartBriefing {
+    /// Why the start could not pass it, which the Briefing section shows.
+    pub reason: Option<String>,
+}
+
 /// The store of given briefings could not be read; the failure is already
 /// reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -382,8 +390,14 @@ pub trait BriefingTexts: Send + Sync {
     /// # Errors
     /// `UnreadableBriefing` when the store cannot be read.
     fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing>;
-    /// Keeps a typed update as the given briefing and records it.
-    fn record_given(&self, agent_id: AgentId, briefing: BriefingText);
+    /// Keeps a typed briefing as the given one and records it: the briefing
+    /// of the start `start` when it is one, else a briefing update.
+    fn record_given(
+        &self,
+        agent_id: AgentId,
+        briefing: BriefingText,
+        start: Option<&StartBriefing>,
+    );
     /// Says why the briefing could not be given, until one is given.
     fn record_failure(&self, agent_id: AgentId, reason: String);
 }

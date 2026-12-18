@@ -13,9 +13,9 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::{briefing_kind, command_program_stem};
 use agent_presentation::mappings::briefing_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
+use hierarchy_application::common::ports::StartBriefing;
 use kernel::{AgentId, Timestamp};
 
-use super::TypedStarts;
 use crate::bootstrap::ServerLog;
 use crate::server::EventHub;
 
@@ -38,15 +38,13 @@ struct SectionState {
 /// alive after the server stops.
 pub struct BriefingQueueBridge {
     handler: Weak<SendDirectiveHandler>,
-    typed_starts: TypedStarts,
 }
 
 impl BriefingQueueBridge {
     #[must_use]
-    pub fn new(handler: &Arc<SendDirectiveHandler>, typed_starts: TypedStarts) -> Self {
+    pub fn new(handler: &Arc<SendDirectiveHandler>) -> Self {
         Self {
             handler: Arc::downgrade(handler),
-            typed_starts,
         }
     }
 }
@@ -57,9 +55,11 @@ impl BriefingQueue for BriefingQueueBridge {
             return;
         };
         handler.briefing_session_started(agent_id);
-        self.typed_starts.note(agent_id, typed);
-        if typed.is_some() {
-            handler.push_briefing_update_first(agent_id);
+        if let Some(planned) = typed {
+            let start = StartBriefing {
+                reason: planned.reason.clone(),
+            };
+            handler.push_briefing_update_first(agent_id, start);
         }
     }
 }

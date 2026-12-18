@@ -29,7 +29,7 @@ use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, KeptChange, KeptEntryStore, KeptRow,
     KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReportJournal, ScheduledOutcome,
-    ScheduledOutcomes, TaskRegistry, TaskSessionOpener, TempObjectives,
+    ScheduledOutcomes, StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -240,6 +240,10 @@ pub struct SendDirectiveHandler {
     /// typed or typed last, or the one the person withdrew (0068/D8, PB-2).
     /// Its lock also makes the check and the push of an update one step.
     settled_briefings: Mutex<HashMap<AgentId, String>>,
+    /// For each agent, the queued entry that carries the briefing of its
+    /// last start, which is typed even when it equals the given one: the new
+    /// conversation has not seen it (0068 FR-002).
+    start_briefings: Mutex<HashMap<AgentId, (EntryId, StartBriefing)>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -298,6 +302,7 @@ impl SendDirectiveHandler {
             unwithdrawn_archived: Mutex::default(),
             briefing_texts,
             settled_briefings: Mutex::default(),
+            start_briefings: Mutex::default(),
         }
     }
 
@@ -1523,7 +1528,7 @@ impl SendDirectiveHandler {
     /// for the agent (0068 D8). One that waits further back leaves for it, so
     /// at most one waits; a full queue keeps it out, and the watch queues one
     /// when there is room.
-    pub fn push_briefing_update_first(&self, target: AgentId) -> bool {
+    pub fn push_briefing_update_first(&self, target: AgentId, start: StartBriefing) -> bool {
         let Some(briefing) = self
             .briefing_texts
             .as_ref()
@@ -1541,18 +1546,51 @@ impl SendDirectiveHandler {
             let _already_gone = self.queue.remove_by_office(target, waiting.entry_id);
         }
         // A row the store could not remove keeps its update, so at most one
-        // waits; the next round removes it.
+        // waits; it stays where it was and carries the briefing of now.
         if self.has_briefing_update_waiting(target) {
             return false;
         }
         let entry = self.briefing_update_entry(target, &briefing.text);
-        matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. })
+        let entry_id = entry.entry_id;
+        let is_added = matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. });
+        if is_added {
+            self.start_briefings().insert(target, (entry_id, start));
+        }
+        is_added
     }
 
-    /// Forgets the briefing that needed no update: a new session of `target`
-    /// started, with its own given briefing or a queued one (0068/D8).
+    /// Forgets the briefing that needed no update and the queued briefing of
+    /// the last start: a new session of `target` started (0068/D8).
     pub fn briefing_session_started(&self, target: AgentId) {
         self.settled_briefings().remove(&target);
+        self.start_briefings().remove(&target);
+    }
+
+    fn start_briefings(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<AgentId, (EntryId, StartBriefing)>> {
+        self.start_briefings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The start whose briefing `entry` carries, if any.
+    fn start_of(&self, entry: &WaitingDirective) -> Option<StartBriefing> {
+        self.start_briefings()
+            .get(&entry.target)
+            .filter(|(entry_id, _)| *entry_id == entry.entry_id)
+            .map(|(_, start)| start.clone())
+    }
+
+    /// Forgets the start of `entry` once the entry left the queue.
+    fn forget_start_of(&self, entry: &WaitingDirective) {
+        let mut starts = self.start_briefings();
+        if starts
+            .get(&entry.target)
+            .is_some_and(|(entry_id, _)| *entry_id == entry.entry_id)
+        {
+            starts.remove(&entry.target);
+        }
     }
 
     fn briefing_update_entry(&self, target: AgentId, briefing: &str) -> WaitingDirective {
@@ -1795,11 +1833,13 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         };
+        let start = self.start_of(head);
         let is_settled = self
             .settled_briefings()
             .get(&target)
             .is_some_and(|text| *text == briefing.text);
-        if is_settled || given.as_deref() == Some(briefing.text.as_str()) {
+        let is_given = given.as_deref() == Some(briefing.text.as_str());
+        if start.is_none() && (is_settled || is_given) {
             self.drop_briefing_update(head);
             return;
         }
@@ -1819,11 +1859,16 @@ impl SendDirectiveHandler {
         settled.insert(target, current.text.clone());
         drop(settled);
         let typed = self.type_claimed(target, &current.text, None);
+        self.forget_start_of(&current);
         match typed {
-            Ok(Delivery::Submitted) => texts.record_given(target, briefing),
-            // Nothing reached the agent, so the watch may queue it again.
+            Ok(Delivery::Submitted) => texts.record_given(target, briefing, start.as_ref()),
+            // Nothing reached the agent, so the watch may queue it again,
+            // unless the person withdrew that text meanwhile.
             Err(_) => {
-                self.settled_briefings().remove(&target);
+                let mut settled = self.settled_briefings();
+                if settled.get(&target) == Some(&current.text) {
+                    settled.remove(&target);
+                }
             }
             Ok(Delivery::Unsubmitted) => {}
         }
@@ -1835,6 +1880,7 @@ impl SendDirectiveHandler {
     /// `None` from the queue means the person withdrew it first.
     fn drop_briefing_update(&self, head: &WaitingDirective) {
         let _already_gone = self.queue.remove_by_office(head.target, head.entry_id);
+        self.forget_start_of(head);
         self.queue.release(head.target);
     }
 

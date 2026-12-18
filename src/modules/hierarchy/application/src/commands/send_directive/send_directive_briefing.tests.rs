@@ -8,7 +8,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
-use crate::common::ports::{BriefingText, UnreadableBriefing};
+use crate::common::ports::{BriefingText, StartBriefing, UnreadableBriefing};
 
 const FIRST: &str = "You are Member, member in this office.";
 const SECOND: &str = "You are Member, team lead in this office.";
@@ -19,6 +19,7 @@ struct FakeBriefingTexts {
     current: Mutex<Option<String>>,
     given: Mutex<Option<String>>,
     recorded: Mutex<Vec<String>>,
+    recorded_starts: Mutex<Vec<Option<StartBriefing>>>,
     failures: Mutex<Vec<String>>,
     refuses_updates: AtomicBool,
     given_unreadable: AtomicBool,
@@ -59,8 +60,14 @@ impl BriefingTexts for FakeBriefingTexts {
         Ok(locked(&self.given).clone())
     }
 
-    fn record_given(&self, _agent_id: AgentId, briefing: BriefingText) {
+    fn record_given(
+        &self,
+        _agent_id: AgentId,
+        briefing: BriefingText,
+        start: Option<&StartBriefing>,
+    ) {
         locked(&self.recorded).push(briefing.text);
+        locked(&self.recorded_starts).push(start.cloned());
     }
 
     fn record_failure(&self, _agent_id: AgentId, reason: String) {
@@ -82,6 +89,12 @@ fn briefing_harness(family: &Family, texts: &Arc<FakeBriefingTexts>) -> Harness 
 fn push_current(harness: &Harness, family: &Family, texts: &FakeBriefingTexts) -> bool {
     let current = locked(&texts.current).clone();
     current.is_some_and(|text| harness.handler.push_briefing_update(family.member, &text))
+}
+
+fn batch_start() -> StartBriefing {
+    StartBriefing {
+        reason: Some("the stub is a batch file".to_owned()),
+    }
 }
 
 fn waiting_update(harness: &Harness, family: &Family) -> WaitingDirective {
@@ -305,7 +318,11 @@ fn the_update_of_a_start_goes_first_and_replaces_a_waiting_one() {
     assert!(push_current(&harness, &family, &texts));
     texts.set_current(Some(SECOND));
 
-    assert!(harness.handler.push_briefing_update_first(family.member));
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
 
     let waiting = harness.handler.queue.waiting_of(family.member);
     let texts_in_order: Vec<&str> = waiting.iter().map(|entry| entry.text.as_str()).collect();
@@ -326,7 +343,11 @@ fn a_new_session_forgets_the_withdrawn_briefing() {
         .expect("withdrawn");
 
     harness.handler.briefing_session_started(family.member);
-    assert!(harness.handler.push_briefing_update_first(family.member));
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
     harness.set_readiness(Readiness::Ready);
     harness.deliver_all();
 
@@ -343,7 +364,11 @@ fn a_full_queue_keeps_the_update_of_a_start_out() {
         send(&harness, &family, &format!("step {number}"));
     }
 
-    assert!(!harness.handler.push_briefing_update_first(family.member));
+    assert!(
+        !harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
     assert_eq!(harness.handler.waiting_count(family.member), QUEUE_LIMIT);
 }
 
@@ -423,9 +448,61 @@ fn the_update_of_a_start_waits_behind_an_entry_whose_typing_began() {
             .begin_steps(family.member, task.entry_id, task.version)
     );
 
-    assert!(harness.handler.push_briefing_update_first(family.member));
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
 
     let waiting = harness.handler.queue.waiting_of(family.member);
     let texts_in_order: Vec<&str> = waiting.iter().map(|entry| entry.text.as_str()).collect();
     assert_eq!(texts_in_order, vec!["the task", FIRST]);
+}
+
+#[test]
+fn the_briefing_of_a_start_is_typed_even_when_it_equals_the_given_one() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    texts.set_given(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.handler.briefing_session_started(family.member);
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+    assert_eq!(
+        locked(&texts.recorded_starts).clone(),
+        vec![Some(batch_start())]
+    );
+}
+
+#[test]
+fn a_later_update_after_a_withdrawn_start_is_recorded_as_an_update() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    let start = waiting_update(&harness, &family);
+    harness
+        .handler
+        .withdraw_by_person(family.member, start.entry_id, start.version)
+        .expect("withdrawn");
+    texts.set_current(Some(SECOND));
+    assert!(push_current(&harness, &family, &texts));
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![SECOND.to_owned()]);
+    assert_eq!(locked(&texts.recorded_starts).clone(), vec![None]);
 }
