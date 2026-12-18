@@ -10,7 +10,7 @@ Evaluated 2026-12-18 by the spec writer. The independent read of this revision i
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized, and failure inputs.
 - [x] Key entities are listed.
 - [x] At least two PRESERVED statements name behavior that must keep working (5).
-- [x] At most ten requirements in this change (9 ADDED, 3 MODIFIED).
+- [x] At most ten requirements in this change (9 ADDED; the 3 MODIFIED entries restate existing text and only add the signal, and the split decision is recorded under Out of scope).
 - [x] Defaults are recorded under Assumptions and Clarifications; no open [NEEDS CLARIFICATION] marker.
 - [x] The three MODIFIED entries (0032/FR-005, 0005/FR-009, 0032/SC-006) were word-compared with the living spec on main; they only add the signal.
 - [x] The questions of the request are answered: which events count (FR-001), duration and number at once (FR-003, FR-004), reduce motion (FR-005), the Unavailable scene (FR-006), archived and off-screen agents (FR-006), theme colors (FR-002, FR-008), no audio (FR-009), the performance budget (FR-007, SC-007).
