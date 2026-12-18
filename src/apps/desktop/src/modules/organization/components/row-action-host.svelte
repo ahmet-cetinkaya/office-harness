@@ -257,6 +257,14 @@
     };
   }
 
+  /** Runs a picked action only while the subject's current list still holds it (0075/D4). */
+  function runPicked(id: RowActionId): void {
+    if (menu === null) return;
+    const { subject } = menu;
+    if (!rowActions(subject).some((action) => action.id === id)) return;
+    run(id, subject);
+  }
+
   /** Runs one row action (FR-007) on the subject it was picked for. */
   export function run(id: RowActionId, subject: RowActionSubject): void {
     const subjectId = subject.id;
@@ -366,7 +374,7 @@
       label={`Actions for ${menu.subject.kind} ${menu.subject.name}`}
       actions={rowActions(menu.subject)}
       anchor={menu.anchor}
-      onpick={(id) => menu !== null && run(id, menu.subject)}
+      onpick={runPicked}
       onclose={(isPicked) => closeMenu(isPicked, openedKey)}
     />
   {/key}

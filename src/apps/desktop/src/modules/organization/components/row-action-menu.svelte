@@ -5,6 +5,7 @@
   serves the three ways in. The view hands focus back when it closes.
 -->
 <script lang="ts" generics="Id extends string">
+  import { tick } from "svelte";
   import * as DropdownMenu from "$shared/ui/dropdown-menu";
   import type { MenuAnchor, RowActionGroup } from "../models/row-actions";
 
@@ -38,6 +39,20 @@
   function focusFirstItem(event: Event): void {
     event.preventDefault();
     content?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }
+
+  // A list that changes under the open menu can remove the focused item, which
+  // would leave focus on the page body.
+  const listKey = $derived(actions.map((action) => action.id).join(","));
+  $effect(() => {
+    void listKey;
+    void keepFocusInMenu();
+  });
+
+  async function keepFocusInMenu(): Promise<void> {
+    await tick();
+    if (content === null || content.contains(document.activeElement)) return;
+    content.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }
 
   function pick(id: Id): void {

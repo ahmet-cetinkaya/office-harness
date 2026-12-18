@@ -569,9 +569,9 @@ test("SC-007: the scene has no New agent button with agents, and no floor is a t
   await expect(
     officeScene(page).getByRole("button", { name: "New agent" }),
   ).toHaveCount(0);
-  await expect(officeScene(page).locator("[data-floor][tabindex]")).toHaveCount(
-    0,
-  );
+  await expect(
+    officeScene(page).locator('[data-floor][tabindex="0"]'),
+  ).toHaveCount(0);
 });
 
 test("SC-007: the empty office has no New agent button, and its CEO floor is the one tab stop", async ({
@@ -785,6 +785,9 @@ test("a first agent that arrives while the floor menu is open leaves a menu that
   await expect(menu.getByRole("menuitem", { name: "New agent" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement === document.body))
+    .toBe(false);
 });
 
 test("SC-005: the page with the floor menu open has no serious accessibility violation", async ({
@@ -924,4 +927,145 @@ test("FR-005: a text field and selected text keep the default menu", async ({
   await heading.click({ button: "right" });
 
   expect(await contextMenusSeen(page)).toEqual([false, false]);
+});
+
+/** The point of the view's bottom left corner, outside every floor. */
+async function cornerOutsideFloors(
+  page: Page,
+): Promise<{ x: number; y: number }> {
+  const box = (await page.locator("[data-building-view]").boundingBox())!;
+  return {
+    x: box.x + PAGE_EDGE_INSET_PX,
+    y: box.y + box.height - PAGE_EDGE_INSET_PX,
+  };
+}
+
+test("FR-005: with the heading selected, a secondary click outside every floor still gives no default menu, and one on the selected text keeps it", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const heading = page.getByRole("heading", { name: "Office building" });
+  await heading.evaluate((element) =>
+    window.getSelection()!.selectAllChildren(element),
+  );
+  const corner = await cornerOutsideFloors(page);
+
+  await recordContextMenus(page);
+  await page.mouse.click(corner.x, corner.y, { button: "right" });
+  await expect(noAppMenu(page)).toHaveCount(0);
+  expect(await contextMenusSeen(page)).toEqual([true]);
+
+  await heading.evaluate((element) =>
+    window.getSelection()!.selectAllChildren(element),
+  );
+  await heading.click({ button: "right" });
+  expect(await contextMenusSeen(page)).toEqual([true, false]);
+});
+
+test("FR-005: a secondary click in a dialog and in the agent region keeps the default menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await recordContextMenus(page);
+
+  await agentRegion(page).click({ button: "right", position: { x: 2, y: 2 } });
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await menu.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename agent" });
+  await dialog
+    .getByText("Rename agent", { exact: true })
+    .first()
+    .click({ button: "right" });
+
+  // The desk's own secondary click is the second entry, and the app stops it.
+  expect(await contextMenusSeen(page)).toEqual([false, true, false]);
+});
+
+test("a key-opened menu keeps its place when the engine sends a secondary click at the origin", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await deskOf(page, agentId(1)).focus();
+  await page.keyboard.press("ContextMenu");
+  const menu = menuOf(page, agentId(1));
+  await expect(menu).toBeVisible();
+  const before = await menu.boundingBox();
+
+  await deskOf(page, agentId(1)).evaluate((desk) =>
+    desk.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 0,
+        clientY: 0,
+      }),
+    ),
+  );
+
+  await expect(menu).toBeVisible();
+  expect(await menu.boundingBox()).toEqual(before);
+});
+
+test("a secondary click on the header while a menu is open leaves that menu open and opens no other", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await openMenuOnDesk(page, agentId(1));
+
+  await clickAt(
+    page,
+    page.getByRole("heading", { name: "Office building" }),
+    "right",
+  );
+
+  await expect(menuOf(page, agentId(1))).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(1);
+});
+
+test("FR-004: the Menu key, ArrowDown, and Enter run Rename and put focus in its field", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await deskOf(page, agentId(1)).focus();
+  await page.keyboard.press("ContextMenu");
+  const menu = menuOf(page, agentId(1));
+  const labels = await labelsOf(menu);
+  const renameIndex = labels.indexOf("Rename");
+  expect(renameIndex).toBeGreaterThan(-1);
+
+  for (let step = 0; step < renameIndex; step += 1) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Rename agent" });
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+});
+
+test("an open menu keeps focus in the menu when a status change removes the focused item", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await deskOf(page, agentId(1)).focus();
+  await page.keyboard.press("ContextMenu");
+  const menu = menuOf(page, agentId(1));
+  const labels = await labelsOf(menu);
+  const stopIndex = labels.indexOf("Stop");
+  expect(stopIndex).toBeGreaterThan(-1);
+  for (let step = 0; step < stopIndex; step += 1) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(menu.getByRole("menuitem", { name: "Stop" })).toBeFocused();
+
+  await pushStatus(page, agentId(1), "stopped");
+
+  await expect(menu.getByRole("menuitem", { name: "Stop" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
 });

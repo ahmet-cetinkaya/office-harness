@@ -1,16 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isPointInRect, type PointerRect } from "./pointer-anchor";
+
 /** The part of an element that the guard reads. */
 export interface MenuTarget {
   tagName?: string;
   isContentEditable?: boolean;
 }
 
+/** The part of a selected range that the guard reads. */
+export interface MenuRange {
+  getClientRects(): ArrayLike<PointerRect>;
+}
+
 /** The part of a text selection that the guard reads. */
 export interface MenuSelection {
   isCollapsed: boolean;
+  rangeCount: number;
   toString(): string;
-  containsNode(node: MenuTarget, allowPartialContainment: boolean): boolean;
+  getRangeAt(index: number): MenuRange;
+}
+
+/** Where the secondary click happened, in client coordinates. */
+export interface MenuPoint {
+  x: number;
+  y: number;
 }
 
 const TEXT_FIELD_TAGS: ReadonlySet<string> = new Set(["INPUT", "TEXTAREA"]);
@@ -21,14 +35,20 @@ function isTextField(target: MenuTarget | null): boolean {
   return TEXT_FIELD_TAGS.has(target.tagName?.toUpperCase() ?? "");
 }
 
-function isInsideSelection(
-  target: MenuTarget | null,
+// The selected text's own boxes decide, not `containsNode`: that call is true
+// for every ancestor of the selection, so a click on empty space around the
+// text would show the page's menu.
+function isOnSelectedText(
+  point: MenuPoint,
   selection: MenuSelection | null,
 ): boolean {
-  if (target === null || selection === null || selection.isCollapsed) {
-    return false;
+  if (selection === null || selection.isCollapsed) return false;
+  if (selection.toString() === "") return false;
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    const rects = Array.from(selection.getRangeAt(index).getClientRects());
+    if (rects.some((rect) => isPointInRect(point, rect))) return true;
   }
-  return selection.toString() !== "" && selection.containsNode(target, true);
+  return false;
 }
 
 /**
@@ -39,6 +59,8 @@ function isInsideSelection(
 export function isDefaultMenuAllowed(
   target: MenuTarget | null,
   selection: MenuSelection | null,
+  point: MenuPoint,
 ): boolean {
-  return isTextField(target) || isInsideSelection(target, selection);
+  if (target === null) return false;
+  return isTextField(target) || isOnSelectedText(point, selection);
 }

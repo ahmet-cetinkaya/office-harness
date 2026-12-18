@@ -61,7 +61,7 @@
   } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
   import { isDefaultMenuAllowed, type MenuSelection } from "./menu-guard";
-  import { pointerAnchorOf } from "./pointer-anchor";
+  import { isPointInRect, pointerAnchorOf } from "./pointer-anchor";
   import RenameAgentDialog from "./rename-agent-dialog.svelte";
   import { revealDesk } from "./show-floor";
 
@@ -128,6 +128,10 @@
   const FLOOR_KEY_PREFIX = "floor:";
   const MENU_SELECTOR = '[role="menu"]';
   const FLOOR_SELECTOR = '[role="group"][data-floor]';
+  // The terminal and the dialogs keep the page's own menu: its copy and paste
+  // are what a user of a terminal or a form reaches for (0075/D7).
+  const OWN_MENU_SELECTOR =
+    '[data-region="agent"], dialog, [role="dialog"], [role="alertdialog"]';
 
   let isCreatingAgent = $state(false);
 
@@ -158,6 +162,7 @@
   // The header stays on top of the card, so what sticks or scrolls to
   // it starts below it.
   let headerHeight = $state(0);
+  let headerElement = $state<HTMLElement | null>(null);
   $effect(() => {
     const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
     if (!area) return;
@@ -411,13 +416,35 @@
     actionHost?.openMenu(subjectOf(placed.desk, placed.floor), anchor);
   }
 
+  const pointOf = (event: MouseEvent) => ({
+    x: event.clientX,
+    y: event.clientY,
+  });
+
+  // An engine may send a `contextmenu` at the origin after the Menu key, which
+  // the key handler already answered; it must not move the open menu's anchor.
+  function isKeyEchoOverOpenMenu(event: MouseEvent): boolean {
+    return isMenuOpen && event.clientX === 0 && event.clientY === 0;
+  }
+
+  function onContextMenuCapture(event: MouseEvent): void {
+    if (isKeyEchoOverOpenMenu(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    reopenMenuUnderPointer(event);
+  }
+
   // The open menu blocks pointer events on the page, so a secondary click
   // on another desk or floor reaches none: the view finds the desk, else the
   // floor, under the point and opens its menu in place of the open one
-  // (edge case "Concurrent").
+  // (edge case "Concurrent"). The sticky header covers what lies under it, so
+  // a point on the header opens nothing.
   function reopenMenuUnderPointer(event: MouseEvent): void {
     if (!isMenuOpen || event.target !== document.documentElement) return;
     event.preventDefault();
+    if (isOverHeader(event)) return;
     const agentId = idUnderPointerOf(event, "button[data-agent-id]")?.dataset
       .agentId;
     const placed = agentId === undefined ? null : deskOnFloorOf(agentId);
@@ -430,15 +457,24 @@
     if (floor !== undefined) openFloorMenu(floor, pointerAnchorOf(event));
   }
 
+  function isOverHeader(event: MouseEvent): boolean {
+    const box = headerElement?.getBoundingClientRect();
+    return box !== undefined && isPointInRect(pointOf(event), box);
+  }
+
   // The app owns the secondary click while the Office view shows (0075/D7),
   // the Floors list in the navigation and the margins around the view
   // included, so the listener is on the window, which lives as long as the
   // view does. It sits in the bubble phase: a desk and a floor decide by
   // `defaultPrevented` whether another handler opened a menu already, so a
   // capture listener that prevented first would keep them from opening theirs.
+  // The scope is the Office view, the header, and the Floors list; the agent
+  // region and dialogs keep the page's own menu.
   function keepDefaultMenuOnlyForText(event: MouseEvent): void {
+    const target = event.target as Element;
+    if (target.closest(OWN_MENU_SELECTOR) !== null) return;
     const selection = window.getSelection() as MenuSelection | null;
-    if (isDefaultMenuAllowed(event.target as Element, selection)) return;
+    if (isDefaultMenuAllowed(target, selection, pointOf(event))) return;
     event.preventDefault();
   }
 
@@ -448,15 +484,9 @@
     selector: string,
   ): HTMLElement | undefined {
     return [...(buildingRoot?.querySelectorAll<HTMLElement>(selector) ?? [])]
-      .filter((element) => {
-        const box = element.getBoundingClientRect();
-        return (
-          event.clientX >= box.left &&
-          event.clientX <= box.right &&
-          event.clientY >= box.top &&
-          event.clientY <= box.bottom
-        );
-      })
+      .filter((element) =>
+        isPointInRect(pointOf(event), element.getBoundingClientRect()),
+      )
       .at(-1);
   }
 
@@ -525,10 +555,18 @@
 
   // The list follows the office while the menu is open, and a floor that
   // leaves takes its menu with it.
+  // It runs for another floor or place of the pointer, and for a changed
+  // list, not for every office update that rebuilds the same entries.
+  const floorMenuKey = $derived(
+    menuFloor === null
+      ? ""
+      : `${menuFloor.label}|${floorMenuEntries.map((entry) => entry.id).join(",")}`,
+  );
   $effect(() => {
     const open = floorMenu;
-    const entries = floorMenuEntries;
+    void floorMenuKey;
     untrack(() => {
+      const entries = floorMenuEntries;
       if (open === null) return;
       if (menuFloor === null || entries.length === 0) {
         actionHost?.dismissMenu();
@@ -762,6 +800,7 @@
   class="mx-auto flex max-w-6xl flex-col"
 >
   <div
+    bind:this={headerElement}
     bind:offsetHeight={headerHeight}
     class="sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hair bg-card px-3 py-2"
   >
@@ -919,7 +958,7 @@
 
 <svelte:window
   onpointerdowncapture={markMenuLeftByPointer}
-  oncontextmenucapture={reopenMenuUnderPointer}
+  oncontextmenucapture={onContextMenuCapture}
   oncontextmenu={keepDefaultMenuOnlyForText}
 />
 

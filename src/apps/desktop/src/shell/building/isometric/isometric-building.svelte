@@ -389,7 +389,7 @@
   <div
     role="group"
     aria-label="Floor {floor.label}"
-    tabindex={isFloorTabStop(floor) ? 0 : undefined}
+    tabindex={isFloorTabStop(floor) ? 0 : -1}
     data-floor={floor.id}
     data-furniture={furnitureTextOf(furnitureOf(placed))}
     class="absolute inset-x-0"
