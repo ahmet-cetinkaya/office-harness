@@ -2,6 +2,7 @@
 
 export { default as ActionRecord } from "./components/action-record.svelte";
 export {
+  ACTION_OK,
   actionText,
   actorText,
   detailText,
