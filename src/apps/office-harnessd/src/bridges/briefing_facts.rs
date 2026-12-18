@@ -49,25 +49,53 @@ impl BriefingFactsBridge {
             |project| project.name.as_str().to_owned(),
         ))
     }
-}
 
-impl BriefingFactsSource for BriefingFactsBridge {
-    fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
-        let agents: HashMap<AgentId, Agent> = self
+    fn all_agents(&self) -> Result<HashMap<AgentId, Agent>, PortError> {
+        Ok(self
             .agents
             .list()?
             .into_iter()
             .map(|agent| (agent.id, agent))
-            .collect();
+            .collect())
+    }
+
+    fn snapshot(&self) -> Result<TreeSnapshot, PortError> {
+        self.tree.snapshot().map_err(|error| PortError::Storage {
+            message: error.to_string(),
+            is_disk_failure: false,
+        })
+    }
+}
+
+impl BriefingFactsSource for BriefingFactsBridge {
+    fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
+        let agents = self.all_agents()?;
         let Some(agent) = agents.get(&agent_id) else {
             return Ok(None);
         };
-        let snapshot = self.tree.snapshot().map_err(|error| PortError::Storage {
-            message: error.to_string(),
-            is_disk_failure: false,
-        })?;
+        let snapshot = self.snapshot()?;
         let project = self.project_name(agent)?;
         Ok(Some(facts_of(agent, &snapshot, &agents, project)))
+    }
+
+    /// One read of the agents and one of the tree for all of `agent_ids`, so
+    /// the cost of a pass of the briefing watch does not grow with the
+    /// number of agents that it builds for.
+    fn facts_many(
+        &self,
+        agent_ids: &[AgentId],
+    ) -> Result<HashMap<AgentId, BriefingFacts>, PortError> {
+        if agent_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let agents = self.all_agents()?;
+        let snapshot = self.snapshot()?;
+        let mut found = HashMap::with_capacity(agent_ids.len());
+        for agent in agent_ids.iter().filter_map(|agent_id| agents.get(agent_id)) {
+            let project = self.project_name(agent)?;
+            found.insert(agent.id, facts_of(agent, &snapshot, &agents, project));
+        }
+        Ok(found)
     }
 }
 

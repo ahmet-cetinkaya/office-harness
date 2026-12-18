@@ -249,3 +249,26 @@ fn an_unknown_agent_is_not_found() {
 
     assert!(matches!(error, ApplicationError::NotFound(_)));
 }
+
+#[test]
+fn the_briefings_of_several_agents_are_built_as_one_builds_each() {
+    let fixture = Fixture::new();
+    let other = AgentId::from_u128(8);
+
+    let many = fixture
+        .service
+        .current_many(&[fixture.agent_id, other])
+        .expect("many");
+
+    let alone = fixture.service.current(fixture.agent_id).expect("current");
+    assert_eq!(many.len(), 2);
+    assert_eq!(many[&fixture.agent_id].text, alone.text);
+    assert_eq!(many[&other].text, alone.text);
+}
+
+#[test]
+fn no_agent_listed_builds_nothing() {
+    let fixture = Fixture::new();
+
+    assert!(fixture.service.current_many(&[]).expect("many").is_empty());
+}

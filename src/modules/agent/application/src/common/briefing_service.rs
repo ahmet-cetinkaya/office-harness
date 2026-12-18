@@ -51,6 +51,22 @@ impl BriefingService {
         Ok(build_briefing(&facts, &*self.redactor))
     }
 
+    /// The briefing the office would give each listed agent now, built from
+    /// one read of the office. An unknown agent is left out.
+    ///
+    /// # Errors
+    /// `Storage` when the facts cannot be read.
+    pub fn current_many(
+        &self,
+        agent_ids: &[AgentId],
+    ) -> Result<HashMap<AgentId, Briefing>, ApplicationError> {
+        let facts = self.facts.facts_many(agent_ids)?;
+        Ok(facts
+            .into_iter()
+            .map(|(agent_id, facts)| (agent_id, build_briefing(&facts, &*self.redactor)))
+            .collect())
+    }
+
     /// The answer of "who am I" for the agent (0068 D11): its facts as data
     /// and the briefing the office would give it now, read in one pass.
     ///

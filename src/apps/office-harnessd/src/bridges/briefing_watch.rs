@@ -8,6 +8,7 @@ use std::time::Duration;
 use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::briefing_start::PlannedBriefing;
 use agent_application::common::interfaces::{AgentStore, BriefingQueue};
+use agent_application::common::models::GivenBriefing;
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::{briefing_kind, command_program_stem};
@@ -110,22 +111,27 @@ fn watch_pass(
 ) -> Vec<AgentId> {
     let listed_ids: HashSet<AgentId> = listed.iter().map(|agent| agent.id).collect();
     sections.retain(|agent_id, _| listed_ids.contains(agent_id));
+    let given_by_agent = given_briefings(briefing, listed);
+    // Only the briefing of an agent that takes updates and was given one is
+    // built (D10): a stopped one gets its briefing at its next start, one
+    // with no given briefing has none that could change, and a script or a
+    // shell never gets one. All of them are built from one read of the
+    // office, so the cost of a pass does not grow with their number. A failed
+    // build is no difference: the next pass builds again.
+    let to_build: Vec<AgentId> = listed
+        .iter()
+        .filter(|agent| takes_briefing_updates(agent))
+        .filter(|agent| given_by_agent.get(&agent.id).is_some_and(Option::is_some))
+        .map(|agent| agent.id)
+        .collect();
+    let mut current_by_agent = briefing.current_many(&to_build).unwrap_or_default();
     let mut changed = Vec::new();
     for agent in listed {
-        let Ok(given) = briefing.given(agent.id) else {
+        let Some(given) = given_by_agent.get(&agent.id) else {
             continue;
         };
         let is_running = agent.status.is_running();
-        // Only the briefing of an agent that takes updates and was given one
-        // is built (D10): a stopped one gets its briefing at its next start,
-        // one with no given briefing has none that could change, and a
-        // script or a shell never gets one. Each build reads the tree, so
-        // the others cost nothing. A failed build is no difference: the next
-        // pass builds again.
-        let current = given
-            .as_ref()
-            .filter(|_| takes_briefing_updates(agent))
-            .and_then(|_| briefing.current(agent.id).ok());
+        let current = current_by_agent.remove(&agent.id);
         let differs = current
             .as_ref()
             .zip(given.as_ref())
@@ -149,6 +155,18 @@ fn watch_pass(
         }
     }
     changed
+}
+
+/// The given briefing of each listed agent; an agent whose store cannot be
+/// read is left out and skipped until the next pass.
+fn given_briefings(
+    briefing: &BriefingService,
+    listed: &[Agent],
+) -> HashMap<AgentId, Option<GivenBriefing>> {
+    listed
+        .iter()
+        .filter_map(|agent| Some((agent.id, briefing.given(agent.id).ok()?)))
+        .collect()
 }
 
 /// Whether a briefing update may be typed into the agent now: it works or

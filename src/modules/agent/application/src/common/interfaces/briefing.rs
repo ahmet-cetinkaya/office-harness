@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use agent_domain::services::{Briefing, BriefingFacts};
@@ -16,6 +17,25 @@ pub trait BriefingFactsSource: Send + Sync {
     /// # Errors
     /// `Storage`.
     fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError>;
+
+    /// The facts of each listed agent that exists, read once for all of
+    /// them. A source that reads the office anew for each agent keeps this
+    /// default; the real one reads the agents and the tree once.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn facts_many(
+        &self,
+        agent_ids: &[AgentId],
+    ) -> Result<HashMap<AgentId, BriefingFacts>, PortError> {
+        let mut found = HashMap::with_capacity(agent_ids.len());
+        for &agent_id in agent_ids {
+            if let Some(facts) = self.facts(agent_id)? {
+                found.insert(agent_id, facts);
+            }
+        }
+        Ok(found)
+    }
 }
 
 /// The last briefing that reached each agent (0068 D7).
