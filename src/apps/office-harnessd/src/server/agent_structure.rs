@@ -21,6 +21,7 @@ use super::agent_call::{MAX_REFUSAL_TEXT_CHARS, journal_refusal, smuggled_field,
 use super::agent_confirmations::{
     CONFIRMED_REQUESTS, PLACE_ARCHIVES, answer_confirmed, refuse_place_archive,
 };
+use super::agent_continue::{CONTINUE_REQUESTS, answer_continue};
 use super::agent_structure_changes::{STRUCTURE_CHANGES, answer_change};
 use super::server_state::ServerState;
 
@@ -42,6 +43,7 @@ pub(super) fn is_structure_request(kind: &str) -> bool {
         || STRUCTURE_CHANGES.contains(&kind)
         || CONFIRMED_REQUESTS.contains(&kind)
         || PLACE_ARCHIVES.contains(&kind)
+        || CONTINUE_REQUESTS.contains(&kind)
 }
 
 /// Answers a structure request of an agent connection: the switch, an actor
@@ -77,6 +79,9 @@ pub(super) async fn answer_structure_request(
     }
     if PLACE_ARCHIVES.contains(&request.kind.as_str()) {
         return refuse_place_archive(state, caller, &request);
+    }
+    if CONTINUE_REQUESTS.contains(&request.kind.as_str()) {
+        return answer_continue(state, caller, request, rows).await;
     }
     let caller_role = caller_row.and_then(|row| row.role);
     if CONFIRMED_REQUESTS.contains(&request.kind.as_str()) {

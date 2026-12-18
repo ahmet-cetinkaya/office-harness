@@ -308,15 +308,17 @@ fn is_server_stopping(code: ErrorCode) -> bool {
 }
 
 /// Starts the agents one after another and watches each start on a task of
-/// its own (0013 D3), so a slow check never delays the next start.
-pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>) {
+/// its own (0013 D3), so a slow check never delays the next start. The first
+/// starts run for `actor`: the person, or the agent whose continue it is
+/// (0074/FR-009).
+pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>, actor: Actor) {
     for agent_id in order {
         // Subscribed before the start, so no status of this start is missed.
         let statuses = context.events.subscribe();
         // Before the start: a continue that the CLI refuses at once can show
         // `exited` before the start answers, and the entries must stay kept.
         let guarded = context.guard.add(agent_id);
-        match context.first_start(Flow::Resume, agent_id).await {
+        match context.first_start(Flow::Resume, agent_id, actor).await {
             Ok(started) => {
                 let guarded = guard_after_start(guarded, &started);
                 tokio::spawn(context.clone().watch(
@@ -546,9 +548,14 @@ impl ResumeContext {
         end_refused(self, refused).await
     }
 
-    /// The first start, as the user (0013/FR-003, 0018/FR-007).
-    async fn first_start(&self, flow: Flow, agent_id: AgentId) -> Result<Started, String> {
-        self.start(flow.first_request(), agent_id, None, Actor::User)
+    /// The first start, as `actor` (0013/FR-003, 0018/FR-007).
+    async fn first_start(
+        &self,
+        flow: Flow,
+        agent_id: AgentId,
+        actor: Actor,
+    ) -> Result<Started, String> {
+        self.start(flow.first_request(), agent_id, None, actor)
             .await
             .map_err(|(_, message)| message)
     }

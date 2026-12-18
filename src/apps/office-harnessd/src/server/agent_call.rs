@@ -912,7 +912,7 @@ pub(super) fn refuse_outside_subtree(
 /// kinds toward the lifecycle limit with the named agent as the target. The
 /// refusal is journaled with the caller as actor, the kind, and the target
 /// (FR-010); the answer carries the reason alone.
-async fn guard_office_request(
+pub(super) async fn guard_office_request(
     state: &ServerState,
     caller: AgentId,
     request: &Request,

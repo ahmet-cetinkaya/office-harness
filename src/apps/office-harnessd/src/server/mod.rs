@@ -3,6 +3,7 @@
 mod agent_board;
 mod agent_call;
 mod agent_confirmations;
+mod agent_continue;
 mod agent_definitions;
 mod agent_requests;
 mod agent_schedules;
