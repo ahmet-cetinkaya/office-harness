@@ -2,7 +2,7 @@
 
 ## Intent
 
-The person picks how the app looks where the look is a matter of taste: the color of the app icon and of the accent of the window. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+The person picks how the app looks where the look is a matter of taste: the color of the app icon and the color scheme of the window that follows it. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
 
 ## Sources
 
@@ -39,7 +39,7 @@ The desktop app has one icon color today: the stepped OH building in teal on a n
 | Window icon | The icon of the open window. On Windows: the title bar, Alt+Tab, and a taskbar button that is not pinned. On Linux: the switcher and the taskbar, where the desktop uses the window's own icon. macOS has no window icon; the Dock icon and the Cmd+Tab icon take its place while the app runs. |
 | Running icons | The icons that the app can change while it runs: the window icon, the macOS Dock and Cmd+Tab icon while the app runs, and a tray icon where the app shows one. |
 | Installed app icon | The icon that the system shows from the installed app: launcher, file manager, pinned shortcut, pinned Windows taskbar item, pinned Dock item while the app does not run, and installer. It is always the teal icon. |
-| Accent elements | Every element that shows the blue today, for example primary buttons, switches that are on, checkboxes, the selected desk, selected items in lists, the selected file-browser tab, selected choice chips, the key recorder box of Shortcuts, and primary links; and three elements that show amber today without meaning attention: the app mark (navigation header and About view), the underline of a pressed button, and the stripe of the selected organization row. |
+| Accent elements | Every element that shows the blue today, for example primary buttons, switches that are on, checkboxes, the selected desk, selected items in lists, the selected file-browser tab, selected choice chips, the key recorder box of Shortcuts, and primary links; and two elements that show amber today without meaning attention: the underline of a pressed button and the stripe of the selected organization row. |
 | Attention signals | The needs-you counts and texts, the needs-you banner stripe, the waiting-for-input status, the needs-you badge and dashed ring of a desk, the office hold bar, the "On hold" text and icon of the Settings navigation row, and the sweep text of the status bar. |
 
 #### Palette table
@@ -64,6 +64,8 @@ Order, ids, and display names are fixed. Hue, saturation, and lightness below ar
 | 14 | `tokyo-night` | Tokyo Night | `#1A1B26` | `#C0CAF5` | `#7AA2F7` | `#3D59A1` |
 
 The shape is the stepped OH building of the current app icon in every palette. The accent of a palette is its front wall color, with its HSL lightness set per theme only as far as FR-008 needs; Grey keeps its blue tint (hue about 220).
+
+The app icon in the window, in the navigation header and in the About view, is this same shape in the colors of the current icon color choice, as is the preview of each option on the card. It changes with the choice at once, without a restart.
 
 ### Requirements
 
@@ -168,8 +170,37 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 - Adding a tray icon.
 - A free color picker or custom palettes; palettes other than the 14 listed, including the light-tile palette; light variants of editor themes.
 - Changing the attention amber, the focus mark, the office scene, the terminal colors, or the error and success colors.
-- Changing the shape of the app mark in the window to the stepped icon.
 - The icon in system notifications.
 - Making the app a single running copy; sharing the choice between computers, between copies while they run, or through the office backup.
 
 This change modified 0049/FR-001. The final text is under [Change 0049](../settings-and-about/SPEC.md), Requirements.
+
+## Palette color scheme
+
+### Intent
+
+The owner found that a pick under "App icon color" changed only the accent, so the window looked the same in every palette. A pick now drives the whole color scheme of the window, in the dark and the light theme. This section is the current truth of that behavior; it has no change spec of its own.
+
+### What a pick changes
+
+| Part of the window | Tokens | With Teal and navy | With any other palette |
+|---|---|---|---|
+| Ground and surfaces: window ground, sidebar, selected row, cards, status bar, fields | `bg`, `s1`, `s2`, `card`, `tb`, `input` | The neutral grays of the design | The neutral gray in the hue of the palette's front wall, at up to 30% HSL saturation |
+| Borders, hairlines, row lines, scroll bars | `line`, `hair`, `rowline`, `scroll` | Neutral | Same as the surfaces |
+| Main text, muted text, focus mark | `fg`, `mut`, `foc` | Neutral | The neutral gray in the palette's hue, at up to 12% HSL saturation |
+| Accent and the text on it | `pri`, `pri-ink` | The Teal and navy accent | The palette's accent (0071/FR-008) |
+
+Each tinted color has the relative luminance of the neutral gray that it replaces, rounded away from the colors it must stand out from. So every contrast ratio of the neutral scheme holds in every palette. A light surface at full white (the light card and field) stays white, because white has no hue.
+
+### What a pick keeps
+
+The attention amber (0071/PB-1), the success, error, and change colors and the terminal colors (0071/PB-5), and the colors of the office scene (0071/PB-3) are the same in every palette. The focus mark keeps the main text color (0071/PB-2), which is tinted with the rest of the text.
+
+### Contrast
+
+For every palette in the dark and the light theme (28 combinations), a unit test checks: main and muted text at least 4.5:1 on every window surface; the focus mark at least 3:1 on every window surface and on the office floor and plates; control borders at least 3:1; the attention amber at its 0071 contrast; and the accent as 0071/FR-008 says, now against the tinted surfaces.
+
+### When it applies
+
+The scheme changes with the accent: at once on a pick or on "Reset to default", within 1 second of a theme change, and from the first frame at launch (0071/FR-002, FR-004, FR-008). A forced-colors mode of the system wins over the scheme.
+

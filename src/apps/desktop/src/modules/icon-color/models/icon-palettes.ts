@@ -160,18 +160,3 @@ export const DEFAULT_PALETTE: IconPalette = ICON_PALETTES[0];
 export function paletteById(id: string): IconPalette | undefined {
   return ICON_PALETTES.find((palette) => palette.id === id);
 }
-
-/**
- * One rule per palette and theme, keyed by the root's `data-icon-color`, so
- * a theme change needs no script (0071/FR-008). Without the attribute the
- * tokens keep the default palette's accent.
- */
-export function accentStyleSheet(): string {
-  return ICON_PALETTES.flatMap((palette) => {
-    const root = `:root[data-icon-color="${palette.id}"]`;
-    return [
-      `${root}:not([data-theme="light"]) { --pri: ${palette.accent.dark}; --pri-ink: ${ACCENT_INK.dark}; }`,
-      `${root}[data-theme="light"] { --pri: ${palette.accent.light}; --pri-ink: ${ACCENT_INK.light}; }`,
-    ];
-  }).join("\n");
-}

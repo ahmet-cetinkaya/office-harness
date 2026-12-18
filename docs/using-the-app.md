@@ -94,9 +94,15 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 ## App icon color
 
-Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.
+Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, the app icon in the navigation and the About view, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.
 
 The choice stays on this computer for your OS user, applies at launch before the window connects to the office, and is not part of the office backup. The installed app keeps the teal icon in your launcher, file manager, pinned shortcuts, and installer, and some desktops (many Wayland desktops, a pinned Windows taskbar item) show that installed icon for the open window too.
+
+The palette colors the whole window, not only the accent. The background, the panels and cards, the main and muted text, the borders, and the focus mark take the hue of the palette, in the dark and the light theme, and keep the contrast of the default look. Teal and navy keeps the neutral gray look. Signs that something needs you, the success and error colors, the terminal, and the office scene keep their colors in every palette.
+
+## Support the project
+
+If office-harness is useful to you, you can support its development. Select "Support the project" at the bottom of the navigation, or in the "Links" card of the "About" view. Both open https://ahmetcetinkaya.me/donate/ in your browser. The app sends nothing else to that page. When the link does not open, the navigation shows the reason beside it.
 
 ## Needs you
 

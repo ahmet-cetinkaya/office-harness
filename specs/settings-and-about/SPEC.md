@@ -67,7 +67,7 @@ The app does not show which version runs, where its source and help are, or whet
 ### Requirements
 
 - **0042/FR-001** The navigation region shows an About row directly below Settings, so the bottom group is Notifications, Settings, About. The row opens the About middle view and its view tab, like every other middle view. (modified by 0049)
-- **0042/FR-002** The About view shows the same app mark as the navigation header, the name `office-harness`, the tagline "A self-hosted control room for AI agent CLIs.", and the running version that the build sets.
+- **0042/FR-002** The About view shows the same app icon as the navigation header (the stepped OH building in the colors of the icon color choice, 0071), the name `office-harness`, the tagline "A self-hosted control room for AI agent CLIs.", and the running version that the build sets.
 - **0042/FR-003** Each time the About view opens, it runs one quiet update check: no dialog and no system notification. A "Check for updates" button runs the check again. While a check runs, the button does not start a second check.
 - **0042/FR-004** The check asks for the latest published release at `https://api.github.com/repos/ahmet-cetinkaya/office-harness/releases/latest`. A draft or a pre-release is never the latest release.
 - **0042/FR-005** The view shows one of these states as text: "Checking"; "Up to date"; "Version X is available", with a link to that release page; "Check failed", with the reason and the button to try again.
@@ -75,9 +75,10 @@ The app does not show which version runs, where its source and help are, or whet
 - **0042/FR-007** The view shows "Check failed" when the device is offline, when no answer comes in 10 seconds, on any other HTTP error, when the answer cannot be read, and when the release tag is not a version.
 - **0042/FR-008** Version compare follows semantic versioning precedence, pre-release identifiers included. The app ignores a leading `v` in the release tag and ignores build metadata (`+` and the text after it).
 - **0042/FR-009** Screen readers get each check result as a polite announcement.
-- **0042/FR-010** The view has these links: Repository, Issues, Releases, License (the `LICENSE` file on `main`, AGPL-3.0-or-later), and Documentation (the `docs` folder on `main`).
-- **0042/FR-011** Every link, and the release link of FR-005, opens in the system browser through the desktop core. The core opens only `https` addresses under `https://github.com/ahmet-cetinkaya/office-harness` and refuses every other address. When the core refuses an address or cannot open it, the view shows the reason in text.
+- **0042/FR-010** The view has these links: Repository, Issues, Releases, License (the `LICENSE` file on `main`, AGPL-3.0-or-later), Documentation (the `docs` folder on `main`), and Support the project (`https://ahmetcetinkaya.me/donate/`, FR-013).
+- **0042/FR-011** Every link, and the release link of FR-005, opens in the system browser through the desktop core. The core opens only `https` addresses under `https://github.com/ahmet-cetinkaya/office-harness`, and the support page of FR-013 as the one page outside the repository; it refuses every other address. When the core refuses an address or cannot open it, the view shows the reason in text.
 - **0042/FR-012** The update check is the only network request of the view, and it goes only to the address of FR-004. The window allows that one outside address and no other. The request carries no token, no telemetry, and no identifier beyond what a browser request sends. No check runs while the view is closed.
+- **0042/FR-013** The navigation region shows a small "Support the project" link below the bottom group, and the About view lists the same link. Both open exactly `https://ahmetcetinkaya.me/donate/` in the system browser through the desktop core, and no other path or query on that host opens. The link is a real link that the keyboard reaches; where the region shows icons, a heart icon stands for it and the words stay as its accessible name. When the core cannot open the page, the navigation shows the reason in text beside the link. (added after 0042)
 
 ### Success criteria
 

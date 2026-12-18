@@ -95,6 +95,8 @@
   const CLIP_OUTSET = "-100vmax";
   /** The attribute of the root that `followSystemTheme` sets. */
   const THEME_ATTRIBUTE = "data-theme";
+  // The icon color tints the main text, which the sleep sign shows in.
+  const ICON_COLOR_ATTRIBUTE = "data-icon-color";
 
   let root = $state<HTMLElement | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -310,7 +312,8 @@
     requestFrame();
   });
 
-  // The theme sets `data-theme` on the root; the scene takes its new colors.
+  // The theme sets `data-theme` and the icon color `data-icon-color` on the
+  // root; the scene takes its new colors.
   $effect(() => {
     const target = canvas;
     const current = scene;
@@ -321,7 +324,7 @@
     });
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: [THEME_ATTRIBUTE],
+      attributeFilter: [THEME_ATTRIBUTE, ICON_COLOR_ATTRIBUTE],
     });
     return () => observer.disconnect();
   });

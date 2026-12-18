@@ -25,3 +25,17 @@ export const BUILDING_PARTS = [
   color: keyof IconPalette;
   path: string;
 }[];
+
+/** One painted part of the icon: its outline and the fill it has in a palette. */
+export interface PaintedPart {
+  path: string;
+  fill: string;
+}
+
+/** The parts of the building in paint order, each with its palette color. */
+export function paintedParts(palette: IconPalette): PaintedPart[] {
+  return BUILDING_PARTS.map((part) => ({
+    path: part.path,
+    fill: palette[part.color],
+  }));
+}
