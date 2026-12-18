@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: office-scene
 supersedes:
-approved_by:
-approved_at:
+approved_by: owner (independent spec review PASS, #326 3742ada)
+approved_at: 2026-12-18
 ---
 
 # 0076: Office mascots wherever an agent shows a small icon
@@ -46,14 +46,14 @@ Each place that shows a small icon of an agent (the rows of the Organization vie
 
 ## Edge cases
 
-| Case | Kind | Required behavior |
-|---|---|---|
-| An agent whose kind the office does not know. | Boundary | The general mascot, as in the Office view (FR-001). |
-| Hundreds of rows shown. | Boundary | The tree scrolls as today and PB-4 holds (FR-003). |
-| The person picks another icon color. | Boundary | The mascots keep their colors, as in the Office view (FR-001, 0071/PB-3). |
-| The 3D scene cannot draw or is lost. | Failure | Places keep their mascots, because they do not need the scene, and never show an error because of it (FR-003). |
-| The mascot of a kind cannot be made. | Failure | The place shows the kind mascot or the general mascot, as the desk does; with no mascot at all, the character of 0032/FR-001; the text stays (FR-001). |
-| A temp row. | Boundary | The temp shows the mascot of its kind, as its desk does (FR-001). |
+| Case                                          | Kind     | Required behavior                                                                                                                                      |
+| --------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An agent whose kind the office does not know. | Boundary | The general mascot, as in the Office view (FR-001).                                                                                                    |
+| Hundreds of rows shown.                       | Boundary | The tree scrolls as today and PB-4 holds (FR-003).                                                                                                     |
+| The person picks another icon color.          | Boundary | The mascots keep their colors, as in the Office view (FR-001, 0071/PB-3).                                                                              |
+| The 3D scene cannot draw or is lost.          | Failure  | Places keep their mascots, because they do not need the scene, and never show an error because of it (FR-003).                                         |
+| The mascot of a kind cannot be made.          | Failure  | The place shows the kind mascot or the general mascot, as the desk does; with no mascot at all, the character of 0032/FR-001; the text stays (FR-001). |
+| A temp row.                                   | Boundary | The temp shows the mascot of its kind, as its desk does (FR-001).                                                                                      |
 
 ## Assumptions
 
