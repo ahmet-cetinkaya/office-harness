@@ -112,6 +112,10 @@ impl KeptEntryStore for JournalWatchingStore {
         self.inner.insert(entry)
     }
 
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        self.inner.insert_at_head(entry)
+    }
+
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {
         self.inner.replace(old, new)
     }
