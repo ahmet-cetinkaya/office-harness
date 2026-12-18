@@ -10,6 +10,6 @@ Evaluated 2026-12-17 by the spec writer and again on 2026-12-18 after the review
 - [x] At least two PRESERVED statements name behavior that must keep working.
 - [x] At most ten requirements in this change.
 - [x] Defaults are recorded under Assumptions.
-- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. One fallback rule (FR-001) is the source that the MODIFIED entries refer to.
+- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. One fallback rule (FR-001) is the source that the MODIFIED entries refer to, and 0032/SC-007 is modified to hold only for the fallback characters.
 - [x] No open [NEEDS CLARIFICATION] marker. The owner-side decisions are recorded under Clarifications (decided on the owner's behalf, the owner may overturn).
 - [ ] An independent read of this revision agrees with the marks above.
