@@ -34,6 +34,7 @@ use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
+use crate::common::briefing_start::PlannedBriefing;
 use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters,
@@ -1191,8 +1192,10 @@ impl FakeBriefings {
 }
 
 impl BriefingQueue for FakeBriefings {
-    fn queue_first(&self, agent_id: AgentId) {
-        self.queued.lock().expect("queued").push(agent_id);
+    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+        if typed.is_some() {
+            self.queued.lock().expect("queued").push(agent_id);
+        }
     }
 }
 

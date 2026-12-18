@@ -1130,10 +1130,21 @@ impl SendDirectiveHandler {
             .person_changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        // Taken before the removal, so no watch pass queues the update again
+        // between the two.
+        let mut settled = self.settled_briefings();
         let entry = self.queue.remove_by_person(target, entry_id, version)?;
         if entry.origin.is_briefing_update() {
-            self.settle_briefing(target, entry.text.clone());
+            // The text is built at delivery, so the briefing of now is the
+            // one the person refused, even when the list showed an older one.
+            let refused = self
+                .briefing_texts
+                .as_ref()
+                .and_then(|texts| texts.current(target))
+                .map_or_else(|| entry.text.clone(), |briefing| briefing.text);
+            settled.insert(target, refused);
         }
+        drop(settled);
         if let Some(task) = entry.origin.task() {
             self.task_withdrawn(target, task);
         }
@@ -1520,9 +1531,7 @@ impl SendDirectiveHandler {
         else {
             return false;
         };
-        let mut settled = self.settled_briefings();
-        // A new session has seen no briefing yet.
-        settled.remove(&target);
+        let _settled = self.settled_briefings();
         let waiting_updates = self
             .queue
             .waiting_of(target)
@@ -1531,8 +1540,19 @@ impl SendDirectiveHandler {
         for waiting in waiting_updates {
             let _already_gone = self.queue.remove_by_office(target, waiting.entry_id);
         }
+        // A row the store could not remove keeps its update, so at most one
+        // waits; the next round removes it.
+        if self.has_briefing_update_waiting(target) {
+            return false;
+        }
         let entry = self.briefing_update_entry(target, &briefing.text);
         matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. })
+    }
+
+    /// Forgets the briefing that needed no update: a new session of `target`
+    /// started, with its own given briefing or a queued one (0068/D8).
+    pub fn briefing_session_started(&self, target: AgentId) {
+        self.settled_briefings().remove(&target);
     }
 
     fn briefing_update_entry(&self, target: AgentId, briefing: &str) -> WaitingDirective {
@@ -1550,10 +1570,6 @@ impl SendDirectiveHandler {
         self.settled_briefings
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn settle_briefing(&self, target: AgentId, briefing: String) {
-        self.settled_briefings().insert(target, briefing);
     }
 
     /// The targets that have an entry waiting or being typed.
@@ -1792,11 +1808,16 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         };
+        // Taken before the head leaves the list, so no watch pass queues the
+        // same text while it is typed.
+        let mut settled = self.settled_briefings();
         if !self.queue.take_head(&current) {
+            drop(settled);
             self.queue.release(target);
             return;
         }
-        self.settle_briefing(target, current.text.clone());
+        settled.insert(target, current.text.clone());
+        drop(settled);
         let typed = self.type_claimed(target, &current.text, None);
         match typed {
             Ok(Delivery::Submitted) => texts.record_given(target, briefing),

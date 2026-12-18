@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::briefing_start::PlannedBriefing;
 use agent_application::common::errors::ApplicationError;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
@@ -830,10 +832,45 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
     }
 }
 
+/// The agents whose last start queued its briefing typed, with the reason of
+/// that way, so the paste is kept and recorded as the start's briefing
+/// (0068 FR-002). Each start sets or clears its agent's entry.
+#[derive(Clone, Default)]
+pub struct TypedStarts(Arc<Mutex<HashMap<AgentId, TypedStart>>>);
+
+/// A start whose briefing waits typed, and why it could not be passed.
+struct TypedStart {
+    reason: Option<String>,
+}
+
+impl TypedStarts {
+    /// `typed` is the briefing the start queued; `None` clears the entry.
+    pub fn note(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+        let mut starts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match typed {
+            Some(planned) => starts.insert(
+                agent_id,
+                TypedStart {
+                    reason: planned.reason.clone(),
+                },
+            ),
+            None => starts.remove(&agent_id),
+        };
+    }
+
+    fn take(&self, agent_id: AgentId) -> Option<TypedStart> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&agent_id)
+    }
+}
+
 /// Keeps and records briefing updates (0068/D8).
 pub struct BriefingTextsBridge {
     briefing: BriefingService,
     agents: Arc<dyn AgentStore>,
+    typed_starts: TypedStarts,
     clock: Arc<dyn Clock>,
     recorder: ActionJournal,
     alerts: StorageAlerts,
@@ -844,6 +881,7 @@ impl BriefingTextsBridge {
     pub fn new(
         briefing: BriefingService,
         agents: Arc<dyn AgentStore>,
+        typed_starts: TypedStarts,
         clock: Arc<dyn Clock>,
         recorder: ActionJournal,
         alerts: StorageAlerts,
@@ -851,6 +889,7 @@ impl BriefingTextsBridge {
         Self {
             briefing,
             agents,
+            typed_starts,
             clock,
             recorder,
             alerts,
@@ -860,19 +899,11 @@ impl BriefingTextsBridge {
 
 impl BriefingTexts for BriefingTextsBridge {
     fn takes_updates(&self, agent_id: AgentId) -> bool {
-        let agent = match self.agents.find(agent_id) {
-            Ok(Some(agent)) => agent,
-            Ok(None) => return false,
+        match self.agents.find(agent_id) {
+            Ok(agent) => agent.as_ref().is_some_and(takes_briefing_updates),
             Err(error) => {
                 self.alerts
                     .report_disk_failure(&format!("the agent store failed: {error}"));
-                return false;
-            }
-        };
-        match self.briefing.given(agent_id) {
-            Ok(given) => takes_briefing_updates(&agent, given.as_ref()),
-            Err(error) => {
-                self.report_storage(&error);
                 false
             }
         }
@@ -905,14 +936,21 @@ impl BriefingTexts for BriefingTextsBridge {
         }
     }
 
+    /// The paste of a typed start is that start's briefing, with the reason
+    /// of its way; any other paste is a briefing update.
     fn record_given(&self, agent_id: AgentId, briefing: BriefingText) {
+        let typed_start = self.typed_starts.take(agent_id);
+        let (source, reason) = match &typed_start {
+            Some(start) => (BriefingSource::SessionStart, start.reason.clone()),
+            None => (BriefingSource::BriefingUpdate, None),
+        };
         let given = GivenBriefing {
             agent_id,
             text: briefing.text,
             given_at: self.clock.now(),
             way: BriefingWay::Typed,
-            source: BriefingSource::BriefingUpdate,
-            reason: None,
+            source,
+            reason,
             cut_parts: briefing
                 .cut_parts
                 .iter()
@@ -923,10 +961,20 @@ impl BriefingTexts for BriefingTextsBridge {
             self.report_storage(&error);
         }
         let _office = ActorScope::enter(Actor::Office);
-        if let Err(error) = self
-            .recorder
-            .record(agent_id, AgentAction::BriefingUpdateGiven, None)
-        {
+        let recorded = if typed_start.is_some() {
+            // The same detail as a start that passed its briefing.
+            let way = given.way.as_str();
+            let detail = given
+                .reason
+                .as_ref()
+                .map_or_else(|| way.to_owned(), |reason| format!("{way}: {reason}"));
+            self.recorder
+                .record_detailed(agent_id, AgentAction::BriefingGiven, None, Some(&detail))
+        } else {
+            self.recorder
+                .record(agent_id, AgentAction::BriefingUpdateGiven, None)
+        };
+        if let Err(error) = recorded {
             self.alerts
                 .report_disk_failure(&format!("the action record failed: {error}"));
         }

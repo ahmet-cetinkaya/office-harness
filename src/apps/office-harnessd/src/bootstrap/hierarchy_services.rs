@@ -47,7 +47,8 @@ use crate::bridges::{
     PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
     ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
     TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
-    TempAgentsBridge, TempObjectiveBridge, spawn_briefing_watch, spawn_waiting_list_watch,
+    TempAgentsBridge, TempObjectiveBridge, TypedStarts, spawn_briefing_watch,
+    spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -98,6 +99,8 @@ pub struct HierarchyServices {
     pub answer_outcomes: AnswerOutcomesBridge,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
     pub briefing: BriefingService,
+    /// The starts whose briefing waits typed in the queue (0068 FR-002).
+    pub typed_starts: TypedStarts,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -260,6 +263,7 @@ pub fn build_hierarchy_services(
         needs_you.clone(),
         read_agent.clone(),
     );
+    let typed_starts = TypedStarts::default();
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -281,6 +285,7 @@ pub fn build_hierarchy_services(
             briefing_texts: Some(Arc::new(BriefingTextsBridge::new(
                 briefing.clone(),
                 Arc::clone(&agents),
+                typed_starts.clone(),
                 Arc::new(SystemClock),
                 agent.journal.clone(),
                 alerts.clone(),
@@ -355,6 +360,7 @@ pub fn build_hierarchy_services(
         task_registry,
         answer_outcomes,
         briefing,
+        typed_starts,
     })
 }
 

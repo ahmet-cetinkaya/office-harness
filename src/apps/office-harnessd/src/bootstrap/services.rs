@@ -285,6 +285,7 @@ pub fn start_with(
         .briefing_queue
         .connect(Arc::new(BriefingQueueBridge::new(
             &hierarchy.send_directive,
+            hierarchy.typed_starts.clone(),
         )));
     let secret = build_secret_services(
         &connection,

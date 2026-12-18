@@ -762,7 +762,9 @@ impl DirectiveQueue {
 
     /// Puts `entry` before every waiting entry of its target, under the cap
     /// of `push` (0068 D8): a briefing typed at a start comes before the
-    /// entries that waited for the agent. The store keeps it first.
+    /// entries that waited for the agent, but after an entry whose typing
+    /// began, such as a task directive between its two steps (0052/FR-002).
+    /// The store keeps it first.
     pub fn push_at_head(&self, entry: WaitingDirective) -> DirectivePush {
         let pushed = self.locked_reporting(|queues, messages| {
             if queues.closed {
@@ -776,9 +778,14 @@ impl DirectiveQueue {
                 messages.push(format!("{ALERT_PREFIX}{message}"));
                 return DirectivePush::NotKept;
             }
-            queue.waiting.push_front(entry);
+            let at = queue
+                .waiting
+                .iter()
+                .take_while(|waiting| waiting.typing_begun)
+                .count();
+            queue.waiting.insert(at, entry);
             DirectivePush::Added {
-                position: queue.place_of(0),
+                position: queue.place_of(at),
             }
         });
         self.work.notify_all();

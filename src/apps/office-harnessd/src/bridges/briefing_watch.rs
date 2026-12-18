@@ -6,15 +6,16 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::briefing_start::PlannedBriefing;
 use agent_application::common::interfaces::{AgentStore, BriefingQueue};
-use agent_application::common::models::GivenBriefing;
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
-use agent_domain::services::{BriefingWay, briefing_kind, command_program_stem};
+use agent_domain::services::{briefing_kind, command_program_stem};
 use agent_presentation::mappings::briefing_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use kernel::{AgentId, Timestamp};
 
+use super::TypedStarts;
 use crate::bootstrap::ServerLog;
 use crate::server::EventHub;
 
@@ -37,20 +38,27 @@ struct SectionState {
 /// alive after the server stops.
 pub struct BriefingQueueBridge {
     handler: Weak<SendDirectiveHandler>,
+    typed_starts: TypedStarts,
 }
 
 impl BriefingQueueBridge {
     #[must_use]
-    pub fn new(handler: &Arc<SendDirectiveHandler>) -> Self {
+    pub fn new(handler: &Arc<SendDirectiveHandler>, typed_starts: TypedStarts) -> Self {
         Self {
             handler: Arc::downgrade(handler),
+            typed_starts,
         }
     }
 }
 
 impl BriefingQueue for BriefingQueueBridge {
-    fn queue_first(&self, agent_id: AgentId) {
-        if let Some(handler) = self.handler.upgrade() {
+    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+        let Some(handler) = self.handler.upgrade() else {
+            return;
+        };
+        handler.briefing_session_started(agent_id);
+        self.typed_starts.note(agent_id, typed);
+        if typed.is_some() {
             handler.push_briefing_update_first(agent_id);
         }
     }
@@ -128,7 +136,7 @@ fn watch_pass(
             if !differs {
                 // The briefing the agent has is the one it would get now.
                 briefing.forget_failure(agent.id);
-            } else if takes_briefing_updates(agent, given.as_ref()) {
+            } else if takes_briefing_updates(agent) {
                 handler.push_briefing_update(agent.id, &current.text);
             }
         }
@@ -144,11 +152,12 @@ fn watch_pass(
     changed
 }
 
-/// Whether a briefing update may be typed into the agent now: it waits for
-/// input, its program is a known kind, and its start did not keep the way
-/// `none`. A script or a shell never takes one, since typed text there runs
-/// as commands; a starting agent gets its briefing from its start.
-pub fn takes_briefing_updates(agent: &Agent, given: Option<&GivenBriefing>) -> bool {
+/// Whether a briefing update may be typed into the agent now: it works or
+/// waits for input and its program is a known kind. A script or a shell never
+/// takes one, since typed text there runs as commands; a starting agent gets
+/// its briefing from its start. A row of the way `none` is no reason: it is
+/// left from a command before the current one.
+pub fn takes_briefing_updates(agent: &Agent) -> bool {
     let is_ready = matches!(
         agent.status,
         AgentStatus::Working | AgentStatus::WaitingForInput
@@ -157,7 +166,7 @@ pub fn takes_briefing_updates(agent: &Agent, given: Option<&GivenBriefing>) -> b
         .as_deref()
         .and_then(briefing_kind)
         .is_some();
-    is_ready && is_known_kind && given.is_none_or(|given| given.way != BriefingWay::None)
+    is_ready && is_known_kind
 }
 
 #[cfg(test)]

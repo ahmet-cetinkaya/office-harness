@@ -97,7 +97,7 @@ pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChange
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     BriefingTextsBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
-    DirectiveWriterBridge, TaskOrder, TempObjectiveBridge,
+    DirectiveWriterBridge, TaskOrder, TempObjectiveBridge, TypedStarts,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{

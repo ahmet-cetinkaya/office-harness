@@ -313,7 +313,7 @@ fn the_update_of_a_start_goes_first_and_replaces_a_waiting_one() {
 }
 
 #[test]
-fn the_update_of_a_start_comes_after_a_withdraw_of_the_same_briefing() {
+fn a_new_session_forgets_the_withdrawn_briefing() {
     let family = family();
     let texts = FakeBriefingTexts::with_current(FIRST);
     let harness = briefing_harness(&family, &texts);
@@ -325,6 +325,7 @@ fn the_update_of_a_start_comes_after_a_withdraw_of_the_same_briefing() {
         .withdraw_by_person(family.member, update.entry_id, update.version)
         .expect("withdrawn");
 
+    harness.handler.briefing_session_started(family.member);
     assert!(harness.handler.push_briefing_update_first(family.member));
     harness.set_readiness(Readiness::Ready);
     harness.deliver_all();
@@ -387,4 +388,44 @@ fn a_claim_that_moved_during_the_build_is_not_refreshed() {
         None
     );
     assert_eq!(waiting_update(&harness, &family).text, SECOND);
+}
+
+#[test]
+fn a_withdraw_refuses_the_briefing_of_now_not_the_older_listed_text() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+    let update = waiting_update(&harness, &family);
+
+    harness
+        .handler
+        .withdraw_by_person(family.member, update.entry_id, update.version)
+        .expect("withdrawn");
+
+    assert!(!push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn the_update_of_a_start_waits_behind_an_entry_whose_typing_began() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "the task");
+    let task = harness.handler.queue.waiting_of(family.member)[0].clone();
+    assert!(
+        harness
+            .handler
+            .queue
+            .begin_steps(family.member, task.entry_id, task.version)
+    );
+
+    assert!(harness.handler.push_briefing_update_first(family.member));
+
+    let waiting = harness.handler.queue.waiting_of(family.member);
+    let texts_in_order: Vec<&str> = waiting.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(texts_in_order, vec!["the task", FIRST]);
 }

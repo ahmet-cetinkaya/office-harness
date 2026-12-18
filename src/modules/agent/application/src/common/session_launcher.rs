@@ -624,7 +624,7 @@ impl SessionLauncher {
             outcome
                 .briefing_to_queue
                 .clone_from(&launch.briefing.to_queue);
-            self.queue_briefing(agent.id, outcome.briefing_to_queue.as_ref());
+            self.tell_briefing_queue(agent.id, outcome.briefing_to_queue.as_ref());
         }
         Ok(outcome)
     }
@@ -933,12 +933,13 @@ impl SessionLauncher {
         })
     }
 
-    /// The queued briefing is built again when it is typed, so only the
-    /// agent goes to the queue; the given row is kept when the paste is
-    /// confirmed (0068 D7).
-    fn queue_briefing(&self, agent_id: kernel::AgentId, planned: Option<&PlannedBriefing>) {
-        if let (Some(_), Some(queue)) = (planned, &self.briefing_queue) {
-            queue.queue_first(agent_id);
+    /// Every spawn that did not fail tells the queue, which forgets what the
+    /// last session needed no update for. A queued briefing is built again
+    /// when it is typed; its given row is kept when the paste is confirmed
+    /// (0068 D7).
+    fn tell_briefing_queue(&self, agent_id: kernel::AgentId, typed: Option<&PlannedBriefing>) {
+        if let Some(queue) = &self.briefing_queue {
+            queue.session_started(agent_id, typed);
         }
     }
 
