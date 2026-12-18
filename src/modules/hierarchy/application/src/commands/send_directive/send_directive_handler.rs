@@ -48,6 +48,7 @@ pub(crate) fn not_running_error(
 
 /// Why the Briefing section says that a briefing update was not given.
 const BRIEFING_BUILD_FAILED: &str = "the briefing could not be built";
+const BRIEFING_NOT_SHOWN: &str = "the briefing was typed but did not show at the input line";
 
 /// The record text of a directive that was typed but got no Enter
 /// (0012/FR-003).
@@ -1516,9 +1517,13 @@ impl SendDirectiveHandler {
     /// Puts one briefing update with `briefing`, the briefing the office
     /// would give now, into `target`'s queue, and says whether it went in.
     /// At most one waits; none goes in for the briefing being typed or the
-    /// one the person withdrew, and a full queue keeps it out until there is
-    /// room: the watch tries on each pass (0068/D8, PB-2).
+    /// one the person withdrew, or for an agent asleep or going to sleep
+    /// (0068/FR-004), and a full queue keeps it out until there is room: the
+    /// watch tries on each pass (0068/D8, PB-2).
     pub fn push_briefing_update(&self, target: AgentId, briefing: &str) -> bool {
+        if self.targets.is_asleep(target) {
+            return false;
+        }
         let settled = self.settled_briefings();
         let is_settled = settled.get(&target).is_some_and(|text| text == briefing);
         if is_settled || self.has_briefing_update_waiting(target) {
@@ -1547,8 +1552,12 @@ impl SendDirectiveHandler {
     }
 
     /// Puts the briefing of the last start of `target` into the queue again
-    /// when the start could not, and says whether it went in (0068 D9).
+    /// when the start could not, and says whether it went in (0068 D9); an
+    /// agent asleep or going to sleep gets its briefing at its next start.
     pub fn push_unqueued_start(&self, target: AgentId) -> bool {
+        if self.targets.is_asleep(target) {
+            return false;
+        }
         let unqueued = self.unqueued_starts().get(&target).cloned();
         unqueued.is_some_and(|start| self.push_briefing_update_first(target, start))
     }
@@ -1902,7 +1911,12 @@ impl SendDirectiveHandler {
                     settled.remove(&target);
                 }
             }
-            Ok(Delivery::Unsubmitted) => {}
+            // No Enter followed, so it is not given. The settled mark keeps
+            // it from being typed again until the briefing changes, and the
+            // section says why it waits.
+            Ok(Delivery::Unsubmitted) => {
+                texts.record_failure(target, BRIEFING_NOT_SHOWN.to_owned());
+            }
         }
         self.queue.typed_settled(target, current.entry_id);
     }
