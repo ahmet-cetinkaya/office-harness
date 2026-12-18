@@ -281,6 +281,8 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("secret_store", SECRET_TABLE),
     ("notification_notifications", HISTORY),
     ("notification_needs_you", HISTORY),
+    // A confirmation item names agents by the ids of this office (0074).
+    ("notification_confirmations", HISTORY),
     ("audit_actions", HISTORY),
     ("agent_schema_version", MIGRATION_LEDGER),
     ("audit_schema_version", MIGRATION_LEDGER),

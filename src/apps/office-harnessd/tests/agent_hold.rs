@@ -570,8 +570,10 @@ async fn an_agent_connection_asking_to_change_a_place_or_a_name_is_refused_and_r
 
     for (kind, request) in &requests {
         let answer = setup.call(kind, request).await;
+        // These kinds reach the structure route of 0074, which refuses a
+        // team lead by its role.
         assert!(
-            refusal_message(&answer).contains("an agent may only create, start, stop"),
+            refusal_message(&answer).contains("only a CEO agent"),
             "{kind}: {answer}"
         );
     }
