@@ -1247,3 +1247,159 @@ test("an open menu keeps focus in the menu when a status change removes the focu
   await expect(menu.getByRole("menuitem", { name: "Stop" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
 });
+
+// The icon layout hides the Floors list, so the keyboard has no other way to
+// a floor menu: the desk menu carries the entries of its floor, and a floor
+// with no desk is a tab stop.
+const ICON_LAYOUT = { width: 1100, height: 800 };
+const WIDE_LAYOUT = { width: 1400, height: 800 };
+const TAB_LIMIT = 60;
+const FLOOR_ENTRIES_OF_DESK: [string, string[]][] = [
+  [agentId(0), ["New team", "New agent"]],
+  [agentId(1), ["New member", "From template"]],
+  [agentId(3), ["New agent"]],
+];
+
+async function openIconLayoutOffice(page: Page): Promise<void> {
+  await page.setViewportSize(ICON_LAYOUT);
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await expect(deskOf(page, agentId(1))).toBeVisible();
+}
+
+/** An office whose CEO floor has no desk: the one floor with no desk. */
+async function openOfficeWithoutCeoDesk(
+  page: Page,
+  viewport: { width: number; height: number },
+): Promise<void> {
+  await page.setViewportSize(viewport);
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, {
+    agents: agents.filter((known) => known.id !== agentId(0)),
+    projects: [],
+    hierarchy: { ...hierarchy, ceo: null },
+  });
+  await expect(deskOf(page, agentId(1))).toBeVisible();
+}
+
+async function pressTabUntilFocused(
+  page: Page,
+  target: Locator,
+): Promise<void> {
+  await page.locator("body").press("Tab");
+  for (let step = 0; step < TAB_LIMIT; step += 1) {
+    if (await target.evaluate((element) => element === document.activeElement))
+      return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+test("icon layout: the desk menu lists its entries and then, set apart, the entries of its floor, by a secondary click and by the Menu key", async ({
+  page,
+}) => {
+  await openIconLayoutOffice(page);
+  await expect(floorEntry(page, "ceo")).toHaveCount(0);
+
+  for (const [id, floorLabels] of FLOOR_ENTRIES_OF_DESK) {
+    const deskLabels = await organizationMenus(page, [id]);
+    // A desk menu that offers an entry of its floor already shows it once.
+    const expected = [
+      ...deskLabels[id],
+      ...floorLabels.filter((label) => !deskLabels[id].includes(label)),
+    ];
+    const byClick = await openMenuOnDesk(page, id);
+    expect(await labelsOf(byClick)).toEqual(expected);
+    await expect(byClick.getByRole("separator")).not.toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(byClick).toHaveCount(0);
+
+    for (const key of MENU_KEYS) {
+      await deskOf(page, id).focus();
+      await page.keyboard.press(key);
+      const byKey = menuOf(page, id);
+      await expect(byKey).toBeVisible();
+      expect(await labelsOf(byKey)).toEqual(expected);
+      await page.keyboard.press("Escape");
+      await expect(byKey).toHaveCount(0);
+      await expect(deskOf(page, id)).toBeFocused();
+    }
+  }
+});
+
+test("icon layout: picking New member from a desk menu opens the form of its team and Escape returns focus to the floor", async ({
+  page,
+}) => {
+  await openIconLayoutOffice(page);
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await menu.getByRole("menuitem", { name: "New member", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "New member of team Team 1" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(floorGroup(page, "team-1")).toBeFocused();
+
+  const ceoMenu = await openMenuOnDesk(page, agentId(0));
+  await ceoMenu
+    .getByRole("menuitem", { name: "New agent", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
+});
+
+test("wide layout: the desk menu has no floor entries", async ({ page }) => {
+  await page.setViewportSize(WIDE_LAYOUT);
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const menu = await openMenuOnDesk(page, agentId(1));
+  const labels = await labelsOf(menu);
+  expect(labels).not.toContain("New member");
+  expect(labels).not.toContain("From template");
+  await expect(floorEntry(page, "team-1")).toBeVisible();
+});
+
+test("icon layout: a floor with no desk is one tab stop, and the Menu key and Shift+F10 open its floor menu", async ({
+  page,
+}) => {
+  await openOfficeWithoutCeoDesk(page, ICON_LAYOUT);
+  const floor = floorGroup(page, "ceo");
+  await expect(floor).toHaveAttribute("tabindex", "0");
+  await expect(floor).toHaveAttribute("role", "group");
+  await expect(
+    officeScene(page).locator('[data-floor][tabindex="0"]'),
+  ).toHaveCount(1);
+  await pressTabUntilFocused(page, floor);
+
+  const pointerMenu = await openFloorMenuByClick(page, "ceo");
+  const entries = await labelsOf(pointerMenu);
+  await page.keyboard.press("Escape");
+
+  for (const key of MENU_KEYS) {
+    await floor.focus();
+    await page.keyboard.press(key);
+    const menu = floorMenuOf(page);
+    await expect(menu).toBeVisible();
+    expect(await labelsOf(menu)).toEqual(entries);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(floor).toBeFocused();
+  }
+});
+
+test("wide layout: a floor with no desk is not a tab stop", async ({
+  page,
+}) => {
+  await openOfficeWithoutCeoDesk(page, WIDE_LAYOUT);
+  await expect(floorGroup(page, "ceo")).toHaveAttribute("tabindex", "-1");
+});
+
+test("icon layout: the page with a desk menu that carries floor entries has no serious accessibility violation", async ({
+  page,
+}) => {
+  await openIconLayoutOffice(page);
+  const menu = await openMenuOnDesk(page, agentId(1));
+  await expect(
+    menu.getByRole("menuitem", { name: "New member", exact: true }),
+  ).toBeVisible();
+  await expectNoViolations(page);
+});

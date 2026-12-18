@@ -22,6 +22,7 @@ export { ARCHIVED_STATUS_TEXT, archivedPlaceText } from "./models/row-text";
 export {
   default as RowActionHost,
   type PlaceMenu,
+  type FloorEntries,
   type RowActionSubject,
 } from "./components/row-action-host.svelte";
 export type { PlaceRequest } from "./components/place-dialogs.svelte";

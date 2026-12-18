@@ -386,6 +386,7 @@
       onSceneCheck={windowStore.setSceneCheck}
       bind:sceneState
       bind:openFloorMenuFromList
+      isFloorsListHidden={windowStore.state.layoutMode === "icons"}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "organization"}

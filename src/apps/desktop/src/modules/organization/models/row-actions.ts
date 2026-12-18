@@ -25,8 +25,11 @@ export type RowActionId =
   | "delete_team"
   | "delete_project";
 
-/** The menu groups, in menu order, each set off by a separator (design). */
-const GROUP_ORDER = ["run", "place", "add", "remove"] as const;
+/**
+ * The menu groups, in menu order, each set off by a separator (design). The
+ * floor group holds the entries that a view adds, such as those of a floor.
+ */
+const GROUP_ORDER = ["run", "place", "add", "remove", "floor"] as const;
 export type RowActionGroup = (typeof GROUP_ORDER)[number];
 
 export interface RowAction {
@@ -124,6 +127,35 @@ export function rowActions(row: ActionRow): RowAction[] {
     default:
       return [];
   }
+}
+
+/** One entry that a view adds to the end of a row menu. */
+export interface AddedEntry {
+  id: string;
+  label: string;
+}
+
+/** An entry of a row menu, with or without the entries that a view added. */
+export interface MenuItem {
+  id: string;
+  label: string;
+  group: RowActionGroup;
+  isDanger: boolean;
+}
+
+/**
+ * The row actions followed by the added entries, which the menu sets off in
+ * the floor group. An entry that the row already offers shows once, as the
+ * row's own action.
+ */
+export function withAddedEntries(
+  actions: readonly RowAction[],
+  added: readonly AddedEntry[],
+): MenuItem[] {
+  const addedItems = added
+    .filter((entry) => !actions.some((action) => action.id === entry.id))
+    .map((entry) => ({ ...entry, group: "floor" as const, isDanger: false }));
+  return [...actions, ...addedItems];
 }
 
 /** An archived agent offers Open, Restore, and Delete permanently, and no other action (0044/FR-005). */

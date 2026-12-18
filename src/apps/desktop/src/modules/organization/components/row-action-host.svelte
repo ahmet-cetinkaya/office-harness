@@ -15,8 +15,20 @@
     /** Names the opener, so that focus can go back to it when the menu closes. */
     key: string;
     label: string;
-    entries: readonly { id: string; label: string; request: PlaceRequest }[];
+    entries: readonly PlaceEntry[];
     anchor: MenuAnchor;
+  }
+
+  export interface PlaceEntry {
+    id: string;
+    label: string;
+    request: PlaceRequest;
+  }
+
+  /** The entries of a floor menu that a desk menu carries, and the floor that gets focus after a pick. */
+  export interface FloorEntries {
+    key: string;
+    entries: readonly PlaceEntry[];
   }
 </script>
 
@@ -31,7 +43,11 @@
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { effectiveChoice, type PanelStore } from "../../panel";
-  import { rowActions, type RowActionId } from "../models/row-actions";
+  import {
+    rowActions,
+    withAddedEntries,
+    type RowActionId,
+  } from "../models/row-actions";
   import { agentPlaceIn } from "../models/place-choices";
   import ArchiveDialog from "./archive-dialog.svelte";
   import PlaceDialogs from "./place-dialogs.svelte";
@@ -120,16 +136,21 @@
   let menu = $state<{
     subject: RowActionSubject;
     anchor: MenuAnchor;
+    floor: FloorEntries | null;
   } | null>(null);
 
-  /** Answers whether the menu opened; a subject with no action has none. */
+  /**
+   * Answers whether the menu opened; a subject with no action has none. With
+   * `floor`, its entries follow the subject's actions, set apart.
+   */
   export function openMenu(
     subject: RowActionSubject,
     anchor: MenuAnchor | null,
+    floor: FloorEntries | null = null,
   ): boolean {
     if (anchor === null || rowActions(subject).length === 0) return false;
     placeMenu = null;
-    menu = { subject, anchor };
+    menu = { subject, anchor, floor };
     return true;
   }
 
@@ -258,11 +279,16 @@
   }
 
   /** Runs a picked action only while the subject's current list still holds it (0075/D4). */
-  function runPicked(id: RowActionId): void {
+  function runPicked(id: string): void {
     if (menu === null) return;
-    const { subject } = menu;
-    if (!rowActions(subject).some((action) => action.id === id)) return;
-    run(id, subject);
+    const { subject, floor } = menu;
+    const floorEntry = floor?.entries.find((entry) => entry.id === id);
+    if (floor !== null && floorEntry !== undefined) {
+      requestPlace(floorEntry.request, floor.key);
+      return;
+    }
+    const action = rowActions(subject).find((candidate) => candidate.id === id);
+    if (action !== undefined) run(action.id, subject);
   }
 
   /** Runs one row action (FR-007) on the subject it was picked for. */
@@ -372,7 +398,10 @@
     {@const openedKey = menu.subject.key}
     <RowActionMenu
       label={`Actions for ${menu.subject.kind} ${menu.subject.name}`}
-      actions={rowActions(menu.subject)}
+      actions={withAddedEntries(
+        rowActions(menu.subject),
+        menu.floor?.entries ?? [],
+      )}
       anchor={menu.anchor}
       onpick={runPicked}
       onclose={(isPicked) => closeMenu(isPicked, openedKey)}

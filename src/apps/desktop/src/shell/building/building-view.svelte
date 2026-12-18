@@ -23,6 +23,7 @@
   import {
     RowActionHost,
     rowActions,
+    type FloorEntries,
     type MenuAnchor,
     type RowActionSubject,
   } from "../../modules/organization";
@@ -105,6 +106,12 @@
      */
     openFloorMenuFromList?:
       ((floorId: string, anchor: MenuAnchor) => void) | null;
+    /**
+     * True while the Floors list is hidden (the icon layout): the keyboard has
+     * no entry for a floor menu then, so the desk menu carries its floor's
+     * entries and a floor with no desk is a tab stop.
+     */
+    isFloorsListHidden: boolean;
   }
 
   let {
@@ -124,6 +131,7 @@
     onSceneCheck,
     sceneState = $bindable(),
     openFloorMenuFromList = $bindable(null),
+    isFloorsListHidden,
     searchText = $bindable(),
   }: Props = $props();
 
@@ -419,11 +427,31 @@
     if (placed === null) return;
     clearGoneMessage();
     isMenuLeftByPointer = false;
+    isFloorMenuFromList = false;
     floorMenu = null;
     menuSeat = shownDeskIds.indexOf(desk.agentId);
     menuDeskName = desk.name;
     agentMenu = { agentId: desk.agentId, anchor };
-    actionHost?.openMenu(subjectOf(placed.desk, placed.floor), anchor);
+    actionHost?.openMenu(
+      subjectOf(placed.desk, placed.floor),
+      anchor,
+      floorEntriesOfDeskMenu(placed.floor),
+    );
+  }
+
+  // The floor entries that the desk menu carries while the Floors list is
+  // hidden: one menu, one rule (0075).
+  function floorEntriesOfDeskMenu(floor: FloorModel): FloorEntries | null {
+    if (!isFloorsListHidden) return null;
+    return { key: floorKeyOf(floor.id), entries: floorEntriesOf(floor) };
+  }
+
+  function floorEntriesOf(floor: FloorModel) {
+    return floorActions(floor, tree, choice).map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      request: floorRequestOf(entry),
+    }));
   }
 
   const pointOf = (event: MouseEvent) => ({
@@ -516,11 +544,17 @@
     const placed = agentMenu && deskOnFloorOf(agentMenu.agentId);
     return placed ? subjectOf(placed.desk, placed.floor) : null;
   });
+  const menuFloorEntries = $derived.by(() => {
+    const placed = agentMenu && deskOnFloorOf(agentMenu.agentId);
+    return placed ? floorEntriesOfDeskMenu(placed.floor) : null;
+  });
   const menuListKey = $derived(
     menuSubject === null
       ? ""
       : `${menuSubject.name}|${rowActions(menuSubject)
           .map((action) => action.id)
+          .join(",")}|${(menuFloorEntries?.entries ?? [])
+          .map((entry) => entry.id)
           .join(",")}`,
   );
 
@@ -530,7 +564,7 @@
     void menuListKey;
     untrack(() => {
       if (agentMenu === null || menuSubject === null || isMenuAgentGone) return;
-      actionHost?.openMenu(menuSubject, agentMenu.anchor);
+      actionHost?.openMenu(menuSubject, agentMenu.anchor, menuFloorEntries);
     });
   });
 
@@ -547,13 +581,7 @@
           null),
   );
   const floorMenuEntries = $derived(
-    menuFloor === null
-      ? []
-      : floorActions(menuFloor, tree, choice).map((entry) => ({
-          id: entry.id,
-          label: entry.label,
-          request: floorRequestOf(entry),
-        })),
+    menuFloor === null ? [] : floorEntriesOf(menuFloor),
   );
 
   function openFloorMenu(floor: FloorModel, anchor: MenuAnchor): void {
@@ -974,6 +1002,7 @@
               onfocusdesk={ondeskfocus}
               onmenu={(desk, anchor) => openAgentMenu(desk, anchor)}
               onfloormenu={openFloorMenu}
+              {isFloorsListHidden}
               onfailure={onSceneReport}
             />
           </svelte:boundary>

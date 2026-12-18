@@ -62,6 +62,8 @@
     onmenu: (desk: DeskModel, anchor: MenuAnchor) => void;
     /** Secondary click, Menu key, or Shift+F10 on a floor: opens its menu (0075/FR-003). */
     onfloormenu: (floor: Floor, anchor: MenuAnchor) => void;
+    /** True while the Floors list is hidden: a floor with no desk is then a tab stop. */
+    isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
     onfailure: (failure: SceneFailure, error: unknown) => void;
   }
@@ -78,6 +80,7 @@
     onfocusdesk,
     onmenu,
     onfloormenu,
+    isFloorsListHidden,
     onfailure,
   }: Props = $props();
 
@@ -125,10 +128,17 @@
 
   // Without an agent the CEO floor is the one tab stop of the building, so
   // the keyboard reaches the floor menu there; with agents the desks are.
+  // While the Floors list is hidden, no other key reaches the menu of a floor,
+  // so each floor with no desk is a tab stop too.
   const isOfficeEmpty = $derived(layout.desks.length === 0);
 
+  function hasNoDesk(floor: Floor): boolean {
+    return floor.lead === null && floor.others.length === 0;
+  }
+
   function isFloorTabStop(floor: Floor): boolean {
-    return isOfficeEmpty && floor.kind === "ceo";
+    if (isOfficeEmpty && floor.kind === "ceo") return true;
+    return isFloorsListHidden && hasNoDesk(floor);
   }
 
   // A desk opens its own menu and prevents the default, which bubbles here.
