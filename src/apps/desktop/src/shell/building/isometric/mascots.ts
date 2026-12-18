@@ -54,7 +54,7 @@ const FADED_SATURATION = 0.4;
 export const FADED_OPACITY = 0.55;
 
 /** Where a mascot stands in its art: the bottom middle of the body. */
-const STAND_POINT: Point = { x: 32, y: 46 };
+export const STAND_POINT: Point = { x: 32, y: 46 };
 /** Few sides, so that the light shows each face. */
 const ROUND_SIDES = 10;
 const BODY_CAP_SEGMENTS = 3;

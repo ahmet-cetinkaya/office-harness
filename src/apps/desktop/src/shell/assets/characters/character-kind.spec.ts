@@ -12,6 +12,9 @@ import {
 } from "./character-kind";
 
 const MAX_ART_BYTES = 20 * 1024;
+/** The limits of the still pictures (0076/D6): the arch of gemini is the largest. */
+const MAX_PICTURE_BYTES = 240 * 1024;
+const MAX_PICTURE_SET_BYTES = 800 * 1024;
 const SVG = "<svg></svg>";
 /** The fill of the body rectangle, 30 wide, as the isometric spec reads it. */
 const BODY_FILL =
@@ -119,5 +122,24 @@ describe("art files", () => {
     const path = join(import.meta.dir, name);
     expect(statSync(path).size).toBeLessThan(MAX_ART_BYTES);
     expect(readFileSync(path, "utf8")).not.toMatch(/<(text|tspan|image)\b/);
+  });
+});
+
+describe("mascot pictures (0076/D2)", () => {
+  const folder = join(import.meta.dir, "mascots");
+  const files = readdirSync(folder).filter((name) => name.endsWith(".svg"));
+
+  test.each(files)("%s is small and has no text", (name) => {
+    const path = join(folder, name);
+    expect(statSync(path).size).toBeLessThan(MAX_PICTURE_BYTES);
+    expect(readFileSync(path, "utf8")).not.toMatch(/<(text|tspan|image)\b/);
+  });
+
+  test("the set is small", () => {
+    const total = files.reduce(
+      (sum, name) => sum + statSync(join(folder, name)).size,
+      0,
+    );
+    expect(total).toBeLessThan(MAX_PICTURE_SET_BYTES);
   });
 });

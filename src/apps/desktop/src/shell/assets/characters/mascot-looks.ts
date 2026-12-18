@@ -65,6 +65,13 @@ export function eyeInkOf(
 }
 
 /**
+ * The share by which the still pictures are drawn smaller about the stand point
+ * so that the tallest one lies inside the 64 unit frame. The character component
+ * draws the eyes and the sleep sign with the same share (0076/D3).
+ */
+export const PICTURE_FRAME_FACTOR = 0.97;
+
+/**
  * Whether the faded mascot of `kind` lets the room show through it, as the
  * faded 0032 art does. It is keyed by kind, as the scene keys it, so every
  * look of a kind fades alike.
