@@ -1,6 +1,6 @@
 # Requirements checklist: 0080-agent-private-files
 
-Evaluated 2026-12-18 by the spec writer. The independent read of this revision is still open, so the spec stays draft.
+Evaluated 2026-12-18 by the spec writer; revised after the first independent read (kinds, process entries, per-session state, move rules). The independent read of this revision is still open, so the spec stays draft.
 
 - [x] Every requirement uses an EARS form and has an observable result.
 - [x] No requirement names a technology, file format, or API; the OS mechanism is left to the plan (A1). File names appear as the observed layout of the data folder, in Context and FR-001.
@@ -10,7 +10,7 @@ Evaluated 2026-12-18 by the spec writer. The independent read of this revision i
 - [x] Edge cases cover empty, invalid or boundary, concurrent or failure, and unauthorized inputs.
 - [x] Key entities are listed.
 - [x] At least two PRESERVED statements name behavior that must keep working (5).
-- [x] At most ten requirements in this change (8 ADDED, 1 MODIFIED).
+- [x] At most ten requirements in this change (9 ADDED, 1 MODIFIED).
 - [x] Defaults are recorded under Assumptions and Clarifications; no open [NEEDS CLARIFICATION] marker.
 - [x] The one MODIFIED entry (0001/FR-009) was taken word for word from the living spec on main and only adds.
 - [x] Alternatives that were not chosen are recorded under Out of scope with the reason.
