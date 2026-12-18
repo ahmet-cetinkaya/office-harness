@@ -22,7 +22,7 @@ import type { PlacedRoomProp } from "./prop-placement";
 import { PROP_SIZES, type ScenePropPlacement } from "./room-furniture";
 import { buildProp, propPartsOf, type PropParts } from "./room-props";
 import { sceneColorsOf, TONE_TOKENS } from "./scene-colors";
-import { shadeOf } from "./scene";
+import { shadeOf } from "./light";
 
 const TOKENS_FILE = join(import.meta.dir, "../../../styles/tokens.css");
 const TOLERANCE = 1e-6;
