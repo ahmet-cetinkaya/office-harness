@@ -99,6 +99,12 @@
      * until "Try again" (0051/FR-005).
      */
     sceneState: SceneState | null;
+    /**
+     * Set while the view shows: opens the menu of a floor for an entry of the
+     * Floors list, which lives outside the view (0075/FR-003).
+     */
+    openFloorMenuFromList?:
+      ((floorId: string, anchor: MenuAnchor) => void) | null;
   }
 
   let {
@@ -117,6 +123,7 @@
     appVersion,
     onSceneCheck,
     sceneState = $bindable(),
+    openFloorMenuFromList = $bindable(null),
     searchText = $bindable(),
   }: Props = $props();
 
@@ -363,6 +370,9 @@
   let actionHost = $state<ReturnType<typeof RowActionHost>>();
   let agentMenu = $state<{ agentId: string; anchor: MenuAnchor } | null>(null);
   let floorMenu = $state<{ floorId: string; anchor: MenuAnchor } | null>(null);
+  // Focus returns to the entry that opened the floor menu, which is in the
+  // Floors list, not in the scene.
+  let isFloorMenuFromList = false;
   let renaming = $state<{ agentId: string; name: string } | null>(null);
   let goneMessage = $state<string | null>(null);
   let goneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -549,9 +559,25 @@
   function openFloorMenu(floor: FloorModel, anchor: MenuAnchor): void {
     clearGoneMessage();
     isMenuLeftByPointer = false;
+    isFloorMenuFromList = false;
     agentMenu = null;
     floorMenu = { floorId: floor.id, anchor };
   }
+
+  function openFloorMenuForListEntry(
+    floorId: string,
+    anchor: MenuAnchor,
+  ): void {
+    const floor = building.floors.find((candidate) => candidate.id === floorId);
+    if (floor === undefined) return;
+    openFloorMenu(floor, anchor);
+    isFloorMenuFromList = true;
+  }
+
+  $effect(() => {
+    openFloorMenuFromList = openFloorMenuForListEntry;
+    return () => (openFloorMenuFromList = null);
+  });
 
   // The list follows the office while the menu is open, and a floor that
   // leaves takes its menu with it.
@@ -611,10 +637,17 @@
   });
 
   function floorElement(floorId: string): HTMLElement | null {
+    if (isFloorMenuFromList) return floorListEntry(floorId);
     return (
       buildingRoot?.querySelector<HTMLElement>(
         `${FLOOR_SELECTOR}[data-floor="${CSS.escape(floorId)}"]`,
       ) ?? null
+    );
+  }
+
+  function floorListEntry(floorId: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      `[data-floor-row="${CSS.escape(floorId)}"]`,
     );
   }
 

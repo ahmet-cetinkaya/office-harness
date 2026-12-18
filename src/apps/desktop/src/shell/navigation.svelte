@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import AppMark from "$shared/ui/app-mark.svelte";
+  import type { MenuAnchor } from "../modules/organization";
   import type { Floor } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
   import { VIEW_ICON_PATHS } from "./view-icons";
@@ -16,6 +17,8 @@
     /** The floors of the Office view, listed under the views. */
     floors: readonly Floor[];
     onshowfloor: (floorId: string) => void;
+    /** Opens the menu of a floor of the Office view, at the anchor. */
+    onfloormenu: (floorId: string, anchor: MenuAnchor) => void;
     /** The short Needs you list, between the two groups of rows. */
     children: Snippet;
     /** True while the region shows icons: no floors and no short list. */
@@ -30,6 +33,7 @@
     onshow,
     floors,
     onshowfloor,
+    onfloormenu,
     children,
     isCompact,
     isOfficeHeld,
@@ -156,7 +160,7 @@
       {/if}
       {@render rows(topViews)}
       {#if !isCompact}
-        <FloorsList {floors} onshow={onshowfloor} />
+        <FloorsList {floors} onshow={onshowfloor} onmenu={onfloormenu} />
       {/if}
     </div>
     {#if !isCompact}

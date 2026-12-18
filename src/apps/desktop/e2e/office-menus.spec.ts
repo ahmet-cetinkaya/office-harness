@@ -30,6 +30,8 @@ import {
 
 const AGENTS_IN_COUNT = 10;
 const FLOOR_MENU_RUNS = 5;
+const MENU_KEYS = ["ContextMenu", "Shift+F10"];
+const ANCHOR_GAP_PX = 24;
 const FLOOR_EDGE_INSET_PX = 24;
 const ALPHA = { id: "p-alpha", name: "Alpha", folder: "/work/alpha" };
 const STATUS_REFRESH_RUNS = 5;
@@ -731,6 +733,154 @@ test("the Menu key and Shift+F10 on the empty CEO floor open its menu, and Escap
   }
 });
 
+const floorEntry = (page: Page, floorId: string): Locator =>
+  page.locator(`[data-floor-row="${floorId}"]`);
+
+/** The gap in pixels between two boxes, zero where they touch or overlap. */
+function gapBetween(
+  first: { x: number; y: number; width: number; height: number },
+  second: { x: number; y: number; width: number; height: number },
+): { horizontal: number; vertical: number } {
+  return {
+    horizontal: Math.max(
+      0,
+      first.x - (second.x + second.width),
+      second.x - (first.x + first.width),
+    ),
+    vertical: Math.max(
+      0,
+      first.y - (second.y + second.height),
+      second.y - (first.y + first.height),
+    ),
+  };
+}
+
+async function expectMenuAtEntry(
+  page: Page,
+  menu: Locator,
+  entry: Locator,
+): Promise<void> {
+  const menuBox = (await menu.boundingBox())!;
+  const entryBox = (await entry.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(menuBox.x).toBeGreaterThanOrEqual(0);
+  expect(menuBox.y).toBeGreaterThanOrEqual(0);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+  const gap = gapBetween(menuBox, entryBox);
+  expect(gap.horizontal).toBeLessThanOrEqual(ANCHOR_GAP_PX);
+  expect(gap.vertical).toBeLessThanOrEqual(ANCHOR_GAP_PX);
+}
+
+test("the Menu key and Shift+F10 on each Floors list entry open the menu of that floor like a secondary click, at the entry, and Escape returns focus to the entry", async ({
+  page,
+}) => {
+  await openAlphaOffice(page);
+  const expected: [string, string[]][] = [
+    ["ceo", ["New team", "New agent"]],
+    ["team-1", ["New member", "From template"]],
+    ["team-2", ["New member", "From template"]],
+    ["no-team", ["New agent", "From template"]],
+  ];
+
+  for (const [floorId, labels] of expected) {
+    const byPointer = await openFloorMenuByClick(page, floorId);
+    expect(await labelsOf(byPointer)).toEqual(labels);
+    await page.keyboard.press("Escape");
+    const entry = floorEntry(page, floorId);
+    for (const key of MENU_KEYS) {
+      await entry.focus();
+      await page.keyboard.press(key);
+      const menu = floorMenuOf(page);
+      await expect(menu).toBeVisible();
+      expect(await labelsOf(menu), `${key} on ${floorId}`).toEqual(labels);
+      await expectMenuAtEntry(page, menu, entry);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(entry).toBeFocused();
+    }
+  }
+});
+
+test("a secondary click on a Floors list entry opens the menu of that floor", async ({
+  page,
+}) => {
+  await openAlphaOffice(page);
+  const entry = floorEntry(page, "team-1");
+  await recordContextMenus(page);
+
+  await entry.click({ button: "right" });
+  const menu = floorMenuOf(page);
+  await expect(menu).toBeVisible();
+  expect(await labelsOf(menu)).toEqual(["New member", "From template"]);
+  expect(await contextMenusSeen(page)).toEqual([true]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("picking New agent or New member from a Floors list entry opens the form", async ({
+  page,
+}) => {
+  await openAlphaOffice(page);
+
+  for (const [floorId, item, dialogName] of [
+    ["ceo", "New agent", "New agent"],
+    ["team-1", "New member", "New member of team Team 1"],
+  ]) {
+    await floorEntry(page, floorId).focus();
+    await page.keyboard.press("Shift+F10");
+    await floorMenuOf(page)
+      .getByRole("menuitem", { name: item, exact: true })
+      .click();
+    await expect(page.getByRole("dialog", { name: dialogName })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("the Menu key and Shift+F10 on the Floors list entry of the empty office open the menu of the CEO floor, and Escape returns focus to the entry", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [] });
+  const entry = floorEntry(page, "ceo");
+
+  for (const key of MENU_KEYS) {
+    await entry.focus();
+    await page.keyboard.press(key);
+    const menu = floorMenuOf(page);
+    await expect(menu).toBeVisible();
+    expect(await labelsOf(menu)).toEqual([
+      "New team",
+      "New agent",
+      "From template",
+      "Create CEO",
+    ]);
+    await expectMenuAtEntry(page, menu, entry);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(entry).toBeFocused();
+  }
+
+  await entry.focus();
+  await page.keyboard.press("ContextMenu");
+  await floorMenuOf(page)
+    .getByRole("menuitem", { name: "New agent", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
+});
+
+test("the page with a floor menu open from the Floors list has no serious accessibility violation", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  await floorEntry(page, "no-team").focus();
+  await page.keyboard.press("ContextMenu");
+  await expect(floorMenuOf(page).getByRole("menuitem").first()).toBeVisible();
+  await expectNoViolations(page);
+});
+
 test("with the scene unavailable and no agent, the New agent button shows below the error", async ({
   page,
 }) => {
@@ -841,7 +991,7 @@ test("FR-005: a secondary click on the header and on the Floors list gives no de
   );
   await expectNoMenuOnSecondaryClick(
     page,
-    page.getByRole("region", { name: "Floors" }),
+    page.getByRole("region", { name: "Floors" }).locator("p"),
   );
 });
 
