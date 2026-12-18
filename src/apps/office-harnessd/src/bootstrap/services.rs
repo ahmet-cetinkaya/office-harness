@@ -46,8 +46,8 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
-    ProjectTeamsBridge, StatusHookFiles, SystemClock,
+    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, GateInputs, NeedsYouBridge,
+    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, SystemClock,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -281,6 +281,11 @@ pub fn start_with(
     );
     let briefing = hierarchy.briefing.clone();
     agent.briefings.connect(Arc::new(briefing.clone()));
+    agent
+        .briefing_queue
+        .connect(Arc::new(BriefingQueueBridge::new(
+            &hierarchy.send_directive,
+        )));
     let secret = build_secret_services(
         &connection,
         config,

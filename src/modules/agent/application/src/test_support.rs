@@ -36,8 +36,8 @@ use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
-    ActionRecorder, AdditionsStore, AgentStore, Briefings, CliAdapter, CliAdapters, Clock,
-    CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
+    ActionRecorder, AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters,
+    Clock, CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
     SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
     StatusCommandRunner, TerminalHost, WorktreeCreate, WorktreeError, WorktreeInfo,
     WorktreeManager, WorktreeStatus,
@@ -1157,6 +1157,7 @@ pub struct FakeBriefings {
     text: Mutex<Option<String>>,
     given: Mutex<HashMap<AgentId, GivenBriefing>>,
     failures: Mutex<Vec<(AgentId, String)>>,
+    queued: Mutex<Vec<AgentId>>,
 }
 
 impl FakeBriefings {
@@ -1180,6 +1181,18 @@ impl FakeBriefings {
     #[must_use]
     pub fn failures(&self) -> Vec<(AgentId, String)> {
         self.failures.lock().expect("failures").clone()
+    }
+
+    /// The agents whose start put their briefing at the head of the queue.
+    #[must_use]
+    pub fn queued(&self) -> Vec<AgentId> {
+        self.queued.lock().expect("queued").clone()
+    }
+}
+
+impl BriefingQueue for FakeBriefings {
+    fn queue_first(&self, agent_id: AgentId) {
+        self.queued.lock().expect("queued").push(agent_id);
     }
 }
 
@@ -1373,6 +1386,7 @@ impl Office {
                 journal: self.journal(),
             },
         )
+        .with_briefing_queue(self.briefings.clone())
     }
 
     #[must_use]

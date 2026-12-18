@@ -103,6 +103,40 @@ fn a_batch_file_start_passes_no_argument_keeps_no_row_and_hands_the_text_to_the_
 }
 
 #[test]
+fn a_start_that_types_its_briefing_puts_it_at_the_head_of_the_queue_once() {
+    let office = Office::new();
+    office.briefings.say(TEXT);
+    office.terminals.make_batch_script("claude");
+
+    let (agent, _outcome) = start(&office, "claude");
+
+    assert_eq!(office.briefings.queued(), vec![agent.id]);
+}
+
+#[test]
+fn a_start_that_passes_its_briefing_as_an_argument_queues_nothing() {
+    let office = Office::new();
+    office.briefings.say(TEXT);
+
+    let _started = start(&office, "claude");
+
+    assert_eq!(office.briefings.queued(), Vec::new());
+}
+
+#[test]
+fn a_start_that_fails_queues_nothing() {
+    let office = Office::new();
+    office.briefings.say(TEXT);
+    office.terminals.make_batch_script("claude");
+    office.terminals.make_unstartable("claude");
+    let agent = agent_with(&office, "claude", AgentStatus::Stopped);
+
+    let _refused = office.start_agent().handle(agent.id);
+
+    assert_eq!(office.briefings.queued(), Vec::new());
+}
+
+#[test]
 fn a_briefing_that_cannot_be_built_starts_the_session_without_it_and_keeps_the_reason() {
     let office = Office::new();
 

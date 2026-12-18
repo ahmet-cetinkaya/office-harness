@@ -26,10 +26,10 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, Briefings, CliAdapters, Clock, FailureReporter, FileView,
-    FinishedTempStore, LateBriefings, LateProjectTeams, ProjectStore, SessionKeys, SessionPresence,
-    SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore, TerminalHost,
-    WorktreeManager,
+    AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapters, Clock, FailureReporter,
+    FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams, ProjectStore,
+    SessionKeys, SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner,
+    TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -118,6 +118,9 @@ pub struct AgentServices {
     /// The Briefing section of an agent; the host connects it after the
     /// hierarchy is built, because the briefing facts read the hierarchy.
     pub briefings: Arc<LateBriefings>,
+    /// Where a start puts a typed briefing; the host connects the directive
+    /// queue after the hierarchy is built (0068 D8).
+    pub briefing_queue: Arc<LateBriefingQueue>,
     /// The tasks, task sessions, and task deliveries (0052).
     pub tasks: Arc<dyn TaskStore>,
     /// Opens the task session of a task directive (0052 D8); the
@@ -153,6 +156,7 @@ struct Wiring {
     /// The briefing service, which the host connects after the hierarchy is
     /// built.
     briefings: Arc<LateBriefings>,
+    briefing_queue: Arc<LateBriefingQueue>,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -220,6 +224,7 @@ pub fn build_agent_services(
         current_sessions,
         presence,
         briefings: Arc::new(LateBriefings::default()),
+        briefing_queue: Arc::new(LateBriefingQueue::default()),
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -269,6 +274,7 @@ pub fn build_agent_services(
         settings: Arc::clone(&wiring.settings),
         project_teams,
         briefings: Arc::clone(&wiring.briefings),
+        briefing_queue: Arc::clone(&wiring.briefing_queue),
     }
 }
 
@@ -330,6 +336,7 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             journal: wiring.journal.clone(),
         },
     )
+    .with_briefing_queue(Arc::clone(&wiring.briefing_queue) as Arc<dyn BriefingQueue>)
 }
 
 /// Keys that cannot be read leave every agent with no conversation, so no

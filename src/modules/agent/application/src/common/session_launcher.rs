@@ -22,9 +22,9 @@ use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
 use crate::common::interfaces::{
-    AdditionsStore, AgentStore, Briefings, CliAdapter, CliAdapters, Clock, FailureReporter,
-    Presence, PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore,
-    SessionTracking, StatusCommandRunner, TerminalHost,
+    AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters, Clock,
+    FailureReporter, Presence, PresenceQuery, ProjectStore, SessionKeys, SessionPresence,
+    SessionStore, SessionTracking, StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
@@ -102,6 +102,9 @@ pub struct SessionLauncher {
     version_gate: CliVersionGate,
     presence: Arc<dyn SessionPresence>,
     briefings: Arc<dyn Briefings>,
+    /// Where a typed briefing goes after the spawn; none in a launcher that
+    /// only checks sign-in.
+    briefing_queue: Option<Arc<dyn BriefingQueue>>,
     journal: ActionJournal,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
@@ -336,8 +339,17 @@ impl SessionLauncher {
             failures: services.failures,
             processes: services.processes,
             session_keys: services.session_keys,
+            briefing_queue: None,
             held_tracking: Arc::default(),
         }
+    }
+
+    /// Puts the briefing of a start that types it into the agent's queue,
+    /// before anything that waits there, right after the spawn (0068 D8).
+    #[must_use]
+    pub fn with_briefing_queue(mut self, queue: Arc<dyn BriefingQueue>) -> Self {
+        self.briefing_queue = Some(queue);
+        self
     }
 
     /// What the agent starts a session under now (0037/FR-007).
@@ -612,6 +624,7 @@ impl SessionLauncher {
             outcome
                 .briefing_to_queue
                 .clone_from(&launch.briefing.to_queue);
+            self.queue_briefing(agent.id, outcome.briefing_to_queue.as_ref());
         }
         Ok(outcome)
     }
@@ -918,6 +931,15 @@ impl SessionLauncher {
             named_at_start: false,
             briefing_to_queue: None,
         })
+    }
+
+    /// The queued briefing is built again when it is typed, so only the
+    /// agent goes to the queue; the given row is kept when the paste is
+    /// confirmed (0068 D7).
+    fn queue_briefing(&self, agent_id: kernel::AgentId, planned: Option<&PlannedBriefing>) {
+        if let (Some(_), Some(queue)) = (planned, &self.briefing_queue) {
+            queue.queue_first(agent_id);
+        }
     }
 
     /// Keeps the briefing that the spawn gave as an argument, or the way
