@@ -77,19 +77,14 @@ pub fn spawn_briefing_watch(
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
         let mut sections: HashMap<AgentId, SectionState> = HashMap::new();
-        let mut is_first_pass = true;
         let mut is_list_failing = false;
         while let Some(handler) = handler.upgrade() {
             match agents.list() {
                 Ok(listed) => {
                     is_list_failing = false;
-                    let seen = watch_pass(&handler, &briefing, &listed, &mut sections)
-                        .into_iter()
-                        .filter(|_| !is_first_pass);
-                    for agent_id in seen {
+                    for agent_id in watch_pass(&handler, &briefing, &listed, &mut sections) {
                         events.publish(&briefing_changed_event(agent_id));
                     }
-                    is_first_pass = false;
                 }
                 // Once per failure, not once per pass.
                 Err(error) if !is_list_failing => {
@@ -105,7 +100,7 @@ pub fn spawn_briefing_watch(
 }
 
 /// Runs one pass and returns the agents whose section changed since the last
-/// pass. A store that cannot be read skips the agent until the next pass;
+/// pass; an agent the watch had not seen yet is new, not changed. A store that cannot be read skips the agent until the next pass;
 /// the delivery path reports such failures.
 fn watch_pass(
     handler: &SendDirectiveHandler,
@@ -121,23 +116,26 @@ fn watch_pass(
             continue;
         };
         let is_running = agent.status.is_running();
-        // Only a running agent's briefing is built (D10); a stopped one
-        // gets its briefing at its next start. A failed build is no
-        // difference: the next pass builds again.
-        let current = is_running
-            .then(|| briefing.current(agent.id).ok())
-            .flatten();
-        let differs = current.as_ref().is_some_and(|current| {
-            given
-                .as_ref()
-                .is_none_or(|given| given.text != current.text)
-        });
+        // Only the briefing of an agent that takes updates and was given one
+        // is built (D10): a stopped one gets its briefing at its next start,
+        // one with no given briefing has none that could change, and a
+        // script or a shell never gets one. Each build reads the tree, so
+        // the others cost nothing. A failed build is no difference: the next
+        // pass builds again.
+        let current = given
+            .as_ref()
+            .filter(|_| takes_briefing_updates(agent))
+            .and_then(|_| briefing.current(agent.id).ok());
+        let differs = current
+            .as_ref()
+            .zip(given.as_ref())
+            .is_some_and(|(current, given)| given.text != current.text);
         if let Some(current) = &current {
-            if !differs {
+            if differs {
+                handler.push_briefing_update(agent.id, &current.text);
+            } else {
                 // The briefing the agent has is the one it would get now.
                 briefing.forget_failure(agent.id);
-            } else if takes_briefing_updates(agent) {
-                handler.push_briefing_update(agent.id, &current.text);
             }
         }
         let state = SectionState {
@@ -145,7 +143,8 @@ fn watch_pass(
             differs,
             is_running,
         };
-        if sections.insert(agent.id, state) != Some(state) {
+        let previous = sections.insert(agent.id, state);
+        if previous.is_some_and(|previous| previous != state) {
             changed.push(agent.id);
         }
     }
