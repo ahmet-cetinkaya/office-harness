@@ -10,6 +10,6 @@ Evaluated 2026-12-17 by the spec writer and again on 2026-12-18 after the review
 - [x] At least two PRESERVED statements name behavior that must keep working.
 - [x] At most ten requirements in this change.
 - [x] Defaults are recorded under Assumptions.
-- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. The Office isometric Out of scope line and the empty-office edge cases and states are quoted in full.
+- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. The Office isometric Out of scope line and the empty-office edge cases and states are quoted in full, and the two other copies of the desk rule (0032/PB-1 and 0064/PB-6) are modified as 0051/PB-2 is.
 - [x] No open [NEEDS CLARIFICATION] marker. The owner-side decisions are recorded under Clarifications (decided on the owner's behalf, the owner may overturn).
 - [ ] An independent read of this revision agrees with the marks above.
