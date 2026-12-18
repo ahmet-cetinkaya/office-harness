@@ -232,6 +232,9 @@
   }
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
+  const teamNames = $derived(
+    new Map(treeSnapshot.tree.teams.map((team) => [team.id, team.name])),
+  );
   // The board's notice and live region sit here, outside the board view, so
   // a change that the office did not confirm is still said after the view is
   // swapped for the not-reachable view (0028/FR-002).
@@ -425,6 +428,7 @@
           onopen={openFrom("needs-you-item")}
           {character}
           {shortWait}
+          {teamNames}
         />
       {:else if shownView === "templates"}
         <TemplatesView controller={panel.templates} />

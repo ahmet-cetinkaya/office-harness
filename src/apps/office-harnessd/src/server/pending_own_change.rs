@@ -13,7 +13,9 @@ use std::sync::Arc;
 use agent_domain::entities::DefinitionChange;
 use agent_domain::value_objects::PendingValue;
 use kernel::AgentId;
+use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
+use wire::{ErrorCode, Request, Response};
 
 use super::agent_definitions::SWITCH_OFF_REFUSAL as DEFINITIONS_SWITCH_OFF_REFUSAL;
 use super::agent_requests::{WaitingChange, refusal_text};
@@ -23,6 +25,49 @@ use super::server_state::ServerState;
 const SECRET_HOLDER_REFUSAL: &str =
     "an agent that holds a secret does not change its own command or folder";
 const UNREADABLE_FALLBACK: &str = "the office could not be read";
+
+/// The person's read of the own change that waits for an agent to stop. The
+/// user connection routes it here, because the answer passes the redactor.
+const PENDING_CHANGE_REQUEST: &str = "agent.pending_change";
+
+/// Whether the user connection routes `kind` to [`answer_pending_change`].
+pub(super) fn is_pending_change_request(kind: &str) -> bool {
+    kind == PENDING_CHANGE_REQUEST
+}
+
+/// Answers `agent.pending_change {agent_id}` with `{pending_command,
+/// pending_folder}`, each null when none waits. Each value passes the
+/// redactor before it leaves (SC-009).
+pub(super) async fn answer_pending_change(state: &ServerState, request: Request) -> Response {
+    let Some(agent) = request
+        .fields
+        .get("agent_id")
+        .and_then(Value::as_str)
+        .and_then(AgentId::from_uuid_text)
+    else {
+        return Response::failure(request.id, ErrorCode::Invalid, "agent_id is not valid");
+    };
+    let reader = state.clone();
+    let read = spawn_blocking(move || reader.agents.approved_settings(agent))
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+    match read {
+        Ok(settings) => {
+            let settings = settings.unwrap_or_default();
+            let shown = |pending: Option<PendingValue>| {
+                pending.map(|pending| state.redactor.redact_text(&pending.value))
+            };
+            Response::success(
+                request.id,
+                json!({
+                    "pending_command": shown(settings.pending_command),
+                    "pending_folder": shown(settings.pending_folder),
+                }),
+            )
+        }
+        Err(message) => Response::failure(request.id, ErrorCode::Internal, message),
+    }
+}
 
 /// The reason an own change of `agent` may not go on now, or `None`: both
 /// switches, and the rule that keeps a secret holder's command and folder

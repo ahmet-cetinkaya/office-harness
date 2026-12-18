@@ -343,3 +343,63 @@ async fn an_archive_drops_the_pending_change() {
     assert_eq!(archived["ok"], true, "{archived}");
     assert_eq!(fixture.dropped_notes().await, 1);
 }
+
+/// The person reads the waiting change; the agent cannot, and a cancel
+/// leaves both values null.
+#[tokio::test]
+async fn the_person_reads_the_pending_change_until_it_is_cancelled() {
+    let mut fixture = fixture().await;
+    let folder = fixture.folder("waiting");
+    let item_id = fixture
+        .opened(json!({"command": NEW_COMMAND, "working_folder": folder}))
+        .await;
+    assert_eq!(
+        fixture.confirm(&item_id).await["result"]["state"],
+        "accepted"
+    );
+
+    let by_agent = call(
+        &fixture.ceo,
+        "agent.pending_change",
+        &json!({"agent_id": fixture.ceo_id}),
+    )
+    .await;
+    assert_eq!(by_agent["ok"], false, "{by_agent}");
+
+    let waiting = fixture
+        .client
+        .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
+        .await;
+    assert_eq!(
+        waiting["result"]["pending_command"], NEW_COMMAND,
+        "{waiting}"
+    );
+    assert_eq!(
+        waiting["result"]["pending_folder"],
+        json!(folder),
+        "{waiting}"
+    );
+
+    let cancelled = fixture
+        .client
+        .ask(
+            "agent.cancel_pending_change",
+            json!({"agent_id": fixture.ceo_id}),
+        )
+        .await;
+    assert_eq!(cancelled["result"]["cancelled"], true, "{cancelled}");
+    let cleared = fixture
+        .client
+        .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
+        .await;
+    assert_eq!(
+        cleared["result"]["pending_command"],
+        Value::Null,
+        "{cleared}"
+    );
+    assert_eq!(
+        cleared["result"]["pending_folder"],
+        Value::Null,
+        "{cleared}"
+    );
+}

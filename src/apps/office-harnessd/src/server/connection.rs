@@ -18,6 +18,7 @@ use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
+use super::pending_own_change::{answer_pending_change, is_pending_change_request};
 use super::restart_signal::RESTART_REQUEST;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -255,6 +256,13 @@ async fn answer_request(
             ),
             snapshot_frame: None,
         },
+        Some(request) if is_pending_change_request(&request.kind) => {
+            let state = state.clone();
+            spawn_answer(responses.clone(), async move {
+                answer_pending_change(&state, request).await
+            });
+            return Ok(());
+        }
         Some(request) if AgentGateway::accepts(&request.kind) => {
             spawn_agent_request(state.agents.clone(), request, responses.clone());
             return Ok(());

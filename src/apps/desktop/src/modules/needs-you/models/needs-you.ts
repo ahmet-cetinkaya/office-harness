@@ -86,6 +86,8 @@ export interface NeedsYouRow {
   /** "<report kind>: <report text>" when the item holds a report. */
   reportText: string | null;
   wait: string;
+  /** Unix ms of the first event, to place a confirmation row among the rows. */
+  waitStart: number;
   /** The row's accessible name: name, project, event, wait time, and answer state. */
   label: string;
   answer: AnswerRow;
@@ -446,6 +448,7 @@ export function rowOf(
     event,
     reportText: report === null ? null : `${report.kind}: ${report.text}`,
     wait,
+    waitStart: item.first_event_at,
     label,
     answer,
   };
