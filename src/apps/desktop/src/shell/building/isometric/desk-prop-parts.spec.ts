@@ -29,7 +29,7 @@ import {
   type WorldBox,
 } from "./prop-obstacles";
 import { PROP_SIZES, type ScenePropPlacement } from "./room-furniture";
-import { shadeOf } from "./scene";
+import { shadeOf } from "./light";
 
 /*
  * The desk props on the real layout (0064/T11; FR-003, FR-005, 0051/FR-008).
