@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/0076-agent-mascots/SPEC.md
+status: completed
+spec: specs/changes/archive/0076-agent-mascots/SPEC.md
 commits: per-task
 approved_by: owner (go-ahead to implement, 2026-12-18)
 approved_at: 2026-12-18
