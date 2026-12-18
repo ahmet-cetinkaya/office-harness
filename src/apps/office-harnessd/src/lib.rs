@@ -8,5 +8,6 @@ pub mod bootstrap;
 pub mod bridges;
 pub mod cli;
 pub mod config;
+pub mod confine;
 pub mod server;
 pub mod sweep;

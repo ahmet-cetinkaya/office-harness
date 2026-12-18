@@ -41,6 +41,19 @@ fn row_counts(database: &std::path::Path) -> std::collections::BTreeMap<String, 
         .collect()
 }
 
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("folder");
+    for entry in std::fs::read_dir(from).expect("entries") {
+        let entry = entry.expect("entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("type").is_dir() {
+            copy_folder(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("copy");
+        }
+    }
+}
+
 /// An office as an older version kept it: 5 agents, 3 projects, 2 secrets,
 /// and 2 stored outputs, every private file beside `server.json`.
 fn seed_office_in_the_old_layout(config: &Config, work: &tempfile::TempDir) {
@@ -66,7 +79,8 @@ fn seed_office_in_the_old_layout(config: &Config, work: &tempfile::TempDir) {
             .service
             .save(
                 secret_domain::SecretName::parse(name).expect("name"),
-                &secret_domain::SecretValue::parse("value".to_owned()).expect("value"),
+                &secret_domain::SecretValue::parse("a value of the test".to_owned())
+                    .expect("value"),
             )
             .expect("secret");
     }
@@ -333,13 +347,22 @@ async fn a_server_started_on_an_office_folder_answers_an_authenticated_client_wi
 
 #[test]
 fn an_office_in_the_old_layout_moves_whole_and_keeps_its_token_and_records() {
+    let seeded = tempfile::tempdir().expect("seeded");
     let folder = tempfile::tempdir().expect("folder");
     let work = tempfile::tempdir().expect("work");
+    let seed = Config {
+        layout: office_harnessd::config::Layout::Legacy,
+        ..config_in(&seeded)
+    };
+    seed_office_in_the_old_layout(&seed, &work);
+    // The threads of the seeding start keep the database open, which no
+    // older server does while this one holds the lock; a copy of the files
+    // is the office as such a server left it.
+    copy_folder(&seed.data_folder, &folder.path().join("office"));
     let old = Config {
         layout: office_harnessd::config::Layout::Legacy,
         ..config_in(&folder)
     };
-    seed_office_in_the_old_layout(&old, &work);
     let token = std::fs::read_to_string(old.token_path()).expect("token");
     let counts = row_counts(&old.database_path());
     let config = config_in(&folder);
@@ -347,7 +370,10 @@ fn an_office_in_the_old_layout_moves_whole_and_keeps_its_token_and_records() {
     let moved = bootstrap::move_private_files(&config).expect("moved");
     let services = start_server_state(&config);
 
-    assert!(matches!(moved, bootstrap::MoveOutcome::Moved(_)));
+    assert!(
+        matches!(moved, bootstrap::MoveOutcome::Moved(_)),
+        "{moved:?}"
+    );
     assert_eq!(
         std::fs::read_to_string(config.token_path()).expect("token"),
         token

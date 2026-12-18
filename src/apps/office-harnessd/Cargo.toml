@@ -72,15 +72,28 @@ tokio-tungstenite.workspace = true
 wire = { path = "../../shared/wire" }
 
 # The server asks the OS for no memory dump (0026/FR-013) and moves the private
-# files between folder handles (0080/FR-004), through nix's safe wrappers.
+# files between folder handles (0080/FR-004), and starts a session in its own
+# namespaces (0080/FR-002), through nix's safe wrappers.
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["resource", "process", "user", "fs"] }
+nix = { workspace = true, features = [
+    "fs",
+    "mount",
+    "process",
+    "resource",
+    "sched",
+    "signal",
+    "user",
+] }
 
 [dev-dependencies]
 access-domain = { path = "../../modules/access/domain" }
 base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true
+
+# The shim tests try to trace the first process of a session (0080 D3).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["mount", "ptrace", "signal"] }
 
 # Crash and pause hooks for the backup tests (0061 SC-006). Never on by
 # default and never in a release build.

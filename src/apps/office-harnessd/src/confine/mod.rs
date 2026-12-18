@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The shim that starts an agent session with the private folder hidden from
+//! its file reads (0080/FR-002, D3). The server runs it as a hidden
+//! subcommand; `main` dispatches it before any thread starts, because a
+//! process with more than one thread cannot make a user namespace.
+
+pub mod arguments;
+pub mod cause;
+pub mod mount_aliases;
+
+#[cfg(target_os = "linux")]
+mod linux;
+
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use arguments::{InitArguments, ShimArguments};
+#[cfg(not(target_os = "linux"))]
+use cause::Cause;
+
+/// The subcommand that starts a session through the shim.
+pub const CONFINE: &str = "confine";
+/// The subcommand of the first process inside the namespaces.
+pub const CONFINE_INIT: &str = "confine-init";
+/// The subcommand that becomes the program, with the signals that the shim
+/// reads open again.
+pub const CONFINE_EXEC: &str = "confine-exec";
+
+const USAGE_EXIT_CODE: u8 = 2;
+
+/// Runs `confine` with the arguments after the subcommand.
+pub fn run_shim(arguments: &[OsString]) -> ExitCode {
+    match ShimArguments::parse(arguments) {
+        Ok(parsed) => start_shim(&parsed),
+        Err(error) => usage_failure(&error),
+    }
+}
+
+/// Runs `confine-init` with the arguments after the subcommand.
+pub fn run_init(arguments: &[OsString]) -> ExitCode {
+    match InitArguments::parse(arguments) {
+        Ok(parsed) => start_init(&parsed),
+        Err(error) => usage_failure(&error),
+    }
+}
+
+/// Runs `confine-exec -- <program> <arguments>`.
+pub fn run_exec(arguments: &[OsString]) -> ExitCode {
+    let program = arguments
+        .split_first()
+        .filter(|(separator, _)| *separator == "--")
+        .map(|(_, program)| program);
+    match program {
+        Some(program) => start_exec(program),
+        None => usage_failure(&arguments::ArgumentError::NoProgram),
+    }
+}
+
+fn usage_failure(error: &arguments::ArgumentError) -> ExitCode {
+    eprintln!("office-harnessd confine: {error}");
+    ExitCode::from(USAGE_EXIT_CODE)
+}
+
+#[cfg(target_os = "linux")]
+fn start_shim(arguments: &ShimArguments) -> ExitCode {
+    linux::shim::run(arguments)
+}
+
+#[cfg(target_os = "linux")]
+fn start_init(arguments: &InitArguments) -> ExitCode {
+    linux::init::run(arguments)
+}
+
+#[cfg(target_os = "linux")]
+fn start_exec(program: &[OsString]) -> ExitCode {
+    linux::exec::run(program)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_exec(_program: &[OsString]) -> ExitCode {
+    ExitCode::from(Cause::NamespacesOff.exit_code())
+}
+
+/// This system has no mechanism the shim can use.
+#[cfg(not(target_os = "linux"))]
+fn start_shim(_arguments: &ShimArguments) -> ExitCode {
+    ExitCode::from(Cause::NamespacesOff.exit_code())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_init(_arguments: &InitArguments) -> ExitCode {
+    ExitCode::from(Cause::NamespacesOff.exit_code())
+}

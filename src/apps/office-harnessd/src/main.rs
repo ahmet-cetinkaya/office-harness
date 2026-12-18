@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use office_harnessd::bootstrap::{self, MoveOutcome, ServerLog, Services, StartupError};
 use office_harnessd::cli;
 use office_harnessd::config::Config;
+use office_harnessd::confine;
 use office_harnessd::server::{RestartSignal, Server, ServerOptions};
 use tokio::sync::oneshot;
 
@@ -25,6 +26,19 @@ fn main() -> ExitCode {
         .is_some_and(|first| first == cli::hook_report::HOOK_REPORT)
     {
         return cli::hook_report::run(&arguments[1..]);
+    }
+    // The shim makes a user namespace, which a process with more than one
+    // thread cannot (0080 D3).
+    if let Some(first) = arguments.first() {
+        if first == confine::CONFINE {
+            return confine::run_shim(&arguments[1..]);
+        }
+        if first == confine::CONFINE_INIT {
+            return confine::run_init(&arguments[1..]);
+        }
+        if first == confine::CONFINE_EXEC {
+            return confine::run_exec(&arguments[1..]);
+        }
     }
     run_with_runtime(&arguments)
 }

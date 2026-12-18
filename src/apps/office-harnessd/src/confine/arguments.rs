@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The command lines of the shim and of its first process. Neither is in
+//! `--help` or in the agent API: only the server starts them (0080 D3).
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+const PROBE_FLAG: &str = "--probe";
+const DATA_FOLDER_FLAG: &str = "--data-folder";
+const PID_FILE_FLAG: &str = "--pid-file";
+const STATUS_FILE_FLAG: &str = "--status-file";
+const COVERED_FLAG: &str = "--covered";
+const SYNC_FD_FLAG: &str = "--sync-fd";
+const REPORT_FD_FLAG: &str = "--report-fd";
+const USER_FLAG: &str = "--user";
+const GROUP_FLAG: &str = "--group";
+const PROGRAM_SEPARATOR: &str = "--";
+
+/// `confine [--probe] --data-folder <d> [--pid-file <f>] [--status-file <s>]
+/// [-- <program> <arguments>]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShimArguments {
+    pub is_probe: bool,
+    pub data_folder: PathBuf,
+    pub pid_file: Option<PathBuf>,
+    pub status_file: Option<PathBuf>,
+    pub program: Vec<OsString>,
+}
+
+/// The first process inside the namespaces: what it checks, how it talks to
+/// the shim, and the user it maps back for the program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitArguments {
+    pub is_probe: bool,
+    pub covered: Vec<PathBuf>,
+    pub sync_fd: i32,
+    pub report_fd: i32,
+    pub user: u32,
+    pub group: u32,
+    pub program: Vec<OsString>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ArgumentError {
+    #[error("unknown argument {0}")]
+    Unknown(String),
+    #[error("{0} needs a value")]
+    MissingValue(&'static str),
+    #[error("{0} is not a number")]
+    NotANumber(&'static str),
+    #[error("{0} is required")]
+    Required(&'static str),
+    #[error("a session needs a program after --")]
+    NoProgram,
+}
+
+impl ShimArguments {
+    /// # Errors
+    /// An unknown or incomplete argument, or a session without a program.
+    pub fn parse(arguments: &[OsString]) -> Result<Self, ArgumentError> {
+        let (options, program) = split_program(arguments);
+        let mut parsed = Self {
+            is_probe: false,
+            data_folder: PathBuf::new(),
+            pid_file: None,
+            status_file: None,
+            program,
+        };
+        let mut options = options.iter();
+        while let Some(option) = options.next() {
+            match option.to_str() {
+                Some(PROBE_FLAG) => parsed.is_probe = true,
+                Some(DATA_FOLDER_FLAG) => {
+                    parsed.data_folder = value_of(&mut options, DATA_FOLDER_FLAG)?.into();
+                }
+                Some(PID_FILE_FLAG) => {
+                    parsed.pid_file = Some(value_of(&mut options, PID_FILE_FLAG)?.into());
+                }
+                Some(STATUS_FILE_FLAG) => {
+                    parsed.status_file = Some(value_of(&mut options, STATUS_FILE_FLAG)?.into());
+                }
+                _ => return Err(unknown(option)),
+            }
+        }
+        if parsed.data_folder.as_os_str().is_empty() {
+            return Err(ArgumentError::Required(DATA_FOLDER_FLAG));
+        }
+        if !parsed.is_probe && parsed.program.is_empty() {
+            return Err(ArgumentError::NoProgram);
+        }
+        Ok(parsed)
+    }
+}
+
+impl InitArguments {
+    /// The command line that `parse` reads back, without the subcommand.
+    #[must_use]
+    pub fn to_arguments(&self) -> Vec<OsString> {
+        let mut arguments = Vec::new();
+        if self.is_probe {
+            arguments.push(PROBE_FLAG.into());
+        }
+        for path in &self.covered {
+            arguments.push(COVERED_FLAG.into());
+            arguments.push(path.clone().into_os_string());
+        }
+        for (flag, number) in [
+            (SYNC_FD_FLAG, i64::from(self.sync_fd)),
+            (REPORT_FD_FLAG, i64::from(self.report_fd)),
+            (USER_FLAG, i64::from(self.user)),
+            (GROUP_FLAG, i64::from(self.group)),
+        ] {
+            arguments.push(flag.into());
+            arguments.push(number.to_string().into());
+        }
+        arguments.push(PROGRAM_SEPARATOR.into());
+        arguments.extend(self.program.iter().cloned());
+        arguments
+    }
+
+    /// # Errors
+    /// An unknown, incomplete, or non-numeric argument.
+    pub fn parse(arguments: &[OsString]) -> Result<Self, ArgumentError> {
+        let (options, program) = split_program(arguments);
+        let mut is_probe = false;
+        let mut covered = Vec::new();
+        let (mut sync_fd, mut report_fd, mut user, mut group) = (None, None, None, None);
+        let mut options = options.iter();
+        while let Some(option) = options.next() {
+            match option.to_str() {
+                Some(PROBE_FLAG) => is_probe = true,
+                Some(COVERED_FLAG) => covered.push(value_of(&mut options, COVERED_FLAG)?.into()),
+                Some(SYNC_FD_FLAG) => sync_fd = Some(number_of(&mut options, SYNC_FD_FLAG)?),
+                Some(REPORT_FD_FLAG) => {
+                    report_fd = Some(number_of(&mut options, REPORT_FD_FLAG)?);
+                }
+                Some(USER_FLAG) => user = Some(number_of(&mut options, USER_FLAG)?),
+                Some(GROUP_FLAG) => group = Some(number_of(&mut options, GROUP_FLAG)?),
+                _ => return Err(unknown(option)),
+            }
+        }
+        Ok(Self {
+            is_probe,
+            covered,
+            sync_fd: sync_fd.ok_or(ArgumentError::Required(SYNC_FD_FLAG))?,
+            report_fd: report_fd.ok_or(ArgumentError::Required(REPORT_FD_FLAG))?,
+            user: user.ok_or(ArgumentError::Required(USER_FLAG))?,
+            group: group.ok_or(ArgumentError::Required(GROUP_FLAG))?,
+            program,
+        })
+    }
+}
+
+/// The options before `--` and the program after it.
+fn split_program(arguments: &[OsString]) -> (&[OsString], Vec<OsString>) {
+    match arguments
+        .iter()
+        .position(|argument| argument == PROGRAM_SEPARATOR)
+    {
+        Some(at) => (&arguments[..at], arguments[at + 1..].to_vec()),
+        None => (arguments, Vec::new()),
+    }
+}
+
+fn value_of<'a>(
+    options: &mut impl Iterator<Item = &'a OsString>,
+    flag: &'static str,
+) -> Result<OsString, ArgumentError> {
+    options
+        .next()
+        .cloned()
+        .ok_or(ArgumentError::MissingValue(flag))
+}
+
+fn number_of<'a, T: std::str::FromStr>(
+    options: &mut impl Iterator<Item = &'a OsString>,
+    flag: &'static str,
+) -> Result<T, ArgumentError> {
+    value_of(options, flag)?
+        .to_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or(ArgumentError::NotANumber(flag))
+}
+
+fn unknown(option: &OsString) -> ArgumentError {
+    ArgumentError::Unknown(option.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+#[path = "arguments.tests.rs"]
+mod tests;
