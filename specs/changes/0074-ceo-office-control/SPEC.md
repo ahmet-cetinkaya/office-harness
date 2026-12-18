@@ -1,10 +1,10 @@
 ---
-status: draft
+status: in_progress
 shape: full
 capability: agent-hierarchy
 supersedes:
-approved_by:
-approved_at:
+approved_by: owner (independent spec review PASS, #326 3742ada)
+approved_at: 2026-12-18
 ---
 
 # 0074: CEO runs the whole organization
@@ -229,4 +229,5 @@ The person wants to set up and run the whole organization through the CEO agent 
 
 ## Deviations
 
-None.
+- **DV-1 (FR-005), decided on the owner's behalf, 2026-12-18.** The office has no archive of a project or a team for the person: a project or a team can only be deleted, and archiving a team lead already archives its team (0044). PB-4 keeps the person's routes as they are, so no archive route is added. A request of an agent to archive a project or a team is refused with the reason "a project or a team has no archive; ask to archive the team's lead" and recorded, and no item is made. The owner may overturn this.
+- **DV-2 (FR-001), decided on the owner's behalf, 2026-12-18.** The read of the structure leaves out the command and the working folder of an agent of the subtree that holds a secret grant or an environment variable, and passes every text through the visible-text filter. Reason: the office replaces only stored secret values, so a credential typed into a command would reach the asking agent, and 0037/FR-008 already keeps the definition of a secret holder from agents. The owner may overturn this.
