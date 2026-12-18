@@ -8,10 +8,9 @@
 //! and exits as the program did.
 
 use std::env;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus};
@@ -28,8 +27,8 @@ use super::signals::{SENT_BY_A_PROCESS, read_signals, signal_of, unblock};
 use crate::confine::CONFINE_INIT;
 use crate::confine::arguments::{InitArguments, ShimArguments};
 use crate::confine::cause::{Cause, STARTED};
+use crate::confine::session_files::SessionFiles;
 
-const FILE_MODE: u32 = 0o600;
 const ROOT: u32 = 0;
 const SIGNAL_EXIT_BASE: i32 = 128;
 const FAILURE_EXIT_CODE: u8 = 1;
@@ -190,45 +189,4 @@ fn mirror(status: ExitStatus) -> ExitCode {
         let _ = raise(signal);
     }
     ExitCode::from(u8::try_from(SIGNAL_EXIT_BASE + number).unwrap_or(FAILURE_EXIT_CODE))
-}
-
-/// The pid file and the status file of the session, opened before the
-/// mounts make `hooks/` read-only. A write that fails leaves the file
-/// short, which the server reads as a start that is not hidden.
-struct SessionFiles {
-    pid: Option<File>,
-    status: Option<File>,
-}
-
-impl SessionFiles {
-    fn open(arguments: &ShimArguments) -> Self {
-        Self {
-            pid: arguments.pid_file.as_deref().and_then(open_owner_only),
-            status: arguments.status_file.as_deref().and_then(open_owner_only),
-        }
-    }
-
-    fn write_pid(&mut self, pid: u32) {
-        write_line(self.pid.as_mut(), &pid.to_string());
-    }
-
-    fn write_status(&mut self, text: &str) {
-        write_line(self.status.as_mut(), text);
-    }
-}
-
-fn open_owner_only(path: &Path) -> Option<File> {
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(FILE_MODE)
-        .open(path)
-        .ok()
-}
-
-fn write_line(file: Option<&mut File>, text: &str) {
-    if let Some(file) = file {
-        let _ = writeln!(file, "{text}").and_then(|()| file.flush());
-    }
 }

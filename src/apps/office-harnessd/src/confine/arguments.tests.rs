@@ -34,6 +34,8 @@ fn a_probe_needs_no_program_and_a_session_does() {
 
     assert!(probe.expect("probe").is_probe);
     assert_eq!(session, Err(ArgumentError::NoProgram));
+    let printing = ShimArguments::parse(&arguments(&["--print-profile", "--data-folder", "/o"]));
+    assert!(printing.expect("print").prints_profile);
 }
 
 #[test]

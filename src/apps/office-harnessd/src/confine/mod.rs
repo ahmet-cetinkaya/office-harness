@@ -8,9 +8,14 @@
 pub mod arguments;
 pub mod cause;
 pub mod mount_aliases;
+pub mod seatbelt;
+#[cfg(unix)]
+mod session_files;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -32,6 +37,7 @@ const USAGE_EXIT_CODE: u8 = 2;
 /// Runs `confine` with the arguments after the subcommand.
 pub fn run_shim(arguments: &[OsString]) -> ExitCode {
     match ShimArguments::parse(arguments) {
+        Ok(parsed) if parsed.prints_profile => print_profile(&parsed),
         Ok(parsed) => start_shim(&parsed),
         Err(error) => usage_failure(&error),
     }
@@ -55,6 +61,15 @@ pub fn run_exec(arguments: &[OsString]) -> ExitCode {
         Some(program) => start_exec(program),
         None => usage_failure(&arguments::ArgumentError::NoProgram),
     }
+}
+
+fn print_profile(arguments: &ShimArguments) -> ExitCode {
+    let Ok(data_folder) = arguments.data_folder.canonicalize() else {
+        eprintln!("office-harnessd confine: the data folder is not found");
+        return ExitCode::from(USAGE_EXIT_CODE);
+    };
+    print!("{}", seatbelt::profile(&data_folder));
+    ExitCode::SUCCESS
 }
 
 fn usage_failure(error: &arguments::ArgumentError) -> ExitCode {
@@ -82,8 +97,13 @@ fn start_exec(_program: &[OsString]) -> ExitCode {
     ExitCode::from(Cause::NamespacesOff.exit_code())
 }
 
+#[cfg(target_os = "macos")]
+fn start_shim(arguments: &ShimArguments) -> ExitCode {
+    macos::run(arguments)
+}
+
 /// This system has no mechanism the shim can use.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn start_shim(_arguments: &ShimArguments) -> ExitCode {
     ExitCode::from(Cause::NamespacesOff.exit_code())
 }

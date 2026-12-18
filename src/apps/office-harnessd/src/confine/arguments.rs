@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const PROBE_FLAG: &str = "--probe";
+const PRINT_PROFILE_FLAG: &str = "--print-profile";
 const DATA_FOLDER_FLAG: &str = "--data-folder";
 const PID_FILE_FLAG: &str = "--pid-file";
 const STATUS_FILE_FLAG: &str = "--status-file";
@@ -17,11 +18,13 @@ const USER_FLAG: &str = "--user";
 const GROUP_FLAG: &str = "--group";
 const PROGRAM_SEPARATOR: &str = "--";
 
-/// `confine [--probe] --data-folder <d> [--pid-file <f>] [--status-file <s>]
-/// [-- <program> <arguments>]`.
+/// `confine [--probe | --print-profile] --data-folder <d> [--pid-file <f>]
+/// [--status-file <s>] [-- <program> <arguments>]`. `--print-profile` prints
+/// the macOS sandbox profile of the data folder, for the smoke run of D4.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShimArguments {
     pub is_probe: bool,
+    pub prints_profile: bool,
     pub data_folder: PathBuf,
     pub pid_file: Option<PathBuf>,
     pub status_file: Option<PathBuf>,
@@ -62,6 +65,7 @@ impl ShimArguments {
         let (options, program) = split_program(arguments);
         let mut parsed = Self {
             is_probe: false,
+            prints_profile: false,
             data_folder: PathBuf::new(),
             pid_file: None,
             status_file: None,
@@ -71,6 +75,7 @@ impl ShimArguments {
         while let Some(option) = options.next() {
             match option.to_str() {
                 Some(PROBE_FLAG) => parsed.is_probe = true,
+                Some(PRINT_PROFILE_FLAG) => parsed.prints_profile = true,
                 Some(DATA_FOLDER_FLAG) => {
                     parsed.data_folder = value_of(&mut options, DATA_FOLDER_FLAG)?.into();
                 }
@@ -86,7 +91,8 @@ impl ShimArguments {
         if parsed.data_folder.as_os_str().is_empty() {
             return Err(ArgumentError::Required(DATA_FOLDER_FLAG));
         }
-        if !parsed.is_probe && parsed.program.is_empty() {
+        let starts_a_session = !parsed.is_probe && !parsed.prints_profile;
+        if starts_a_session && parsed.program.is_empty() {
             return Err(ArgumentError::NoProgram);
         }
         Ok(parsed)
