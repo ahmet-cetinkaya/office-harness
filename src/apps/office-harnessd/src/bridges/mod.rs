@@ -27,6 +27,7 @@ mod idle_sleep_gate;
 mod kept_entry_journal;
 mod needs_you_answers;
 mod needs_you_bridge;
+mod needs_you_confirmations;
 mod notification_bridge;
 mod office_backup_bridge;
 #[cfg(test)]
@@ -116,6 +117,7 @@ pub use idle_sleep_gate::{
 };
 pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
+pub use needs_you_confirmations::{ARCHIVED_REASON, DELETED_REASON, outcome_line};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,

@@ -700,7 +700,9 @@ impl Server {
                 Arc::clone(&services.agent.settings),
                 log.clone(),
             )),
+            definition_turn: Arc::default(),
             notifications: Arc::new(services.notification_bridge.clone()),
+            needs_you: Arc::new(services.needs_you_bridge.clone()),
             board,
             waiting: WaitingGateway::new(
                 Arc::clone(&services.hierarchy.send_directive),

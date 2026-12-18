@@ -18,7 +18,9 @@ use super::archived_agents::{archived_event, restored_event};
 use super::event_hub::EventHub;
 use super::hold_requests::{hold_changed_event, without_archived};
 use crate::bootstrap::StorageAlerts;
-use crate::bridges::{NeedsYouBridge, ScheduleBridge, StatusOrder, take_recorded_events};
+use crate::bridges::{
+    ARCHIVED_REASON, NeedsYouBridge, ScheduleBridge, StatusOrder, take_recorded_events,
+};
 
 /// The request whose `lead` object creates an agent (0002 contract).
 const TEAM_CREATE_REQUEST: &str = "team.create";
@@ -219,6 +221,9 @@ impl HierarchyGateway {
         let mut agent_ids = agent_ids_at(result, "/archived", None);
         agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
         effects.needs_you.forget_archived_agents(&agent_ids);
+        effects
+            .needs_you
+            .stale_confirmations_for(&agent_ids, ARCHIVED_REASON);
         effects.directives.withdraw_for(&agent_ids);
     }
 

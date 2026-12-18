@@ -12,6 +12,7 @@ use super::agent_call::serve_agent_connection;
 use super::agent_requests::AgentGateway;
 use super::answer_requests::AnswerGateway;
 use super::board_requests::BoardGateway;
+use super::confirm_requests::{answer_confirm, is_confirm_request};
 use super::handshake::{Authenticated, HandshakeFailure, authenticate};
 use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
@@ -289,6 +290,13 @@ async fn answer_request(
                 let answer = resume.handle(request).await.encode();
                 // The connection may be gone by now; the request still ran.
                 let _ = responses.send(answer).await;
+            });
+            return Ok(());
+        }
+        Some(request) if is_confirm_request(&request.kind) => {
+            let state = state.clone();
+            spawn_answer(responses.clone(), async move {
+                answer_confirm(&state, request).await
             });
             return Ok(());
         }

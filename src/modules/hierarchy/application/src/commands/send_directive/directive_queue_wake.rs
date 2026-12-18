@@ -34,7 +34,7 @@ impl WaitingDirective {
             | Origin::Scheduled { .. }
             | Origin::Answer(_) => true,
             Origin::Objective { by } => *by == Actor::User,
-            Origin::EndNotice { .. } => false,
+            Origin::EndNotice { .. } | Origin::OfficeNotice { .. } => false,
         }
     }
 

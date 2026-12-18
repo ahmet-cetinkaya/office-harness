@@ -617,6 +617,7 @@ fn a_team_delete_unplaces_the_lead_and_the_members_and_keeps_the_temp_under_its_
         .handle(PlaceChangeRequest::TeamDelete {
             team_id: team(WEB),
             confirm: true,
+            expected_agent_ids: None,
         })
         .expect("the delete");
 
@@ -631,6 +632,37 @@ fn a_team_delete_unplaces_the_lead_and_the_members_and_keeps_the_temp_under_its_
     assert_eq!(f.office.tree().teams.len(), 1);
 }
 
+/// 0074 D19: a delete that names the agents it takes out of the team runs
+/// only while the team still holds exactly those agents.
+#[test]
+fn a_team_delete_with_a_moved_agent_set_is_stale_and_one_with_the_current_set_runs() {
+    let f = fixture();
+    let before_the_move = vec![agent(WEB_LEAD), agent(WEB_MEMBER)];
+    let current = vec![
+        agent(TEMP),
+        agent(WEB_OTHER),
+        agent(WEB_MEMBER),
+        agent(WEB_LEAD),
+    ];
+
+    let stale = f.service.handle(PlaceChangeRequest::TeamDelete {
+        team_id: team(WEB),
+        confirm: true,
+        expected_agent_ids: Some(before_the_move),
+    });
+
+    assert!(matches!(stale, Err(HierarchyApplicationError::Conflict(_))));
+    assert_eq!(f.office.writes(), Vec::new());
+    f.service
+        .handle(PlaceChangeRequest::TeamDelete {
+            team_id: team(WEB),
+            confirm: true,
+            expected_agent_ids: Some(current),
+        })
+        .expect("the delete with the current set");
+    assert_eq!(f.office.writes()[0].deleted_team, Some(team(WEB)));
+}
+
 #[test]
 fn an_unconfirmed_team_delete_and_a_gone_team_change_nothing() {
     let f = fixture();
@@ -638,10 +670,12 @@ fn an_unconfirmed_team_delete_and_a_gone_team_change_nothing() {
     let unconfirmed = f.service.handle(PlaceChangeRequest::TeamDelete {
         team_id: team(WEB),
         confirm: false,
+        expected_agent_ids: None,
     });
     let gone = f.service.handle(PlaceChangeRequest::TeamDelete {
         team_id: team(99),
         confirm: true,
+        expected_agent_ids: None,
     });
 
     assert!(matches!(

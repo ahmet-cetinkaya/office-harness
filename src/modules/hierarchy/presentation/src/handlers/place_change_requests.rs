@@ -52,9 +52,27 @@ pub fn read_place_change(kind: &str, fields: &Fields) -> Result<PlaceChangeReque
                 .get("confirm")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            expected_agent_ids: optional_agent_ids(fields, "expected_agent_ids")?,
         }),
         other => Err(format!("no place change of the type {other}")),
     }
+}
+
+/// A list of agent ids that may be left out; when present every entry must
+/// be a valid id.
+fn optional_agent_ids(fields: &Fields, key: &str) -> Result<Option<Vec<AgentId>>, String> {
+    let Some(value) = fields.get(key) else {
+        return Ok(None);
+    };
+    value
+        .as_array()
+        .and_then(|ids| {
+            ids.iter()
+                .map(|id| id.as_str().and_then(AgentId::from_uuid_text))
+                .collect::<Option<Vec<_>>>()
+        })
+        .map(Some)
+        .ok_or_else(|| format!("{key} is not valid"))
 }
 
 /// A field that must hold a valid value.

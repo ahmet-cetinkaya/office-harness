@@ -6,7 +6,8 @@ use agent_domain::entities::{
     Agent, DefinitionChange, DefinitionField, DefinitionOutcome, DefinitionRule, FieldFailure,
 };
 use agent_domain::value_objects::{
-    AgentChangeMark, ApprovedField, DefinitionApproval, DefinitionWrite, DisplayName,
+    AgentChangeMark, ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite,
+    DisplayName,
 };
 use kernel::{Actor, AgentId};
 
@@ -140,6 +141,29 @@ impl UpdateDefinitionHandler {
         expected_name: Option<&str>,
     ) -> Result<DefinitionSaved, DefinitionError> {
         self.save(agent_id, change, expected_name, true)
+    }
+
+    /// The person-approved command and folder of `agent_id`, its agent-change
+    /// marks, and its pending own change, or `None` when the agent is gone
+    /// (0074 FR-010).
+    ///
+    /// # Errors
+    /// The storage failure.
+    pub fn approved_settings(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<ApprovedSettings>, PortError> {
+        self.agents.approved_settings(agent_id)
+    }
+
+    /// Saves the current command and folder of `agent_id` as approved by the
+    /// person: an accepted grant item approves the values it showed (0074
+    /// FR-010).
+    ///
+    /// # Errors
+    /// The storage failure.
+    pub fn approve_current(&self, agent_id: AgentId) -> Result<(), PortError> {
+        self.agents.approve_current(agent_id)
     }
 
     fn save(

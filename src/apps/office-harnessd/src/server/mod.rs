@@ -2,6 +2,7 @@
 
 mod agent_board;
 mod agent_call;
+mod agent_confirmations;
 mod agent_definitions;
 mod agent_requests;
 mod agent_schedules;
@@ -12,6 +13,7 @@ mod archive_guard;
 mod archived_agents;
 mod board_requests;
 mod channel_subscriber;
+mod confirm_requests;
 mod connection;
 mod dispatcher;
 mod event_hub;

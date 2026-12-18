@@ -6,14 +6,17 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use kernel::{AgentId, Timestamp};
-use notification_application::common::interfaces::NeedsYouStore;
+use notification_application::common::interfaces::{
+    ConfirmationStore, NeedsYouStore, StoredOpening,
+};
 use notification_application::queries::list_notifications::LIST_LIMIT;
 use notification_domain::{
-    AnswerState, AttentionEvent, AttentionKind, ItemAnswer, ItemReport, NeedsYouItem, Notification,
+    AnswerState, AttentionEvent, AttentionKind, ConfirmationAction, ConfirmationItem,
+    ConfirmationState, ConfirmationTargetKind, ItemAnswer, ItemReport, NeedsYouItem, Notification,
     NotificationEvent, NotificationId,
 };
 use notification_infrastructure::persistence::{
-    NeedsYouRepository, NotificationRepository, SCRIPTS,
+    ConfirmationRepository, NeedsYouRepository, NotificationRepository, SCRIPTS,
 };
 use rusqlite::Connection;
 
@@ -615,4 +618,304 @@ fn memory_office_items() -> NeedsYouRepository {
     NeedsYouRepository::new(Arc::new(Mutex::new(migrated_connection(
         Connection::open_in_memory().expect("open"),
     ))))
+}
+
+const REPLACED: &str = "a newer request replaced it";
+const MAX_OPEN: usize = 10;
+
+fn confirmations() -> ConfirmationRepository {
+    let connection = migrated_connection(Connection::open_in_memory().expect("open"));
+    ConfirmationRepository::new(Arc::new(Mutex::new(connection)))
+}
+
+fn confirmation(asker: AgentId, action: ConfirmationAction, target: &str) -> ConfirmationItem {
+    ConfirmationItem::request(
+        asker,
+        "Ana".to_owned(),
+        action,
+        ConfirmationTargetKind::Agent,
+        target.to_owned(),
+        "Bo".to_owned(),
+        NOW,
+    )
+}
+
+fn open_item(repository: &ConfirmationRepository, item: &ConfirmationItem) -> StoredOpening {
+    repository.open(item, REPLACED, MAX_OPEN).expect("open")
+}
+
+#[test]
+fn a_confirmation_reads_back_with_every_field() {
+    let repository = confirmations();
+    let mut item = confirmation(AgentId::generate(), ConfirmationAction::OwnChange, "t");
+    item.expected_agent_ids = vec!["a".to_owned(), "b".to_owned()];
+    item.expected_team_id = Some("team".to_owned());
+    item.target_fingerprint = Some("abc".to_owned());
+    item.current_command = Some("old".to_owned());
+    item.new_command = Some("new".to_owned());
+    item.raw_new_command = Some("raw".to_owned());
+    item.command_mark = Some("none".to_owned());
+    open_item(&repository, &item);
+
+    let read = repository.get(&item.id).expect("get");
+
+    assert_eq!(read, Some(item));
+}
+
+#[test]
+fn a_request_of_the_same_key_makes_the_open_item_stale_in_the_same_write() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let first = confirmation(asker, ConfirmationAction::ArchiveAgent, "t");
+    let second = confirmation(asker, ConfirmationAction::ArchiveAgent, "t");
+    open_item(&repository, &first);
+
+    let opening = open_item(&repository, &second);
+
+    let StoredOpening::Opened { replaced } = opening else {
+        panic!("the cap was not reached");
+    };
+    let replaced = *replaced.expect("the first item came back");
+    assert_eq!(replaced.id, first.id);
+    assert_eq!(replaced.state, ConfirmationState::Stale);
+    assert_eq!(replaced.reason.as_deref(), Some(REPLACED));
+    assert_eq!(repository.list_open().expect("list"), vec![second]);
+    assert_eq!(repository.claim(&first.id).expect("claim"), None);
+}
+
+#[test]
+fn two_grants_of_different_secrets_both_stay_open() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let mut token = confirmation(asker, ConfirmationAction::GrantSecret, "t");
+    token.secret_name = Some("TOKEN".to_owned());
+    let mut key = confirmation(asker, ConfirmationAction::GrantSecret, "t");
+    key.secret_name = Some("KEY".to_owned());
+    open_item(&repository, &token);
+    open_item(&repository, &key);
+
+    assert_eq!(repository.list_open().expect("list").len(), 2);
+}
+
+#[test]
+fn the_eleventh_open_item_of_an_asker_is_not_stored_and_a_replacement_is_undone() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let items: Vec<_> = (0..MAX_OPEN)
+        .map(|index| {
+            confirmation(
+                asker,
+                ConfirmationAction::ArchiveAgent,
+                &format!("t{index}"),
+            )
+        })
+        .collect();
+    for item in &items {
+        open_item(&repository, item);
+    }
+
+    let refused = open_item(
+        &repository,
+        &confirmation(asker, ConfirmationAction::ArchiveAgent, "extra"),
+    );
+    let other_asker = open_item(
+        &repository,
+        &confirmation(
+            AgentId::generate(),
+            ConfirmationAction::ArchiveAgent,
+            "extra",
+        ),
+    );
+    let replacement = open_item(
+        &repository,
+        &confirmation(asker, ConfirmationAction::ArchiveAgent, "t0"),
+    );
+
+    assert_eq!(refused, StoredOpening::CapReached);
+    assert!(matches!(other_asker, StoredOpening::Opened { .. }));
+    assert!(matches!(
+        replacement,
+        StoredOpening::Opened { replaced: Some(_) }
+    ));
+    assert_eq!(repository.list_open().expect("list").len(), MAX_OPEN + 1);
+}
+
+#[test]
+fn an_open_item_is_claimed_once() {
+    let repository = confirmations();
+    let item = confirmation(AgentId::generate(), ConfirmationAction::DeleteAgent, "t");
+    open_item(&repository, &item);
+
+    let first = repository.claim(&item.id).expect("claim");
+    let second = repository.claim(&item.id).expect("claim again");
+
+    assert_eq!(first.expect("claimed").state, ConfirmationState::Deciding);
+    assert_eq!(second, None);
+    assert_eq!(repository.list_open().expect("list"), vec![]);
+}
+
+#[test]
+fn a_claimed_item_finishes_once() {
+    let repository = confirmations();
+    let item = confirmation(AgentId::generate(), ConfirmationAction::DeleteAgent, "t");
+    open_item(&repository, &item);
+    let at = Timestamp::from_unix_millis(2_000);
+
+    let from_open = repository
+        .finish(&item.id, ConfirmationState::Accepted, None, at)
+        .expect("finish");
+    repository.claim(&item.id).expect("claim");
+    let finished = repository
+        .finish(&item.id, ConfirmationState::Refused, Some("gone"), at)
+        .expect("finish");
+    let again = repository
+        .finish(&item.id, ConfirmationState::Accepted, None, at)
+        .expect("finish again");
+
+    let stored = repository.get(&item.id).expect("get").expect("kept");
+    assert!(!from_open);
+    assert!(finished);
+    assert!(!again);
+    assert_eq!(stored.state, ConfirmationState::Refused);
+    assert_eq!(stored.reason.as_deref(), Some("gone"));
+    assert_eq!(stored.decided_at, Some(at));
+}
+
+#[test]
+fn a_decline_works_on_an_open_item_only() {
+    let repository = confirmations();
+    let item = confirmation(AgentId::generate(), ConfirmationAction::DeleteTeam, "t");
+    open_item(&repository, &item);
+
+    let declined = repository.decline(&item.id, NOW).expect("decline");
+    let again = repository.decline(&item.id, NOW).expect("decline again");
+
+    let declined = declined.expect("declined");
+    assert_eq!(declined.state, ConfirmationState::Declined);
+    assert_eq!(declined.decided_at, Some(NOW));
+    assert_eq!(again, None);
+    assert_eq!(repository.claim(&item.id).expect("claim"), None);
+}
+
+#[test]
+fn an_agent_removal_makes_open_items_stale_as_asker_and_as_agent_target() {
+    let repository = confirmations();
+    let removed = AgentId::generate();
+    let bystander = AgentId::generate();
+    let asked_by = confirmation(removed, ConfirmationAction::ArchiveAgent, "t");
+    let aimed_at = confirmation(
+        bystander,
+        ConfirmationAction::DeleteAgent,
+        &removed.to_string(),
+    );
+    let mut team_target = confirmation(
+        bystander,
+        ConfirmationAction::DeleteTeam,
+        &removed.to_string(),
+    );
+    team_target.target_kind = ConfirmationTargetKind::Team;
+    let unrelated = confirmation(bystander, ConfirmationAction::ArchiveAgent, "other");
+    for item in [&asked_by, &aimed_at, &team_target, &unrelated] {
+        open_item(&repository, item);
+    }
+
+    let stale = repository
+        .make_stale_for(removed, "the agent was archived", NOW)
+        .expect("stale");
+
+    let mut ids: Vec<_> = stale.iter().map(|item| item.id.clone()).collect();
+    ids.sort();
+    let mut expected = vec![asked_by.id.clone(), aimed_at.id.clone()];
+    expected.sort();
+    assert_eq!(ids, expected);
+    assert!(
+        stale
+            .iter()
+            .all(|item| item.state == ConfirmationState::Stale
+                && item.reason.as_deref() == Some("the agent was archived"))
+    );
+    assert_eq!(repository.list_open().expect("list").len(), 2);
+}
+
+#[test]
+fn a_target_change_makes_only_its_open_grant_items_stale() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let target = AgentId::generate();
+    let grant = confirmation(asker, ConfirmationAction::GrantSecret, &target.to_string());
+    let archive = confirmation(asker, ConfirmationAction::ArchiveAgent, &target.to_string());
+    let other_grant = confirmation(asker, ConfirmationAction::GrantSecret, "other");
+    for item in [&grant, &archive, &other_grant] {
+        open_item(&repository, item);
+    }
+
+    let stale = repository
+        .make_grant_items_stale(target, "the command changed", NOW)
+        .expect("stale");
+
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].id, grant.id);
+    assert_eq!(repository.list_open().expect("list").len(), 2);
+}
+
+#[test]
+fn an_asker_lists_its_open_items_and_the_ones_created_since() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let mut old = confirmation(asker, ConfirmationAction::ArchiveAgent, "old");
+    old.created_at = Timestamp::from_unix_millis(100);
+    let mut recent = confirmation(asker, ConfirmationAction::ArchiveAgent, "recent");
+    recent.created_at = Timestamp::from_unix_millis(300);
+    let mut open_old = confirmation(asker, ConfirmationAction::ArchiveAgent, "open_old");
+    open_old.created_at = Timestamp::from_unix_millis(50);
+    let other = confirmation(
+        AgentId::generate(),
+        ConfirmationAction::ArchiveAgent,
+        "other",
+    );
+    for item in [&old, &recent, &open_old, &other] {
+        open_item(&repository, item);
+    }
+    repository.claim(&old.id).expect("claim");
+    repository.claim(&recent.id).expect("claim");
+    repository
+        .finish(&old.id, ConfirmationState::Accepted, None, NOW)
+        .expect("finish");
+    repository
+        .finish(&recent.id, ConfirmationState::Accepted, None, NOW)
+        .expect("finish");
+
+    let listed = repository
+        .list_for_asker(asker, Timestamp::from_unix_millis(200))
+        .expect("list");
+
+    let ids: Vec<_> = listed.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, [open_old.id.as_str(), recent.id.as_str()]);
+}
+
+#[test]
+fn a_prune_deletes_decided_items_before_the_cutoff_and_keeps_open_ones() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let old = confirmation(asker, ConfirmationAction::ArchiveAgent, "old");
+    let recent = confirmation(asker, ConfirmationAction::ArchiveAgent, "recent");
+    let open = confirmation(asker, ConfirmationAction::ArchiveAgent, "open");
+    for item in [&old, &recent, &open] {
+        open_item(&repository, item);
+    }
+    repository
+        .decline(&old.id, Timestamp::from_unix_millis(100))
+        .expect("decline");
+    repository
+        .decline(&recent.id, Timestamp::from_unix_millis(900))
+        .expect("decline");
+
+    let removed = repository
+        .prune(Timestamp::from_unix_millis(500))
+        .expect("prune");
+
+    assert_eq!(removed, 1);
+    assert_eq!(repository.get(&old.id).expect("get"), None);
+    assert!(repository.get(&recent.id).expect("get").is_some());
+    assert!(repository.get(&open.id).expect("get").is_some());
 }

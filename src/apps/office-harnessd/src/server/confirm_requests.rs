@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The person's answer to a confirmation item (0074/FR-005, D7):
+//! `needs_you.confirm`. An accept claims the open item, so a second accept
+//! or a replacing request runs nothing, checks the asker, the target, the
+//! switch, and the holds again, and runs exactly the stored action as the
+//! person's own request with the stored expected sets.
+
+use std::sync::Arc;
+
+use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant};
+use kernel::AgentId;
+use notification_domain::{
+    ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
+};
+use serde_json::{Map, Value, json};
+use tokio::task::spawn_blocking;
+use wire::{ErrorCode, Request, Response};
+
+use super::agent_confirmations::{current_fingerprint, request_detail};
+use super::agent_structure::SWITCH_OFF_REFUSAL;
+use super::server_state::ServerState;
+
+const CONFIRM_REQUEST: &str = "needs_you.confirm";
+
+const NOT_OPEN: &str = "the request is no longer open";
+const ASKER_GONE: &str = "the asking agent no longer exists or is archived";
+const ASKER_ROLE_LOST: &str = "the asking agent no longer has the role for this request";
+const TARGET_OUTSIDE: &str = "the target is no longer in the subtree of the asking agent";
+const TARGET_GONE: &str = "the target no longer exists";
+const VALUES_CHANGED: &str = "the command, the folder, or the project of the agent changed";
+
+/// Whether the user connection routes `kind` here, ahead of the
+/// notification gateway that answers the rest of `needs_you.`.
+pub(super) fn is_confirm_request(kind: &str) -> bool {
+    kind == CONFIRM_REQUEST
+}
+
+/// How one decision ended, for the item, the record, and the answer.
+struct Outcome {
+    state: ConfirmationState,
+    reason: Option<String>,
+}
+
+impl Outcome {
+    fn ended(state: ConfirmationState, reason: impl Into<String>) -> Self {
+        Self {
+            state,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+/// Answers `needs_you.confirm {item_id, accept}`.
+pub(super) async fn answer_confirm(state: &ServerState, request: Request) -> Response {
+    let (item_id, accept) = match decision_of(&request) {
+        Ok(decision) => decision,
+        Err(message) => return Response::failure(request.id, ErrorCode::Invalid, message),
+    };
+    let needs_you = state.needs_you.clone();
+    let taken = spawn_blocking(move || {
+        if accept {
+            needs_you.claim_confirmation(&item_id)
+        } else {
+            needs_you.decline_confirmation(&item_id)
+        }
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()));
+    let item = match taken {
+        Ok(Some(item)) => item,
+        Ok(None) => return Response::failure(request.id, ErrorCode::Conflict, NOT_OPEN),
+        Err(message) => return Response::failure(request.id, ErrorCode::Internal, message),
+    };
+    let outcome = if accept {
+        let outcome = accepted(state, &item).await;
+        state
+            .needs_you
+            .finish_confirmation(&item, outcome.state, outcome.reason.as_deref());
+        outcome
+    } else {
+        Outcome {
+            state: ConfirmationState::Declined,
+            reason: None,
+        }
+    };
+    record_decision(state, &item, &outcome);
+    Response::success(request.id, answer_of(&outcome))
+}
+
+fn decision_of(request: &Request) -> Result<(String, bool), String> {
+    let item_id = request
+        .fields
+        .get("item_id")
+        .and_then(Value::as_str)
+        .ok_or("item_id is not a text")?
+        .to_owned();
+    let accept = request
+        .fields
+        .get("accept")
+        .and_then(Value::as_bool)
+        .ok_or("accept is not a boolean")?;
+    Ok((item_id, accept))
+}
+
+/// Checks the claimed item again and runs its action as the person's.
+async fn accepted(state: &ServerState, item: &ConfirmationItem) -> Outcome {
+    let _definitions = if item.action == ConfirmationAction::GrantSecret {
+        Some(state.definition_turn.lock().await)
+    } else {
+        None
+    };
+    if let Err(outcome) = checked_again(state, item).await {
+        return outcome;
+    }
+    let response = run_as_person(state, item).await;
+    match response {
+        Response::Success { .. } => approve_granted_values(state, item).await,
+        Response::Failure {
+            code: ErrorCode::Conflict,
+            message,
+            ..
+        } => Outcome::ended(ConfirmationState::Stale, message),
+        Response::Failure { message, .. } => Outcome::ended(ConfirmationState::Refused, message),
+    }
+}
+
+/// The checks of the data model at the accept: the switch, the asker and
+/// its role, the target in its subtree, the holds, and for a grant the
+/// values the item showed.
+async fn checked_again(state: &ServerState, item: &ConfirmationItem) -> Result<(), Outcome> {
+    let refused = |reason: &str| Outcome::ended(ConfirmationState::Refused, reason);
+    if !state.structure_agent_settings.agents_change_structure() {
+        return Err(refused(SWITCH_OFF_REFUSAL));
+    }
+    let tree = Arc::clone(&state.hierarchy_tree);
+    let rows = spawn_blocking(move || tree.store_snapshot())
+        .await
+        .map_err(|error| refused(&error.to_string()))?
+        .map_err(|error| refused(&error.to_string()))?;
+    let asker = item.asker_id;
+    let Some(asker_row) = rows.iter().find(|row| row.agent_id == asker) else {
+        return Err(refused(ASKER_GONE));
+    };
+    if !has_role_for(asker_row.role, item.action) {
+        return Err(refused(ASKER_ROLE_LOST));
+    }
+    let target = target_in_subtree(state, item, &rows).await?;
+    if let Some(target) = target
+        && let Some(reason) = state.hold_service.refusal(asker, target, &rows)
+    {
+        return Err(Outcome::ended(ConfirmationState::Refused, reason));
+    }
+    if item.action == ConfirmationAction::GrantSecret {
+        check_fingerprint(state, item, target).await?;
+    }
+    Ok(())
+}
+
+fn has_role_for(role: Option<Role>, action: ConfirmationAction) -> bool {
+    match action {
+        ConfirmationAction::DeleteTeam | ConfirmationAction::DeleteProject => {
+            role == Some(Role::Ceo)
+        }
+        _ => matches!(role, Some(Role::Ceo | Role::Lead)),
+    }
+}
+
+/// The active agent target whose holds the accept passes, after the subtree
+/// rule of the request was checked again.
+async fn target_in_subtree(
+    state: &ServerState,
+    item: &ConfirmationItem,
+    rows: &[TreeRow],
+) -> Result<Option<AgentId>, Outcome> {
+    let refused = |reason: &str| Outcome::ended(ConfirmationState::Refused, reason);
+    let asker = item.asker_id;
+    match item.action {
+        ConfirmationAction::ArchiveAgent | ConfirmationAction::GrantSecret => {
+            let target = agent_target(item).ok_or_else(|| refused(TARGET_GONE))?;
+            check_descendant(rows, asker, target).map_err(|_| refused(TARGET_OUTSIDE))?;
+            Ok(Some(target))
+        }
+        ConfirmationAction::RestoreAgent | ConfirmationAction::DeleteAgent => {
+            let target = agent_target(item).ok_or_else(|| refused(TARGET_GONE))?;
+            let guard = state.archive_guard.clone();
+            let in_subtree = spawn_blocking(move || guard.is_archived_in_subtree(asker, target))
+                .await
+                .map_err(|error| refused(&error.to_string()))?
+                .map_err(|error| refused(&error))?;
+            if in_subtree {
+                Ok(None)
+            } else {
+                Err(refused(TARGET_OUTSIDE))
+            }
+        }
+        ConfirmationAction::DeleteTeam => {
+            let team = TeamId::from_uuid_text(&item.target_id);
+            let lead = rows
+                .iter()
+                .find(|row| team.is_some() && row.team_id == team && row.role == Some(Role::Lead))
+                .ok_or_else(|| refused(TARGET_GONE))?;
+            check_descendant(rows, asker, lead.agent_id).map_err(|_| refused(TARGET_OUTSIDE))?;
+            Ok(Some(lead.agent_id))
+        }
+        ConfirmationAction::DeleteProject | ConfirmationAction::OwnChange => Ok(None),
+    }
+}
+
+fn agent_target(item: &ConfirmationItem) -> Option<AgentId> {
+    (item.target_kind == ConfirmationTargetKind::Agent)
+        .then(|| AgentId::from_uuid_text(&item.target_id))
+        .flatten()
+}
+
+/// A grant runs only for the command, folder, and project it showed (B1).
+async fn check_fingerprint(
+    state: &ServerState,
+    item: &ConfirmationItem,
+    target: Option<AgentId>,
+) -> Result<(), Outcome> {
+    let Some(target) = target else {
+        return Err(Outcome::ended(ConfirmationState::Refused, TARGET_GONE));
+    };
+    let reader = state.clone();
+    let current = spawn_blocking(move || current_fingerprint(&reader, target))
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()))
+        .map_err(|error| Outcome::ended(ConfirmationState::Refused, error))?;
+    if current.is_some() && current == item.target_fingerprint {
+        Ok(())
+    } else {
+        Err(Outcome::ended(ConfirmationState::Stale, VALUES_CHANGED))
+    }
+}
+
+/// The person's own request of the stored action, with the stored sets.
+async fn run_as_person(state: &ServerState, item: &ConfirmationItem) -> Response {
+    let (kind, fields) = person_request(item);
+    let request = Request {
+        id: 0,
+        kind: kind.to_owned(),
+        fields,
+    };
+    match item.action {
+        ConfirmationAction::ArchiveAgent
+        | ConfirmationAction::RestoreAgent
+        | ConfirmationAction::DeleteTeam => state.hierarchy.handle(request).await,
+        ConfirmationAction::DeleteAgent | ConfirmationAction::DeleteProject => {
+            state.agents.handle(request).await
+        }
+        ConfirmationAction::GrantSecret => state.secrets.handle(request).await,
+        ConfirmationAction::OwnChange => Response::failure(
+            0,
+            ErrorCode::Refused,
+            "an own change is not confirmed through this path",
+        ),
+    }
+}
+
+fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>) {
+    let target = &item.target_id;
+    let (kind, fields) = match item.action {
+        ConfirmationAction::ArchiveAgent => (
+            "agent.archive",
+            json!({
+                "agent_id": target,
+                "expected_agent_ids": item.expected_agent_ids,
+                "expected_temp_ids": item.expected_temp_ids,
+                "expected_team_ids": item.expected_team_ids,
+            }),
+        ),
+        ConfirmationAction::RestoreAgent => (
+            "agent.restore",
+            json!({
+                "agent_id": target,
+                "expected_agent_ids": item.expected_agent_ids,
+                "expected_team_id": item.expected_team_id,
+            }),
+        ),
+        ConfirmationAction::DeleteAgent => ("agent.delete", json!({ "agent_id": target })),
+        ConfirmationAction::DeleteTeam => (
+            "team.delete",
+            json!({
+                "team_id": target,
+                "confirm": true,
+                "expected_agent_ids": item.expected_agent_ids,
+            }),
+        ),
+        ConfirmationAction::DeleteProject => ("project.delete", json!({ "project_id": target })),
+        ConfirmationAction::GrantSecret => (
+            "secret.grant",
+            json!({ "name": item.secret_name, "agent_id": target }),
+        ),
+        ConfirmationAction::OwnChange => ("agent.update", json!({})),
+    };
+    (kind, fields.as_object().cloned().unwrap_or_default())
+}
+
+/// An accepted grant saves the shown command and folder as approved by the
+/// person (FR-010).
+async fn approve_granted_values(state: &ServerState, item: &ConfirmationItem) -> Outcome {
+    let accepted = Outcome {
+        state: ConfirmationState::Accepted,
+        reason: None,
+    };
+    let Some(target) =
+        agent_target(item).filter(|_| item.action == ConfirmationAction::GrantSecret)
+    else {
+        return accepted;
+    };
+    let agents = state.agents.clone();
+    let approved = spawn_blocking(move || agents.approve_current(target))
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+    if let Err(error) = approved {
+        state
+            .log
+            .refusal(&format!("the granted values were not approved: {error}"));
+    }
+    accepted
+}
+
+/// One `confirmation_decided` entry that names the asker, with names only.
+fn record_decision(state: &ServerState, item: &ConfirmationItem, outcome: &Outcome) {
+    let detail = format!(
+        "{}: {} {}",
+        outcome.state.as_str(),
+        item.asker_name,
+        request_detail(item)
+    );
+    state
+        .board_journal
+        .confirmation_decided(item.asker_id, &detail);
+}
+
+fn answer_of(outcome: &Outcome) -> Value {
+    let mut answer = Map::new();
+    answer.insert("state".to_owned(), json!(outcome.state.as_str()));
+    if let Some(reason) = &outcome.reason {
+        answer.insert("reason".to_owned(), json!(reason));
+    }
+    Value::Object(answer)
+}

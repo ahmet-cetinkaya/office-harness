@@ -10,8 +10,9 @@ use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 use agent_application::common::interfaces::Clock;
 
-/// Writes the deletes of board cards by agents (0030/FR-006) and the kept
-/// structure changes of agents (0074/FR-007) into the action record, and
+/// Writes the deletes of board cards by agents (0030/FR-006), and the kept
+/// structure changes and the confirmation requests of agents with their
+/// decisions (0074/FR-005, FR-007) into the action record, and
 /// tells the clients with `action.recorded`. The agent is the actor and the
 /// target, so the entry shows in the agent's details; the detail holds the
 /// card's title or the names of the change. A failed write is the bridge's
@@ -44,10 +45,26 @@ impl BoardJournal {
         self.record(agent, ActionKind::StructureChange, detail);
     }
 
+    /// Records that `agent` asked the person to confirm an action (0074/FR-005).
+    pub fn confirmation_requested(&self, agent: AgentId, detail: &str) {
+        self.record(agent, ActionKind::ConfirmationRequested, detail);
+    }
+
+    /// Records the person's decision on an item of `asker`, or the office's
+    /// finding that it went stale (0074/FR-005). The person is the actor and
+    /// the asker the target, so the entry shows in the asker's details.
+    pub fn confirmation_decided(&self, asker: AgentId, detail: &str) {
+        self.append(Actor::User, asker, ActionKind::ConfirmationDecided, detail);
+    }
+
     fn record(&self, agent: AgentId, action: ActionKind, detail: &str) {
+        self.append(Actor::Agent(agent), agent, action, detail);
+    }
+
+    fn append(&self, actor: Actor, target: AgentId, action: ActionKind, detail: &str) {
         let stored = self.record.handle(&ActionRecord {
-            actor: Actor::Agent(agent),
-            target_agent_id: Some(agent),
+            actor,
+            target_agent_id: Some(target),
             action,
             result: ActionResult::Ok,
             detail: Some(detail.to_owned()),

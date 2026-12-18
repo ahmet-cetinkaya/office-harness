@@ -39,7 +39,7 @@ pub(super) const STRUCTURE_CHANGES: [&str; 7] = [
     AGENT_MOVE,
 ];
 
-const LEAD_REFUSAL: &str =
+pub(super) const LEAD_REFUSAL: &str =
     "only a CEO agent changes projects, teams, leads, and places; this agent is a team lead";
 const EXISTING_LEAD_REFUSAL: &str =
     "a new team takes a new lead; an existing agent becomes a lead through team.change_lead";
@@ -50,11 +50,12 @@ const OWN_LEAD_REFUSAL: &str = "an agent cannot become a lead below itself";
 const TEAM_NOT_FOUND: &str = "the team does not exist";
 
 /// Why the route stops a change before it runs.
-enum Rejection {
+pub(super) enum Rejection {
     Refused(String),
     Invalid(String),
     NotFound(String),
     OutsideSubtree,
+    Unreadable(String),
 }
 
 /// The agents whose holds the change passes; the first one is the target of
@@ -207,7 +208,7 @@ fn check_agent_move(
 
 /// The lead of the team that `team_id` names, which must be in the caller's
 /// subtree.
-fn team_lead_in_subtree(
+pub(super) fn team_lead_in_subtree(
     request: &Request,
     caller: AgentId,
     rows: &[TreeRow],
@@ -227,11 +228,15 @@ fn team_lead_in_subtree(
     Ok(lead)
 }
 
-fn in_subtree(rows: &[TreeRow], caller: AgentId, agent: AgentId) -> Result<(), Rejection> {
+pub(super) fn in_subtree(
+    rows: &[TreeRow],
+    caller: AgentId,
+    agent: AgentId,
+) -> Result<(), Rejection> {
     check_descendant(rows, caller, agent).map_err(|_| Rejection::OutsideSubtree)
 }
 
-fn agent_field(request: &Request, key: &str) -> Result<AgentId, Rejection> {
+pub(super) fn agent_field(request: &Request, key: &str) -> Result<AgentId, Rejection> {
     request
         .fields
         .get(key)
@@ -240,7 +245,7 @@ fn agent_field(request: &Request, key: &str) -> Result<AgentId, Rejection> {
         .ok_or_else(|| Rejection::Invalid(format!("{key} is not valid")))
 }
 
-fn name_of(rows: &[TreeRow], agent: AgentId) -> String {
+pub(super) fn name_of(rows: &[TreeRow], agent: AgentId) -> String {
     rows.iter()
         .find(|row| row.agent_id == agent)
         .map(|row| row.name.clone())
@@ -271,7 +276,7 @@ fn change_detail(kind: &str, result: &Value, names: &DetailNames) -> String {
     }
 }
 
-fn rejected(
+pub(super) fn rejected(
     state: &ServerState,
     caller: AgentId,
     request: &Request,
@@ -280,6 +285,7 @@ fn rejected(
     let (code, message) = match rejection {
         Rejection::Refused(reason) => return refuse(state, caller, request, reason),
         Rejection::OutsideSubtree => return refuse_outside_subtree(state, caller, request),
+        Rejection::Unreadable(message) => return unreadable(state, caller, request, &message),
         Rejection::Invalid(message) => (ErrorCode::Invalid, message),
         Rejection::NotFound(message) => (ErrorCode::NotFound, message),
     };

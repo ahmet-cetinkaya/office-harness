@@ -12,7 +12,7 @@ use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::start_checks_scope::StartChecksScope;
 use agent_domain::entities::DefinitionField;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{SessionId, SettingKey};
+use agent_domain::value_objects::{ApprovedSettings, SessionId, SettingKey};
 use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
@@ -360,6 +360,35 @@ impl AgentGateway {
             })
     }
 
+    /// The person-approved values and agent-change marks of `agent` (0074
+    /// FR-010), or `None` when it is gone.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    pub(crate) fn approved_settings(
+        &self,
+        agent: AgentId,
+    ) -> Result<Option<ApprovedSettings>, String> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .approved_settings(agent)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Saves the current command and folder of `agent` as the person's
+    /// approved values; the accept of a grant item calls it (0074 FR-010).
+    ///
+    /// # Errors
+    /// The text of a failed write.
+    pub(crate) fn approve_current(&self, agent: AgentId) -> Result<(), String> {
+        self.agents
+            .use_cases()
+            .update_definition
+            .approve_current(agent)
+            .map_err(|error| error.to_string())
+    }
+
     /// Whether `agent` has an environment variable among its office
     /// additions (0037/FR-008).
     ///
@@ -485,8 +514,10 @@ impl AgentGateway {
             // subtree delete that fails part way keeps the agents it already
             // deleted, and pruning a missing agent's hold is idempotent.
             self.holds.forget_deleted_agents();
-            // The same for the Needs you items (0008 D2).
+            // The same for the Needs you items (0008 D2), and the
+            // confirmation items of a deleted asker or target (0074 D14).
             self.needs_you.forget_deleted_agents();
+            self.needs_you.stale_confirmations_of_deleted_agents();
             // And the schedules that sent to a removed agent (0025 D13).
             if let Some(schedules) = self.schedules.get() {
                 schedules.forget_removed_targets();

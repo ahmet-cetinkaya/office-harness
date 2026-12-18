@@ -12,8 +12,8 @@ use kernel::TextRedactor;
 use tokio::sync::{Semaphore, watch};
 
 use crate::bridges::{
-    BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NotificationBridge,
-    ScheduleAgentSettings, StructureAgentSettings,
+    BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NeedsYouBridge,
+    NotificationBridge, ScheduleAgentSettings, StructureAgentSettings,
 };
 
 use super::agent_requests::AgentGateway;
@@ -106,8 +106,15 @@ pub struct ServerState {
     /// The office setting that decides whether an agent changes the office
     /// structure (0074).
     pub structure_agent_settings: Arc<StructureAgentSettings>,
+    /// Taken by an agent's definition change and by the accept of a grant
+    /// item from its fingerprint check to its approval, so no change lands
+    /// between the values the person saw and the grant (0074 B1).
+    pub definition_turn: Arc<tokio::sync::Mutex<()>>,
     /// Tells the person of a definition change by an agent (0037/FR-008).
     pub notifications: Arc<NotificationBridge>,
+    /// Opens, decides, and lists the confirmation items of agents' requests
+    /// (0074 D7).
+    pub needs_you: Arc<NeedsYouBridge>,
     /// The `board.*` requests (0027). The user's connection routes them here;
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.

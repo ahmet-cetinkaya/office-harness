@@ -1,0 +1,683 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The confirmed actions of a CEO or a team lead agent (0074/FR-004, FR-005,
+//! FR-010): an archive, a restore, a permanent delete, a team or project
+//! delete, and a secret grant change nothing at the request. Each one passes
+//! the role, subtree, hold, and limit rules and becomes one confirmation item
+//! that waits for the person. A revoke runs at once.
+
+use std::fmt::Write;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use hierarchy_domain::{Role, TreeRow};
+use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
+use notification_domain::{ConfirmationAction, ConfirmationItem, ConfirmationTargetKind};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use tokio::task::spawn_blocking;
+use wire::{ErrorCode, Request, Response};
+
+use super::agent_board::{refuse, unreadable};
+use super::agent_call::journal_refusal;
+use super::agent_structure::listed;
+use super::agent_structure_changes::{
+    LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_lead_in_subtree,
+};
+use super::server_state::ServerState;
+
+const AGENT_ARCHIVE: &str = "agent.archive";
+const AGENT_RESTORE: &str = "agent.restore";
+const AGENT_DELETE: &str = "agent.delete";
+const TEAM_DELETE: &str = "team.delete";
+const PROJECT_DELETE: &str = "project.delete";
+const SECRET_GRANT: &str = "secret.grant";
+const SECRET_REVOKE: &str = "secret.revoke";
+const CONFIRMATION_LIST: &str = "confirmation.list";
+
+/// The requests of this file on the agent connection.
+pub(super) const CONFIRMED_REQUESTS: [&str; 8] = [
+    AGENT_ARCHIVE,
+    AGENT_RESTORE,
+    AGENT_DELETE,
+    TEAM_DELETE,
+    PROJECT_DELETE,
+    SECRET_GRANT,
+    SECRET_REVOKE,
+    CONFIRMATION_LIST,
+];
+
+/// The archives that neither the person nor an agent has (DV-1).
+pub(super) const PLACE_ARCHIVES: [&str; 2] = ["project.archive", "team.archive"];
+
+const PLACE_ARCHIVE_REFUSAL: &str =
+    "a project or a team has no archive; ask to archive the team's lead";
+const ACTIVE_DELETE_REFUSAL: &str = "only an archived agent is deleted permanently";
+const OWN_ARCHIVE_REFUSAL: &str = "an agent cannot ask to archive itself";
+const NOT_ARCHIVED_REFUSAL: &str = "the agent is not archived";
+const ARCHIVED_OUTSIDE_REFUSAL: &str =
+    "the archived agent had its last place outside the subtree of this agent";
+const PROJECT_NOT_FOUND: &str = "the project does not exist";
+
+const MAX_SECRET_NAME_CHARS: usize = 128;
+
+/// How long a decided item stays in the asker's `confirmation.list`.
+const LISTED_ITEMS_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Answers a confirmed-action request after the switch, the actor-field
+/// rule, and the role rule of the structure route passed.
+pub(super) async fn answer_confirmed(
+    state: &ServerState,
+    caller: AgentId,
+    caller_role: Option<Role>,
+    request: Request,
+    rows: Vec<TreeRow>,
+) -> Response {
+    match request.kind.as_str() {
+        CONFIRMATION_LIST => return answer_list(state, caller, &request).await,
+        SECRET_REVOKE => return answer_revoke(state, caller, request, &rows).await,
+        TEAM_DELETE | PROJECT_DELETE if caller_role != Some(Role::Ceo) => {
+            return refuse(state, caller, &request, LEAD_REFUSAL.to_owned());
+        }
+        _ => {}
+    }
+    let item = match requested_item(state, caller, &request, rows.clone()).await {
+        Ok(item) => item,
+        Err(rejection) => return target_rejected(state, caller, &request, rejection),
+    };
+    open_item(state, caller, &request, item, &rows).await
+}
+
+/// Refuses an archive of a project or a team with the reason of DV-1.
+pub(super) fn refuse_place_archive(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Response {
+    refuse(state, caller, request, PLACE_ARCHIVE_REFUSAL.to_owned())
+}
+
+/// A refusal about the target's state is recorded with the same words as
+/// the answer, as the other target rules of the agent connection are.
+fn target_rejected(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    rejection: Rejection,
+) -> Response {
+    let Rejection::Refused(reason) = rejection else {
+        return rejected(state, caller, request, rejection);
+    };
+    journal_refusal(state, caller, &reason);
+    Response::failure(request.id, ErrorCode::Refused, reason)
+}
+
+/// The item of one request, read from the office as it is now.
+async fn requested_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    rows: Vec<TreeRow>,
+) -> Result<ConfirmationItem, Rejection> {
+    let asker_name = name_of(&rows, caller);
+    let mut item = match request.kind.as_str() {
+        AGENT_ARCHIVE => archive_item(state, caller, request, &rows).await?,
+        AGENT_RESTORE => restore_item(state, caller, request).await?,
+        AGENT_DELETE => archived_target_item(state, caller, request).await?,
+        TEAM_DELETE => team_delete_item(state, caller, request, &rows).await?,
+        PROJECT_DELETE => project_delete_item(state, caller, request).await?,
+        _ => grant_item(state, caller, request, rows.clone()).await?,
+    };
+    item.asker_name = asker_name;
+    Ok(item)
+}
+
+/// A new item with the target and no sets; the asker's name comes later.
+fn new_item(
+    asker: AgentId,
+    action: ConfirmationAction,
+    target_kind: ConfirmationTargetKind,
+    target_id: String,
+    target_name: String,
+) -> ConfirmationItem {
+    ConfirmationItem::request(
+        asker,
+        String::new(),
+        action,
+        target_kind,
+        target_id,
+        target_name,
+        Timestamp::from_unix_millis(now_ms()),
+    )
+}
+
+async fn archive_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    rows: &[TreeRow],
+) -> Result<ConfirmationItem, Rejection> {
+    let target = agent_field(request, "agent_id")?;
+    if target == caller {
+        return Err(Rejection::Refused(OWN_ARCHIVE_REFUSAL.to_owned()));
+    }
+    in_subtree(rows, caller, target)?;
+    let probe = json!({
+        "agent_id": target.to_string(),
+        "expected_agent_ids": [],
+        "expected_temp_ids": [],
+        "expected_team_ids": [],
+    });
+    let set = current_set(state, caller, AGENT_ARCHIVE, probe).await?;
+    let mut item = new_item(
+        caller,
+        ConfirmationAction::ArchiveAgent,
+        ConfirmationTargetKind::Agent,
+        target.to_string(),
+        name_of(rows, target),
+    );
+    item.expected_agent_ids = texts(&set, "agent_ids");
+    item.expected_temp_ids = texts(&set, "temp_ids");
+    item.expected_team_ids = texts(&set, "team_ids");
+    Ok(item)
+}
+
+async fn restore_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Result<ConfirmationItem, Rejection> {
+    let mut item = archived_target_item(state, caller, request).await?;
+    let probe = json!({
+        "agent_id": item.target_id,
+        "expected_agent_ids": [],
+        "expected_team_id": Value::Null,
+    });
+    let set = current_set(state, caller, AGENT_RESTORE, probe).await?;
+    item.expected_agent_ids = texts(&set, "agent_ids");
+    item.expected_team_id = texts(&set, "team_ids").into_iter().next();
+    Ok(item)
+}
+
+/// The item of a restore or a permanent delete: the target must be archived
+/// and have had its last place in the caller's subtree.
+async fn archived_target_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Result<ConfirmationItem, Rejection> {
+    let target = agent_field(request, "agent_id")?;
+    let guard = state.archive_guard.clone();
+    let checked = spawn_blocking(move || {
+        Ok::<_, String>((
+            guard.is_archived(target)?,
+            guard.is_archived_in_subtree(caller, target)?,
+        ))
+    })
+    .await
+    .map_err(|error| Rejection::Unreadable(error.to_string()))?
+    .map_err(Rejection::Unreadable)?;
+    let is_delete = request.kind == AGENT_DELETE;
+    match checked {
+        (false, _) if is_delete => Err(Rejection::Refused(ACTIVE_DELETE_REFUSAL.to_owned())),
+        (false, _) => Err(Rejection::Refused(NOT_ARCHIVED_REFUSAL.to_owned())),
+        (true, false) => Err(Rejection::Refused(ARCHIVED_OUTSIDE_REFUSAL.to_owned())),
+        (true, true) => {
+            let entry = agent_entry(state, target).await?.unwrap_or_default();
+            let action = if is_delete {
+                ConfirmationAction::DeleteAgent
+            } else {
+                ConfirmationAction::RestoreAgent
+            };
+            Ok(new_item(
+                caller,
+                action,
+                ConfirmationTargetKind::Agent,
+                target.to_string(),
+                text_of(&entry, "name"),
+            ))
+        }
+    }
+}
+
+async fn team_delete_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    rows: &[TreeRow],
+) -> Result<ConfirmationItem, Rejection> {
+    let lead = team_lead_in_subtree(request, caller, rows)?;
+    if let Some(reason) = state.hold_service.refusal(caller, lead, rows) {
+        return Err(Rejection::Refused(reason));
+    }
+    let lead_row = rows.iter().find(|row| row.agent_id == lead);
+    let team = lead_row.and_then(|row| row.team_id);
+    let tree = Arc::clone(&state.hierarchy_tree);
+    let teams = spawn_blocking(move || tree.fetch())
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?;
+    let team_name = teams
+        .teams
+        .iter()
+        .find(|entry| Some(entry.team.id()) == team)
+        .map(|entry| entry.team.name().display().to_owned())
+        .unwrap_or_default();
+    let mut item = new_item(
+        caller,
+        ConfirmationAction::DeleteTeam,
+        ConfirmationTargetKind::Team,
+        team.map(|team| team.as_uuid_text()).unwrap_or_default(),
+        team_name,
+    );
+    let mut members: Vec<String> = rows
+        .iter()
+        .filter(|row| row.team_id.is_some() && row.team_id == team)
+        .map(|row| row.agent_id.to_string())
+        .collect();
+    members.sort();
+    item.expected_agent_ids = members;
+    Ok(item)
+}
+
+/// A project that agents or teams still use is refused at once with the
+/// person's reason; the person's own delete checks it again at the accept.
+async fn project_delete_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Result<ConfirmationItem, Rejection> {
+    let project_id = request
+        .fields
+        .get("project_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Rejection::Invalid("project_id is not valid".to_owned()))?
+        .to_owned();
+    let reader = state.clone();
+    let wanted = project_id.clone();
+    let project = spawn_blocking(move || project_in_use(&reader, &wanted))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(Rejection::Unreadable)?;
+    let Some((name, refusal)) = project else {
+        return Err(Rejection::NotFound(PROJECT_NOT_FOUND.to_owned()));
+    };
+    if let Some(reason) = refusal {
+        return Err(Rejection::Refused(reason));
+    }
+    Ok(new_item(
+        caller,
+        ConfirmationAction::DeleteProject,
+        ConfirmationTargetKind::Project,
+        project_id,
+        name,
+    ))
+}
+
+/// The project's name and the person's refusal when agents or teams use it,
+/// or `None` when the project does not exist.
+fn project_in_use(
+    state: &ServerState,
+    project_id: &str,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let projects = listed(state, "project.list")?;
+    let Some(project) = projects.iter().find(|entry| entry["id"] == project_id) else {
+        return Ok(None);
+    };
+    let name = text_of(project, "name");
+    let mut agents: Vec<String> = listed(state, "agent.list")?
+        .into_iter()
+        .chain(listed(state, "agent.list_archived")?)
+        .filter(|agent| agent["project_id"] == project_id)
+        .map(|agent| text_of(&agent, "name"))
+        .collect();
+    agents.sort();
+    let tree = &state.hierarchy_tree;
+    let active = tree.fetch().map_err(|error| error.to_string())?.teams;
+    let archived = tree.archived_teams().map_err(|error| error.to_string())?;
+    let mut teams: Vec<String> = active
+        .iter()
+        .map(|entry| &entry.team)
+        .chain(&archived)
+        .filter(|team| {
+            team.project_id()
+                .is_some_and(|id| id.to_string() == project_id)
+        })
+        .map(|team| team.name().display().to_owned())
+        .collect();
+    teams.sort();
+    if agents.is_empty() && teams.is_empty() {
+        return Ok(Some((name, None)));
+    }
+    let in_use = agent_application::common::errors::ProjectInUse {
+        project: name.clone(),
+        agents,
+        teams,
+    };
+    Ok(Some((name, Some(in_use.to_string()))))
+}
+
+async fn grant_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    rows: Vec<TreeRow>,
+) -> Result<ConfirmationItem, Rejection> {
+    let target = agent_field(request, "agent_id")?;
+    in_subtree(&rows, caller, target)?;
+    let secret_name = request
+        .fields
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| is_plain_secret_name(name))
+        .ok_or_else(|| Rejection::Invalid("name is not a text".to_owned()))?
+        .to_owned();
+    let reader = state.clone();
+    let built = spawn_blocking(move || grant_values(&reader, caller, target, &rows))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(Rejection::Unreadable)?;
+    let Some(mut item) = built else {
+        return Err(Rejection::NotFound("the agent does not exist".to_owned()));
+    };
+    item.secret_name = Some(secret_name);
+    Ok(item)
+}
+
+/// The grant item with the target's shown values, marks, and fingerprint
+/// (FR-010), or `None` when the target is gone.
+fn grant_values(
+    state: &ServerState,
+    caller: AgentId,
+    target: AgentId,
+    rows: &[TreeRow],
+) -> Result<Option<ConfirmationItem>, String> {
+    let Some(entry) = agent_entry_now(state, target)? else {
+        return Ok(None);
+    };
+    let approved = state.agents.approved_settings(target)?.unwrap_or_default();
+    let redactor = &*state.redactor;
+    let mut item = new_item(
+        caller,
+        ConfirmationAction::GrantSecret,
+        ConfirmationTargetKind::Agent,
+        target.to_string(),
+        text_of(&entry, "name"),
+    );
+    item.shown_command = Some(shown(redactor, &text_of(&entry, "command")));
+    item.shown_folder = Some(shown(redactor, &text_of(&entry, "working_folder")));
+    item.command_mark = Some(mark(
+        approved.command.is_some(),
+        approved.command_changed_by_agent.is_some(),
+    ));
+    item.folder_mark = Some(mark(
+        approved.folder.is_some(),
+        approved.folder_changed_by_agent.is_some(),
+    ));
+    item.mark_detail = [
+        approved.command_changed_by_agent,
+        approved.folder_changed_by_agent,
+    ]
+    .into_iter()
+    .flatten()
+    .max_by_key(|change| change.at.as_unix_millis())
+    .map(|change| {
+        format!(
+            "{} at {}",
+            name_of(rows, change.agent_id),
+            change.at.as_unix_millis()
+        )
+    });
+    item.target_fingerprint = Some(fingerprint_of(&entry));
+    Ok(Some(item))
+}
+
+/// A secret name goes into the item, the record, and the notification, so
+/// it must be short visible text.
+fn is_plain_secret_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_SECRET_NAME_CHARS && visible_text(name) == name
+}
+
+fn mark(is_approved: bool, is_changed_by_agent: bool) -> String {
+    let mark = match (is_approved, is_changed_by_agent) {
+        (false, _) => "never_approved",
+        (true, true) => "changed_by_agent",
+        (true, false) => "none",
+    };
+    mark.to_owned()
+}
+
+fn shown(redactor: &dyn TextRedactor, text: &str) -> String {
+    visible_text(&redactor.redact_text(text))
+}
+
+/// SHA-256 of the raw command, working folder, and project of an agent
+/// entry: a grant or an own change runs only for the values it showed.
+pub(super) fn fingerprint_of(entry: &Value) -> String {
+    let mut hasher = Sha256::new();
+    for field in ["command", "working_folder", "project_id"] {
+        hasher.update(text_of(entry, field).as_bytes());
+        hasher.update([0]);
+    }
+    hasher
+        .finalize()
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            // Writing into a String cannot fail.
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+/// The fingerprint of `target` as it is now, or `None` when it is gone.
+pub(super) fn current_fingerprint(
+    state: &ServerState,
+    target: AgentId,
+) -> Result<Option<String>, String> {
+    Ok(agent_entry_now(state, target)?.map(|entry| fingerprint_of(&entry)))
+}
+
+/// The current expected set that the person's own request would take: the
+/// probe carries sets that never match, so the service answers the set and
+/// changes nothing. Any other answer refuses the request with its reason.
+async fn current_set(
+    state: &ServerState,
+    caller: AgentId,
+    kind: &str,
+    fields: Value,
+) -> Result<Value, Rejection> {
+    let probe = Request {
+        id: 0,
+        kind: kind.to_owned(),
+        fields: fields.as_object().cloned().unwrap_or_default(),
+    };
+    match state.hierarchy.handle_as(probe, Actor::Agent(caller)).await {
+        Response::Failure {
+            code: ErrorCode::Conflict,
+            fields: Some(set),
+            ..
+        } => Ok(set),
+        Response::Failure {
+            code: ErrorCode::NotFound,
+            message,
+            ..
+        } => Err(Rejection::NotFound(message)),
+        Response::Failure { message, .. } => Err(Rejection::Refused(message)),
+        Response::Success { .. } => Err(Rejection::Unreadable(format!(
+            "{kind} answered a set that should never match"
+        ))),
+    }
+}
+
+/// Opens the item after the holds and the limit, and records the request.
+async fn open_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    item: ConfirmationItem,
+    rows: &[TreeRow],
+) -> Response {
+    let target = AgentId::from_uuid_text(&item.target_id)
+        .filter(|_| item.target_kind == ConfirmationTargetKind::Agent);
+    if let Some(target) = target
+        && let Some(reason) = state.hold_service.refusal(caller, target, rows)
+    {
+        return refuse(state, caller, request, reason);
+    }
+    let holds = Arc::clone(&state.hold_service);
+    let rows_owned = rows.to_vec();
+    let limit_target = target.unwrap_or(caller);
+    let reserved =
+        spawn_blocking(move || holds.reserve_structure_change(caller, limit_target, &rows_owned))
+            .await;
+    let slot = match reserved {
+        Ok(Ok(slot)) => slot,
+        Ok(Err(refusal)) => return refuse(state, caller, request, refusal.reason),
+        Err(error) => return unreadable(state, caller, request, &error.to_string()),
+    };
+    let needs_you = state.needs_you.clone();
+    let opened = spawn_blocking(move || needs_you.open_confirmation(item)).await;
+    let item = match opened {
+        Ok(Ok(item)) => item,
+        Ok(Err(reason)) => {
+            state.hold_service.release_structure_change(slot);
+            return refuse(state, caller, request, reason);
+        }
+        Err(error) => {
+            state.hold_service.release_structure_change(slot);
+            return unreadable(state, caller, request, &error.to_string());
+        }
+    };
+    let detail = request_detail(&item);
+    state.board_journal.confirmation_requested(caller, &detail);
+    state.notifications.record_confirmation_requested(
+        caller,
+        &item.asker_name,
+        format!("{} {detail}", item.asker_name),
+    );
+    Response::success(request.id, json!({"item_id": item.id, "state": "open"}))
+}
+
+/// What an item asks, in names only: never a command, a folder, or a value.
+pub(super) fn request_detail(item: &ConfirmationItem) -> String {
+    let name = &item.target_name;
+    match item.action {
+        ConfirmationAction::ArchiveAgent => format!("asks to archive {name}"),
+        ConfirmationAction::RestoreAgent => format!("asks to restore {name}"),
+        ConfirmationAction::DeleteAgent => format!("asks to delete {name} permanently"),
+        ConfirmationAction::DeleteTeam => format!("asks to delete the team {name}"),
+        ConfirmationAction::DeleteProject => format!("asks to delete the project {name}"),
+        ConfirmationAction::GrantSecret => format!(
+            "asks to grant the secret {} to {name}",
+            item.secret_name.as_deref().unwrap_or_default()
+        ),
+        ConfirmationAction::OwnChange => "asks to change its own command or folder".to_owned(),
+    }
+}
+
+/// A revoke runs at once (FR-004): the target must be in the subtree, and
+/// a kept revoke counts against the limit of structure changes.
+async fn answer_revoke(
+    state: &ServerState,
+    caller: AgentId,
+    request: Request,
+    rows: &[TreeRow],
+) -> Response {
+    let target = match agent_field(&request, "agent_id").and_then(|target| {
+        in_subtree(rows, caller, target)?;
+        Ok(target)
+    }) {
+        Ok(target) => target,
+        Err(rejection) => return rejected(state, caller, &request, rejection),
+    };
+    if let Some(reason) = state.hold_service.refusal(caller, target, rows) {
+        return refuse(state, caller, &request, reason);
+    }
+    let holds = Arc::clone(&state.hold_service);
+    let rows_owned = rows.to_vec();
+    let reserved =
+        spawn_blocking(move || holds.reserve_structure_change(caller, target, &rows_owned)).await;
+    let slot = match reserved {
+        Ok(Ok(slot)) => slot,
+        Ok(Err(refusal)) => return refuse(state, caller, &request, refusal.reason),
+        Err(error) => return unreadable(state, caller, &request, &error.to_string()),
+    };
+    let response = state.secrets.handle_for_agent(caller, request).await;
+    if matches!(response, Response::Failure { .. }) {
+        state.hold_service.release_structure_change(slot);
+    }
+    response
+}
+
+/// `confirmation.list`: the caller's own items of the last 7 days, with the
+/// state and reason only.
+async fn answer_list(state: &ServerState, caller: AgentId, request: &Request) -> Response {
+    if !request.fields.is_empty() {
+        let message = format!("{CONFIRMATION_LIST} takes no field");
+        return rejected(state, caller, request, Rejection::Invalid(message));
+    }
+    let needs_you = state.needs_you.clone();
+    let since = now_ms() - LISTED_ITEMS_MS;
+    let read = spawn_blocking(move || needs_you.confirmations_of(caller, since)).await;
+    let items = match read {
+        Ok(Ok(items)) => items,
+        Ok(Err(error)) => return unreadable(state, caller, request, &error),
+        Err(error) => return unreadable(state, caller, request, &error.to_string()),
+    };
+    let listed: Vec<Value> = items.iter().map(listed_item).collect();
+    Response::success(request.id, json!({ "items": listed }))
+}
+
+fn listed_item(item: &ConfirmationItem) -> Value {
+    let mut entry = Map::new();
+    entry.insert("item_id".to_owned(), json!(item.id));
+    entry.insert("action".to_owned(), json!(item.action.as_str()));
+    entry.insert("target_id".to_owned(), json!(item.target_id));
+    entry.insert("state".to_owned(), json!(item.state.as_str()));
+    if let Some(reason) = &item.reason {
+        entry.insert("reason".to_owned(), json!(reason));
+    }
+    Value::Object(entry)
+}
+
+/// The listed entry of an active or archived agent.
+async fn agent_entry(state: &ServerState, agent: AgentId) -> Result<Option<Value>, Rejection> {
+    let reader = state.clone();
+    spawn_blocking(move || agent_entry_now(&reader, agent))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(Rejection::Unreadable)
+}
+
+fn agent_entry_now(state: &ServerState, agent: AgentId) -> Result<Option<Value>, String> {
+    let id = agent.to_string();
+    let found = listed(state, "agent.list")?
+        .into_iter()
+        .chain(listed(state, "agent.list_archived")?)
+        .find(|entry| entry["id"] == id.as_str());
+    Ok(found)
+}
+
+fn text_of(entry: &Value, field: &str) -> String {
+    entry[field].as_str().unwrap_or_default().to_owned()
+}
+
+fn texts(set: &Value, field: &str) -> Vec<String> {
+    set[field]
+        .as_array()
+        .map(|ids| {
+            ids.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+        })
+}

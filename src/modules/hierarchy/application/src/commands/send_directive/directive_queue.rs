@@ -66,6 +66,9 @@ pub enum Origin {
     TaskDirective(QueuedTask),
     /// The person's answer to a report from Needs you (0055/FR-002).
     Answer(AnswerEntry),
+    /// The line that tells an agent the outcome of its confirmation request
+    /// (0074 D4); `text` holds ids and fixed words only, never a name.
+    OfficeNotice { text: String },
 }
 
 /// What an answer entry keeps besides its text (0055 data-model): the
@@ -118,7 +121,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
-            | Self::Answer(_) => None,
+            | Self::Answer(_)
+            | Self::OfficeNotice { .. } => None,
         }
     }
 
@@ -138,7 +142,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
-            | Self::Answer(_) => None,
+            | Self::Answer(_)
+            | Self::OfficeNotice { .. } => None,
         }
     }
 
@@ -152,7 +157,8 @@ impl Origin {
             | Self::Objective { .. }
             | Self::EndNotice { .. }
             | Self::Scheduled { .. }
-            | Self::TaskDirective(_) => None,
+            | Self::TaskDirective(_)
+            | Self::OfficeNotice { .. } => None,
         }
     }
 

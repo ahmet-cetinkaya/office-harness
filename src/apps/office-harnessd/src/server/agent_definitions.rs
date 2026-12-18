@@ -41,6 +41,8 @@ const MEMBER_REFUSAL: &str =
     "agent definitions are for CEO and team lead agents; this agent is a member";
 const NO_ROLE_REFUSAL: &str =
     "agent definitions are for CEO and team lead agents; this agent has no role";
+/// Why an open grant item for the target went stale (0074 B1).
+const GRANT_VALUES_CHANGED: &str = "an agent changed the command, the folder, or the project";
 const SWITCH_OFF_REFUSAL: &str =
     "agents may not edit agent definitions; the person switched this off in the office settings";
 
@@ -118,6 +120,7 @@ async fn run_change(
         Err(error) => return unreadable(state, caller, &request, &error.to_string()),
     };
     let kind = request.kind.clone();
+    let _definitions = state.definition_turn.lock().await;
     let DefinitionAnswered { response, changed } =
         state.agents.handle_as(request, Actor::Agent(caller)).await;
     if changed.is_empty() {
@@ -131,6 +134,11 @@ async fn run_change(
                 .unwrap_or_default();
             if !changed.is_empty() {
                 notify(state, asker_name, target, name, &changed);
+            }
+            if changed.iter().any(|field| *field != DefinitionField::Name) {
+                state
+                    .needs_you
+                    .stale_grant_confirmations(target, GRANT_VALUES_CHANGED);
             }
             Response::success(id, change_answer(target, name, &changed))
         }

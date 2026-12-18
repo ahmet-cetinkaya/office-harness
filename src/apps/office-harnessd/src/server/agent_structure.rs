@@ -18,6 +18,9 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, refuse, role_refusal, unreadable};
 use super::agent_call::{MAX_REFUSAL_TEXT_CHARS, journal_refusal, smuggled_field, truncated};
+use super::agent_confirmations::{
+    CONFIRMED_REQUESTS, PLACE_ARCHIVES, answer_confirmed, refuse_place_archive,
+};
 use super::agent_structure_changes::{STRUCTURE_CHANGES, answer_change};
 use super::server_state::ServerState;
 
@@ -35,7 +38,10 @@ const NO_ROLE_REFUSAL: &str =
 /// never a prefix, so a new type of the person stays refused on the agent
 /// connection until it is named here.
 pub(super) fn is_structure_request(kind: &str) -> bool {
-    kind == STRUCTURE_READ || STRUCTURE_CHANGES.contains(&kind)
+    kind == STRUCTURE_READ
+        || STRUCTURE_CHANGES.contains(&kind)
+        || CONFIRMED_REQUESTS.contains(&kind)
+        || PLACE_ARCHIVES.contains(&kind)
 }
 
 /// Answers a structure request of an agent connection: the switch, an actor
@@ -69,7 +75,13 @@ pub(super) async fn answer_structure_request(
     if request.kind == STRUCTURE_READ {
         return answer_read(state, caller, &request, rows).await;
     }
+    if PLACE_ARCHIVES.contains(&request.kind.as_str()) {
+        return refuse_place_archive(state, caller, &request);
+    }
     let caller_role = caller_row.and_then(|row| row.role);
+    if CONFIRMED_REQUESTS.contains(&request.kind.as_str()) {
+        return answer_confirmed(state, caller, caller_role, request, rows).await;
+    }
     answer_change(state, caller, caller_role, request, rows).await
 }
 
@@ -269,7 +281,7 @@ fn add_own_fields(
 }
 
 /// The array answer of a person's list request, read under no actor.
-fn listed(state: &ServerState, kind: &str) -> Result<Vec<Value>, String> {
+pub(super) fn listed(state: &ServerState, kind: &str) -> Result<Vec<Value>, String> {
     let request = Request {
         id: 0,
         kind: kind.to_owned(),
