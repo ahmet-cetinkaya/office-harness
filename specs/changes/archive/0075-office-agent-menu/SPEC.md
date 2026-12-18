@@ -1,10 +1,10 @@
 ---
-status: draft
+status: shipped
 shape: full
-capability: office-isometric
+capability: office-menus
 supersedes:
-approved_by:
-approved_at:
+approved_by: owner (independent spec review PASS, #326 3742ada)
+approved_at: 2026-12-18
 ---
 
 # 0075: Agent and floor menus in the Office view
