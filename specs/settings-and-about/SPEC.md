@@ -24,6 +24,7 @@ Modified requirements:
 |---|---|---|
 | 0042/FR-001 | 0049 | Change 0042, Requirements |
 | 0049/FR-001 | 0071 | Change 0049, Requirements |
+| 0049/FR-011 | 0074 | Change 0049, Requirements |
 
 Requirements of other capabilities that a change here modified, with their final text there:
 
@@ -51,6 +52,7 @@ Changes of other capabilities that this file names:
 - 0038: [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md)
 - 0040: [Organization view](../organization-view/SPEC.md)
 - 0043: [Open with editor](../open-with-editor/SPEC.md)
+- 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0042: About view with an update check
 
@@ -144,7 +146,7 @@ The Settings view shows every form open at the same time. For example, the Secre
 - **0049/FR-008** The accessible name of each per-secret button starts with its visible words and names the secret: "Replace value of S", "Grant S to an agent", and "Delete S".
 - **0049/FR-009** A failure of an action that starts in a dialog shows in that dialog, under the lead "The change was not made.", and the dialog stays open. A failure of a revoke shows in the Secrets card as today. While a dialog sends its action, its submit action is unavailable, so one press sends one request.
 - **0049/FR-010** Showing the Settings view, opening a dialog, and closing a dialog without its submit action send no change request to the server.
-- **0049/FR-011** The Safety group has the description "Hold the office, and the limits of agents and schedules." It shows the office hold bar with "Hold office" or "Release office" and the "Office record" button, then the "Schedules made by agents" section, then the Limits section, with today's words, states, failures, and results. No Safety view and no Safety row remain.
+- **0049/FR-011** The Safety group has the description "Hold the office, and the limits of agents and schedules." It shows the office hold bar with "Hold office" or "Release office" and the "Office record" button, then the "Schedules made by agents" section, then the Limits section, with today's words, states, failures, and results, and, by 0074, the switch "Agents may change the office structure" with its state as text and one line that says what it allows, directly after the switch "Agents may edit agent definitions". No Safety view and no Safety row remain. (modified by 0074)
 - **0049/FR-012** The icon of the Settings row is a gear: an outline with 8 teeth and a hole in the center, on the same 20 by 20 grid and with the same stroke style as the other row icons. It shows no rays. The Safety icon goes with the Safety row.
 
 ### Preserved behaviors
@@ -216,3 +218,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0042-about-screen - 2026-12-17 - new capability; 0042 named `agent-panel`, which was at its size limit; modified 0031/FR-001
 - 0049-settings-calm - 2026-12-17 - new capability, with 0042; 0049 named `agent-panel`; modified 0031/FR-001, 0031/SC-001, 0031/SC-005, 0033/SC-004, 0026/FR-017, 0026/FR-018, 0036/FR-002, 0038/FR-001, and 0042/FR-001
 - 0071-icon-color-preference - 2026-12-17 - modified 0049/FR-001; its own requirements are in [App appearance](../app-appearance/SPEC.md)
+- 0074-ceo-office-control - 2026-12-18

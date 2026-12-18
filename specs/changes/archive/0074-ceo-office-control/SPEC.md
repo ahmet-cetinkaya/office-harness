@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: agent-hierarchy
 supersedes:
@@ -231,3 +231,7 @@ The person wants to set up and run the whole organization through the CEO agent 
 
 - **DV-1 (FR-005), decided on the owner's behalf, 2026-12-18.** The office has no archive of a project or a team for the person: a project or a team can only be deleted, and archiving a team lead already archives its team (0044). PB-4 keeps the person's routes as they are, so no archive route is added. A request of an agent to archive a project or a team is refused with the reason "a project or a team has no archive; ask to archive the team's lead" and recorded, and no item is made. The owner may overturn this.
 - **DV-2 (FR-001), decided on the owner's behalf, 2026-12-18.** The read of the structure leaves out the command and the working folder of an agent of the subtree that holds a secret grant or an environment variable, and passes every text through the visible-text filter. Reason: the office replaces only stored secret values, so a credential typed into a command would reach the asking agent, and 0037/FR-008 already keeps the definition of a secret holder from agents. The owner may overturn this.
+- **DV-3 (FR-009), found in the build, 2026-12-18.** An agent continue (`agent.resume`) works only on an interrupted descendant, because the person's Resume takes only that status. A descendant in another status that is not running is refused with "the agent is no longer interrupted". The owner may overturn this.
+- **DV-4 (SC-003), found in the build, 2026-12-18.** SC-003 counts 19 requests, not 16, because the listed request kinds expand to 19 request types. The owner may overturn this.
+- **DV-5 (FR-004), found in the build, 2026-12-18.** The person gets a new read `agent.pending_change {agent_id}` that answers `{pending_command, pending_folder}`, so that the Settings tab can show a pending own change as text. The owner may overturn this.
+- **DV-6 (FR-004), found in the build, 2026-12-18.** An accepted own change of a running agent waits for a start from stopped. A new task or a wake of the running or asleep agent leaves it pending. The owner may overturn this.

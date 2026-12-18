@@ -22,6 +22,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
+| 0026/FR-005, 0026/FR-007 | 0074 | Change 0026, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -35,6 +36,7 @@ Changes of other capabilities that this file names:
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
+- 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
 
@@ -48,9 +50,9 @@ Today the person gives an agent an API key as an environment variable in the age
 - **0026/FR-002** (US1, US5): THE SYSTEM SHALL keep every secret value sealed, and SHALL NOT write a value as readable text to the office database file, its write log, its shared-memory file, or any other file the office creates. THE SYSTEM SHALL keep the store key outside the office database file.
 - **0026/FR-003** (US1, US4): THE SYSTEM SHALL keep the store key in the OS keyring where the OS offers one for the owner (macOS Keychain, Windows Credential Manager, Linux Secret Service) and otherwise in an owner-only key file, SHALL decide this once, when the store key is created, SHALL show the key custody as text in the Secrets dialog, and SHALL NOT move or recreate the store key without the person's reset (FR-015).
 - **0026/FR-004** (US1, US5): THE SYSTEM SHALL NOT return a stored value to a user client in any answer, event, export, or screen. The person can replace a value and delete a secret and cannot read a value back.
-- **0026/FR-005** (US1, US2): THE SYSTEM SHALL let the person grant a secret to an agent and revoke the grant, SHALL give a grant to no agent until the person does, SHALL NOT pass a grant to an agent's parent, children, or later agents, and SHALL let an agent read only the secrets it holds a grant for.
+- **0026/FR-005** (US1, US2): THE SYSTEM SHALL let the person grant a secret to an agent and revoke the grant, SHALL give a grant to no agent until the person does, SHALL NOT pass a grant to an agent's parent, children, or later agents, and SHALL let an agent read only the secrets it holds a grant for; WHILE the structure switch of 0074 is on, a CEO or a team lead MAY ask for a grant to an agent of its own subtree, and the grant SHALL be made only when the person accepts the confirmation item of 0074/FR-005, which shows the target's command and working folder and marks agent-made changes to them (0074/FR-010), and MAY revoke a grant of an agent of its own subtree. (modified by 0074)
 - **0026/FR-006** (US2): WHEN a running agent asks the office for its secrets, THE SYSTEM SHALL answer the names and versions of the secrets that agent may read. WHEN it reads a granted secret by name, THE SYSTEM SHALL answer the current value and version, in the same session, without a restart of the agent.
-- **0026/FR-007** (US2, US4): IF an agent reads a secret that does not exist, was deleted, or was never granted to it, THEN THE SYSTEM SHALL answer `not_found` with one text that is the same in all three cases, so that an agent learns nothing about a secret it may not read. A user client cannot call the read request, and an agent cannot save, replace, delete, grant, or revoke; both are refused as any request outside the caller's allowlist (0002).
+- **0026/FR-007** (US2, US4): IF an agent reads a secret that does not exist, was deleted, or was never granted to it, THEN THE SYSTEM SHALL answer `not_found` with one text that is the same in all three cases, so that an agent learns nothing about a secret it may not read. A user client cannot call the read request, and an agent cannot save, replace, or delete a secret, or grant a secret without the confirmation item of 0074/FR-005; both are refused as any request outside the caller's allowlist (0002). (modified by 0074)
 - **0026/FR-008** (US3): WHEN the person saves a value under the name of an existing secret, THE SYSTEM SHALL replace the value, raise the version by 1, keep the grants, and answer every later read with the new value. THE SYSTEM SHALL show for each grant the version that the agent read last and the time, or `not read yet`.
 - **0026/FR-009** (US4): WHEN the person deletes a secret, THE SYSTEM SHALL remove its sealed value and all its grants. WHEN an agent is deleted, THE SYSTEM SHALL remove its grants.
 - **0026/FR-010** (US2, US5): THE SYSTEM SHALL record every read of an agent, accepted or refused, in the action record with the agent as actor, the secret name, and the version when there was one, and SHALL record every save, replace, delete, grant, revoke, and reset of the person with the person as actor and the name, and SHALL NOT put a value in any of these entries.
@@ -196,4 +198,5 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0026-agent-secrets - 2026-11-23
 - 0049-settings-calm - 2026-12-17 - modified 0026/FR-017 and 0026/FR-018; the change itself is folded into [Settings and About](../settings-and-about/SPEC.md)
+- 0074-ceo-office-control - 2026-12-18
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
