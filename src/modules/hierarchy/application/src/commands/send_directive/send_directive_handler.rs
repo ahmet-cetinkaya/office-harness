@@ -244,6 +244,10 @@ pub struct SendDirectiveHandler {
     /// last start, which is typed even when it equals the given one: the new
     /// conversation has not seen it (0068 FR-002).
     start_briefings: Mutex<HashMap<AgentId, (EntryId, StartBriefing)>>,
+    /// For each agent, the start whose briefing is not in the queue: a full
+    /// queue or a failed build kept it out, or it left untyped. The watch
+    /// queues it again (0068 D8, D9).
+    unqueued_starts: Mutex<HashMap<AgentId, StartBriefing>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -303,6 +307,7 @@ impl SendDirectiveHandler {
             briefing_texts,
             settled_briefings: Mutex::default(),
             start_briefings: Mutex::default(),
+            unqueued_starts: Mutex::default(),
         }
     }
 
@@ -1526,9 +1531,29 @@ impl SendDirectiveHandler {
     /// Puts the briefing update of a start before every waiting entry of
     /// `target`, so it comes before a temp's objective and the entries kept
     /// for the agent (0068 D8). One that waits further back leaves for it, so
-    /// at most one waits; a full queue keeps it out, and the watch queues one
-    /// when there is room.
+    /// at most one waits; a full queue or a failed build keeps it out, and
+    /// the watch queues it through `push_unqueued_start` when there is room.
     pub fn push_briefing_update_first(&self, target: AgentId, start: StartBriefing) -> bool {
+        // Held across the push, so a delivery that drops the new entry marks
+        // its start only after this.
+        let mut unqueued = self.unqueued_starts();
+        let is_added = self.push_start_at_head(target, start.clone());
+        if is_added {
+            unqueued.remove(&target);
+        } else {
+            unqueued.insert(target, start);
+        }
+        is_added
+    }
+
+    /// Puts the briefing of the last start of `target` into the queue again
+    /// when the start could not, and says whether it went in (0068 D9).
+    pub fn push_unqueued_start(&self, target: AgentId) -> bool {
+        let unqueued = self.unqueued_starts().get(&target).cloned();
+        unqueued.is_some_and(|start| self.push_briefing_update_first(target, start))
+    }
+
+    fn push_start_at_head(&self, target: AgentId, start: StartBriefing) -> bool {
         let Some(briefing) = self
             .briefing_texts
             .as_ref()
@@ -1564,6 +1589,13 @@ impl SendDirectiveHandler {
     pub fn briefing_session_started(&self, target: AgentId) {
         self.settled_briefings().remove(&target);
         self.start_briefings().remove(&target);
+        self.unqueued_starts().remove(&target);
+    }
+
+    fn unqueued_starts(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, StartBriefing>> {
+        self.unqueued_starts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn start_briefings(
@@ -1877,9 +1909,16 @@ impl SendDirectiveHandler {
 
     /// Takes a briefing update out with no record: it carries no rights or
     /// words of anyone, so its leaving untyped is not a withdrawal (0068/D8).
-    /// `None` from the queue means the person withdrew it first.
+    /// `None` from the queue means the person withdrew it first; the
+    /// briefing of a start that the office took out waits for the watch.
     fn drop_briefing_update(&self, head: &WaitingDirective) {
-        let _already_gone = self.queue.remove_by_office(head.target, head.entry_id);
+        let is_removed = self
+            .queue
+            .remove_by_office(head.target, head.entry_id)
+            .is_some();
+        if let Some(start) = self.start_of(head).filter(|_| is_removed) {
+            self.unqueued_starts().insert(head.target, start);
+        }
         self.forget_start_of(head);
         self.queue.release(head.target);
     }

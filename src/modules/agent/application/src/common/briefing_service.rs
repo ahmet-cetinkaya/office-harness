@@ -52,18 +52,24 @@ impl BriefingService {
     }
 
     /// The briefing the office would give each listed agent now, built from
-    /// one read of the office. An unknown agent is left out.
+    /// one read of the office. An unknown agent is left out; a failed read of
+    /// one agent's own facts stays with that agent.
     ///
     /// # Errors
-    /// `Storage` when the facts cannot be read.
+    /// `Storage` when the reads that every agent shares fail.
     pub fn current_many(
         &self,
         agent_ids: &[AgentId],
-    ) -> Result<HashMap<AgentId, Briefing>, ApplicationError> {
+    ) -> Result<HashMap<AgentId, Result<Briefing, ApplicationError>>, ApplicationError> {
         let facts = self.facts.facts_many(agent_ids)?;
         Ok(facts
             .into_iter()
-            .map(|(agent_id, facts)| (agent_id, build_briefing(&facts, &*self.redactor)))
+            .map(|(agent_id, facts)| {
+                let briefing = facts
+                    .map(|facts| build_briefing(&facts, &*self.redactor))
+                    .map_err(ApplicationError::from);
+                (agent_id, briefing)
+            })
             .collect())
     }
 
@@ -102,6 +108,13 @@ impl BriefingService {
     /// given.
     pub fn record_failure(&self, agent_id: AgentId, reason: String) {
         self.failed_builds().insert(agent_id, reason);
+    }
+
+    /// Whether the last build for the agent failed and no briefing was given
+    /// since.
+    #[must_use]
+    pub fn has_failure(&self, agent_id: AgentId) -> bool {
+        self.failed_builds().contains_key(&agent_id)
     }
 
     /// Forgets a failed build once the agent has the briefing it would get

@@ -19,26 +19,32 @@ pub trait BriefingFactsSource: Send + Sync {
     fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError>;
 
     /// The facts of each listed agent that exists, read once for all of
-    /// them. A source that reads the office anew for each agent keeps this
-    /// default; the real one reads the agents and the tree once.
+    /// them. A failure of one agent's own read stays with that agent. A
+    /// source that reads the office anew for each agent keeps this default;
+    /// the real one reads the agents and the tree once.
     ///
     /// # Errors
-    /// `Storage`.
-    fn facts_many(
-        &self,
-        agent_ids: &[AgentId],
-    ) -> Result<HashMap<AgentId, BriefingFacts>, PortError> {
+    /// `Storage` when the reads that every agent shares fail.
+    fn facts_many(&self, agent_ids: &[AgentId]) -> Result<FactsByAgent, PortError> {
         let mut found = HashMap::with_capacity(agent_ids.len());
         for &agent_id in agent_ids {
-            if let Some(facts) = self.facts(agent_id)? {
-                found.insert(agent_id, facts);
+            match self.facts(agent_id) {
+                Ok(Some(facts)) => {
+                    found.insert(agent_id, Ok(facts));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    found.insert(agent_id, Err(error));
+                }
             }
         }
         Ok(found)
     }
 }
 
-/// The last briefing that reached each agent (0068 D7).
+/// The facts of several agents, each with the outcome of its own read.
+pub type FactsByAgent = HashMap<AgentId, Result<BriefingFacts, PortError>>;
+
 pub trait GivenBriefingStore: Send + Sync {
     /// # Errors
     /// `Storage`, also for a stored row that this build cannot read.

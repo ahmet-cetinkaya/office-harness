@@ -262,8 +262,10 @@ fn the_briefings_of_several_agents_are_built_as_one_builds_each() {
 
     let alone = fixture.service.current(fixture.agent_id).expect("current");
     assert_eq!(many.len(), 2);
-    assert_eq!(many[&fixture.agent_id].text, alone.text);
-    assert_eq!(many[&other].text, alone.text);
+    for agent_id in [fixture.agent_id, other] {
+        let built = many[&agent_id].as_ref().expect("built");
+        assert_eq!(built.text, alone.text);
+    }
 }
 
 #[test]

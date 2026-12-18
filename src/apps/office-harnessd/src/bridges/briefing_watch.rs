@@ -11,7 +11,7 @@ use agent_application::common::interfaces::{AgentStore, BriefingQueue};
 use agent_application::common::models::GivenBriefing;
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
-use agent_domain::services::{briefing_kind, command_program_stem};
+use agent_domain::services::{Briefing, briefing_kind, command_program_stem};
 use agent_presentation::mappings::briefing_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::common::ports::StartBriefing;
@@ -78,12 +78,15 @@ pub fn spawn_briefing_watch(
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
         let mut sections: HashMap<AgentId, SectionState> = HashMap::new();
+        let mut failures = BuildFailureLog::new(log.clone());
         let mut is_list_failing = false;
         while let Some(handler) = handler.upgrade() {
             match agents.list() {
                 Ok(listed) => {
                     is_list_failing = false;
-                    for agent_id in watch_pass(&handler, &briefing, &listed, &mut sections) {
+                    for agent_id in
+                        watch_pass(&handler, &briefing, &listed, &mut sections, &mut failures)
+                    {
                         events.publish(&briefing_changed_event(agent_id));
                     }
                 }
@@ -108,34 +111,46 @@ fn watch_pass(
     briefing: &BriefingService,
     listed: &[Agent],
     sections: &mut HashMap<AgentId, SectionState>,
+    failures: &mut BuildFailureLog,
 ) -> Vec<AgentId> {
     let listed_ids: HashSet<AgentId> = listed.iter().map(|agent| agent.id).collect();
     sections.retain(|agent_id, _| listed_ids.contains(agent_id));
     let given_by_agent = given_briefings(briefing, listed);
-    // Only the briefing of an agent that takes updates and was given one is
-    // built (D10): a stopped one gets its briefing at its next start, one
-    // with no given briefing has none that could change, and a script or a
-    // shell never gets one. All of them are built from one read of the
-    // office, so the cost of a pass does not grow with their number. A failed
-    // build is no difference: the next pass builds again.
+    // Only the briefing of an agent that takes updates and was given one, or
+    // whose build failed, is built (D9, D10): a stopped one gets its briefing
+    // at its next start, one never briefed for no failure has its start
+    // briefing on the way, and a script or a shell never gets one. All of
+    // them are built from one read of the office, so the cost of a pass does
+    // not grow with their number. A failed build is no difference: the next
+    // pass builds again.
     let to_build: Vec<AgentId> = listed
         .iter()
         .filter(|agent| takes_briefing_updates(agent))
-        .filter(|agent| given_by_agent.get(&agent.id).is_some_and(Option::is_some))
+        .filter(|agent| {
+            given_by_agent
+                .get(&agent.id)
+                .is_some_and(|given| given.is_some() || briefing.has_failure(agent.id))
+        })
         .map(|agent| agent.id)
         .collect();
-    let mut current_by_agent = briefing.current_many(&to_build).unwrap_or_default();
+    let mut current_by_agent = build_current(briefing, &to_build, failures);
     let mut changed = Vec::new();
     for agent in listed {
         let Some(given) = given_by_agent.get(&agent.id) else {
             continue;
         };
         let is_running = agent.status.is_running();
+        if takes_briefing_updates(agent) {
+            // A start whose briefing a full queue or a failed build kept out,
+            // or that left untyped, queues it now (D8).
+            handler.push_unqueued_start(agent.id);
+        }
         let current = current_by_agent.remove(&agent.id);
-        let differs = current
-            .as_ref()
-            .zip(given.as_ref())
-            .is_some_and(|(current, given)| given.text != current.text);
+        let differs = current.as_ref().is_some_and(|current| {
+            given
+                .as_ref()
+                .is_none_or(|given| given.text != current.text)
+        });
         if let Some(current) = &current {
             if differs {
                 handler.push_briefing_update(agent.id, &current.text);
@@ -155,6 +170,79 @@ fn watch_pass(
         }
     }
     changed
+}
+
+/// The current briefing of each listed agent, from one read of the office.
+/// An agent whose build failed is left out, and the failure goes to the log.
+fn build_current(
+    briefing: &BriefingService,
+    agent_ids: &[AgentId],
+    failures: &mut BuildFailureLog,
+) -> HashMap<AgentId, Briefing> {
+    let built = match briefing.current_many(agent_ids) {
+        Ok(built) => built,
+        Err(error) => {
+            failures.read_failed(&error);
+            return HashMap::new();
+        }
+    };
+    failures.read_worked();
+    built
+        .into_iter()
+        .filter_map(|(agent_id, outcome)| match outcome {
+            Ok(current) => {
+                failures.built(agent_id);
+                Some((agent_id, current))
+            }
+            Err(error) => {
+                failures.build_failed(agent_id, &error);
+                None
+            }
+        })
+        .collect()
+}
+
+/// Writes a failed read or build to the log once, and again only after it
+/// worked in between, so a lasting failure does not fill the log each pass.
+struct BuildFailureLog {
+    log: ServerLog,
+    is_read_failing: bool,
+    failing_agents: HashSet<AgentId>,
+}
+
+impl BuildFailureLog {
+    fn new(log: ServerLog) -> Self {
+        Self {
+            log,
+            is_read_failing: false,
+            failing_agents: HashSet::new(),
+        }
+    }
+
+    fn read_failed(&mut self, error: &dyn std::fmt::Display) {
+        if !self.is_read_failing {
+            self.is_read_failing = true;
+            self.log.error(&format!(
+                "the briefing watch cannot read the office: {error}"
+            ));
+        }
+    }
+
+    fn read_worked(&mut self) {
+        self.is_read_failing = false;
+    }
+
+    fn build_failed(&mut self, agent_id: AgentId, error: &dyn std::fmt::Display) {
+        if self.failing_agents.insert(agent_id) {
+            self.log.error(&format!(
+                "the briefing watch cannot build the briefing of agent {agent_id}: {error}"
+            ));
+        }
+    }
+
+    fn built(&mut self, agent_id: AgentId) {
+        self.failing_agents.remove(&agent_id);
+    }
 }
 
 /// The given briefing of each listed agent; an agent whose store cannot be
