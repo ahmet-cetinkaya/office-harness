@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The building in the scene (0005/FR-003, 0005/FR-007) and the one-row header
-// of the Office view: the CEO floor stays in view, and an empty office offers
-// the action that creates an agent.
+// of the Office view: the CEO floor stays in view, and an empty office adds
+// its first agent through the menu of the CEO floor.
 
 import { expect, test } from "@playwright/test";
 import { company, deskOf } from "./support/building-fixtures";
@@ -57,7 +57,7 @@ test("the CEO floor stays at the top of the scroll area while the other floors s
   expect(Math.abs(ceoTop - areaTop)).toBeLessThanOrEqual(PIN_TOLERANCE);
 });
 
-test("an empty office offers New agent, and its CEO office is not a button", async ({
+test("an empty office adds its first agent through the floor menu, and its CEO office is not a button", async ({
   page,
 }) => {
   await openWindow(page, { agents: [] });
@@ -67,7 +67,9 @@ test("an empty office offers New agent, and its CEO office is not a button", asy
   await expect(scene.getByRole("button", { name: "CEO office" })).toHaveCount(
     0,
   );
-  await scene.getByRole("button", { name: "New agent" }).click();
+  await expect(scene.getByRole("button", { name: "New agent" })).toHaveCount(0);
+  await scene.getByRole("group", { name: /^Floor/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "New agent", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
 });
 

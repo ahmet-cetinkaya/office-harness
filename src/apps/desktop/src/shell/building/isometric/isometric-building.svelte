@@ -8,16 +8,18 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { lookOf } from "../../assets/characters/character-eyes";
-  import Button from "$shared/ui/button.svelte";
   import {
     floorCaption,
     floorNoteText,
     type Desk as DeskModel,
     type Floor,
   } from "../building";
+  import type { MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
+  import { isMenuKey } from "../desk-focus";
   import type { DeskFacts } from "../desk-text";
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
+  import { pointerAnchorOf } from "../pointer-anchor";
   import { isMoving } from "./character-pose";
   import {
     furnitureOf,
@@ -57,7 +59,11 @@
     onkey: (event: KeyboardEvent, desk: DeskModel) => void;
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
-    oncreateagent: () => void;
+    onmenu: (desk: DeskModel, anchor: MenuAnchor) => void;
+    /** Secondary click, Menu key, or Shift+F10 on a floor: opens its menu (0075/FR-003). */
+    onfloormenu: (floor: Floor, anchor: MenuAnchor) => void;
+    /** True while the Floors list is hidden: a floor with no desk is then a tab stop. */
+    isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
     onfailure: (failure: SceneFailure, error: unknown) => void;
   }
@@ -72,7 +78,9 @@
     onkey,
     onopen,
     onfocusdesk,
-    oncreateagent,
+    onmenu,
+    onfloormenu,
+    isFloorsListHidden,
     onfailure,
   }: Props = $props();
 
@@ -119,6 +127,36 @@
         .filter(({ look }) => isMoving(look)),
     ),
   );
+
+  // Without an agent the CEO floor is the one tab stop of the building, so
+  // the keyboard reaches the floor menu there; with agents the desks are.
+  // While the Floors list is hidden, no other key reaches the menu of a floor,
+  // so each floor with no desk is a tab stop too.
+  const isOfficeEmpty = $derived(layout.desks.length === 0);
+
+  function hasNoDesk(floor: Floor): boolean {
+    return floor.lead === null && floor.others.length === 0;
+  }
+
+  function isFloorTabStop(floor: Floor): boolean {
+    if (isOfficeEmpty && floor.kind === "ceo") return true;
+    return isFloorsListHidden && hasNoDesk(floor);
+  }
+
+  // A desk opens its own menu and prevents the default, which bubbles here.
+  function openFloorMenuAtPointer(event: MouseEvent, floor: Floor): void {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    onfloormenu(floor, pointerAnchorOf(event));
+  }
+
+  function openFloorMenuByKey(event: KeyboardEvent, floor: Floor): void {
+    if (event.target !== event.currentTarget || !isFloorTabStop(floor)) return;
+    if (!isMenuKey(event.key, event.shiftKey)) return;
+    event.preventDefault();
+    const sign = document.getElementById(`floor-${floor.id}`);
+    onfloormenu(floor, sign ?? (event.currentTarget as HTMLElement));
+  }
 
   function densityQueryOf(): string {
     return `(resolution: ${window.devicePixelRatio}dppx)`;
@@ -359,15 +397,20 @@
   {@const floor = placed.floor}
   {@const caption = floorCaption(floor)}
   {@const signRise = Math.max(0, -placed.sign.top)}
+  <!-- The empty office's CEO floor is its one tab stop and opens the floor menu by key; a secondary click on any floor does the same. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     role="group"
     aria-label="Floor {floor.label}"
+    tabindex={isFloorTabStop(floor) ? 0 : -1}
     data-floor={floor.id}
     data-furniture={furnitureTextOf(furnitureOf(placed))}
     class="absolute inset-x-0"
     style:top="{placed.top - offset}px"
     style:height="{placed.height}px"
     style:scroll-margin-top="calc(var(--pinned-height) + {signRise}px)"
+    oncontextmenu={(event) => openFloorMenuAtPointer(event, floor)}
+    onkeydown={(event) => openFloorMenuByKey(event, floor)}
   >
     <h2
       id="floor-{floor.id}"
@@ -400,6 +443,7 @@
           {onkey}
           {onopen}
           {onfocusdesk}
+          {onmenu}
           sceneArt={{
             width: placedDesk.artBox.width,
             height: placedDesk.artBox.height,
@@ -408,23 +452,16 @@
         />
       </div>
     {/each}
-    <!-- After the desks, so that Tab reaches the desks first. Every floor with a note place offers New agent, with or without a note. -->
-    {#if floor.kind !== "no-team"}
-      <div
-        class="absolute flex flex-col items-start gap-2"
+    {#if floor.kind !== "no-team" && floor.note !== null}
+      <p
+        data-floor-note
+        class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
         style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
         style:left="{placed.backLeft + NOTE_INSET_PX}px"
+        style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
       >
-        {#if floor.note !== null}
-          <p
-            class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
-            style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
-          >
-            {floorNoteText(floor.note)}
-          </p>
-        {/if}
-        <Button size="compact" onclick={oncreateagent}>New agent</Button>
-      </div>
+        {floorNoteText(floor.note)}
+      </p>
     {/if}
     <p
       class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-none font-semibold text-mut"

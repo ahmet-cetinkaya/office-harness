@@ -31,7 +31,11 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
-  import { OrganizationView, type SelectedPlace } from "./modules/organization";
+  import {
+    OrganizationView,
+    type MenuAnchor,
+    type SelectedPlace,
+  } from "./modules/organization";
   import {
     closeReport,
     ReportWindow,
@@ -102,6 +106,10 @@
   // Whether this computer shows the scene; the window keeps it across views,
   // so a loss of this session holds until "Try again" (0051/FR-005).
   let sceneState = $state<SceneState | null>(null);
+  // Set by the Office view while it shows; the Floors list opens floor menus through it.
+  let openFloorMenuFromList = $state<
+    ((floorId: string, anchor: MenuAnchor) => void) | null
+  >(null);
   readAppVersion().then(
     (version) => (appVersion = version),
     () => (appVersion = UNKNOWN_APP_VERSION),
@@ -362,7 +370,8 @@
   {/if}
   {#if shownView === "office"}
     <BuildingView
-      store={panel.office}
+      {panel}
+      {hierarchy}
       {building}
       needsYou={needsYouSnapshot}
       projectChoice={panel.projectChoice}
@@ -376,6 +385,8 @@
       {appVersion}
       onSceneCheck={windowStore.setSceneCheck}
       bind:sceneState
+      bind:openFloorMenuFromList
+      isFloorsListHidden={windowStore.state.layoutMode === "icons"}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "organization"}
@@ -451,6 +462,7 @@
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
     {announceOfficeText}
+    onfloormenu={(floorId, anchor) => openFloorMenuFromList?.(floorId, anchor)}
     bind:agentRegion
   >
     {#snippet banner()}

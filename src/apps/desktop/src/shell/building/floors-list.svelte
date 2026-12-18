@@ -1,17 +1,27 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { MenuAnchor } from "../../modules/organization";
   import type { Floor } from "./building";
+  import { isMenuKey } from "./desk-focus";
 
   interface Props {
     /** The floors that show, from the top floor down. */
     floors: readonly Floor[];
     /** Shows the Office view at this floor and puts focus on a desk. */
     onshow: (floorId: string) => void;
+    /** Opens the menu of this floor at the anchor with the Menu key or Shift+F10 (0075/FR-008). */
+    onmenu: (floorId: string, anchor: MenuAnchor) => void;
   }
 
   const HEADING_ID = "floors-list-heading";
 
-  let { floors, onshow }: Props = $props();
+  let { floors, onshow, onmenu }: Props = $props();
+
+  function openMenuByKey(event: KeyboardEvent, floorId: string): void {
+    if (!isMenuKey(event.key, event.shiftKey)) return;
+    event.preventDefault();
+    onmenu(floorId, event.currentTarget as HTMLElement);
+  }
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col">
@@ -23,6 +33,7 @@
           type="button"
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
+          onkeydown={(event) => openMenuByKey(event, floor.id)}
           class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-ui text-fg hover:bg-s2"
         >
           <span

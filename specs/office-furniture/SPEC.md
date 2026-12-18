@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0064-office-furniture](../changes/archive/0064-office-furniture/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies entries of 0064 only; its other entries are in [Office isometric](../office-isometric/SPEC.md), [Office scene](../office-scene/SPEC.md), [Server and terminal](../server-and-terminal/SPEC.md), and [Issue reporting](../issue-reporting/SPEC.md))
+- [0075-office-agent-menu](../changes/archive/0075-office-agent-menu/SPEC.md) (modifies entries of 0064 only; its other entries are in [Office menus](../office-menus/SPEC.md))
 
 ## How to read this file
 
@@ -17,7 +18,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0064/PB-1, PB-3, SC-006, A12, the two Edge cases that named the Flat building, and the User experience row that named it, all modified by 0072 (each entry carries its note). Change 0064 modified 0051/FR-008, whose final text is in [Office isometric](../office-isometric/SPEC.md).
+- Modified requirements: 0064/PB-1, PB-3, SC-006, A12, the two Edge cases that named the Flat building, and the User experience row that named it, all modified by 0072 (each entry carries its note); and 0064/PB-6, the Empty office row of the User experience, and the Edge case "The office has no agent.", modified by 0075 (each carries its note). Change 0064 modified 0051/FR-008, whose final text is in [Office isometric](../office-isometric/SPEC.md).
 - "The 0051 Deviations" are the Notes from Deviations of Change 0051 in [Office isometric](../office-isometric/SPEC.md). Since 0072, no Flat building exists: a computer where the scene is Unavailable shows the error of 0051/FR-005 and no building.
 
 Changes of other capabilities that this file names:
@@ -26,6 +27,7 @@ Changes of other capabilities that this file names:
 - 0005, 0032: [Office scene](../office-scene/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
 - 0037: [Agent definition](../agent-definition/SPEC.md)
+- 0075: [Office menus](../office-menus/SPEC.md)
 
 ## Change 0064: Furniture and props in the office
 
@@ -73,7 +75,7 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 - **0064/PB-3:** The Isometric style shows the floors, desks, labels, and order of 0032 for the same project choice and search (0051/FR-002); the same plate text; each mascot with the eyes, the sleep sign, and the faded look of 0051/FR-009; the Needs you signs and the selected mark; and the plate order of 0051/FR-002, with plates on top. (modified by 0072: "the same floors, desks, labels, and order as the Flat style" reads "the floors, desks, labels, and order of 0032 for the same project choice and search")
 - **0064/PB-4:** The scene stores nothing new and needs no new data from the server; no office data leaves the user's machine (0032/PB-4, and 0051/PB-3 of the archived change 0051); and the app ships no image or model file taken from a provider (0051/FR-009).
 - **0064/PB-5:** The speed check of 0051/FR-006 keeps its limits, 30 frames in at most 2 seconds with a median of 50 ms or less, and checks the scene with its props.
-- **0064/PB-6:** A desk starts no action of its own, and a prop starts none (0032/PB-1).
+- **0064/PB-6:** A primary click or Enter on a desk starts no action of its own (0032/PB-1 and 0051/PB-2, as modified by 0075), and a prop starts none. The agent menu and the floor menu of 0075 are the only route from the scene to an action that starts, stops, wakes, archives, adds, or moves an agent, and each runs only after the person picks it. (modified by 0075: "A desk" reads "A primary click or Enter on a desk" and the menus are added, as in 0051/PB-2)
 
 ### User experience
 
@@ -81,17 +83,17 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 
 **States.**
 
-| State                 | What the user sees                                                                                                                                       | Covered by             |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Furnished             | Each room with room props of new kinds, each lead room with its props, and props on each desk.                                                           | FR-001, FR-003, FR-004 |
-| Narrow floor          | Fewer room props; a prop that does not fit is left out. No floor grows and no prop sticks out.                                                           | FR-005                 |
-| Wall board            | On a back wall with 2 or more window strips, a board in place of the second strip; on a shorter wall, the windows of 0051 only.                          | FR-007                 |
-| Team without members  | The lead room with its props, and the floor note that the team has no members, which no prop covers.                                                     | FR-004, FR-005         |
-| Empty lead room       | The lead does not match the search: the room shows its props and its label.                                                                              | FR-004                 |
-| Empty office          | The CEO floor with its props and the floor note that the office has no agents, which no prop covers, with the New agent action.                          | FR-001, FR-005         |
-| A prop cannot be made | The scene without that prop; the rest does not change.                                                                                                   | 0051/FR-008            |
-| Theme change          | The same props in the same places, in the shades of the new theme.                                                                                       | FR-002, 0051/FR-008    |
-| Unavailable           | The error of 0051/FR-005, with no building and no props. (modified by 0072: the row "Unavailable or Flat" and its text no longer name the Flat building) | PB-1                   |
+| State                 | What the user sees                                                                                                                                             | Covered by             |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Furnished             | Each room with room props of new kinds, each lead room with its props, and props on each desk.                                                                 | FR-001, FR-003, FR-004 |
+| Narrow floor          | Fewer room props; a prop that does not fit is left out. No floor grows and no prop sticks out.                                                                 | FR-005                 |
+| Wall board            | On a back wall with 2 or more window strips, a board in place of the second strip; on a shorter wall, the windows of 0051 only.                                | FR-007                 |
+| Team without members  | The lead room with its props, and the floor note that the team has no members, which no prop covers.                                                           | FR-004, FR-005         |
+| Empty lead room       | The lead does not match the search: the room shows its props and its label.                                                                                    | FR-004                 |
+| Empty office          | The CEO floor with its props and the floor note that the office has no agents, which no prop covers. (modified by 0075: the floor carries no New agent action) | FR-001, FR-005         |
+| A prop cannot be made | The scene without that prop; the rest does not change.                                                                                                         | 0051/FR-008            |
+| Theme change          | The same props in the same places, in the shades of the new theme.                                                                                             | FR-002, 0051/FR-008    |
+| Unavailable           | The error of 0051/FR-005, with no building and no props. (modified by 0072: the row "Unavailable or Flat" and its text no longer name the Flat building)       | PB-1                   |
 
 **Design.** The fixed design is the page in [design/](../changes/archive/0064-office-furniture/design/README.md) (`furniture.html`, its two stills, and `README.md`): form A in color 1 for each of the 10 kinds, one form each, chosen by the owner from the mockup page of the plan ([Clarifications, 2026-12-13](../changes/archive/0064-office-furniture/SPEC.md)), as 0051 kept its fixed copy. A design change after approval is a spec change.
 
@@ -122,7 +124,7 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 | Case                                                                                   | Kind         | Required behavior                                                                                                                                                                                                                                                                                                                          |
 | -------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A team has only its lead.                                                              | Empty        | The floor shows its room props where they fit and the furnished lead room; no prop covers the floor note that the team has no members (FR-005).                                                                                                                                                                                            |
-| The office has no agent.                                                               | Empty        | The CEO floor shows its room props where they fit; no prop covers the floor note or the New agent action (FR-001, FR-005).                                                                                                                                                                                                                 |
+| The office has no agent.                                                               | Empty        | The CEO floor shows its room props where they fit; no prop covers the floor note (FR-001, FR-005). (modified by 0075)                                                                                                                                                                                                                      |
 | The CEO is outside the project choice or the search.                                   | Empty        | The CEO's office shows empty with its props; no prop covers the floor note that says so (FR-005).                                                                                                                                                                                                                                          |
 | The middle region is 336 CSS px wide, one desk column.                                 | Boundary     | Room props that do not fit are left out, and a floor may show none; the lead room keeps at least 1 prop, since it has one size on every floor; no floor grows and no prop sticks out of its floor (FR-001, FR-004, FR-005, PB-2).                                                                                                          |
 | A team of 14 fills the floor.                                                          | Boundary     | Room props use only the space left, and the floor may show none; each desk still shows its desk props (FR-001, FR-003, FR-005).                                                                                                                                                                                                            |
@@ -184,4 +186,5 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0064-office-furniture - 2026-12-14
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 (modified entries of 0064 only)
+- 0075-office-agent-menu - 2026-12-18 (modified entries of 0064 only)
 - split - 2026-12-14 - from `specs/office-isometric/SPEC.md` (capability `office-isometric`)

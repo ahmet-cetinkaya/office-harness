@@ -4,20 +4,25 @@
   and the menu sign, and at the pointer for a secondary click, so one menu
   serves the three ways in. The view hands focus back when it closes.
 -->
-<script lang="ts">
+<script lang="ts" generics="Id extends string">
+  import { tick } from "svelte";
   import * as DropdownMenu from "$shared/ui/dropdown-menu";
-  import type {
-    MenuAnchor,
-    RowAction,
-    RowActionId,
-  } from "../models/row-actions";
+  import type { MenuAnchor, RowActionGroup } from "../models/row-actions";
+
+  /** One entry of the menu; the floor menu has no group and no danger. */
+  interface MenuEntry<EntryId extends string> {
+    id: EntryId;
+    label: string;
+    group?: RowActionGroup;
+    isDanger?: boolean;
+  }
 
   interface Props {
     /** The accessible name of the menu, such as "Actions for team Web". */
     label: string;
-    actions: readonly RowAction[];
+    actions: readonly MenuEntry<Id>[];
     anchor: MenuAnchor;
-    onpick: (id: RowActionId) => void;
+    onpick: (id: Id) => void;
     /** Called once the menu closed; `isPicked` is false for Escape or a
      * click outside. */
     onclose: (isPicked: boolean) => void;
@@ -36,7 +41,21 @@
     content?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }
 
-  function pick(id: RowActionId): void {
+  // A list that changes under the open menu can remove the focused item, which
+  // would leave focus on the page body.
+  const listKey = $derived(actions.map((action) => action.id).join(","));
+  $effect(() => {
+    void listKey;
+    void keepFocusInMenu();
+  });
+
+  async function keepFocusInMenu(): Promise<void> {
+    await tick();
+    if (content === null || content.contains(document.activeElement)) return;
+    content.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }
+
+  function pick(id: Id): void {
     isPicked = true;
     onpick(id);
   }

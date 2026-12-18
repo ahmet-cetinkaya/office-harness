@@ -1049,9 +1049,6 @@ const NOTE_TEXT_HEIGHT_PX = 21;
  * wide as the one measured.
  */
 const NOTE_MAX_LINES = 2;
-/** The New agent button under the note, and the gap before it. */
-const NOTE_BUTTON_HEIGHT_PX = 24;
-const NOTE_BUTTON_GAP_PX = 8;
 
 function centerXOf(box: ScreenBox): number {
   return box.left + box.width / 2;
@@ -1193,16 +1190,13 @@ function floorSignBoxOf(sign: FloorSign, floorTop: number): ScreenBox {
   };
 }
 
-/** The note at its longest text, wrapped to `NOTE_MAX_LINES`, with the New agent button that every floor with a note place has. */
+/** The note at its longest text, wrapped to `NOTE_MAX_LINES`. */
 function floorNoteBoxOf(groundTop: number, backLeft: number): ScreenBox {
   return {
     left: backLeft + NOTE_INSET_PX,
     top: groundTop + NOTE_INSET_PX,
     width: NOTE_LONGEST_WIDTH_PX,
-    height:
-      NOTE_MAX_LINES * NOTE_TEXT_HEIGHT_PX +
-      NOTE_BUTTON_GAP_PX +
-      NOTE_BUTTON_HEIGHT_PX,
+    height: NOTE_MAX_LINES * NOTE_TEXT_HEIGHT_PX,
   };
 }
 

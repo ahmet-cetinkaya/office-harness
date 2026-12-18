@@ -11,6 +11,7 @@
   import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
+  import type { MenuAnchor } from "../modules/organization";
   import {
     INITIAL_NOTIFICATIONS,
     unreadCount,
@@ -92,6 +93,8 @@
     agentRegion?: HTMLElement | null;
     /** Says the Preparing text or the error of the Office view, or null while it shows the scene (0070/D10, 0072/FR-001). */
     announceOfficeText: (() => void) | null;
+    /** Opens the menu of a floor from the Floors list; the Office view answers it when it shows. */
+    onfloormenu: (floorId: string, anchor: MenuAnchor) => void;
   }
 
   // The name shows until the core answers, and when it cannot.
@@ -111,6 +114,7 @@
     onannounce,
     agentRegion = $bindable(null),
     announceOfficeText,
+    onfloormenu,
   }: Props = $props();
 
   let notifications = $state<NotificationSnapshot>(INITIAL_NOTIFICATIONS);
@@ -348,6 +352,7 @@
     onshow={showView}
     floors={building.floors}
     onshowfloor={showOfficeFloor}
+    {onfloormenu}
     {isCompact}
     isOfficeHeld={hold.state.office !== null}
   >

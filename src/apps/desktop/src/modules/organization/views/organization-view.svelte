@@ -13,14 +13,9 @@
     type ArchiveMark,
   } from "../../agent";
   import {
-    archivedSubjectOf,
-    deletedText,
-    HIERARCHY_REFUSAL_LEAD,
     type HierarchyController,
     INITIAL_HIERARCHY,
     roleText,
-    SubtreeActionDialog,
-    type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
   import { eventText, type NeedsYouItem } from "../../needs-you";
@@ -31,14 +26,12 @@
   } from "../../panel";
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
-  import ArchiveDialog from "../components/archive-dialog.svelte";
   import OrganizationRowView from "../components/organization-row.svelte";
-  import PlaceDialogs, {
-    type PlaceRequest,
-  } from "../components/place-dialogs.svelte";
+  import type { PlaceRequest } from "../components/place-dialogs.svelte";
   import RenameField from "../components/rename-field.svelte";
-  import RestoreDialog from "../components/restore-dialog.svelte";
-  import RowActionMenu from "../components/row-action-menu.svelte";
+  import RowActionHost, {
+    type RowActionSubject,
+  } from "../components/row-action-host.svelte";
   import {
     ARCHIVED_GROUP_KEY,
     buildOrganization,
@@ -48,13 +41,7 @@
     type SelectedPlace,
     type StatusFilter,
   } from "../models/organization-tree";
-  import {
-    removeAction,
-    rowActions,
-    type MenuAnchor,
-    type RowActionId,
-  } from "../models/row-actions";
-  import { agentPlaceIn } from "../models/place-choices";
+  import { removeAction, type MenuAnchor } from "../models/row-actions";
   import {
     archivedFactsOf,
     holdMark,
@@ -419,7 +406,7 @@
         break;
       case "remove": {
         const remove = row === undefined ? null : removeAction(row);
-        if (row !== undefined && remove !== null) runAction(remove, row);
+        if (row !== undefined && remove !== null) actionHost?.run(remove, row);
         break;
       }
       case "menu":
@@ -449,18 +436,9 @@
     return { name: nameOf(agentId), role: roleText(role) };
   }
 
-  /** The add or delete dialog that is open, if any. */
-  let placeRequest = $state<PlaceRequest | null>(null);
-  /** The row whose action opened the dialog; focus goes back to it. */
-  let actionRowKey: string | null = null;
+  let actionHost = $state<ReturnType<typeof RowActionHost>>();
   /** The text of the last done change of place, shown and spoken. */
   let placeResult = $state<string | null>(null);
-
-  function openPlaceRequest(request: PlaceRequest, row: OrganizationRow): void {
-    actionRowKey = row.key;
-    placeResult = null;
-    placeRequest = request;
-  }
 
   /** The window's live region speaks it; the text stays above the tree. */
   function showPlaceResult(text: string): void {
@@ -468,80 +446,19 @@
     onannounce(text);
   }
 
-  function closePlaceRequest(): void {
-    placeRequest = null;
-    const key = actionRowKey;
-    actionRowKey = null;
-    if (key !== null) void returnFocusTo(key);
-  }
-
-  // The row action menu (FR-007): one menu, opened at a row or the pointer.
-  let menu = $state<{ row: OrganizationRow; anchor: MenuAnchor } | null>(null);
+  /** The row action menu (FR-007): one menu, opened at a row or the pointer. */
   function openMenu(row: OrganizationRow, anchor: MenuAnchor | null): void {
-    if (anchor === null || rowActions(row).length === 0) return;
-    focusedKey = row.key;
-    menu = { row, anchor };
+    if (actionHost?.openMenu(row, anchor)) focusedKey = row.key;
   }
 
-  function closeMenu(isPicked: boolean): void {
-    const key = menu?.row.key ?? null;
-    menu = null;
-    // A picked action places focus itself: a dialog, a field, or the agent.
-    if (!isPicked && key !== null) void focusRow(key);
-  }
-
-  // The stop question for an agent and the agents below it (0002/FR-007), and
-  // the permanent delete of an archived agent, which is the delete of today
-  // (0044/FR-007).
-  let agentQuestion = $state<{
-    kind: "delete" | "stop";
-    agentId: string;
-    agentName: string;
-    rowKey: string;
-  } | null>(null);
-
-  function closeAgentQuestion(): void {
-    const key = agentQuestion?.rowKey ?? null;
-    agentQuestion = null;
-    if (key !== null) void returnFocusTo(key);
-  }
-
-  function finishAgentQuestion(result: SubtreeActionResult): void {
-    const deleted = agentQuestion;
-    if (!result.asksAgain) closeAgentQuestion();
-    if (result.refusal !== null) {
-      controller.showNotice(HIERARCHY_REFUSAL_LEAD, result.refusal);
-    } else if (deleted?.kind === "delete") {
-      const text = deletedText(deleted.agentName, result.deletedAgentCount - 1);
-      showPlaceResult([text, result.deleteResult].filter(Boolean).join(" "));
-    }
-  }
-
-  // The archive and restore questions of an agent (0044/FR-001, FR-006).
-  let archiveQuestion = $state<{
-    kind: "archive" | "restore";
-    agentId: string;
-    agentName: string;
-    rowKey: string;
-  } | null>(null);
-
-  function closeArchiveQuestion(): void {
-    const key = archiveQuestion?.rowKey ?? null;
-    archiveQuestion = null;
-    if (key !== null) void returnFocusTo(key);
-  }
-
-  function finishArchive(text: string): void {
-    closeArchiveQuestion();
-    showPlaceResult(text);
+  function requestPlace(request: PlaceRequest): void {
+    actionHost?.requestPlace(request);
   }
 
   /** A restored agent has its active row, or the Archived group while a
    * search or filter hides it (0044 design, "Focus and announcements"). */
-  async function finishRestore(text: string): Promise<void> {
-    const restoredKey = `agent:${archiveQuestion?.agentId}`;
-    archiveQuestion = null;
-    showPlaceResult(text);
+  async function returnFocusToRestored(agentId: string): Promise<void> {
+    const restoredKey = `agent:${agentId}`;
     await tick();
     if (parentByKey.has(restoredKey)) {
       expandAncestorsOf(restoredKey);
@@ -553,123 +470,10 @@
     await returnFocusTo(target ?? tabStopKey ?? restoredKey);
   }
 
-  function refuseArchive(message: string): void {
-    closeArchiveQuestion();
-    controller.showNotice(HIERARCHY_REFUSAL_LEAD, message);
-  }
-
-  /** Runs one row action (FR-007) on the row it was picked for. */
-  function runAction(id: RowActionId, row: OrganizationRow): void {
-    const rowId = row.id;
-    if (rowId === null) return;
-    switch (id) {
-      case "open": {
-        const element = rowElement(row.key);
-        if (element !== null) onopen(rowId, element);
-        break;
-      }
-      case "new_team":
-        openPlaceRequest(
-          {
-            kind: "new_team",
-            projectId: row.kind === "project" ? rowId : choice,
-          },
-          row,
-        );
-        break;
-      case "new_agent":
-        openPlaceRequest({ kind: "new_agent", projectId: rowId }, row);
-        break;
-      case "new_member":
-        openPlaceRequest({ kind: "new_member", teamId: rowId }, row);
-        break;
-      case "from_template":
-        openPlaceRequest(
-          {
-            kind: "from_template",
-            projectId: row.kind === "project" ? rowId : null,
-            teamId: row.kind === "team" ? rowId : null,
-          },
-          row,
-        );
-        break;
-      case "move_to":
-        openPlaceRequest(
-          row.kind === "team"
-            ? { kind: "move_team", teamId: rowId }
-            : { kind: "move_agent", agentId: rowId },
-          row,
-        );
-        break;
-      case "make_lead":
-        openPlaceRequest({ kind: "make_lead", agentId: rowId }, row);
-        break;
-      case "change_lead": {
-        const teamId =
-          row.kind === "team"
-            ? rowId
-            : agentPlaceIn(treeSnapshot.tree, rowId).teamId;
-        if (teamId !== null) {
-          openPlaceRequest({ kind: "change_lead", teamId }, row);
-        }
-        break;
-      }
-      case "rename":
-        startRename(row);
-        break;
-      case "start":
-        void controller.startAgent(rowId).then(() => focusRow(row.key));
-        break;
-      case "wake":
-        void store.sleep.wake(rowId);
-        void focusRow(row.key);
-        break;
-      case "stop":
-      case "end_temp":
-        agentQuestion = {
-          kind: "stop",
-          agentId: rowId,
-          agentName: row.name,
-          rowKey: row.key,
-        };
-        break;
-      case "delete_permanently":
-        agentQuestion = {
-          kind: "delete",
-          agentId: rowId,
-          agentName: row.name,
-          rowKey: row.key,
-        };
-        break;
-      case "archive_agent":
-        archiveQuestion = {
-          kind: "archive",
-          agentId: rowId,
-          agentName: row.name,
-          rowKey: row.key,
-        };
-        break;
-      case "restore_agent":
-        archiveQuestion = {
-          kind: "restore",
-          agentId: rowId,
-          agentName: row.name,
-          rowKey: row.key,
-        };
-        break;
-      case "delete_team":
-        openPlaceRequest({ kind: "delete_team", teamId: rowId }, row);
-        break;
-      case "delete_project":
-        openPlaceRequest({ kind: "delete_project", projectId: rowId }, row);
-        break;
-    }
-  }
-
   // The inline rename of a project, a team, or an agent (FR-005).
   let renaming = $state<{ key: string; target: RenameTarget } | null>(null);
 
-  function startRename(row: OrganizationRow): void {
+  function startRename(row: RowActionSubject): void {
     // An archived agent is not edited; the person restores it first (0044).
     if (row.id === null || row.archive !== null) return;
     if (row.kind !== "project" && row.kind !== "team" && row.kind !== "agent")
@@ -698,7 +502,7 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (placeRequest = { kind: "new_project" })}
+          onclick={() => requestPlace({ kind: "new_project" })}
         >
           New project
         </Button>
@@ -711,7 +515,7 @@
           variant="secondary"
           size="compact"
           onclick={() =>
-            (placeRequest = {
+            requestPlace({
               kind: "from_template",
               projectId: choice,
               teamId: null,
@@ -723,7 +527,7 @@
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => (placeRequest = { kind: "new_ceo" })}
+            onclick={() => requestPlace({ kind: "new_ceo" })}
           >
             Create CEO
           </Button>
@@ -731,15 +535,13 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "new_team", projectId: choice })}
+          onclick={() => requestPlace({ kind: "new_team", projectId: choice })}
         >
           New team
         </Button>
         <Button
           size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "new_agent", projectId: choice })}
+          onclick={() => requestPlace({ kind: "new_agent", projectId: choice })}
         >
           New agent
         </Button>
@@ -832,14 +634,14 @@
           <Button
             size="compact"
             onclick={() =>
-              (placeRequest = { kind: "new_agent", projectId: choice })}
+              requestPlace({ kind: "new_agent", projectId: choice })}
           >
             Create the first agent
           </Button>
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => (placeRequest = { kind: "new_project" })}
+            onclick={() => requestPlace({ kind: "new_project" })}
           >
             New project
           </Button>
@@ -847,7 +649,7 @@
             <Button
               variant="secondary"
               size="compact"
-              onclick={() => (placeRequest = { kind: "new_ceo" })}
+              onclick={() => requestPlace({ kind: "new_ceo" })}
             >
               Create CEO
             </Button>
@@ -914,62 +716,16 @@
   </div>
 </div>
 
-{#if placeRequest !== null}
-  <PlaceDialogs
-    request={placeRequest}
-    {store}
-    {hierarchy}
-    tree={treeSnapshot.tree}
-    onresult={showPlaceResult}
-    onclose={closePlaceRequest}
-  />
-{/if}
-{#if menu !== null}
-  <RowActionMenu
-    label={`Actions for ${menu.row.kind} ${menu.row.name}`}
-    actions={rowActions(menu.row)}
-    anchor={menu.anchor}
-    onpick={(id) => menu !== null && runAction(id, menu.row)}
-    onclose={closeMenu}
-  />
-{/if}
-{#if agentQuestion !== null}
-  {#key agentQuestion}
-    <SubtreeActionDialog
-      controller={hierarchy}
-      agents={[...office.agents, ...office.archivedAgents]}
-      kind={agentQuestion.kind}
-      agentId={agentQuestion.agentId}
-      agentName={agentQuestion.agentName}
-      archived={archivedSubjectOf(office.archivedAgents, agentQuestion.agentId)}
-      onfinish={finishAgentQuestion}
-      oncancel={closeAgentQuestion}
-    />
-  {/key}
-{/if}
-{#if archiveQuestion?.kind === "archive"}
-  {#key archiveQuestion}
-    <ArchiveDialog
-      controller={hierarchy}
-      agents={office.agents}
-      agentId={archiveQuestion.agentId}
-      agentName={archiveQuestion.agentName}
-      ondone={finishArchive}
-      onrefused={refuseArchive}
-      oncancel={closeArchiveQuestion}
-    />
-  {/key}
-{:else if archiveQuestion?.kind === "restore"}
-  {#key archiveQuestion}
-    <RestoreDialog
-      controller={hierarchy}
-      agents={office.agents}
-      archivedAgents={office.archivedAgents}
-      agentId={archiveQuestion.agentId}
-      agentName={archiveQuestion.agentName}
-      ondone={(text) => void finishRestore(text)}
-      onrefused={refuseArchive}
-      oncancel={closeArchiveQuestion}
-    />
-  {/key}
-{/if}
+<RowActionHost
+  bind:this={actionHost}
+  {store}
+  {hierarchy}
+  {onopen}
+  onrename={startRename}
+  elementOf={rowElement}
+  {focusRow}
+  returnFocus={returnFocusTo}
+  {returnFocusToRestored}
+  onresult={showPlaceResult}
+  onresultclear={() => (placeResult = null)}
+/>

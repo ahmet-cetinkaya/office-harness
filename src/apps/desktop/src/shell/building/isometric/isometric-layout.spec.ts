@@ -822,8 +822,6 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
   const FOCUS_WIDTH = 2;
   const NOTE_INSET = 12;
   const LONGEST_NOTE = { width: 318.41, height: 20.13 };
-  const NEW_AGENT_BUTTON_HEIGHT = 24;
-  const NOTE_BUTTON_GAP = 8;
   const MASCOT_KINDS: readonly ArtKind[] = [
     ...CHARACTER_KINDS,
     PLACEHOLDER_KIND,
@@ -1078,7 +1076,7 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
     expect(floorOf(layout, "team").sign.isCentered).toBe(true);
   });
 
-  test("a floor that can show a note keeps the place of its longest text and the New agent button", () => {
+  test("a floor that can show a note keeps the place of its longest text", () => {
     for (const width of WIDTHS) {
       for (const floor of layoutOf(officeWithLooseAgent(), width).floors) {
         const places = placesOf(floor, "floor-note");
@@ -1091,8 +1089,7 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
           left: floor.backLeft + NOTE_INSET,
           top: floor.groundTop + NOTE_INSET,
           width: LONGEST_NOTE.width,
-          height:
-            LONGEST_NOTE.height + NOTE_BUTTON_GAP + NEW_AGENT_BUTTON_HEIGHT,
+          height: LONGEST_NOTE.height,
         };
         expect(holds(places[0].box, longest)).toBe(true);
       }

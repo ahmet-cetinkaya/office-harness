@@ -100,7 +100,7 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 
 ## 4. Add your agents
 
-1. Choose "New agent". In an office that has agents already, open the Organization view and choose "New agent" there.
+1. In the Office view, click the empty floor with the secondary button (or focus the floor and press the Menu key or Shift+F10) and choose "New agent". In an office that has agents already, open the Organization view and choose "New agent" there.
 2. Type a name.
 3. In "Command preset", choose the CLI: Claude Code, Codex, Antigravity CLI, OpenCode, or Custom (any command, for example `gemini`).
 4. Type the working folder, an absolute path. Or choose a project, and leave the folder empty.

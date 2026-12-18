@@ -186,7 +186,7 @@ function measureOverlay(page: Page): Promise<Measured> {
       ];
     };
     const floors = [...root.querySelectorAll("[data-floor]")].map((group) => {
-      const note = group.querySelector(":scope > div.flex-col");
+      const note = group.querySelector(":scope > [data-floor-note]");
       return {
         floorId: group.getAttribute("data-floor") ?? "",
         sign: rectOf(group.querySelector("h2") as Element),
@@ -450,7 +450,7 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
   ];
 
   for (const { note, office: officeOf, search } of NOTE_CASES) {
-    test(`the floor note "${note}" and its button stay inside the place of the floor`, async ({
+    test(`the floor note "${note}" stays inside the place of the floor`, async ({
       page,
     }) => {
       await page.setViewportSize({
@@ -469,7 +469,7 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
     });
   }
 
-  test("every floor but the No team floor offers New agent, inside the place of its note", async ({
+  test("no floor draws a New agent button, and the notes stay inside their places", async ({
     page,
   }) => {
     await page.setViewportSize({ width: WIDEST_WINDOW, height: WINDOW_HEIGHT });
@@ -477,25 +477,16 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
     await openOffice(page, office);
 
     const measured = await expectPlacesHoldOverlay(page, office);
-    const floorsWithPlace = measured.floors.filter(
-      ({ floorId }) => floorId !== "no-team",
-    );
-    expect(floorsWithPlace.length).toBeGreaterThan(1);
-    for (const { floorId } of floorsWithPlace) {
-      await expect(
-        page
-          .locator(`[data-floor="${floorId}"]`)
-          .getByRole("button", { name: "New agent" }),
-      ).toBeVisible();
-    }
-    await page.getByRole("button", { name: "New agent" }).first().click();
-    await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
+    expect(measured.floors.length).toBeGreaterThan(1);
+    await expect(
+      page.locator("[data-floor]").getByRole("button", { name: "New agent" }),
+    ).toHaveCount(0);
   });
 
   /**
    * Letter spacing that pushes the text past the width of its place on any
    * font, and that 2 lines still hold: the guard does not depend on the fonts
-   * of the machine. The button belongs to the "no-agents" note.
+   * of the machine.
    */
   const WIDENED_NOTES: { note: FloorNote; letterSpacing: string }[] = [
     { note: "no-agents", letterSpacing: "8px" },
@@ -540,7 +531,7 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
       expectHeld(
         placesOf(floor, "floor-note", null),
         withNote.note!,
-        "the widened floor note with its button",
+        "the widened floor note",
       );
     });
   }
