@@ -1,6 +1,6 @@
 # Requirements checklist: 0075-office-agent-menu
 
-Evaluated 2026-12-17 by the spec writer and again on 2026-12-18 after the review of the pull request. The independent re-read of this revision is still open, so the spec stays draft.
+Evaluated 2026-12-17 by the spec writer and again on 2026-12-18 after the review of the pull request and after the re-gate that added the keyboard route to the floor menu (FR-008) and the 0032/PB-5 entry. The independent re-read of this revision is still open, so the spec stays draft.
 
 - [x] Every requirement uses an EARS form and has an observable result.
 - [x] No requirement names a technology, file, or design choice (code paths appear only in Context as observed facts).
@@ -10,6 +10,7 @@ Evaluated 2026-12-17 by the spec writer and again on 2026-12-18 after the review
 - [x] At least two PRESERVED statements name behavior that must keep working.
 - [x] At most ten requirements in this change.
 - [x] Defaults are recorded under Assumptions.
-- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. The Office isometric Out of scope line and the empty-office edge cases and states are quoted in full, and the two other copies of the desk rule (0032/PB-1 and 0064/PB-6) are modified as 0051/PB-2 is.
+- [x] Every shipped requirement, preserved behavior, or table row that this change alters has a MODIFIED entry with its full revised text, checked against the living spec on main. The Office isometric Out of scope line and the empty-office edge cases and states are quoted in full, the two other copies of the desk rule (0032/PB-1 and 0064/PB-6) are modified as 0051/PB-2 is, and 0032/FR-004 (floor menu key on a Floors list row) and 0032/PB-5 (desks are not renamed) are quoted from the living spec on main.
 - [x] No open [NEEDS CLARIFICATION] marker. The owner-side decisions are recorded under Clarifications (decided on the owner's behalf, the owner may overturn).
+- [x] Every floor has a keyboard route to its menu (FR-008, US3 scenarios 3 and 4, SC-009), including with no agent, which 0005/FR-008 as modified requires.
 - [ ] An independent read of this revision agrees with the marks above.
