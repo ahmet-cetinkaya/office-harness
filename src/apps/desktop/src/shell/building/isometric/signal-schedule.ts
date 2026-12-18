@@ -21,22 +21,35 @@ export const MAX_DURATION_MS = 2_400;
 const DURATION_MS_PER_PX = 1.6;
 /** Each rise and each fall of the light; the spec asks for 300 ms or more. */
 export const RAMP_MS = 360;
+/**
+ * The fade of a signal that ends early because reduce motion turns on or a
+ * desk stops showing; the spec asks for 200 ms or less (0081/FR-003).
+ */
+export const EARLY_FADE_MS = 160;
 
 export interface RunningSignal extends SignalPair {
   id: number;
   startMs: number;
   durationMs: number;
+  /** When an early end has faded out, or null while the signal runs its course. */
+  fadeEndMs: number | null;
 }
 
 interface WaitingSignal extends SignalPair {
   eventMs: number;
 }
 
+/** A desk of the pair does not show yet; the signal may still start within its wait. */
+export const DESK_NOT_YET = "desk-not-yet";
+
 /**
- * The length in px of the line of a pair that can start now, or null when a
- * desk does not show or the whole line lies outside the visible part.
+ * The length in px of the line of a pair that can start now, `DESK_NOT_YET`,
+ * or null when the whole line lies outside the visible part: such a signal is
+ * dropped, not tried again, and takes no slot (0081/FR-006).
  */
-export type LineLength = (pair: SignalPair) => number | null;
+export type LineLength = (
+  pair: SignalPair,
+) => number | null | typeof DESK_NOT_YET;
 
 export interface SignalSchedule {
   /** Takes one signal event; a second event of a pair within the join window adds nothing. */
@@ -46,10 +59,15 @@ export interface SignalSchedule {
   running(): readonly RunningSignal[];
   /** True while a signal runs or waits, so the caller keeps drawing. */
   hasWork(): boolean;
-  /** Ends every signal and forgets the waiting ones at once. */
+  /** Ends every signal and forgets the waiting ones at once, with no fade. */
   endAll(): void;
-  /** Ends at once the running signals that `isGone` names. */
-  endWhere(isGone: (signal: RunningSignal) => boolean): void;
+  /** Fades out every running signal and forgets the waiting ones. */
+  fadeOutAll(nowMs: number): void;
+  /** Fades out the running signals that `isEnding` names. */
+  fadeOutWhere(
+    isEnding: (signal: RunningSignal) => boolean,
+    nowMs: number,
+  ): void;
 }
 
 function pairKeyOf({ sender, receiver }: SignalPair): string {
@@ -79,22 +97,39 @@ export function createSignalSchedule(): SignalSchedule {
     return lastStartMs === null || nowMs - lastStartMs >= START_SPACING_MS;
   }
 
+  function start(next: WaitingSignal, length: number, nowMs: number): void {
+    running.push({
+      id: nextId++,
+      sender: next.sender,
+      receiver: next.receiver,
+      startMs: nowMs,
+      durationMs: signalDurationMs(length),
+      fadeEndMs: null,
+    });
+    lastStartMs = nowMs;
+  }
+
   function startWaiting(nowMs: number, lineLength: LineLength): void {
-    while (waiting.length > 0 && canStartAnother(nowMs)) {
-      const [next, ...rest] = waiting;
-      waiting = rest;
-      // A line that cannot show now is not tried again and takes no slot.
+    const stillWaiting: WaitingSignal[] = [];
+    for (const next of waiting) {
+      if (!canStartAnother(nowMs)) {
+        stillWaiting.push(next);
+        continue;
+      }
       const length = lineLength(next);
-      if (length === null) continue;
-      running.push({
-        id: nextId++,
-        sender: next.sender,
-        receiver: next.receiver,
-        startMs: nowMs,
-        durationMs: signalDurationMs(length),
-      });
-      lastStartMs = nowMs;
+      if (length === DESK_NOT_YET) stillWaiting.push(next);
+      else if (length !== null) start(next, length, nowMs);
     }
+    waiting = stillWaiting;
+  }
+
+  function fadeOut(signal: RunningSignal, nowMs: number): RunningSignal {
+    if (signal.fadeEndMs !== null) return signal;
+    return { ...signal, fadeEndMs: nowMs + EARLY_FADE_MS };
+  }
+
+  function endMsOf(signal: RunningSignal): number {
+    return signal.fadeEndMs ?? signal.startMs + signal.durationMs;
   }
 
   return {
@@ -106,9 +141,7 @@ export function createSignalSchedule(): SignalSchedule {
       waiting.push({ ...pair, eventMs: nowMs });
     },
     advance(nowMs, lineLength) {
-      running = running.filter(
-        (signal) => nowMs < signal.startMs + signal.durationMs,
-      );
+      running = running.filter((signal) => nowMs < endMsOf(signal));
       waiting = waiting.filter(
         (signal) => nowMs - signal.eventMs <= MAX_WAIT_MS,
       );
@@ -121,8 +154,14 @@ export function createSignalSchedule(): SignalSchedule {
       running = [];
       waiting = [];
     },
-    endWhere(isGone) {
-      running = running.filter((signal) => !isGone(signal));
+    fadeOutAll(nowMs) {
+      waiting = [];
+      running = running.map((signal) => fadeOut(signal, nowMs));
+    },
+    fadeOutWhere(isEnding, nowMs) {
+      running = running.map((signal) =>
+        isEnding(signal) ? fadeOut(signal, nowMs) : signal,
+      );
     },
   };
 }
@@ -148,12 +187,16 @@ export interface SignalLight {
 }
 
 export function signalLightAt(
-  signal: Pick<RunningSignal, "startMs" | "durationMs">,
+  signal: Pick<RunningSignal, "startMs" | "durationMs" | "fadeEndMs">,
   nowMs: number,
 ): SignalLight {
   const elapsed = nowMs - signal.startMs;
   const remaining = signal.durationMs - elapsed;
-  const fall = smoothstep(remaining / RAMP_MS);
+  const earlyFade =
+    signal.fadeEndMs === null
+      ? 1
+      : smoothstep((signal.fadeEndMs - nowMs) / EARLY_FADE_MS);
+  const fall = smoothstep(remaining / RAMP_MS) * earlyFade;
   const travelMs = signal.durationMs - RAMP_MS;
   const arrivalStartMs = travelMs - RAMP_MS;
   return {

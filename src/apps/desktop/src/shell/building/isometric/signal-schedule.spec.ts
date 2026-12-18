@@ -5,6 +5,8 @@ import { describe, expect, test } from "bun:test";
 import type { SignalPair } from "./signal-events";
 import {
   createSignalSchedule,
+  DESK_NOT_YET,
+  EARLY_FADE_MS,
   MAX_DURATION_MS,
   MAX_RUNNING,
   MAX_WAIT_MS,
@@ -104,7 +106,7 @@ describe("signal schedule", () => {
   });
 
   test("the join window is fixed from the first event", () => {
-    const events = [0, 1500, 2100].map((atMs) => ({
+    const events = [0, 1500, 3000].map((atMs) => ({
       pair: pair("lead", "member"),
       atMs,
     }));
@@ -141,16 +143,49 @@ describe("signal schedule", () => {
     expect(schedule.hasWork()).toBe(false);
   });
 
-  test("endAll and endWhere end signals at once", () => {
+  test("endAll ends signals at once and fadeOutWhere fades them within 200 ms", () => {
     const schedule = createSignalSchedule();
     schedule.add(pair("a", "b"), 0);
     schedule.add(pair("a", "c"), 0);
     schedule.advance(0, anyLine);
-    schedule.endWhere(({ receiver }) => receiver === "b");
-    expect(schedule.running()).toHaveLength(0);
-    expect(schedule.hasWork()).toBe(true);
+    schedule.advance(START_SPACING_MS, anyLine);
+    schedule.fadeOutWhere(({ receiver }) => receiver === "b", 500);
+    const [fading] = schedule.running();
+    expect(fading.fadeEndMs).toBe(500 + EARLY_FADE_MS);
+    expect(EARLY_FADE_MS).toBeLessThanOrEqual(200);
+    schedule.advance(500 + EARLY_FADE_MS, anyLine);
+    expect(schedule.running().map(({ receiver }) => receiver)).toEqual(["c"]);
 
     schedule.endAll();
+    expect(schedule.hasWork()).toBe(false);
+  });
+
+  test("fadeOutAll fades the running signals and forgets the waiting ones", () => {
+    const schedule = createSignalSchedule();
+    schedule.add(pair("a", "b"), 0);
+    schedule.add(pair("a", "c"), 0);
+    schedule.advance(0, anyLine);
+    schedule.fadeOutAll(100);
+    schedule.advance(100 + EARLY_FADE_MS, anyLine);
+    expect(schedule.hasWork()).toBe(false);
+  });
+
+  test("a signal waits for a new desk within its 1 second, then gives up", () => {
+    const schedule = createSignalSchedule();
+    schedule.add(pair("lead", "new"), 0);
+    schedule.add(pair("lead", "never"), 0);
+    let isShown = false;
+    const desks: LineLength = ({ receiver }) =>
+      receiver === "new" && isShown ? SHORT_LINE_PX : DESK_NOT_YET;
+
+    schedule.advance(0, desks);
+    expect(schedule.running()).toHaveLength(0);
+    isShown = true;
+    schedule.advance(600, desks);
+    expect(schedule.running().map(({ receiver }) => receiver)).toEqual(["new"]);
+    schedule.advance(MAX_WAIT_MS + 1, desks);
+    expect(schedule.running()).toHaveLength(1);
+    schedule.advance(600 + MAX_DURATION_MS, desks);
     expect(schedule.hasWork()).toBe(false);
   });
 
@@ -164,6 +199,23 @@ describe("signal schedule", () => {
 });
 
 describe("signal timing and light", () => {
+  test("an early end fades smoothly to dark within 200 ms", () => {
+    const signal = {
+      startMs: 0,
+      durationMs: MAX_DURATION_MS,
+      fadeEndMs: 1_000 + EARLY_FADE_MS,
+    };
+    const slope = 1.5 / EARLY_FADE_MS;
+    let previous = signalLightAt(signal, 1_000).brightness;
+    expect(previous).toBeCloseTo(1, 5);
+    for (let now = 1_001; now <= 1_000 + EARLY_FADE_MS; now += 1) {
+      const brightness = signalLightAt(signal, now).brightness;
+      expect(previous - brightness).toBeLessThanOrEqual(slope + 1e-9);
+      previous = brightness;
+    }
+    expect(previous).toBe(0);
+  });
+
   test("durations run from 0.8 to 2.4 seconds, longer for a longer line (SC-002)", () => {
     expect(signalDurationMs(0)).toBe(MIN_DURATION_MS);
     expect(signalDurationMs(5_000)).toBe(MAX_DURATION_MS);
@@ -173,7 +225,7 @@ describe("signal timing and light", () => {
   test("the light rises and falls smoothly over 300 ms or more (SC-004)", () => {
     const smoothstepSlope = 1.5 / RAMP_MS;
     for (const durationMs of [MIN_DURATION_MS, 1_500, MAX_DURATION_MS]) {
-      const signal = { startMs: 0, durationMs };
+      const signal = { startMs: 0, durationMs, fadeEndMs: null };
       let previous = signalLightAt(signal, 0);
       let firstFullMs: number | null = null;
       let lastFullMs = 0;
@@ -200,7 +252,7 @@ describe("signal timing and light", () => {
   });
 
   test("the pulse reaches the receiver before the light falls", () => {
-    const signal = { startMs: 0, durationMs: MIN_DURATION_MS };
+    const signal = { startMs: 0, durationMs: MIN_DURATION_MS, fadeEndMs: null };
     const arrived = signalLightAt(signal, MIN_DURATION_MS - RAMP_MS);
     expect(arrived.progress).toBe(1);
     expect(arrived.glow).toBeCloseTo(1, 5);
