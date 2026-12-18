@@ -116,20 +116,25 @@ fn watch_pass(
             continue;
         };
         let is_running = agent.status.is_running();
-        // Only the briefing of an agent that takes updates and was given one
-        // is built (D10): a stopped one gets its briefing at its next start,
-        // one with no given briefing has none that could change, and a
-        // script or a shell never gets one. Each build reads the tree, so
-        // the others cost nothing. A failed build is no difference: the next
-        // pass builds again.
-        let current = given
-            .as_ref()
-            .filter(|_| takes_briefing_updates(agent))
-            .and_then(|_| briefing.current(agent.id).ok());
-        let differs = current
-            .as_ref()
-            .zip(given.as_ref())
-            .is_some_and(|(current, given)| given.text != current.text);
+        let takes_updates = takes_briefing_updates(agent);
+        if takes_updates {
+            // A start whose briefing a full queue or a failed build kept out,
+            // or that left untyped, queues it now (D8).
+            handler.push_unqueued_start(agent.id);
+        }
+        // Only the briefing of an agent that takes updates and was given one,
+        // or whose build failed, is built (D9, D10): a stopped one gets its
+        // briefing at its next start, one never briefed for no failure has
+        // its start briefing on the way, and a script or a shell never gets
+        // one. Each build reads the tree, so the others cost nothing. A failed
+        // build is no difference: the next pass builds again.
+        let is_built = takes_updates && (given.is_some() || briefing.has_failure(agent.id));
+        let current = is_built.then(|| briefing.current(agent.id).ok()).flatten();
+        let differs = current.as_ref().is_some_and(|current| {
+            given
+                .as_ref()
+                .is_none_or(|given| given.text != current.text)
+        });
         if let Some(current) = &current {
             if differs {
                 handler.push_briefing_update(agent.id, &current.text);
