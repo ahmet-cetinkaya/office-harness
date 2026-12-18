@@ -583,6 +583,23 @@ fn paused(text: &str, counted: Duration) -> WaitingDirective {
 }
 
 #[test]
+fn a_push_at_head_writes_the_head_insert_so_the_store_keeps_its_place() {
+    let (queue, store, _) = queue_with_fakes();
+    let first = waiting("first", at(Duration::ZERO));
+    let head = waiting("head", at(Duration::ZERO));
+    let (first_id, head_id) = (first.entry_id, head.entry_id);
+
+    queue.push(first);
+    queue.push_at_head(head);
+
+    assert_eq!(
+        store.calls(),
+        [KeptCall::Insert(first_id), KeptCall::InsertAtHead(head_id)]
+    );
+    assert_eq!(id_of(&queue, 0), head_id);
+}
+
+#[test]
 fn a_push_writes_the_insert_in_queue_order_before_the_entry_waits() {
     let (queue, store, _) = queue_with_fakes();
     let first = waiting("first", at(Duration::ZERO));

@@ -764,7 +764,7 @@ impl DirectiveQueue {
     /// of `push` (0068 D8): a briefing typed at a start comes before the
     /// entries that waited for the agent, but after an entry whose typing
     /// began, such as a task directive between its two steps (0052/FR-002).
-    /// The store keeps it first.
+    /// The store keeps it in the same place, so a restart restores it there.
     pub fn push_at_head(&self, entry: WaitingDirective) -> DirectivePush {
         let pushed = self.locked_reporting(|queues, messages| {
             if queues.closed {
@@ -774,7 +774,7 @@ impl DirectiveQueue {
             if queue.limited_count() >= QUEUE_LIMIT {
                 return DirectivePush::Full;
             }
-            if let Err(message) = self.store.insert(&entry) {
+            if let Err(message) = self.store.insert_at_head(&entry) {
                 messages.push(format!("{ALERT_PREFIX}{message}"));
                 return DirectivePush::NotKept;
             }
