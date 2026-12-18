@@ -12,7 +12,7 @@ approved_at:
 
 The private files (token, database, store key file and name file, server log and lock, stored output) move into one private folder, `private/`, inside the data folder. On Linux and macOS every agent session then starts through a hidden subcommand of the server program, `office-harnessd confine`, which hides that folder from the session and from everything the session starts, and then runs the agent's CLI unchanged. Where the OS refuses (or on Windows) the session starts as today, one action record entry says why, and the Office token card says so. The card never claims more than the mechanism closes ("hidden from agent file reads"), and the documentation names the 7 reaches that stay open.
 
-**Shape of the work:** 9 tasks (T0 to T8), one pull request together with the spec, one signed commit per task. Heavy runs go through `hive/locks/heavy.sh`, one at a time. Nothing is pushed until the person who merges says so.
+**Shape of the work:** 9 tasks (T0 to T8), one pull request together with the spec, one signed commit per task. Heavy runs go through the shared heavy-run lock, one at a time. Nothing is pushed before the person who merges asks for it.
 
 ## Goal
 
@@ -20,7 +20,7 @@ FR-001 to FR-009, the MODIFIED entry `0001/FR-009`, PB-1 to PB-5, and SC-001 to 
 
 ## Start gate
 
-The plan is `approved` (a plan gate by the lead, not the owner). The spec is on the same local branch as the code and goes out with it; its status stays `draft` until the person who merges approves it.
+The plan is `approved` (an independent plan gate). The spec is on the same local branch as the code and goes out with it; its status stays `draft` until the person who merges approves it.
 
 ## Context (paths found)
 
@@ -83,7 +83,7 @@ Profile builder (pure, unit-tested on every OS with `realpath` injected) and the
 
 ### T6 The protection request and the card line (FR-005, D6)
 
-Contract `contracts/protection.md`; handler and event; `protectionLine`; the line in the Office token card with its loading and error states and Retry; the app test of SC-010; accessibility check of the line (read with the card). Acceptance: SC-005 and SC-010; `bun test src`, `bun run check`, `bun run lint`, `bun run format:check`; the e2e spec that names the token card, if any (grep first), passes through `heavy.sh`.
+Contract `contracts/protection.md`; handler and event; `protectionLine`; the line in the Office token card with its loading and error states and Retry; the app test of SC-010; accessibility check of the line (read with the card). Acceptance: SC-005 and SC-010; `bun test src`, `bun run check`, `bun run lint`, `bun run format:check`; the e2e spec that names the token card, if any (grep first), passes through the heavy-run lock.
 
 ### T7 Documentation and packaging (FR-008, D8, D9)
 
@@ -91,7 +91,7 @@ Contract `contracts/protection.md`; handler and event; `protectionLine`; the lin
 
 ### T8 Ship and final verification
 
-Ship step of the spec contract: the new living spec `specs/agent-confinement/SPEC.md`, the MODIFIED `0001/FR-009` replaced in `specs/server-and-terminal/SPEC.md`, the stale statements of 0026 (threat table T3, A2) and 0024/A3 updated, the change moved under `specs/changes/archive/`. Final verification: the Rust tests of the touched crates and the office-harnessd integration suite through `heavy.sh`, clippy `-D warnings`, the frontend gates, the real-surface QA of "QA and evidence". Acceptance: every row of Traceability has evidence; gaps are named.
+Ship step of the spec contract: the new living spec `specs/agent-confinement/SPEC.md`, the MODIFIED `0001/FR-009` replaced in `specs/server-and-terminal/SPEC.md`, the stale statements of 0026 (threat table T3, A2) and 0024/A3 updated, the change moved under `specs/changes/archive/`. Final verification: the Rust tests of the touched crates and the office-harnessd integration suite through the heavy-run lock, clippy `-D warnings`, the frontend gates, the real-surface QA of "QA and evidence". Acceptance: every row of Traceability has evidence; gaps are named.
 
 ## Commit strategy
 
@@ -99,7 +99,7 @@ Ship step of the spec contract: the new living spec `specs/agent-confinement/SPE
 
 ## QA and evidence
 
-- **Heavy runs:** one at a time through `hive/locks/heavy.sh`, in the background with polling, one log per run, `CARGO_TARGET_DIR` of the build cache; exclude `office-harness-desktop` from workspace runs of office-harnessd. Crates: `office-harnessd`, `terminal-*`, `audit-*`, `access-*`, `private-fs`, `wire`.
+- **Heavy runs:** one at a time through the shared heavy-run lock, in the background with polling, one log per run, `CARGO_TARGET_DIR` of the build cache; exclude `office-harness-desktop` from workspace runs of office-harnessd. Crates: `office-harnessd`, `terminal-*`, `audit-*`, `access-*`, `private-fs`, `wire`.
 - **Real surface (this machine, Linux):** a scratch data folder and a scratch HOME; start the server, 14 sessions through the shim with fake CLIs and a real shell; run SC-001 attempts from inside the shell; read the card line through the app test double; force a probe failure with a probe override variable of the test build only. A real `claude` agent is not run.
 - **Second Linux condition:** user namespaces blocked (sysctl set to 0 in a throwaway namespace-less container or by a probe override) to see the reason, the not-hidden line, and the one record entry.
 - **Evidence kept** under `.agents/work/0080-agent-private-files/evidence/`; secrets never written to a log, screenshot, or report; token values are never printed (counts and byte numbers only).
