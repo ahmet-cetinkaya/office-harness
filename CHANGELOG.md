@@ -6,6 +6,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ### Added
 
+- Reorder the view tabs: press and hold a tab, then drag it to a new place. Escape cancels. With a tab focused, Ctrl+Shift+Left or Right (Cmd+Shift on macOS) moves it. The order of the view tabs stays after a restart.
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 - A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
 

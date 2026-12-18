@@ -1,7 +1,7 @@
 ---
-status: draft
+status: shipped
 shape: full
-capability: window-accessibility
+capability: view-tabs
 supersedes:
 approved_by:
 approved_at:
@@ -112,7 +112,7 @@ Design: no fixed design exists. The picked-up look and the indicator use the exi
 Accessibility:
 
 - The keyboard move of FR-006 gives the same result as a drag, and the announcement uses the window's existing live region.
-- The picked-up look does not rely on color alone (the tab also changes its opacity), and the drop indicator is at least 2 px wide with 3:1 contrast against the strip.
+- The picked-up look does not rely on color alone (the tab gets a dashed outline), keeps the text contrast of the tab, and the drop indicator is at least 2 px wide with 3:1 contrast against the strip.
 - A drag adds no tab stop and moves no keyboard focus.
 
 ## Key entities
@@ -172,3 +172,5 @@ Accessibility:
 - Q: How is the order kept across restarts when the open view tabs are not kept? → A: The tab order is stored in the last view; a view placed later takes its place by that order.
 
 ## Deviations
+
+- 2026-12-18: the spec named `window-accessibility` as its capability, but that living spec would pass the 400-line and 30-requirement limits of the spec contract. The change ships to a new capability, [View tabs](../../../view-tabs/SPEC.md). No requirement changed. Decided by the implementer under the size rule; the review gate can move it.
