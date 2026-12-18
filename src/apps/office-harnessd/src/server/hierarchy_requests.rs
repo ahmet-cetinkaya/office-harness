@@ -2,13 +2,14 @@
 
 use std::sync::{Arc, OnceLock, PoisonError};
 
+use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::approval_scope::ApprovalScope;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::{HoldService, TreeQuery};
 use hierarchy_presentation::{AGENT_REQUESTS, HierarchyHandlers, REQUEST_PREFIXES};
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
@@ -119,6 +120,27 @@ impl HierarchyGateway {
         // makes here starts with the person's approved values (0074 D10).
         spawn_blocking(move || {
             let _approval = ApprovalScope::enter();
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
+    }
+
+    /// Runs a request for `actor` on a blocking thread, through the same
+    /// `run` as the person's, outside the approval of the window, so the
+    /// record entries name `actor` and every window hears the change. The
+    /// agent structure route calls it after its own checks (0074 D5).
+    pub(crate) async fn handle_as(&self, request: Request, actor: Actor) -> Response {
+        let id = request.id;
+        let gateway = self.clone();
+        spawn_blocking(move || {
+            let _scope = ActorScope::enter(actor);
             gateway.run(&request)
         })
         .await

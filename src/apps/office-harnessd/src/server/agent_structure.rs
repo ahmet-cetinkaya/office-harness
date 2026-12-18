@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The office structure requests of an agent connection (0074): a CEO or a
-//! team lead reads the office structure. Every request passes the structure
+//! team lead reads the office structure, and a CEO changes it. Every request passes the structure
 //! switch, the actor-field rule, and the role rule first, and every refusal
 //! is recorded with the caller as actor.
 
@@ -18,13 +18,10 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, refuse, role_refusal, unreadable};
 use super::agent_call::{MAX_REFUSAL_TEXT_CHARS, journal_refusal, smuggled_field, truncated};
+use super::agent_structure_changes::{STRUCTURE_CHANGES, answer_change};
 use super::server_state::ServerState;
 
 const STRUCTURE_READ: &str = "structure.read";
-
-/// The exact types this route serves; never a prefix, so a new type of the
-/// person stays refused on the agent connection until it is named here.
-const STRUCTURE_REQUESTS: [&str; 1] = [STRUCTURE_READ];
 
 /// The reason of every structure request while the switch is off (FR-006).
 pub(super) const SWITCH_OFF_REFUSAL: &str =
@@ -34,9 +31,11 @@ const MEMBER_REFUSAL: &str =
 const NO_ROLE_REFUSAL: &str =
     "the office structure is for CEO and team lead agents; this agent has no role";
 
-/// Whether the agent connection routes `kind` to this file.
+/// Whether the agent connection routes `kind` to this file: exact types,
+/// never a prefix, so a new type of the person stays refused on the agent
+/// connection until it is named here.
 pub(super) fn is_structure_request(kind: &str) -> bool {
-    STRUCTURE_REQUESTS.contains(&kind)
+    kind == STRUCTURE_READ || STRUCTURE_CHANGES.contains(&kind)
 }
 
 /// Answers a structure request of an agent connection: the switch, an actor
@@ -67,7 +66,11 @@ pub(super) async fn answer_structure_request(
     if let Some(reason) = role_refusal(caller_row.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL) {
         return refuse(state, caller, &request, reason.to_owned());
     }
-    answer_read(state, caller, &request, rows).await
+    if request.kind == STRUCTURE_READ {
+        return answer_read(state, caller, &request, rows).await;
+    }
+    let caller_role = caller_row.and_then(|row| row.role);
+    answer_change(state, caller, caller_role, request, rows).await
 }
 
 /// Answers `structure.read` (FR-001). It takes no field, passes no hold and
