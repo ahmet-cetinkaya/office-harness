@@ -60,6 +60,7 @@
     type SceneState,
   } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
+  import { isDefaultMenuAllowed, type MenuSelection } from "./menu-guard";
   import { pointerAnchorOf } from "./pointer-anchor";
   import RenameAgentDialog from "./rename-agent-dialog.svelte";
   import { revealDesk } from "./show-floor";
@@ -427,6 +428,18 @@
     const floorId = idUnderPointerOf(event, FLOOR_SELECTOR)?.dataset.floor;
     const floor = building.floors.find((candidate) => candidate.id === floorId);
     if (floor !== undefined) openFloorMenu(floor, pointerAnchorOf(event));
+  }
+
+  // The app owns the secondary click while the Office view shows (0075/D7),
+  // the Floors list in the navigation and the margins around the view
+  // included, so the listener is on the window, which lives as long as the
+  // view does. It sits in the bubble phase: a desk and a floor decide by
+  // `defaultPrevented` whether another handler opened a menu already, so a
+  // capture listener that prevented first would keep them from opening theirs.
+  function keepDefaultMenuOnlyForText(event: MouseEvent): void {
+    const selection = window.getSelection() as MenuSelection | null;
+    if (isDefaultMenuAllowed(event.target as Element, selection)) return;
+    event.preventDefault();
   }
 
   // The last match is the one drawn on top.
@@ -907,6 +920,7 @@
 <svelte:window
   onpointerdowncapture={markMenuLeftByPointer}
   oncontextmenucapture={reopenMenuUnderPointer}
+  oncontextmenu={keepDefaultMenuOnlyForText}
 />
 
 <RowActionHost

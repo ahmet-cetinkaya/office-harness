@@ -14,6 +14,8 @@ import {
   pushStatus,
 } from "./support/building-fixtures";
 import { chooseOption } from "./support/choice-field";
+import { holdSceneCheck, preparingText } from "./support/isometric-fixtures";
+import { storedOfficeView } from "./support/mock-core";
 import { openView } from "./support/navigation";
 import {
   agent,
@@ -33,6 +35,8 @@ const ALPHA = { id: "p-alpha", name: "Alpha", folder: "/work/alpha" };
 const STATUS_REFRESH_RUNS = 5;
 const MENU_BUDGET_MS = 2_000;
 const SMALL_VIEWPORT = { width: 360, height: 360 };
+const PREPARING_HOLD_MS = 5_000;
+const PAGE_EDGE_INSET_PX = 2;
 const TAKEN_NAME_REASON = "another agent already has this name";
 const HOLD_REFUSAL = {
   code: "refused",
@@ -807,4 +811,117 @@ test("every secondary click on a floor, with or without a menu to open, is stopp
     await expect(menu).toHaveCount(0);
   }
   expect(await contextMenusSeen(page)).toEqual([true, true, true]);
+});
+
+const noAppMenu = (page: Page): Locator => page.getByRole("menu");
+
+/** A secondary click on a place, which must give no default menu and no app menu. */
+async function expectNoMenuOnSecondaryClick(
+  page: Page,
+  place: Locator,
+): Promise<void> {
+  await recordContextMenus(page);
+  await place.click({ button: "right" });
+  expect(await contextMenusSeen(page)).toEqual([true]);
+  await expect(noAppMenu(page)).toHaveCount(0);
+}
+
+test("FR-005: a secondary click on the header and on the Floors list gives no default menu and no app menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+
+  await expectNoMenuOnSecondaryClick(
+    page,
+    page.getByRole("heading", { name: "Office building" }),
+  );
+  await expectNoMenuOnSecondaryClick(
+    page,
+    page.getByRole("region", { name: "Floors" }),
+  );
+});
+
+test("FR-005: a secondary click outside every floor gives no default menu and no app menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const view = page.locator("[data-building-view]");
+  const box = (await view.boundingBox())!;
+
+  await recordContextMenus(page);
+  await page.mouse.click(
+    box.x + PAGE_EDGE_INSET_PX,
+    box.y + box.height - PAGE_EDGE_INSET_PX,
+    { button: "right" },
+  );
+  expect(await contextMenusSeen(page)).toEqual([true]);
+  await expect(noAppMenu(page)).toHaveCount(0);
+});
+
+test("FR-005: a secondary click between two floors gives no default menu and no app menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const upper = (await floorGroup(page, "ceo").boundingBox())!;
+  const lower = (await floorGroup(page, "team-1").boundingBox())!;
+  const gapTop = upper.y + upper.height;
+  test.skip(
+    lower.y <= gapTop,
+    "the floors touch or overlap in this layout, so no space lies between them",
+  );
+
+  await recordContextMenus(page);
+  await page.mouse.click(upper.x + upper.width / 2, (gapTop + lower.y) / 2, {
+    button: "right",
+  });
+  expect(await contextMenusSeen(page)).toEqual([true]);
+  await expect(noAppMenu(page)).toHaveCount(0);
+});
+
+test("FR-005: a secondary click on the Preparing text gives no default menu and no app menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await holdSceneCheck(page, PREPARING_HOLD_MS, "check-passed");
+  await openWindow(page, {
+    agents,
+    projects: [],
+    hierarchy,
+    lastView: storedOfficeView(null),
+  });
+  const text = preparingText(page).getByText("Preparing the 3D office.");
+  await expect(text).toBeVisible();
+
+  await expectNoMenuOnSecondaryClick(page, text);
+});
+
+test("FR-005: a secondary click on the error text gives no default menu and no app menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openUnavailableWindow(page, { agents, projects: [], hierarchy });
+  const text = page.locator("[data-scene-error]").getByRole("paragraph");
+  await expect(text).toBeVisible();
+
+  await expectNoMenuOnSecondaryClick(page, text);
+});
+
+test("FR-005: a text field and selected text keep the default menu", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openWindow(page, { agents, projects: [], hierarchy });
+  const heading = page.getByRole("heading", { name: "Office building" });
+
+  await recordContextMenus(page);
+  await page.getByRole("searchbox").click({ button: "right" });
+  await heading.evaluate((element) =>
+    window.getSelection()!.selectAllChildren(element),
+  );
+  await heading.click({ button: "right" });
+
+  expect(await contextMenusSeen(page)).toEqual([false, false]);
 });
