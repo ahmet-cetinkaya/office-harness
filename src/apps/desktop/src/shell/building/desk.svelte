@@ -2,6 +2,8 @@
 <script lang="ts">
   import type { MenuAnchor } from "../../modules/organization";
   import Character from "../assets/characters/character.svelte";
+  import { characterKindOf } from "../assets/characters/character-kind";
+  import { mascotLookOf } from "../assets/characters/mascot-looks";
   import type { Desk } from "./building";
   import { CARD_WIDTH, placeCard, type CardPlacement } from "./card-placement";
   import DeskArt from "./desk-art.svelte";
@@ -52,6 +54,11 @@
   let isPointerOver = $state(false);
   let isDismissed = $state(false);
   const timing = $derived(motionTimingOf(desk.agentId));
+  /** The mascot that the scene draws at this desk, for tests (0076/D7). */
+  const sceneMascot = $derived.by(() => {
+    const kind = characterKindOf(desk.agent.command);
+    return `${kind}:${mascotLookOf(kind)}`;
+  });
   const plateTone = $derived(
     isSelected
       ? "border-pri bg-pri text-pri-ink"
@@ -180,6 +187,7 @@
         style:height="{sceneArt.height}px"
         data-scene-art
         data-desk-props={sceneArt.propsKey}
+        data-mascot={sceneMascot}
       >
         {@render needsYouSign()}
       </span>

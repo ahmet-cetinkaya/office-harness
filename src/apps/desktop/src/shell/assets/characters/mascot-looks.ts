@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { ArtKind } from "./character-kind";
+import type { Point } from "./eye-anchors";
 
 /*
  * The facts of each mascot look that the scene and the small icons of the
@@ -12,8 +13,14 @@ import type { ArtKind } from "./character-kind";
 /** The color of the lines of the eyes: dark on a light face, light on a dark one. */
 export type EyeInk = "dark" | "light";
 
-/** Which mascot shows for a kind: the look the owner chose, the kind mascot, or the placeholder. */
-export type MascotLook = "chosen" | "kind" | "placeholder";
+/**
+ * Which picture shows for a kind: the look the owner chose, the kind mascot,
+ * the 0032 art of the kind when no mascot picture loads, or the placeholder.
+ */
+export type MascotLook = MascotPictureLook | "art" | "placeholder";
+
+/** The looks that have a mascot picture: the chosen look and the kind mascot. */
+export type MascotPictureLook = "chosen" | "kind";
 
 interface ChosenLook {
   eyeInk: EyeInk;
@@ -50,7 +57,7 @@ export const KIND_MASCOT_INKS: Record<ArtKind, EyeInk> = {
  * look first, then the kind mascot, in the order of the part makers of the
  * scene (0051/FR-009).
  */
-export function mascotLookOf(kind: ArtKind): MascotLook {
+export function mascotLookOf(kind: ArtKind): MascotPictureLook {
   return CHOSEN_LOOKS[kind] === undefined ? "kind" : "chosen";
 }
 
@@ -70,6 +77,12 @@ export function eyeInkOf(
  * draws the eyes and the sleep sign with the same share (0076/D3).
  */
 export const PICTURE_FRAME_FACTOR = 0.97;
+
+/**
+ * The point of the 64 unit frame about which the factor scales: where the
+ * scene stands each mascot. A test pins it to `STAND_POINT` of the scene.
+ */
+export const PICTURE_FRAME_ORIGIN: Point = { x: 32, y: 46 };
 
 /**
  * Whether the faded mascot of `kind` lets the room show through it, as the
