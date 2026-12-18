@@ -568,6 +568,9 @@
     floorId: string,
     anchor: MenuAnchor,
   ): void {
+    // The list keeps its rows while the Preparing text or the error shows,
+    // and then no floor menu opens (0075/FR-008).
+    if (officeShow !== "scene") return;
     const floor = building.floors.find((candidate) => candidate.id === floorId);
     if (floor === undefined) return;
     openFloorMenu(floor, anchor);

@@ -802,21 +802,49 @@ test("the Menu key and Shift+F10 on each Floors list entry open the menu of that
   }
 });
 
-test("a secondary click on a Floors list entry opens the menu of that floor", async ({
+test("a secondary click on a Floors list entry gives no default menu and no app menu", async ({
   page,
 }) => {
   await openAlphaOffice(page);
-  const entry = floorEntry(page, "team-1");
-  await recordContextMenus(page);
 
-  await entry.click({ button: "right" });
-  const menu = floorMenuOf(page);
-  await expect(menu).toBeVisible();
-  expect(await labelsOf(menu)).toEqual(["New member", "From template"]);
-  expect(await contextMenusSeen(page)).toEqual([true]);
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
+  await expectNoMenuOnSecondaryClick(page, floorEntry(page, "team-1"));
 });
+
+test("the Menu key and Shift+F10 on a Floors list entry open no menu while the scene is Preparing, and focus stays on the entry", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await holdSceneCheck(page, PREPARING_HOLD_MS, "check-passed");
+  await openWindow(page, {
+    agents,
+    projects: [],
+    hierarchy,
+    lastView: storedOfficeView(null),
+  });
+  await expect(preparingText(page)).toBeVisible();
+
+  await expectNoMenuFromEntryKeys(page);
+});
+
+test("the Menu key and Shift+F10 on a Floors list entry open no menu while the scene is Unavailable, and focus stays on the entry", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = SMALL();
+  await openUnavailableWindow(page, { agents, projects: [], hierarchy });
+  await expect(page.locator("[data-scene-error]")).toBeVisible();
+
+  await expectNoMenuFromEntryKeys(page);
+});
+
+async function expectNoMenuFromEntryKeys(page: Page): Promise<void> {
+  const entry = floorEntry(page, "ceo");
+  for (const key of MENU_KEYS) {
+    await entry.focus();
+    await page.keyboard.press(key);
+    await expect(floorMenuOf(page)).toHaveCount(0);
+    await expect(entry).toBeFocused();
+  }
+}
 
 test("picking New agent or New member from a Floors list entry opens the form", async ({
   page,
@@ -991,7 +1019,7 @@ test("FR-005: a secondary click on the header and on the Floors list gives no de
   );
   await expectNoMenuOnSecondaryClick(
     page,
-    page.getByRole("region", { name: "Floors" }).locator("p"),
+    page.getByRole("region", { name: "Floors" }),
   );
 });
 
