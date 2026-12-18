@@ -1,9 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0080-agent-private-files/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: independent review on the owner's behalf (plan gate PASS at e93e01d)
+approved_at: 2026-12-18
 ---
 
 # Plan: The office's private files stay out of the agents' reach (0080)

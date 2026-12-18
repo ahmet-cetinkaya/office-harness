@@ -1,10 +1,10 @@
 ---
-status: draft
+status: in_progress
 shape: full
 capability: agent-confinement
 supersedes:
-approved_by:
-approved_at:
+approved_by: independent review on the owner's behalf (plan gate PASS at e93e01d)
+approved_at: 2026-12-18
 ---
 
 # 0080: The office's private files stay out of the agents' reach
