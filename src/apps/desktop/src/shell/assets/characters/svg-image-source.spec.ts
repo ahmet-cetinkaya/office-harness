@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { svgImageSource } from "./paint-atlas";
+import { svgImageSource } from "./svg-image-source";
 
 const TAURI_CONFIG = join(
   import.meta.dir,
