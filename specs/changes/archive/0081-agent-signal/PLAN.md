@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/0081-agent-signal/SPEC.md
+status: completed
+spec: specs/changes/archive/0081-agent-signal/SPEC.md
 commits: per-task
 approved_by: orchestrator dispatch (implement while the spec gate runs; spec changes are forwarded)
 approved_at: 2026-12-18
