@@ -374,6 +374,9 @@
     onclose={closeView}
     onshowfile={(tab) => windowStore.openFileTab(tab)}
     onclosefile={closeFileTab}
+    onmoveview={(view, slot) => windowStore.moveViewTab(view, slot)}
+    onmovefile={(tab, slot) => windowStore.moveFileTab(tab, slot)}
+    {onannounce}
   />
 {/snippet}
 
