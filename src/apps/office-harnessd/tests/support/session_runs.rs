@@ -81,12 +81,14 @@ pub fn runs_of(records: &Path) -> Vec<Run> {
                 let name = path.to_string_lossy().replace("args-", &format!("{kind}-"));
                 fs::read_to_string(name).ok()
             };
+            let mut arguments = fs::read_to_string(&path)
+                .expect("arguments")
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            super::drop_briefing(&mut arguments);
             Run {
-                arguments: fs::read_to_string(&path)
-                    .expect("arguments")
-                    .lines()
-                    .map(str::to_owned)
-                    .collect(),
+                arguments,
                 typed: sibling("typed"),
                 cli_session_id: sibling("id").filter(|id| !id.is_empty()),
                 credential: sibling("token").filter(|token| !token.is_empty()),

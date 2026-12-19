@@ -105,6 +105,12 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("archived_by", CARRIED),
             // Carried as a label local to the file; each label is a new set.
             ("archive_set_id", CARRIED),
+            (
+                "persona",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
         ]),
     ),
     (
@@ -155,6 +161,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("agent_finished_temps", RUNTIME_TABLE),
     ("agent_maintenance", RUNTIME_TABLE),
     ("agent_task_deliveries", RUNTIME_TABLE),
+    (
+        "agent_given_briefings",
+        TableCoverage::NotCarried("the briefing of a session; the next start gives a new one"),
+    ),
     ("hierarchy_kept_entries", RUNTIME_TABLE),
     (
         "hierarchy_teams",

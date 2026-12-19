@@ -12,8 +12,8 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentCommand, ArchiveMark, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId,
-    Objective, OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText,
-    TempMark,
+    Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, TaskSource,
+    TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -122,6 +122,38 @@ fn definitions_and_settings_survive_a_restart() {
     assert_eq!(second.agents.list().expect("agents"), [agent]);
     assert_eq!(second.projects.list().expect("projects"), [project]);
     assert_eq!(second.settings.load().expect("settings"), settings);
+}
+
+#[test]
+fn a_persona_survives_a_restart_and_leaves_the_definition_version() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let mut agent = agent_named(&first, "Ana", None);
+    agent.persona = Persona::parse("Careful.\nAsk first.").expect("persona");
+    first.agents.insert(&agent).expect("agent");
+    let changed = Persona::parse("Calm.").expect("persona");
+    first
+        .agents
+        .write_persona(agent.id, changed.as_ref())
+        .expect("write");
+    drop(first);
+
+    let second = open_office(&database);
+    let stored = second.agents.find(agent.id).expect("find").expect("agent");
+
+    assert_eq!(stored.persona, changed);
+    assert_eq!(stored.definition_version, agent.definition_version);
+    second.agents.write_persona(agent.id, None).expect("clear");
+    let cleared = second.agents.find(agent.id).expect("find").expect("agent");
+    assert_eq!(cleared.persona, None);
+    assert!(
+        second
+            .agents
+            .write_persona(AgentId::generate(), None)
+            .is_err(),
+        "an unknown agent is refused"
+    );
 }
 
 /// An import may bring folders of another system (0061): the office keeps

@@ -3022,6 +3022,7 @@ export async function installMockCore(
       temp_objective: "temp objective",
       end_notice: "end notice",
       scheduled_directive: "scheduled directive",
+      briefing_update: "briefing update",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;

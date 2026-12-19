@@ -204,6 +204,7 @@ fn seed(name: &str) -> AgentSeed {
         project_id: None,
         additions: None,
         worktree: None,
+        persona: None,
     }
 }
 
@@ -935,6 +936,7 @@ fn the_seed_round_trips_every_field_into_the_created_agent() {
         project_id: Some(kernel::ProjectId::generate()),
         additions: Some(additions.clone()),
         worktree: None,
+        persona: None,
     };
     let creator = Arc::new(CapturingCreator {
         captured: Mutex::new(None),

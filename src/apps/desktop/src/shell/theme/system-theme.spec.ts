@@ -55,6 +55,12 @@ function fakeEventWindow(
 }
 
 const rootOf = () => ({ dataset: {} as DOMStringMap });
+/** Shows each reported theme on the root, as the theme choice does under "Match system". */
+const showOn =
+  (root: { dataset: DOMStringMap }) =>
+  (theme: Theme): void => {
+    root.dataset.theme = theme;
+  };
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("system theme", () => {
@@ -69,7 +75,7 @@ describe("system theme", () => {
       [false, "dark"],
     ] as const) {
       const root = rootOf();
-      followSystemTheme(fakeMedia(isLight).win, root);
+      followSystemTheme(fakeMedia(isLight).win, showOn(root));
       expect(root.dataset.theme).toBe(theme);
     }
   });
@@ -77,7 +83,7 @@ describe("system theme", () => {
   test("a media change flips the theme", () => {
     const media = fakeMedia(false);
     const root = rootOf();
-    followSystemTheme(media.win, root);
+    followSystemTheme(media.win, showOn(root));
     media.change(true);
     expect(root.dataset.theme).toBe("light");
   });
@@ -86,7 +92,7 @@ describe("system theme", () => {
     const media = fakeMedia(false);
     const events = fakeEventWindow();
     const root = rootOf();
-    followSystemTheme(media.win, root, events.eventWindow);
+    followSystemTheme(media.win, showOn(root), events.eventWindow);
     await settle();
     events.emit("light");
     expect(root.dataset.theme).toBe("light");
@@ -98,7 +104,7 @@ describe("system theme", () => {
     const media = fakeMedia(false);
     const events = fakeEventWindow();
     const root = rootOf();
-    followSystemTheme(media.win, root, events.eventWindow);
+    followSystemTheme(media.win, showOn(root), events.eventWindow);
     await settle();
     events.emit("light");
     media.change(false);
@@ -110,7 +116,7 @@ describe("system theme", () => {
   test("the window theme at launch overrides the media query", async () => {
     const root = rootOf();
     const events = fakeEventWindow(async () => "light");
-    followSystemTheme(fakeMedia(false).win, root, events.eventWindow);
+    followSystemTheme(fakeMedia(false).win, showOn(root), events.eventWindow);
     expect(root.dataset.theme).toBe("dark");
     await settle();
     expect(root.dataset.theme).toBe("light");
@@ -119,7 +125,7 @@ describe("system theme", () => {
   test("a window without a theme keeps the media query", async () => {
     const root = rootOf();
     const events = fakeEventWindow(async () => null);
-    followSystemTheme(fakeMedia(true).win, root, events.eventWindow);
+    followSystemTheme(fakeMedia(true).win, showOn(root), events.eventWindow);
     await settle();
     expect(root.dataset.theme).toBe("light");
   });
@@ -127,7 +133,7 @@ describe("system theme", () => {
   test("a failing window theme keeps the media query", async () => {
     const root = rootOf();
     const events = fakeEventWindow(() => Promise.reject(new Error("denied")));
-    followSystemTheme(fakeMedia(true).win, root, events.eventWindow);
+    followSystemTheme(fakeMedia(true).win, showOn(root), events.eventWindow);
     await settle();
     expect(root.dataset.theme).toBe("light");
   });
@@ -135,7 +141,7 @@ describe("system theme", () => {
   test("an event after the launch theme wins", async () => {
     const root = rootOf();
     const events = fakeEventWindow(async () => "light");
-    followSystemTheme(fakeMedia(false).win, root, events.eventWindow);
+    followSystemTheme(fakeMedia(false).win, showOn(root), events.eventWindow);
     await settle();
     events.emit("dark");
     expect(root.dataset.theme).toBe("dark");
@@ -144,7 +150,7 @@ describe("system theme", () => {
   test("without a window the media query alone decides", () => {
     const media = fakeMedia(true);
     const root = rootOf();
-    followSystemTheme(media.win, root, undefined);
+    followSystemTheme(media.win, showOn(root), undefined);
     media.change(false);
     expect(root.dataset.theme).toBe("dark");
   });
@@ -152,7 +158,7 @@ describe("system theme", () => {
   test("a window that cannot listen leaves the media query working", async () => {
     const media = fakeMedia(false);
     const root = rootOf();
-    followSystemTheme(media.win, root, {
+    followSystemTheme(media.win, showOn(root), {
       theme: async () => null,
       onThemeChanged: () => Promise.reject(new Error("not allowed")),
     });
@@ -164,7 +170,11 @@ describe("system theme", () => {
   test("stopping removes both listeners", async () => {
     const media = fakeMedia(false);
     const events = fakeEventWindow();
-    const stop = followSystemTheme(media.win, rootOf(), events.eventWindow);
+    const stop = followSystemTheme(
+      media.win,
+      showOn(rootOf()),
+      events.eventWindow,
+    );
     await settle();
     stop();
     expect(media.listeners.size).toBe(0);
@@ -175,7 +185,7 @@ describe("system theme", () => {
     const events = fakeEventWindow();
     const stop = followSystemTheme(
       fakeMedia(false).win,
-      rootOf(),
+      showOn(rootOf()),
       events.eventWindow,
     );
     stop();

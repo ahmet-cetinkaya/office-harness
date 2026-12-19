@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::fmt::Write as _;
+
+use crate::services::command_line::{passes_option, program_stem};
+
+const NOT_A_KNOWN_CLI: &str = "The program is not a CLI that the office knows";
+const BATCH_ROUTE: &str = "The CLI starts through a batch file on this machine";
+const OWN_START_INSTRUCTIONS: &str =
+    "The agent's command already passes its own start instructions";
+const OWN_FIRST_PROMPT: &str = "The agent's command already passes its own first prompt";
+
+const CLAUDE_START_OPTIONS: &[&str] = &[
+    "--append-system-prompt",
+    "--append-system-prompt-file",
+    "--system-prompt",
+    "--system-prompt-file",
+];
+const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p", "--prompt"];
+const OPENCODE_FIRST_PROMPT_OPTIONS: &[&str] = &["--prompt"];
+const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
+const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
+
+/// A CLI that the office knows how to brief.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BriefingKind {
+    Claude,
+    Codex,
+    Gemini,
+    Opencode,
+    Agy,
+}
+
+/// How a briefing reaches the CLI, in the order of 0068/FR-002.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BriefingWay {
+    StartInstructions,
+    FirstPrompt,
+    Typed,
+    None,
+}
+
+impl BriefingWay {
+    /// The word that the given-briefing table keeps.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::StartInstructions => "start_instructions",
+            Self::FirstPrompt => "first_prompt",
+            Self::Typed => "typed",
+            Self::None => "none",
+        }
+    }
+
+    /// The way that a stored word names, or `None` for a word this build
+    /// does not know.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [
+            Self::StartInstructions,
+            Self::FirstPrompt,
+            Self::Typed,
+            Self::None,
+        ]
+        .into_iter()
+        .find(|way| way.as_str() == word)
+    }
+}
+
+/// The way that a start uses and, when an earlier way was skipped, why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WayChoice {
+    pub way: BriefingWay,
+    pub reason: Option<&'static str>,
+}
+
+/// The kind of CLI that a program word names, on the same stem as the CLI
+/// adapters. `None` for every other program, a shell or a script included.
+#[must_use]
+pub fn briefing_kind(program: &str) -> Option<BriefingKind> {
+    match program_stem(program)?.as_str() {
+        "claude" => Some(BriefingKind::Claude),
+        "codex" => Some(BriefingKind::Codex),
+        "gemini" => Some(BriefingKind::Gemini),
+        "opencode" => Some(BriefingKind::Opencode),
+        "agy" => Some(BriefingKind::Agy),
+        _ => None,
+    }
+}
+
+/// The first way, in the order of 0068/FR-002, that the kind takes and that
+/// the user's arguments leave free. A launch through a batch file passes no
+/// briefing argument, because that route cannot carry a multi-line argument
+/// and no shell may be used.
+#[must_use]
+pub fn choose_way(
+    kind: Option<BriefingKind>,
+    arguments: &[String],
+    is_batch_script: bool,
+) -> WayChoice {
+    let Some(kind) = kind else {
+        return WayChoice {
+            way: BriefingWay::None,
+            reason: Some(NOT_A_KNOWN_CLI),
+        };
+    };
+    if is_batch_script {
+        return WayChoice {
+            way: BriefingWay::Typed,
+            reason: Some(BATCH_ROUTE),
+        };
+    }
+    let mut skipped_reason = None;
+    for way in argument_ways(kind) {
+        if !way.is_passed(arguments) {
+            return WayChoice {
+                way: way.way,
+                reason: skipped_reason,
+            };
+        }
+        skipped_reason = skipped_reason.or(Some(way.reason_when_passed));
+    }
+    WayChoice {
+        way: BriefingWay::Typed,
+        reason: skipped_reason,
+    }
+}
+
+/// An argument way and how to tell that the user's arguments already use it.
+struct ArgumentWay {
+    way: BriefingWay,
+    reason_when_passed: &'static str,
+    is_passed: fn(&[String]) -> bool,
+}
+
+impl ArgumentWay {
+    fn is_passed(&self, arguments: &[String]) -> bool {
+        (self.is_passed)(arguments)
+    }
+}
+
+fn argument_ways(kind: BriefingKind) -> &'static [ArgumentWay] {
+    match kind {
+        BriefingKind::Claude => &[ArgumentWay {
+            way: BriefingWay::StartInstructions,
+            reason_when_passed: OWN_START_INSTRUCTIONS,
+            is_passed: |arguments| passes_option(arguments, CLAUDE_START_OPTIONS),
+        }],
+        BriefingKind::Codex => &[
+            ArgumentWay {
+                way: BriefingWay::StartInstructions,
+                reason_when_passed: OWN_START_INSTRUCTIONS,
+                is_passed: passes_codex_instructions,
+            },
+            ArgumentWay {
+                way: BriefingWay::FirstPrompt,
+                reason_when_passed: OWN_FIRST_PROMPT,
+                is_passed: passes_positional_prompt,
+            },
+        ],
+        BriefingKind::Gemini | BriefingKind::Agy => &[ArgumentWay {
+            way: BriefingWay::FirstPrompt,
+            reason_when_passed: OWN_FIRST_PROMPT,
+            is_passed: |arguments| passes_option(arguments, GEMINI_FIRST_PROMPT_OPTIONS),
+        }],
+        BriefingKind::Opencode => &[ArgumentWay {
+            way: BriefingWay::FirstPrompt,
+            reason_when_passed: OWN_FIRST_PROMPT,
+            is_passed: |arguments| passes_option(arguments, OPENCODE_FIRST_PROMPT_OPTIONS),
+        }],
+    }
+}
+
+/// A `-c` or `--config` whose key is `developer_instructions`, in the forms
+/// `-c key=value`, `-c=key=value`, `-ckey=value`, `--config key=value`, and
+/// `--config=key=value`.
+fn passes_codex_instructions(arguments: &[String]) -> bool {
+    arguments.iter().enumerate().any(|(index, argument)| {
+        let setting = if CODEX_CONFIG_OPTIONS.contains(&argument.as_str()) {
+            arguments.get(index + 1).map(String::as_str)
+        } else {
+            attached_config_setting(argument)
+        };
+        setting.is_some_and(|setting| {
+            setting
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == CODEX_INSTRUCTIONS_KEY)
+        })
+    })
+}
+
+fn attached_config_setting(argument: &str) -> Option<&str> {
+    if let Some(setting) = argument.strip_prefix("--config=") {
+        return Some(setting);
+    }
+    let setting = argument.strip_prefix("-c")?;
+    Some(setting.strip_prefix('=').unwrap_or(setting))
+}
+
+/// The CLI's grammar is not known here, so any argument that is not an
+/// option counts as a prompt, even the value of an option other than the
+/// config option: the briefing then goes the next way, which never breaks
+/// the user's command.
+fn passes_positional_prompt(arguments: &[String]) -> bool {
+    arguments.iter().enumerate().any(|(index, argument)| {
+        let follows_config_option =
+            index > 0 && CODEX_CONFIG_OPTIONS.contains(&arguments[index - 1].as_str());
+        !argument.starts_with('-') && !follows_config_option
+    })
+}
+
+/// The arguments that give `text` to a CLI of `kind` the way `way` says: the
+/// option and the one argument that holds the whole text. The text is never
+/// split into words. The ways `Typed` and `None` pass no argument.
+#[must_use]
+pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> Vec<String> {
+    let option_and_text = |option: &str, value: String| vec![option.to_owned(), value];
+    match (kind, way) {
+        (BriefingKind::Claude, BriefingWay::StartInstructions) => {
+            option_and_text("--append-system-prompt", text.to_owned())
+        }
+        (BriefingKind::Codex, BriefingWay::StartInstructions) => option_and_text(
+            "-c",
+            format!("{CODEX_INSTRUCTIONS_KEY}={}", toml_basic_string(text)),
+        ),
+        (BriefingKind::Codex, BriefingWay::FirstPrompt) => vec![text.to_owned()],
+        (BriefingKind::Gemini | BriefingKind::Agy, BriefingWay::FirstPrompt) => {
+            option_and_text("-i", text.to_owned())
+        }
+        (BriefingKind::Opencode, BriefingWay::FirstPrompt) => {
+            option_and_text("--prompt", text.to_owned())
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The text as a TOML basic string, quotes included. It escapes on its own
+/// terms: the quote and the backslash, and every control character but tab
+/// as `\uXXXX`, so no text can end the string or start another value.
+#[must_use]
+pub fn toml_basic_string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\t' => quoted.push('\t'),
+            control if is_toml_control(control) => {
+                // Writing into a String cannot fail.
+                let _ = write!(quoted, "\\u{:04X}", u32::from(control));
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// The characters that a TOML basic string must not hold as themselves.
+fn is_toml_control(character: char) -> bool {
+    character <= '\u{1f}' || character == '\u{7f}'
+}
+
+#[cfg(test)]
+#[path = "kind.tests.rs"]
+mod tests;

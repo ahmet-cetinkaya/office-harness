@@ -7,10 +7,16 @@ use std::time::Duration;
 
 use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::StatusEvent;
+use agent_domain::services::{BriefingWay, passes_option};
 use agent_domain::value_objects::{
     AgentWorktree, ExitResult, OfficeAdditions, SessionId, SessionName, TaskSessionId,
 };
 
+use crate::common::action_journal::ActionJournal;
+use crate::common::actor_scope::ActorScope;
+use crate::common::briefing_start::{
+    BriefingStart, ContinuedSession, PlannedBriefing, StartFacts, plan_briefing,
+};
 use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
@@ -19,15 +25,16 @@ use crate::common::hook_options_gate::{
     HookOptionsDecision, HookOptionsGate, OPTIONS_UNSAFE_REASON, StatusOptionsOffer,
 };
 use crate::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, Presence,
-    PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore, SessionTracking,
-    SettingsStore, StatusCommandRunner, TerminalHost,
+    AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters, Clock,
+    FailureReporter, Presence, PresenceQuery, ProjectStore, SessionKeys, SessionPresence,
+    SessionStore, SessionTracking, SettingsStore, StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHookStyle,
-    StatusHooksRequest, TrackedSession, TrackingRequest,
+    AgentAction, BriefingSource, GivenBriefing, PrepareLaunch, PreparedLaunch, SessionCommand,
+    SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TrackedSession,
+    TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -74,6 +81,9 @@ pub struct StartOutcome {
     pub sign_in_note: Option<String>,
     /// The start passed the session name as a start option (0052 D11).
     pub named_at_start: bool,
+    /// The briefing that the start did not pass as an argument and that the
+    /// caller puts at the head of the queue after the spawn (0068 D8).
+    pub briefing_to_queue: Option<PlannedBriefing>,
 }
 
 /// Starts one session of an agent's CLI: finds the program, builds the
@@ -96,6 +106,11 @@ pub struct SessionLauncher {
     version_gate: CliVersionGate,
     hook_options: HookOptionsGate,
     presence: Arc<dyn SessionPresence>,
+    briefings: Arc<dyn Briefings>,
+    /// Where a typed briefing goes after the spawn; none in a launcher that
+    /// only checks sign-in.
+    briefing_queue: Option<Arc<dyn BriefingQueue>>,
+    journal: ActionJournal,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
 }
@@ -108,6 +123,10 @@ struct Held {
     session_id: SessionId,
     until: HeldUntil,
     tracking: Box<dyn SessionTracking>,
+    /// The start already submitted a prompt (the briefing as the first
+    /// prompt), so the CLI wrote its session at the spawn and no session
+    /// that exists now belongs to someone else.
+    is_submitted_at_start: bool,
 }
 
 /// The submit that starts a held tracking.
@@ -137,6 +156,11 @@ pub struct LauncherServices {
     /// Asks whether a CLI still stores a session, before a continue (0053
     /// D5) and before the reopen of a task session (0052 D10).
     pub presence: Arc<dyn SessionPresence>,
+    /// Builds the briefing of a start and keeps the one that was given
+    /// (0068 D2, D7).
+    pub briefings: Arc<dyn Briefings>,
+    /// Records that the office gave a briefing (0068 D13).
+    pub journal: ActionJournal,
     /// The hook status setting, read at every start of a CLI that takes the
     /// status options on its command line (0057 D4).
     pub settings: Arc<dyn SettingsStore>,
@@ -289,6 +313,8 @@ struct Prepared {
     /// Why the start runs as a general command, which the details show as
     /// the status reason (0053 D3).
     general_reason: Option<String>,
+    /// What the start does about the briefing (0068 D2).
+    briefing: BriefingStart,
 }
 
 impl SessionLauncher {
@@ -322,14 +348,25 @@ impl SessionLauncher {
                 services.status_options,
             ),
             presence: services.presence,
+            briefings: services.briefings,
+            journal: services.journal,
             terminals: services.terminals,
             adapters: services.adapters,
             clock: services.clock,
             failures: services.failures,
             processes: services.processes,
             session_keys: services.session_keys,
+            briefing_queue: None,
             held_tracking: Arc::default(),
         }
+    }
+
+    /// Puts the briefing of a start that types it into the agent's queue,
+    /// before anything that waits there, right after the spawn (0068 D8).
+    #[must_use]
+    pub fn with_briefing_queue(mut self, queue: Arc<dyn BriefingQueue>) -> Self {
+        self.briefing_queue = Some(queue);
+        self
     }
 
     /// The gate of the status options, whose one-time marks the host sets
@@ -628,6 +665,12 @@ impl SessionLauncher {
         let mut outcome = self.begin_terminal(agent, kind, session, &launch, tracking)?;
         outcome.sign_in_note = sign_in_note;
         outcome.named_at_start = outcome.failure.is_none() && launch.named_at_start;
+        if outcome.failure.is_none() {
+            outcome
+                .briefing_to_queue
+                .clone_from(&launch.briefing.to_queue);
+            self.tell_briefing_queue(agent.id, outcome.briefing_to_queue.as_ref());
+        }
         Ok(outcome)
     }
 
@@ -780,6 +823,17 @@ impl SessionLauncher {
             .map_err(|error| PrepareError::Refused(error.into()))?,
         };
         let is_task_session = matches!(kind, LaunchKind::TaskSession { .. });
+        let user_arguments = [fixed_arguments.as_slice(), additions.flags()].concat();
+        let briefing = plan_briefing(
+            &*self.briefings,
+            &StartFacts {
+                agent,
+                program: &program,
+                user_arguments: &user_arguments,
+                is_batch_script: launch.is_batch_script,
+                continued: self.continued_session(agent, kind),
+            },
+        );
         let mut plan = SessionPlan {
             fixed_arguments: &fixed_arguments,
             flags: additions.flags(),
@@ -787,6 +841,7 @@ impl SessionLauncher {
             startup_prompt: additions.startup_prompt().filter(|_| !is_task_session),
             proposed_cli_session_id: &proposed_cli_session_id,
             session_name: name.filter(|_| launch.takes_name_option),
+            briefing_arguments: &briefing.arguments,
         };
         let unchecked = launch.clone();
         let mut command = session_command(&*adapter, &plan, kind)?;
@@ -809,6 +864,7 @@ impl SessionLauncher {
             command,
             adapter,
             general_reason,
+            briefing,
         })
     }
 
@@ -835,6 +891,25 @@ impl SessionLauncher {
             HookOptionsDecision::Accepted(_) => request,
             HookOptionsDecision::Refused(reason) => StatusHooksRequest::Refused(reason),
         }
+    }
+
+    /// The session that a continue picks up, with whether it is still the
+    /// agent's latest. A latest session that cannot be read counts as not
+    /// the latest, so the briefing is given again.
+    fn continued_session(&self, agent: &Agent, kind: &LaunchKind<'_>) -> Option<ContinuedSession> {
+        let LaunchKind::Continue { from, .. } = kind else {
+            return None;
+        };
+        let is_latest = self
+            .sessions
+            .latest_for_agent(agent.id)
+            .ok()
+            .flatten()
+            .is_some_and(|latest| latest.id == from.id);
+        Some(ContinuedSession {
+            started_at: from.started_at,
+            is_latest,
+        })
     }
 
     /// Adds the hook arguments of 0024 to the command and checks the whole
@@ -905,14 +980,28 @@ impl SessionLauncher {
         self.hook_options.claim_skip(agent.id, session.id);
         // Before the caller publishes the session as started (0017/FR-001).
         self.processes.record_cli(&session);
+        self.keep_briefing(agent.id, prepared.briefing.to_keep.as_ref());
+        let is_prompted = prepared.briefing.passes_first_prompt();
         if let Some(tracking) = tracking {
             match kind {
                 LaunchKind::NewTask if tracking.appears_at_first_submit() => {
-                    self.hold(agent.id, session.id, HeldUntil::FirstLine, tracking);
+                    self.hold(
+                        agent.id,
+                        session.id,
+                        HeldUntil::FirstLine,
+                        tracking,
+                        is_prompted,
+                    );
                 }
                 LaunchKind::NewTask => self.follow(session.id, tracking, None),
                 LaunchKind::TaskSession { .. } => {
-                    self.hold(agent.id, session.id, HeldUntil::TaskSubmit, tracking);
+                    self.hold(
+                        agent.id,
+                        session.id,
+                        HeldUntil::TaskSubmit,
+                        tracking,
+                        is_prompted,
+                    );
                 }
                 LaunchKind::Continue { .. } => Self::hold_attribution_window(tracking),
             }
@@ -923,7 +1012,77 @@ impl SessionLauncher {
             failure: None,
             sign_in_note: None,
             named_at_start: false,
+            briefing_to_queue: None,
         })
+    }
+
+    /// Every spawn that did not fail tells the queue, which forgets what the
+    /// last session needed no update for. A queued briefing is built again
+    /// when it is typed; its given row is kept when the paste is confirmed
+    /// (0068 D7).
+    fn tell_briefing_queue(&self, agent_id: kernel::AgentId, typed: Option<&PlannedBriefing>) {
+        if let Some(queue) = &self.briefing_queue {
+            queue.session_started(agent_id, typed);
+        }
+    }
+
+    /// Keeps the briefing that the spawn gave as an argument, or the way
+    /// `none` of a program that takes none, and records the gift. A row that
+    /// cannot be kept leaves the section without it, which the next start
+    /// tries again; the gift is recorded all the same, because it reached the
+    /// CLI.
+    fn keep_briefing(&self, agent_id: kernel::AgentId, planned: Option<&PlannedBriefing>) {
+        let Some(planned) = planned else {
+            return;
+        };
+        let given = GivenBriefing {
+            agent_id,
+            text: planned.text.clone(),
+            given_at: self.now(),
+            way: planned.way,
+            source: BriefingSource::SessionStart,
+            reason: planned.reason.clone(),
+            cut_parts: planned.cut_parts.clone(),
+        };
+        if let Err(error) = self.briefings.record_given(&given) {
+            self.report_unkept(&error);
+        }
+        if planned.way != BriefingWay::None {
+            self.record_gift(agent_id, planned);
+        }
+    }
+
+    /// A disk failure raises the storage alert; an agent deleted during the
+    /// start has no row to keep; anything else goes to the log.
+    fn report_unkept(&self, error: &ApplicationError) {
+        match error {
+            ApplicationError::NotFound(_) => {}
+            ApplicationError::Storage {
+                message,
+                is_disk_failure,
+            } => self.failures.report(&PortError::Storage {
+                message: message.clone(),
+                is_disk_failure: *is_disk_failure,
+            }),
+            other => self
+                .failures
+                .note(&format!("the given briefing was not kept: {other}")),
+        }
+    }
+
+    fn record_gift(&self, agent_id: kernel::AgentId, planned: &PlannedBriefing) {
+        let detail = match &planned.reason {
+            Some(reason) => format!("{}: {reason}", planned.way.as_str()),
+            None => planned.way.as_str().to_owned(),
+        };
+        let _office = ActorScope::enter(kernel::Actor::Office);
+        if let Err(error) =
+            self.journal
+                .record_detailed(agent_id, AgentAction::BriefingGiven, None, Some(&detail))
+        {
+            self.failures
+                .note(&format!("the briefing was not recorded: {error}"));
+        }
     }
 
     /// Stores the session row. `claim_starting` already wrote `starting`, so a
@@ -973,6 +1132,7 @@ impl SessionLauncher {
         session_id: SessionId,
         until: HeldUntil,
         tracking: Box<dyn SessionTracking>,
+        is_submitted_at_start: bool,
     ) {
         self.held_tracking().insert(
             agent_id,
@@ -980,6 +1140,7 @@ impl SessionLauncher {
                 session_id,
                 until,
                 tracking,
+                is_submitted_at_start,
             },
         );
     }
@@ -1020,12 +1181,15 @@ impl SessionLauncher {
             if let Some(Held {
                 session_id,
                 mut tracking,
+                is_submitted_at_start,
                 ..
             }) = held
             {
                 // A session written between the start and this line belongs to
                 // someone else, such as a codex run in the person's terminal.
-                tracking.forget_earlier_sessions();
+                if !is_submitted_at_start {
+                    tracking.forget_earlier_sessions();
+                }
                 follow_tracking(&sessions, &failures, session_id, tracking, None);
             }
         }
@@ -1063,6 +1227,7 @@ impl SessionLauncher {
     pub fn before_submit(&self, agent_id: kernel::AgentId, session_id: SessionId) {
         if let Some(held) = self.held_tracking().get_mut(&agent_id)
             && held.session_id == session_id
+            && !held.is_submitted_at_start
         {
             held.tracking.forget_earlier_sessions();
         }
@@ -1133,6 +1298,7 @@ impl SessionLauncher {
             failure: Some(text),
             sign_in_note: None,
             named_at_start: false,
+            briefing_to_queue: None,
         })
     }
 
@@ -1297,9 +1463,7 @@ const CANNOT_CONTINUE_PREFIX: &str = "cannot be continued: ";
 const SETTINGS_OPTION: &str = "--settings";
 
 fn passes_settings_option(arguments: &[String]) -> bool {
-    arguments.iter().any(|argument| {
-        argument == SETTINGS_OPTION || argument.starts_with(&format!("{SETTINGS_OPTION}="))
-    })
+    passes_option(arguments, &[SETTINGS_OPTION])
 }
 
 /// Whether a session of the adapter's CLI wants the office settings file.
