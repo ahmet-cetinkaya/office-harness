@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use agent_application::commands::resume_agent::{ContinueRefusal, ResumeAgentHandler};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::briefing_service::BriefingService;
@@ -21,8 +22,8 @@ use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
     BriefingText, BriefingTexts, Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget,
-    DirectiveWriter, KeptChange, PersonChange, ReportJournal, StartBriefing, TempObjectives,
-    UnreadableBriefing, WaitCause,
+    DirectiveWriter, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing,
+    TempObjectives, UnreadableBriefing, WaitCause, WakeStage as QueueWakeStage,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use jiff::tz::TimeZone;
@@ -37,7 +38,7 @@ use super::briefing_watch::takes_briefing_updates;
 use super::typed_input::is_pi_program;
 use super::{
     DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
-    TypingBlock,
+    TypingBlock, WakeBook, WakeStage,
 };
 use crate::bootstrap::StorageAlerts;
 use crate::server::{EventHub, ResumeGuard};
@@ -103,6 +104,29 @@ const ENTER: &[u8] = b"\r";
 /// shows for a session that is gone.
 const MISSING_AGENT_STATUS_WORD: &str = "stopped";
 
+/// Tells whether the last session of an asleep agent can be continued, for the
+/// check at sending (0059/FR-001). The agent module answers it.
+pub trait ContinueCheck: Send + Sync {
+    /// # Errors
+    /// The reason why the session cannot be continued, as text to show, or
+    /// the failed lookup.
+    fn can_continue_last(
+        &self,
+        agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal>;
+}
+
+impl ContinueCheck for ResumeAgentHandler {
+    fn can_continue_last(
+        &self,
+        agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal> {
+        Self::can_continue_last(self, agent_id, going_to_sleep)
+    }
+}
+
 /// Answers the hierarchy's target port: whether the member's session runs,
 /// the name a refusal shows, and whether a directive may be typed now
 /// (0012/FR-002) from the stored status, the person input, and the screen.
@@ -116,6 +140,11 @@ pub struct DirectiveTargetBridge {
     hooks: HookSessions,
     /// The agents that a bulk resume still checks (0063/D4).
     resume_guard: ResumeGuard,
+    /// The wakes that run or wait (0059/D2).
+    wake_book: Option<WakeBook>,
+    /// Whether an asleep receiver can be woken for a directive; a host without
+    /// it refuses every receiver that does not run, as before.
+    continuation: Option<Arc<dyn ContinueCheck>>,
 }
 
 impl DirectiveTargetBridge {
@@ -132,6 +161,8 @@ impl DirectiveTargetBridge {
             sleeping: SleepingAgents::default(),
             hooks: HookSessions::default(),
             resume_guard: ResumeGuard::default(),
+            wake_book: None,
+            continuation: None,
         }
     }
 
@@ -158,6 +189,22 @@ impl DirectiveTargetBridge {
         self
     }
 
+    /// Shares the book of the wakes that run, so the entries of an agent that
+    /// is being woken wait (0059/D6).
+    #[must_use]
+    pub fn with_wake_book(mut self, wake_book: WakeBook) -> Self {
+        self.wake_book = Some(wake_book);
+        self
+    }
+
+    /// Lets directives and reports reach an asleep receiver whose last session
+    /// `continuation` can continue (0059/FR-001).
+    #[must_use]
+    pub fn with_continuation(mut self, continuation: Arc<dyn ContinueCheck>) -> Self {
+        self.continuation = Some(continuation);
+        self
+    }
+
     /// A screen the office cannot read counts as busy: it cannot tell that
     /// no question shows.
     fn screen_is_clear(&self, agent_id: AgentId, markers: QuestionMarkers) -> bool {
@@ -179,6 +226,32 @@ impl DirectiveTarget for DirectiveTargetBridge {
                 })
             })
             .map_err(|error| error.to_string())
+    }
+
+    /// A receiver that runs takes the entry now; one that is asleep or going to
+    /// sleep takes it after a wake when its last session can be continued.
+    fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
+        let status = self.stored_status(agent_id)?;
+        let is_asleep = status == Some(AgentStatus::Asleep);
+        let is_running = status.is_some_and(AgentStatus::is_running);
+        // The sleep stores `asleep` before it ends the session, so a mark
+        // that is still set covers that last moment too.
+        let going_to_sleep = (is_running || is_asleep) && self.sleeping.contains(agent_id);
+        if is_running && !going_to_sleep {
+            return Ok(Receiving::Runs);
+        }
+        let Some(continuation) = self
+            .continuation
+            .as_ref()
+            .filter(|_| is_asleep || going_to_sleep)
+        else {
+            return Ok(Receiving::NotRunning);
+        };
+        match continuation.can_continue_last(agent_id, going_to_sleep) {
+            Ok(()) => Ok(Receiving::Wakes { going_to_sleep }),
+            Err(ContinueRefusal::Reason(reason)) => Ok(Receiving::CannotContinue { reason }),
+            Err(ContinueRefusal::Unreadable(error)) => Err(error),
+        }
     }
 
     fn is_asleep(&self, agent_id: AgentId) -> bool {
@@ -239,6 +312,12 @@ impl DirectiveTarget for DirectiveTargetBridge {
                 && !self.sleeping.contains(agent_id)
         }))
     }
+
+    /// A kept entry of an asleep target counts on from the time already
+    /// counted: a wake or the 10 minutes decide it (0059/D6).
+    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
+        Ok(self.runs(agent_id)? || self.stored_status(agent_id)? == Some(AgentStatus::Asleep))
+    }
 }
 
 impl DirectiveTargetBridge {
@@ -268,6 +347,21 @@ impl DirectiveTargetBridge {
         status == AgentStatus::Interrupted || self.resume_guard.contains(agent_id)
     }
 
+    /// The stage of the wake that holds the queue: a wake of the book, or the
+    /// sleep that goes on (the stored status still reads `waiting for input`
+    /// during the grace period of the stop).
+    fn wake_stage(&self, agent_id: AgentId) -> Option<QueueWakeStage> {
+        self.wake_book
+            .as_ref()
+            .and_then(|book| book.stage(agent_id))
+            .or_else(|| {
+                self.sleeping
+                    .contains(agent_id)
+                    .then_some(WakeStage::GoingToSleep)
+            })
+            .map(queue_stage)
+    }
+
     /// The first condition that holds the target, in the order of the spec
     /// (0058/FR-002), one check per cause. With `ignore_waiting_startup_prompt`,
     /// the office text that waits in a run that had no other input does not
@@ -277,6 +371,9 @@ impl DirectiveTargetBridge {
         agent_id: AgentId,
         ignore_waiting_startup_prompt: bool,
     ) -> Result<WaitCause, String> {
+        if let Some(stage) = self.wake_stage(agent_id) {
+            return Ok(WaitCause::BeingWoken(stage));
+        }
         let status = self.stored_status(agent_id)?;
         let keeps = status.is_some_and(|status| self.keeps_entries_in(agent_id, status));
         match status {
@@ -318,14 +415,27 @@ impl DirectiveTargetBridge {
 }
 
 /// The cause for a status that takes no input and is not a turn. A session
-/// that is not running drains the queue; a starting one only waits, and a
-/// target that keeps its entries never drains them (0063/D5).
+/// that is gone drains the queue; a starting one only waits, a target that
+/// keeps its entries never drains them (0063/D5), and an asleep one keeps them
+/// for a wake or their 10 minutes (0059/D6).
 fn not_running(status: Option<AgentStatus>, keeps_entries: bool) -> WaitCause {
+    let waits = keeps_entries
+        || status.is_some_and(|status| status.is_running() || status == AgentStatus::Asleep);
     WaitCause::NotRunning {
         status_word: status
             .map_or(MISSING_AGENT_STATUS_WORD, AgentStatus::as_str)
             .to_owned(),
-        drains: !keeps_entries && !status.is_some_and(AgentStatus::is_running),
+        drains: !waits,
+    }
+}
+
+/// The stage of the wake that holds the agent's queue, from the wake book or,
+/// before any wake runs, from the sleep that is going on.
+fn queue_stage(stage: WakeStage) -> QueueWakeStage {
+    match stage {
+        WakeStage::GoingToSleep => QueueWakeStage::GoingToSleep,
+        WakeStage::Waking => QueueWakeStage::Waking,
+        WakeStage::Checking => QueueWakeStage::Checking,
     }
 }
 
@@ -1055,3 +1165,7 @@ fn text_hash(text: &str) -> String {
 #[cfg(test)]
 #[path = "directive_bridges.tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "directive_bridges_wake.tests.rs"]
+mod wake_tests;

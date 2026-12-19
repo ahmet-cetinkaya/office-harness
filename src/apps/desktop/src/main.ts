@@ -2,6 +2,7 @@
 
 import { mount } from "svelte";
 import App from "./app.svelte";
+import { startIconColor } from "./modules/icon-color";
 import {
   currentThemeEventWindow,
   followSystemTheme,
@@ -14,4 +15,6 @@ if (!root) {
 }
 
 followSystemTheme(window, document.documentElement, currentThemeEventWindow());
+// Before the mount, so the first frame shows the saved accent (0071/FR-004).
+startIconColor();
 mount(App, { target: root });

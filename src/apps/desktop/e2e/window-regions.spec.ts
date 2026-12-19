@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { LATEST_RELEASE_API_URL } from "../src/modules/about/models/project-links";
+import {
+  LATEST_RELEASE_API_URL,
+  SUPPORT_LABEL,
+} from "../src/modules/about/models/project-links";
 import {
   navigationRow,
   openAgentTab,
@@ -80,6 +83,65 @@ test("a navigation row shows its view and adds its tab, and a tab closes", async
   await expect(page.getByRole("button", { name: /^Close Office/ })).toHaveCount(
     0,
   );
+});
+
+test("a middle click closes a tab that is not shown and ignores Office", async ({
+  page,
+}) => {
+  const tabs = page.getByRole("list", { name: "Open views" });
+  const navigation = page.getByRole("navigation");
+  await navigation.getByRole("link", { name: "Templates" }).click();
+  await navigation.getByRole("link", { name: "Tasks" }).click();
+  await expect(tabs.getByRole("listitem")).toHaveText([
+    /^Office/,
+    /^Tasks/,
+    /^Templates/,
+  ]);
+
+  await tabs
+    .getByRole("button", { name: "Templates", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/, /^Tasks/]);
+  await expect(
+    tabs.getByRole("button", { name: "Tasks", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await tabs
+    .getByRole("button", { name: "Office", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/, /^Tasks/]);
+
+  await tabs
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click({ button: "middle" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/]);
+});
+
+test("the middle button press on a tab has its default blocked, so no selection paste or autoscroll starts", async ({
+  page,
+}) => {
+  const tab = page
+    .getByRole("list", { name: "Open views" })
+    .getByRole("button", { name: "Office", exact: true });
+  // A listener on the document runs after the tab's own handler.
+  const wasPrevented = await tab.evaluate((element) => {
+    const result: Record<string, boolean> = {};
+    for (const button of [0, 1]) {
+      const record = (event: MouseEvent): void => {
+        result[button] = event.defaultPrevented;
+      };
+      document.addEventListener("mousedown", record, { once: true });
+      element.dispatchEvent(
+        new MouseEvent("mousedown", {
+          button,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+    return result;
+  });
+  expect(wasPrevented).toEqual({ 0: false, 1: true });
 });
 
 test("the navigation counts and the status bar show as text", async ({
@@ -192,7 +254,7 @@ test.describe("one region at a time", () => {
   });
 });
 
-test("the Settings view holds its cards in four groups, with no open form, and showing it changes nothing (0049/SC-003)", async ({
+test("the Settings view holds its cards in five groups, with no open form, and showing it changes nothing (0049/SC-003, 0071)", async ({
   page,
 }) => {
   await openView(page, "Settings");
@@ -201,6 +263,7 @@ test("the Settings view holds its cards in four groups, with no open form, and s
     Safety: ["Office hold", "Schedules made by agents", "Limits"],
     Agents: ["Idle sleep", "Status from CLI hooks", "Worktree dependencies"],
     "Editor and terminal": ["Code editor", "Terminal appearance", "Shortcuts"],
+    Appearance: ["App icon color"],
     Security: ["Secrets", "Office token"],
   };
   const view = page.getByRole("region", { name: "Settings", exact: true });
@@ -309,13 +372,15 @@ test.describe("with agents", () => {
   test("the navigation lists the 13 views in the fixed order, and the Office view shows at the start", async ({
     page,
   }) => {
-    const rows = page
+    const links = page
       .getByRole("navigation", { name: "Navigation" })
       .getByRole("link");
+    const rows = links.filter({ hasNotText: SUPPORT_LABEL });
 
     await expect(rows).toHaveText(
       NAVIGATION_ORDER.map((name) => new RegExp(`^\\s*${name}\\s*\\d*\\s*$`)),
     );
+    await expect(links.last()).toHaveText(SUPPORT_LABEL);
     await expect(shownView(page, "Office")).toBeVisible();
     await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
   });

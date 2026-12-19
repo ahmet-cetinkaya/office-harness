@@ -33,11 +33,11 @@ use super::*;
 use crate::bridges::SystemClock;
 use crate::bridges::hook_sessions::{SessionStart, StatusChannel};
 
-fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(super) fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn agent_with_status(agent_id: AgentId, name: &str, status: AgentStatus) -> Agent {
+pub(super) fn agent_with_status(agent_id: AgentId, name: &str, status: AgentStatus) -> Agent {
     let mut agent = Agent::new(
         agent_id,
         DisplayName::parse("name", name).expect("name"),
@@ -53,7 +53,7 @@ fn agent_with_status(agent_id: AgentId, name: &str, status: AgentStatus) -> Agen
 }
 
 /// The one agent these tests look up, by its own id; another id is unknown.
-struct OneAgent(Agent);
+pub(super) struct OneAgent(pub(super) Agent);
 
 impl AgentStore for OneAgent {
     fn insert(&self, _agent: &Agent) -> Result<(), PortError> {
@@ -188,7 +188,7 @@ impl TerminalRuntime for RecordingRuntime {
     }
 }
 
-fn target_bridge(store: Arc<dyn AgentStore>) -> DirectiveTargetBridge {
+pub(super) fn target_bridge(store: Arc<dyn AgentStore>) -> DirectiveTargetBridge {
     let runtime = Arc::new(RecordingRuntime::idle(AgentId::generate()));
     DirectiveTargetBridge::new(store, runtime, PersonInput::default())
 }
@@ -993,8 +993,8 @@ fn a_starting_agent_is_not_running_but_its_queue_is_not_drained() {
 }
 
 #[test]
-fn a_stopped_asleep_or_missing_agent_is_not_running_and_drains_the_queue() {
-    for status in [AgentStatus::Asleep, AgentStatus::Exited] {
+fn a_stopped_or_missing_agent_is_not_running_and_drains_the_queue() {
+    for status in [AgentStatus::Stopped, AgentStatus::Exited] {
         let agent_id = AgentId::generate();
         let cause = wait_cause_of(
             status,
@@ -1321,7 +1321,6 @@ fn answer_entry() -> WaitingDirective {
                 report_id: None,
                 event_id: "event-1".to_owned(),
             },
-            awaiting_wake: false,
         }),
         Sender::Person,
         "use option B",

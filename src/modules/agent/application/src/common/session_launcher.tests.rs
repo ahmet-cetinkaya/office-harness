@@ -13,7 +13,7 @@ use kernel::{AgentId, Timestamp};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AdditionsStore, AgentStore, SessionStore};
-use crate::common::models::{AgentAction, StatusRunResult};
+use crate::common::models::{AgentAction, StatusHookStyle, StatusRunResult};
 use crate::common::session_launcher::{HOOKS_REFUSED_NOTE, LaunchKind};
 use crate::common::sign_in_check::SIGN_IN_TIMEOUT;
 use crate::test_support::Office;
@@ -375,8 +375,29 @@ fn a_batch_script_that_cannot_take_the_settings_path_starts_without_the_hook_arg
     let started = office.terminals.started();
     assert_eq!(started.len(), 1);
     assert!(!started[0].arguments.iter().any(|word| word == "--settings"));
-    assert!(!started[0].has_hook_arguments);
+    assert_eq!(started[0].hook_style, StatusHookStyle::None);
     assert_eq!(started[0].hook_note.as_deref(), Some(HOOKS_REFUSED_NOTE));
+}
+
+#[test]
+fn a_batch_script_that_cannot_take_the_status_options_starts_without_them_and_says_why() {
+    let office = Office::new();
+    office.terminals.make_batch_script("optioned");
+    office
+        .terminals
+        .give_hook_arguments(&["-c", "hooks=%Work%"]);
+    let agent = agent_with(&office, "optioned", AgentStatus::Stopped);
+
+    office.start_agent().handle(agent.id).expect("start");
+
+    let started = office.terminals.started();
+    assert_eq!(started.len(), 1);
+    assert!(!started[0].arguments.iter().any(|word| word == "-c"));
+    assert_eq!(started[0].hook_style, StatusHookStyle::None);
+    assert_eq!(
+        started[0].hook_note.as_deref(),
+        Some("the status options cannot be passed to this command safely")
+    );
 }
 
 #[test]
@@ -396,7 +417,7 @@ mod status_hooks {
     use super::super::*;
     use crate::common::models::SessionCommand;
 
-    struct Hooked(bool);
+    struct Hooked(StatusHookStyle);
 
     impl CliAdapter for Hooked {
         fn supports_continue(&self) -> bool {
@@ -415,8 +436,20 @@ mod status_hooks {
             None
         }
 
-        fn status_hooks(&self) -> bool {
+        fn status_hook_style(&self) -> StatusHookStyle {
             self.0
+        }
+
+        fn status_options_refusal(
+            &self,
+            fixed_arguments: &[String],
+            flags: &[String],
+        ) -> Option<String> {
+            fixed_arguments
+                .iter()
+                .chain(flags)
+                .any(|argument| argument == "--own-hook")
+                .then(|| "own hook".to_owned())
         }
     }
 
@@ -427,7 +460,7 @@ mod status_hooks {
     #[test]
     fn a_cli_without_hooks_is_unsupported() {
         assert_eq!(
-            status_hooks_request(&Hooked(false), &[], &[]),
+            status_hooks_request(&Hooked(StatusHookStyle::None), &[], &[]),
             StatusHooksRequest::Unsupported
         );
     }
@@ -436,8 +469,12 @@ mod status_hooks {
     fn a_cli_with_hooks_and_no_settings_option_wants_the_file() {
         let flags = words(&["--model", "opus"]);
         assert_eq!(
-            status_hooks_request(&Hooked(true), &words(&["--verbose"]), &flags),
-            StatusHooksRequest::Wanted
+            status_hooks_request(
+                &Hooked(StatusHookStyle::SettingsFile),
+                &words(&["--verbose"]),
+                &flags
+            ),
+            StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile)
         );
     }
 
@@ -450,12 +487,37 @@ mod status_hooks {
             (words(&[]), words(&["--settings", "x.json"])),
             (words(&[]), words(&["--settings={}"])),
         ] {
-            assert_eq!(status_hooks_request(&Hooked(true), &fixed, &flags), own);
+            assert_eq!(
+                status_hooks_request(&Hooked(StatusHookStyle::SettingsFile), &fixed, &flags),
+                own
+            );
         }
         assert_eq!(
-            status_hooks_request(&Hooked(true), &words(&["--settings-extra"]), &[]),
-            StatusHooksRequest::Wanted
+            status_hooks_request(
+                &Hooked(StatusHookStyle::SettingsFile),
+                &words(&["--settings-extra"]),
+                &[]
+            ),
+            StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile)
         );
+    }
+
+    #[test]
+    fn a_run_options_cli_asks_its_adapter_for_a_refusal() {
+        let run_options = Hooked(StatusHookStyle::RunOptions);
+        assert_eq!(
+            status_hooks_request(&run_options, &words(&["--settings", "x.json"]), &[]),
+            StatusHooksRequest::Wanted(StatusHookStyle::RunOptions)
+        );
+        for (fixed, flags) in [
+            (words(&["--own-hook"]), words(&[])),
+            (words(&[]), words(&["--own-hook"])),
+        ] {
+            assert_eq!(
+                status_hooks_request(&run_options, &fixed, &flags),
+                StatusHooksRequest::Refused("own hook".to_owned())
+            );
+        }
     }
 }
 

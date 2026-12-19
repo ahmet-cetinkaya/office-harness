@@ -7,7 +7,12 @@
  * The light values apply while the root has data-theme="light", which
  * shell/theme/system-theme.ts sets from the system setting; without one the
  * dark values stay (0033/FR-007). The light ok is darker than the design's #2e8a4e, which
- * reaches 3.8:1 on the added surface where text needs 4.5:1.
+ * reaches 3.8:1 on the added surface where text needs 4.5:1. These values are
+ * the scheme of the default icon palette, Teal and navy: neutral grays with
+ * its accent in pri and pri-ink. modules/icon-color sets the scheme of the
+ * other palettes over the window tokens (ground, surfaces, text, borders,
+ * focus, accent) in the hue of each palette; the attention, status, terminal,
+ * and office scene tokens stay as they are.
  */
 :root {
   color-scheme: dark light;
@@ -22,8 +27,8 @@
   --mut: #9a9a9a;
   --acc: #f2b441;
   --acc-ink: #1a1a1a;
-  --pri: #7cb7ff;
-  --pri-ink: #08121f;
+  --pri: #22aaa3;
+  --pri-ink: #0b0b0b;
   --foc: #e6e6e6;
   --tb: #141414;
   --rowline: #2b2b2b;
@@ -90,7 +95,7 @@
   --mut: #5c5c5c;
   --acc: #8a5300;
   --acc-ink: #ffffff;
-  --pri: #1a58c4;
+  --pri: #156a66;
   --pri-ink: #ffffff;
   --foc: #1c1c1c;
   --tb: #f3f3f2;

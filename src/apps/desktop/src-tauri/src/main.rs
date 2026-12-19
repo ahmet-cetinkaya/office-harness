@@ -4,12 +4,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api_error;
+mod app_icon;
 mod channels;
 mod code_editor;
 mod commands;
 mod connection;
+mod office_files;
+mod office_transfer;
 mod repository_links;
 mod server_process;
+mod system_info;
 mod template_files;
 
 use connection::{Connection, DataFolder};
@@ -45,11 +49,17 @@ fn main() {
             commands::login_start_status,
             commands::set_window_title,
             commands::machine_name,
+            commands::system_info,
             commands::export_templates_file,
             commands::import_templates_file,
             commands::open_repository_link,
             commands::open_in_editor,
             commands::pick_folder,
+            commands::set_app_icon,
+            commands::export_office_file,
+            commands::import_office_file,
+            commands::preview_office_import,
+            commands::confirm_office_import,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

@@ -25,6 +25,7 @@ use agent_application::commands::start_task_session::{
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapters, Clock, FailureReporter,
     FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams, ProjectStore,
@@ -157,6 +158,7 @@ struct Wiring {
     /// built.
     briefings: Arc<LateBriefings>,
     briefing_queue: Arc<LateBriefingQueue>,
+    status_options: StatusOptionsOffer,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -204,6 +206,7 @@ pub fn build_agent_services(
     let sleep_gate = Arc::new(IdleSleepGate::default());
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
     let current_sessions = Arc::new(current_sessions_of(&*agents, &*sessions, alerts));
+    let status_options = agent_calls.hook_launch.option_offer();
     let wiring = Wiring {
         agents,
         projects: Arc::new(ProjectRepository::new(connection.clone())),
@@ -225,6 +228,7 @@ pub fn build_agent_services(
         presence,
         briefings: Arc::new(LateBriefings::default()),
         briefing_queue: Arc::new(LateBriefingQueue::default()),
+        status_options,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -293,6 +297,7 @@ fn terminal_bridge(
     )
     .with_person_input(terminal.person_input.clone())
     .with_hook_sessions(terminal.hook_sessions.clone())
+    .with_pending_retries(terminal.pending_retries.clone())
     .with_sign_in_watch(SignInWatch {
         runtime: Arc::clone(&terminal.runtime),
         person_input: terminal.person_input.clone(),
@@ -334,6 +339,8 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             presence: Arc::clone(&wiring.presence),
             briefings: Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
             journal: wiring.journal.clone(),
+            settings: Arc::clone(&wiring.settings),
+            status_options: wiring.status_options.clone(),
         },
     )
     .with_briefing_queue(Arc::clone(&wiring.briefing_queue) as Arc<dyn BriefingQueue>)

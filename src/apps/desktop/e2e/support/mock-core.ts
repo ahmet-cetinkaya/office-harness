@@ -78,6 +78,34 @@ export interface TemplateFilesOptions {
   exportFailure?: { code: string; message: string };
 }
 
+/** A refusal of the faked core or server, as the webview receives it. */
+export interface MockRefusal {
+  code: string;
+  message: string;
+  fields?: unknown;
+}
+
+/** The office export and import of 0061: the core's dialogs and the server. */
+export interface OfficeBackupOptions {
+  /** The `office.export.prepare` answer; a small office when left out. */
+  prepared?: Record<string, unknown>;
+  /** The name of the file that the save dialog picks; null closes it. */
+  savedName?: string | null;
+  /** The upload id of the file that the open dialog picks; null closes it. */
+  uploadId?: string | null;
+  /** The joined preview; an empty one when left out. */
+  preview?: Record<string, unknown>;
+  previewFailure?: MockRefusal;
+  /** The joined result; empty counts when left out. */
+  result?: Record<string, unknown>;
+  confirmFailure?: MockRefusal;
+  /** The agents that a confirm brings in; the confirm then sends
+   * `office.replaced`, as the server does after its commit. */
+  importedAgents?: SeededAgent[];
+  /** The settings that a confirm writes, as an imported file does. */
+  importedSettings?: Record<string, string>;
+}
+
 /** One answer of the folder dialog (0041): a picked path, null for a dialog
  * closed without a pick, or a failure as the core words it. */
 export type FolderPick =
@@ -164,6 +192,8 @@ export interface WaitingReason {
   code: string;
   status?: string;
   count?: number;
+  /** The stage of the wake, for `being_woken`. */
+  stage?: string;
 }
 
 export interface OfficeSeed {
@@ -301,6 +331,8 @@ export interface MockCoreOptions {
   initialState: ConnectionState;
   /** The theme that the Tauri window reports at launch. None reports none. */
   windowTheme?: "light" | "dark";
+  /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
+  appIconRefused?: boolean;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -316,6 +348,8 @@ export interface MockCoreOptions {
   hierarchyTreeFailure?: { code: string; message: string };
   /** The save and open dialogs of the template files (0009 D6). */
   templateFiles?: TemplateFilesOptions;
+  /** The office export and import (0061). */
+  officeBackup?: OfficeBackupOptions;
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
@@ -499,6 +533,15 @@ declare global {
         texts(agentId: string): string[];
         /** The entry ids of the queue, in order. */
         ids(agentId: string): string[];
+      };
+      /** The faked wake on directive of 0059: the office wakes an asleep agent for a waiting entry. */
+      directiveWake: {
+        /** The wake is claimed: the stage is waking, and the head entry waits for it. Unannounced, no event is sent, as for a window that opened after it. */
+        begin(agentId: string, isAnnounced?: boolean): void;
+        /** The CLI started: the stage is checking and the agent works. */
+        check(agentId: string): void;
+        /** The wake ends with a final result: `continued`, `not_continued` with its reason, or `no_longer_asleep`. */
+        end(agentId: string, result: string, reason?: string): void;
       };
       /** The answer states of Needs you items that only the server reaches (0055). */
       answers: {
@@ -854,6 +897,19 @@ export async function installMockCore(
         applies_next_session: false,
       };
     }
+
+    // What `office.export.prepare` answers when a test names no export.
+    const DEFAULT_PREPARED_EXPORT: Record<string, unknown> = {
+      export_id: "export-1",
+      size_bytes: 2048,
+      notice: {
+        not_held: ["secrets and their grants"],
+        environment_values_emptied: 0,
+        placeholders_made_nameless: 0,
+        written_as_is: ["flags"],
+      },
+      counts: { agents: 1, projects: 0 },
+    };
 
     const pushEvent = (event: ServerEvent) => {
       eventChannels.forEach((id) => send(id, event));
@@ -4431,8 +4487,20 @@ export async function installMockCore(
           if (agent.status !== "asleep") {
             refuse("conflict", NO_LONGER_ASLEEP);
           }
-          return startWake(agent);
+          return agent.id in directiveWakes
+            ? joinDirectiveWake(agent)
+            : startWake(agent);
         }
+        case "office.export.prepare":
+          return mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT;
+        case "office.export.done":
+          return {
+            counts: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
+              .counts,
+          };
+        case "office.export.cancel":
+        case "office.import.cancel":
+          return {};
         case "office.actions":
           return office.actions
             .filter((entry) => entry.agent_id === null)
@@ -4661,6 +4729,72 @@ export async function installMockCore(
         setTimeout(() => finishWake(agent), mock.office?.wakeCheckMs ?? 0);
       }, 0);
       return { session, continued: canContinue };
+    };
+
+    // The wake on directive of 0059. Its stage is `waking` until the CLI
+    // starts, then `checking`; the person's Wake can join it while it wakes.
+    const ALREADY_BEING_WOKEN = "the agent is already being woken";
+    const JOINED_WAKE_DETAIL = "joined the wake of a directive";
+    const directiveWakes = {} as Record<
+      string,
+      { stage: "waking" | "checking"; isJoined: boolean }
+    >;
+    const showDirectiveWakeStage = (agent: Agent) => {
+      const wake = directiveWakes[agent.id];
+      waiting.headReasons[agent.id] = {
+        code: "being_woken",
+        stage: wake.stage,
+      };
+      pushWaitingChanged(agent.id);
+      pushWakeResult(
+        agent.id,
+        wake.stage,
+        wake.stage === "checking" ? { continued: true } : {},
+        false,
+      );
+    };
+    const beginDirectiveWake = (agent: Agent, isAnnounced: boolean) => {
+      directiveWakes[agent.id] = { stage: "waking", isJoined: false };
+      if (isAnnounced) showDirectiveWakeStage(agent);
+      else {
+        waiting.headReasons[agent.id] = {
+          code: "being_woken",
+          stage: "waking",
+        };
+      }
+    };
+    const checkDirectiveWake = (agent: Agent) => {
+      directiveWakes[agent.id].stage = "checking";
+      startSession(agent, office.sessions[agent.id]?.[0]?.id ?? null);
+      setStatus(agent, "working");
+      showDirectiveWakeStage(agent);
+    };
+    const endDirectiveWake = (
+      agent: Agent,
+      result: string,
+      reason?: string,
+    ) => {
+      delete directiveWakes[agent.id];
+      delete waiting.headReasons[agent.id];
+      pushWaitingChanged(agent.id);
+      pushWakeResult(
+        agent.id,
+        result,
+        reason === undefined ? {} : { reason },
+        true,
+      );
+    };
+    // The person's Wake while a wake on directive waits for its start: the
+    // first press makes it the person's wake and starts nothing; a second
+    // press finds it already being woken. At `checking` the agent works, so
+    // the status check of `wake.start` refuses before this runs.
+    const joinDirectiveWake = (agent: Agent) => {
+      const wake = directiveWakes[agent.id];
+      if (wake.isJoined) refuse("conflict", ALREADY_BEING_WOKEN);
+      wake.isJoined = true;
+      record(agent.id, "wake", "user", JOINED_WAKE_DETAIL);
+      showDirectiveWakeStage(agent);
+      return { joined: true };
     };
 
     // The schedule requests of 0025, with the server's field rules.
@@ -5078,6 +5212,35 @@ export async function installMockCore(
               throw mock.templateFiles.importFailure;
             }
             return mock.templateFiles?.importText ?? null;
+          case "export_office_file":
+            return mock.officeBackup?.savedName === undefined
+              ? "office-backup.json"
+              : mock.officeBackup.savedName;
+          case "import_office_file":
+            return mock.officeBackup?.uploadId === undefined
+              ? "upload-1"
+              : mock.officeBackup.uploadId;
+          case "preview_office_import":
+            if (mock.officeBackup?.previewFailure) {
+              throw mock.officeBackup.previewFailure;
+            }
+            return {
+              import_id: "import-1",
+              preview: mock.officeBackup?.preview ?? {},
+            };
+          case "confirm_office_import": {
+            if (mock.officeBackup?.confirmFailure) {
+              throw mock.officeBackup.confirmFailure;
+            }
+            office.agents.push(...(mock.officeBackup?.importedAgents ?? []));
+            Object.assign(
+              office.settings,
+              mock.officeBackup?.importedSettings ?? {},
+            );
+            // After the answer, as the server publishes after its commit.
+            setTimeout(() => pushEvent({ type: "office.replaced" }), 0);
+            return mock.officeBackup?.result ?? { counts: {} };
+          }
           case "open_in_editor": {
             // As the core: the program comes from the office setting (0043).
             const program = office.settings.code_editor ?? "";
@@ -5101,8 +5264,22 @@ export async function installMockCore(
             if (pick !== null && typeof pick === "object") throw pick.failure;
             return pick;
           }
+          case "set_app_icon":
+            if (mock.appIconRefused === true) {
+              throw { code: "app_icon_failed", message: "icon refused" };
+            }
+            return undefined;
           case "machine_name":
             return mock.machineName ?? "test-machine";
+          case "system_info":
+            return {
+              operatingSystem: "Test Linux 1.0",
+              architecture: "x86_64",
+              displayServer: "Wayland",
+              computerName: mock.machineName ?? "test-machine",
+              accountName: "test-person",
+              homeFolder: "/home/test-person",
+            };
           case "plugin:app|version":
             if (mock.appVersionFailure) {
               throw { code: "internal", message: "The version is not known." };
@@ -5380,6 +5557,13 @@ export async function installMockCore(
               descendant_count: below.length,
             });
           },
+        },
+        directiveWake: {
+          begin: (agentId: string, isAnnounced = true) =>
+            beginDirectiveWake(findAgent(agentId), isAnnounced),
+          check: (agentId: string) => checkDirectiveWake(findAgent(agentId)),
+          end: (agentId: string, result: string, reason?: string) =>
+            endDirectiveWake(findAgent(agentId), result, reason),
         },
         waiting: {
           add: (agentId: string, seed: WaitingSeed) => {

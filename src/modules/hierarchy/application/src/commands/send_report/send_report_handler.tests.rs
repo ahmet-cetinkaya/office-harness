@@ -11,7 +11,7 @@ use crate::common::interfaces::{HoldStore, TreeExclusion, TreeSnapshot};
 use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveWriter, HoldClock,
-    HoldJournal, HoldNotifier, RateLimitSource, Readiness, WaitCause,
+    HoldJournal, HoldNotifier, RateLimitSource, Readiness, Receiving, WaitCause,
 };
 
 const CEO: u128 = 1;
@@ -113,6 +113,8 @@ struct Targets {
     asleep: Mutex<Option<AgentId>>,
     busy: Mutex<bool>,
     gone: Mutex<bool>,
+    /// What `receiving` answers; `None` answers from `is_running`.
+    receiving: Mutex<Option<Receiving>>,
 }
 
 impl DirectiveTarget for Targets {
@@ -122,6 +124,17 @@ impl DirectiveTarget for Targets {
 
     fn is_asleep(&self, agent_id: AgentId) -> bool {
         *locked(&self.asleep) == Some(agent_id)
+    }
+
+    fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
+        if let Some(receiving) = locked(&self.receiving).clone() {
+            return Ok(receiving);
+        }
+        Ok(if self.is_running(agent_id)? {
+            Receiving::Runs
+        } else {
+            Receiving::NotRunning
+        })
     }
 
     fn name_of(&self, agent_id: AgentId) -> Option<String> {
@@ -617,6 +630,54 @@ fn a_report_to_an_asleep_parent_is_refused_as_asleep_in_both_records() {
         "{:?}",
         refusal_reasons(&harness.recorder)
     );
+}
+
+#[test]
+fn a_report_to_an_asleep_parent_that_can_continue_waits_for_its_wake_and_types_nothing() {
+    let harness = harness();
+    *locked(&harness.targets.receiving) = Some(Receiving::Wakes {
+        going_to_sleep: false,
+    });
+
+    let delivery = harness.handler.handle(&report(MEMBER, "status", false));
+
+    assert_eq!(
+        delivery,
+        Ok(ReportDelivery::Parent(DirectiveOutcome::WaitingForWake {
+            position: 1
+        }))
+    );
+    assert!(locked(&harness.recorder.typed).is_empty());
+    assert!(matches!(
+        locked(&harness.recorder.entries).as_slice(),
+        [Entry::Accepted { sender, receiver, .. }]
+            if *sender == id(MEMBER) && *receiver == id(LEAD)
+    ));
+}
+
+#[test]
+fn a_report_to_an_asleep_parent_that_cannot_continue_is_refused_in_both_records() {
+    let harness = harness();
+    *locked(&harness.targets.receiving) = Some(Receiving::CannotContinue {
+        reason: "the agent's command does not support continuing a session".to_owned(),
+    });
+
+    let refused = harness.handler.handle(&report(MEMBER, "status", false));
+
+    assert!(matches!(
+        refused,
+        Err(HierarchyApplicationError::Invalid(
+            HierarchyError::AsleepCannotContinue { .. }
+        ))
+    ));
+    assert!(
+        refusal_reasons(&harness.recorder)[0].ends_with(
+            "the agent is asleep and its session cannot be continued: agent-00000000 (the agent's command does not support continuing a session)"
+        ),
+        "{:?}",
+        refusal_reasons(&harness.recorder)
+    );
+    assert!(locked(&harness.recorder.typed).is_empty());
 }
 
 #[test]

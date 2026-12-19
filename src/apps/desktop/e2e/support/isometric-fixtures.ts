@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { deskOf, openFlatWindow } from "./building-fixtures";
+import { deskOf, openUnavailableWindow } from "./building-fixtures";
 import type { MockCoreOptions, OfficeSeed } from "./mock-core";
 import { openWindow } from "./window-fixtures";
 
@@ -22,23 +22,23 @@ const UNSIZED_CANVAS = { width: 300, height: 150 };
 
 export const sceneCanvas = (page: Page): Locator =>
   page.locator("[data-isometric-building] canvas");
-export const sceneNotice = (page: Page): Locator =>
-  page.locator("[data-scene-notice]");
+export const sceneError = (page: Page): Locator =>
+  page.locator("[data-scene-error]");
 export const preparingText = (page: Page): Locator =>
   page.locator("[data-scene-preparing]");
 export const sceneCheckCanvas = (page: Page): Locator =>
   page.locator("[data-scene-check]");
-/** What the Office view shows once it is ready: the scene or the Flat fallback (0070/D1). */
-export type OfficeShown = "scene" | "fallback";
+/** What the Office view shows once it is ready: the scene or the error (0051/FR-005). */
+export type OfficeShown = "scene" | "error";
 
-/** Opens the window with the Office view showing the scene or the fallback, with no check. */
+/** Opens the window with the Office view showing the scene or the error, with no check. */
 export function openOfficeWindow(
   page: Page,
   shown: OfficeShown,
   office: OfficeSeed,
 ): Promise<void> {
-  return shown === "fallback"
-    ? openFlatWindow(page, office)
+  return shown === "error"
+    ? openUnavailableWindow(page, office)
     : openWindow(page, office);
 }
 
@@ -180,7 +180,8 @@ export async function recordLiveTexts(page: Page): Promise<void> {
   });
 }
 
-async function timesSaid(page: Page, text: string): Promise<number> {
+/** How many times the live regions said `text` since `recordLiveTexts`. */
+export async function timesSaid(page: Page, text: string): Promise<number> {
   const said = await page.evaluate(
     () => (window as unknown as { said: string[] }).said,
   );

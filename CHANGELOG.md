@@ -2,7 +2,23 @@
 
 All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [Unreleased]
+
+### Added
+
+- A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
+- A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
+
+### Changed
+
+- The palette that you pick under "App icon color" in Settings now colors the whole window, not only the accent: the background, panels, cards, text, muted text, borders, and focus mark take the hue of the palette, in the dark and the light theme. Teal and navy keeps the neutral gray look. Signs that something needs you, the status colors, the terminal, and the office scene keep their colors.
+
+### Fixed
+
+- The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
+- The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
+
+## [0.1.0] - 2026-12-17
 
 First release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
@@ -10,8 +26,11 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 
 - A background server that runs your agents in their own terminals and keeps them running while the desktop app is closed. The server can start at login.
 - A desktop app for Linux, macOS, and Windows that shows every agent with its status and attaches to the live terminal of any agent, with copy, paste, text-edit keys, and your own font, text size, line height, and cursor shape.
+- An exact status for Claude Code and Codex agents, read from the status hooks of the CLI when you turn on the status hook setting. When a Codex agent cannot use the hooks, its details show the reason.
 - Presets for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
 - An office view that shows your agents as people at desks in an isometric office, with rooms, furniture, and a desk for each agent.
+- When the 3D office view cannot draw, the Office view shows an error in its place with a Try again button and a Report button. Report shows the text of a GitHub issue for you to read, and Open GitHub issue then opens it in your browser.
+- Pick the color of the app icon in Settings from 14 palettes. The window icon where the system allows it, the macOS Dock icon, and the accent color of the app follow your pick. The default accent color is teal.
 - An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
 - A "Needs you" list for agents that wait for input, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
@@ -24,12 +43,12 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - Schedules that send a directive or start a new temporary agent at a set time.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
 - Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
-- Sleep for idle agents, with one key to wake them, and a plan for resuming interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
-- Save the whole office to a file and import it into an empty office.
+- Sleep for idle agents, with one key to wake them. An asleep agent also wakes when a directive or a report comes to it. A plan helps you resume interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
+- Back up and restore the whole office from the desktop app. Export it to one file, and import that file into an empty office after a preview of everything that the import will create.
 - Shortcuts that you can change in Settings, a switcher to find an agent by name, and an About view with an update check.
 - Open an agent project folder in your code editor and pick folders with the system folder dialog.
 - Screen reader support and keyboard access across the app.
-- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed.
+- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed. Each installer includes the licenses of the third-party packages it ships, in the `THIRD_PARTY_LICENSES` file.
 
 ### Security
 

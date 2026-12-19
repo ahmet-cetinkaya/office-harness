@@ -10,7 +10,7 @@ use kernel::AgentId;
 
 use crate::commands::hold::HoldService;
 use crate::commands::send_directive::{
-    DirectiveOutcome, ParentReport, SendDirectiveHandler, UNSUBMITTED, not_running_error,
+    DirectiveOutcome, ParentReport, SendDirectiveHandler, UNSUBMITTED, arrival_at,
 };
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
@@ -143,7 +143,10 @@ impl SendReportHandler {
         text: &str,
         rows: &[TreeRow],
     ) -> Result<ReportDelivery, HierarchyApplicationError> {
-        self.check_running(report, parent)?;
+        // A report goes to a parent that runs, or that is asleep and can
+        // continue its session (FR-005, 0059/FR-001).
+        let arrival = arrival_at(&*self.targets, parent)
+            .map_err(|error| self.refused(report, Some(parent), error))?;
         let name = self
             .targets
             .name_of(report.sender)
@@ -155,6 +158,7 @@ impl SendReportHandler {
             line: report_line(&visible_text(&name), report.sender, report.kind, text),
             record_text: record_text.clone(),
             kind: report.kind,
+            arrival,
         };
         let outcome = self
             .parent_delivery
@@ -166,35 +170,6 @@ impl SendReportHandler {
                 .refused(report.sender, Some(parent), &record_text, UNSUBMITTED);
         }
         Ok(ReportDelivery::Parent(outcome))
-    }
-
-    /// A report goes only to a running parent (FR-005). A store failure
-    /// behind the lookup is `Storage`: the parent may run, but the office
-    /// cannot say so.
-    fn check_running(
-        &self,
-        report: &Report,
-        parent: AgentId,
-    ) -> Result<(), HierarchyApplicationError> {
-        let is_running = self.targets.is_running(parent).map_err(|message| {
-            self.refused(
-                report,
-                Some(parent),
-                HierarchyApplicationError::Storage(message),
-            )
-        })?;
-        if is_running {
-            return Ok(());
-        }
-        let name = self
-            .targets
-            .name_of(parent)
-            .unwrap_or_else(|| parent.to_string());
-        Err(self.refused(
-            report,
-            Some(parent),
-            HierarchyApplicationError::Invalid(not_running_error(&*self.targets, parent, name)),
-        ))
     }
 
     /// The holds and the reports limit for a report for the person, after

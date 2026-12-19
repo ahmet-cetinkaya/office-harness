@@ -12,6 +12,7 @@ mod socket;
 mod state;
 mod state_tracker;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -78,6 +79,11 @@ impl Connection {
 
     pub fn subscribe_frames(&self) -> broadcast::Receiver<Vec<u8>> {
         self.shared.frames.subscribe()
+    }
+
+    /// The folder of the server's data, which no export file may enter.
+    pub fn data_folder_path(&self) -> PathBuf {
+        self.shared.data_folder.path().to_owned()
     }
 
     /// Skips the wait before the next attempt.

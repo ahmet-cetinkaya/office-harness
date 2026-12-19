@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use kernel::AgentId;
 use terminal_application::common::interfaces::TerminalEventSink;
@@ -19,6 +20,9 @@ pub struct AgentTerminalEvent {
     /// The start of the terminal that produced the event.
     pub run: RunId,
     pub event: TerminalEvent,
+    /// When the event was sent, which is when it happened: the bridge may
+    /// apply it later (0057 D11).
+    pub at: Instant,
 }
 
 /// The last line of one agent, with the run that wrote it.
@@ -108,6 +112,7 @@ impl TerminalEventSink for TerminalEvents {
             agent_id,
             run,
             event,
+            at: Instant::now(),
         });
     }
 

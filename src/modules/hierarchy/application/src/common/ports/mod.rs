@@ -21,8 +21,9 @@ pub use answer_ports::{AnswerOutcomes, AnswerSessions};
 pub use archive_ports::{ArchiveAgents, ArchiveJournal, ArchivePorts};
 pub use directive_ports::{
     BriefingText, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt,
-    DirectiveTarget, DirectiveWriter, KeptChange, PersonChange, Readiness, ScheduledOutcome,
-    ScheduledOutcomes, StartBriefing, TempObjectives, UnreadableBriefing, WaitCause,
+    DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, PersonChange, Readiness,
+    ReceiverWakes, Receiving, ScheduledOutcome, ScheduledOutcomes, SettleScope, StartBriefing,
+    SweepEnd, TempObjectives, UnreadableBriefing, WaitCause, WakeActor, WakeMarks, WakeStage,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use kept_entry_ports::{

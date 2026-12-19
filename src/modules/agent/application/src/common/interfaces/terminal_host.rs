@@ -42,4 +42,11 @@ pub trait TerminalHost: Send + Sync {
     /// # Errors
     /// `NotRunning`, or `Failed` when the child is still alive.
     fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalHostError>;
+
+    /// Takes the agent's pending retry of a start whose status options were
+    /// not accepted (0057 D11): true when one waited, which this stop now
+    /// ends instead. The caller holds the status order.
+    fn take_pending_retry(&self, _agent_id: AgentId) -> bool {
+        false
+    }
 }

@@ -42,12 +42,13 @@ use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServi
 use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, ArchiveAgentsBridge, ArchiveJournalBridge,
     BriefingFactsBridge, BriefingTextsBridge, CurrentSessions, DirectiveJournalBridge,
-    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge,
-    HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
-    PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
-    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
-    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
-    TempAgentsBridge, TempObjectiveBridge, spawn_briefing_watch, spawn_waiting_list_watch,
+    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes, DirectiveWriterBridge,
+    HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices,
+    PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge,
+    ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge,
+    SystemClock, TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    TempAgentsBridge, TempObjectiveBridge, WakeBook, spawn_briefing_watch,
+    spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -87,6 +88,11 @@ pub struct HierarchyServices {
     /// The agents that a bulk resume still checks; the target bridge and the
     /// resume run share it (0063/D4).
     pub resume_guard: ResumeGuard,
+    /// The one wake per agent that every wake path claims or joins (0059/D2).
+    pub wake_book: WakeBook,
+    /// Wakes a receiver for each entry that waits for a wake; the server
+    /// connects it once the wake services exist (0059/D7).
+    pub directive_wakes: DirectiveWakes,
     /// The table of kept waiting entries, which the start step reads before
     /// any delivery (0063/D9).
     pub kept_store: Arc<dyn KeptEntryStore>,
@@ -108,6 +114,7 @@ fn directive_targets(
     agent: &AgentServices,
     terminal: &TerminalServices,
     resume_guard: &ResumeGuard,
+    wake_book: &WakeBook,
 ) -> Arc<dyn DirectiveTarget> {
     Arc::new(
         DirectiveTargetBridge::new(
@@ -117,7 +124,9 @@ fn directive_targets(
         )
         .with_sleeping(agent.sleep_gate.sleeping())
         .with_hook_sessions(terminal.hook_sessions.clone())
-        .with_resume_guard(resume_guard.clone()),
+        .with_resume_guard(resume_guard.clone())
+        .with_wake_book(wake_book.clone())
+        .with_continuation(Arc::new(agent.handlers.use_cases().resume_agent.clone())),
     )
 }
 
@@ -237,7 +246,9 @@ pub fn build_hierarchy_services(
             .with_schedule_labels(schedule_labels.clone()),
     );
     let resume_guard = ResumeGuard::default();
-    let targets = directive_targets(&agents, agent, terminal, &resume_guard);
+    let wake_book = WakeBook::new(log.clone(), Arc::clone(&agent.stopping));
+    let targets = directive_targets(&agents, agent, terminal, &resume_guard, &wake_book);
+    let directive_wakes = DirectiveWakes::default();
     let task_stores = TaskSessionStores {
         agents: Arc::clone(&agents),
         sessions: Arc::clone(&agent.sessions),
@@ -289,6 +300,7 @@ pub fn build_hierarchy_services(
         .with_hold_guard(Arc::clone(&holds))
         .with_archiving(archiving.clone())
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
+        .with_receiver_wakes(Arc::new(directive_wakes.clone()))
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
         .with_answer_outcomes(Arc::new(answer_outcomes.clone()))
         .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
@@ -308,6 +320,7 @@ pub fn build_hierarchy_services(
                 titler: Arc::new(CliSessionTitler::new()),
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
+                pending_retries: terminal.pending_retries.clone(),
             },
         ))),
     );
@@ -351,6 +364,8 @@ pub fn build_hierarchy_services(
         scheduled_outcomes,
         task_name_checks,
         resume_guard,
+        wake_book,
+        directive_wakes,
         kept_store,
         task_registry,
         answer_outcomes,

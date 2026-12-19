@@ -73,3 +73,22 @@ fn an_outside_address_is_refused_before_anything_opens() {
     let refusal = open_repository_link("https://example.com").expect_err("refused");
     assert!(matches!(refusal, RepositoryLinkError::OutsideRepository));
 }
+
+#[test]
+fn accepts_only_the_support_page_outside_the_repository() {
+    assert!(support_link("https://ahmetcetinkaya.me/donate/").is_some());
+    for address in [
+        "",
+        "https://ahmetcetinkaya.me",
+        "https://ahmetcetinkaya.me/donate",
+        "https://ahmetcetinkaya.me/donate/?next=https://example.com",
+        "https://ahmetcetinkaya.me/donate/../other",
+        "https://ahmetcetinkaya.me:8443/donate/",
+        "https://user@ahmetcetinkaya.me/donate/",
+        "http://ahmetcetinkaya.me/donate/",
+        "https://ahmetcetinkaya.me.evil.example/donate/",
+        "https://example.com/donate/",
+    ] {
+        assert!(support_link(address).is_none(), "{address:?}");
+    }
+}

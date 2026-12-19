@@ -9,6 +9,8 @@ export interface WaitReason {
   status: string | null;
   /** The number of entries ahead, for `behind`. */
   count: number | null;
+  /** The stage of the wake, for `being_woken`. */
+  stage?: string;
 }
 
 export interface WaitingSender {
@@ -103,6 +105,14 @@ const FIXED_REASON_TEXTS: ReadonlyMap<string, string> = new Map([
   ["compaction_runs", "a compaction runs"],
   ["resume_check", "a resume checks the agent"],
   ["ready", "ready to be typed"],
+]);
+
+const REASON_BEING_WOKEN = "being_woken";
+const BEING_WOKEN_TEXT = "the agent is being woken";
+const BEING_WOKEN_STAGE_TEXTS: ReadonlyMap<string, string> = new Map([
+  ["going_to_sleep", "going to sleep"],
+  ["waking", "waking"],
+  ["checking", "checking"],
 ]);
 
 /** The refusal texts (contract section 4); `invalid` is built with its rule. */
@@ -206,9 +216,17 @@ function behindText(count: number | null): string {
     : `waits behind ${count ?? 0} entries`;
 }
 
+function beingWokenText(stage: string | undefined): string {
+  if (stage === undefined) return BEING_WOKEN_TEXT;
+  const stageText =
+    BEING_WOKEN_STAGE_TEXTS.get(stage) ?? waitingVisibleText(stage);
+  return `${BEING_WOKEN_TEXT}: ${stageText}`;
+}
+
 /** The text of a wait reason; a code the desktop does not know reads `waits: <code>`. */
 export function waitReasonText(reason: WaitReason): string {
   if (reason.code === REASON_BEHIND) return behindText(reason.count);
+  if (reason.code === REASON_BEING_WOKEN) return beingWokenText(reason.stage);
   if (reason.code === REASON_NOT_RUNNING) {
     return reason.status === null
       ? NOT_RUNNING_PREFIX
@@ -488,6 +506,7 @@ function readEntry(value: unknown): WaitingEntry {
       code: readString(reason, "code"),
       status: readNullableString(reason, "status"),
       count: typeof reason.count === "number" ? reason.count : null,
+      stage: typeof reason.stage === "string" ? reason.stage : undefined,
     },
   };
 }

@@ -126,7 +126,8 @@ pub struct ListedEntry {
     pub is_being_typed: bool,
     pub is_editable: bool,
     pub reason: ListedReason,
-    /// An answer that waits for the wake of its asleep agent (0055/D6).
+    /// An answer that waits for the wake of its agent: a wake runs or the
+    /// agent is asleep (0055/D6, 0059/D9).
     pub waits_for_wake: bool,
 }
 
@@ -149,6 +150,7 @@ impl SendDirectiveHandler {
             Some(head) if !head.typing_begun => Some(self.head_cause(head)?),
             _ => None,
         };
+        let target_waits_for_wake = self.entries_wait_for_wake(target, head_reason.as_ref());
         let entries = waiting
             .iter()
             .enumerate()
@@ -158,10 +160,17 @@ impl SendDirectiveHandler {
                     (0, None) => ListedReason::BeingTyped,
                     _ => ListedReason::Behind { count: index },
                 };
-                listed(entry, index + 1, reason)
+                listed(entry, index + 1, reason, target_waits_for_wake)
             })
             .collect();
         Ok(WaitingList { entries })
+    }
+
+    /// Whether the entries of `target` wait for a wake: one runs or is going
+    /// to sleep (the head's cause), or the agent is asleep and none was claimed
+    /// yet (0059/D9).
+    fn entries_wait_for_wake(&self, target: AgentId, head_cause: Option<&WaitCause>) -> bool {
+        matches!(head_cause, Some(WaitCause::BeingWoken(_))) || self.targets.is_asleep(target)
     }
 
     /// The cause that holds the head, in the task form for a task directive
@@ -173,7 +182,12 @@ impl SendDirectiveHandler {
     }
 }
 
-fn listed(entry: &WaitingDirective, place: usize, reason: ListedReason) -> ListedEntry {
+fn listed(
+    entry: &WaitingDirective,
+    place: usize,
+    reason: ListedReason,
+    target_waits_for_wake: bool,
+) -> ListedEntry {
     // `take_head` and `begin_steps` set the flag, so it alone tells (0058/D3).
     let is_being_typed = entry.typing_begun;
     ListedEntry {
@@ -205,6 +219,6 @@ fn listed(entry: &WaitingDirective, place: usize, reason: ListedReason) -> Liste
         is_being_typed,
         is_editable: entry.is_editable() && !is_being_typed,
         reason,
-        waits_for_wake: entry.is_awaiting_wake(),
+        waits_for_wake: target_waits_for_wake && entry.origin.answer().is_some(),
     }
 }

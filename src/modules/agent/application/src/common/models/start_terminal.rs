@@ -7,8 +7,19 @@ use kernel::AgentId;
 
 use super::SignIn;
 
-/// Whether a session of the program gets the office settings file with the
-/// status hooks (0024).
+/// How a CLI takes the office's status hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusHookStyle {
+    /// The CLI has no status hooks.
+    None,
+    /// The office writes a settings file and passes it to the CLI (0024).
+    SettingsFile,
+    /// The office adds options to the CLI's command line and writes no file.
+    RunOptions,
+}
+
+/// Whether a session of the program gets the status hooks, and in which
+/// style (0024).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatusHooksRequest {
     /// The CLI has no status hooks.
@@ -18,7 +29,7 @@ pub enum StatusHooksRequest {
     Refused(String),
     /// The CLI has status hooks and nothing stands in the way. The host
     /// still checks the setting and the CLI version.
-    Wanted,
+    Wanted(StatusHookStyle),
 }
 
 /// What the terminal host needs to find the program and its environment.
@@ -72,9 +83,10 @@ pub struct StartTerminal {
     pub environment: Vec<(String, String)>,
     /// Typed into the terminal after its first output, as a paste.
     pub typed_input: Option<String>,
-    /// True when `arguments` carry the office settings file of 0024, which
-    /// the host makes right before the spawn.
-    pub has_hook_arguments: bool,
+    /// The style of the status hook arguments that `arguments` carry, which
+    /// the host backs with a secret (and a settings file) right before the
+    /// spawn (0024); `None` when they carry none.
+    pub hook_style: StatusHookStyle,
     /// The note of `PreparedLaunch::hook_note`.
     pub hook_note: Option<String>,
     /// The note of `SessionCommand::note`: why the office cannot continue

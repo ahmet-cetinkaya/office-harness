@@ -233,7 +233,6 @@ impl OriginBody {
                     report_id: answer.item_state.report_id.clone(),
                     event_id: answer.item_state.event_id.clone(),
                 },
-                awaiting_wake: false,
             }),
             Self::BriefingUpdate => Origin::BriefingUpdate,
         })

@@ -104,7 +104,7 @@
       the app's monospace font; a font that is not installed falls back to it.
       Text-edit keys such as Ctrl+Backspace, Shift with the arrows, and
       Ctrl+Shift+C and Ctrl+Shift+V (Cmd+C and Cmd+V on macOS) work in the
-      terminal; the README lists them.
+      terminal; the "Using the app" page in docs/ lists them.
     </p>
   {/snippet}
   {#if !isLoaded}

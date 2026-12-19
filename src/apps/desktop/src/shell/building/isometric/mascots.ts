@@ -19,6 +19,7 @@ import {
 } from "three";
 import type { ArtKind } from "../../assets/characters/character-kind";
 import { INK } from "../../assets/characters/eye-shapes";
+import { isSeeThroughWhenFaded } from "../../assets/characters/mascot-looks";
 import type { Point } from "../../assets/characters/eye-anchors";
 import {
   ARCH_COLOR_ROWS,
@@ -31,11 +32,7 @@ import {
   ROBOT_COLORS,
   TILE_COLORS,
 } from "./art/mascot-colors";
-import {
-  CSS_PX_PER_ART_UNIT,
-  type ArtBox,
-  type EyeInk,
-} from "./character-atlas";
+import { CSS_PX_PER_ART_UNIT, type ArtBox } from "./character-atlas";
 import { mergedParts, type ColoredPart, type PartColor } from "./colored-parts";
 import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
 
@@ -51,13 +48,13 @@ import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
  * without a logo or name.
  */
 
-/** A faded mascot keeps this much of its color, as the faded Flat art does. */
+/** A faded mascot keeps this much of its color. */
 const FADED_SATURATION = 0.4;
-/** A faded mascot shows at the opacity of the faded Flat art. */
+/** A faded mascot shows at this opacity. */
 export const FADED_OPACITY = 0.55;
 
 /** Where a mascot stands in its art: the bottom middle of the body. */
-const STAND_POINT: Point = { x: 32, y: 46 };
+export const STAND_POINT: Point = { x: 32, y: 46 };
 /** Few sides, so that the light shows each face. */
 const ROUND_SIDES = 10;
 const BODY_CAP_SEGMENTS = 3;
@@ -660,35 +657,22 @@ function piBlocks(): ColoredPart[] {
   );
 }
 
-/** A mascot in a chosen look: its parts, and the ink of the eyes that suits its face. */
-interface ChosenMascot {
-  parts: () => ColoredPart[];
-  eyeInk: EyeInk;
-  /** Faded, it stays opaque and is washed toward gray, so it never looks like glass. */
-  isOpaqueWhenFaded?: boolean;
-}
-
 /**
- * The mascots in the looks that the owner chose (A15, OD-6). A kind that is not
- * listed shows its kind mascot, so taking a line out turns its kind back.
+ * The parts of the mascots in the looks that the owner chose (A15, OD-6);
+ * `CHOSEN_LOOKS` holds their other facts, for the same kinds.
  */
-const CHOSEN_MASCOTS: Partial<Record<ArtKind, ChosenMascot>> = {
-  claude: { parts: blockyCreature, eyeInk: "dark" },
-  codex: { parts: cloud, eyeInk: "dark" },
-  gemini: { parts: arch, eyeInk: "dark" },
-  opencode: { parts: framedTile, eyeInk: "light", isOpaqueWhenFaded: true },
-  pi: { parts: piBlocks, eyeInk: "dark" },
-  general: { parts: robotHead, eyeInk: "light" },
+const CHOSEN_PARTS: Partial<Record<ArtKind, PartMaker>> = {
+  claude: blockyCreature,
+  codex: cloud,
+  gemini: arch,
+  opencode: framedTile,
+  pi: piBlocks,
+  general: robotHead,
 };
 
-/** The ink of the eyes on the mascot of `kind`: light on a dark face. */
-export function eyeInkOf(kind: ArtKind): EyeInk {
-  return CHOSEN_MASCOTS[kind]?.eyeInk ?? "dark";
-}
-
-/** Whether the faded mascot of `kind` lets the room show through it, as the faded Flat art does. */
-export function isSeeThroughWhenFaded(kind: ArtKind): boolean {
-  return CHOSEN_MASCOTS[kind]?.isOpaqueWhenFaded !== true;
+/** The maker of the chosen look of `kind`, if the owner chose one. */
+export function chosenPartsOf(kind: ArtKind): PartMaker | undefined {
+  return CHOSEN_PARTS[kind];
 }
 
 /** The parts of each kind's feature, as its art draws it. */
@@ -753,7 +737,7 @@ function fadedPartColorOf(
   return (point) => fade(color(point));
 }
 
-type PartMaker = () => ColoredPart[];
+export type PartMaker = () => ColoredPart[];
 
 /** The kind whose kind mascot is the general mascot. */
 const GENERAL_KIND: ArtKind = "general";
@@ -769,9 +753,9 @@ function kindMascotParts(kind: ArtKind): ColoredPart[] {
  */
 export function partMakersOf(kind: ArtKind): PartMaker[] {
   const makers = [
-    CHOSEN_MASCOTS[kind]?.parts,
+    chosenPartsOf(kind),
     () => kindMascotParts(kind),
-    CHOSEN_MASCOTS[GENERAL_KIND]?.parts,
+    chosenPartsOf(GENERAL_KIND),
     () => kindMascotParts(GENERAL_KIND),
   ];
   return makers.filter((maker) => maker !== undefined);

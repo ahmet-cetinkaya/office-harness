@@ -22,6 +22,7 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::Briefings;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
@@ -717,6 +718,8 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             presence: Arc::new(EverySessionPresent),
             briefings: Arc::new(agent_application::common::interfaces::LateBriefings::default()),
             journal: journal.clone(),
+            settings: Arc::clone(&stores.settings),
+            status_options: StatusOptionsOffer::Unavailable(String::new()),
         },
     )
 }
@@ -2007,4 +2010,57 @@ fn a_briefing_request_for_an_unknown_agent_is_not_found_and_without_an_id_is_inv
 
     assert_eq!(failure_of(&unknown).0, "not_found");
     assert_eq!(failure_of(&missing).0, "invalid");
+}
+
+#[test]
+fn a_continue_only_wake_request_is_read_and_refuses_a_conflict_of_the_agent_module() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Interrupted);
+
+    let handled = handlers.handle(&request(
+        "agent.wake",
+        &json!({
+            "agent_id": agent_id.as_uuid_text(),
+            "continue_only": true,
+            "detail": "a directive from the sender",
+        }),
+    ));
+
+    assert_eq!(
+        failure_of(&handled),
+        ("conflict", "the agent is no longer asleep".to_owned())
+    );
+}
+
+#[test]
+fn a_normal_wake_request_reads_the_detail_and_refuses_a_conflict_of_the_agent_module() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Interrupted);
+
+    let handled = handlers.handle(&request(
+        "agent.wake",
+        &json!({
+            "agent_id": agent_id.as_uuid_text(),
+            "detail": "a directive from the sender",
+        }),
+    ));
+
+    assert_eq!(
+        failure_of(&handled),
+        ("conflict", "the agent is no longer asleep".to_owned())
+    );
+}
+
+#[test]
+fn a_wake_request_with_a_continue_only_that_is_not_a_boolean_is_invalid() {
+    let (_agents, handlers) = single_agent_office();
+
+    let handled = handlers.handle(&request(
+        "agent.wake",
+        &json!({ "agent_id": AgentId::generate().as_uuid_text(), "continue_only": "yes" }),
+    ));
+
+    assert_eq!(failure_of(&handled).0, "invalid");
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// 0070: the Isometric office is the only office view. The Flat building shows
-// only as the fallback, always with a notice and "Try again"; while the app
+// 0070 and 0072: the Isometric office is the only office view. When the scene
+// cannot show, an error with "Try again" and a Report button shows in its
+// place, with no floor and no desk; while the app
 // reads what it needs and checks the scene, only "Preparing the 3D office."
 // shows, for at most 10 seconds. Tests hold the check with a window global or
 // store a result (0051/A12), so no result depends on the speed of this
@@ -24,7 +25,7 @@ import {
   preparingText,
   recordLiveTexts,
   sceneCanvas,
-  sceneNotice,
+  sceneError,
   setPageHidden,
   type HeldCheckReport,
 } from "./support/isometric-fixtures";
@@ -47,12 +48,12 @@ import {
 } from "./support/window-fixtures";
 
 const PREPARING_TEXT = "Preparing the 3D office.";
-const NOTICE_TEXTS = {
+const ERROR_TEXTS = {
   cannot_start: "The 3D office cannot start on this computer.",
   too_slow: "This computer draws the 3D office too slowly.",
   lost: "The 3D office stopped drawing.",
 } as const;
-type NoticeReason = keyof typeof NOTICE_TEXTS;
+type ErrorReason = keyof typeof ERROR_TEXTS;
 
 const TWELVE_AGENTS = { teamSizes: [4, 4, 3], looseAgents: 0 };
 const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
@@ -63,8 +64,8 @@ const PROJECTS: Project[] = [
 /** The style values an earlier version could have stored, and none (SC-001). */
 const LEGACY_STYLES: unknown[] = ["flat", "isometric", "lounge", 7, undefined];
 const OPEN_LIMIT_MS = 10_000;
-const NOTICE_LIMIT_MS = 2_000;
-const FIRST_FRAME_NOTICE_LIMIT_MS = 2_500;
+const ERROR_LIMIT_MS = 2_000;
+const FIRST_FRAME_ERROR_LIMIT_MS = 2_500;
 const PREPARING_LIMIT_MS = 10_000;
 const BEFORE_LIMIT_MS = 9_900;
 const AFTER_LIMIT_MS = 10_500;
@@ -122,6 +123,8 @@ function storedRestore(
 
 const tryAgainButton = (page: Page) =>
   page.getByRole("button", { name: "Try again" });
+const reportButton = (page: Page) =>
+  page.getByRole("button", { name: "Report this problem" });
 
 const officeHeading = (page: Page) =>
   officeScene(page).getByRole("heading", { name: "Office building" });
@@ -228,6 +231,11 @@ function styleControlCount(page: Page): Promise<number> {
       "button, input, select, [role='radio'], [role='switch'], [role='menuitem'], [role='menuitemradio'], [role='option'], [role='tab'], [role='checkbox']",
     );
     return [...controls].filter((control) => {
+      // The icon palette "Dark (GitHub style)" names an editor theme, not an
+      // office style (0071).
+      if (control.closest("[aria-labelledby='icon-color-heading']")) {
+        return false;
+      }
       const label =
         control.id === ""
           ? ""
@@ -270,7 +278,7 @@ test("SC-001: for each of 5 stored style values the scene shows, no control name
       lastView: storedRestore(legacyStyle, checkedAvailable()),
     });
     await expect(sceneCanvas(page)).toBeVisible();
-    await expect(sceneNotice(page)).toHaveCount(0);
+    await expect(sceneError(page)).toHaveCount(0);
     expect(await styleControlCount(page)).toBe(0);
     await expect(projectSwitcher(page)).toContainText("Alpha");
     await expect(agentHeading(page)).toHaveText(new RegExp(agentName(5)));
@@ -376,17 +384,17 @@ test("SC-003: a check held past 10 s ends as cannot start after 9.9 s and by 10.
     await expect(preparingText(page)).toBeVisible();
     await pauseClock(page);
     await runClockToPreparingTime(page, BEFORE_LIMIT_MS);
-    await expect(sceneNotice(page)).toHaveCount(0);
+    await expect(sceneError(page)).toHaveCount(0);
     await expect(preparingText(page)).toBeVisible();
     await runClockToPreparingTime(page, AFTER_LIMIT_MS);
-    await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.cannot_start);
-    await expect(allDesks(page)).toHaveCount(12);
+    await expect(sceneError(page)).toContainText(ERROR_TEXTS.cannot_start);
+    await expect(allDesks(page)).toHaveCount(0);
     await expect.poll(() => hasWritten(page, CANNOT_START_WRITTEN)).toBe(true);
     await page.close();
   }
 });
 
-test("SC-003: a shown scene with no first frame gives the cannot start notice within 2.5 s, 5 of 5 (FR-007)", async ({
+test("SC-003: a shown scene with no first frame gives the cannot start error within 2.5 s, 5 of 5 (FR-007)", async ({
   context,
 }) => {
   for (let attempt = 0; attempt < FEW_TRIES; attempt += 1) {
@@ -395,10 +403,10 @@ test("SC-003: a shown scene with no first frame gives the cannot start notice wi
       window.requestAnimationFrame = () => 0;
       const times = window as unknown as {
         sceneAt: number | null;
-        noticeAt: number | null;
+        errorAt: number | null;
       };
       times.sceneAt = null;
-      times.noticeAt = null;
+      times.errorAt = null;
       new MutationObserver(() => {
         const now = performance.now();
         if (
@@ -408,29 +416,29 @@ test("SC-003: a shown scene with no first frame gives the cannot start notice wi
           times.sceneAt = now;
         }
         if (
-          times.noticeAt === null &&
-          document.querySelector("[data-scene-notice]") !== null
+          times.errorAt === null &&
+          document.querySelector("[data-scene-error]") !== null
         ) {
-          times.noticeAt = now;
+          times.errorAt = now;
         }
       }).observe(document, { childList: true, subtree: true });
     });
     await openWindow(page, twelveAgents());
-    await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.cannot_start, {
-      timeout: FIRST_FRAME_NOTICE_LIMIT_MS + NOTICE_LIMIT_MS,
+    await expect(sceneError(page)).toContainText(ERROR_TEXTS.cannot_start, {
+      timeout: FIRST_FRAME_ERROR_LIMIT_MS + ERROR_LIMIT_MS,
     });
-    const { sceneAt, noticeAt } = await page.evaluate(() => {
-      const kept = window as unknown as { sceneAt: number; noticeAt: number };
-      return { sceneAt: kept.sceneAt, noticeAt: kept.noticeAt };
+    const { sceneAt, errorAt } = await page.evaluate(() => {
+      const kept = window as unknown as { sceneAt: number; errorAt: number };
+      return { sceneAt: kept.sceneAt, errorAt: kept.errorAt };
     });
-    expect(noticeAt - sceneAt).toBeLessThanOrEqual(FIRST_FRAME_NOTICE_LIMIT_MS);
+    expect(errorAt - sceneAt).toBeLessThanOrEqual(FIRST_FRAME_ERROR_LIMIT_MS);
     await expect.poll(() => hasWritten(page, CANNOT_START_WRITTEN)).toBe(true);
     await page.close();
   }
 });
 
-for (const reason of ["cannot_start", "too_slow", "lost"] as NoticeReason[]) {
-  test(`0051/SC-003: the ${reason} reason shows the Flat building and its notice within 2 s, 10 of 10`, async ({
+for (const reason of ["cannot_start", "too_slow", "lost"] as ErrorReason[]) {
+  test(`0051/SC-003: the ${reason} reason shows its error, Try again, and Report this problem within 2 s, with 0 floors and 0 desks, 10 of 10`, async ({
     context,
   }) => {
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
@@ -445,10 +453,13 @@ for (const reason of ["cannot_start", "too_slow", "lost"] as NoticeReason[]) {
           lastView: storedWithReason(reason),
         });
       }
-      await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS[reason], {
-        timeout: NOTICE_LIMIT_MS,
+      await expect(sceneError(page)).toContainText(ERROR_TEXTS[reason], {
+        timeout: ERROR_LIMIT_MS,
       });
-      await expect(allDesks(page)).toHaveCount(12);
+      await expect(tryAgainButton(page)).toBeVisible();
+      await expect(reportButton(page)).toBeVisible();
+      await expect(allDesks(page)).toHaveCount(0);
+      await expect(officeScene(page).locator("[data-floor]")).toHaveCount(0);
       await expect(sceneCanvas(page)).toHaveCount(0);
       await page.close();
     }
@@ -464,15 +475,15 @@ test("0051/SC-003: Try again shows the scene when the check passes, 3 of 3", asy
     lastView: storedWithReason("too_slow"),
   });
   for (let pass = 0; pass < TRY_AGAIN_PASSES; pass += 1) {
-    await expect(sceneNotice(page)).toBeVisible();
+    await expect(sceneError(page)).toBeVisible();
     await tryAgainButton(page).click();
     await expect(sceneCanvas(page)).toBeVisible();
-    await expect(sceneNotice(page)).toHaveCount(0);
+    await expect(sceneError(page)).toHaveCount(0);
     await loseSceneContext(page);
   }
 });
 
-test("SC-004: each notice is said once per show, 10 of 10, and other changes add none", async ({
+test("SC-004: each error is said once per show, 10 of 10, and other changes add none", async ({
   page,
   context,
 }) => {
@@ -483,12 +494,12 @@ test("SC-004: each notice is said once per show, 10 of 10, and other changes add
     lastView: storedWithReason("too_slow"),
   });
   // Show 1 at the start, and shows 2 to 4 after a failing Try again.
-  await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.too_slow);
-  await expectSaidTimes(page, NOTICE_TEXTS.too_slow, 1);
+  await expect(sceneError(page)).toContainText(ERROR_TEXTS.too_slow);
+  await expectSaidTimes(page, ERROR_TEXTS.too_slow, 1);
   for (let show = 2; show <= 4; show += 1) {
     await tryAgainButton(page).click();
-    await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.too_slow);
-    await expectSaidTimes(page, NOTICE_TEXTS.too_slow, show);
+    await expect(sceneError(page)).toContainText(ERROR_TEXTS.too_slow);
+    await expectSaidTimes(page, ERROR_TEXTS.too_slow, show);
   }
   // Shows 5 to 7 after a loss of the scene.
   await setHeldReport(page, "check-passed");
@@ -496,18 +507,18 @@ test("SC-004: each notice is said once per show, 10 of 10, and other changes add
     await tryAgainButton(page).click();
     await expect(sceneCanvas(page)).toBeVisible();
     await loseSceneContext(page);
-    await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.lost);
-    await expectSaidTimes(page, NOTICE_TEXTS.lost, loss);
+    await expect(sceneError(page)).toContainText(ERROR_TEXTS.lost);
+    await expectSaidTimes(page, ERROR_TEXTS.lost, loss);
   }
   // A search, a project choice, focus, and the visibility say nothing more.
-  await deskOf(page, agentId(1)).focus();
+  await tryAgainButton(page).focus();
   await searchField(page).fill(agentName(1));
   await chooseOption(projectSwitcher(page), { label: "Beta" });
   await setPageHidden(page, true);
   await setPageHidden(page, false);
-  await expectSaidTimes(page, NOTICE_TEXTS.lost, 3);
+  await expectSaidTimes(page, ERROR_TEXTS.lost, 3);
 
-  // Shows 8 to 10 when the window opens with the fallback.
+  // Shows 8 to 10 when the window opens with the error.
   for (let show = 8; show <= 10; show += 1) {
     const opened = await context.newPage();
     await recordSaidFromStart(opened);
@@ -515,38 +526,41 @@ test("SC-004: each notice is said once per show, 10 of 10, and other changes add
       ...twelveAgents(),
       lastView: storedWithReason("cannot_start"),
     });
-    await expect(sceneNotice(opened)).toBeVisible();
-    await expectSaidTimes(opened, NOTICE_TEXTS.cannot_start, 1);
+    await expect(sceneError(opened)).toBeVisible();
+    await expectSaidTimes(opened, ERROR_TEXTS.cannot_start, 1);
     await opened.close();
   }
 });
 
-/** Opens a new window on the stored view and returns it with the notice text, or null. */
+/** Opens a new window on the stored view and returns it with the error text, or null. */
 async function restartWith(
   page: Page,
   stored: string,
-): Promise<{ restarted: Page; notice: string | null }> {
+): Promise<{ restarted: Page; error: string | null }> {
   const restarted = await page.context().newPage();
   await openWindow(restarted, { ...twelveAgents(), lastView: stored });
-  await expect(allDesks(restarted)).toHaveCount(12);
-  const notice =
-    (await sceneNotice(restarted).count()) === 0
+  await expect(
+    sceneCanvas(restarted).or(sceneError(restarted)).first(),
+  ).toBeVisible();
+  const error =
+    (await sceneError(restarted).count()) === 0
       ? null
-      : await sceneNotice(restarted).innerText();
-  return { restarted, notice };
+      : await sceneError(restarted).innerText();
+  return { restarted, error };
 }
 
 test("SC-005: a stored reason shows at each restart with no control to hide it; a passing or failing Try again changes what restarts show", async ({
   page,
 }) => {
   for (let restart = 0; restart < FEW_TRIES; restart += 1) {
-    const { restarted, notice } = await restartWith(
+    const { restarted, error } = await restartWith(
       page,
       storedWithReason("too_slow"),
     );
-    expect(notice).toContain(NOTICE_TEXTS.too_slow);
-    await expect(sceneNotice(restarted).getByRole("button")).toHaveCount(1);
+    expect(error).toContain(ERROR_TEXTS.too_slow);
+    await expect(sceneError(restarted).getByRole("button")).toHaveCount(2);
     await expect(tryAgainButton(restarted)).toBeVisible();
+    await expect(reportButton(restarted)).toBeVisible();
     await restarted.close();
   }
 
@@ -560,8 +574,8 @@ test("SC-005: a stored reason shows at each restart with no control to hide it; 
   await expect.poll(() => hasWritten(page, AVAILABLE_WRITTEN)).toBe(true);
   const passed = String(await lastWrittenView(page));
   for (let restart = 0; restart < FEW_TRIES; restart += 1) {
-    const { restarted, notice } = await restartWith(page, passed);
-    expect(notice).toBeNull();
+    const { restarted, error } = await restartWith(page, passed);
+    expect(error).toBeNull();
     await expect(sceneCanvas(restarted)).toBeVisible();
     await restarted.close();
   }
@@ -573,17 +587,17 @@ test("SC-005: a stored reason shows at each restart with no control to hide it; 
     lastView: storedWithReason("too_slow"),
   });
   await tryAgainButton(failing).click();
-  await expect(sceneNotice(failing)).toContainText(NOTICE_TEXTS.cannot_start);
+  await expect(sceneError(failing)).toContainText(ERROR_TEXTS.cannot_start);
   await expect.poll(() => hasWritten(failing, CANNOT_START_WRITTEN)).toBe(true);
   const failed = String(await lastWrittenView(failing));
   for (let restart = 0; restart < FEW_TRIES; restart += 1) {
-    const { restarted, notice } = await restartWith(page, failed);
-    expect(notice).toContain(NOTICE_TEXTS.cannot_start);
+    const { restarted, error } = await restartWith(page, failed);
+    expect(error).toContain(ERROR_TEXTS.cannot_start);
     await restarted.close();
   }
 });
 
-test("SC-006: a loss keeps focus on the same desk, the search, and the agent, and a passing Try again keeps the search and the agent, 10 of 10", async ({
+test("SC-006: a loss puts focus on Try again, says only the error, and keeps the search and the agent, and a passing Try again keeps the search and the agent, 10 of 10", async ({
   page,
 }) => {
   await holdSceneCheck(page, SHORT_HOLD_MS, "check-passed");
@@ -593,13 +607,16 @@ test("SC-006: a loss keeps focus on the same desk, the search, and the agent, an
   await deskOf(page, agentId(5)).focus();
   await page.keyboard.press("Space");
   await expect(agentHeading(page)).toHaveText(new RegExp(agentName(5)));
+  await recordLiveTexts(page);
   for (let round = 0; round < TRIES; round += 1) {
     await deskOf(page, agentId(3)).focus();
     await loseSceneContext(page);
-    await expect(sceneNotice(page)).toBeVisible();
-    await expect(deskOf(page, agentId(3))).toBeFocused();
+    await expect(sceneError(page)).toBeVisible();
+    await expect(tryAgainButton(page)).toBeFocused();
+    await expectSaidTimes(page, ERROR_TEXTS.lost, round + 1);
     await expect(searchField(page)).toHaveValue("Agent");
     await expect(agentHeading(page)).toHaveText(new RegExp(agentName(5)));
+    expect(await timesSaid(page, "is gone.")).toBe(0);
 
     await tryAgainButton(page).click();
     await expect(sceneCanvas(page)).toBeVisible();
@@ -608,7 +625,7 @@ test("SC-006: a loss keeps focus on the same desk, the search, and the agent, an
   }
 });
 
-test("Office not loaded: a slow office list shows its loading state, no Preparing, no notice, and stores nothing", async ({
+test("Office not loaded: a slow office list shows its loading state, no Preparing, no error, and stores nothing", async ({
   page,
 }) => {
   await page.clock.install();
@@ -623,9 +640,9 @@ test("Office not loaded: a slow office list shows its loading state, no Preparin
   await page.clock.runFor(OFFICE_LOAD_DELAY_MS - SETTLE_MS);
   await expect(page.getByText("Loading the office.")).toBeVisible();
   await expect(preparingText(page)).toHaveCount(0);
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
   expect(await timesSaid(page, PREPARING_TEXT)).toBe(0);
-  expect(await timesSaid(page, NOTICE_TEXTS.cannot_start)).toBe(0);
+  expect(await timesSaid(page, ERROR_TEXTS.cannot_start)).toBe(0);
   expect(await lastWrittenView(page)).toBeNull();
 
   await page.clock.runFor(SETTLE_MS * 2);
@@ -634,7 +651,7 @@ test("Office not loaded: a slow office list shows its loading state, no Preparin
   await expect(sceneCanvas(page)).toBeVisible();
 });
 
-test("Office not loaded: a failed office load left for 12 s shows its failure, no Preparing, no notice, and stores nothing", async ({
+test("Office not loaded: a failed office load left for 12 s shows its failure, no Preparing, no error, and stores nothing", async ({
   page,
 }) => {
   await page.clock.install();
@@ -648,9 +665,9 @@ test("Office not loaded: a failed office load left for 12 s shows its failure, n
   await page.clock.runFor(LONG_HOLD_MS);
   await expect(page.getByText("The office did not load.")).toBeVisible();
   await expect(preparingText(page)).toHaveCount(0);
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
   expect(await timesSaid(page, PREPARING_TEXT)).toBe(0);
-  expect(await timesSaid(page, NOTICE_TEXTS.cannot_start)).toBe(0);
+  expect(await timesSaid(page, ERROR_TEXTS.cannot_start)).toBe(0);
   expect(await lastWrittenView(page)).toBeNull();
 });
 
@@ -679,7 +696,7 @@ test("FR-005: Next waiting and a Floors list row during Preparing keep focus and
   await expect(row).toBeFocused();
 });
 
-test("FR-005: the empty office shows Preparing with New agent, then the notice above the empty office", async ({
+test("FR-005: the empty office shows Preparing with New agent, then the error with New agent below it", async ({
   page,
 }) => {
   await page.clock.install();
@@ -690,30 +707,30 @@ test("FR-005: the empty office shows Preparing with New agent, then the notice a
     preparingText(page).getByRole("button", { name: "New agent" }),
   ).toBeVisible();
   await page.clock.runFor(PREPARING_HOLD_MS);
-  await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.too_slow);
-  const noticeBox = await sceneNotice(page).boundingBox();
+  await expect(sceneError(page)).toContainText(ERROR_TEXTS.too_slow);
+  const errorBox = await sceneError(page).boundingBox();
   const newAgentBox = await page
     .getByRole("button", { name: "New agent" })
     .boundingBox();
-  expect(noticeBox).not.toBeNull();
+  expect(errorBox).not.toBeNull();
   expect(newAgentBox).not.toBeNull();
-  expect(noticeBox!.y).toBeLessThan(newAgentBox!.y);
+  expect(errorBox!.y).toBeLessThan(newAgentBox!.y);
 });
 
-test("FR-005: No agent matches the search shows above the notice", async ({
+test("FR-005: No agent matches the search shows above the error", async ({
   page,
 }) => {
   await openWindow(page, {
     ...twelveAgents(),
     lastView: storedWithReason("cannot_start"),
   });
-  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneError(page)).toBeVisible();
   await searchField(page).fill("nobody by this name");
   const noMatch = page.getByText("No agent matches the search.");
   await expect(noMatch).toBeVisible();
   const noMatchBox = await noMatch.boundingBox();
-  const noticeBox = await sceneNotice(page).boundingBox();
-  expect(noMatchBox!.y).toBeLessThan(noticeBox!.y);
+  const errorBox = await sceneError(page).boundingBox();
+  expect(noMatchBox!.y).toBeLessThan(errorBox!.y);
 });
 
 for (const key of ["Enter", "Space"]) {
@@ -741,7 +758,7 @@ for (const size of [
   { name: "a 360 CSS px window", viewport: NARROW },
   { name: "200 percent zoom", viewport: ZOOMED },
 ]) {
-  test(`PB-5: the notice and the Preparing text wrap at ${size.name}, with Try again in view and no side scroll`, async ({
+  test(`PB-5: the error and the Preparing text wrap at ${size.name}, with Try again in view and no side scroll`, async ({
     page,
   }) => {
     await page.setViewportSize(size.viewport);
@@ -751,8 +768,8 @@ for (const size of [
     await expect(preparingText(page)).toBeVisible();
     await expectFitsWidth(page, preparingText(page), size.viewport.width);
     await page.clock.runFor(PREPARING_HOLD_MS);
-    await expect(sceneNotice(page)).toBeVisible();
-    await expectFitsWidth(page, sceneNotice(page), size.viewport.width);
+    await expect(sceneError(page)).toBeVisible();
+    await expectFitsWidth(page, sceneError(page), size.viewport.width);
     await tryAgainButton(page).scrollIntoViewIfNeeded();
     await expect(tryAgainButton(page)).toBeInViewport();
     await expectFitsWidth(page, tryAgainButton(page), size.viewport.width);
@@ -791,8 +808,8 @@ test("the limit counts only while the page is visible (0070/D5, OD-1)", async ({
   await setPageHidden(page, true);
   await page.clock.runFor(PREPARING_LIMIT_MS * 2);
   await setPageHidden(page, false);
-  await expect(sceneNotice(page)).toHaveCount(0);
+  await expect(sceneError(page)).toHaveCount(0);
   await expect(preparingText(page)).toBeVisible();
   await page.clock.runFor(PREPARING_LIMIT_MS + SETTLE_MS);
-  await expect(sceneNotice(page)).toContainText(NOTICE_TEXTS.cannot_start);
+  await expect(sceneError(page)).toContainText(ERROR_TEXTS.cannot_start);
 });

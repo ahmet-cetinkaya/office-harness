@@ -76,6 +76,8 @@ import {
 export interface Notice {
   lead: string;
   message: string;
+  /** True for a result or a refusal that names a choice, not an error display (0072, Terms). */
+  isNote?: boolean;
 }
 
 export interface AgentDetails {
@@ -129,7 +131,7 @@ export const INITIAL_OFFICE: OfficeSnapshot = {
   isBusy: false,
 };
 
-const REQUEST_FAILED = "The request failed.";
+export const REQUEST_FAILED = "The request failed.";
 
 /** The restore's word for a last-view agent that no longer exists (US3). */
 export const LAST_AGENT_GONE_LEAD = "The last view's agent no longer exists.";
@@ -147,6 +149,8 @@ export function createOfficeController(
   let snapshot: OfficeSnapshot = INITIAL_OFFICE;
   /** Ids of agents that this client deletes, so their event is no news. */
   const ownDeletes = new Set<string>();
+  /** The views that follow the live action record, such as the scene's signals (0081). */
+  const actionListeners = new Set<(entry: ActionEntry) => void>();
 
   function update(changes: Partial<OfficeSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -426,6 +430,7 @@ export function createOfficeController(
       }
       case EVENT_ACTION_RECORDED: {
         const entry = readActionRecorded(event);
+        for (const listener of actionListeners) listener(entry);
         if (entry.agent_id !== null && changesTaskSession(entry.action))
           void refreshTaskSessions(entry.agent_id);
         const details = snapshot.details;
@@ -489,14 +494,26 @@ export function createOfficeController(
     /** Loads the office. Call it each time the connection becomes ready. */
     load,
 
+    /**
+     * Calls back with each action record entry as the office records it,
+     * never with an entry recorded before the call. Returns the function
+     * that stops the calls.
+     */
+    watchActions(listener: (entry: ActionEntry) => void): () => void {
+      actionListeners.add(listener);
+      return () => {
+        actionListeners.delete(listener);
+      };
+    },
+
     select(agentId: string): void {
       if (snapshot.selectedAgentId === agentId) return;
       showDetails(agentId);
     },
 
-    /** Shows one notice in the panel, as the failures do. */
+    /** Shows one note in the panel, as the failures do; a note has no Report button. */
     showNotice(lead: string, message: string): void {
-      update({ notice: { lead, message } });
+      update({ notice: { lead, message, isNote: true } });
     },
 
     retryDetails(): void {

@@ -8,8 +8,8 @@ use crate::commands::send_directive::TaskRequest;
 use std::collections::VecDeque;
 
 use crate::common::ports::{
-    OpenRequest, OpenedTaskSession, Opening, RegisteredTask, TaskRegistry, TaskSessionOpener,
-    WaitCause,
+    OpenRequest, OpenedTaskSession, Opening, Receiving, RegisteredTask, TaskRegistry,
+    TaskSessionOpener, WaitCause,
 };
 
 /// Tasks in memory, numbered `T-<n>` as the store numbers them, and every
@@ -790,6 +790,10 @@ impl DirectiveTarget for AskedTargets {
 
     fn is_asleep(&self, _agent_id: AgentId) -> bool {
         false
+    }
+
+    fn receiving(&self, _agent_id: AgentId) -> Result<Receiving, String> {
+        Ok(Receiving::Runs)
     }
 
     fn name_of(&self, _agent_id: AgentId) -> Option<String> {

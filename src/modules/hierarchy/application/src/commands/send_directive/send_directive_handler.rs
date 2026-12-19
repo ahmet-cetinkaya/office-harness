@@ -27,14 +27,57 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
-    DirectiveReceipt, DirectiveTarget, DirectiveWriter, KeptChange, KeptEntryStore, KeptRow,
-    KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReportJournal, ScheduledOutcome,
-    ScheduledOutcomes, StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives,
+    DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
+    KeptRow, KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReceiverWakes, Receiving,
+    ReportJournal, ScheduledOutcome, ScheduledOutcomes, StartBriefing, TaskRegistry,
+    TaskSessionOpener, TempObjectives,
 };
+
+/// How an accepted entry reaches its receiver (0059/D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrival {
+    /// The receiver runs: the entry is typed under the delivery conditions.
+    AtOnce,
+    /// The receiver is asleep or going to sleep: the entry waits for a wake
+    /// and nothing is typed into a CLI that is ending.
+    AfterWake,
+}
+
+/// How a directive or a report reaches `target`, or why it cannot: a receiver
+/// that is asleep and cannot continue, or that does not run, refuses it
+/// (0059/FR-001, PB-3).
+pub(crate) fn arrival_at(
+    targets: &dyn DirectiveTarget,
+    target: AgentId,
+) -> Result<Arrival, HierarchyApplicationError> {
+    let receiving = targets
+        .receiving(target)
+        .map_err(HierarchyApplicationError::Storage)?;
+    let name = || {
+        targets
+            .name_of(target)
+            .unwrap_or_else(|| target.to_string())
+    };
+    match receiving {
+        Receiving::Runs => Ok(Arrival::AtOnce),
+        Receiving::Wakes { .. } => Ok(Arrival::AfterWake),
+        Receiving::CannotContinue { reason } => Err(HierarchyApplicationError::Invalid(
+            HierarchyError::AsleepCannotContinue {
+                name: name(),
+                reason,
+            },
+        )),
+        Receiving::NotRunning => Err(HierarchyApplicationError::Invalid(not_running_error(
+            targets,
+            target,
+            name(),
+        ))),
+    }
+}
 
 /// Why a target that does not run refuses a directive or a report: asleep
 /// (0018), or plainly not running.
-pub(crate) fn not_running_error(
+fn not_running_error(
     targets: &dyn DirectiveTarget,
     target: AgentId,
     name: String,
@@ -116,6 +159,9 @@ pub struct ParentReport {
     /// The kind the record text starts with; the waiting list shows it apart
     /// from the report's own words (0058/D5).
     pub kind: ReportKind,
+    /// How the report reaches the parent: typed under the delivery conditions,
+    /// or after a wake of an asleep parent (0059/FR-001).
+    pub arrival: Arrival,
 }
 
 /// One directive of a schedule run, ready for its target's queue
@@ -148,6 +194,24 @@ pub enum DirectiveOutcome {
     Waiting { position: usize },
     /// Typed, but no Enter followed: the text did not show at the input line.
     Unsubmitted,
+    /// In the queue of a receiver that is asleep or going to sleep, at this
+    /// place counted from 1; the office wakes it (0059/FR-001).
+    WaitingForWake { position: usize },
+}
+
+/// What `queue_scheduled` did for a schedule run (0059/D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScheduledQueue {
+    Outcome(DirectiveOutcome),
+    /// The target is asleep or going to sleep and the run holds no claim on
+    /// its wake: nothing was pushed, so the run looks at the target again.
+    Asleep,
+}
+
+/// An entry the queue took: its id and its place counted from 1.
+struct QueuedEntry {
+    entry_id: EntryId,
+    position: usize,
 }
 
 /// The answer of an accepted task directive (0052/FR-001): the task id as
@@ -189,6 +253,13 @@ enum Recheck {
     Unreadable,
 }
 
+/// What a directive passed at `admitted`: the tree it read and how it reaches
+/// its target.
+struct Admitted {
+    rows: Vec<TreeRow>,
+    arrival: Arrival,
+}
+
 /// Sends one directive from `sender` to one of its descendants (FR-009,
 /// FR-011). The target must sit in the sender's subtree, the text must pass
 /// the directive rules, and the target's session must be running. The
@@ -214,6 +285,9 @@ pub struct SendDirectiveHandler {
     task_registry: Option<Arc<dyn TaskRegistry>>,
     task_opener: Option<Arc<dyn TaskSessionOpener>>,
     temp_objectives: Option<Arc<dyn TempObjectives>>,
+    /// Wakes a receiver that is asleep or going to sleep after an entry for it
+    /// was accepted (0059/FR-001). Without it nothing wakes.
+    receiver_wakes: Option<Arc<dyn ReceiverWakes>>,
     /// Where each task directive at a queue head stands between its two
     /// steps, by delivery id (0052 D8).
     task_steps: Mutex<HashMap<String, TaskStep>>,
@@ -298,6 +372,7 @@ impl SendDirectiveHandler {
             task_registry: None,
             task_opener: None,
             temp_objectives: None,
+            receiver_wakes: None,
             task_steps: Mutex::default(),
             task_steps_closed: AtomicBool::new(false),
             person_changes: Mutex::new(()),
@@ -333,6 +408,15 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_temp_objectives(mut self, temp_objectives: Arc<dyn TempObjectives>) -> Self {
         self.temp_objectives = Some(temp_objectives);
+        self
+    }
+
+    /// Wakes a receiver that is asleep or going to sleep once per accepted
+    /// entry (0059/FR-001). Without it an accepted entry waits for a wake that
+    /// another path starts, or for its 10 minutes.
+    #[must_use]
+    pub fn with_receiver_wakes(mut self, receiver_wakes: Arc<dyn ReceiverWakes>) -> Self {
+        self.receiver_wakes = Some(receiver_wakes);
         self
     }
 
@@ -402,16 +486,17 @@ impl SendDirectiveHandler {
         target: AgentId,
         text: &str,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
-        let rows = self.admitted(sender, target, text)?;
-        let slot = self.reserve_slot(sender, target, text, &rows)?;
-        self.accept(sender, target, text, slot)
+        let admitted = self.admitted(sender, target, text)?;
+        let slot = self.reserve_slot(sender, target, text, &admitted.rows)?;
+        self.accept(sender, target, text, slot, admitted.arrival)
     }
 
     /// Sends a directive as a task (0052/FR-001): the rules of `handle`,
     /// then the task rules, then one hold and rate-limit slot, as for any
     /// directive (PB-5). A new task is stored only once every rule passed.
     /// The task directive always waits in the queue, because its task
-    /// session opens first (0052 D8), so the answer is `Waiting`.
+    /// session opens first (0052 D8), so the answer is `Waiting`, or
+    /// `WaitingForWake` for a receiver that is asleep.
     ///
     /// # Errors
     /// The errors of `handle`; `Invalid` naming the task rule the fields
@@ -425,14 +510,14 @@ impl SendDirectiveHandler {
         text: &str,
         request: &TaskRequest,
     ) -> Result<TaskDirectiveAnswer, HierarchyApplicationError> {
-        let rows = self.admitted(sender, target, text)?;
+        let admitted = self.admitted(sender, target, text)?;
         let Some(registry) = &self.task_registry else {
             let refusal = HierarchyApplicationError::Refused(NO_TASKS.to_owned());
             return Err(self.journaled(sender, target, text, refusal));
         };
         let choice = choose_task(request, registry.as_ref())
             .map_err(|error| self.journaled(sender, target, text, error))?;
-        let slot = self.reserve_slot(sender, target, text, &rows)?;
+        let slot = self.reserve_slot(sender, target, text, &admitted.rows)?;
         let task = match accept_task(registry.as_ref(), choice, sender, target) {
             Ok(task) => task,
             Err(error) => {
@@ -441,23 +526,28 @@ impl SendDirectiveHandler {
             }
         };
         let task_id = task.task_id.clone();
-        let position =
+        let queued =
             self.push_directive(sender, target, text, Origin::TaskDirective(task), slot)?;
+        let cause = EntryWakeCause::Directive {
+            sender,
+            entry: queued.entry_id,
+        };
         Ok(TaskDirectiveAnswer {
             task_id,
-            outcome: DirectiveOutcome::Waiting { position },
+            outcome: self.after_push(admitted.arrival, target, cause, queued.position),
         })
     }
 
     /// The rules every directive passes before it takes a slot: the target
     /// sits in the sender's subtree, the text passes the directive rules,
-    /// the target runs, and its queue has room. Answers the tree it read.
+    /// the target receives, and its queue has room. Answers the tree it read
+    /// and how the entry reaches the target.
     fn admitted(
         &self,
         sender: AgentId,
         target: AgentId,
         text: &str,
-    ) -> Result<Vec<TreeRow>, HierarchyApplicationError> {
+    ) -> Result<Admitted, HierarchyApplicationError> {
         let snapshot = self
             .store
             .snapshot()
@@ -470,25 +560,17 @@ impl SendDirectiveHandler {
         }
         // A store failure behind the lookup is `Storage`, its own message:
         // the target may run, but the office cannot say so.
-        if !self
-            .targets
-            .is_running(target)
-            .map_err(HierarchyApplicationError::Storage)?
-        {
-            let refusal = not_running_error(&*self.targets, target, self.name_of(target));
-            return Err(self.journaled(
-                sender,
-                target,
-                text,
-                HierarchyApplicationError::Invalid(refusal),
-            ));
-        }
+        let arrival = arrival_at(&*self.targets, target)
+            .map_err(|error| self.journaled(sender, target, text, error))?;
         // Before the hold guard, so a full queue never takes a rate-window
         // slot or feeds the automatic hold (0012 A6, 0007/FR-008).
         if self.queue.limited_count(target) >= QUEUE_LIMIT {
             return Err(self.journaled(sender, target, text, self.queue_full(target)));
         }
-        Ok(snapshot.rows)
+        Ok(Admitted {
+            rows: snapshot.rows,
+            arrival,
+        })
     }
 
     /// Takes the hold and rate-limit slots of a directive, when a hold
@@ -545,6 +627,7 @@ impl SendDirectiveHandler {
         report: &ParentReport,
         rows: &[TreeRow],
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+        let arrival = report.arrival;
         let room = self.queue.report_room(report.parent, report.sender);
         self.check_report_room(report.parent, room)?;
         let report_slot = match &self.hold_guard {
@@ -556,7 +639,8 @@ impl SendDirectiveHandler {
             }
             None => None,
         };
-        if room == ReportRoom::Add
+        if arrival == Arrival::AtOnce
+            && room == ReportRoom::Add
             && self
                 .queue
                 .claim_empty(report.parent, self.clock.steady_now())
@@ -651,9 +735,13 @@ impl SendDirectiveHandler {
             },
             self.targets.is_temp(report.sender),
         );
+        let cause = EntryWakeCause::Report {
+            sender: report.sender,
+            entry: waiting.entry_id,
+        };
         match self.push_report_entry(waiting) {
             ReportPush::Added { position } | ReportPush::Replaced { position, .. } => {
-                Ok(DirectiveOutcome::Waiting { position })
+                Ok(self.after_push(report.arrival, report.parent, cause, position))
             }
             // The queue filled between the room check and the push.
             ReportPush::Refused(room) => Err(self.no_room(report.parent, room)),
@@ -788,7 +876,9 @@ impl SendDirectiveHandler {
     /// accepted directive (`unsubmitted`, a later withdrawal), once, with the
     /// schedule as actor. A directive that waits is settled through the
     /// `ScheduledOutcomes` port; the answer of one typed at once is the
-    /// return value.
+    /// return value. `joined` says the run holds a claim on the wake of a
+    /// target that is asleep: without it such a target is not queued for and
+    /// the answer is `Asleep`.
     ///
     /// # Errors
     /// `Storage` when the tree or the target cannot be read; `Invalid`
@@ -800,16 +890,22 @@ impl SendDirectiveHandler {
     pub fn queue_scheduled(
         &self,
         directive: &ScheduledDirective,
-    ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+        joined: bool,
+    ) -> Result<ScheduledQueue, HierarchyApplicationError> {
         let target = directive.target;
         validate_directive_text(&directive.text)?;
-        if !self
-            .targets
-            .is_running(target)
-            .map_err(HierarchyApplicationError::Storage)?
-        {
-            let refusal = not_running_error(&*self.targets, target, self.name_of(target));
-            return Err(HierarchyApplicationError::Invalid(refusal));
+        let arrival = match arrival_at(&*self.targets, target) {
+            // A run that joined the wake goes into its queue and keeps its
+            // fallback, which starts a new session (0025/FR-010, 0059/PB-4).
+            Err(HierarchyApplicationError::Invalid(HierarchyError::AsleepCannotContinue {
+                ..
+            })) if joined => Arrival::AfterWake,
+            other => other?,
+        };
+        // The run owns its claim on the wake, so an entry pushed with no claim
+        // behind it would wait for a wake that nobody starts (0059/D5).
+        if arrival == Arrival::AfterWake && !joined {
+            return Ok(ScheduledQueue::Asleep);
         }
         // Before the guard, so a full queue takes no slot of the schedule
         // window (as 0012 A6 does for agents).
@@ -817,11 +913,16 @@ impl SendDirectiveHandler {
             return Err(self.queue_full(target));
         }
         let scheduled_slot = self.reserve_scheduled_directive(target)?;
-        let outcome = self.accept_scheduled(directive, false);
+        let outcome = self.accept_scheduled(directive, false, arrival);
         if let Err(HierarchyApplicationError::Storage(_)) = &outcome {
             self.release_scheduled(scheduled_slot);
         }
-        outcome
+        outcome.map(|outcome| match outcome {
+            DirectiveOutcome::Waiting { position } if self.waits_for_wake(arrival, target) => {
+                ScheduledQueue::Outcome(DirectiveOutcome::WaitingForWake { position })
+            }
+            other => ScheduledQueue::Outcome(other),
+        })
     }
 
     /// Puts the objective of the temp that a schedule run just made in the
@@ -838,7 +939,7 @@ impl SendDirectiveHandler {
         directive: &ScheduledDirective,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         validate_directive_text(&directive.text)?;
-        self.accept_scheduled(directive, true)
+        self.accept_scheduled(directive, true, Arrival::AtOnce)
     }
 
     fn reserve_scheduled_directive(
@@ -865,9 +966,10 @@ impl SendDirectiveHandler {
         &self,
         directive: &ScheduledDirective,
         objective: bool,
+        arrival: Arrival,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         let target = directive.target;
-        if self.queue.claim_empty(target, self.clock.steady_now()) {
+        if arrival == Arrival::AtOnce && self.queue.claim_empty(target, self.clock.steady_now()) {
             if self.queue.is_closed() {
                 self.queue.release(target);
                 return Err(self.push_refusal(target, DirectivePush::Closed));
@@ -1283,13 +1385,6 @@ impl SendDirectiveHandler {
             .is_some_and(|removed| self.answer_withdrawn(&removed, reason))
     }
 
-    /// Ends the wait of the answer `entry_id` for the wake of its agent, so
-    /// it is typed under the delivery conditions; says whether it was
-    /// waiting for the wake (0055/D6).
-    pub fn end_wake_wait(&self, target: AgentId, entry_id: EntryId) -> bool {
-        self.queue.clear_awaiting_wake(target, entry_id)
-    }
-
     /// Withdraws every waiting directive and report that waits for one of
     /// the `agent_ids` of an archive or was sent by one, and records each
     /// (0044/FR-002). When the store cannot remove them, `retry_unremoved`
@@ -1323,8 +1418,9 @@ impl SendDirectiveHandler {
         target: AgentId,
         text: &str,
         slot: Option<DirectiveSlot>,
+        arrival: Arrival,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
-        if self.queue.claim_empty(target, self.clock.steady_now()) {
+        if arrival == Arrival::AtOnce && self.queue.claim_empty(target, self.clock.steady_now()) {
             if self.queue.is_closed() {
                 self.queue.release(target);
                 self.release_slot(slot);
@@ -1340,12 +1436,43 @@ impl SendDirectiveHandler {
             }
             self.queue.release(target);
         }
-        let position = self.push_directive(sender, target, text, Origin::Directive, slot)?;
-        Ok(DirectiveOutcome::Waiting { position })
+        let queued = self.push_directive(sender, target, text, Origin::Directive, slot)?;
+        let cause = EntryWakeCause::Directive {
+            sender,
+            entry: queued.entry_id,
+        };
+        Ok(self.after_push(arrival, target, cause, queued.position))
+    }
+
+    /// The answer for an entry that waits in `receiver`'s queue, and the wake
+    /// for it once the queue lock is released: `Waiting` for a receiver that
+    /// runs, `WaitingForWake` for one that is asleep or going to sleep
+    /// (0059/D5).
+    fn after_push(
+        &self,
+        arrival: Arrival,
+        receiver: AgentId,
+        cause: EntryWakeCause,
+        position: usize,
+    ) -> DirectiveOutcome {
+        if !self.waits_for_wake(arrival, receiver) {
+            return DirectiveOutcome::Waiting { position };
+        }
+        if let Some(receiver_wakes) = &self.receiver_wakes {
+            receiver_wakes.wake_for(receiver, cause);
+        }
+        DirectiveOutcome::WaitingForWake { position }
+    }
+
+    /// Whether a pushed entry waits for a wake: the receiver slept at
+    /// `receiving`, or went to sleep between that check and the push, which
+    /// the sleep step cannot see (0059/D5).
+    fn waits_for_wake(&self, arrival: Arrival, receiver: AgentId) -> bool {
+        arrival == Arrival::AfterWake || self.targets.is_asleep(receiver)
     }
 
     /// Puts an accepted directive at the end of its target's queue and
-    /// journals it once (PB-2); answers its place.
+    /// journals it once (PB-2); answers its id and its place.
     fn push_directive(
         &self,
         sender: AgentId,
@@ -1353,16 +1480,18 @@ impl SendDirectiveHandler {
         text: &str,
         origin: Origin,
         slot: Option<DirectiveSlot>,
-    ) -> Result<usize, HierarchyApplicationError> {
+    ) -> Result<QueuedEntry, HierarchyApplicationError> {
         let task = origin.task().cloned();
-        let pushed = self.queue.push(self.entry(
+        let waiting = self.entry(
             Sender::Agent(sender),
             self.name_of(sender),
             target,
             text,
             origin,
             false,
-        ));
+        );
+        let entry_id = waiting.entry_id;
+        let pushed = self.queue.push(waiting);
         // The count above was read under another lock; a second sender may
         // have filled the queue since (0012/FR-004). The refused directive
         // gives its slots back, so it counts toward no limit (0012/A6).
@@ -1376,7 +1505,7 @@ impl SendDirectiveHandler {
             return Err(self.journaled(sender, target, text, self.push_refusal(target, pushed)));
         };
         self.journal.record(sender, target, text, None);
-        Ok(position)
+        Ok(QueuedEntry { entry_id, position })
     }
 
     /// A new entry for a queue: a new id, version 1, and the accept times.
@@ -1675,10 +1804,11 @@ impl SendDirectiveHandler {
             Ok(true) => return self.deliver_kept(target),
             Ok(false) => {}
         }
-        // A target that runs again lets the paused counts of its entries run;
+        // A target that runs again, or sleeps, lets the paused counts of its
+        // entries run;
         // when the store cannot say so, the entries stay paused and the next
         // round tries again.
-        if self.targets.runs(target) == Ok(true)
+        if self.targets.counts_on(target) == Ok(true)
             && !self.queue.runs_again(target, self.clock.steady_now())
         {
             return;
@@ -1688,9 +1818,6 @@ impl SendDirectiveHandler {
             self.withdrawn(directive, EXPIRED);
         }
         let Some(head) = claim.head else {
-            if claim.held_for_wake {
-                self.drain_if_gone(target);
-            }
             return;
         };
         if self.is_stale_answer(&head) {
@@ -1708,15 +1835,6 @@ impl SendDirectiveHandler {
                 self.drain_gone(target);
             }
             Ok(Readiness::Busy) | Err(_) => self.queue.release(target),
-        }
-    }
-
-    /// For a round that claimed nothing because an answer waits for the wake
-    /// at the front: the entries behind it still leave when the target is
-    /// gone, and a deleted target takes the answer too.
-    fn drain_if_gone(&self, target: AgentId) {
-        if self.targets.readiness(target) == Ok(Readiness::Gone) {
-            self.drain_gone(target);
         }
     }
 
@@ -1741,7 +1859,7 @@ impl SendDirectiveHandler {
         } else {
             format!("{name} is no longer running")
         };
-        for directive in self.queue.drain_except_waking(target) {
+        for directive in self.queue.drain(target) {
             self.withdrawn(&directive, &reason);
         }
     }
@@ -2083,6 +2201,22 @@ impl SendDirectiveHandler {
     /// the target's records (0012/FR-005). A briefing update carries no one's
     /// words, so only the person's withdraw of it is recorded (0068/D8).
     fn withdrawn(&self, directive: &WaitingDirective, reason: &str) {
+        self.withdrawn_with(
+            directive,
+            reason,
+            ScheduledOutcome::Withdrawn(reason.to_owned()),
+        );
+    }
+
+    /// As `withdrawn`, with the outcome that the run of a scheduled entry
+    /// settles: the wake that failed settles `WakeFailed`, not `Withdrawn`
+    /// (0059/D8). An answer goes to `AnswerOutcomes` with the reason.
+    fn withdrawn_with(
+        &self,
+        directive: &WaitingDirective,
+        reason: &str,
+        outcome: ScheduledOutcome,
+    ) {
         if directive.origin.is_briefing_update() || self.answer_withdrawn(directive, reason) {
             return;
         }
@@ -2090,7 +2224,7 @@ impl SendDirectiveHandler {
             self.task_withdrawn(directive.target, task);
         }
         self.record_failure(directive, &format!("withdrawn before typing: {reason}"));
-        self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
+        self.settle(directive, outcome);
     }
 
     /// Records an entry that the office withdrew while it was kept, for a
@@ -2205,6 +2339,9 @@ mod task_steps;
 
 #[path = "waiting_list.rs"]
 mod waiting_list;
+
+#[path = "receiver_wake.rs"]
+mod receiver_wake;
 
 #[cfg(test)]
 #[path = "send_directive_handler.tests.rs"]

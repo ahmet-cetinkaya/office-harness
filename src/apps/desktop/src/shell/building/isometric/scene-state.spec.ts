@@ -9,8 +9,11 @@ import {
 import {
   nextSceneState,
   officeShowOf,
+  officeTextOf,
   PREPARING_TEXT,
-  SCENE_NOTICES,
+  REPORT_REASONS,
+  SCENE_ERROR_NAME,
+  SCENE_ERRORS,
   sceneStateAtStart,
   preparingCauseOf,
   type SceneEvent,
@@ -49,7 +52,7 @@ describe("sceneStateAtStart (0051/D8)", () => {
     expect(startOf(checkOf("available", null))).toEqual(AVAILABLE);
   });
 
-  test("a stored failure shows Flat with its reason", () => {
+  test("a stored failure shows the error with its reason", () => {
     expect(startOf(checkOf("unavailable", "too_slow"))).toEqual(TOO_SLOW);
     expect(startOf(checkOf("unavailable", "cannot_start"))).toEqual(
       CANNOT_START,
@@ -133,7 +136,7 @@ describe("nextSceneState (0051/D8)", () => {
   });
 });
 
-describe("what the Office view shows (0070/FR-004, FR-005)", () => {
+describe("what the Office view shows (0051/FR-005, 0070/FR-005)", () => {
   const ready = { isLastViewRestored: true, appVersion: VERSION };
 
   test("it prepares until the last view and the version are read and the check ends", () => {
@@ -156,13 +159,13 @@ describe("what the Office view shows (0070/FR-004, FR-005)", () => {
         appVersion: null,
         sceneState: CANNOT_START,
       }),
-    ).toBe("fallback");
+    ).toBe("error");
   });
 
-  test("an available scene shows the scene, and each reason shows the fallback", () => {
+  test("an available scene shows the scene, and each reason shows the error", () => {
     expect(officeShowOf({ ...ready, sceneState: AVAILABLE })).toBe("scene");
     for (const sceneState of [CANNOT_START, TOO_SLOW, LOST]) {
-      expect(officeShowOf({ ...ready, sceneState })).toBe("fallback");
+      expect(officeShowOf({ ...ready, sceneState })).toBe("error");
     }
   });
 
@@ -180,24 +183,44 @@ describe("the texts of the Office view (0070/FR-002, FR-005, SC-004)", () => {
   const REASONS: UnavailableReason[] = ["cannot_start", "too_slow", "lost"];
   const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-  test("each notice says what happened, that the flat office shows, and one next step, in at most 25 words", () => {
+  test("each error says what happened and the next steps, names no flat office, in at most 25 words", () => {
     for (const reason of REASONS) {
-      const notice = SCENE_NOTICES[reason];
-      expect(wordsOf(notice)).toBeLessThanOrEqual(25);
-      expect(notice).toContain("The flat office shows instead.");
-      expect(notice).toContain("Try again");
+      const error = SCENE_ERRORS[reason];
+      expect(wordsOf(error)).toBeLessThanOrEqual(25);
+      expect(error).not.toMatch(/flat/i);
+      expect(error).toContain("Try again");
+      expect(error).toContain("report the problem");
     }
   });
 
-  test("the notices are the texts of the spec", () => {
-    expect(SCENE_NOTICES).toEqual({
+  test("the errors are the texts of the table Error by reason (0072)", () => {
+    expect(SCENE_ERRORS).toEqual({
       cannot_start:
-        "The 3D office cannot start on this computer. The flat office shows instead. Select Try again to check again.",
+        "The 3D office cannot start on this computer. Select Try again to check again, or report the problem.",
       too_slow:
-        "This computer draws the 3D office too slowly. The flat office shows instead. Close other busy apps, then select Try again.",
-      lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
+        "This computer draws the 3D office too slowly. Close other busy apps, then select Try again, or report the problem.",
+      lost: "The 3D office stopped drawing. Select Try again to start it again, or report the problem.",
     });
     expect(PREPARING_TEXT).toBe("Preparing the 3D office.");
+  });
+
+  test("the report names the error by a fixed name and its reason (0072/FR-005)", () => {
+    expect(SCENE_ERROR_NAME).toBe("The Unavailable 3D office");
+    expect(REPORT_REASONS).toEqual({
+      cannot_start: "cannot start",
+      too_slow: "too slow",
+      lost: "lost",
+    });
+  });
+
+  test("the view says the Preparing text or the error text, and nothing while the scene shows", () => {
+    expect(officeTextOf("preparing", null)).toBe(PREPARING_TEXT);
+    expect(officeTextOf("scene", AVAILABLE)).toBeNull();
+    for (const reason of REASONS) {
+      expect(officeTextOf("error", { kind: "unavailable", reason })).toBe(
+        SCENE_ERRORS[reason],
+      );
+    }
   });
 });
 

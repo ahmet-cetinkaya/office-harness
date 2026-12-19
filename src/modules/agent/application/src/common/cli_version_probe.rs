@@ -7,7 +7,7 @@ use std::time::Duration;
 use agent_domain::value_objects::OfficeAdditions;
 
 use crate::common::interfaces::StatusCommandRunner;
-use crate::common::models::{CliVersion, StatusRun, StatusRunResult};
+use crate::common::models::{CliVersion, StatusRun, StatusRunResult, UNSAFE_BATCH_TEXT};
 use crate::common::sign_in_checker::environment_pairs;
 
 /// How long the version check may run before the start runs as a general
@@ -20,6 +20,9 @@ const VERSION_ARGUMENT: &str = "--version";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbedVersion {
     Found(CliVersion),
+    /// As `Found`, for a version with a pre-release suffix as the CLI
+    /// printed it: it counts as just below its release.
+    FoundPreRelease(CliVersion, String),
     /// The check ran, or could not run, and gave no version; the text says
     /// what happened.
     NoVersion(String),
@@ -60,10 +63,16 @@ impl CliVersionProbe {
             timeout: VERSION_CHECK_TIMEOUT,
         };
         match self.runner.run(&run) {
-            StatusRunResult::Ended { output, .. } => CliVersion::first_in(&output)
-                .map_or_else(|| ProbedVersion::NoVersion(output), ProbedVersion::Found),
+            StatusRunResult::Ended { output, .. } => match CliVersion::first_in(&output) {
+                Some(found) => match CliVersion::pre_release_suffix_in(&output) {
+                    Some(suffix) => ProbedVersion::FoundPreRelease(found, suffix),
+                    None => ProbedVersion::Found(found),
+                },
+                None => ProbedVersion::NoVersion(output),
+            },
             StatusRunResult::TimedOut => ProbedVersion::TimedOut,
             StatusRunResult::CouldNotRun(text) => ProbedVersion::NoVersion(text),
+            StatusRunResult::UnsafeBatch => ProbedVersion::NoVersion(UNSAFE_BATCH_TEXT.to_owned()),
             StatusRunResult::Skipped => {
                 ProbedVersion::NoVersion("the check did not run".to_owned())
             }

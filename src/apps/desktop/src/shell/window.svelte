@@ -11,6 +11,7 @@
   import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
+  import type { MenuAnchor } from "../modules/organization";
   import {
     INITIAL_NOTIFICATIONS,
     unreadCount,
@@ -90,8 +91,10 @@
     onannounce: (text: string) => void;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
-    /** Says that the Office view still prepares, or null while it shows a building (0070/D10). */
-    announcePreparing: (() => void) | null;
+    /** Says the Preparing text or the error of the Office view, or null while it shows the scene (0070/D10, 0072/FR-001). */
+    announceOfficeText: (() => void) | null;
+    /** Opens the menu of a floor from the Floors list; the Office view answers it when it shows. */
+    onfloormenu: (floorId: string, anchor: MenuAnchor) => void;
   }
 
   // The name shows until the core answers, and when it cannot.
@@ -110,7 +113,8 @@
     announcementCount = 0,
     onannounce,
     agentRegion = $bindable(null),
-    announcePreparing,
+    announceOfficeText,
+    onfloormenu,
   }: Props = $props();
 
   let notifications = $state<NotificationSnapshot>(INITIAL_NOTIFICATIONS);
@@ -297,14 +301,15 @@
   }
 
   // The Floors list shows the Office view at a floor, whichever view shows.
-  // While the Office view prepares it has no floor: a row clicked there keeps
-  // focus and says why, and a row that opens the Office view leaves the
-  // saying to the view, so the text is not said twice (0070/D10).
+  // While the Office view prepares or shows its error it has no floor: a row
+  // clicked there keeps focus and says why, and a row that opens the Office
+  // view leaves the saying to the view, so the text is not said twice
+  // (0070/D10, 0072/FR-001).
   async function showOfficeFloor(floorId: string): Promise<void> {
     isDrawerOpen = false;
     const wasOfficeShown = shownView === "office";
-    if (wasOfficeShown && announcePreparing !== null) {
-      announcePreparing();
+    if (wasOfficeShown && announceOfficeText !== null) {
+      announceOfficeText();
       return;
     }
     windowStore.openView("office");
@@ -347,6 +352,7 @@
     onshow={showView}
     floors={building.floors}
     onshowfloor={showOfficeFloor}
+    {onfloormenu}
     {isCompact}
     isOfficeHeld={hold.state.office !== null}
   >

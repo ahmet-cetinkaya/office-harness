@@ -150,6 +150,7 @@
       <FailureMessage
         id={ERROR_ID}
         lead="The agent was not created."
+        isReportable={!hasObjectiveProblem}
         message={failure}
       />
     {/if}

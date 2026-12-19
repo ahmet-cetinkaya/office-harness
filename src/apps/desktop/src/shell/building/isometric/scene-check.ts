@@ -24,7 +24,7 @@ export interface CheckDisplay {
   wait(delayMs: number): Promise<void>;
 }
 
-/** The copy of the scene that the check draws, unseen over the Flat building. */
+/** The copy of the scene that the check draws, unseen under the Preparing text. */
 export interface CheckedScene {
   /** Draws with the camera at `step` and reads one pixel back, so the frame's work ends in the frame. */
   drawCheckFrame(step: number): void;

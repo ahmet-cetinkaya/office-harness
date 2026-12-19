@@ -68,6 +68,12 @@ export function createTauriCoreClient(): CoreClient {
     exportTemplatesFile: (contents) =>
       call("export_templates_file", { contents }),
     importTemplatesFile: () => call("import_templates_file"),
+    exportOfficeFile: (exportId) => call("export_office_file", { exportId }),
+    importOfficeFile: () => call("import_office_file"),
+    previewOfficeImport: (uploadId) =>
+      call("preview_office_import", { uploadId }),
+    confirmOfficeImport: (importId) =>
+      call("confirm_office_import", { importId }),
   };
 }
 
@@ -82,6 +88,24 @@ export function pickFolder(): Promise<string | null> {
 /** The name of the machine that runs the office, for the status bar. */
 export function readMachineName(): Promise<string> {
   return call("machine_name");
+}
+
+/**
+ * What the core reads about the computer for the Report window (0072/D4). A
+ * null value is one that could not be read. The name, the account, and the
+ * home folder are only for removal and never go into an issue.
+ */
+export interface SystemInfo {
+  operatingSystem: string | null;
+  architecture: string;
+  displayServer: string | null;
+  computerName: string;
+  accountName: string | null;
+  homeFolder: string | null;
+}
+
+export function readSystemInfo(): Promise<SystemInfo> {
+  return call("system_info");
 }
 
 /**
@@ -101,6 +125,19 @@ export async function setWindowTitleCount(count: number): Promise<void> {
     await call("set_window_title", { count });
   } catch {
     // The count stays visible as text beside Needs you.
+  }
+}
+
+/**
+ * Shows an icon PNG in the running icons (0071/FR-002). A refusal is
+ * dropped: where the system keeps its icon, the person sees no error and
+ * the accent still changes (0071/FR-009).
+ */
+export async function setAppIcon(png: Uint8Array): Promise<void> {
+  try {
+    await invoke("set_app_icon", png);
+  } catch {
+    // The system keeps the icon it shows.
   }
 }
 

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { contrastRatio } from "./contrast";
+import { contrastRatio } from "../../shared/contrast";
 
 const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;
@@ -56,7 +56,9 @@ const part = (
 ): Pair => ({ name, front, back, minimum: PART_MINIMUM, designRatio });
 
 // The 34 pairs of the design's contrast table, then the colours that the
-// design does not have. The design ratios are the dark theme's.
+// design does not have. The design ratios are the dark theme's; the primary
+// ones are those of the default icon palette's accent, which replaced the
+// design's blue (0071/FR-007).
 const PAIRS: Pair[] = [
   text("main text on ground", "fg", "bg", 14.76),
   text("muted text on ground", "mut", "bg", 6.55),
@@ -70,8 +72,8 @@ const PAIRS: Pair[] = [
   text("accent status on plate", "acc", "plate", 7.78),
   text("plate name on plate", "fg", "plate", 11.5),
   text("muted status on plate", "mut", "plate", 5.1),
-  text("selected plate on primary", "pri-ink", "pri", 9.02),
-  text("primary button on primary", "pri-ink", "pri", 9.02),
+  text("selected plate on primary", "pri-ink", "pri", 6.89),
+  text("primary button on primary", "pri-ink", "pri", 6.89),
   text("floor label on slab", "mut", "slab", 6.86),
   text("floor need-you count on slab", "fg", "slab"),
   text("lead office on carpet", "mut", "carpet", 5.52),
@@ -84,11 +86,11 @@ const PAIRS: Pair[] = [
   part("control border on ground", "line", "bg", 3.46),
   part("control border on card", "line", "card", 3.33),
   part("control border on sidebar", "line", "s1", 3.27),
-  part("switch on primary", "pri-ink", "pri", 9.02),
+  part("switch on primary", "pri-ink", "pri", 6.89),
   part("switch knob off on card", "mut", "card", 6.31),
   part("needs you line on card", "acc", "card", 9.62),
   part("accent ring on floor", "acc", "floor", 8.93),
-  part("primary selection on floor", "pri", "floor", 7.91),
+  part("primary selection on floor", "pri", "floor", 5.77),
   part("focus ring on floor", "foc", "floor", 13.21),
   part("focus ring on card", "foc", "card", 14.23),
   part("focus ring on sidebar", "foc", "s1", 13.94),

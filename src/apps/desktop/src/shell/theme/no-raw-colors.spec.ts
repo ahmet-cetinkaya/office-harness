@@ -8,9 +8,13 @@ const SOURCE_ROOT = join(import.meta.dir, "../..");
 const SCANNED_EXTENSIONS = [".svelte", ".ts"];
 const SKIPPED_SUFFIX = ".spec.ts";
 const GENERATED_FOLDER = "generated";
-// The terminal palettes and the character art, flat and isometric, keep
-// their own colours.
-const OWN_COLOUR_FILES = ["terminal-theme.ts"];
+// The terminal palettes, the icon palettes and their schemes, and the
+// character art, flat and isometric, keep their own colours.
+const OWN_COLOUR_FILES = [
+  "terminal-theme.ts",
+  "icon-palettes.ts",
+  "palette-scheme.ts",
+];
 const OWN_COLOUR_FOLDERS = [
   "shell/assets/characters",
   "shell/building/isometric/art",

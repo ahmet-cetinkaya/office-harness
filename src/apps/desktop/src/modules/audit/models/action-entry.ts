@@ -52,6 +52,8 @@ const ACTION_TEXT: Record<string, string> = {
   answer: "Answered from Needs you",
   archive: "Archived",
   restore: "Restored",
+  export: "Exported the office",
+  import: "Imported the office",
 };
 
 /**
@@ -79,6 +81,8 @@ const DETAIL_ACTIONS: readonly string[] = [
   "answer",
   "archive",
   "restore",
+  "export",
+  "import",
 ];
 
 /**

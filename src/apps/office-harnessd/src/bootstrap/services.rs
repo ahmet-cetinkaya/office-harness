@@ -47,7 +47,8 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, GateInputs, NeedsYouBridge,
-    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, SystemClock,
+    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, StatusHookLaunch, SystemClock,
+    status_options_offer,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -93,9 +94,9 @@ pub struct Services {
     /// Takes the status-hook reports that passed the endpoint's checks
     /// (0024) in place of the status bridge. Only a test sets it, before the
     /// server binds.
-    /// Makes and removes the office settings files of `claude` sessions
-    /// (0024).
-    pub hook_files: StatusHookFiles,
+    /// Makes and ends the secrets, and the settings files of `claude`
+    /// sessions, of the status hooks (0024, 0057).
+    pub hook_launch: StatusHookLaunch,
     pub hook_reports: Option<Arc<dyn crate::server::HookReportSink>>,
 }
 
@@ -175,6 +176,7 @@ pub fn start_with(
     let machine = MachineRepository::new(connection.clone()).ensure_local(&host_name())?;
     let settings = SettingsRepository::new(connection.clone());
     let attribution = login.attribution;
+    let status_options = login.status_options.clone();
     let presence: Arc<dyn SessionPresence> = login
         .session_presence
         .clone()
@@ -191,14 +193,15 @@ pub fn start_with(
     )?;
     let events = EventHub::new();
     let access = build_access_services(config)?;
-    let hook_files = StatusHookFiles::new(
-        config.hooks_folder_path(),
+    let hook_launch = StatusHookLaunch::new(
+        StatusHookFiles::new(config.hooks_folder_path(), log.clone()),
         access.hook_secrets.clone(),
         Arc::new(SettingsRepository::new(connection.clone())),
         log.clone(),
+        status_options.unwrap_or_else(status_options_offer),
     );
     // No session runs yet, so no file in the folder belongs to one.
-    hook_files.sweep_stale();
+    hook_launch.sweep_stale();
     let agent_calls = AgentCalls {
         store: access.agent_calls.clone(),
         helper: CallHelper {
@@ -208,7 +211,7 @@ pub fn start_with(
                 .to_string(),
             server_file: config.server_file_path().display().to_string(),
         },
-        hook_files: hook_files.clone(),
+        hook_launch: hook_launch.clone(),
     };
     let agent = build_agent_services(
         &connection,
@@ -331,7 +334,7 @@ pub fn start_with(
         agent_bridge_store,
         orphan_sweep,
         session_processes,
-        hook_files,
+        hook_launch,
         hook_reports: None,
     };
     connect_sleep_gate(&services);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use hierarchy_domain::EntryId;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
 use crate::commands::send_directive::WaitingDirective;
@@ -16,6 +17,19 @@ pub enum Readiness {
     Gone,
 }
 
+/// How a directive or a report reaches its receiver (0059/FR-001).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Receiving {
+    /// The receiver runs: the entry is typed as it always was.
+    Runs,
+    /// Asleep or going to sleep, and its CLI can continue its last session.
+    Wakes { going_to_sleep: bool },
+    /// Asleep or going to sleep, and its CLI cannot continue (0001/FR-025).
+    CannotContinue { reason: String },
+    /// Stopped, exited, failed, interrupted, or missing.
+    NotRunning,
+}
+
 /// What one delivery did (0012/FR-003).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
@@ -26,11 +40,22 @@ pub enum Delivery {
     Unsubmitted,
 }
 
+/// How far the wake of a receiver has come (0059/FR-003).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WakeStage {
+    GoingToSleep,
+    Waking,
+    Checking,
+}
+
 /// Why the head of a target's queue waits, in the order the office checks
 /// the conditions (0058/FR-002). The wait that a queue position causes
 /// (`being_typed`, `behind`) is not a cause of the target and has no variant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WaitCause {
+    /// A wake of the agent runs or waits, or the agent is going to sleep:
+    /// nothing is typed, claimed, or drained until the wake ends (0059/D6).
+    BeingWoken(WakeStage),
     /// The agent is not in a state that takes input. `status_word` is the word
     /// the agent row shows. `drains` is true when the session is gone, so the
     /// queue is emptied; a starting agent only waits.
@@ -61,6 +86,7 @@ impl WaitCause {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
+            Self::BeingWoken(_) => "being_woken",
             Self::NotRunning { .. } => "not_running",
             Self::WorkingOnTurn => "working_on_turn",
             Self::PersonTyped => "person_typed",
@@ -167,6 +193,24 @@ pub trait DirectiveTarget: Send + Sync {
         self.is_running(agent_id)
     }
 
+    /// Whether the kept entries of the target may count again: it runs, or it
+    /// is asleep, where a wake or the 10 minutes decide each entry (0059/D6).
+    /// A host that wakes nothing answers as `runs`.
+    ///
+    /// # Errors
+    /// As `runs`.
+    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
+        self.runs(agent_id)
+    }
+
+    /// How a directive or a report reaches the agent: typed now, after a wake
+    /// that the office starts, or not at all (0059/FR-001). Asked at sending,
+    /// in the place of `is_running`.
+    ///
+    /// # Errors
+    /// The store's own failure when the target cannot be read.
+    fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String>;
+
     /// The first condition that keeps the office from typing into the target
     /// now, or `Ready` when none does (0058/FR-002). With `for_task` the head
     /// is a task directive: the startup prompt that the office typed into a
@@ -193,6 +237,71 @@ pub trait DirectiveTarget: Send + Sync {
     fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
         self.wait_cause(agent_id, true).map(WaitCause::readiness)
     }
+}
+
+/// Why an entry asks for a wake, and which entry it is (0059/FR-001).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryWakeCause {
+    Directive { sender: AgentId, entry: EntryId },
+    Report { sender: AgentId, entry: EntryId },
+}
+
+/// Wakes a receiver that is asleep or going to sleep. Called after the queue
+/// lock is released, once per accepted entry of a `Receiving::Wakes`
+/// receiver; the host decides whether a wake starts or joins one that runs.
+pub trait ReceiverWakes: Send + Sync {
+    fn wake_for(&self, receiver: AgentId, cause: EntryWakeCause);
+}
+
+/// What the host's wake book does for one wake. Every call runs inside the
+/// queue lock, so the host takes no other lock behind it.
+pub trait WakeMarks {
+    /// Marks the wake as settling; false means the wake must remove nothing.
+    fn settle(&mut self) -> bool;
+    /// A person entry waits: the wake becomes the person's.
+    fn person_entry(&mut self);
+    /// Ends the wake in the book, for a wake that has no entry left.
+    fn finish(&mut self);
+}
+
+/// Chosen by the kind of wake, not by how it ended (0059/D8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettleScope {
+    /// A wake on directive that the person did not join: a waiting person
+    /// entry makes the step remove nothing.
+    DirectiveWake,
+    /// The person's, an answer's, or a schedule's wake, or a wake on
+    /// directive that the person joined: every entry of the wake goes.
+    HeldWake,
+}
+
+/// Who the start of a wake is recorded for (0059/D7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WakeActor {
+    Sender {
+        id: AgentId,
+        name: String,
+        is_report: bool,
+    },
+    Schedule(ScheduleId),
+    Person,
+    Office,
+}
+
+/// How the sweep before a wake ended (0059/D7 step 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SweepEnd {
+    /// Start with this actor; `person_joined` when a person entry waits.
+    GoOn {
+        actor: WakeActor,
+        person_joined: bool,
+    },
+    /// Settled in the decision step: no entry is left, or a hold covers the
+    /// receiver.
+    Settled {
+        reason: String,
+        row_two_actor: WakeActor,
+    },
 }
 
 /// Delivers one directive to a target agent's session: the text as one
@@ -321,6 +430,10 @@ pub enum ScheduledOutcome {
     /// (0063/FR-003). The run result is `withdrawn`; no notification of its
     /// own goes out, because the start sends one for all lost entries.
     LostAtStart,
+    /// The wake of the receiver ended without a continued session, so the
+    /// entry was withdrawn with the wake's reason (0059/FR-004). The run result
+    /// is `failed`.
+    WakeFailed(String),
     /// The person withdrew the entry from the waiting list (0058/FR-003).
     /// `text` is the text of the entry, and `objective` says it was the
     /// objective of a temp that the run created.

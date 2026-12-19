@@ -83,6 +83,14 @@ fn a_timeout_and_a_failed_start_give_no_answer() {
 }
 
 #[test]
+fn an_unsafe_batch_start_is_a_start_that_could_not_run() {
+    assert_eq!(
+        answer_of(&StatusRunResult::UnsafeBatch),
+        SignInAnswer::NoAnswer(NoAnswerReason::CouldNotRun(UNSAFE_BATCH_TEXT.to_owned()))
+    );
+}
+
+#[test]
 fn a_quoted_line_is_visible_and_capped() {
     let line = quoted_line("  \u{1b}[31mNot logged in\u{202e}\u{7f}\u{9b}  ");
     assert_eq!(line, "␛[31mNot logged in\\u202E␡\\u009B");

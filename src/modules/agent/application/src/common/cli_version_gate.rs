@@ -157,10 +157,16 @@ impl CliVersionGate {
     ) -> VersionDecision {
         let PlannedCheck { cli, minimum, .. } = planned;
         match self.probe.version(&planned.program, folder, additions) {
-            ProbedVersion::Found(found) if found >= *minimum => VersionDecision::Supported,
-            ProbedVersion::Found(found) => VersionDecision::General(format!(
-                "{cli} {found} is older than {minimum}, so it runs as a general command"
-            )),
+            ProbedVersion::Found(found) | ProbedVersion::FoundPreRelease(found, _)
+                if found >= *minimum =>
+            {
+                VersionDecision::Supported
+            }
+            ProbedVersion::Found(found) | ProbedVersion::FoundPreRelease(found, _) => {
+                VersionDecision::General(format!(
+                    "{cli} {found} is older than {minimum}, so it runs as a general command"
+                ))
+            }
             ProbedVersion::NoVersion(_) => VersionDecision::General(format!(
                 "{cli} gave no version, so it runs as a general command"
             )),

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent, ArchiveMark } from "../../agent";
 import type { AgentPlace } from "./organization-tree";
-import { removeAction, rowActions } from "./row-actions";
+import { removeAction, rowActions, withAddedEntries } from "./row-actions";
 
 function agentRow(place: AgentPlace, status: string) {
   const agent = { id: "a", name: "Ada", status } as Agent;
@@ -206,5 +206,43 @@ describe("removeAction", () => {
         archive: null,
       }),
     ).toBe(null);
+  });
+});
+
+describe("withAddedEntries", () => {
+  const ADDED = [{ id: "new_member", label: "New member" }];
+
+  test("keeps the row actions first and adds the entries after them", () => {
+    const actions = rowActions(agentRow("member", "working"));
+    const items = withAddedEntries(actions, ADDED);
+    expect(items.map((item) => item.label)).toEqual([
+      ...actions.map((action) => action.label),
+      "New member",
+    ]);
+  });
+
+  test("puts the added entries in a group that no agent action has", () => {
+    const actions = rowActions(agentRow("member", "working"));
+    const items = withAddedEntries(actions, ADDED);
+    const addedGroup = items[items.length - 1].group;
+    expect(actions.some((action) => action.group === addedGroup)).toBe(false);
+  });
+
+  test("shows an entry that the row offers once, as the row's action", () => {
+    const actions = rowActions(agentRow("ceo", "working"));
+    const items = withAddedEntries(actions, [
+      { id: "new_team", label: "New team" },
+      { id: "new_agent", label: "New agent" },
+    ]);
+    const labels = items.map((item) => item.label);
+    expect(labels.filter((label) => label === "New team")).toHaveLength(1);
+    expect(labels[labels.length - 1]).toBe("New agent");
+  });
+
+  test("returns the row actions alone when nothing is added", () => {
+    const actions = rowActions(agentRow("member", "working"));
+    expect(withAddedEntries(actions, []).map((item) => item.id)).toEqual(
+      actions.map((action) => action.id),
+    );
   });
 });

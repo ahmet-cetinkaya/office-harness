@@ -40,7 +40,7 @@
       role="radio"
       aria-checked={selected === choice}
       tabindex={selected === choice ? 0 : -1}
-      class="min-h-[26px] rounded-md border border-hair px-3 text-ui text-fg hover:bg-s2 aria-checked:border-pri aria-checked:bg-pri/15 aria-checked:font-medium aria-checked:text-pri"
+      class="min-h-[26px] rounded-md border border-hair px-3 text-ui text-fg hover:bg-s2 aria-checked:border-pri aria-checked:bg-pri/15 aria-checked:font-medium"
       onclick={() => onchoose(choice)}
       onkeydown={moveChoice}
     >

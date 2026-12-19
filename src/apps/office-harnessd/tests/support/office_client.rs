@@ -413,13 +413,15 @@ pub fn recording_body(records: &Path, rest: &str) -> String {
 /// number is claimed with `mkdir`, which fails when another run holds it, and
 /// a taken number is drawn again. It writes each argument on its own line to a
 /// temporary file and moves that file into place, so the arguments file
-/// appears whole. A redirection comes first in each command, so a digit that
-/// ends a value is never read as a handle number.
+/// appears whole, empty when the start has no arguments (the loop then writes
+/// nothing, and a missing file would hide the start). A redirection comes
+/// first in each command, so a digit that ends a value is never read as a
+/// handle number.
 #[cfg(windows)]
 pub fn recording_body(records: &Path, rest: &str) -> String {
     let folder = records.display();
     format!(
-        ":pick_record\nset RECORD=%RANDOM%%RANDOM%\nmkdir \"{folder}\\claim-%RECORD%\" 2>nul || goto pick_record\n>\"{folder}\\key-%RECORD%\" echo %OFFICE_KEY%\nfor %%a in (%*) do >>\"{folder}\\partial-%RECORD%\" echo %%a\nmove /y \"{folder}\\partial-%RECORD%\" \"{folder}\\args-%RECORD%\" >nul\n{rest}"
+        ":pick_record\nset RECORD=%RANDOM%%RANDOM%\nmkdir \"{folder}\\claim-%RECORD%\" 2>nul || goto pick_record\n>\"{folder}\\key-%RECORD%\" echo %OFFICE_KEY%\n>\"{folder}\\partial-%RECORD%\" type nul\nfor %%a in (%*) do >>\"{folder}\\partial-%RECORD%\" echo %%a\nmove /y \"{folder}\\partial-%RECORD%\" \"{folder}\\args-%RECORD%\" >nul\n{rest}"
     )
 }
 

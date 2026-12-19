@@ -31,7 +31,17 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
-  import { OrganizationView, type SelectedPlace } from "./modules/organization";
+  import {
+    OrganizationView,
+    type MenuAnchor,
+    type SelectedPlace,
+  } from "./modules/organization";
+  import {
+    closeReport,
+    ReportWindow,
+    setAgentKindsSource,
+    shownReport,
+  } from "./modules/report";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -40,12 +50,13 @@
   } from "./modules/hierarchy";
   import { TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
   import {
     officeShowOf,
-    PREPARING_TEXT,
+    officeTextOf,
     type SceneState,
   } from "./shell/building/isometric/scene-state";
   import { createLastViewWriter } from "./shell/last-view-writer";
@@ -95,6 +106,10 @@
   // Whether this computer shows the scene; the window keeps it across views,
   // so a loss of this session holds until "Try again" (0051/FR-005).
   let sceneState = $state<SceneState | null>(null);
+  // Set by the Office view while it shows; the Floors list opens floor menus through it.
+  let openFloorMenuFromList = $state<
+    ((floorId: string, anchor: MenuAnchor) => void) | null
+  >(null);
   readAppVersion().then(
     (version) => (appVersion = version),
     () => (appVersion = UNKNOWN_APP_VERSION),
@@ -108,12 +123,19 @@
       () => (isLastViewRestored = true),
     );
   });
-  // While the Office view prepares, a Floors list row in it says so instead
-  // of moving focus to a floor that does not show yet (0070/D10).
-  const announcePreparing = $derived(
-    officeShowOf({ isLastViewRestored, appVersion, sceneState }) === "preparing"
-      ? () => announce(PREPARING_TEXT)
+  // While the Office view prepares or shows its error, a Floors list row in
+  // it says so instead of moving focus to a floor that does not show
+  // (0070/D10, 0072/FR-001).
+  const officeText = $derived(
+    panel.office.snapshot.phase === "ready"
+      ? officeTextOf(
+          officeShowOf({ isLastViewRestored, appVersion, sceneState }),
+          sceneState,
+        )
       : null,
+  );
+  const announceOfficeText = $derived(
+    officeText === null ? null : () => announce(officeText),
   );
   let lastWrittenView = "";
   $effect(() => {
@@ -216,6 +238,14 @@
   let boardSnapshot = $state(INITIAL_BOARD);
   $effect(() => panel.board.subscribe((next) => (boardSnapshot = next)));
 
+  // The Report window reads the kinds of the agents when it opens; only
+  // the kinds reach an issue, and none while the app is not connected.
+  setAgentKindsSource(() =>
+    isConnected && panel.office.snapshot.phase === "ready"
+      ? agentKindsOf(panel.office.snapshot.agents.map((agent) => agent.command))
+      : null,
+  );
+
   onMount(() => {
     void connection.start();
     void panel.office.controller.watch();
@@ -232,26 +262,36 @@
     void hierarchy.watch();
     void panel.templates.watch();
     void panel.board.watch();
+    void panel.backup.watch();
     void osNotificationTap();
   });
+
+  function loadOffice(): void {
+    void panel.office.controller.load();
+    void panel.notifications.load();
+    void panel.hold.load();
+    void panel.sweep.load();
+    void panel.needsYou.load();
+    void hierarchy.load();
+    void panel.templates.load();
+    void panel.board.load();
+    void panel.schedules.refresh();
+  }
 
   // The office is loaded again on each new connection, because events that
   // arrived while the app was disconnected are lost.
   $effect(() => {
     if (isConnected) {
-      void panel.office.controller.load();
-      void panel.notifications.load();
-      void panel.hold.load();
-      void panel.sweep.load();
-      void panel.needsYou.load();
-      void hierarchy.load();
-      void panel.templates.load();
-      void panel.board.load();
+      loadOffice();
       // The person's shortcuts apply in the scene too, so the one shared
       // copy loads before any view needs it.
       void loadShortcuts(client);
     }
   });
+
+  // An import replaces the whole office, so every store reads it again, and
+  // a window that stayed open shows the imported office (0061 D17).
+  $effect(() => panel.backup.whenReplaced(loadOffice));
 
   // The window title shows the count in both views (0008 D7, FR-009). The
   // title is set by the core, which takes only the number.
@@ -330,7 +370,8 @@
   {/if}
   {#if shownView === "office"}
     <BuildingView
-      store={panel.office}
+      {panel}
+      {hierarchy}
       {building}
       needsYou={needsYouSnapshot}
       projectChoice={panel.projectChoice}
@@ -344,6 +385,8 @@
       {appVersion}
       onSceneCheck={windowStore.setSceneCheck}
       bind:sceneState
+      bind:openFloorMenuFromList
+      isFloorsListHidden={windowStore.state.layoutMode === "icons"}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "organization"}
@@ -418,7 +461,8 @@
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
-    {announcePreparing}
+    {announceOfficeText}
+    onfloormenu={(floorId, anchor) => openFloorMenuFromList?.(floorId, anchor)}
     bind:agentRegion
   >
     {#snippet banner()}
@@ -478,4 +522,8 @@
     announcement={boardSnapshot.announcement}
     count={boardSnapshot.announcementCount}
   />
+{/if}
+<!-- One Report window for every Report button of the app (0072/FR-004). -->
+{#if shownReport() !== null}
+  <ReportWindow request={shownReport()!} onclose={closeReport} />
 {/if}

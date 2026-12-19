@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{FileView, SessionPresence, WorktreeManager};
 use agent_domain::value_objects::Settings;
 use agent_infrastructure::services::{
@@ -21,8 +22,8 @@ use terminal_presentation::handlers::TerminalHandlers;
 
 use super::StorageAlerts;
 use crate::bridges::{
-    HookSessions, PersonInput, SignInEnds, SignInWatchTiming, TerminalEvents, TerminalLauncher,
-    WaitTracker,
+    HookSessions, PendingRetries, PersonInput, SignInEnds, SignInWatchTiming, TerminalEvents,
+    TerminalLauncher, WaitTracker,
 };
 use crate::config::Config;
 
@@ -52,6 +53,9 @@ pub struct TerminalServices {
     /// The runs that the sign-in watch stopped, for the status bridge (0019).
     pub sign_in_ends: SignInEnds,
     pub sign_in_timing: SignInWatchTiming,
+    /// The starts that wait for their retry without the status options, and
+    /// what decides them (0057 D11).
+    pub pending_retries: PendingRetries,
 }
 
 /// The environment a launched agent starts from: the server's own, and the
@@ -66,6 +70,10 @@ pub struct LoginSetup {
     /// The check that a CLI still stores a session; `None` is the real one.
     /// Tests give a slow or scripted one (0053 D5).
     pub session_presence: Option<Arc<dyn SessionPresence>>,
+    /// What the office offers a CLI with run options; `None` is the real
+    /// one for this system. A test gives one that a Windows run can take
+    /// (0057 D8).
+    pub status_options: Option<StatusOptionsOffer>,
 }
 
 impl LoginSetup {
@@ -79,6 +87,7 @@ impl LoginSetup {
             attribution: AttributionTiming::default(),
             sign_in_watch: SignInWatchTiming::default(),
             session_presence: None,
+            status_options: None,
         }
     }
 }
@@ -141,6 +150,7 @@ pub fn build_terminal_services(
             .with_hook_sessions(hook_sessions.clone()),
         hook_sessions,
         sign_in_ends: SignInEnds::default(),
+        pending_retries: PendingRetries::default(),
         sign_in_timing: sign_in_watch,
     })
 }

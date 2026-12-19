@@ -14,20 +14,24 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, FOLDER_PICK_FAILED,
-    LINK_OPEN_FAILED, LOGIN_START_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED,
-    WINDOW_TITLE_FAILED,
+    APP_ICON_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET,
+    FOLDER_PICK_FAILED, LINK_OPEN_FAILED, LOGIN_START_FAILED, OFFICE_FILE_FAILED, START_FAILED,
+    START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
+use crate::app_icon;
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
+use crate::office_files;
+use crate::office_transfer;
 use crate::repository_links;
 use crate::server_process::{self, LoginStartError};
+use crate::system_info;
 use crate::template_files;
 
 /// The machine name when the system gives none; the server uses the same one.
@@ -49,6 +53,8 @@ const CODE_EDITOR_SETTING: &str = "code_editor";
 
 /// The name that the save dialog offers for the export file.
 const EXPORT_FILE_NAME: &str = "office-harness-templates.json";
+const OFFICE_FILE_NAME: &str = "office-backup.json";
+const OFFICE_FILE_FILTER: &str = "Office backup";
 
 /// The title that shows how many agents need the user (0008 D7).
 fn window_title(count: u32) -> String {
@@ -83,7 +89,21 @@ pub async fn send_request(
     kind: String,
     fields: Option<Map<String, Value>>,
 ) -> Result<Value, ApiError> {
+    refuse_core_only_kind(&kind)?;
     connection.request(kind, fields.unwrap_or_default()).await
+}
+
+/// The chunk, page, preview, and confirm kinds carry the office file text or
+/// start its loops, which never pass the webview (0061 D6); only the core
+/// commands below send them.
+fn refuse_core_only_kind(kind: &str) -> Result<(), ApiError> {
+    if office_transfer::is_core_only_kind(kind) {
+        return Err(ApiError::new(
+            CORE_ONLY_REQUEST,
+            format!("{kind} is sent by the app core only"),
+        ));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -170,6 +190,33 @@ pub fn set_window_title(window: WebviewWindow, count: u32) -> Result<(), ApiErro
         .map_err(|error| ApiError::new(WINDOW_TITLE_FAILED, error.to_string()))
 }
 
+/// Shows the icon of the picked palette in the running icons (0071/FR-002).
+/// The body is the PNG that the webview drew; `app_icon` keeps it to one
+/// small size. The webview drops a refusal: an icon that the system keeps is
+/// not an error (0071/FR-009).
+#[tauri::command]
+pub fn set_app_icon(window: WebviewWindow, request: Request<'_>) -> Result<(), ApiError> {
+    let InvokeBody::Raw(png) = request.body() else {
+        return Err(ApiError::new(
+            APP_ICON_FAILED,
+            "the icon must be raw PNG bytes",
+        ));
+    };
+    let icon = app_icon::decode_icon(png)
+        .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    window
+        .set_icon(icon)
+        .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    #[cfg(target_os = "macos")]
+    {
+        let png = png.clone();
+        window
+            .run_on_main_thread(move || app_icon::show_dock_icon(&png))
+            .map_err(|error| ApiError::new(APP_ICON_FAILED, error.to_string()))?;
+    }
+    Ok(())
+}
+
 /// The name of the machine that runs the office. The app and the server run
 /// on one machine (0031/A8), so the status bar reads it here and not from the
 /// server. The name stays "localhost" for a machine that has none.
@@ -184,6 +231,13 @@ pub fn machine_name() -> String {
     } else {
         name
     }
+}
+
+/// The system values of the Report window and the values that the issue text
+/// must remove (0072/D4). The webview adds the renderer and the agent kinds.
+#[tauri::command]
+pub fn system_info() -> system_info::SystemInfo {
+    system_info::read(machine_name())
 }
 
 /// What an export did. A closed dialog is not a failure.
@@ -258,9 +312,108 @@ pub async fn import_templates_file(app: AppHandle) -> Result<Option<String>, Api
     .map_err(|error| ApiError::new(TEMPLATE_FILE_FAILED, error.to_string()))?
 }
 
-/// Opens a page of the repository in the system browser (0042). The core
-/// refuses any other address, so the webview cannot open one. The launcher
-/// can wait a moment for the browser, so it runs off the main thread.
+fn office_file_failure(error: &office_files::OfficeFileError) -> ApiError {
+    ApiError::new(OFFICE_FILE_FAILED, error.to_string())
+}
+
+fn office_task_failure(error: impl std::fmt::Display) -> ApiError {
+    ApiError::new(OFFICE_FILE_FAILED, error.to_string())
+}
+
+/// Takes no path: it writes only to the path the person picks in its own
+/// save dialog, never inside the data folder of the server. It pulls the
+/// prepared export and saves it owner-only (0061 D11). It answers the name of
+/// the saved file, never its folder, or `None` when the dialog is closed.
+/// After a save the webview sends `office.export.done`; after `None`,
+/// `cancel`.
+#[tauri::command]
+pub async fn export_office_file(
+    app: AppHandle,
+    connection: State<'_, Connection>,
+    export_id: String,
+) -> Result<Option<String>, ApiError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter(OFFICE_FILE_FILTER, &["json"])
+            .set_file_name(OFFICE_FILE_NAME)
+            .blocking_save_file();
+        picked_path(picked, OFFICE_FILE_FAILED)
+    })
+    .await
+    .map_err(office_task_failure)??;
+    let Some(target) = picked else {
+        return Ok(None);
+    };
+    let file_name = target
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let bytes = office_transfer::download_export(connection.inner(), &export_id).await?;
+    let data_folder = connection.data_folder_path();
+    tauri::async_runtime::spawn_blocking(move || {
+        office_files::write_export_file(&target, &bytes, &data_folder)
+    })
+    .await
+    .map_err(office_task_failure)?
+    .map_err(|error| office_file_failure(&error))?;
+    Ok(Some(file_name))
+}
+
+/// Takes no path: it reads only the file the person picks in its own open
+/// dialog, sends it to the server in chunks, and answers the upload id, or
+/// `None` when the dialog is closed.
+#[tauri::command]
+pub async fn import_office_file(
+    app: AppHandle,
+    connection: State<'_, Connection>,
+) -> Result<Option<String>, ApiError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter(OFFICE_FILE_FILTER, &["json"])
+            .blocking_pick_file();
+        picked_path(picked, OFFICE_FILE_FAILED)?
+            .map(|path| {
+                office_files::read_import_file(&path).map_err(|error| office_file_failure(&error))
+            })
+            .transpose()
+    })
+    .await
+    .map_err(office_task_failure)??;
+    let Some(bytes) = picked else {
+        return Ok(None);
+    };
+    office_transfer::upload_import(connection.inner(), &bytes)
+        .await
+        .map(Some)
+}
+
+/// The whole preview of an uploaded file, joined from its pages, as
+/// `{ import_id, preview }`; or the refusal of the file as the server sent it.
+#[tauri::command]
+pub async fn preview_office_import(
+    connection: State<'_, Connection>,
+    upload_id: String,
+) -> Result<Value, ApiError> {
+    office_transfer::preview_import(connection.inner(), &upload_id).await
+}
+
+/// Confirms the import and answers the whole result, joined from its pages;
+/// or the refusal as the server sent it.
+#[tauri::command]
+pub async fn confirm_office_import(
+    connection: State<'_, Connection>,
+    import_id: String,
+) -> Result<Value, ApiError> {
+    office_transfer::confirm_import(connection.inner(), &import_id).await
+}
+
+/// Opens a page of the repository, or the support page, in the system browser
+/// (0042). The core refuses any other address, so the webview cannot open
+/// one. The launcher can wait a moment for the browser, so it runs off the
+/// main thread.
 #[tauri::command]
 pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
     tauri::async_runtime::spawn_blocking(move || repository_links::open_repository_link(&url))

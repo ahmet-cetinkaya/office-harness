@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { OfficeBackupSection } from "../../backup";
   import { CodeEditorSection } from "../../code-editor";
   import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
+  import { IconColorSection } from "../../icon-color";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
@@ -21,7 +23,7 @@
   let { store, onannounce }: Props = $props();
 
   const HEADING_ID = "settings-heading";
-  // The order and words of the groups (0049/FR-001).
+  // The order and words of the groups (0049/FR-001 as 0071 modified it).
   const GROUPS = {
     safety: {
       id: "settings-safety-heading",
@@ -39,12 +41,24 @@
       description:
         "How you open folders, how terminals look, and which keys run actions.",
     },
+    appearance: {
+      id: "settings-appearance-heading",
+      title: "Appearance",
+      description: "How the app icon and the accent color look.",
+    },
     security: {
       id: "settings-security-heading",
       title: "Security",
-      description: "Keys that agents read, and the token of this office.",
+      description:
+        "Keys that agents read, the token of this office, and its backup file.",
     },
   } as const;
+
+  // The sections read the office once when they mount, so an import mounts
+  // them again; a stale form would otherwise write the old values back
+  // (0061 D17). The backup section stays, because it shows the result.
+  let replaceCount = $state(0);
+  $effect(() => store.backup.whenReplaced(() => (replaceCount += 1)));
 
   const agents = $derived(
     store.office.snapshot.agents.map((agent) => ({
@@ -62,9 +76,12 @@
   >
     Settings
   </h1>
-  {@render group(GROUPS.safety, safetyGroup)}
-  {@render group(GROUPS.agents, agentsGroup)}
-  {@render group(GROUPS.editor, editorGroup)}
+  {#key replaceCount}
+    {@render group(GROUPS.safety, safetyGroup)}
+    {@render group(GROUPS.agents, agentsGroup)}
+    {@render group(GROUPS.editor, editorGroup)}
+  {/key}
+  {@render group(GROUPS.appearance, appearanceGroup)}
   {@render group(GROUPS.security, securityGroup)}
 </section>
 
@@ -99,7 +116,14 @@
   <ShortcutsSection client={store.office.client} />
 {/snippet}
 
+{#snippet appearanceGroup()}
+  <IconColorSection {onannounce} />
+{/snippet}
+
 {#snippet securityGroup()}
-  <SecretsSection controller={store.secrets} {agents} {onannounce} />
-  <TokenSection controller={store.token} />
+  {#key replaceCount}
+    <SecretsSection controller={store.secrets} {agents} {onannounce} />
+    <TokenSection controller={store.token} />
+  {/key}
+  <OfficeBackupSection controller={store.backup} {onannounce} />
 {/snippet}

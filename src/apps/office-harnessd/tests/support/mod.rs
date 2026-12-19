@@ -8,6 +8,7 @@ pub mod fake_cli;
 pub mod git_repo;
 pub mod git_repository;
 pub mod guard;
+pub mod held_wakes;
 pub mod hook_client;
 pub mod kept_lab;
 pub mod lead;

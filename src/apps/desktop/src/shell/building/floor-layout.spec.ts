@@ -2,7 +2,6 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  columnsFor,
   floorLayout,
   isFloorPinned,
   LEAD_OFFICE_FIXED_PART,
@@ -67,25 +66,6 @@ describe("floorLayout", () => {
     expect(
       floorLayout({ regionWidth: 689, floorAreaHeight: 603 }).isCeoPinned,
     ).toBe(false);
-  });
-});
-
-describe("columnsFor", () => {
-  const layout = floorLayout({ regionWidth: 689, floorAreaHeight: TALL });
-
-  test("a floor with a lead office has the columns beside it", () => {
-    expect(columnsFor(layout, "team")).toBe(3);
-  });
-
-  test("the compact CEO floor has at most 3 columns, fewer in a narrow region", () => {
-    const wide = floorLayout({ regionWidth: 1200, floorAreaHeight: TALL });
-    const narrow = floorLayout({ regionWidth: 300, floorAreaHeight: TALL });
-    expect(columnsFor(wide, "ceo")).toBe(3);
-    expect(columnsFor(narrow, "ceo")).toBe(1);
-  });
-
-  test("the No team floor has the open columns", () => {
-    expect(columnsFor(layout, "no-team")).toBe(4);
   });
 });
 

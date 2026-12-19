@@ -65,7 +65,8 @@ impl SleepAgentHandler {
     ///
     /// # Errors
     /// `NotFound`; `Conflict` when the agent does not wait for input or the
-    /// gate names a reason to stay awake, both without a record; `Internal`
+    /// gate names a reason to stay awake, also right after it marks the agent as
+    /// going to sleep, both without a record; `Internal`
     /// when the child cannot be ended, and `Conflict` when it had ended on
     /// its own, both of which record the failure and leave the status to the
     /// CLI (FR-009).
@@ -81,6 +82,12 @@ impl SleepAgentHandler {
             return Err(ApplicationError::Conflict(reason));
         }
         let _scope = GateScope::begin(&*self.gate, agent_id);
+        // A directive or a report accepted after the first check waits in the
+        // queue now, so the agent stays awake and the entry is typed
+        // (0059/OD-12).
+        if let Some(reason) = self.gate.blocking_reason(agent_id) {
+            return Err(ApplicationError::Conflict(reason));
+        }
         let outcome = self.ender.sleep(&mut agent);
         let failure = outcome.as_ref().err().map(ToString::to_string);
         let detail = format!("idle for {idle_minutes} minutes");

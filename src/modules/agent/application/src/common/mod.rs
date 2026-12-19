@@ -10,6 +10,7 @@ pub mod cli_version_probe;
 pub mod command_line;
 pub mod continuation;
 pub mod errors;
+pub mod hook_options_gate;
 pub mod interfaces;
 pub mod lookup;
 pub mod models;

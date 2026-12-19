@@ -1,10 +1,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { MenuAnchor } from "../../modules/organization";
   import Character from "../assets/characters/character.svelte";
+  import { characterKindOf } from "../assets/characters/character-kind";
+  import { mascotLookOf } from "../assets/characters/mascot-looks";
   import type { Desk } from "./building";
   import { CARD_WIDTH, placeCard, type CardPlacement } from "./card-placement";
   import DeskArt from "./desk-art.svelte";
   import { accessibleName, type DeskFacts } from "./desk-text";
+  import { pointerAnchorOf } from "./pointer-anchor";
   import { motionTimingOf } from "./motion";
   import { GLYPH_SIZE, statusGlyphPath } from "./status-glyph";
 
@@ -19,6 +23,8 @@
     /** Click: opens the agent in the agent region. */
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
+    /** Secondary click: opens the agent menu at the pointer (0075/FR-001). */
+    onmenu: (desk: Desk, anchor: MenuAnchor) => void;
     /**
      * In the Isometric style the scene draws the desk and its character, and
      * the desk leaves this much room for them instead of drawing its own art.
@@ -37,6 +43,7 @@
     onkey,
     onopen,
     onfocusdesk,
+    onmenu,
     sceneArt = null,
   }: Props = $props();
 
@@ -47,6 +54,11 @@
   let isPointerOver = $state(false);
   let isDismissed = $state(false);
   const timing = $derived(motionTimingOf(desk.agentId));
+  /** The mascot that the scene draws at this desk, for tests (0076/D7). */
+  const sceneMascot = $derived.by(() => {
+    const kind = characterKindOf(desk.agent.command);
+    return `${kind}:${mascotLookOf(kind)}`;
+  });
   const plateTone = $derived(
     isSelected
       ? "border-pri bg-pri text-pri-ink"
@@ -89,6 +101,13 @@
 
   function dismissCard(event: KeyboardEvent): void {
     if (event.key === ESCAPE && isCardShown) isDismissed = true;
+  }
+
+  // The button holds the plate and the room of the drawn mascot, so one
+  // handler serves both; the page's own menu never shows (0075/FR-005).
+  function openMenuAtPointer(event: MouseEvent): void {
+    event.preventDefault();
+    onmenu(desk, pointerAnchorOf(event));
   }
 
   // A button clicks on the release of Space, which the building took as select.
@@ -146,6 +165,7 @@
     }}
     onkeydown={(event) => onkey(event, desk)}
     onkeyup={keepSpaceFromClicking}
+    oncontextmenu={openMenuAtPointer}
     onclick={(event) => onopen(desk.agentId, event.currentTarget)}
   >
     {#if sceneArt === null}
@@ -167,6 +187,7 @@
         style:height="{sceneArt.height}px"
         data-scene-art
         data-desk-props={sceneArt.propsKey}
+        data-mascot={sceneMascot}
       >
         {@render needsYouSign()}
       </span>
