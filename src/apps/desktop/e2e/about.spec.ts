@@ -16,6 +16,16 @@ const BUILD_VERSION = "0.1.0";
 const SERIOUS_IMPACTS = ["serious", "critical"];
 // The browser in the tests checks the origin, as the app's webview does.
 const CROSS_ORIGIN = { "access-control-allow-origin": "*" };
+// Layout units are a fraction of a pixel; centered parts may round apart.
+const CENTER_TOLERANCE_PX = 2;
+const LINK_NAMES = [
+  "Repository",
+  "Issues",
+  "Releases",
+  "License",
+  "Documentation",
+  SUPPORT_LABEL,
+];
 
 type ReleaseResponder = (route: Route) => Promise<void>;
 
@@ -109,6 +119,56 @@ test("the About view shows the name, the tagline, and the version the build set"
     view.getByText("A self-hosted control room for AI agent CLIs."),
   ).toBeVisible();
   await expect(view.getByTestId("app-version")).toHaveText("0.4.2-rc.1");
+});
+
+test("the header centers the icon, the name, the tagline, and the version", async ({
+  page,
+}) => {
+  await openWindow(page, {}, { appVersion: BUILD_VERSION });
+  await answerReleases(page, NO_RELEASE);
+  await openAbout(page);
+
+  const content = page.locator('[aria-labelledby="about-heading"]');
+  const contentBox = await content.boundingBox();
+  expect(contentBox).not.toBeNull();
+  const contentMiddle = contentBox!.x + contentBox!.width / 2;
+  const headerParts = [
+    content.locator("header svg").first(),
+    content.getByText("office-harness", { exact: true }),
+    content.getByText("A self-hosted control room for AI agent CLIs."),
+    content.getByText(`Version ${BUILD_VERSION}`),
+  ];
+  for (const part of headerParts) {
+    const box = await part.boundingBox();
+    expect(box).not.toBeNull();
+    expect(
+      Math.abs(box!.x + box!.width / 2 - contentMiddle),
+    ).toBeLessThanOrEqual(CENTER_TOLERANCE_PX);
+  }
+});
+
+test("the links and the release link show as buttons with an icon", async ({
+  page,
+}) => {
+  await openWindow(page, {}, { appVersion: BUILD_VERSION });
+  await answerReleases(page, releaseTagged("v0.2.0"));
+  await openAbout(page);
+
+  const view = shownView(page, "About");
+  const linkButtons = [
+    ...LINK_NAMES.map((name) =>
+      view
+        .getByRole("region", { name: "Links" })
+        .getByRole("link", { name, exact: true }),
+    ),
+    view
+      .getByRole("region", { name: "Updates" })
+      .getByRole("link", { name: /release page of version 0\.2\.0/ }),
+  ];
+  for (const link of linkButtons) {
+    await expect(link).toHaveCSS("border-top-width", "1px");
+    await expect(link.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  }
 });
 
 test("a newer release shows its version and opens its page in the browser", async ({
