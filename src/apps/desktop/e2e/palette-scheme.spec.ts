@@ -14,8 +14,9 @@ const SERIOUS_IMPACTS = ["serious", "critical"];
 
 /**
  * The window tokens of a palette that a test reads, per theme: Nord's own
- * colors, with its control border lighter for contrast, and Dracula's own
- * dark colors with the neutral light grays in its hue (0083).
+ * colors, with its control border lighter for contrast, Dracula's own
+ * dark colors with the neutral light grays in its hue, and GitHub Primer's
+ * dark colors (0083).
  */
 const SCHEMES = {
   "teal-navy": {
@@ -29,6 +30,9 @@ const SCHEMES = {
   dracula: {
     dark: { bg: "#282a36", card: "#21222c", fg: "#f8f8f2", line: "#6272a4" },
     light: { bg: "#f2f3f5", card: "#ffffff", fg: "#1a1b22", line: "#737898" },
+  },
+  "github-dark": {
+    dark: { bg: "#0d1117", card: "#151b23", fg: "#f0f6fc", line: "#656c76" },
   },
 } as const;
 
@@ -119,6 +123,17 @@ test.describe("Palette color scheme", () => {
     expect(await tokensOf(page)).toEqual(SCHEMES.dracula.dark);
     await page.reload();
     expect(await tokensOf(page)).toEqual(SCHEMES.dracula.dark);
+  });
+
+  test("Dark (GitHub style) paints GitHub Primer's dark ground", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    await page.getByRole("radio", { name: "Dark (GitHub style)" }).click();
+    await expect
+      .poll(() => tokensOf(page), { timeout: SCHEME_UPDATE_BUDGET_MS })
+      .toEqual(SCHEMES["github-dark"].dark);
+    expect(await groundOf(page)).toBe(SCHEMES["github-dark"].dark.bg);
   });
 
   for (const scheme of ["dark", "light"] as const) {
