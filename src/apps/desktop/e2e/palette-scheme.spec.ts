@@ -12,19 +12,23 @@ const STORAGE_KEY = "office-harness.icon-color";
 const SCHEME_UPDATE_BUDGET_MS = 1000;
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
-/** The window tokens of a palette that a test reads, per theme. */
+/**
+ * The window tokens of a palette that a test reads, per theme: Nord's own
+ * colors, with its control border lighter for contrast, and Dracula's own
+ * dark colors with the neutral light grays in its hue (0083).
+ */
 const SCHEMES = {
   "teal-navy": {
     dark: { bg: "#141414", card: "#181818", fg: "#e6e6e6", line: "#6b6b6b" },
     light: { bg: "#f3f3f2", card: "#ffffff", fg: "#1c1c1c", line: "#7a7a7a" },
   },
   nord: {
-    dark: { bg: "#0d1518", card: "#0f191c", fg: "#e2e7e8", line: "#44727e" },
-    light: { bg: "#eff4f6", card: "#ffffff", fg: "#181c1e", line: "#4e8190" },
+    dark: { bg: "#2e3440", card: "#3b4252", fg: "#d8dee9", line: "#818da5" },
+    light: { bg: "#eceff4", card: "#e5e9f0", fg: "#2e3440", line: "#4c566a" },
   },
   dracula: {
-    dark: { bg: "#181120", card: "#1c1426", fg: "#e8e5eb", line: "#7b5da8" },
-    light: { bg: "#f5f2f8", card: "#ffffff", fg: "#1d1b22", line: "#896db1" },
+    dark: { bg: "#282a36", card: "#21222c", fg: "#f8f8f2", line: "#6272a4" },
+    light: { bg: "#f2f3f5", card: "#ffffff", fg: "#1a1b22", line: "#737898" },
   },
 } as const;
 

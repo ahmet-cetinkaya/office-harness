@@ -34,7 +34,10 @@ test("US2/S1: the Theme card comes first in Appearance with Match system selecte
   await expect(
     group.getByRole("radio", { name: "Match system" }),
   ).toBeChecked();
-  const appearance = page.getByRole("region", { name: "Appearance" });
+  const appearance = page.getByRole("region", {
+    name: "Appearance",
+    exact: true,
+  });
   await expect(appearance.getByRole("heading", { level: 3 })).toHaveText([
     "Theme",
     "App icon color",

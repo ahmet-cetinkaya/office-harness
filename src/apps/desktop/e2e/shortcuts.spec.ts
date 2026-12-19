@@ -253,7 +253,8 @@ test("the table shows when Settings opens, with no disclosure, and shows a chang
   await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
   await openView(page, "Settings");
   const section = shortcutsSection(page);
-  await expect(section.locator("details")).toHaveCount(0);
+  // Only the "Read more" disclosure of the card is left; the table is outside it.
+  await expect(section.locator("details table")).toHaveCount(0);
   await expect(rowOf(page, "Switch agent")).toBeVisible();
   await expect(
     section.getByRole("button", { name: "Reset all shortcuts" }),
