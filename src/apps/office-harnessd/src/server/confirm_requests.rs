@@ -156,9 +156,10 @@ async fn checked_again(state: &ServerState, item: &ConfirmationItem) -> Result<(
         return Err(refused(ASKER_ROLE_LOST));
     }
     let target = target_in_subtree(state, item, &rows).await?;
-    if let Some(target) = target
-        && let Some(reason) = state.hold_service.refusal(asker, target, &rows)
-    {
+    // An archived agent or a project has no hold of its own; the office and
+    // the asker's holds still apply to it (FR-005).
+    let hold_target = target.unwrap_or(asker);
+    if let Some(reason) = state.hold_service.refusal(asker, hold_target, &rows) {
         return Err(Outcome::ended(ConfirmationState::Refused, reason));
     }
     if item.action == ConfirmationAction::OwnChange {

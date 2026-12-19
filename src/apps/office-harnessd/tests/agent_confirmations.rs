@@ -384,3 +384,64 @@ async fn the_rules_refuse_with_the_reason_and_the_eleventh_item_is_refused() {
         MAX_OPEN_ITEMS
     );
 }
+
+/// The three items of the open requests below, each asked by the CEO: a
+/// restore and a permanent delete of the archived `ann`, and a project delete.
+async fn archived_target_items(fixture: &mut Fixture, ann: &str, round: &str) -> [String; 3] {
+    let folder = format!("{}/{round}", fixture.office.work_path());
+    std::fs::create_dir_all(&folder).expect("folder");
+    let project = ok(
+        &mut fixture.client,
+        "project.create",
+        json!({"name": round, "folder": folder}),
+    )
+    .await;
+    [
+        opened(&fixture.ceo, "agent.restore", &json!({"agent_id": ann})).await,
+        opened(&fixture.ceo, "agent.delete", &json!({"agent_id": ann})).await,
+        opened(
+            &fixture.ceo,
+            "project.delete",
+            &json!({"project_id": project["id"]}),
+        )
+        .await,
+    ]
+}
+
+/// Accepts each item while a hold is set and expects it refused with the
+/// hold's reason.
+async fn accepted_while_held(fixture: &mut Fixture, items: &[String; 3], reason: &str) {
+    for item in items {
+        let answer = confirm(&mut fixture.client, item, true).await;
+        assert_eq!(answer["result"]["state"], "refused", "{answer}");
+        assert_eq!(answer["result"]["reason"], reason, "{answer}");
+    }
+}
+
+/// FR-005: an office hold or a hold of the asker set after the request
+/// refuses the accept of a restore, a permanent delete, and a project delete,
+/// which have no active agent target of their own.
+#[tokio::test]
+async fn a_hold_set_after_the_request_refuses_the_accept_of_an_archived_target() {
+    let mut fixture = fixture().await;
+    let ann = fixture.ann.clone();
+    let ceo_id = fixture.ceo_id.clone();
+    let archive = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
+    let accepted = confirm(&mut fixture.client, &archive, true).await;
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+
+    let items = archived_target_items(&mut fixture, &ann, "office").await;
+    ok(&mut fixture.client, "hold.set", json!({})).await;
+    accepted_while_held(&mut fixture, &items, "the office is on hold").await;
+    ok(&mut fixture.client, "hold.release", json!({})).await;
+
+    let items = archived_target_items(&mut fixture, &ann, "asker").await;
+    ok(&mut fixture.client, "hold.set", json!({"agent_id": ceo_id})).await;
+    accepted_while_held(&mut fixture, &items, "the agent ceo is on hold").await;
+
+    assert!(
+        ids_of(&mut fixture.client, "agent.list_archived")
+            .await
+            .contains(&ann)
+    );
+}
