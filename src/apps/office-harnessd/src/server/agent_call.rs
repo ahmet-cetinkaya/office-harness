@@ -61,7 +61,7 @@ const SCHEDULE_PREFIX: &str = "schedule.";
 /// The definition change goes to its own gateway path: the role, the
 /// subtree, the switch, the secret-holder rule, the hold, and the limit decide
 /// there (0037). It is not in `ALLOWED_REQUESTS`.
-const DEFINITION_UPDATE: &str = "agent.update";
+pub(super) const DEFINITION_UPDATE: &str = "agent.update";
 
 /// The persona change takes the same gateway path as the definition change,
 /// with its own answer (0068 D6). It is not in `ALLOWED_REQUESTS` either.

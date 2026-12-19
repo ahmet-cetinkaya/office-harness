@@ -673,6 +673,24 @@ impl AgentGateway {
         self.sweep_gate.wait_until_done().await
     }
 
+    /// Drops what deleted agents left behind: their holds (0007 D10), their
+    /// Needs you items (0008 D2) and the confirmation items of a deleted
+    /// asker or target (0074 D14), the schedules that sent to them (0025
+    /// D13), their secret grants (0026/FR-009), and their pending retries
+    /// with their marks (0057 D11).
+    fn forget_deleted_agents(&self) {
+        self.holds.forget_deleted_agents();
+        self.needs_you.forget_deleted_agents();
+        self.needs_you.stale_confirmations_of_deleted_agents();
+        if let Some(schedules) = self.schedules.get() {
+            schedules.forget_removed_targets();
+        }
+        if let Some(secrets) = &self.secrets {
+            secrets.forget_deleted_agents();
+        }
+        self.forget_deleted_retries();
+    }
+
     /// As `run`, and keeps the answer of the start that a temp create makes.
     pub(crate) fn run_detailed(&self, request: &Request) -> Ran {
         if request.kind == ACTIONS_REQUEST {
@@ -732,25 +750,10 @@ impl AgentGateway {
             self.publish_taken_retry_failure(request, taken_retry.as_ref());
         }
         if request.kind == DELETE_REQUEST {
-            // A deleted agent leaves no hold behind (0007 D10); a subtree
-            // delete takes the same path. It runs on failure too, because a
-            // subtree delete that fails part way keeps the agents it already
-            // deleted, and pruning a missing agent's hold is idempotent.
-            self.holds.forget_deleted_agents();
-            // The same for the Needs you items (0008 D2), and the
-            // confirmation items of a deleted asker or target (0074 D14).
-            self.needs_you.forget_deleted_agents();
-            self.needs_you.stale_confirmations_of_deleted_agents();
-            // And the schedules that sent to a removed agent (0025 D13).
-            if let Some(schedules) = self.schedules.get() {
-                schedules.forget_removed_targets();
-            }
-            // And the secret grants (0026/FR-009).
-            if let Some(secrets) = &self.secrets {
-                secrets.forget_deleted_agents();
-            }
-            // And the pending retries of 0057 D11, with their marks.
-            self.forget_deleted_retries();
+            // A subtree delete takes the same path. It runs on failure too,
+            // because a subtree delete that fails part way keeps the agents it
+            // already deleted, and each cleanup is idempotent.
+            self.forget_deleted_agents();
         }
         self.record_refused_person_create(request, &response);
         if let Some(minutes) = kept_idle_minutes(request, &response) {

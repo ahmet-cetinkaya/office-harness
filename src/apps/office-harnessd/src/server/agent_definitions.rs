@@ -14,8 +14,8 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
 use super::agent_call::{
-    MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target, refuse_outside_subtree,
-    smuggled_field, target_of, truncated,
+    DEFINITION_UPDATE, MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target,
+    refuse_outside_subtree, smuggled_field, target_of, truncated,
 };
 use super::agent_confirmations::{own_change_named, request_own_change};
 use super::agent_requests::DefinitionAnswered;
@@ -155,14 +155,15 @@ async fn check_caller(
         return Err(response);
     }
     // An own command or folder is the one change of the agent itself that
-    // the person may accept.
+    // the person may accept; a persona has no such change.
     if target == caller_id
-        && let Some(change) = own_change_named(&request)
+        && request.kind == DEFINITION_UPDATE
+        && let Some(change) = own_change_named(request)
     {
-        if let Some(refusal) = secret_holder_refusal(state, caller_id, &request, target).await {
-            return refusal;
+        if let Some(refusal) = secret_holder_refusal(state, caller_id, request, target).await {
+            return Err(refusal);
         }
-        return request_own_change(state, caller_id, &request, &change, &rows).await;
+        return Err(request_own_change(state, caller_id, request, &change, &rows).await);
     }
     // The agent itself is no descendant of itself, so its own definition is
     // refused here too.
