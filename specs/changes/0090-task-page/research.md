@@ -26,7 +26,7 @@ Date: 2026-12-20. Scope: a markdown editor for the card body and comments (US4, 
 
 | Library | License | Version that meets the cutoff | Size (gzip) | Raw HTML by default | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `micromark` with `micromark-extension-gfm` | MIT | micromark 4.0.3; the GFM extension version and date are not checked | 14.8 kB plus the extension | escaped | CommonMark compliant; the same parser family that Milkdown uses through remark, so editor and renderer agree |
+| `micromark` with `micromark-extension-gfm` | MIT | micromark 4.0.3; the GFM extension version and date are not checked | 14.8 kB plus the extension | escaped | CommonMark compliant; the same parser family that Milkdown uses through remark, so editor and renderer agree. Its default link filter keeps links with no scheme (relative) and `irc`, `ircs`, and `xmpp` links, and it keeps `img src` for `http` and `https` (`allowDangerousProtocol` in its readme), so its default output does not meet FR-005 alone |
 | `markdown-it` | MIT | 15.0.3 (2026-10-16) | about 40 kB | off with `html: false`; refuses `javascript:` | task lists need a plugin |
 | `marked` (already a dependency, 18.3.0) | MIT | 18.4.0 (2026-11-30) | about 17 kB | passes raw HTML through | needs a sanitizer such as DOMPurify (about 10.7 kB) or a renderer that escapes HTML tokens; the file preview keeps it in an isolated frame (0039) |
 | `@humanspeak/svelte-markdown` | MIT | 2.4.0 (about 2026-12-04) | not measured | renders raw HTML as components | its docs say it is not a complete sanitizer; inline `style` is not cleaned |
@@ -35,7 +35,11 @@ Date: 2026-12-20. Scope: a markdown editor for the card body and comments (US4, 
 ## Recommendation
 
 - **Editor: Milkdown Crepe 7.23.1.** It is the only candidate with a toolbar, a block list on `/`, tables, and task lists out of the box, it is markdown-native, and it has accessibility options for the label and the Tab key. Its size is acceptable for a local desktop app, and `CrepeBuilder` drops the parts the body does not use (math, the code-block language packs).
-- **Renderer: `micromark` 4.0.3 with `micromark-extension-gfm`.** It escapes HTML and refuses unsafe link schemes by default, so no sanitizer is needed, and it is the parser family that Crepe already brings in, so it adds almost nothing. The page handles link clicks itself and opens them with the system browser (FR-005).
+- **Renderer: `micromark` 4.0.3 with `micromark-extension-gfm`, and a filter of its own.** It escapes raw HTML by default, and it is the parser family that Crepe already brings in, so it adds almost nothing. Its default output still breaks FR-005: it keeps relative, `irc`, `ircs`, and `xmpp` links, and it writes `img` elements with `http` and `https` sources. The plan therefore adds one filter, as a micromark HTML extension or as a pass over the syntax tree (mdast or hast) before output:
+  - every image becomes text: its alt text and its address, the address a link only under the next rule;
+  - an `href` stays only for the schemes `http`, `https`, and `mailto` (compared without case, after the same decoding that the browser does); every other link, relative ones included, becomes text;
+  - no other element or attribute that loads a resource is written.
+  The filter is tested with the hostile texts of SC-005. The content security policy of the packaged app (`img-src 'self' data:`) blocks a remote load as a second wall, but FR-005 does not rest on it. The page handles link clicks itself and asks the desktop app to open them; the desktop app's own process opens only `http`, `https`, and `mailto` addresses, whatever the page sends (FR-005).
 - **Runner-up: Carta-md 4.11.5** with `micromark` as the renderer instead of its own viewer. It is Svelte-native and keeps the markdown exactly as written, but it is a source editor, not what-you-see, so it fits option (b) or (c) of Open question 3.
 
 ## Checks for the plan
@@ -45,10 +49,13 @@ Date: 2026-12-20. Scope: a markdown editor for the card body and comments (US4, 
 3. Pin `micromark-extension-gfm` to a release on or before the cutoff and record its date.
 4. Check paste of HTML and of images into Crepe: HTML must become markdown text or plain text; an image paste goes to the attachment flow (US7), not into the body (A9).
 5. Measure the built size with only the features in use, and the time to open a card page with an 8,192-character body.
-6. Opening a link with the system browser needs a way that the app has not used yet (the Tauri opener plugin or a command of the desktop core); check its release date against the cutoff.
+6. Opening a link with the system browser needs a way that the app has not used yet (the Tauri opener plugin or a command of the desktop core); check its release date against the cutoff. The scheme check (`http`, `https`, `mailto` only) lives in the desktop core, not only in the page, so a page that is tricked into asking for another address gets a refusal.
+7. Build the renderer filter above and run SC-005 against the rendered body, a comment, and the editor.
+8. Check whether `preserveSource` keeps bidirectional and zero-width characters as they are, and how the editor can show them in visible form without changing the kept text (FR-005).
 
 ## Sources
 
+- micromark link and image defaults (`allowDangerousProtocol`, the safe protocol lists): `https://github.com/micromark/micromark/tree/main/packages/micromark#readme`.
 - npm registry metadata: `https://registry.npmjs.org/@milkdown/crepe`, `@tiptap/markdown`, `carta-md`, `micromark`, `markdown-it`, `marked`, `@humanspeak/svelte-markdown`, `svelte-exmarkdown`, `@codemirror/lang-markdown`, `prosemirror-markdown`, `lexical`.
 - Bundle sizes: `https://bundlephobia.com/package/@milkdown/crepe`, `https://bundlephobia.com/package/@tiptap/starter-kit`.
 - Crepe API and builder: `https://github.com/Milkdown/milkdown/blob/main/docs/api/crepe.md`; `preserveSource`: `https://github.com/Milkdown/milkdown/pull/2557`; Svelte 5 example: `https://github.com/orgs/Milkdown/discussions/2247`.
