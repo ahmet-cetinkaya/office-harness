@@ -81,10 +81,10 @@ impl SessionLayout for AgyLayout {
         };
         match workspaces_of(&index.join(SUMMARIES_FILE), id) {
             Ok(Some(workspaces)) => {
-                first_workspace(&workspaces).map_or(SessionFile::Rejected, |working_folder| {
+                folders_of(&workspaces).map_or(SessionFile::Rejected, |working_folders| {
                     SessionFile::Session(SessionMeta {
                         id: id.to_owned(),
-                        working_folder,
+                        working_folders,
                     })
                 })
             }
@@ -136,15 +136,17 @@ fn workspaces_of(index: &Path, id: &str) -> rusqlite::Result<Option<String>> {
         .optional()
 }
 
-/// The first workspace is the folder that `agy` started in; others come
-/// from `--add-dir`.
-fn first_workspace(workspaces: &str) -> Option<PathBuf> {
+/// The folder that `agy` started in and the folders of `--add-dir`, in the
+/// sorted order that `agy` 1.4.8 writes, so the first one is not always the
+/// folder it started in. `None` when the list or an address cannot be read.
+fn folders_of(workspaces: &str) -> Option<Vec<PathBuf>> {
     let addresses: Value = serde_json::from_str(workspaces).ok()?;
-    addresses
+    let folders: Vec<PathBuf> = addresses
         .as_array()?
-        .first()?
-        .as_str()
-        .and_then(path_of_file_address)
+        .iter()
+        .map(|address| address.as_str().and_then(path_of_file_address))
+        .collect::<Option<_>>()?;
+    (!folders.is_empty()).then_some(folders)
 }
 
 /// The path of a `file://` address: `file:///home/a%20b` is `/home/a b`,

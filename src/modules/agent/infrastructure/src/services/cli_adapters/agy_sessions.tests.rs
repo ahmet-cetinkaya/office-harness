@@ -162,8 +162,10 @@ fn a_conversation_of_another_folder_is_not_taken() {
     assert!(matches!(tracking.resolve(), TrackedSession::Unmatched(_)));
 }
 
+/// `agy` sorts the folders of the index, so a folder of `--add-dir` that
+/// sorts first comes before the folder that it started in.
 #[test]
-fn only_the_first_workspace_is_the_folder_of_the_conversation() {
+fn a_conversation_is_found_when_an_added_folder_comes_before_the_folder() {
     let fixture = fixture();
     let mut tracking = begin(&fixture);
 
@@ -174,6 +176,20 @@ fn only_the_first_workspace_is_the_folder_of_the_conversation() {
             file_address(Path::new("/elsewhere")),
             file_address(&fixture.folder),
         ],
+    );
+
+    assert_eq!(tracking.resolve(), TrackedSession::Found(id(1)));
+}
+
+#[test]
+fn a_conversation_with_an_unreadable_folder_is_not_taken() {
+    let fixture = fixture();
+    let mut tracking = begin(&fixture);
+
+    write_conversation(
+        &fixture,
+        &id(1),
+        &[file_address(&fixture.folder), "not an address".to_owned()],
     );
 
     assert!(matches!(tracking.resolve(), TrackedSession::Unmatched(_)));
