@@ -215,6 +215,13 @@ fn command_of(target: &str) -> Value {
 #[tokio::test]
 async fn a_lead_changes_the_command_of_a_stopped_member_with_one_record_and_one_notice() {
     let mut fixture = fixture().await;
+    // The worker's quiet period adds a waiting item of its own; let it land
+    // before the count, so the count changes only by what the update adds.
+    let worker = fixture.worker_id.clone();
+    fixture
+        .client
+        .wait_for_status(&worker, "waiting_for_input")
+        .await;
     let items_before = fixture.needs_you_count().await;
     let member = fixture.member_id.clone();
 
