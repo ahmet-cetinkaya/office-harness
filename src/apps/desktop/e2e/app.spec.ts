@@ -249,3 +249,82 @@ test("a page without the desktop core says so", async ({ page }) => {
   );
   await expectNoAccessibilityViolations(page);
 });
+
+test.describe("0085 friendlier server screens", () => {
+  const SERVER_STATES = [
+    { status: "loading" },
+    { status: "busy" },
+    { status: "not_reachable" },
+    { status: "not_authorized" },
+    {
+      status: "version_mismatch",
+      server_version: "0.0.9",
+      app_version: "0.1.0",
+      can_restart: true,
+    },
+  ] as const;
+
+  for (const state of SERVER_STATES) {
+    test(`0085/SC-001: the '${state.status}' card sits in the middle and fits a narrow window`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openWith(page, { initialState: state });
+
+      const card = page.locator("main section");
+      await expect(card).toBeVisible();
+      const box = await card.boundingBox();
+      expect(box).not.toBeNull();
+      expect(Math.abs(box!.x + box!.width / 2 - 640)).toBeLessThanOrEqual(2);
+      expect(Math.abs(box!.y + box!.height / 2 - 400)).toBeLessThanOrEqual(2);
+
+      await page.setViewportSize({ width: 320, height: 800 });
+      const hasSidewaysScroll = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(hasSidewaysScroll).toBe(false);
+    });
+  }
+
+  test("0085/SC-002: the main action of a screen has the focus", async ({
+    page,
+  }) => {
+    await openWith(page, { initialState: { status: "not_reachable" } });
+    await expect(
+      page.getByRole("button", { name: "Start server" }),
+    ).toBeFocused();
+
+    await page.evaluate(() =>
+      window.__mockCore.push({ status: "not_authorized" }),
+    );
+    await expect(
+      page.getByRole("button", { name: "Check again" }),
+    ).toBeFocused();
+  });
+
+  test("0085/SC-003: a failed start shows where the server log is, ready to copy", async ({
+    page,
+  }) => {
+    await openWith(page, {
+      initialState: { status: "not_reachable" },
+      startServer: {
+        outcome: "fail",
+        code: "start_failed",
+        message: "the server program could not be started",
+      },
+    });
+
+    await page.getByRole("button", { name: "Start server" }).click();
+    const place = page.locator("code", { hasText: "server.log" });
+    await expect(place).toBeVisible();
+    await page.getByRole("button", { name: "Copy" }).click();
+
+    await expect(page.getByText("Copied")).toBeVisible();
+    expect(await page.evaluate(() => window.__mockCore.readClipboard())).toBe(
+      await place.textContent(),
+    );
+    await expectNoAccessibilityViolations(page);
+  });
+});
