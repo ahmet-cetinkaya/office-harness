@@ -4,7 +4,9 @@
  * The light signal between desks (0081): a pushed action record entry of one
  * agent toward another shows a line and a pulse between their desks in the
  * signal layer, within the limits of the spec. The page records the layer's
- * changes itself, so the timings do not depend on the test's polling.
+ * changes itself, so the timings do not depend on the test's polling. The
+ * timed tests run on the page's paused clock and move it on themselves: the
+ * signals then see the same times on a loaded runner as on a quiet one.
  */
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -18,12 +20,13 @@ import {
 } from "./support/building-fixtures";
 import {
   holdSceneCheck,
+  pauseClock,
   preparingText,
   recordLiveTexts,
   sceneError,
   setPageHidden,
 } from "./support/isometric-fixtures";
-import { storedOfficeView } from "./support/mock-core";
+import { storedOfficeView, type OfficeSeed } from "./support/mock-core";
 import { agentHeading, openWindow } from "./support/window-fixtures";
 
 const SECOND_MS = 1_000;
@@ -41,6 +44,8 @@ const BURST_EVENTS = 40;
 const BURST_SPAN_MS = 5_000;
 const QUIET_MS = 3_000;
 const PREPARING_HOLD_MS = 3_000;
+/** A few frames of the paused clock: enough for a pushed signal to show. */
+const FRAMES_MS = 100;
 const NOT_CHECKED = storedOfficeView(null);
 
 /** A CEO, three teams of three, and two agents without a role: 12 agents. */
@@ -73,14 +78,38 @@ declare global {
   }
 }
 
-/** Opens the Office view with the scene and waits until a signal can show. */
-async function openScene(page: Page): Promise<void> {
-  await openWindow(page, twelveAgents());
+/** Waits until the scene shows, so a signal can show. */
+async function expectLayerReady(page: Page): Promise<void> {
   await expect(signalLayer(page)).toHaveAttribute("data-ready", "true", {
     timeout: 30_000,
   });
+}
+
+/** Opens the Office view with the scene and waits until a signal can show. */
+async function openScene(page: Page): Promise<void> {
+  await openWindow(page, twelveAgents());
+  await expectLayerReady(page);
   await recordSignals(page);
 }
+
+/**
+ * Opens the scene on the page's fake clock and stops it: from then on time
+ * moves only by `passTime`, so frames, waits, and fades never run late.
+ */
+async function openSceneOnPausedClock(
+  page: Page,
+  office: OfficeSeed = twelveAgents(),
+): Promise<void> {
+  await page.clock.install();
+  await openWindow(page, office);
+  await expectLayerReady(page);
+  await pauseClock(page);
+  await recordSignals(page);
+}
+
+/** Moves the paused clock on; the page draws each frame on the way. */
+const passTime = (page: Page, ms: number): Promise<void> =>
+  page.clock.runFor(ms);
 
 /** Records each signal's start and end, and each change of the layer. */
 async function recordSignals(page: Page): Promise<void> {
@@ -134,28 +163,36 @@ interface Entry {
   result?: string;
 }
 
+/** The id of the next pushed entry; on a paused clock the time cannot tell them apart. */
+let nextEntryId = 10_000;
+
 /** Pushes action record entries, as the server sends them, and notes their time. */
 async function pushEntries(page: Page, entries: Entry[]): Promise<void> {
-  await page.evaluate((list) => {
-    for (const [index, entry] of list.entries()) {
-      window.signalLog?.events.push({
-        pair: `${entry.actor.replace("agent:", "")}>${entry.target}`,
-        atMs: performance.now(),
-      });
-      window.__mockCore.pushEvent({
-        type: "action.recorded",
-        entry: {
-          id: 10_000 + index + Math.floor(performance.now()),
-          actor: entry.actor,
-          agent_id: entry.target,
-          action: entry.action ?? "directive",
-          result: entry.result ?? "ok",
-          at: Date.now(),
-          detail: null,
-        },
-      });
-    }
-  }, entries);
+  const firstId = nextEntryId;
+  nextEntryId += entries.length;
+  await page.evaluate(
+    ({ list, firstId }) => {
+      for (const [index, entry] of list.entries()) {
+        window.signalLog?.events.push({
+          pair: `${entry.actor.replace("agent:", "")}>${entry.target}`,
+          atMs: performance.now(),
+        });
+        window.__mockCore.pushEvent({
+          type: "action.recorded",
+          entry: {
+            id: firstId + index,
+            actor: entry.actor,
+            agent_id: entry.target,
+            action: entry.action ?? "directive",
+            result: entry.result ?? "ok",
+            at: Date.now(),
+            detail: null,
+          },
+        });
+      }
+    },
+    { list: entries, firstId },
+  );
 }
 
 const fromAgent = (sender: string, receiver: string, action = "directive") => ({
@@ -182,11 +219,23 @@ async function waitUntilQuiet(page: Page): Promise<void> {
   await expect(signals(page)).toHaveCount(0, { timeout: 2 * MAX_DURATION_MS });
 }
 
+/**
+ * Runs the paused clock past the longest wait and signal, so every pushed
+ * event has started its signal or been dropped, and every signal has ended.
+ */
+async function passUntilQuiet(page: Page): Promise<void> {
+  await passTime(page, MAX_WAIT_MS + MAX_DURATION_MS + FRAME_SLACK_MS);
+  await expect(signals(page)).toHaveCount(0);
+}
+
+/** Moves the paused clock on a few frames, so a pushed signal shows. */
+const passFrames = (page: Page): Promise<void> => passTime(page, FRAMES_MS);
+
 test("SC-001, SC-002: 20 signal events give 20 signals from sender to receiver, each 0.8 to 2.4 s", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const shown = await desksInView(page);
   expect(shown.length).toBeGreaterThanOrEqual(6);
   const pairs = Array.from({ length: PAIR_COUNT }, (_, index) => {
@@ -200,9 +249,9 @@ test("SC-001, SC-002: 20 signal events give 20 signals from sender to receiver, 
     await pushEntries(page, [
       fromAgent(sender, receiver, kinds[index % kinds.length]),
     ]);
-    await page.waitForTimeout(SECOND_MS);
+    await passTime(page, SECOND_MS);
   }
-  await waitUntilQuiet(page);
+  await passUntilQuiet(page);
 
   const log = await readLog(page);
   expect(log.signals.map(({ sender, receiver }) => [sender, receiver])).toEqual(
@@ -218,7 +267,7 @@ test("SC-001, SC-002: 20 signal events give 20 signals from sender to receiver, 
 test("SC-001: refusals, and actions of the person, a schedule, or the office give no signal", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first, second] = await desksInView(page);
   const refused = Array.from({ length: 10 }, () => ({
     ...fromAgent(first, second),
@@ -241,13 +290,13 @@ test("SC-001: refusals, and actions of the person, a schedule, or the office giv
     ...others,
     ...selfAndNone,
   ]);
-  await page.waitForTimeout(QUIET_MS);
+  await passTime(page, QUIET_MS);
 
   expect((await readLog(page)).signals).toHaveLength(0);
 });
 
 test("SC-002: the longer line runs longer", async ({ page }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const shown = await desksInView(page);
   const points = await Promise.all(
     shown.map(async (id) => ({
@@ -269,9 +318,9 @@ test("SC-002: the longer line runs longer", async ({ page }) => {
   const longest = pairs[pairs.length - 1];
 
   await pushEntries(page, [fromAgent(...shortest)]);
-  await page.waitForTimeout(SECOND_MS);
+  await passTime(page, SECOND_MS);
   await pushEntries(page, [fromAgent(...longest)]);
-  await waitUntilQuiet(page);
+  await passUntilQuiet(page);
 
   const [short, long] = (await readLog(page)).signals;
   expect((long.endMs ?? 0) - long.startMs).toBeGreaterThan(
@@ -283,56 +332,24 @@ test("SC-003: a burst of 40 events keeps to 6 at once, 3 starts a second, and 1 
   page,
 }) => {
   test.setTimeout(60_000);
-  await openWindow(
+  await openSceneOnPausedClock(
     page,
     company({ teamSizes: [BURST_EVENTS + 1], looseAgents: 0 }),
   );
-  await expect(signalLayer(page)).toHaveAttribute("data-ready", "true", {
-    timeout: 30_000,
-  });
-  await recordSignals(page);
-  const counts = await page.evaluate(
-    async ({ events, spanMs, sampleMs }) => {
-      const sampled: number[] = [];
-      const sampler = setInterval(
-        () =>
-          sampled.push(
-            document.querySelectorAll("[data-signal-layer] [data-signal]")
-              .length,
-          ),
-        sampleMs,
-      );
-      for (let index = 0; index < events; index += 1) {
-        const receiver = `agent-${index + 1}`;
-        window.signalLog.events.push({
-          pair: `agent-0>${receiver}`,
-          atMs: performance.now(),
-        });
-        window.__mockCore.pushEvent({
-          type: "action.recorded",
-          entry: {
-            id: 20_000 + index,
-            actor: "agent:agent-0",
-            agent_id: receiver,
-            action: "directive",
-            result: "ok",
-            at: Date.now(),
-            detail: null,
-          },
-        });
-        await new Promise((resolve) => setTimeout(resolve, spanMs / events));
-      }
-      await new Promise((resolve) => setTimeout(resolve, 3_000));
-      clearInterval(sampler);
-      return sampled;
-    },
-    { events: BURST_EVENTS, spanMs: BURST_SPAN_MS, sampleMs: 100 },
-  );
+  for (let index = 0; index < BURST_EVENTS; index += 1) {
+    await pushEntries(page, [fromAgent("agent-0", `agent-${index + 1}`)]);
+    await passTime(page, BURST_SPAN_MS / BURST_EVENTS);
+  }
+  await passUntilQuiet(page);
 
   const log = await readLog(page);
-  expect(Math.max(...counts)).toBeLessThanOrEqual(MAX_RUNNING);
   expect(log.signals.length).toBeGreaterThan(0);
   for (const signal of log.signals) {
+    const runningAtStart = log.signals.filter(
+      ({ startMs, endMs }) =>
+        startMs <= signal.startMs && signal.startMs < (endMs ?? Infinity),
+    );
+    expect(runningAtStart.length).toBeLessThanOrEqual(MAX_RUNNING);
     const event = log.events.find(
       ({ pair }) => pair === `${signal.sender}>${signal.receiver}`,
     );
@@ -350,29 +367,29 @@ test("SC-003: a burst of 40 events keeps to 6 at once, 3 starts a second, and 1 
 test("SC-003: 5 events of one pair within 2 s give one signal", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first, second] = await desksInView(page);
   for (let index = 0; index < 5; index += 1) {
     await pushEntries(page, [fromAgent(first, second)]);
-    await page.waitForTimeout(350);
+    await passTime(page, 350);
   }
-  await waitUntilQuiet(page);
+  await passUntilQuiet(page);
   expect((await readLog(page)).signals).toHaveLength(1);
 });
 
 test("SC-003: a pair at 0, 1.5, and 3 s gives 2 signals, and B to A gives its own", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first, second] = await desksInView(page);
   await pushEntries(page, [fromAgent(first, second)]);
-  await page.waitForTimeout(400);
+  await passTime(page, 400);
   await pushEntries(page, [fromAgent(second, first)]);
-  await page.waitForTimeout(1_100);
+  await passTime(page, 1_100);
   await pushEntries(page, [fromAgent(first, second)]);
-  await page.waitForTimeout(1_500);
+  await passTime(page, 1_500);
   await pushEntries(page, [fromAgent(first, second)]);
-  await waitUntilQuiet(page);
+  await passUntilQuiet(page);
 
   const pairs = (await readLog(page)).signals.map(
     ({ sender, receiver }) => `${sender}>${receiver}`,
@@ -387,22 +404,28 @@ test("SC-003: a pair at 0, 1.5, and 3 s gives 2 signals, and B to A gives its ow
 test("SC-005: reduce motion shows no signal, ends a running one at once, and the next shows after it turns off", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first, second, third] = await desksInView(page);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (let index = 0; index < PAIR_COUNT; index += 1) {
     await pushEntries(page, [fromAgent(first, `agent-${index % 12}`)]);
   }
-  await page.waitForTimeout(QUIET_MS);
+  await passTime(page, QUIET_MS);
   let log = await readLog(page);
   expect(log.signals).toHaveLength(0);
   expect(log.frames).toHaveLength(0);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await pushEntries(page, [fromAgent(second, third)]);
+  await passFrames(page);
   await expect(signals(page)).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The fade counts from the change event, so the clock waits for it.
+  await expect
+    .poll(async () => (await readLog(page)).motionChanges.length)
+    .toBe(3);
+  await passTime(page, EARLY_END_MS);
   await expect(signals(page)).toHaveCount(0);
   log = await readLog(page);
   const turnedOn = log.motionChanges[log.motionChanges.length - 1];
@@ -412,26 +435,28 @@ test("SC-005: reduce motion shows no signal, ends a running one at once, and the
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await pushEntries(page, [fromAgent(third, first)]);
+  await passFrames(page);
   await expect(signals(page)).toHaveCount(1);
 });
 
 test("SC-006: a hidden window draws nothing for signals and shows none when it shows again", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first, second] = await desksInView(page);
   await setPageHidden(page, true);
   for (let index = 0; index < PAIR_COUNT; index += 1) {
     await pushEntries(page, [fromAgent(first, `agent-${index % 12}`)]);
   }
-  await page.waitForTimeout(QUIET_MS);
+  await passTime(page, QUIET_MS);
   await setPageHidden(page, false);
-  await page.waitForTimeout(SECOND_MS);
+  await passTime(page, SECOND_MS);
   const log = await readLog(page);
   expect(log.signals).toHaveLength(0);
   expect(log.frames).toHaveLength(0);
 
   await pushEntries(page, [fromAgent(second, first)]);
+  await passFrames(page);
   await expect(signals(page)).toHaveCount(1);
   await setPageHidden(page, true);
   await expect(signals(page)).toHaveCount(0);
@@ -440,7 +465,7 @@ test("SC-006: a hidden window draws nothing for signals and shows none when it s
 test("SC-006: an agent with no desk on show gets no signal", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const [first] = await desksInView(page);
   await pushEntries(page, [
     fromAgent(first, "agent-archived"),
@@ -449,15 +474,16 @@ test("SC-006: an agent with no desk on show gets no signal", async ({
   await page.getByLabel("Search agents").fill(agentName(1));
   await expect(deskOf(page, agentId(2))).toHaveCount(0);
   await pushEntries(page, [fromAgent(agentId(1), agentId(2))]);
-  await page.waitForTimeout(QUIET_MS);
+  await passTime(page, QUIET_MS);
   expect((await readLog(page)).signals).toHaveLength(0);
 });
 
 test("SC-006: a receiver hidden by the search while its signal runs fades within 200 ms", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   await pushEntries(page, [fromAgent(agentId(1), agentId(2), "start")]);
+  await passFrames(page);
   await expect(signals(page)).toHaveCount(1);
   // The 200 ms count from the moment the receiver's desk stops showing.
   await page.evaluate((receiver) => {
@@ -469,12 +495,12 @@ test("SC-006: a receiver hidden by the search while its signal runs fades within
     }).observe(document.body, { childList: true, subtree: true });
   }, agentId(2));
   await page.getByLabel("Search agents").fill(agentName(1));
+  await expect(deskOf(page, agentId(2))).toHaveCount(0);
+  await passTime(page, EARLY_END_MS);
   await expect(signals(page)).toHaveCount(0);
   const hiddenAt = await page.evaluate(() => window.deskGoneAt);
   const [signal] = (await readLog(page)).signals;
-  expect((signal.endMs ?? 0) - hiddenAt).toBeLessThanOrEqual(
-    EARLY_END_MS + FRAME_SLACK_MS,
-  );
+  expect((signal.endMs ?? 0) - hiddenAt).toBeLessThanOrEqual(EARLY_END_MS);
 });
 
 test("SC-006: the Unavailable error has no signal layer", async ({ page }) => {
@@ -509,9 +535,9 @@ test("SC-006: the Preparing text has no signal layer", async ({ page }) => {
 test("SC-007: the layer changes nothing while idle and draws at most 30 times a second", async ({
   page,
 }) => {
-  await openScene(page);
+  await openSceneOnPausedClock(page);
   const shown = await desksInView(page);
-  await page.waitForTimeout(2 * SECOND_MS);
+  await passTime(page, 2 * SECOND_MS);
   expect((await readLog(page)).frames).toHaveLength(0);
 
   const entries = shown
@@ -521,9 +547,9 @@ test("SC-007: the layer changes nothing while idle and draws at most 30 times a 
     );
   for (const entry of entries) {
     await pushEntries(page, [entry]);
-    await page.waitForTimeout(360);
+    await passTime(page, 360);
   }
-  await waitUntilQuiet(page);
+  await passUntilQuiet(page);
   const { frames } = await readLog(page);
   for (const frame of frames) {
     const inSecond = frames.filter(
@@ -567,9 +593,7 @@ test("SC-010: a reload after signals shows no stored signal", async ({
   await pushEntries(page, [fromAgent(first, second)]);
   await expect(signals(page)).toHaveCount(1);
   await page.reload();
-  await expect(signalLayer(page)).toHaveAttribute("data-ready", "true", {
-    timeout: 30_000,
-  });
+  await expectLayerReady(page);
   await page.waitForTimeout(SECOND_MS);
   await expect(signals(page)).toHaveCount(0);
 });

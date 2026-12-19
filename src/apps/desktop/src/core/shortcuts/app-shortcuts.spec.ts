@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   bindingOf,
   defaultKeysOf,
+  isBoundShortcut,
   parseShortcut,
   pressedAppShortcut,
   resolveBindings,
@@ -101,6 +102,28 @@ describe("pressedAppShortcut", () => {
       "switcher",
     );
     expect(pressedAppShortcut(pressed("Ctrl+Shift+K"), changed)).toBeNull();
+  });
+});
+
+describe("isBoundShortcut", () => {
+  const tabMove: ShortcutEvent = {
+    key: "ArrowLeft",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: true,
+    metaKey: false,
+  };
+
+  test("finds any action's keys, the focus key included", () => {
+    const bindings = resolveBindings({}, false);
+    expect(isBoundShortcut(pressed("Alt+0"), bindings)).toBe(true);
+    expect(isBoundShortcut(pressed("Ctrl+Shift+K"), bindings)).toBe(true);
+    expect(isBoundShortcut(tabMove, bindings)).toBe(false);
+  });
+
+  test("finds the tab move keys once a person binds them (0082)", () => {
+    const changed = resolveBindings({ switcher: "Ctrl+Shift+Left" }, false);
+    expect(isBoundShortcut(tabMove, changed)).toBe(true);
   });
 });
 

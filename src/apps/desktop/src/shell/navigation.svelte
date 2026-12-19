@@ -79,7 +79,8 @@
   }
 
   const PRODUCT_NAME = "office-harness";
-  const NAVIGATION_ICON_SIZE = 22;
+  // The building alone, a little larger than the old tiled icon (0083/FR-007).
+  const NAVIGATION_ICON_SIZE = 24;
   const HOLD_VIEW: MiddleView = "settings";
   const ATTENTION_VIEW: MiddleView = "needs-you";
 
@@ -170,7 +171,7 @@
   >
     <div class="flex flex-col gap-px">
       <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
-        <AppIcon size={NAVIGATION_ICON_SIZE} />
+        <AppIcon size={NAVIGATION_ICON_SIZE} hasTile={false} />
         {#if !isCompact}
           <span class="min-w-0 truncate text-ui font-semibold text-fg"
             >{PRODUCT_NAME}</span

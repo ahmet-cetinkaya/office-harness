@@ -244,7 +244,7 @@ The owner wants the app to name the agent kind that follows Gemini CLI as Antigr
 - A folder named `agy` in the path of another program (`/opt/agy/run`) does not count; the program is `run`, so the kind is general.
 - An existing agent with the command `gemini`: the form shows Custom, because no preset has the program `gemini` (0047/FR-006); the agent keeps working (PB-1, PB-2).
 - `agy` makes a conversation only at the first submitted input. A session that is ended before its first input has no conversation, so it cannot be continued (FR-004). The office looks for the conversation from the first line sent into the session, so a conversation of the same folder made before that line is never taken.
-- `agy --add-dir <folder>`: the conversation belongs to the folder that `agy` started in, not to an added folder.
+- `agy --add-dir <folder>`: `agy` 1.4.8 stores the folder it started in and the added folders as one sorted list, so the index does not say which folder it started in. The conversation counts for a start in any folder of that list. An added folder that sorts before the start folder therefore does not stop the office from recording the id (checked with the real `agy` 1.4.8 on 2026-12-20). An office start in an added folder that overlaps a run that `agy` started elsewhere can take that run's id; a start in the same folder at the same time gives no id (FR-004).
 - A person continues the conversation in `agy` itself with `/resume`, or in another `agy` outside the office: the session keeps its recorded id; the office reads only what `agy` stored.
 
 ### Assumptions

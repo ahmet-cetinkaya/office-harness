@@ -16,14 +16,14 @@ Archived change specs merged here:
 - An id such as `0003/FR-004` names the requirement `FR-004` of change 0003.
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
-- Requirements removed by a later change: none.
+- Requirements removed by a later change: 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5, by 0083.
 
 Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0042/FR-001 | 0049 | Change 0042, Requirements |
-| 0049/FR-001 | 0071 | Change 0049, Requirements |
+| 0049/FR-001 | 0071, 0083 | Change 0049, Requirements |
 | 0049/FR-011 | 0074 | Change 0049, Requirements |
 
 Requirements of other capabilities that a change here modified, with their final text there:
@@ -35,7 +35,7 @@ Requirements of other capabilities that a change here modified, with their final
 | 0031/SC-005 | 0049 | [Agent panel](../agent-panel/SPEC.md), Change 0031, Success criteria |
 | 0033/SC-004 | 0049 | [Window accessibility](../window-accessibility/SPEC.md), Change 0033, Success criteria |
 | 0026/FR-017, 0026/FR-018 | 0049 | [Secrets that reach running agents](../agent-secrets/SPEC.md), Change 0026, Requirements |
-| 0036/FR-002 | 0049 | [Keyboard shortcuts](../keyboard-shortcuts/SPEC.md), Change 0036, Requirements |
+| 0036/FR-002 | 0049, 0083 | [Keyboard shortcuts](../keyboard-shortcuts/SPEC.md), Change 0036, Requirements |
 | 0038/FR-001 | 0049 | [Terminal appearance and text-edit keys](../terminal-appearance/SPEC.md), Change 0038, Requirements |
 
 Changes of other capabilities that this file names:
@@ -136,7 +136,7 @@ The Settings view shows every form open at the same time. For example, the Secre
 
 ### Requirements
 
-- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "How the app icon and the accent color look.", with App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071)
+- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "Light or dark, and the colors of the app icon and the window.", with Theme and App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071, 0083)
 - **0049/FR-002** The Secrets card shows the store status line, the reset area when the store is locked or keeps its key, the list of secrets, and an "Add secret…" button. It shows no name or value field. While the store is locked, the "Add secret…" button is disabled. With no secret saved, the card says "No secret is saved. Use Add secret to give an agent a key."
 - **0049/FR-003** "Add secret…" opens the dialog "Add a secret" with the field Name and the masked field Value, with today's hints and checks, and "Save secret" and Cancel in the footer. When the save succeeds, the dialog closes, the new secret shows in the list, and focus goes back to "Add secret…". When the server refuses, the dialog stays open, keeps the name, empties the value, and shows the failure in the dialog.
 - **0049/FR-004** Each secret has a "Replace value…" button, disabled while the store is locked as today. It opens the dialog "Replace the value of S" (S is the secret name) with the masked field "New value of S" and today's hint, and "Save new value" and Cancel in the footer. A success closes the dialog and the list shows the new version.
@@ -162,13 +162,11 @@ The Settings view shows every form open at the same time. For example, the Secre
 ### Success criteria
 
 - **0049/SC-001** Unit tests of the appearance line give "App monospace font, 12 px, line height 1.5, block cursor." for the defaults and "Test Mono, 14 px, line height 1.2, bar cursor." for that look.
-- **0049/SC-002** Unit tests of the shortcuts summary give "none changed" for the defaults and "2 changed" for one changed and one turned-off action.
 - **0049/SC-003** An e2e test finds the headings "Safety", "Agents", "Editor and terminal", and "Security" at level 2 in that order, each card under its group, and 0 fields named Name, Value, Font family, or "New value of" in the view while no dialog is open.
 - **0049/SC-004** By the keyboard only, an e2e test moves to "Add secret…", presses Enter, types a name and a value, and presses Enter in Value: the server gets 1 save, the dialog closes, the secret shows in the list, and focus is on "Add secret…".
 - **0049/SC-005** An e2e test types a value in "Add a secret" and leaves by Cancel, by the Close button, by Escape, and after a refusal: the value field is empty in 4 of 4 cases, and after the refusal the dialog is still open with the failure inside it.
 - **0049/SC-006** E2e tests open Replace, Grant, Delete, and Reset by the keyboard: each dialog has the title of FR-004 to FR-007, Delete and Reset start with focus on Cancel, the action sends 1 request, and after Cancel focus is on the button that opened the dialog in 4 of 4 cases.
 - **0049/SC-007** An e2e test opens "Edit appearance…", sets the text size to 16, and saves: the dialog closes, the line names 16 px, and the server got the value. "Reset to defaults" shows the default line, and a text size of 40 keeps the dialog open with the failure.
-- **0049/SC-008** An e2e test finds the Shortcuts disclosure closed when the view opens (0 table rows visible), opens it by Tab and Enter, changes one shortcut, and then reads "Show all shortcuts, 1 changed".
 - **0049/SC-009** An automated accessibility check finds 0 serious or critical violations in the view and in each of the dialogs Add a secret, Replace, Grant, Delete, Reset, and Terminal appearance, in the dark and the light theme.
 - **0049/SC-010** Opening the view, and opening and closing each dialog of SC-009 by Cancel, sends 0 change requests.
 - **0049/SC-011** An e2e test finds 0 Safety rows in the navigation region and the bottom group Notifications, Settings, About. After "Hold office" in the Safety group, the Settings row reads "On hold"; after "Release office", it does not. The hold shortcut gives the same 2 results.
@@ -192,8 +190,6 @@ The Settings view shows every form open at the same time. For example, the Secre
 - **0049/A1** The capability is the agent panel, because that spec owns the middle views (0031).
 - **0049/A2** The group descriptions are "How agents sleep, report their status, and share packages.", "How you open folders, how terminals look, and which keys run actions.", and "Keys that agents read, and the token of this office." The plan may adjust these words; the heading names are fixed.
 - **0049/A3** The select in the Grant dialog is named "Agent", because the dialog title already names the secret.
-- **0049/A4** The button that resets every shortcut sits inside the disclosure with the table, so that the closed card holds no action.
-- **0049/A5** The disclosure does not remember its state; it is closed each time the Settings view opens.
 - **0049/A6** "Add secret…" is disabled only while the store is locked, as "Save secret" is today. It stays available at 100 secrets, and the server refuses with the reason.
 - **0049/A7** Results are announced through the window's live region as today; this change adds no announcement.
 - **0049/A8** 0036, 0038, 0040, and 0042 are not yet in the archive. Under the spec contract, the ship step of this change waits until the ones it modifies (0036, 0038, 0042) are shipped.
@@ -219,3 +215,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0049-settings-calm - 2026-12-17 - new capability, with 0042; 0049 named `agent-panel`; modified 0031/FR-001, 0031/SC-001, 0031/SC-005, 0033/SC-004, 0026/FR-017, 0026/FR-018, 0036/FR-002, 0038/FR-001, and 0042/FR-001
 - 0071-icon-color-preference - 2026-12-17 - modified 0049/FR-001; its own requirements are in [App appearance](../app-appearance/SPEC.md)
 - 0074-ceo-office-control - 2026-12-18
+- 0083-theme-palettes-and-mode - 2026-12-20 - modified 0049/FR-001; removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5; its own requirements are in [App appearance](../app-appearance/SPEC.md)

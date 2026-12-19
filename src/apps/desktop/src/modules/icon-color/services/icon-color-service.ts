@@ -2,6 +2,7 @@
 
 import { get, writable, type Readable } from "svelte/store";
 import { setAppIcon } from "../../../core/api";
+import { browserStorage } from "../../../shared/browser-storage";
 import { DEFAULT_PALETTE, type IconPalette } from "../models/icon-palettes";
 import { paletteStyleSheet } from "../models/palette-scheme";
 import { readSavedChoice, saveChoice } from "../models/saved-choice";
@@ -30,15 +31,6 @@ export const iconColor: Readable<IconColorState> = {
 
 /** Counts the draws, so a slow draw never replaces the icon of a later pick. */
 let latestDraw = 0;
-
-/** The storage of the webview, or null where reading it throws. */
-function browserStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 async function showRunningIcons(palette: IconPalette): Promise<void> {
   latestDraw += 1;

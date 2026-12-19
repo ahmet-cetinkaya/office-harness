@@ -33,6 +33,7 @@ function harness() {
     view: "office",
     agent_tab: "terminal",
     scene_check: null,
+    tab_order: null,
     ...overrides,
   });
   return { writer, recorded, view, advance: (ms: number) => (clock += ms) };

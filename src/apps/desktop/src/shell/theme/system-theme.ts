@@ -21,7 +21,6 @@ export interface ThemeEventWindow {
 }
 
 type MediaWindow = Pick<Window, "matchMedia">;
-type ThemeRoot = Pick<HTMLElement, "dataset">;
 
 /**
  * The Tauri window, or undefined where there is none (a browser tab, the
@@ -33,20 +32,17 @@ export function currentThemeEventWindow(): ThemeEventWindow | undefined {
 }
 
 /**
- * Sets `data-theme` on the root from the media query and, when given, the
- * window's theme at launch and its theme events. The media query is the first
- * value and the fallback. The latest report from any source wins. Returns the
- * function that stops following.
+ * Reports the system theme to `show` from the media query and, when given,
+ * the window's theme at launch and its theme events. The media query is the
+ * first value and the fallback. The latest report from any source wins.
+ * Returns the function that stops following.
  */
 export function followSystemTheme(
   win: MediaWindow,
-  root: ThemeRoot,
+  show: (theme: Theme) => void,
   eventWindow?: ThemeEventWindow,
 ): () => void {
   const query = win.matchMedia(LIGHT_SCHEME_QUERY);
-  const show = (theme: Theme) => {
-    root.dataset.theme = theme;
-  };
   const showMedia = () => show(resolveTheme(query.matches));
   showMedia();
   query.addEventListener("change", showMedia);

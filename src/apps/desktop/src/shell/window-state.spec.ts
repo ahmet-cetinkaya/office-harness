@@ -22,6 +22,9 @@ import {
   showMiddleRegion,
   terminalAgentId,
   toLastView,
+  moveFileTab,
+  moveViewTab,
+  MIDDLE_VIEWS,
 } from "./window-state";
 
 describe("window state views", () => {
@@ -181,6 +184,7 @@ describe("window state and the last view", () => {
       reason: "too_slow" as const,
       app_version: "1.0.0",
     },
+    tab_order: null,
   };
 
   test("a stored view restores the view, the tab, and the agent", () => {
@@ -270,7 +274,37 @@ describe("window state and the last view", () => {
       view: "organization",
       agent_tab: "details",
       scene_check: null,
+      tab_order: [...MIDDLE_VIEWS],
     });
+  });
+
+  test("a stored tab order places the restored tabs and a view opened later (0082/FR-007)", () => {
+    const state = restoreWindowState(
+      { ...stored, tab_order: ["settings", "organization", "office"] },
+      PROJECTS,
+      AGENTS,
+    );
+    expect(state.openTabs).toEqual(["organization", "office"]);
+    expect(openView(state, "settings").openTabs).toEqual([
+      "settings",
+      "organization",
+      "office",
+    ]);
+    expect(openView(state, "tasks").openTabs).toEqual([
+      "organization",
+      "office",
+      "tasks",
+    ]);
+  });
+
+  test("a moved tab is stored as the tab order (0082/FR-007)", () => {
+    const opened = openView(openView(initialWindowState(), "tasks"), "about");
+    const moved = moveViewTab(opened, "about", 0);
+    expect(toLastView(moved, null).tab_order?.slice(0, 3)).toEqual([
+      "about",
+      "office",
+      "organization",
+    ]);
   });
 
   test("terminal_open is true when the tab is the terminal", () => {
@@ -434,6 +468,53 @@ describe("window state unsaved settings", () => {
     expect(forgetMissingAgent(dirty, []).hasUnsavedSettings).toBe(false);
     expect(forgetMissingAgent(dirty, ["agent-ada"]).hasUnsavedSettings).toBe(
       true,
+    );
+  });
+});
+
+describe("moving tabs (0082)", () => {
+  const FIRST = { agentId: "a", path: "one.md" };
+  const SECOND = { agentId: "a", path: "two.md" };
+  const opened = ["tasks", "settings"].reduce(
+    (state, view) => openView(state, view as "tasks" | "settings"),
+    initialWindowState(),
+  );
+
+  test("a view tab moves into its slot and the shown view stays", () => {
+    const moved = moveViewTab(opened, "settings", 1);
+    expect(moved.openTabs).toEqual(["office", "settings", "tasks"]);
+    expect(moved.middleView).toBe("settings");
+  });
+
+  test("a view opened after a move takes its place by the tab order", () => {
+    const moved = moveViewTab(opened, "settings", 0);
+    expect(openView(moved, "organization").openTabs).toEqual([
+      "settings",
+      "office",
+      "organization",
+      "tasks",
+    ]);
+  });
+
+  test("a closed view keeps its place in the tab order", () => {
+    const moved = moveViewTab(opened, "settings", 0);
+    const reopened = openView(closeView(moved, "settings"), "settings");
+    expect(reopened.openTabs).toEqual(["settings", "office", "tasks"]);
+  });
+
+  test("a view tab that is not open, or a slot that changes nothing, keeps the state", () => {
+    expect(moveViewTab(opened, "about", 0)).toBe(opened);
+    expect(moveViewTab(opened, "tasks", 2).openTabs).toEqual(opened.openTabs);
+  });
+
+  test("a file tab moves among the file tabs and the shown file stays", () => {
+    const withFiles = openFileTab(openFileTab(opened, FIRST), SECOND);
+    const moved = moveFileTab(withFiles, SECOND, 0);
+    expect(moved.fileTabs).toEqual([SECOND, FIRST]);
+    expect(moved.shownFileTab).toEqual(SECOND);
+    expect(moved.openTabs).toEqual(withFiles.openTabs);
+    expect(moveFileTab(withFiles, { agentId: "b", path: "x" }, 0)).toBe(
+      withFiles,
     );
   });
 });
