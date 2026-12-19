@@ -104,6 +104,7 @@ impl<'a> Planner<'a> {
             // name, one agent after the other under the tree exclusion
             // (0010 D8, A2).
             worktree: body.own_worktree.then(SeedWorktree::default),
+            persona: None,
         };
         for reason in self.creator.check(&seed) {
             self.add_reason(format!("{}: {reason}", seed.name));

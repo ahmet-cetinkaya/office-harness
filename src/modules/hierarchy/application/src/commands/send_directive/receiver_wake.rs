@@ -197,6 +197,6 @@ fn sender_actor(entry: &WaitingDirective) -> Option<WakeActor> {
 fn schedule_actor(entry: &WaitingDirective) -> Option<WakeActor> {
     match entry.sender {
         Sender::Schedule(schedule) => Some(WakeActor::Schedule(schedule)),
-        Sender::Agent(_) | Sender::Person => None,
+        Sender::Agent(_) | Sender::Person | Sender::Office => None,
     }
 }

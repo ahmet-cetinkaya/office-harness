@@ -35,6 +35,8 @@ pub struct CreateAgentRequest {
     pub worktree: Option<OwnWorktree>,
     /// The objective of a temp (0020); `None` without `temp: true`.
     pub temp_objective: Option<String>,
+    /// The persona as typed (0068 D6); null or absent means none.
+    pub persona: Option<String>,
 }
 
 impl CreateAgentRequest {
@@ -57,6 +59,7 @@ impl CreateAgentRequest {
             },
             worktree: read_own_worktree(&fields)?,
             temp_objective: read_temp_objective(&fields)?,
+            persona: fields.optional_text("persona")?,
         })
     }
 }
@@ -521,6 +524,26 @@ impl TaskTextRequest {
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
             text: fields.required_text("text")?,
+        })
+    }
+}
+
+/// `agent.persona.set` (0068 D6): `persona` null or absent clears it.
+#[derive(Debug)]
+pub struct PersonaRequest {
+    pub agent_id: String,
+    pub persona: Option<String>,
+}
+
+impl PersonaRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.persona.set", &["agent_id", "persona"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            persona: fields.optional_text("persona")?,
         })
     }
 }

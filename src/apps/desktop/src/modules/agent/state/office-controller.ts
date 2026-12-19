@@ -150,6 +150,8 @@ export function createOfficeController(
   let snapshot: OfficeSnapshot = INITIAL_OFFICE;
   /** Ids of agents that this client deletes, so their event is no news. */
   const ownDeletes = new Set<string>();
+  /** The views that follow the live action record, such as the scene's signals (0081). */
+  const actionListeners = new Set<(entry: ActionEntry) => void>();
 
   function update(changes: Partial<OfficeSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -429,6 +431,7 @@ export function createOfficeController(
       }
       case EVENT_ACTION_RECORDED: {
         const entry = readActionRecorded(event);
+        for (const listener of actionListeners) listener(entry);
         if (entry.agent_id !== null && changesTaskSession(entry.action))
           void refreshTaskSessions(entry.agent_id);
         const details = snapshot.details;
@@ -491,6 +494,18 @@ export function createOfficeController(
 
     /** Loads the office. Call it each time the connection becomes ready. */
     load,
+
+    /**
+     * Calls back with each action record entry as the office records it,
+     * never with an entry recorded before the call. Returns the function
+     * that stops the calls.
+     */
+    watchActions(listener: (entry: ActionEntry) => void): () => void {
+      actionListeners.add(listener);
+      return () => {
+        actionListeners.delete(listener);
+      };
+    },
 
     select(agentId: string): void {
       if (snapshot.selectedAgentId === agentId) return;

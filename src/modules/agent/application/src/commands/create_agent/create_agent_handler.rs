@@ -7,8 +7,8 @@ use agent_domain::entities::{AdditionsRecord, Agent};
 use agent_domain::errors::AgentError;
 use agent_domain::services::temp_name;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, ProjectId,
-    TempMark,
+    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, Persona,
+    ProjectId, TempMark,
 };
 use kernel::{Actor, AgentId};
 
@@ -38,6 +38,8 @@ pub struct CreateAgentRequest {
     pub worktree: Option<OwnWorktree>,
     /// Present makes the agent a temp (0020).
     pub temp: Option<NewTemp>,
+    /// The persona as typed; absent or blank means none (0068 D6).
+    pub persona: Option<String>,
 }
 
 /// The temp choice of a create: the objective as entered and who asks. The
@@ -166,6 +168,12 @@ impl CreateAgentHandler {
         split_command(&command)?;
         let additions = request.additions.unwrap_or_default().into_additions()?;
         let temp = request.temp.as_ref().map(temp_mark).transpose()?;
+        let persona = request
+            .persona
+            .as_deref()
+            .map(Persona::parse)
+            .transpose()?
+            .flatten();
         if let Some(project_id) = request.project_id {
             require_project(&*self.projects, project_id)?;
         }
@@ -200,6 +208,7 @@ impl CreateAgentHandler {
             created,
         )?;
         agent.temp = temp;
+        agent.persona = persona;
         let numbered = request
             .temp
             .as_ref()

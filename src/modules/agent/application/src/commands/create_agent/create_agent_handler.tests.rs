@@ -32,6 +32,7 @@ fn request(name: &str) -> CreateAgentRequest {
         additions: None,
         worktree: None,
         temp: None,
+        persona: None,
     }
 }
 

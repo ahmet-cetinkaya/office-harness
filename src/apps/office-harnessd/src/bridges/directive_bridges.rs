@@ -8,17 +8,22 @@ use std::time::{Duration, Instant};
 use agent_application::commands::resume_agent::{ContinueRefusal, ResumeAgentHandler};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::errors::ApplicationError;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
+use agent_application::common::models::{BriefingSource, GivenBriefing};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
+use agent_domain::services::{BriefingWay, CutPart};
 use agent_domain::value_objects::{AgentCommand, Objective, TaskSource, TaskText};
 use agent_presentation::agent_task_event;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, KeptChange,
-    PersonChange, Receiving, ReportJournal, TempObjectives, WaitCause, WakeStage as QueueWakeStage,
+    BriefingText, BriefingTexts, Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget,
+    DirectiveWriter, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing,
+    TempObjectives, UnreadableBriefing, WaitCause, WakeStage as QueueWakeStage,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use jiff::tz::TimeZone;
@@ -29,6 +34,7 @@ use terminal_domain::services::{QuestionMarkers, shows_open_question_with, shows
 use terminal_domain::value_objects::ScreenView;
 
 use super::answer_outcomes::typed_line_of;
+use super::briefing_watch::takes_briefing_updates;
 use super::typed_input::is_pi_program;
 use super::{
     DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
@@ -843,7 +849,8 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::EndNotice { .. }
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
-            | Origin::OfficeNotice { .. },
+            | Origin::OfficeNotice { .. }
+            | Origin::BriefingUpdate,
             _,
         ) => None,
     }
@@ -931,6 +938,138 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::OfficeNotice { .. } => "office notice".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
+        Origin::BriefingUpdate => "briefing update".to_owned(),
+    }
+}
+
+/// Keeps and records briefing updates (0068/D8).
+pub struct BriefingTextsBridge {
+    briefing: BriefingService,
+    agents: Arc<dyn AgentStore>,
+    clock: Arc<dyn Clock>,
+    recorder: ActionJournal,
+    alerts: StorageAlerts,
+}
+
+impl BriefingTextsBridge {
+    #[must_use]
+    pub fn new(
+        briefing: BriefingService,
+        agents: Arc<dyn AgentStore>,
+        clock: Arc<dyn Clock>,
+        recorder: ActionJournal,
+        alerts: StorageAlerts,
+    ) -> Self {
+        Self {
+            briefing,
+            agents,
+            clock,
+            recorder,
+            alerts,
+        }
+    }
+}
+
+impl BriefingTexts for BriefingTextsBridge {
+    fn takes_updates(&self, agent_id: AgentId) -> bool {
+        match self.agents.find(agent_id) {
+            Ok(agent) => agent.as_ref().is_some_and(takes_briefing_updates),
+            Err(error) => {
+                self.alerts
+                    .report_disk_failure(&format!("the agent store failed: {error}"));
+                false
+            }
+        }
+    }
+
+    fn current(&self, agent_id: AgentId) -> Option<BriefingText> {
+        match self.briefing.current(agent_id) {
+            Ok(briefing) => Some(BriefingText {
+                text: briefing.text,
+                cut_parts: briefing
+                    .cut_parts
+                    .iter()
+                    .map(|part| part.as_str().to_owned())
+                    .collect(),
+            }),
+            Err(error) => {
+                self.report_storage(&error);
+                None
+            }
+        }
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing> {
+        match self.briefing.given(agent_id) {
+            Ok(given) => Ok(given.map(|given| given.text)),
+            Err(error) => {
+                self.report_storage(&error);
+                Err(UnreadableBriefing)
+            }
+        }
+    }
+
+    /// The paste of a typed start is that start's briefing, with the reason
+    /// of its way; any other paste is a briefing update.
+    fn record_given(
+        &self,
+        agent_id: AgentId,
+        briefing: BriefingText,
+        start: Option<&StartBriefing>,
+    ) {
+        let (source, reason) = match start {
+            Some(start) => (BriefingSource::SessionStart, start.reason.clone()),
+            None => (BriefingSource::BriefingUpdate, None),
+        };
+        let given = GivenBriefing {
+            agent_id,
+            text: briefing.text,
+            given_at: self.clock.now(),
+            way: BriefingWay::Typed,
+            source,
+            reason,
+            cut_parts: briefing
+                .cut_parts
+                .iter()
+                .filter_map(|word| CutPart::parse(word))
+                .collect(),
+        };
+        if let Err(error) = self.briefing.record_given(&given) {
+            self.report_storage(&error);
+        }
+        let _office = ActorScope::enter(Actor::Office);
+        let recorded = if start.is_some() {
+            // The same detail as a start that passed its briefing.
+            let way = given.way.as_str();
+            let detail = given
+                .reason
+                .as_ref()
+                .map_or_else(|| way.to_owned(), |reason| format!("{way}: {reason}"));
+            self.recorder
+                .record_detailed(agent_id, AgentAction::BriefingGiven, None, Some(&detail))
+        } else {
+            self.recorder
+                .record(agent_id, AgentAction::BriefingUpdateGiven, None)
+        };
+        if let Err(error) = recorded {
+            self.alerts
+                .report_disk_failure(&format!("the action record failed: {error}"));
+        }
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        self.briefing.record_failure(agent_id, reason);
+    }
+}
+
+impl BriefingTextsBridge {
+    /// A store that cannot be read or written is the disk's failure; an
+    /// unknown agent is not, and the update simply leaves.
+    fn report_storage(&self, error: &ApplicationError) {
+        if matches!(error, ApplicationError::Storage { .. }) {
+            self.alerts
+                .report_disk_failure(&format!("the briefing store failed: {error}"));
+        }
     }
 }
 

@@ -20,15 +20,39 @@ office-harnessd agent-call <request type> [<json fields>]
 
 The helper reads the credential and the server file from the environment, connects to the server, sends one request, and prints the answer as JSON. It exits with code 0 when the answer is a success, code 2 when the command is used wrong or runs outside an agent session, and code 1 when anything else fails, for example when the server refuses the request or cannot be reached.
 
-The office answers `agent.whoami` with the agent's own id:
+The office answers `agent.whoami` with who the agent is, from the same facts as its briefing:
 
 ```sh
 office-harnessd agent-call agent.whoami
 ```
 
 ```json
-{ "id": 1, "ok": true, "result": { "agent_id": "<agent id>" } }
+{
+  "id": 1,
+  "ok": true,
+  "result": {
+    "agent_id": "<agent id>",
+    "name": "Ana",
+    "role": "lead",
+    "team": "Platform",
+    "project": "Office",
+    "persona": "Be brief.",
+    "lead": { "agent_id": "<lead id>", "name": "Boss", "role": "ceo" },
+    "members": [
+      {
+        "agent_id": "<member id>",
+        "name": "Bo",
+        "role": "member",
+        "status": "working"
+      }
+    ],
+    "may_direct": true,
+    "briefing": "You are Ana, team lead in this office. ..."
+  }
+}
 ```
+
+The request takes no target: it answers only about the agent that asks. `role` is `ceo`, `lead`, `member`, `temp`, or `none`; `team` and `persona` are `null` when the agent has none; `lead` is the word `person` when the person is the lead; `members` lists all direct members that are not archived, with the status of each. Every text in the answer holds `[secret NAME]` in place of a saved secret value and shows a control character as a visible symbol. The answer names no agent outside the lead, the agent itself, and its own subtree. The shapes and the refusals are in `specs/changes/0068-agent-briefing/contracts/agent-channel.md`.
 
 The command works the same in every supported CLI, because it is an ordinary program and the credential lives in the session environment, which the CLI and everything that it starts share. An agent runs it as a shell command in its session, in the way that its CLI runs shell commands. Outside a session the environment has no credential, so the command exits with code 2.
 
@@ -156,6 +180,15 @@ office-harnessd agent-call agent.update '{"agent_id":"<agent id>","command":"cla
 The answer holds only the agent id, its name, and the names of the fields that changed, never the command or the folder. A member agent, an agent with no role, an agent that names itself or an agent outside its subtree is refused, and the action record keeps the refusal. The one exception is a change of the agent's own command or working folder, which waits for your confirmation (see [Running the office structure](#running-the-office-structure)). An agent may not change the command, the working folder, or the project of an agent that holds a secret grant or has an environment variable in its office additions: the whole request is refused with a reason that does not say which of the two it is, and the agent may still rename it. You are not limited. Each kept change counts as one create toward the limit of creates by one agent, adds one action record entry with the agent as actor, and adds one notification that names the agent, the target, and the changed fields, with no Needs you item. A grant that you add after a change does not undo it.
 
 Turn the "Agents may edit agent definitions" switch of the "Safety" group in the "Settings" view off, or set `agents_edit_definitions` to `off`, to refuse all of this; it is on by default. A hold refuses these requests like any agent-made action.
+
+The same agents change the persona of an agent of their own subtree, and give a persona to an agent that they create, under the same switch, role rule, subtree rule, hold, and limit:
+
+```sh
+office-harnessd agent-call agent.persona.set '{"agent_id":"<agent id>","persona":"Review every change twice."}'
+office-harnessd agent-call agent.create '{"name":"docs","command":"claude","persona":"Write short release notes."}'
+```
+
+A blank or `null` persona clears it. A persona has at most 2,000 characters and no control character other than a line break. Each secret value in it is replaced by `[secret NAME]` before the office stores it. The answer of `agent.persona.set` is like the answer of `agent.update`, with the field `persona` in `changed` when the persona changed and an empty list when it did not. A kept change adds one action record entry with the agent as actor and one notification that names no persona text. A create that holds a persona is refused, and the refusal recorded, while the switch is off.
 
 ## Running the office structure
 

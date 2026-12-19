@@ -170,6 +170,11 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_agents.name_key", "frame"),
     ("agent_agents.command", "frame"),
     ("agent_agents.task_text", "frame"),
+    // The persona is a field of `agent.create` and `agent.persona.set`
+    // (0068/FR-007); the briefing that is given is built from it and from
+    // names and fixed words that were replaced (0068).
+    ("agent_agents.persona", "frame"),
+    ("agent_given_briefings.text", "derived"),
     ("agent_agents.temp_objective", "frame"),
     ("agent_office_additions.additions", "frame"),
     ("agent_finished_temps.name", "derived"),
@@ -237,6 +242,14 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
+    // The id of the agent, the way and the source that the office chose from
+    // fixed words, the fixed reason text, and the numbers of the cut parts of
+    // a given briefing (0068/D7).
+    "agent_given_briefings.agent_id",
+    "agent_given_briefings.cut_parts",
+    "agent_given_briefings.reason",
+    "agent_given_briefings.source",
+    "agent_given_briefings.way",
     // The ids, session keys, and fixed words of an item, and the text that
     // the person typed in an answer that was not delivered (0055/OD-6).
     "notification_needs_you.latest_id",

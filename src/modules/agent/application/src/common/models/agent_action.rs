@@ -73,6 +73,12 @@ pub enum AgentAction {
     /// The person's answer to a report from Needs you (0055/FR-007); the
     /// detail text says which event.
     Answer(AnswerEvent),
+    /// The office gave the agent its briefing at a session start (0068 D13).
+    BriefingGiven,
+    /// The office typed a changed briefing into the agent (0068 D13).
+    BriefingUpdateGiven,
+    /// The person or an agent changed the persona (0068 D13).
+    PersonaChange,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

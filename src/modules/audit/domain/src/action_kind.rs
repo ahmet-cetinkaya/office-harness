@@ -92,10 +92,18 @@ pub enum ActionKind {
     /// The person restored an archived agent; the detail names the place it
     /// came back to (0044 D12).
     Restore,
+    /// The office gave an agent its briefing at a session start; the detail
+    /// names the way, and the reason for a later way or `none` (0068 D13).
+    BriefingGiven,
+    /// The office typed a changed briefing into a running agent (0068 D13).
+    BriefingUpdateGiven,
+    /// The person or an agent changed the persona of an agent; the detail
+    /// holds the old and the new persona in visible form (0068 D13).
+    PersonaChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 47] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -140,6 +148,9 @@ impl ActionKind {
         Self::Answer,
         Self::Archive,
         Self::Restore,
+        Self::BriefingGiven,
+        Self::BriefingUpdateGiven,
+        Self::PersonaChange,
     ];
 
     /// The stored and wire name.
@@ -190,6 +201,9 @@ impl ActionKind {
             Self::Answer => "answer",
             Self::Archive => "archive",
             Self::Restore => "restore",
+            Self::BriefingGiven => "briefing_given",
+            Self::BriefingUpdateGiven => "briefing_update_given",
+            Self::PersonaChange => "persona_change",
         }
     }
 }

@@ -130,6 +130,10 @@ impl KeptEntryStore for JournalWatchingStore {
         self.inner.insert(entry)
     }
 
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        self.inner.insert_at_head(entry)
+    }
+
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {
         self.inner.replace(old, new)
     }
@@ -198,6 +202,7 @@ fn the_row_of_a_typed_entry_goes_only_after_its_outcome_is_recorded() {
         clock: harness.clock.clone(),
         kept_store: watching.clone(),
         kept_alerts: harness.kept_alerts.clone(),
+        briefing_texts: None,
     });
     *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
     harness.set_readiness(Readiness::Busy);

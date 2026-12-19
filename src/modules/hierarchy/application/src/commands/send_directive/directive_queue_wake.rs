@@ -22,7 +22,8 @@ pub struct SettledEntries {
 impl WaitingDirective {
     /// Whether a wake serves this entry: untyped, and a directive, a task
     /// directive, a report, a scheduled directive, or a person entry. An end
-    /// notice never wakes a parent (0059/PB-5).
+    /// notice never wakes a parent (0059/PB-5), and a briefing update wakes
+    /// no agent (0068/PB-2).
     pub(in crate::commands::send_directive) fn wants_wake(&self) -> bool {
         if self.typing_begun {
             return false;
@@ -34,7 +35,9 @@ impl WaitingDirective {
             | Origin::Scheduled { .. }
             | Origin::Answer(_) => true,
             Origin::Objective { by } => *by == Actor::User,
-            Origin::EndNotice { .. } | Origin::OfficeNotice { .. } => false,
+            Origin::EndNotice { .. } | Origin::OfficeNotice { .. } | Origin::BriefingUpdate => {
+                false
+            }
         }
     }
 

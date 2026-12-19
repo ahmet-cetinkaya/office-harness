@@ -83,6 +83,16 @@ pub fn additions_changed_event(agent_id: AgentId, view: &AdditionsView) -> Event
     Event::new("agent.additions.changed", fields)
 }
 
+/// `agent.briefing.changed`: the Briefing section of the agent has to be
+/// read again, because the office gave a briefing or the one it would give
+/// now changed (0068 D14). It carries no text.
+#[must_use]
+pub fn briefing_changed_event(agent_id: AgentId) -> Event {
+    let mut fields = Map::new();
+    fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
+    Event::new("agent.briefing.changed", fields)
+}
+
 #[cfg(test)]
 #[path = "events.tests.rs"]
 mod tests;

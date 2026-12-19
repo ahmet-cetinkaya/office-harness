@@ -124,6 +124,8 @@ pub(crate) struct Ran {
     pub start: Option<Response>,
     /// The fields that a kept `agent.update` changed.
     pub changed: Vec<DefinitionField>,
+    /// Whether a kept `agent.persona.set` changed the persona.
+    pub is_persona_changed: bool,
 }
 
 impl From<Response> for Ran {
@@ -132,15 +134,18 @@ impl From<Response> for Ran {
             response,
             start: None,
             changed: Vec::new(),
+            is_persona_changed: false,
         }
     }
 }
 
-/// The answer of a definition change by an agent, and the fields it kept:
-/// empty when the request kept nothing (0037/FR-008).
+/// The answer of a definition or persona change by an agent, and what it
+/// kept: no field and no persona change when the request kept nothing
+/// (0037/FR-008).
 pub(crate) struct DefinitionAnswered {
     pub response: Response,
     pub changed: Vec<DefinitionField>,
+    pub is_persona_changed: bool,
 }
 
 /// The own change that waits for an agent to stop: the pending command and
@@ -394,6 +399,7 @@ impl AgentGateway {
                     format!("the request task failed: {error}"),
                 ),
                 changed: Vec::new(),
+                is_persona_changed: false,
             })
     }
 
@@ -638,9 +644,16 @@ impl AgentGateway {
     fn run_definition_as(&self, request: &Request, actor: Actor) -> DefinitionAnswered {
         let _scope = ActorScope::enter(actor);
         let Ran {
-            response, changed, ..
+            response,
+            changed,
+            is_persona_changed,
+            ..
         } = self.run_detailed(request);
-        DefinitionAnswered { response, changed }
+        DefinitionAnswered {
+            response,
+            changed,
+            is_persona_changed,
+        }
     }
 
     /// The answer, and the events it causes, of one request on the
@@ -709,6 +722,7 @@ impl AgentGateway {
             mut events,
             disk_failure,
             changed,
+            is_persona_changed,
         } = self.agents.handle(request);
         self.raise(disk_failure.as_deref());
         if let Some(before) = statuses_before
@@ -784,6 +798,7 @@ impl AgentGateway {
             response,
             start,
             changed,
+            is_persona_changed,
         }
     }
 

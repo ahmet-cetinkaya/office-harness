@@ -4,10 +4,12 @@
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, FinishedTempStore, ProjectStore, SessionProcessStore, SessionStore,
-    SettingsStore, TaskStore,
+    AdditionsStore, AgentStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
+    SessionProcessStore, SessionStore, SettingsStore, TaskStore,
 };
-use agent_application::common::models::{ProcessKind, SessionProcess, StoredProcess};
+use agent_application::common::models::{
+    GivenBriefing, ProcessKind, SessionProcess, StoredProcess,
+};
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, FinishedTemp, Project, Session, Task,
     TaskDelivery, TaskSession,
@@ -15,15 +17,15 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
-    FinishedTempId, Objective, PendingValue, ProjectId, SessionId, Settings, TaskDeliveryId,
-    TaskSessionId, TaskText,
+    FinishedTempId, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
+    TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
 use crate::persistence::{
-    AdditionsRepository, AgentRepository, FinishedTempRepository, PersistenceError,
-    ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
-    TaskRepository,
+    AdditionsRepository, AgentRepository, FinishedTempRepository, GivenBriefingRepository,
+    PersistenceError, ProjectRepository, SessionProcessRepository, SessionRepository,
+    SettingsRepository, TaskRepository,
 };
 
 impl From<PersistenceError> for PortError {
@@ -44,6 +46,16 @@ impl From<PersistenceError> for PortError {
                 is_disk_failure,
             },
         }
+    }
+}
+
+impl GivenBriefingStore for GivenBriefingRepository {
+    fn find(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, PortError> {
+        Ok(Self::find(self, agent_id)?)
+    }
+
+    fn record(&self, given: &GivenBriefing) -> Result<(), PortError> {
+        Ok(Self::record(self, given)?)
     }
 }
 
@@ -128,6 +140,10 @@ impl AgentStore for AgentRepository {
 
     fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
         Ok(Self::approved_settings(self, id)?)
+    }
+
+    fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
+        Ok(Self::write_persona(self, id, persona)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

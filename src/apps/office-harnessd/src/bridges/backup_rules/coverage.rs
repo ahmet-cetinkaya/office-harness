@@ -122,6 +122,12 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("pending_command", RUNTIME_STATE),
             ("pending_folder", RUNTIME_STATE),
             ("pending_item_id", RUNTIME_STATE),
+            (
+                "persona",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
         ]),
     ),
     (
@@ -172,6 +178,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("agent_finished_temps", RUNTIME_TABLE),
     ("agent_maintenance", RUNTIME_TABLE),
     ("agent_task_deliveries", RUNTIME_TABLE),
+    (
+        "agent_given_briefings",
+        TableCoverage::NotCarried("the briefing of a session; the next start gives a new one"),
+    ),
     ("hierarchy_kept_entries", RUNTIME_TABLE),
     (
         "hierarchy_teams",

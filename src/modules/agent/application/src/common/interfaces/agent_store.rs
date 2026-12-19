@@ -4,7 +4,7 @@ use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, Objective, PendingValue,
-    TaskText,
+    Persona, TaskText,
 };
 use kernel::AgentId;
 
@@ -164,6 +164,19 @@ pub trait AgentStore: Send + Sync {
     fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
         let _ = id;
         Err(unsupported("read approved settings"))
+    }
+
+    /// Replaces the persona of an agent; `None` clears it (0068 D6).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, persona);
+        Err(PortError::Storage {
+            message: "this store cannot write a persona".to_owned(),
+            is_disk_failure: false,
+        })
     }
 
     /// # Errors
