@@ -22,6 +22,7 @@ pub enum EntryKind {
     EndNotice,
     ScheduledDirective,
     Answer,
+    BriefingUpdate,
 }
 
 impl EntryKind {
@@ -36,6 +37,7 @@ impl EntryKind {
             } => Self::TempObjective,
             Origin::EndNotice { .. } => Self::EndNotice,
             Origin::Answer(_) => Self::Answer,
+            Origin::BriefingUpdate => Self::BriefingUpdate,
             Origin::Scheduled {
                 objective: false, ..
             } => Self::ScheduledDirective,
@@ -53,6 +55,7 @@ impl EntryKind {
             Self::EndNotice => "end_notice",
             Self::ScheduledDirective => "scheduled_directive",
             Self::Answer => "answer",
+            Self::BriefingUpdate => "briefing_update",
         }
     }
 }
@@ -74,6 +77,7 @@ impl DisplaySender {
         let name = entry.sender_name.clone();
         match (&entry.origin, entry.sender) {
             (_, Sender::Person) => Self::Person,
+            (_, Sender::Office) => Self::Office,
             (Origin::Objective { by }, _) => match *by {
                 Actor::User => Self::Person,
                 Actor::Office => Self::Office,

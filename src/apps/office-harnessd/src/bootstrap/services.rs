@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
@@ -45,8 +46,9 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
-    ProjectTeamsBridge, StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
+    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, GateInputs, NeedsYouBridge,
+    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, StatusHookLaunch, SystemClock,
+    status_options_offer,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -72,6 +74,8 @@ pub struct Services {
     pub board: BoardServices,
     pub backup: BackupServices,
     pub secret: SecretServices,
+    /// The briefing of each agent and the one it was given (0068 D7, D10).
+    pub briefing: BriefingService,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
     pub notification_bridge: NotificationBridge,
@@ -264,6 +268,7 @@ pub fn start_with(
         &notification_bridge,
         &needs_you_bridge,
         &notification.read_agent,
+        &(Arc::clone(&redactor) as Arc<dyn TextRedactor>),
     )?;
     agent
         .project_teams
@@ -277,6 +282,13 @@ pub fn start_with(
         Arc::clone(&terminal.worktrees),
         &storage_alerts,
     );
+    let briefing = hierarchy.briefing.clone();
+    agent.briefings.connect(Arc::new(briefing.clone()));
+    agent
+        .briefing_queue
+        .connect(Arc::new(BriefingQueueBridge::new(
+            &hierarchy.send_directive,
+        )));
     let secret = build_secret_services(
         &connection,
         config,
@@ -315,6 +327,7 @@ pub fn start_with(
         schedule,
         board,
         secret,
+        briefing,
         backup,
         notification_bridge,
         needs_you_bridge,

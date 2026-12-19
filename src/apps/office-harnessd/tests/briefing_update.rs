@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#![cfg(unix)]
+#![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
+//! Briefing updates through the real server (0068 D8, D9, FR-004, SC-003):
+//! a change to the briefing of a running agent reaches it typed within two
+//! seconds, and nothing is queued or typed when nothing changed or the agent
+//! cannot take a briefing. The queue rules of an update and which agents
+//! take one are the unit tests' part.
+
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use agent_infrastructure::persistence::SharedConnection;
+use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
+use hierarchy_application::commands::send_directive::SETTLE_AFTER_TYPING;
+use hierarchy_application::common::interfaces::HierarchyStore;
+use hierarchy_domain::Role;
+use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
+use hierarchy_infrastructure::services::agent_places::AgentPlaces;
+use serde_json::json;
+use support::office_client::{Client, Office, wait_for};
+use support::secret_agents::save;
+
+/// The bound of 0068/FR-004 between a change and the typed update.
+const UPDATE_BOUND: Duration = Duration::from_secs(2);
+/// How long a test waits to see that nothing is typed: two watch passes and
+/// more than the bound.
+const QUIET_SPAN: Duration = Duration::from_millis(2500);
+/// The first words of every briefing.
+const BRIEFING_START: &str = "You are ";
+const RESTARTS: usize = 5;
+/// A stored secret whose value stands in a persona (0068 SC-004).
+const PERSONA_SECRET: (&str, &str) = ("API_KEY", "hq7Lm29xZpa1");
+
+/// A fake CLI that waits for input and appends what it is typed to
+/// `<records>/<name>.typed`.
+fn typing_cli(records: &Path, name: &str) -> String {
+    format!(
+        "echo ready\nstty raw echo\ncat >> {}/{name}.typed",
+        records.display()
+    )
+}
+
+fn typed(records: &Path, name: &str) -> String {
+    fs::read_to_string(typed_path(records, name)).unwrap_or_default()
+}
+
+fn typed_path(records: &Path, name: &str) -> PathBuf {
+    records.join(format!("{name}.typed"))
+}
+
+/// Places an agent through the same store the server built; the wire has no
+/// placement request, as in `agent_directive.rs`.
+fn place(office: &Office, agent_id: &str, role: Role, parent: Option<&str>) {
+    let connection =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    let store: Arc<dyn HierarchyStore> = Arc::new(HierarchyRepository::new(
+        SharedConnection::new(connection).handle(),
+        AgentPlaces::new(),
+    ));
+    PlaceAgentHandler::new(store)
+        .handle(PlaceAgentRequest {
+            agent_id: agent_id.parse().expect("agent id"),
+            role,
+            parent_agent_id: parent.map(|id| id.parse().expect("agent id")),
+            team_id: None,
+        })
+        .expect("placement");
+}
+
+async fn set_persona(client: &mut Client, agent_id: &str, persona: &str) {
+    let answer = client
+        .ask(
+            "agent.persona.set",
+            json!({"agent_id": agent_id, "persona": persona}),
+        )
+        .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
+/// How many entries wait in the agent's queue; an update that was queued
+/// but never typed shows here.
+async fn waiting_entries(client: &mut Client, agent_id: &str) -> usize {
+    let listed = client
+        .ask("directive.waiting.list", json!({"agent_id": agent_id}))
+        .await;
+    assert_eq!(listed["ok"], true, "{listed}");
+    listed["result"]["entries"].as_array().map_or(0, Vec::len)
+}
+
+/// Waits until `words` were typed to the fake CLI `name` and says how long
+/// that took from `since`.
+async fn typed_within(records: &Path, name: &str, words: &str, since: Instant) -> Duration {
+    wait_for(words, || typed(records, name).contains(words).then_some(())).await;
+    since.elapsed()
+}
+
+#[tokio::test]
+async fn a_persona_change_and_a_new_direct_member_each_reach_a_running_lead_within_two_seconds() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &typing_cli(&records, "lead"));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "claude", None).await;
+    place(&office, &lead, Role::Ceo, None);
+    client.start(&lead).await;
+    client.wait_for_status(&lead, "waiting_for_input").await;
+    tokio::time::sleep(QUIET_SPAN).await;
+    assert!(
+        !typed(&records, "lead").contains(BRIEFING_START),
+        "the start gave the briefing as an argument, so nothing was typed"
+    );
+
+    let changed_at = Instant::now();
+    set_persona(&mut client, &lead, "Careful with tests").await;
+    let persona_took = typed_within(&records, "lead", "Careful with tests", changed_at).await;
+
+    // The queue waits its settle gap after each typed entry (PB-2), so the
+    // second change is measured from an idle queue, as SC-003 counts it.
+    tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+    let member = client.create_agent(&office, "Bo", "bash", None).await;
+    let placed_at = Instant::now();
+    place(&office, &member, Role::Lead, Some(&lead));
+    let member_took = typed_within(&records, "lead", "Bo (team lead", placed_at).await;
+
+    assert!(persona_took <= UPDATE_BOUND, "{persona_took:?}");
+    assert!(member_took <= UPDATE_BOUND, "{member_took:?}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_shell_agent_and_a_stopped_agent_get_no_update() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("bash", &typing_cli(&records, "shell"));
+    office.clis.add("claude", &typing_cli(&records, "stopped"));
+    let mut client = office.client().await;
+    let shell = client.create_agent(&office, "Shell", "bash", None).await;
+    let stopped = client.create_agent(&office, "Idle", "claude", None).await;
+    client.start(&shell).await;
+    wait_for("the shell to start", || {
+        typed_path(&records, "shell").exists().then_some(())
+    })
+    .await;
+
+    set_persona(&mut client, &shell, "Never typed into a shell").await;
+    set_persona(&mut client, &stopped, "Never typed while stopped").await;
+    tokio::time::sleep(QUIET_SPAN).await;
+
+    assert!(!typed(&records, "shell").contains(BRIEFING_START));
+    assert!(!typed_path(&records, "stopped").exists());
+    assert_eq!(waiting_entries(&mut client, &shell).await, 0);
+    assert_eq!(waiting_entries(&mut client, &stopped).await, 0);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn restarts_with_an_unchanged_briefing_type_no_update() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &typing_cli(&records, "agent"));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+
+    for _ in 0..RESTARTS {
+        client.start(&agent).await;
+        client.wait_for_status(&agent, "waiting_for_input").await;
+        let stopped = client.ask("agent.stop", json!({"agent_id": agent})).await;
+        assert_eq!(stopped["ok"], true, "{stopped}");
+        client.wait_for_session_end(&agent).await;
+    }
+    // The watch sees the agent running through the whole quiet span.
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    tokio::time::sleep(QUIET_SPAN).await;
+
+    assert!(!typed(&records, "agent").contains(BRIEFING_START));
+    assert_eq!(waiting_entries(&mut client, &agent).await, 0);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_typed_update_shows_the_secret_name_and_never_its_value() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &typing_cli(&records, "agent"));
+    let mut client = office.client().await;
+    let (secret_name, secret_value) = PERSONA_SECRET;
+    let saved = save(&mut client, secret_name, secret_value).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+
+    set_persona(&mut client, &agent, &format!("Keep {secret_value} safe.")).await;
+    let placeholder = format!("[secret {secret_name}]");
+    typed_within(&records, "agent", &placeholder, Instant::now()).await;
+
+    assert!(!typed(&records, "agent").contains(secret_value));
+    let view = client
+        .ask("agent.briefing.get", json!({"agent_id": agent}))
+        .await;
+    assert!(!view.to_string().contains(secret_value), "{view}");
+    office.serving.stop().await;
+}

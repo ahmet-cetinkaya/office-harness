@@ -13,6 +13,7 @@ use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
+use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
@@ -26,9 +27,10 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
-    LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
-    SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
+    AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapters, Clock, FailureReporter,
+    FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams, ProjectStore,
+    SessionKeys, SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner,
+    TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -36,6 +38,7 @@ use agent_application::common::session_process_recorder::SessionProcessRecorder;
 use agent_application::common::sign_in_check::SIGN_IN_TIMEOUT;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
+use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
@@ -113,6 +116,12 @@ pub struct AgentServices {
     /// The entries of the temps that ended (0020).
     pub finished_temps: Arc<dyn FinishedTempStore>,
     pub project_teams: Arc<LateProjectTeams>,
+    /// The Briefing section of an agent; the host connects it after the
+    /// hierarchy is built, because the briefing facts read the hierarchy.
+    pub briefings: Arc<LateBriefings>,
+    /// Where a start puts a typed briefing; the host connects the directive
+    /// queue after the hierarchy is built (0068 D8).
+    pub briefing_queue: Arc<LateBriefingQueue>,
     /// The tasks, task sessions, and task deliveries (0052).
     pub tasks: Arc<dyn TaskStore>,
     /// Opens the task session of a task directive (0052 D8); the
@@ -145,6 +154,10 @@ struct Wiring {
     sleep_gate: Arc<dyn SleepGate>,
     current_sessions: Arc<CurrentSessions>,
     presence: Arc<dyn SessionPresence>,
+    /// The briefing service, which the host connects after the hierarchy is
+    /// built.
+    briefings: Arc<LateBriefings>,
+    briefing_queue: Arc<LateBriefingQueue>,
     status_options: StatusOptionsOffer,
 }
 
@@ -213,6 +226,8 @@ pub fn build_agent_services(
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
         current_sessions,
         presence,
+        briefings: Arc::new(LateBriefings::default()),
+        briefing_queue: Arc::new(LateBriefingQueue::default()),
         status_options,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
@@ -262,6 +277,8 @@ pub fn build_agent_services(
         sleep_gate,
         settings: Arc::clone(&wiring.settings),
         project_teams,
+        briefings: Arc::clone(&wiring.briefings),
+        briefing_queue: Arc::clone(&wiring.briefing_queue),
     }
 }
 
@@ -320,10 +337,13 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             sign_in_timeout: SIGN_IN_TIMEOUT,
             session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
             presence: Arc::clone(&wiring.presence),
+            briefings: Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+            journal: wiring.journal.clone(),
             settings: Arc::clone(&wiring.settings),
             status_options: wiring.status_options.clone(),
         },
     )
+    .with_briefing_queue(Arc::clone(&wiring.briefing_queue) as Arc<dyn BriefingQueue>)
 }
 
 /// Keys that cannot be read leave every agent with no conversation, so no
@@ -447,10 +467,15 @@ fn use_cases(
             Arc::clone(&wiring.clock),
             journal.clone(),
         ),
+        set_persona: SetPersonaHandler::new(Arc::clone(&wiring.agents), journal.clone()),
         update_definition: definition_updater(wiring),
         get_office_additions: GetOfficeAdditionsHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.additions),
+        ),
+        get_briefing: GetBriefingHandler::new(
+            Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
         ),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&wiring.agents),

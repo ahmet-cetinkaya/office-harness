@@ -348,6 +348,7 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
             clock: Arc::new(FixedClock),
             kept_store: Arc::new(FakeKeptStore::default()),
             kept_alerts: Arc::new(FakeKeptAlerts::default()),
+            briefing_texts: None,
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(recorder.clone()),
