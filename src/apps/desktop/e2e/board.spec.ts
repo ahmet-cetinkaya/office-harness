@@ -137,6 +137,52 @@ const announcements = (page: Page): Promise<string[]> =>
     () => (window as unknown as { __announced: string[] }).__announced,
   );
 
+interface ReturnTimes {
+  leftAt: number;
+  returnedAt: number;
+}
+
+/**
+ * Records, in the page's own clock, when a card leaves a column and when it
+ * comes back. Timing in the page keeps the runner's click and polling delays
+ * out of a limit that is about the window.
+ */
+async function recordReturn(page: Page, from: Locator, title: string) {
+  const region = await from.elementHandle();
+  if (region === null) throw new Error("The column has no element.");
+  await page.evaluate(
+    ([region, title]) => {
+      const times: ReturnTimes = { leftAt: NaN, returnedAt: NaN };
+      (window as unknown as { __returnTimes: ReturnTimes }).__returnTimes =
+        times;
+      new MutationObserver(() => {
+        const isThere = [...region.querySelectorAll("button")].some(
+          (button) => button.textContent?.trim() === title,
+        );
+        if (!isThere && Number.isNaN(times.leftAt)) {
+          times.leftAt = performance.now();
+        } else if (
+          isThere &&
+          !Number.isNaN(times.leftAt) &&
+          Number.isNaN(times.returnedAt)
+        ) {
+          times.returnedAt = performance.now();
+        }
+      }).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    },
+    [region, title] as const,
+  );
+}
+
+const returnTimes = (page: Page): Promise<ReturnTimes> =>
+  page.evaluate(
+    () => (window as unknown as { __returnTimes: ReturnTimes }).__returnTimes,
+  );
+
 async function expectLastAnnouncement(page: Page, text: string) {
   await expect.poll(async () => (await announcements(page)).at(-1)).toBe(text);
 }
@@ -604,8 +650,8 @@ test("a move shows at once and a lost answer returns it to its old place within 
 }) => {
   await openBoard(page, [card("First"), card("Second")]);
   await page.evaluate(() => window.__mockCore.board.hangNext());
+  await recordReturn(page, column(page, "todo"), "Second");
 
-  const started = Date.now();
   await moveWithActions(page, "Second", "doing");
   await expect(column(page, "doing")).toContainText("Second");
   await expect(column(page, "todo")).not.toContainText("Second", {
@@ -614,7 +660,8 @@ test("a move shows at once and a lost answer returns it to its old place within 
   await expect(column(page, "todo")).toContainText("Second", {
     timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
   });
-  expect(Date.now() - started).toBeLessThan(NOT_CONFIRMED_LIMIT_MS);
+  const { leftAt, returnedAt } = await returnTimes(page);
+  expect(returnedAt - leftAt).toBeLessThan(NOT_CONFIRMED_LIMIT_MS);
   const todoTitles = await column(page, "todo")
     .getByRole("button", { name: /^(First|Second)$/ })
     .allTextContents();
