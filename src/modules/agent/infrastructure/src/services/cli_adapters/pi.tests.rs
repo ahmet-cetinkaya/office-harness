@@ -19,6 +19,7 @@ fn plan<'a>(
         startup_prompt: None,
         proposed_cli_session_id: ID,
         session_name,
+        briefing_arguments: &[],
     }
 }
 

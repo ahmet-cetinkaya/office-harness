@@ -16,6 +16,9 @@ pub struct SessionPlan<'a> {
     /// The session name of a task run, for a CLI that takes it as a start
     /// option (0052 D2). Absent for every other start.
     pub session_name: Option<&'a str>,
+    /// The arguments that give the briefing at the start (0068 D2): they
+    /// stay with the adapter's own arguments, before any `--` text.
+    pub briefing_arguments: &'a [String],
 }
 
 /// How a CLI shows the session name of a task session (0052 D2).

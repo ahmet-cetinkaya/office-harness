@@ -74,6 +74,7 @@ enum SenderBody {
     Agent { id: String },
     Schedule { id: String },
     Person,
+    Office,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,6 +101,7 @@ enum OriginBody {
         delivery_id: String,
     },
     Answer(Box<AnswerBody>),
+    BriefingUpdate,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -145,6 +147,7 @@ impl SenderBody {
                 id: schedule.as_uuid_text(),
             },
             Sender::Person => Self::Person,
+            Sender::Office => Self::Office,
         }
     }
 
@@ -153,6 +156,7 @@ impl SenderBody {
             Self::Agent { id } => AgentId::from_uuid_text(id).map(Sender::Agent),
             Self::Schedule { id } => ScheduleId::from_uuid_text(id).map(Sender::Schedule),
             Self::Person => Some(Sender::Person),
+            Self::Office => Some(Sender::Office),
         }
     }
 }
@@ -191,6 +195,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             })),
+            Origin::BriefingUpdate => Self::BriefingUpdate,
         }
     }
 
@@ -229,6 +234,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             }),
+            Self::BriefingUpdate => Origin::BriefingUpdate,
         })
     }
 }
@@ -277,7 +283,8 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::Report { .. }
         | Origin::Objective { .. }
         | Origin::EndNotice { .. }
-        | Origin::Answer(_) => (None, None),
+        | Origin::Answer(_)
+        | Origin::BriefingUpdate => (None, None),
     }
 }
 
@@ -418,6 +425,29 @@ impl KeptEntryStore for KeptEntryRepository {
     fn insert(&self, entry: &WaitingDirective) -> Result<(), String> {
         let body = encode_body(entry)?;
         self.locked(|connection| insert_row(connection, entry, &body, None))
+    }
+
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(entry)?;
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            let first_waiting: Option<i64> = transaction.query_row(
+                "SELECT MIN(seq) FROM hierarchy_kept_entries \
+                 WHERE target_id = ?1 AND typing_begun = 0",
+                params![entry.target.as_uuid_text()],
+                |row| row.get(0),
+            )?;
+            // The order has no gap to put a row in, so the rows from the
+            // first waiting one on move up by one.
+            if let Some(seq) = first_waiting {
+                transaction.execute(
+                    "UPDATE hierarchy_kept_entries SET seq = seq + 1 WHERE seq >= ?1",
+                    params![seq],
+                )?;
+            }
+            insert_row(&transaction, entry, &body, first_waiting)?;
+            transaction.commit()
+        })
     }
 
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {

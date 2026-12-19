@@ -109,3 +109,14 @@ fn a_task_event_carries_the_task_or_null_and_no_line_or_status() {
     assert_eq!(set.get("last_line"), None);
     assert_eq!(cleared["task"], Value::Null);
 }
+
+#[test]
+fn a_briefing_changed_event_names_the_agent_and_carries_no_text() {
+    let agent_id = AgentId::generate();
+
+    let event = frame(&briefing_changed_event(agent_id));
+
+    assert_eq!(event["type"], "agent.briefing.changed");
+    assert_eq!(event["agent_id"], agent_id.to_string());
+    assert_eq!(event.as_object().expect("object").len(), 2);
+}

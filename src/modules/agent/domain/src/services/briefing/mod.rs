@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The briefing that the office gives an agent about itself and the office
+//! channel (0068): which way reaches the CLI, the text, and its cut to the
+//! length limit. Pure: the facts come in, the text goes out.
+
+mod fit;
+mod kind;
+mod text;
+mod who_am_i;
+
+pub use fit::{BRIEFING_MAX_CHARS, Briefing, CutPart};
+pub use kind::{
+    BriefingKind, BriefingWay, WayChoice, briefing_arguments, briefing_kind, choose_way,
+    toml_basic_string,
+};
+pub use text::{
+    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,
+    build_briefing,
+};
+pub use who_am_i::{WhoAmI, WhoAmILead, WhoAmIMember, who_am_i};
