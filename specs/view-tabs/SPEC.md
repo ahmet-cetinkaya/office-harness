@@ -90,7 +90,7 @@ The person presses a tab and keeps the button down. After 300 ms the tab shows a
 | The person drags a view tab over the file tabs, or a file tab over the view tabs. | Invalid | The indicator shows at the nearest slot of the tab's own group. |
 | A stored tab order is not a list, names a view twice, or names an unknown view. | Invalid | As FR-007. |
 | Two windows are open. | Concurrent | Each window reorders its own strip; the last view stores the tab order of the window that wrote last (0003 A4). |
-| The person has bound Ctrl+Shift+Left or Right to an app shortcut (0036). | Concurrent | The app shortcut runs. |
+| The person has bound Ctrl+Shift+Left or Right to an app shortcut (0036). | Concurrent | The app shortcut runs, and the tab does not move. |
 
 ### Assumptions
 
@@ -100,6 +100,7 @@ The person presses a tab and keeps the button down. After 300 ms the tab shows a
 - **0082/A4** Ctrl+Shift+Left and Right apply only while a tab has focus. They are not an app shortcut of 0036.
 - **0082/A5** The drag does not scroll the strip by itself at its edges.
 - **0082/A6** The tab order is stored for the view tabs only.
+- **0082/A7** This change modifies 0031/A3: the navigation rows keep their order, and the person can reorder the view tabs. The final text of 0031/A3 is under [Agent panel](../agent-panel/SPEC.md), Change 0031, Assumptions.
 
 ### Out of scope
 

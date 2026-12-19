@@ -143,7 +143,7 @@ Accessibility:
 | The person drags a view tab over the file tabs, or a file tab over the view tabs. | Invalid | The indicator shows at the nearest slot of the tab's own group (FR-002), so a view tab lands after the last view tab and a file tab before the first file tab. |
 | A stored tab order is not a list, names a view twice, or names an unknown view. | Invalid | As FR-007: unknown names are ignored, the first of a repeated name counts, a value that is not a list means navigation order. |
 | Two windows are open. | Concurrent | Each window reorders its own strip; the last view stores the tab order of the window that wrote last (0003 A4). |
-| The person has bound Ctrl+Shift+Left or Right to an app shortcut (0036). | Concurrent | The app shortcut runs, as every app shortcut does anywhere in the window. |
+| The person has bound Ctrl+Shift+Left or Right to an app shortcut (0036). | Concurrent | The app shortcut runs, as every app shortcut does anywhere in the window, and the tab does not move. |
 | The reduce motion setting is on. | Boundary | Nothing changes: the move shows no animation in any case. |
 
 ## Assumptions
@@ -154,6 +154,7 @@ Accessibility:
 - **A4** Ctrl+Shift+Left and Right move the focused tab. The keys apply only while a tab has focus, so they take nothing from a terminal or a text field. They are not an app shortcut of 0036 and do not show in its table.
 - **A5** The drag does not scroll the strip by itself at its edges; the scroll buttons and the keyboard move cover tabs out of sight.
 - **A6** The tab order is stored for the view tabs only; file tabs are never stored (0039/FR-004).
+- **A7** This change modifies 0031/A3: the navigation rows keep their order, and the person can reorder the view tabs. The final text of 0031/A3 is in the agent panel spec.
 
 ## Out of scope
 
