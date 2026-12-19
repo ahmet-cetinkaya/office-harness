@@ -28,8 +28,8 @@ pub use action_recorder::ActionRecorder;
 pub use additions_store::AdditionsStore;
 pub use agent_store::AgentStore;
 pub use briefing::{
-    BriefingFactsSource, BriefingQueue, Briefings, GivenBriefingStore, LateBriefingQueue,
-    LateBriefings,
+    BriefingFactsSource, BriefingQueue, Briefings, FactsByAgent, GivenBriefingStore,
+    LateBriefingQueue, LateBriefings,
 };
 pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
 pub use clock::Clock;
