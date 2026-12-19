@@ -86,10 +86,11 @@ export function parseLastView(text: unknown): LastView | null {
   };
 }
 
+// An entry that is not a text is skipped like an unknown name, so one bad
+// entry does not lose the rest of the order (0082/FR-007).
 function parseTabOrder(value: unknown): string[] | null {
-  const isTextList =
-    Array.isArray(value) && value.every((name) => typeof name === "string");
-  return isTextList ? (value as string[]) : null;
+  if (!Array.isArray(value)) return null;
+  return value.filter((name): name is string => typeof name === "string");
 }
 
 function parseSceneCheck(value: unknown): SceneCheck | null {

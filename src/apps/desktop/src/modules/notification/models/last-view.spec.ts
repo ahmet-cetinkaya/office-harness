@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { currentSceneCheck, parseLastView, resolveLastView } from "./last-view";
 
 describe("last view parse", () => {
-  test("a list of texts is kept as the tab order, anything else means none (0082/FR-007)", () => {
+  test("the texts of a list are kept as the tab order, anything but a list means none (0082/FR-007)", () => {
     const withOrder = (tab_order: unknown) =>
       parseLastView(
         JSON.stringify({
@@ -16,7 +16,10 @@ describe("last view parse", () => {
       )?.tab_order;
     expect(withOrder(["settings", "office"])).toEqual(["settings", "office"]);
     expect(withOrder("settings")).toBeNull();
-    expect(withOrder(["settings", 3])).toBeNull();
+    expect(withOrder(["settings", 3, null, "office"])).toEqual([
+      "settings",
+      "office",
+    ]);
     expect(withOrder(undefined)).toBeNull();
   });
 
