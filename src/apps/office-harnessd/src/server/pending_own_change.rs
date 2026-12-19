@@ -143,7 +143,9 @@ pub(super) fn apply_pending_own_change(state: &ServerState, agent: AgentId) {
         .unwrap_or_default();
     if let Err(reason) = applied(state, agent, &waiting) {
         state.agents.note_pending_dropped(agent, &reason);
-        state.needs_you.tell_own_change_dropped(agent, &item_id);
+        state
+            .needs_you
+            .tell_own_change_dropped(agent, &item_id, &reason);
     }
 }
 

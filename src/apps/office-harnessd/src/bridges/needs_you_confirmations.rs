@@ -4,13 +4,14 @@
 //! request that waits for the person. The bridge keeps them beside the
 //! one-per-agent items, so every change goes out in one `needs_you.changed`,
 //! and it tells each asker the outcome of its request with one office line
-//! (D4). The line holds ids and fixed words only, never a name.
+//! (D4). The line holds ids, fixed words, and the reason of the outcome
+//! (FR-005), which is a rule text built from replaced values.
 
 use std::sync::Weak;
 
-use kernel::AgentId;
+use kernel::{AgentId, visible_text};
 use notification_application::commands::confirmations::{
-    ConfirmationService, OpenError, OpenedItem,
+    ConfirmationService, OpenError, OpenedItem, REASON_REPLACED,
 };
 use notification_application::common::errors::NotificationApplicationError;
 use notification_domain::{
@@ -66,7 +67,7 @@ impl NeedsYouBridge {
         };
         match opened {
             Ok(OpenedItem { item, replaced }) => {
-                self.tell_askers(replaced.as_slice());
+                self.tell_askers(replaced.as_slice(), REASON_REPLACED);
                 Ok(item)
             }
             Err(OpenError::Refused { reason }) => Err(reason.to_owned()),
@@ -100,7 +101,7 @@ impl NeedsYouBridge {
             return;
         };
         match service.finish(&item.id, state, reason) {
-            Ok(true) => self.tell_asker(item, state),
+            Ok(true) => self.tell_asker(item, state, reason),
             Ok(false) => {}
             Err(error) => self.report("a confirmation item was not ended", &error),
         }
@@ -122,7 +123,7 @@ impl NeedsYouBridge {
             declined
         };
         if let Some(item) = &declined {
-            self.tell_asker(item, ConfirmationState::Declined);
+            self.tell_asker(item, ConfirmationState::Declined, None);
         }
         Ok(declined)
     }
@@ -156,7 +157,7 @@ impl NeedsYouBridge {
             .into_iter()
             .filter(|item| !agent_ids.contains(&item.asker_id))
             .collect();
-        self.tell_askers(&still_there);
+        self.tell_askers(&still_there, reason);
     }
 
     /// The open grant items for `target` become stale: its command, folder,
@@ -164,7 +165,7 @@ impl NeedsYouBridge {
     /// would run with (B1).
     pub fn stale_grant_confirmations(&self, target: AgentId, reason: &str) {
         let stale = self.with_stale_items(|service| service.make_grant_items_stale(target, reason));
-        self.tell_askers(&stale);
+        self.tell_askers(&stale, reason);
     }
 
     /// The open items of an asker or an agent target that no longer exists
@@ -213,33 +214,33 @@ impl NeedsYouBridge {
     }
 
     /// Tells the asker that its accepted own change was dropped before it
-    /// applied. The line has the item id and fixed words only; the reason
-    /// is in the record.
-    pub fn tell_own_change_dropped(&self, asker: AgentId, item_id: &str) {
+    /// applied, and why.
+    pub fn tell_own_change_dropped(&self, asker: AgentId, item_id: &str, reason: &str) {
         let Some(queue) = self.queue.get().and_then(Weak::upgrade) else {
             return;
         };
-        let line = format!(
-            "[office] request {item_id} {}: {}",
-            ConfirmationAction::OwnChange.as_str(),
-            ConfirmationState::Refused.as_str()
+        let line = notice_line(
+            item_id,
+            ConfirmationAction::OwnChange,
+            ConfirmationState::Refused,
+            Some(reason),
         );
         queue.push_office_notice(asker, &line);
     }
 
-    fn tell_askers(&self, items: &[ConfirmationItem]) {
+    fn tell_askers(&self, items: &[ConfirmationItem], reason: &str) {
         for item in items {
-            self.tell_asker(item, ConfirmationState::Stale);
+            self.tell_asker(item, ConfirmationState::Stale, Some(reason));
         }
     }
 
     /// Queues the outcome line for the asker. It never runs under the turn
     /// lock, because the queue may call the bridge under its own lock.
-    fn tell_asker(&self, item: &ConfirmationItem, state: ConfirmationState) {
+    fn tell_asker(&self, item: &ConfirmationItem, state: ConfirmationState, reason: Option<&str>) {
         let Some(queue) = self.queue.get().and_then(Weak::upgrade) else {
             return;
         };
-        queue.push_office_notice(item.asker_id, &outcome_line(item, state));
+        queue.push_office_notice(item.asker_id, &outcome_line(item, state, reason));
     }
 
     fn confirmation_service(&self) -> Result<&ConfirmationService, String> {
@@ -265,13 +266,35 @@ fn agents_of(item: &ConfirmationItem) -> Vec<AgentId> {
     agents
 }
 
-/// `[office] request <item_id> <action>: <state>`, ids and fixed words only.
+/// `[office] request <item_id> <action>: <state>`, then `(<reason>)` when the
+/// outcome has one (FR-005).
 #[must_use]
-pub fn outcome_line(item: &ConfirmationItem, state: ConfirmationState) -> String {
-    format!(
-        "[office] request {} {}: {}",
-        item.id,
-        item.action.as_str(),
-        state.as_str()
-    )
+pub fn outcome_line(
+    item: &ConfirmationItem,
+    state: ConfirmationState,
+    reason: Option<&str>,
+) -> String {
+    notice_line(&item.id, item.action, state, reason)
 }
+
+/// The reason passes the visible-text filter, so the line stays one line.
+fn notice_line(
+    item_id: &str,
+    action: ConfirmationAction,
+    state: ConfirmationState,
+    reason: Option<&str>,
+) -> String {
+    let line = format!(
+        "[office] request {item_id} {}: {}",
+        action.as_str(),
+        state.as_str()
+    );
+    match reason.filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("{line} ({})", visible_text(reason)),
+        None => line,
+    }
+}
+
+#[cfg(test)]
+#[path = "needs_you_confirmations.tests.rs"]
+mod tests;
