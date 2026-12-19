@@ -17,7 +17,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-002`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: none.
+- Modified requirements: 0083/FR-007 and 0083/SC-005, by 0086 after owner review; each entry says why.
 
 Requirements of other capabilities that 0071 and 0083 modified, with their final text:
 
@@ -194,7 +194,7 @@ The owner found four problems in the look of the desktop app. The palette "Dark 
 - **0083/FR-004** (US1): IF a published color misses a contrast that the app needs (main and muted text 4.5:1 on every window surface and office scene surface, control borders 3:1, the attention amber 4.5:1 on the sidebar, selected row, and status bar and 3:1 on cards, the accent rules of 0071/FR-008, and the selected row 1.12:1 on the ground, sidebar, and cards under it), THEN THE SYSTEM SHALL move only that color's HSL lightness, the least that reaches every rule, surfaces away from text, text away from surfaces, and the selected row away from the surfaces under it; where the attention amber stops the selected row, the surfaces under it move away from it together, each keeping its step from the others.
 - **0083/FR-005** (US2): THE SYSTEM SHALL show in the Appearance group of Settings, before "App icon color", a "Theme" card with a group of three choices, "Match system", "Light", and "Dark", the current choice selected, one stop in the Tab order, and the arrow keys moving the choice.
 - **0083/FR-006** (US2): WHEN the person picks a theme choice, THE SYSTEM SHALL show that theme within 1 second without a restart and save the choice for this OS user; WHEN the app starts, THE SYSTEM SHALL show the saved choice from the first frame; IF no valid choice is saved, THEN THE SYSTEM SHALL use "Match system"; IF the save fails, THEN THE SYSTEM SHALL keep the choice for this session and show "Could not save the theme. It applies until you close the app." on the card.
-- **0083/FR-007** (US3): THE SYSTEM SHALL show the app icon in the navigation header as the building alone, with no tile, at 24 CSS px, its walls in the palette's colors, each with its HSL lightness moved the least that reaches 3:1 on the sidebar, and its roof in the main text color, so it shows in both themes.
+- **0083/FR-007** (US3): THE SYSTEM SHALL show the app icon in the navigation header at 36 CSS px, in the colors of the current icon color choice, on its tile cut close to the building (52 of the 512 view box units off each side), and centered in the sidebar while the sidebar shows icons only. (modified by 0086 on owner review: the building alone at 24 CSS px was too small to make out, had the size of the view icons under it, and in the light theme its roof in the main text color hid the OH shape; the tile carries its own dark ground, so the icon shows in both themes and reads as the app icon)
 
 This change also modified 0033/FR-007, 0036/FR-002, and 0049/FR-001, and removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5 (see the table at the top). It replaced the rule of the Palette color scheme section below, and changed the GitHub row of the Palette table.
 
@@ -237,7 +237,7 @@ The GitHub row of the Palette table of 0071 changes to: tile `#0D1117`, roof `#F
 | Palette applied    | The window in the palette's theme colors.                                               | FR-001 to FR-004, US1  |
 | Shortcuts shown    | The table and the reset button, no disclosure.                                          | 0036/FR-002, US4/S1    |
 
-**Accessibility:** the theme choices are native radio buttons in a group named "Theme": one Tab stop, arrow keys, and the selected state for assistive technology. The contrast rules of FR-004 hold for all 28 palette and theme combinations. The bare icon in the navigation header is hidden from assistive technology, as the tiled icon was.
+**Accessibility:** the theme choices are native radio buttons in a group named "Theme": one Tab stop, arrow keys, and the selected state for assistive technology. The contrast rules of FR-004 hold for all 28 palette and theme combinations. The icon in the navigation header is hidden from assistive technology.
 
 ### Key entities
 
@@ -251,7 +251,7 @@ The GitHub row of the Palette table of 0071 changes to: tile `#0D1117`, roof `#F
 - **SC-002:** A unit test passes the contrast rules of FR-004 for 28 of 28 palette and theme combinations.
 - **SC-003:** An e2e test picks "Light" with a dark system, finds the root in the light theme, reloads, finds it still light, picks "Match system", and finds the dark theme again.
 - **SC-004:** An e2e test opens Settings and finds the Shortcuts table rows visible with no disclosure, changes one shortcut, and finds its new keys in the table.
-- **SC-005:** An e2e test finds the navigation header icon with no tile and 24 CSS px wide, and a unit test finds its walls and roof at 3:1 or more on the sidebar for 28 of 28 palette and theme combinations.
+- **SC-005:** An e2e test finds the navigation header icon on its tile, 36 CSS px wide, and centered over the view icons while the sidebar shows icons only. (modified by 0086 with 0083/FR-007)
 
 ### Edge cases
 
