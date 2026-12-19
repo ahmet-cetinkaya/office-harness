@@ -56,7 +56,7 @@ A running asker learns each outcome as one office notice typed into its terminal
 
 | Type | Fields | Rules |
 |---|---|---|
-| `agent.resume` | `agent_id` | A stopped descendant. Runs through the person's resume path with its fallback, its resume hold, and its sweep gate (0013/FR-003, 0018/FR-007), plus the lifecycle holds and limit of the caller; a running agent is refused as already running. |
+| `agent.resume` | `agent_id` | An interrupted descendant (DV-3); a stopped one is started with `agent.start`. Runs through the person's resume path with its fallback, its resume hold, and its sweep gate (0013/FR-003, 0018/FR-007), plus the lifecycle holds and limit of the caller; a running agent is refused as already running. |
 
 ## User client: deciding an item
 

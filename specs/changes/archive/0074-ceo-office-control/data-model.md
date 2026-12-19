@@ -49,7 +49,7 @@ Each move out of `open` tells the asker (FR-005, US3/S6). Rows that left `open` 
 
 ## Person-approved settings and pending own change (FR-004, FR-010)
 
-Owner: the agent module, columns on `agent_agents` (migration `0016_agent_approved_settings.sql`; renumbered to `0017` when the agent briefing migration `0016` lands first, see the plan).
+Owner: the agent module, columns on `agent_agents` (migration `0017_agent_approved_settings.sql`, after the agent briefing migration `0016`, see the plan).
 
 | Column | Meaning |
 |---|---|
