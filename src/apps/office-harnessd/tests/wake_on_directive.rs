@@ -1325,11 +1325,12 @@ fn typed_runs(records: &Path) -> Vec<(Vec<String>, String)> {
         .map(|(_, path)| {
             let typed = fs::read_to_string(path.to_string_lossy().replace("args-", "typed-"))
                 .unwrap_or_default();
-            let arguments = fs::read_to_string(&path)
+            let mut arguments = fs::read_to_string(&path)
                 .expect("arguments")
                 .lines()
                 .map(str::to_owned)
                 .collect();
+            support::drop_briefing(&mut arguments);
             (arguments, typed)
         })
         .collect()
