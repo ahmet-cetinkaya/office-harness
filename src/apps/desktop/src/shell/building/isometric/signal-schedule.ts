@@ -23,9 +23,11 @@ const DURATION_MS_PER_PX = 1.6;
 export const RAMP_MS = 360;
 /**
  * The fade of a signal that ends early because reduce motion turns on or a
- * desk stops showing; the spec asks for 200 ms or less (0081/FR-003).
+ * desk stops showing; the spec asks for 200 ms or less (0081/FR-003). The
+ * signal leaves the layer at the first drawing after the fade, and at 30
+ * drawings a second on a 60 Hz display that can come 50 ms later.
  */
-export const EARLY_FADE_MS = 160;
+export const EARLY_FADE_MS = 120;
 
 export interface RunningSignal extends SignalPair {
   id: number;
