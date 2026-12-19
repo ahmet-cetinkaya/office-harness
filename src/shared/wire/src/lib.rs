@@ -2,8 +2,10 @@
 
 //! Wire protocol shared by the server and the desktop app: the message
 //! envelope, the terminal frame codec, the challenge-response proof, and the build id
-//! that tells two builds of one version apart.
+//! that tells two builds of one version apart, and the app identity that
+//! names the data folder.
 
+mod app_identity;
 mod auth_message;
 mod build_id;
 mod envelope;
@@ -11,6 +13,7 @@ mod handshake;
 mod proof;
 mod protocol;
 
+pub use app_identity::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER};
 pub use auth_message::AuthMessage;
 pub use build_id::program_build_id;
 pub use envelope::{ErrorCode, Event, Request, Response};
