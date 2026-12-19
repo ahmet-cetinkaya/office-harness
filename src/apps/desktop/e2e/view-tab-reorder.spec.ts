@@ -39,6 +39,8 @@ const ALL_VIEWS = [
 ];
 // How much of the last tab the scrolled strip hides.
 const HIDDEN_PART_PX = 20;
+// Layout snaps boxes to 1/64 px; a rounded clientWidth would miss by more.
+const LAYOUT_ROUNDING_PX = 0.1;
 
 type Side = "before" | "after";
 
@@ -494,7 +496,9 @@ test("the drop indicator stays inside a scrolled strip (0082/FR-002)", async ({
   await expect(dropIndicator(page)).toHaveCount(1);
   const indicator = await dropIndicator(page).boundingBox();
   if (indicator === null) throw new Error("The indicator has no box.");
-  expect(indicator.x + indicator.width / 2).toBeLessThanOrEqual(right);
+  expect(indicator.x + indicator.width / 2).toBeLessThanOrEqual(
+    right + LAYOUT_ROUNDING_PX,
+  );
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });

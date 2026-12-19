@@ -195,11 +195,13 @@
   }
 
   // The edge of a tab scrolled partly out of the strip lies past the strip;
-  // the indicator stays at the strip's edge, over no scroll button.
+  // the indicator stays at the strip's edge, over no scroll button. The box
+  // width, not the rounded clientWidth, keeps it inside a strip whose edges
+  // fall between pixels.
   function placeInStrip(edge: number): number {
     if (strip === null) return 0;
-    const left = edge - strip.getBoundingClientRect().left;
-    return Math.min(Math.max(left, 0), strip.clientWidth);
+    const box = strip.getBoundingClientRect();
+    return Math.min(Math.max(edge - box.left, 0), box.width);
   }
 
   function forgetPress(): void {
