@@ -5,8 +5,8 @@ import { isMacPlatform } from "../shortcuts/shortcut-store";
 /** The data folder that the server uses when no `--data-folder` is given, as the operations guide lists it. */
 const DEFAULT_DATA_FOLDER = {
   linux: "~/.local/share/office-harness",
-  mac: "~/Library/Application Support/dev.office-harness.office-harness",
-  windows: "%LOCALAPPDATA%\\office-harness\\office-harness\\data",
+  mac: "~/Library/Application Support/me.ahmetcetinkaya.office-harness",
+  windows: "%LOCALAPPDATA%\\ahmetcetinkaya\\office-harness\\data",
 } as const;
 
 const WINDOWS_PLATFORM = /win/i;
