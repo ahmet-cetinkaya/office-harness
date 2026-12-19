@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick } from "svelte";
+  import { isBoundShortcut, isMacPlatform } from "../core/shortcuts";
   import {
     closeOnMiddleClick,
     suppressMiddlePress,
@@ -66,6 +67,10 @@
   const HALF_TAB_GAP_PX = 2;
   // The share of the strip's width that one scroll button moves.
   const SCROLL_STEP_SHARE = 0.6;
+  // The keyboard move of 0082/FR-006, told to assistive technology.
+  const MOVE_KEYS = isMacPlatform()
+    ? "Meta+Shift+ArrowLeft Meta+Shift+ArrowRight"
+    : "Control+Shift+ArrowLeft Control+Shift+ArrowRight";
 
   let {
     openTabs,
@@ -186,8 +191,15 @@
       slot < tabs.length
         ? (tabs[slot]?.left ?? 0) - HALF_TAB_GAP_PX
         : lastTab.right + HALF_TAB_GAP_PX;
-    const origin = strip?.getBoundingClientRect().left ?? 0;
-    return { ...current, slot, indicatorLeft: edge - origin };
+    return { ...current, slot, indicatorLeft: placeInStrip(edge) };
+  }
+
+  // The edge of a tab scrolled partly out of the strip lies past the strip;
+  // the indicator stays at the strip's edge, over no scroll button.
+  function placeInStrip(edge: number): number {
+    if (strip === null) return 0;
+    const left = edge - strip.getBoundingClientRect().left;
+    return Math.min(Math.max(left, 0), strip.clientWidth);
   }
 
   function forgetPress(): void {
@@ -208,7 +220,8 @@
   }
 
   function pressTab(event: PointerEvent, group: TabGroup, key: string): void {
-    if (event.button !== 0) return;
+    // A second pointer must not start a new drag in place of the one running.
+    if (event.button !== 0 || drag !== null) return;
     forgetPress();
     isClickAfterDrag = false;
     press = {
@@ -325,7 +338,8 @@
   ): void {
     isClickAfterDrag = false;
     const step = tabMoveStep(event);
-    if (step !== null) {
+    // A person who bound these keys to an app shortcut gets the shortcut.
+    if (step !== null && !isBoundShortcut(event)) {
       event.preventDefault();
       void moveByKey(group, index, step);
       return;
@@ -395,6 +409,7 @@
             type="button"
             data-view-tab
             aria-current={view === shownView ? "page" : undefined}
+            aria-keyshortcuts={MOVE_KEYS}
             onclick={() => clickTab("view", index)}
             onkeydown={(event) => onTabKeydown(event, "view", index)}
             onpointerdown={(event) => pressTab(event, "view", view)}
@@ -449,6 +464,7 @@
             data-file-tab={item.tab.path}
             aria-label={item.label}
             aria-current={item.isShown ? "page" : undefined}
+            aria-keyshortcuts={MOVE_KEYS}
             onclick={() => clickTab("file", index)}
             onkeydown={(event) => onTabKeydown(event, "file", index)}
             onpointerdown={(event) => pressTab(event, "file", fileKeyOf(item))}
