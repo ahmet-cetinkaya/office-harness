@@ -586,3 +586,50 @@ fn a_withdrawn_or_superseded_start_is_not_queued_again() {
     texts.set_current(Some(FIRST));
     assert!(!harness.handler.push_unqueued_start(family.member));
 }
+
+#[test]
+fn an_update_that_does_not_show_says_why_and_is_not_typed_again_until_it_changes() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
+    assert!(push_current(&harness, &family, &texts));
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+    assert_eq!(locked(&texts.recorded).clone(), Vec::<String>::new());
+    assert_eq!(
+        locked(&texts.failures).clone(),
+        vec![BRIEFING_NOT_SHOWN.to_owned()]
+    );
+    assert!(!push_current(&harness, &family, &texts));
+    texts.set_current(Some(SECOND));
+    assert!(push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn no_update_goes_in_for_an_agent_asleep_or_going_to_sleep() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    for number in 0..QUEUE_LIMIT {
+        send(&harness, &family, &format!("step {number}"));
+    }
+    assert!(
+        !harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    *locked(&harness.targets.asleep) = Some(family.member);
+
+    assert!(!push_current(&harness, &family, &texts));
+    assert!(!harness.handler.push_unqueued_start(family.member));
+    assert!(!harness.handler.has_briefing_update_waiting(family.member));
+
+    *locked(&harness.targets.asleep) = None;
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(harness.handler.push_unqueued_start(family.member));
+}
