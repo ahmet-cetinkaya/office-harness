@@ -19,8 +19,8 @@ The server keeps its state in your local application data folder:
 | OS      | Folder                                                              |
 | ------- | ------------------------------------------------------------------- |
 | Linux   | `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness` |
-| macOS   | `~/Library/Application Support/dev.office-harness.office-harness`   |
-| Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`                 |
+| macOS   | `~/Library/Application Support/me.ahmetcetinkaya.office-harness`    |
+| Windows | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness\data`                 |
 
 The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](agent-api.md#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](supported-clis.md#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](organizing-agents.md#git-worktree-isolation)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
 

@@ -4,13 +4,11 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use directories::ProjectDirs;
+use wire::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER};
 
 use super::ConfigError;
 
 const DATA_FOLDER_FLAG: &str = "--data-folder";
-const QUALIFIER: &str = "dev";
-const ORGANIZATION: &str = "office-harness";
-const APPLICATION: &str = "office-harness";
 const DATABASE_FILE: &str = "office.db";
 const LOCK_FILE: &str = "server.lock";
 const LOG_FILE: &str = "server.log";
@@ -117,7 +115,7 @@ impl Config {
 /// # Errors
 /// `NoHomeFolder` when the OS names no home folder.
 pub fn default_data_folder() -> Result<PathBuf, ConfigError> {
-    ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
+    ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_APPLICATION)
         .map(|directories| directories.data_local_dir().to_path_buf())
         .ok_or(ConfigError::NoHomeFolder)
 }
