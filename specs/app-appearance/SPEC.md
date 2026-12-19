@@ -9,6 +9,7 @@ The person picks how the app looks where the look is a matter of taste: the colo
 Archived change specs merged here:
 
 - [0071-icon-color-preference](../changes/archive/0071-icon-color-preference/SPEC.md), with its [plan](../changes/archive/0071-icon-color-preference/PLAN.md) and [QA report](../changes/archive/0071-icon-color-preference/qa-report.md). The user stories US1 to US3 that the requirements cite are in that spec.
+- [0083-theme-palettes-and-mode](../changes/archive/0083-theme-palettes-and-mode/SPEC.md). The user stories US1 to US4 that the requirements cite are in that spec.
 
 ## How to read this file
 
@@ -18,11 +19,15 @@ Archived change specs merged here:
 - Requirements removed by a later change: none.
 - Modified requirements: none.
 
-Requirements of other capabilities that 0071 modified, with their final text:
+Requirements of other capabilities that 0071 and 0083 modified, with their final text:
 
 | Requirement | Modified by | Final text is under |
 | --- | --- | --- |
-| 0049/FR-001 | 0071 | [Settings and About](../settings-and-about/SPEC.md), Change 0049, Requirements |
+| 0049/FR-001 | 0071, 0083 | [Settings and About](../settings-and-about/SPEC.md), Change 0049, Requirements |
+| 0033/FR-007 | 0083 | [Window accessibility](../window-accessibility/SPEC.md), Change 0033, Requirements |
+| 0036/FR-002 | 0083 | [Keyboard shortcuts](../keyboard-shortcuts/SPEC.md), Change 0036, Requirements |
+
+0083 removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5 of [Settings and About](../settings-and-about/SPEC.md).
 
 ## Change 0071: App icon color preference
 
@@ -56,7 +61,7 @@ Order, ids, and display names are fixed. Hue, saturation, and lightness below ar
 | 6 | `gold-black` | Gold and black | `#0A0A0A` | `#FFF8E1` | `#F2B705` | `#B07C00` |
 | 7 | `catppuccin-mocha` | Catppuccin Mocha | `#1E1E2E` | `#CDD6F4` | `#F5C2E7` | `#F38BA8` |
 | 8 | `dracula` | Dracula | `#282A36` | `#F8F8F2` | `#BD93F9` | `#6272A4` |
-| 9 | `github-dark` | Dark (GitHub style) | `#0D1117` | `#E6EDF3` | `#3FB950` | `#238636` |
+| 9 | `github-dark` | Dark (GitHub style) | `#0D1117` | `#F0F6FC` | `#4493F8` | `#1F6FEB` (modified by 0083) |
 | 10 | `monokai` | Monokai | `#272822` | `#F8F8F2` | `#F92672` | `#AD0541` (derived) |
 | 11 | `nord` | Nord | `#2E3440` | `#ECEFF4` | `#88C0D0` | `#5E81AC` |
 | 12 | `one-dark` | One Dark | `#282C34` | `#ABB2BF` | `#61AFEF` | `#1371BD` (derived) |
@@ -84,7 +89,7 @@ The app icon in the window, in the navigation header and in the About view, is t
 - **0071/PB-1:** The attention signals keep their current amber in both themes, and every status still shows as text, never color alone (0001/FR-014).
 - **0071/PB-2:** The focus mark keeps the main text color and meets 0033/FR-008 on every surface, for every palette.
 - **0071/PB-3:** The office scene keeps its colors for every palette: rooms, floors, walls, furniture, props, and characters. Only the selection mark of a desk follows the accent.
-- **0071/PB-4:** The theme follows the system's dark or light setting, and is dark when the system has none (0033/FR-007).
+- **0071/PB-4:** The theme follows the system's dark or light setting, and is dark when the system has none (0033/FR-007). Since 0083, the person can pick Light or Dark instead (0033/FR-007 as modified by 0083).
 - **0071/PB-5:** The terminal colors follow the app's dark or light theme only (0033/A4), and the error, success, and change colors stay as they are.
 - **0071/PB-6:** The installed app icon is the stepped teal OH icon in every installer and package.
 - **0071/PB-7:** Every other Settings card keeps its title, summary, "Read more" text, fields, and behavior, and every action stays available from the keyboard (0001/FR-028).
@@ -175,22 +180,118 @@ No loading or empty state exists: the list is fixed and the choice is read befor
 
 This change modified 0049/FR-001. The final text is under [Change 0049](../settings-and-about/SPEC.md), Requirements.
 
+## Change 0083: Theme palettes that match their names, a theme choice, and a plain Shortcuts list
+
+### Intent
+
+The owner found four problems in the look of the desktop app. The palette "Dark (GitHub style)" shows a green window, because every palette tints the window in the hue of its icon front wall, and the GitHub one has a green front wall; GitHub's own dark theme is gray-blue with a blue accent. The other editor theme palettes have the same fault: each looks like a gray in its icon's color, not like the theme that it names. This change gives every palette the window colors that its name promises, lets the person pick Light, Dark, or the system setting, shows the app icon in the navigation header without its tile and a little larger, and shows the Shortcuts table without a disclosure, because the list is now short.
+
+### Requirements
+
+- **0083/FR-001** (US1): THE SYSTEM SHALL show, for each editor theme palette in the dark theme, the window ground, sidebar, selected row, cards, status bar, fields, borders, scroll bars, main text, and muted text in the published dark colors of the named theme (the Theme colors table), and SHALL keep the accent of 0071 except for "Dark (GitHub style)", whose accent is GitHub's blue.
+- **0083/FR-002** (US1): THE SYSTEM SHALL show, for each editor theme palette in the light theme, the published light variant of the theme where its project publishes one (the Theme colors table), and otherwise the neutral light grays in the hue of the theme's dark ground at the luminance of the neutral grays.
+- **0083/FR-003** (US1): THE SYSTEM SHALL show, for each palette named for two colors (rows 2 to 6 of the Palette table), the neutral grays in the hue of the icon tile at up to 30% HSL saturation for surfaces and borders and up to 12% for text, at the luminance of the neutral grays, so a gray or black tile gives neutral surfaces; and SHALL keep Teal and navy as it is.
+- **0083/FR-004** (US1): IF a published color misses a contrast that the app needs (main and muted text 4.5:1 on every window surface and office scene surface, control borders 3:1, the attention amber 4.5:1 on the sidebar, selected row, and status bar and 3:1 on cards, and the accent rules of 0071/FR-008), THEN THE SYSTEM SHALL move only that color's HSL lightness, the least that reaches every rule, surfaces away from text and text away from surfaces.
+- **0083/FR-005** (US2): THE SYSTEM SHALL show in the Appearance group of Settings, before "App icon color", a "Theme" card with a group of three choices, "Match system", "Light", and "Dark", the current choice selected, one stop in the Tab order, and the arrow keys moving the choice.
+- **0083/FR-006** (US2): WHEN the person picks a theme choice, THE SYSTEM SHALL show that theme within 1 second without a restart and save the choice for this OS user; WHEN the app starts, THE SYSTEM SHALL show the saved choice from the first frame; IF no valid choice is saved, THEN THE SYSTEM SHALL use "Match system"; IF the save fails, THEN THE SYSTEM SHALL keep the choice for this session and show "Could not save the theme. It applies until you close the app." on the card.
+- **0083/FR-007** (US3): THE SYSTEM SHALL show the app icon in the navigation header as the building alone, with no tile, at 24 CSS px, its walls in the palette's colors and its roof in the main text color, so it shows in both themes.
+
+This change also modified 0033/FR-007, 0036/FR-002, and 0049/FR-001, and removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5 (see the table at the top). It replaced the rule of the Palette color scheme section below, and changed the GitHub row of the Palette table.
+
+### Theme colors
+
+Dark and light values per editor theme palette. Sources: GitHub Primer primitives 11.10 (dark and light default), the Catppuccin palette (Mocha, Latte), the Dracula specification and its VS Code theme, the Monokai theme of VS Code, the Nord palette (Polar Night, Snow Storm), Atom One Dark and One Light, Solarized, and Tokyo Night (Night and Light, VS Code). "Neutral" marks a theme with no published light variant (FR-002). FR-004 may move a value's lightness.
+
+| Palette             | Theme                     | Ground  | Sidebar | Selected row | Card    | Status bar | Field   | Border  | Control border | Text    | Muted text | Accent  |
+| ------------------- | ------------------------- | ------- | ------- | ------------ | ------- | ---------- | ------- | ------- | -------------- | ------- | ---------- | ------- |
+| Catppuccin Mocha    | dark                      | #1e1e2e | #181825 | #313244      | #181825 | #11111b    | #181825 | #313244 | #6c7086        | #cdd6f4 | #a6adc8    | 0071    |
+| Catppuccin Mocha    | light (Latte)             | #eff1f5 | #e6e9ef | #ccd0da      | #eff1f5 | #dce0e8    | #eff1f5 | #ccd0da | #8c8fa1        | #4c4f69 | #6c6f85    | 0071    |
+| Dracula             | dark                      | #282a36 | #21222c | #44475a      | #21222c | #191a21    | #21222c | #44475a | #6272a4        | #f8f8f2 | #6272a4    | 0071    |
+| Dracula             | light                     | neutral |         |              |         |            |         |         |                |         |            | 0071    |
+| Dark (GitHub style) | dark                      | #0d1117 | #010409 | #2a313c      | #151b23 | #010409    | #0d1117 | #3d444d | #656c76        | #f0f6fc | #9198a1    | #4493f8 |
+| Dark (GitHub style) | light                     | #ffffff | #f6f8fa | #e6eaef      | #ffffff | #f6f8fa    | #ffffff | #d1d9e0 | #818b98        | #1f2328 | #59636e    | #0969da |
+| Monokai             | dark                      | #272822 | #1e1f1c | #3e3d32      | #1e1f1c | #1e1f1c    | #1e1f1c | #3e3d32 | #75715e        | #f8f8f2 | #88846f    | 0071    |
+| Monokai             | light                     | neutral |         |              |         |            |         |         |                |         |            | 0071    |
+| Nord                | dark                      | #2e3440 | #3b4252 | #434c5e      | #3b4252 | #3b4252    | #3b4252 | #434c5e | #4c566a        | #d8dee9 | #4c566a    | 0071    |
+| Nord                | light (Snow Storm)        | #eceff4 | #e5e9f0 | #d8dee9      | #e5e9f0 | #e5e9f0    | #eceff4 | #d8dee9 | #4c566a        | #2e3440 | #4c566a    | 0071    |
+| One Dark            | dark                      | #282c34 | #21252b | #2c313a      | #21252b | #21252b    | #1d1f23 | #3e4451 | #5c6370        | #abb2bf | #828997    | 0071    |
+| One Dark            | light (One Light)         | #fafafa | #eaeaeb | #dbdbdc      | #fafafa | #eaeaeb    | #ffffff | #dbdbdc | #a0a1a7        | #383a42 | #696c77    | 0071    |
+| Solarized Dark      | dark                      | #002b36 | #00212b | #073642      | #00212b | #00212b    | #003847 | #073642 | #586e75        | #93a1a1 | #586e75    | 0071    |
+| Solarized Dark      | light (Solarized Light)   | #fdf6e3 | #eee8d5 | #e4ddc8      | #fdf6e3 | #eee8d5    | #fdf6e3 | #eee8d5 | #93a1a1        | #586e75 | #657b83    | 0071    |
+| Tokyo Night         | dark                      | #1a1b26 | #16161e | #202330      | #16161e | #16161e    | #16161e | #292e42 | #565f89        | #c0caf5 | #565f89    | 0071    |
+| Tokyo Night         | light (Tokyo Night Light) | #e6e7ed | #d6d8df | #c4c8da      | #e6e7ed | #d6d8df    | #e6e7ed | #c4c8da | #848cb5        | #343b59 | #6172b0    | 0071    |
+
+The GitHub row of the Palette table of 0071 changes to: tile `#0D1117`, roof `#F0F6FC`, front wall `#4493F8`, side wall `#1F6FEB` (Primer accent colors), so the icon and the accent are GitHub's blue (0071/FR-008 keeps the accent within 10 degrees of the front wall). The selected row of GitHub is Primer's active control color; the Solarized Light selected row is derived (base2 a step darker), as Solarized has no such color.
+
+### User experience
+
+**Flow:** Settings, Appearance group: the Theme card first, then App icon color. A pick applies at once; no Save button exists. The Shortcuts card shows its table at once.
+
+**Visible states:**
+
+| State              | What the person sees                                                                    | Covered by             |
+| ------------------ | --------------------------------------------------------------------------------------- | ---------------------- |
+| Theme choice shown | Three choices, the current one selected.                                                | FR-005, US2/S1         |
+| Theme applied      | The window in the picked theme.                                                         | FR-006, US2/S2, US2/S3 |
+| Theme save failed  | The theme applies, with "Could not save the theme. It applies until you close the app." | FR-006                 |
+| Palette applied    | The window in the palette's theme colors.                                               | FR-001 to FR-004, US1  |
+| Shortcuts shown    | The table and the reset button, no disclosure.                                          | 0036/FR-002, US4/S1    |
+
+**Accessibility:** the theme choices are native radio buttons in a group named "Theme": one Tab stop, arrow keys, and the selected state for assistive technology. The contrast rules of FR-004 hold for all 28 palette and theme combinations. The bare icon in the navigation header is hidden from assistive technology, as the tiled icon was.
+
+### Key entities
+
+| Entity       | Represents                                                                | Key attributes             | Identity and relationships                                                     |
+| ------------ | ------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------ |
+| Theme choice | The person's pick of light, dark, or the system setting on this computer. | one of system, light, dark | One per OS user of the desktop app; not office data, not in the office backup. |
+
+### Success criteria
+
+- **SC-001:** A unit test finds, for 8 of 8 editor theme palettes in the dark theme, every window color equal to the Theme colors table or, where FR-004 moved it, with the same hue; and finds no green hue (90 to 150 degrees) in any window color of "Dark (GitHub style)" in either theme.
+- **SC-002:** A unit test passes the contrast rules of FR-004 for 28 of 28 palette and theme combinations.
+- **SC-003:** An e2e test picks "Light" with a dark system, finds the root in the light theme, reloads, finds it still light, picks "Match system", and finds the dark theme again.
+- **SC-004:** An e2e test opens Settings and finds the Shortcuts table rows visible with no disclosure, changes one shortcut, and finds its new keys in the table.
+- **SC-005:** An e2e test finds the navigation header icon with no tile and 24 CSS px wide.
+
+### Edge cases
+
+- **Invalid saved theme:** a missing, empty, unreadable, or unknown saved value gives "Match system" with no error.
+- **System change while Light or Dark is picked:** the window keeps the picked theme.
+- **Theme change with an editor palette:** the palette's other theme colors apply within 1 second.
+- **Forced colors:** a system forced-colors mode wins over the theme and the palette.
+- **Concurrent copies:** two running copies keep their own theme until restart; the last saved pick applies at the next launch.
+- **Unauthorized:** the theme choice applies at launch without the office server or the office token; only the Settings card needs a connected window.
+
+### Assumptions
+
+- **0083/A1:** "Match system" is the default, so nothing changes for a person who never picks.
+- **0083/A2:** The title bar and other parts that the system draws may keep the system theme; only the window content follows the choice.
+- **0083/A3:** For an editor theme without a light variant (Dracula, Monokai), the neutral light grays in the theme's hue are the light theme, as no published light colors exist. Nord uses its Snow Storm colors, which Nord documents for bright surfaces.
+- **0083/A4:** The accent stays the 0071 accent of each palette, except GitHub, because only the GitHub accent contradicts its name.
+
+### Out of scope
+
+- New palettes, a free color picker, and an editor theme's other accent colors.
+- Changing the terminal colors or the office scene per palette.
+- The title bar theme that the system draws.
+- Split: proposed theme palettes, theme choice, and Settings fixes as three changes; kept as one because the owner reported them together and each is small.
+
 ## Palette color scheme
 
 ### Intent
 
-The owner found that a pick under "App icon color" changed only the accent, so the window looked the same in every palette. A pick now drives the whole color scheme of the window, in the dark and the light theme. This section is the current truth of that behavior; it has no change spec of its own.
+The owner found that a pick under "App icon color" changed only the accent, so the window looked the same in every palette. A pick now drives the whole color scheme of the window, in the dark and the light theme. This section is the current truth of that behavior; 0083 replaced its first rule, which tinted every palette in the hue of its front wall, by the colors of the theme that each palette names.
 
 ### What a pick changes
 
 | Part of the window | Tokens | With Teal and navy | With any other palette |
 |---|---|---|---|
-| Ground and surfaces: window ground, sidebar, selected row, cards, status bar, fields | `bg`, `s1`, `s2`, `card`, `tb`, `input` | The neutral grays of the design | The neutral gray in the hue of the palette's front wall, at up to 30% HSL saturation |
+| Ground and surfaces: window ground, sidebar, selected row, cards, status bar, fields | `bg`, `s1`, `s2`, `card`, `tb`, `input` | The neutral grays of the design | An editor theme palette: the theme's published colors (0083/FR-001, FR-002). A palette named for two colors: the neutral gray in the hue of the icon tile, at up to 30% HSL saturation (0083/FR-003) |
 | Borders, hairlines, row lines, scroll bars | `line`, `hair`, `rowline`, `scroll` | Neutral | Same as the surfaces |
-| Main text, muted text, focus mark | `fg`, `mut`, `foc` | Neutral | The neutral gray in the palette's hue, at up to 12% HSL saturation |
+| Main text, muted text, focus mark | `fg`, `mut`, `foc` | Neutral | An editor theme palette: the theme's published text colors. A palette named for two colors: the neutral gray in the tile hue, at up to 12% HSL saturation |
 | Accent and the text on it | `pri`, `pri-ink` | The Teal and navy accent | The palette's accent (0071/FR-008) |
 
-Each tinted color has the relative luminance of the neutral gray that it replaces, rounded away from the colors it must stand out from. So every contrast ratio of the neutral scheme holds in every palette. A light surface at full white (the light card and field) stays white, because white has no hue.
+Where a published color misses a contrast rule, only its HSL lightness moves, the least that reaches every rule (0083/FR-004). Each tinted color of a two-color palette has the relative luminance of the neutral gray that it replaces, rounded away from the colors it must stand out from. So every contrast ratio of the neutral scheme holds in every palette. A light surface at full white (the light card and field) stays white, because white has no hue.
 
 ### What a pick keeps
 
@@ -204,3 +305,8 @@ For every palette in the dark and the light theme (28 combinations), a unit test
 
 The scheme changes with the accent: at once on a pick or on "Reset to default", within 1 second of a theme change, and from the first frame at launch (0071/FR-002, FR-004, FR-008). A forced-colors mode of the system wins over the scheme.
 
+## History
+
+Each line is a change that was folded into this file, with the date its spec was archived.
+
+- 0083-theme-palettes-and-mode - 2026-12-20 - modified 0033/FR-007, 0036/FR-002, and 0049/FR-001; removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5

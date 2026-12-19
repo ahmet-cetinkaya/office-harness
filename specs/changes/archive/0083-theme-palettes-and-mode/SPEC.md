@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: app-appearance
 supersedes: 0033/FR-007, 0036/FR-002, 0049/FR-001
