@@ -31,9 +31,10 @@
   });
 
   // The main action takes the focus when it shows, also after a Cancel
-  // (0085/FR-003).
+  // (0085/FR-003), and again when a restart ends, because the disabled button
+  // lost it.
   $effect(() => {
-    restartButton?.focus();
+    if (!isRestarting) restartButton?.focus();
   });
 
   function confirmRestart(): void {

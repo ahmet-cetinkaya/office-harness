@@ -251,6 +251,8 @@ test("a page without the desktop core says so", async ({ page }) => {
 });
 
 test.describe("0085 friendlier server screens", () => {
+  // Long enough for the Start button to show as disabled while it starts.
+  const START_DELAY_MS = 500;
   const SERVER_STATES = [
     { status: "loading" },
     { status: "busy" },
@@ -301,6 +303,30 @@ test.describe("0085 friendlier server screens", () => {
     );
     await expect(
       page.getByRole("button", { name: "Check again" }),
+    ).toBeFocused();
+  });
+
+  test("0085/SC-002: a failed start gives the focus back to the Start button", async ({
+    page,
+  }) => {
+    await openWith(page, {
+      initialState: { status: "not_reachable" },
+      startServer: {
+        outcome: "fail",
+        code: "start_failed",
+        message: "the server program could not be started",
+      },
+      startDelayMs: START_DELAY_MS,
+    });
+
+    await page.getByRole("button", { name: "Start server" }).click();
+    await expect(
+      page.getByRole("button", { name: "Starting the server" }),
+    ).toBeDisabled();
+
+    await expect(page.getByText("The server did not start.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Start server" }),
     ).toBeFocused();
   });
 

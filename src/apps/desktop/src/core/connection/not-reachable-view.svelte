@@ -15,9 +15,11 @@
   const isStarting = $derived(action.phase === "running");
   let startButton = $state<HTMLButtonElement | null>(null);
 
-  // The one action of the screen takes the focus (0085/FR-003).
+  // The one action of the screen takes the focus (0085/FR-003). A disabled
+  // button loses the focus while the server starts, so it takes it back when
+  // the start ends.
   $effect(() => {
-    startButton?.focus();
+    if (!isStarting) startButton?.focus();
   });
 </script>
 
