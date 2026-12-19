@@ -61,6 +61,22 @@ const GREEN_HUE = { from: 90, to: 150 };
 const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
+// A selected row (s2) stands apart from the ground, sidebar, and cards under it.
+const SELECTION_MINIMUM = 1.12;
+const SELECTION_BACKS = ["bg", "s1", "card"] as const;
+// GitHub Primer 11.10 dark default that the contrast fit keeps as published:
+// canvas default, inset, and muted; control active; border default; fg default.
+const PRIMER_DARK = {
+  bg: "#0d1117",
+  s1: "#010409",
+  s2: "#2a313c",
+  card: "#151b23",
+  tb: "#010409",
+  input: "#0d1117",
+  hair: "#3d444d",
+  scroll: "#3d444d",
+  fg: "#f0f6fc",
+};
 
 /** The color of a token in a palette's scheme, or the fixed token value. */
 function colorOf(scheme: PaletteScheme, theme: Theme, token: string): string {
@@ -161,6 +177,31 @@ describe("palette schemes", () => {
     }
   });
 
+  test("Dark (GitHub style) keeps GitHub Primer's dark colors (0083/SC-001)", () => {
+    const github = paletteById("github-dark");
+    if (github === undefined) throw new Error("no GitHub palette");
+    const scheme = paletteScheme(github, "dark");
+    const shown = Object.fromEntries(
+      Object.keys(PRIMER_DARK).map((token) => [
+        token,
+        scheme[token as TintedToken],
+      ]),
+    );
+    expect(shown).toEqual(PRIMER_DARK);
+  });
+
+  test("Tokyo Night light keeps its selected row and its sidebar apart (0083/FR-004)", () => {
+    const tokyoNight = paletteById("tokyo-night");
+    if (tokyoNight === undefined) throw new Error("no Tokyo Night palette");
+    const scheme = paletteScheme(tokyoNight, "light");
+    expect(contrastRatio(scheme.s2, scheme.s1)).toBeGreaterThanOrEqual(
+      SELECTION_MINIMUM,
+    );
+    expect(contrastRatio(scheme.s1, scheme.bg)).toBeGreaterThanOrEqual(
+      SELECTION_MINIMUM,
+    );
+  });
+
   test("an editor theme with no light variant tints the light grays in the hue of its dark ground (0083/FR-002)", () => {
     for (const [paletteId, pair] of Object.entries(THEME_COLORS)) {
       if (pair.light !== undefined) continue;
@@ -259,6 +300,18 @@ describe("palette schemes", () => {
           }
           for (const surface of ["bg", "s1", "card", "input"]) {
             expectRatio("line", surface, PART_MINIMUM);
+          }
+        });
+
+        test("a selected row stands apart from the surface under it (0083/FR-004)", () => {
+          for (const surface of SELECTION_BACKS) {
+            expectRatio("s2", surface, SELECTION_MINIMUM);
+          }
+        });
+
+        test("the walls and the roof of the bare icon reach 3:1 on the sidebar (0083/FR-007)", () => {
+          for (const part of ["icon-front", "icon-side", "fg"]) {
+            expectRatio(part, "s1", PART_MINIMUM);
           }
         });
 

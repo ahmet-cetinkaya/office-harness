@@ -30,8 +30,12 @@ export const TINTED_TOKENS = [
 
 export type TintedToken = (typeof TINTED_TOKENS)[number];
 
-/** Every token that a palette sets: the tinted ones and the accent pair. */
-export type SchemeToken = TintedToken | "pri" | "pri-ink";
+/**
+ * Every token that a palette sets: the tinted ones, the accent pair, and the
+ * walls of the app icon without its tile.
+ */
+export type SchemeToken =
+  TintedToken | "pri" | "pri-ink" | "icon-front" | "icon-side";
 
 export type PaletteScheme = Record<SchemeToken, string>;
 
@@ -109,6 +113,12 @@ const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 // The hover fill of a primary button is the accent at 85 percent.
 const HOVER_OPACITY = 0.85;
+// The surfaces under a selected or hovered row, tab, or button, which is s2.
+const SELECTION_BACKS = ["bg", "s1", "card"] as const;
+type SelectionBack = (typeof SELECTION_BACKS)[number];
+// A selected row stands apart from the surface under it at least as much as
+// the closest published pair: GitHub light's sidebar and selected row, 1.13:1.
+const SELECTION_MINIMUM = 1.12;
 
 // The most color a surface or border takes from the hue: enough to read as
 // the palette, little enough to stay a calm ground.
@@ -320,8 +330,46 @@ function reaches(
 }
 
 /**
- * The surfaces with the contrast of the fixed attention amber, and the
- * control borders with theirs against those surfaces.
+ * The selected row apart from the surfaces under it: the row moves away from
+ * them, or, where the amber on the row stops it, they move away from the row.
+ */
+function withSelectionContrast(
+  colors: WindowColors,
+  theme: Theme,
+): WindowColors {
+  const amber = FIXED_TOKENS[theme].acc;
+  const result = { ...colors };
+  const isSelectionFit = (selected: string): boolean =>
+    reaches(
+      selected,
+      SELECTION_BACKS.map((token) => result[token]),
+      SELECTION_MINIMUM,
+    ) && contrastRatio(amber, selected) >= TEXT_MINIMUM;
+  const selected = fitted(result.s2, isSelectionFit, markRounding(theme));
+  if (isSelectionFit(selected)) {
+    result.s2 = selected;
+    return result;
+  }
+  // The surfaces move together, so each keeps its own step from the others:
+  // the sidebar never meets the ground.
+  const stepOf = (token: SelectionBack): number =>
+    contrastRatio(result[token], result.s2);
+  const spread = SELECTION_MINIMUM / Math.min(...SELECTION_BACKS.map(stepOf));
+  for (const token of SELECTION_BACKS) {
+    const target = stepOf(token) * spread;
+    result[token] = fitted(
+      result[token],
+      (surface) => contrastRatio(surface, result.s2) >= target,
+      surfaceRounding(theme),
+    );
+  }
+  return result;
+}
+
+/**
+ * The surfaces with the contrast of the fixed attention amber and apart from
+ * the selected row, and the control borders with their contrast against
+ * those surfaces.
  */
 function withSurfaceContrast(colors: WindowColors, theme: Theme): WindowColors {
   const fixed = FIXED_TOKENS[theme];
@@ -340,13 +388,35 @@ function withSurfaceContrast(colors: WindowColors, theme: Theme): WindowColors {
       surfaceRounding(theme),
     );
   }
-  const borderBacks = BORDER_SURFACES.map((token) => result[token]);
-  result.line = fitted(
-    result.line,
+  const separated = withSelectionContrast(result, theme);
+  const borderBacks = BORDER_SURFACES.map((token) => separated[token]);
+  separated.line = fitted(
+    separated.line,
     (line) => reaches(line, borderBacks, PART_MINIMUM),
     markRounding(theme),
   );
-  return result;
+  return separated;
+}
+
+/**
+ * The walls of the app icon without its tile, each moved the least that
+ * reaches 3:1 on the sidebar it shows on (0083/FR-007).
+ */
+function bareIconWalls(
+  palette: IconPalette,
+  sidebar: string,
+  theme: Theme,
+): Record<"icon-front" | "icon-side", string> {
+  const wall = (color: string): string =>
+    fitted(
+      color.toLowerCase(),
+      (candidate) => contrastRatio(candidate, sidebar) >= PART_MINIMUM,
+      markRounding(theme),
+    );
+  return {
+    "icon-front": wall(palette.frontWall),
+    "icon-side": wall(palette.sideWall),
+  };
 }
 
 /** The accent with the contrast of 0071/FR-008 on these surfaces. */
@@ -419,6 +489,7 @@ export function paletteScheme(
     ...withTextContrast(surfaces, accent, theme),
     pri: accent,
     "pri-ink": ACCENT_INK[theme],
+    ...bareIconWalls(palette, surfaces.s1, theme),
   };
 }
 

@@ -15,8 +15,9 @@
     /** A palette to show; without one the icon follows the icon color choice. */
     palette?: IconPalette;
     /**
-     * False shows the building alone, filling the size, with its roof in the
-     * main text color so it shows on a light and a dark ground (0083/FR-007).
+     * False shows the building alone, filling the size, with the walls of
+     * the window's palette fitted to the sidebar and the roof in the main
+     * text color, so it shows on a light and a dark ground (0083/FR-007).
      */
     hasTile?: boolean;
   }
@@ -25,12 +26,21 @@
 
   const shown = $derived(palette ?? $iconColor.palette);
   const parts = $derived(
-    paintedParts(hasTile ? shown : { ...shown, roof: "var(--fg)" }),
+    paintedParts(
+      hasTile
+        ? shown
+        : {
+            ...shown,
+            roof: "var(--fg)",
+            frontWall: "var(--icon-front)",
+            sideWall: "var(--icon-side)",
+          },
+    ),
   );
 </script>
 
-<!-- The palette's own colors, not tokens: this is the app icon itself. Only
-     the roof of the bare icon is a token, so it shows on either theme. -->
+<!-- The palette's own colors, not tokens: this is the app icon itself. The
+     bare icon takes tokens, so it shows on either theme. -->
 <svg
   aria-hidden="true"
   width={size}
