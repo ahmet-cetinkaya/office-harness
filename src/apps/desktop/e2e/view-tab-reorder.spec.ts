@@ -20,6 +20,25 @@ const WRITE_BUDGET_MS = 3_000;
 // Far enough below the strip that the pointer is outside it.
 const OUTSIDE_STRIP_PX = 200;
 const OPENED = ["Organization", "Tasks", "Settings"];
+// More than the hold slop of 6 px.
+const PAST_SLOP_PX = 10;
+// A second pointer, as a pen or a second finger, beside the mouse.
+const SECOND_POINTER_ID = 2;
+// A narrow window where all views together overflow the strip.
+const NARROW = { width: 900, height: 720 };
+const ALL_VIEWS = [
+  "Organization",
+  "Needs you",
+  "Tasks",
+  "Templates",
+  "Temps",
+  "Schedules",
+  "Notifications",
+  "Settings",
+  "About",
+];
+// How much of the last tab the scrolled strip hides.
+const HIDDEN_PART_PX = 20;
 
 type Side = "before" | "after";
 
@@ -35,6 +54,10 @@ function viewTab(page: Page, name: string): Locator {
 
 function viewTabButton(page: Page, name: string): Locator {
   return viewTab(page, name).getByRole("button", { name, exact: true });
+}
+
+function draggedTabs(page: Page): Locator {
+  return strip(page).locator('li[data-dragging="true"]');
 }
 
 function dropIndicator(page: Page): Locator {
@@ -201,6 +224,7 @@ test.describe("view tab reorder (0082)", () => {
     page,
   }) => {
     const office = viewTab(page, "Office");
+    await viewTabButton(page, "Tasks").focus();
     await holdTab(page, viewTab(page, "Tasks"));
     await aimAt(page, office, "before");
     await expect(dropIndicator(page)).toHaveCount(1);
@@ -212,6 +236,7 @@ test.describe("view tab reorder (0082)", () => {
       "aria-current",
       "page",
     );
+    await expect(viewTabButton(page, "Tasks")).toBeFocused();
 
     await holdTab(page, viewTab(page, "Tasks"));
     await aimAt(page, office, "before");
@@ -228,6 +253,142 @@ test.describe("view tab reorder (0082)", () => {
       "aria-current",
       "page",
     );
+  });
+
+  test("FR-004: a window that loses focus cancels the drag", async ({
+    page,
+  }) => {
+    await holdTab(page, viewTab(page, "Tasks"));
+    await aimAt(page, viewTab(page, "Office"), "before");
+    await expect(dropIndicator(page)).toHaveCount(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(dropIndicator(page)).toHaveCount(0);
+    await expect(draggedTabs(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual(["Office", ...OPENED]);
+    await expect(viewTabButton(page, "Settings")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  test("FR-001: a press that moves past the slop starts no drag", async ({
+    page,
+  }) => {
+    const { x, y } = await centerOf(viewTab(page, "Tasks"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + PAST_SLOP_PX, y, { steps: MOVE_STEPS });
+    await page.waitForTimeout(HOLD_WAIT_MS);
+    await expect(draggedTabs(page)).toHaveCount(0);
+    await aimAt(page, viewTab(page, "Office"), "before");
+    await expect(dropIndicator(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual(["Office", ...OPENED]);
+  });
+
+  test("FR-001: a held close control starts no drag", async ({ page }) => {
+    const close = viewTab(page, "Tasks").getByRole("button", {
+      name: "Close Tasks",
+    });
+    await holdTab(page, close);
+    await expect(draggedTabs(page)).toHaveCount(0);
+    await aimAt(page, viewTab(page, "Office"), "before");
+    await expect(dropIndicator(page)).toHaveCount(0);
+    // A release away from the control is no click, so the tab stays open.
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual(["Office", ...OPENED]);
+  });
+
+  test("a middle press during a drag is ignored and closes no tab", async ({
+    page,
+  }) => {
+    await holdTab(page, viewTab(page, "Tasks"));
+    await aimAt(page, viewTab(page, "Organization"), "before");
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.up({ button: "middle" });
+    await expect(dropIndicator(page)).toHaveCount(1);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual([
+      "Office",
+      "Tasks",
+      "Organization",
+      "Settings",
+    ]);
+  });
+
+  test("a second pointer pressed during a drag starts no new drag", async ({
+    page,
+  }) => {
+    await holdTab(page, viewTab(page, "Tasks"));
+    await aimAt(page, viewTab(page, "Office"), "before");
+    const { x, y } = await centerOf(viewTab(page, "Organization"));
+    await viewTabButton(page, "Organization").dispatchEvent("pointerdown", {
+      button: 0,
+      pointerId: SECOND_POINTER_ID,
+      clientX: x,
+      clientY: y,
+    });
+    await page.waitForTimeout(HOLD_WAIT_MS);
+    await expect(draggedTabs(page)).toHaveCount(1);
+    await expect(viewTab(page, "Tasks")).toHaveAttribute(
+      "data-dragging",
+      "true",
+    );
+    await expect(dropIndicator(page)).toHaveCount(1);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual([
+      "Tasks",
+      "Office",
+      "Organization",
+      "Settings",
+    ]);
+  });
+
+  test("a tab that opens during a drag lets the drag go on", async ({
+    page,
+  }) => {
+    await holdTab(page, viewTab(page, "Tasks"));
+    await aimAt(page, viewTab(page, "Office"), "after");
+    await page
+      .getByRole("navigation", { name: "Navigation" })
+      .getByRole("link", { name: /^Templates/ })
+      .dispatchEvent("click");
+    await expect
+      .poll(() => viewTabNames(page))
+      .toEqual(["Office", "Organization", "Tasks", "Templates", "Settings"]);
+    await expect(viewTab(page, "Tasks")).toHaveAttribute(
+      "data-dragging",
+      "true",
+    );
+    await aimAt(page, viewTab(page, "Office"), "before");
+    await expect(dropIndicator(page)).toHaveCount(1);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual([
+      "Tasks",
+      "Office",
+      "Organization",
+      "Templates",
+      "Settings",
+    ]);
+  });
+
+  test("a dragged tab that closes ends the drag with no move", async ({
+    page,
+  }) => {
+    await holdTab(page, viewTab(page, "Tasks"));
+    await aimAt(page, viewTab(page, "Office"), "before");
+    await viewTab(page, "Tasks")
+      .getByRole("button", { name: "Close Tasks" })
+      .dispatchEvent("click");
+    await expect(dropIndicator(page)).toHaveCount(0);
+    await expect(draggedTabs(page)).toHaveCount(0);
+    await page.mouse.up();
+    expect(await viewTabNames(page)).toEqual([
+      "Office",
+      "Organization",
+      "Settings",
+    ]);
   });
 
   test("SC-004: a click shows the tab and keeps the order", async ({
@@ -261,6 +422,10 @@ test.describe("view tab reorder (0082)", () => {
   }) => {
     await recordMoveTexts(page);
     const tasks = viewTabButton(page, "Tasks");
+    await expect(tasks).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+Shift+ArrowLeft Control+Shift+ArrowRight",
+    );
     await tasks.focus();
 
     await page.keyboard.press("Control+Shift+ArrowRight");
@@ -303,6 +468,35 @@ test.describe("view tab reorder (0082)", () => {
     await page.keyboard.press("Escape");
     await page.mouse.up();
   });
+});
+
+test("the drop indicator stays inside a scrolled strip (0082/FR-002)", async ({
+  page,
+}) => {
+  await page.setViewportSize(NARROW);
+  await openWindow(page, OFFICE);
+  for (const name of ALL_VIEWS) await openView(page, new RegExp(`^${name}`));
+  await expect(
+    page.getByRole("button", { name: "Scroll views left" }),
+  ).toBeVisible();
+  // The last tab sits partly past the strip's right edge.
+  await strip(page).evaluate((list, hidden) => {
+    list.scrollLeft = list.scrollWidth - list.clientWidth - hidden;
+  }, HIDDEN_PART_PX);
+  const box = await strip(page).boundingBox();
+  if (box === null) throw new Error("The strip has no box.");
+  const right = box.x + box.width;
+
+  await holdTab(page, viewTab(page, "Settings"));
+  await page.mouse.move(right - 1, box.y + box.height / 2, {
+    steps: MOVE_STEPS,
+  });
+  await expect(dropIndicator(page)).toHaveCount(1);
+  const indicator = await dropIndicator(page).boundingBox();
+  if (indicator === null) throw new Error("The indicator has no box.");
+  expect(indicator.x + indicator.width / 2).toBeLessThanOrEqual(right);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
 });
 
 test("SC-001: a file tab moves among the file tabs only (0082/FR-008)", async ({
