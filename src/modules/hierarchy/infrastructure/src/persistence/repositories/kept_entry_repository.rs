@@ -427,6 +427,29 @@ impl KeptEntryStore for KeptEntryRepository {
         self.locked(|connection| insert_row(connection, entry, &body, None))
     }
 
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(entry)?;
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            let first_waiting: Option<i64> = transaction.query_row(
+                "SELECT MIN(seq) FROM hierarchy_kept_entries \
+                 WHERE target_id = ?1 AND typing_begun = 0",
+                params![entry.target.as_uuid_text()],
+                |row| row.get(0),
+            )?;
+            // The order has no gap to put a row in, so the rows from the
+            // first waiting one on move up by one.
+            if let Some(seq) = first_waiting {
+                transaction.execute(
+                    "UPDATE hierarchy_kept_entries SET seq = seq + 1 WHERE seq >= ?1",
+                    params![seq],
+                )?;
+            }
+            insert_row(&transaction, entry, &body, first_waiting)?;
+            transaction.commit()
+        })
+    }
+
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {
         let body = encode_body(new)?;
         self.locked(|connection| {
