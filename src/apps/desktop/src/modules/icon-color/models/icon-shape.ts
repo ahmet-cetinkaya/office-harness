@@ -6,6 +6,8 @@ import type { IconPalette } from "./icon-palettes";
 export const ICON_VIEW_SIDE = 512;
 /** The corner radius of the tile in the view box. */
 export const TILE_RADIUS = 112;
+/** The square around the building alone, for the icon without its tile. */
+export const BUILDING_VIEW_BOX = "92 92 328 328";
 
 /** The parts of the stepped OH building, in the order they are painted. */
 export const BUILDING_PARTS = [

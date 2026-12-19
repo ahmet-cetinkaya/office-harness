@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { relativeLuminance } from "../../../shared/contrast";
+import { contrastRatio, relativeLuminance } from "../../../shared/contrast";
 import {
   ACCENT_INK,
   DEFAULT_PALETTE,
   ICON_PALETTES,
   type IconPalette,
 } from "./icon-palettes";
+import { THEME_COLORS, type ThemeColors } from "./theme-colors";
 
 export type Theme = "dark" | "light";
 
-/** The window tokens that a palette tints: ground, surfaces, text, borders, focus. */
+/** The window tokens that a palette sets: ground, surfaces, text, borders, focus. */
 export const TINTED_TOKENS = [
   "bg",
   "s1",
@@ -29,16 +30,22 @@ export const TINTED_TOKENS = [
 
 export type TintedToken = (typeof TINTED_TOKENS)[number];
 
-/** Every token that a palette sets: the tinted ones and the accent pair. */
-export type SchemeToken = TintedToken | "pri" | "pri-ink";
+/**
+ * Every token that a palette sets: the tinted ones, the accent pair, and the
+ * walls of the app icon without its tile.
+ */
+export type SchemeToken =
+  TintedToken | "pri" | "pri-ink" | "icon-front" | "icon-side";
 
 export type PaletteScheme = Record<SchemeToken, string>;
 
+type WindowColors = Record<TintedToken, string>;
+
 /**
  * The values of styles/tokens.css: the neutral scheme that the default
- * palette keeps and that every other palette tints.
+ * palette keeps and that the palettes without theme colors tint.
  */
-const NEUTRAL_SCHEME: Record<Theme, Record<TintedToken, string>> = {
+const NEUTRAL_SCHEME: Record<Theme, WindowColors> = {
   dark: {
     bg: "#141414",
     s1: "#1a1a1a",
@@ -71,8 +78,50 @@ const NEUTRAL_SCHEME: Record<Theme, Record<TintedToken, string>> = {
   },
 };
 
-// The most color a surface or border takes from the palette's hue: enough to
-// read as the palette, little enough to stay a calm ground.
+/** The tokens of styles/tokens.css that every palette keeps but must contrast with. */
+export const FIXED_TOKENS: Record<
+  Theme,
+  Record<"acc" | "floor" | "plate" | "slab" | "carpet", string>
+> = {
+  dark: {
+    acc: "#f2b441",
+    floor: "#1f1f1f",
+    plate: "#2a2a2a",
+    slab: "#0e0e0e",
+    carpet: "#242424",
+  },
+  light: {
+    acc: "#8a5300",
+    floor: "#e6e5e2",
+    plate: "#ffffff",
+    slab: "#dad8d3",
+    carpet: "#dad8d3",
+  },
+};
+
+const TEXT_MINIMUM = 4.5;
+const PART_MINIMUM = 3;
+// The window surfaces that text, marks, and the accent show on.
+const WINDOW_SURFACES = ["bg", "s1", "s2", "card", "tb", "input"] as const;
+// The surfaces that the control borders of fields and cards sit on.
+const BORDER_SURFACES = ["bg", "s1", "card", "input"] as const;
+// Surfaces under amber counts and texts, and the card under the amber line.
+const AMBER_TEXT_SURFACES = ["s1", "s2", "tb"] as const;
+const AMBER_PART_SURFACES = ["card"] as const;
+// A selected row or choice chip is the accent at 15 percent under main text.
+const TINT_OPACITY = 0.15;
+const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
+// The hover fill of a primary button is the accent at 85 percent.
+const HOVER_OPACITY = 0.85;
+// The surfaces under a selected or hovered row, tab, or button, which is s2.
+const SELECTION_BACKS = ["bg", "s1", "card"] as const;
+type SelectionBack = (typeof SELECTION_BACKS)[number];
+// A selected row stands apart from the surface under it at least as much as
+// the closest published pair: GitHub light's sidebar and selected row, 1.13:1.
+const SELECTION_MINIMUM = 1.12;
+
+// The most color a surface or border takes from the hue: enough to read as
+// the palette, little enough to stay a calm ground.
 const SURFACE_SATURATION = 0.3;
 // Text takes less, so it still reads as plain text.
 const TEXT_SATURATION = 0.12;
@@ -89,6 +138,8 @@ const MARK_TOKENS: ReadonlySet<TintedToken> = new Set([
 // Halving the lightness range this many times leaves less than one step of
 // eight-bit color.
 const LIGHTNESS_SEARCH_STEPS = 24;
+// The lightness step of the contrast fit: about one step of eight-bit color.
+const FIT_STEP = 1 / 255;
 const HUE_SECTOR_DEGREES = 60;
 const FULL_TURN_DEGREES = 360;
 const HALF_SECTOR_DEGREES = 30;
@@ -116,14 +167,22 @@ function hexOf(channels: number[]): string {
   );
 }
 
-/** The HSL hue in degrees and the HSL saturation from 0 to 1 of a color. */
-function hueAndSaturationOf(hex: string): { hue: number; saturation: number } {
+interface Hsl {
+  /** In degrees. */
+  hue: number;
+  /** From 0 to 1. */
+  saturation: number;
+  /** From 0 to 1. */
+  lightness: number;
+}
+
+function hslOf(hex: string): Hsl {
   const [red, green, blue] = channelsOf(hex);
   const max = Math.max(red, green, blue);
   const min = Math.min(red, green, blue);
   const delta = max - min;
-  if (delta === 0) return { hue: 0, saturation: 0 };
   const lightness = (max + min) / 2;
+  if (delta === 0) return { hue: 0, saturation: 0, lightness };
   const saturation = delta / (1 - Math.abs(2 * lightness - 1));
   const sector =
     max === red
@@ -133,7 +192,7 @@ function hueAndSaturationOf(hex: string): { hue: number; saturation: number } {
         : (red - green) / delta + 4;
   const hue =
     (sector * HUE_SECTOR_DEGREES + FULL_TURN_DEGREES) % FULL_TURN_DEGREES;
-  return { hue, saturation };
+  return { hue, saturation, lightness };
 }
 
 function hslToHex(hue: number, saturation: number, lightness: number): string {
@@ -147,7 +206,18 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
   return hexOf([channel(0), channel(8), channel(4)]);
 }
 
-/** Which way a tinted color may round from the neutral color's luminance. */
+/** `front` at `opacity` over `back`, as the browser paints it. */
+function blend(front: string, back: string, opacity: number): string {
+  const [frontChannels, backChannels] = [channelsOf(front), channelsOf(back)];
+  return hexOf(
+    frontChannels.map(
+      (channel, index) =>
+        channel * opacity + backChannels[index] * (1 - opacity),
+    ),
+  );
+}
+
+/** Which way a color may move from where it is. */
 type Rounding = "lighter" | "darker";
 
 /**
@@ -176,41 +246,251 @@ function tinted(
   return hslToHex(hue, saturation, rounding === "lighter" ? lighter : darker);
 }
 
-/** Surfaces round away from the text on them, and text away from its surface. */
-function roundingOf(token: TintedToken, theme: Theme): Rounding {
-  const isMark = MARK_TOKENS.has(token);
-  return isMark === (theme === "dark") ? "lighter" : "darker";
+/** Marks move away from surfaces: lighter in the dark theme. */
+function markRounding(theme: Theme): Rounding {
+  return theme === "dark" ? "lighter" : "darker";
+}
+
+/** Surfaces move away from the text on them. */
+function surfaceRounding(theme: Theme): Rounding {
+  return theme === "dark" ? "darker" : "lighter";
+}
+
+/** The neutral scheme in the hue of `hueSource`, at its own luminance. */
+function tintedNeutral(hueSource: string, theme: Theme): WindowColors {
+  const neutral = NEUTRAL_SCHEME[theme];
+  const { hue, saturation } = hslOf(hueSource);
+  // A gray or black has no hue to give.
+  if (saturation === 0) return { ...neutral };
+  const colors = {} as WindowColors;
+  for (const token of TINTED_TOKENS) {
+    const ceiling = TEXT_TOKENS.has(token)
+      ? TEXT_SATURATION
+      : SURFACE_SATURATION;
+    const rounding = MARK_TOKENS.has(token)
+      ? markRounding(theme)
+      : surfaceRounding(theme);
+    colors[token] = tinted(
+      neutral[token],
+      hue,
+      Math.min(saturation, ceiling),
+      rounding,
+    );
+  }
+  return colors;
+}
+
+function windowColorsOf(colors: ThemeColors): WindowColors {
+  return { ...colors, rowline: colors.hair, foc: colors.fg };
 }
 
 /**
- * The full color scheme of a palette in a theme: the neutral window tokens
- * in the hue of the palette's front wall, and its accent. The default palette
- * keeps the neutral tokens as they are.
+ * The window colors before the contrast fit: the default palette keeps the
+ * neutral grays; an editor theme shows its published colors, or, in a theme
+ * it has no variant for, the neutral grays in the hue of its dark ground
+ * (0083/FR-001, FR-002); a palette named for two colors shows the neutral
+ * grays in the hue of its tile (0083/FR-003).
+ */
+function publishedColors(palette: IconPalette, theme: Theme): WindowColors {
+  if (palette.id === DEFAULT_PALETTE.id) return { ...NEUTRAL_SCHEME[theme] };
+  const themeColors = THEME_COLORS[palette.id];
+  if (themeColors === undefined) return tintedNeutral(palette.tile, theme);
+  const variant = themeColors[theme];
+  return variant === undefined
+    ? tintedNeutral(themeColors.dark.bg, theme)
+    : windowColorsOf(variant);
+}
+
+/**
+ * `color` as it is when it passes `isFit`, else with its HSL lightness moved
+ * the least toward `rounding` that passes (0083/FR-004).
+ */
+function fitted(
+  color: string,
+  isFit: (candidate: string) => boolean,
+  rounding: Rounding,
+): string {
+  if (isFit(color)) return color;
+  const { hue, saturation, lightness } = hslOf(color);
+  const step = rounding === "lighter" ? FIT_STEP : -FIT_STEP;
+  let candidate = color;
+  for (let next = lightness + step; next >= 0 && next <= 1; next += step) {
+    candidate = hslToHex(hue, saturation, next);
+    if (isFit(candidate)) return candidate;
+  }
+  return candidate;
+}
+
+function reaches(
+  front: string,
+  backs: readonly string[],
+  minimum: number,
+): boolean {
+  return backs.every((back) => contrastRatio(front, back) >= minimum);
+}
+
+/**
+ * The selected row apart from the surfaces under it: the row moves away from
+ * them, or, where the amber on the row stops it, they move away from the row.
+ */
+function withSelectionContrast(
+  colors: WindowColors,
+  theme: Theme,
+): WindowColors {
+  const amber = FIXED_TOKENS[theme].acc;
+  const result = { ...colors };
+  const isSelectionFit = (selected: string): boolean =>
+    reaches(
+      selected,
+      SELECTION_BACKS.map((token) => result[token]),
+      SELECTION_MINIMUM,
+    ) && contrastRatio(amber, selected) >= TEXT_MINIMUM;
+  const selected = fitted(result.s2, isSelectionFit, markRounding(theme));
+  if (isSelectionFit(selected)) {
+    result.s2 = selected;
+    return result;
+  }
+  // The surfaces move together, so each keeps its own step from the others:
+  // the sidebar never meets the ground.
+  const stepOf = (token: SelectionBack): number =>
+    contrastRatio(result[token], result.s2);
+  const spread = SELECTION_MINIMUM / Math.min(...SELECTION_BACKS.map(stepOf));
+  for (const token of SELECTION_BACKS) {
+    const target = stepOf(token) * spread;
+    result[token] = fitted(
+      result[token],
+      (surface) => contrastRatio(surface, result.s2) >= target,
+      surfaceRounding(theme),
+    );
+  }
+  return result;
+}
+
+/**
+ * The surfaces with the contrast of the fixed attention amber and apart from
+ * the selected row, and the control borders with their contrast against
+ * those surfaces.
+ */
+function withSurfaceContrast(colors: WindowColors, theme: Theme): WindowColors {
+  const fixed = FIXED_TOKENS[theme];
+  const result = { ...colors };
+  for (const token of AMBER_TEXT_SURFACES) {
+    result[token] = fitted(
+      result[token],
+      (surface) => contrastRatio(fixed.acc, surface) >= TEXT_MINIMUM,
+      surfaceRounding(theme),
+    );
+  }
+  for (const token of AMBER_PART_SURFACES) {
+    result[token] = fitted(
+      result[token],
+      (surface) => contrastRatio(fixed.acc, surface) >= PART_MINIMUM,
+      surfaceRounding(theme),
+    );
+  }
+  const separated = withSelectionContrast(result, theme);
+  const borderBacks = BORDER_SURFACES.map((token) => separated[token]);
+  separated.line = fitted(
+    separated.line,
+    (line) => reaches(line, borderBacks, PART_MINIMUM),
+    markRounding(theme),
+  );
+  return separated;
+}
+
+/**
+ * The walls of the app icon without its tile, each moved the least that
+ * reaches 3:1 on the sidebar it shows on (0083/FR-007).
+ */
+function bareIconWalls(
+  palette: IconPalette,
+  sidebar: string,
+  theme: Theme,
+): Record<"icon-front" | "icon-side", string> {
+  const wall = (color: string): string =>
+    fitted(
+      color.toLowerCase(),
+      (candidate) => contrastRatio(candidate, sidebar) >= PART_MINIMUM,
+      markRounding(theme),
+    );
+  return {
+    "icon-front": wall(palette.frontWall),
+    "icon-side": wall(palette.sideWall),
+  };
+}
+
+/** The accent with the contrast of 0071/FR-008 on these surfaces. */
+function fittedAccent(
+  accent: string,
+  colors: WindowColors,
+  theme: Theme,
+): string {
+  const ink = ACCENT_INK[theme];
+  const fixed = FIXED_TOKENS[theme];
+  const backs = [
+    ...WINDOW_SURFACES.map((token) => colors[token]),
+    fixed.floor,
+    fixed.plate,
+  ];
+  const isFit = (candidate: string): boolean =>
+    reaches(candidate, backs, TEXT_MINIMUM) &&
+    contrastRatio(ink, candidate) >= TEXT_MINIMUM &&
+    backs.every(
+      (back) =>
+        contrastRatio(ink, blend(candidate, back, HOVER_OPACITY)) >=
+        TEXT_MINIMUM,
+    );
+  return fitted(accent, isFit, markRounding(theme));
+}
+
+/**
+ * The text with its contrast on the surfaces, on the office scene, and on
+ * the rows that the accent tints.
+ */
+function withTextContrast(
+  colors: WindowColors,
+  accent: string,
+  theme: Theme,
+): WindowColors {
+  const fixed = FIXED_TOKENS[theme];
+  const textBacks = [
+    ...WINDOW_SURFACES.map((token) => colors[token]),
+    ...TINTED_ROW_SURFACES.map((token) =>
+      blend(accent, colors[token], TINT_OPACITY),
+    ),
+    fixed.floor,
+    fixed.plate,
+    fixed.slab,
+    fixed.carpet,
+  ];
+  const result = { ...colors };
+  for (const token of TEXT_TOKENS) {
+    result[token] = fitted(
+      result[token],
+      (text) => reaches(text, textBacks, TEXT_MINIMUM),
+      markRounding(theme),
+    );
+  }
+  return result;
+}
+
+/**
+ * The full color scheme of a palette in a theme: the window colors that its
+ * name promises and its accent, with the contrast that the app needs
+ * (0083/FR-004): surfaces first, then the accent on them, then the text.
  */
 export function paletteScheme(
   palette: IconPalette,
   theme: Theme,
 ): PaletteScheme {
-  const neutral = NEUTRAL_SCHEME[theme];
-  const { hue, saturation } = hueAndSaturationOf(palette.frontWall);
-  const isNeutral = palette.id === DEFAULT_PALETTE.id;
-  const scheme = {} as PaletteScheme;
-  for (const token of TINTED_TOKENS) {
-    const ceiling = TEXT_TOKENS.has(token)
-      ? TEXT_SATURATION
-      : SURFACE_SATURATION;
-    scheme[token] = isNeutral
-      ? neutral[token]
-      : tinted(
-          neutral[token],
-          hue,
-          Math.min(saturation, ceiling),
-          roundingOf(token, theme),
-        );
-  }
-  scheme.pri = palette.accent[theme];
-  scheme["pri-ink"] = ACCENT_INK[theme];
-  return scheme;
+  const surfaces = withSurfaceContrast(publishedColors(palette, theme), theme);
+  const accent = fittedAccent(palette.accent[theme], surfaces, theme);
+  return {
+    ...withTextContrast(surfaces, accent, theme),
+    pri: accent,
+    "pri-ink": ACCENT_INK[theme],
+    ...bareIconWalls(palette, surfaces.s1, theme),
+  };
 }
 
 function declarationsOf(scheme: PaletteScheme): string {
