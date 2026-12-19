@@ -200,8 +200,7 @@ async fn own_change_item(
         let folder = next
             .working_folder
             .as_ref()
-            .map(|folder| folder.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|folder| folder.to_string_lossy().into_owned());
         item.current_folder = Some(shown(redactor, &text_of(&entry, "working_folder")));
         item.new_folder = Some(shown(redactor, &folder));
         item.raw_new_folder = Some(folder);
@@ -339,13 +338,12 @@ async fn team_delete_item(
         .teams
         .iter()
         .find(|entry| Some(entry.team.id()) == team)
-        .map(|entry| entry.team.name().display().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|entry| entry.team.name().display().to_owned());
     let mut item = new_item(
         caller,
         ConfirmationAction::DeleteTeam,
         ConfirmationTargetKind::Team,
-        team.map(|team| team.as_uuid_text()).unwrap_or_default(),
+        team.map_or_default(|team| team.as_uuid_text()),
         team_name,
     );
     let mut members: Vec<String> = rows
@@ -741,15 +739,12 @@ fn text_of(entry: &Value, field: &str) -> String {
 }
 
 fn texts(set: &Value, field: &str) -> Vec<String> {
-    set[field]
-        .as_array()
-        .map(|ids| {
-            ids.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+    set[field].as_array().map_or_default(|ids| {
+        ids.iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 pub(super) fn now_ms() -> i64 {

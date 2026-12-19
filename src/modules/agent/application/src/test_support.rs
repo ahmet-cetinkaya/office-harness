@@ -364,8 +364,7 @@ fn folder_text(agent: &Agent) -> String {
     agent
         .working_folder
         .as_ref()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|folder| folder.to_string_lossy().into_owned())
 }
 
 /// The approved columns of one changed field, as the database store writes

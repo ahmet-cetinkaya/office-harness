@@ -248,14 +248,13 @@ pub(super) fn agent_field(request: &Request, key: &str) -> Result<AgentId, Rejec
 pub(super) fn name_of(rows: &[TreeRow], agent: AgentId) -> String {
     rows.iter()
         .find(|row| row.agent_id == agent)
-        .map(|row| row.name.clone())
-        .unwrap_or_default()
+        .map_or_default(|row| row.name.clone())
 }
 
 fn names(rows: &[TreeRow], first: AgentId, second: Option<AgentId>) -> DetailNames {
     DetailNames {
         first: name_of(rows, first),
-        second: second.map(|agent| name_of(rows, agent)).unwrap_or_default(),
+        second: second.map_or_default(|agent| name_of(rows, agent)),
     }
 }
 
