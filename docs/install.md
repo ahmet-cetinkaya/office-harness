@@ -2,6 +2,8 @@
 
 For a step-by-step guide on Linux, including NixOS, see [Getting started on Linux](getting-started-linux.md).
 
+There is no published release yet. Get the installers from a manual run of the `release` workflow, or build them from source.
+
 The `release` workflow in `.github/workflows/release.yml` builds the installers on Linux, macOS, and Windows. A manual run keeps them as workflow artifacts and publishes nothing. A pushed `v*` tag also creates a draft GitHub Release for that tag, with the installers and a `SHA256SUMS` file. A maintainer reviews the draft and publishes it; the installers are then on the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
 
 To build them from a manual run:

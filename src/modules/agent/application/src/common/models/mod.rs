@@ -2,8 +2,10 @@
 
 mod additions_view;
 mod agent_action;
+mod briefing_view;
 mod cli_version;
 mod file_view;
+mod given_briefing;
 mod session_command;
 mod session_line;
 mod session_process;
@@ -13,12 +15,14 @@ mod start_terminal;
 
 pub use additions_view::AdditionsView;
 pub use agent_action::{AgentAction, AgentActionEntry, AnswerEvent, entries_lost_detail};
+pub use briefing_view::{BriefingState, BriefingView, ChangeDelivery};
 pub use cli_version::CliVersion;
 pub use file_view::{
     BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
     CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,
     FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
+pub use given_briefing::{BriefingSource, GivenBriefing};
 pub use session_command::{
     SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
 };

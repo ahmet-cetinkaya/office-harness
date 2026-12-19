@@ -138,6 +138,7 @@ fn seed_of(seed: &RoleSeed) -> Result<AgentSeed, String> {
             base: own.base.clone(),
             branch_name: own.branch_name.clone(),
         }),
+        persona: seed.persona.clone(),
     })
 }
 
@@ -203,6 +204,7 @@ impl AgentCreator for AgentCreatorBridge {
                         branch_name: own.branch_name,
                     }),
                     temp,
+                    persona: seed.persona,
                 },
             )
             .map_err(|error| agent_failure(&error))?;

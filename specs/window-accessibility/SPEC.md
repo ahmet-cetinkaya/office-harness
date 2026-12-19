@@ -20,7 +20,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0033/SC-004, by 0040 and 0049; its final text is under Change 0033, Success criteria. 0033, 0045, 0046, and 0077 modified no requirement of an earlier change.
+- Modified requirements: 0033/SC-004, by 0040 and 0049; its final text is under Change 0033, Success criteria. 0033/FR-007, by 0083; its final text is under Change 0033, Requirements. 0033, 0045, 0046, and 0077 modified no requirement of an earlier change.
 
 Changes of other capabilities that this file names:
 
@@ -31,6 +31,7 @@ Changes of other capabilities that this file names:
 - 0040: [Organization view](../organization-view/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
+- 0083: [App appearance](../app-appearance/SPEC.md)
 
 ## Change 0033: Window accessibility
 
@@ -59,7 +60,7 @@ The new window of 0031 and 0032 must work for a user who uses only the keyboard,
 - **0033/FR-004** (US2): WHILE the window is 1300 CSS px wide or more, THE SYSTEM SHALL show the three regions; WHILE it is 960 to 1299 CSS px wide, SHALL show the navigation region as icons, each with its accessible name, its label on focus and on hover, and its count as text, and with no short Needs you list (0031/FR-002) and no Floors list (0032/FR-004), which stay reachable from the Needs you view and the Office view; and WHILE it is less than 960 CSS px wide, SHALL show one region at a time, the middle region by default, the agent region in full when the user opens an agent, with a Back action and the focus shortcut that return to the middle region, and the navigation region as a drawer that opens and closes from the keyboard.
 - **0033/FR-005** (US2): THE SYSTEM SHALL show the window at every width down to 360 CSS px, 200% zoom included, with no sideways scrolling of the window and no clipped text, except inside a terminal, which keeps its columns; SHALL show no text smaller than 12 CSS px; SHALL lower the number of desks per member row of a team floor as the middle region gets narrower; and SHALL give the board view the full width of the window when one region shows at a time (0027/FR-004).
 - **0033/FR-006** (US2): WHILE the three regions show, THE SYSTEM SHALL let the user change the width of the agent region by dragging its separator and by the arrow keys on the separator, which states its value to assistive technology, and SHALL keep each of the middle region and the agent region at least 360 CSS px wide.
-- **0033/FR-007** (US3): THE SYSTEM SHALL show a dark theme and a light theme, follow the system's dark or light setting, use the dark theme when the system has no setting, and, in both themes, give normal text a contrast of at least 4.5:1 and large text, the parts of controls, and the plate signs and Needs you signs of 0032 a contrast of at least 3:1 against the color directly behind them.
+- **0033/FR-007** (US3): THE SYSTEM SHALL show a dark theme and a light theme; SHALL show the theme that the person picked in Settings (0083/FR-005), or, for "Match system", follow the system's dark or light setting and use the dark theme when the system has no setting; and, in both themes, give normal text a contrast of at least 4.5:1 and large text, the parts of controls, and the plate signs and Needs you signs of 0032 a contrast of at least 3:1 against the color directly behind them. (modified by 0083)
 - **0033/FR-008** (US1, US3): THE SYSTEM SHALL show a focus mark of at least 2 CSS px around the control that has keyboard focus, on every control of the window, with a contrast of at least 3:1 against every surface that it touches, in both themes.
 
 ### Preserved behaviors
@@ -373,3 +374,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0045-dialog-footer - 2026-12-17
 - 0046-select-field - 2026-12-17
 - 0077-middle-click-close-tab - 2026-12-18
+- 0083-theme-palettes-and-mode - 2026-12-20 - modified 0033/FR-007; the change itself is folded into [App appearance](../app-appearance/SPEC.md)

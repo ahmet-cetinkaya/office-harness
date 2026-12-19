@@ -140,12 +140,6 @@
   function draw(nowMs: number): void {
     const view = currentView();
     if (svg === null || view === null) return endAll();
-    // A desk that left the layout (archived, deleted, hidden) fades its signal.
-    schedule.fadeOutWhere(
-      ({ sender, receiver }) =>
-        !deskPlaces.has(sender) || !deskPlaces.has(receiver),
-      nowMs,
-    );
     const lineLength: LineLength = (pair) => {
       const line = lineOf(pair, view);
       if (line === null) return DESK_NOT_YET;
@@ -184,6 +178,16 @@
   }
 
   $effect(() => watchActions((entry) => untrack(() => takeEntry(entry))));
+
+  // A desk that leaves the layout (archived, deleted, hidden) fades its
+  // signal from that moment, not from the next drawing (0081/FR-003).
+  $effect(() => {
+    const places = deskPlaces;
+    schedule.fadeOutWhere(
+      ({ sender, receiver }) => !places.has(sender) || !places.has(receiver),
+      performance.now(),
+    );
+  });
 
   // A scene that stops showing ends every signal with it (0081/FR-006).
   $effect(() => {

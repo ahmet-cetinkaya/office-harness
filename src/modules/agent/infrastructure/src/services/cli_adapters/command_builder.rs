@@ -48,6 +48,7 @@ fn base_arguments(plan: &SessionPlan<'_>, own_arguments: &[&str]) -> Vec<String>
     let mut arguments = plan.fixed_arguments.to_vec();
     arguments.extend(options.iter().cloned());
     arguments.extend(own_arguments.iter().map(|argument| (*argument).to_owned()));
+    arguments.extend(plan.briefing_arguments.iter().cloned());
     arguments.extend(text.iter().cloned());
     arguments
 }

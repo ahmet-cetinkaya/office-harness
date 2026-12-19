@@ -3,6 +3,7 @@
 mod action_recorder;
 mod additions_store;
 mod agent_store;
+mod briefing;
 mod cli_adapter;
 mod clock;
 mod failure_reporter;
@@ -26,6 +27,10 @@ mod worktree_manager;
 pub use action_recorder::ActionRecorder;
 pub use additions_store::AdditionsStore;
 pub use agent_store::AgentStore;
+pub use briefing::{
+    BriefingFactsSource, BriefingQueue, Briefings, FactsByAgent, GivenBriefingStore,
+    LateBriefingQueue, LateBriefings,
+};
 pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
 pub use clock::Clock;
 pub use failure_reporter::FailureReporter;

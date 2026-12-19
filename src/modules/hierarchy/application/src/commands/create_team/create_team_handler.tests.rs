@@ -148,6 +148,7 @@ fn request() -> CreateTeamWithLeadRequest {
             project_id: None,
             additions: None,
             worktree: None,
+            persona: None,
         },
     }
 }

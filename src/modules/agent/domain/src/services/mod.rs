@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod briefing;
 mod command_line;
 mod file_rules;
 mod status_machine;
 mod temp_namer;
 
-pub use command_line::{command_program_stem, program_stem, split_command};
+pub use briefing::{
+    BRIEFING_MAX_CHARS, Briefing, BriefingFacts, BriefingKind, BriefingLead, BriefingMember,
+    BriefingRole, BriefingWay, CutPart, HelperVariables, MAX_LISTED_MEMBERS, WayChoice, WhoAmI,
+    WhoAmILead, WhoAmIMember, briefing_arguments, briefing_kind, build_briefing, choose_way,
+    toml_basic_string, who_am_i,
+};
+pub use command_line::{command_program_stem, passes_option, program_stem, split_command};
 pub use file_rules::{
     BINARY_PREFIX_BYTES, COMMITS_PER_PAGE, COUNT_CAP, LIST_BUDGET_BYTES, MAX_CHANGED_FILES,
     MAX_CONTENT_BYTES, MAX_LIST_ENTRIES, MAX_MESSAGE_BYTES, MAX_SKIP, MAX_STATUS_OUTPUT_BYTES,

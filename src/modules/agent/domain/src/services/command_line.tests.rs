@@ -74,3 +74,25 @@ fn an_empty_program_is_unreadable() {
         matches!(error, AgentError::UnreadableCommand { reason } if reason.contains("program"))
     );
 }
+
+fn words(text: &[&str]) -> Vec<String> {
+    text.iter().map(|word| (*word).to_owned()).collect()
+}
+
+#[test]
+fn an_option_is_passed_alone_or_with_its_value_attached() {
+    let names = ["--settings", "-s"];
+
+    assert!(passes_option(&words(&["--settings", "x.json"]), &names));
+    assert!(passes_option(&words(&["--settings=x.json"]), &names));
+    assert!(passes_option(&words(&["--model", "m", "-s"]), &names));
+}
+
+#[test]
+fn a_longer_option_or_a_value_that_looks_like_one_is_not_the_option() {
+    let names = ["--settings"];
+
+    assert!(!passes_option(&words(&["--settings-file", "x"]), &names));
+    assert!(!passes_option(&words(&["--settingsx=1"]), &names));
+    assert!(!passes_option(&[], &names));
+}

@@ -84,6 +84,29 @@ test.describe("resume interrupted", () => {
     ).toBeVisible();
   });
 
+  test("the button has the size and look of the other header buttons", async ({
+    page,
+  }) => {
+    await openPanel(page, { agents: [ADA, DEE] });
+    const styleOf = (name: string | RegExp) =>
+      page
+        .getByRole("button", { name })
+        .first()
+        .evaluate((button) => {
+          const style = getComputedStyle(button);
+          return {
+            height: button.getBoundingClientRect().height,
+            fontSize: style.fontSize,
+            paddingLeft: style.paddingLeft,
+            borderColor: style.borderColor,
+            background: style.backgroundColor,
+          };
+        });
+    expect(await styleOf("Resume interrupted (1)")).toEqual(
+      await styleOf("New project"),
+    );
+  });
+
   test("no interrupted agent, no button", async ({ page }) => {
     await openPanel(page, { agents: [DEE] });
     await expect(

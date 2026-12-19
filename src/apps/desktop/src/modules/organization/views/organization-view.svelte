@@ -507,6 +507,7 @@
           New project
         </Button>
         <ResumeAction
+          size="compact"
           controller={store.resume}
           count={interrupted}
           identify={identifyForResume}
