@@ -120,7 +120,7 @@ The office keeps its token, its database, its secret store key file, and the sto
 
 - **0080/SC-001, hook settings file.** SC-001 counts the change and the read of a hook settings file only in the sessions whose kind gets that file (today `claude`, 0024); the test takes that set from the office's rule for each kind. Decided by the owner on 2026-12-20.
 - **0080/FR-005, Retry.** The Office token card shows a Retry button only while the protection state cannot be read (contract `protection.md`). Decided by the owner on 2026-12-20.
-- **Evidence limits.** macOS ships with the hiding switched off (0080/A9) and has no run yet; Windows gets the move and the card line only; the AppArmor profile of the `.deb` package was checked as a packaging file only; the negative controls of the reaches that stay open ran on one Linux machine, with ssh, cron, and the container engine not checked there. The archived plan names each limit.
+- **Evidence limits** of this change are in the archived plan.
 - **Edge cases, user stories, and the clarifications** are in the archived spec.
 
 ## History

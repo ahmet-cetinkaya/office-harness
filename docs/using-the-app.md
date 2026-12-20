@@ -94,7 +94,7 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 ## Office token and private files
 
-The "Security" group of the "Settings" view has the Office token card. "Regenerate token…" replaces the office token after a confirmation. One line under the summary of the card says the state of the private files: "Private files: hidden from agent file reads" while every running session is hidden, "Private files: no agent session is running" while no session runs, and "Private files: agents on this machine can read them" with the reason while a running session started not hidden or the move of the private files did not finish. When the app cannot read the state, the line says so and the card shows "Retry". The page [Private files and agent sessions](operations.md#private-files-and-agent-sessions) tells what the line covers.
+The "Security" group of the "Settings" view has the Office token card. "Regenerate token…" replaces the office token after a confirmation. One line under the summary of the card says the state of the private files: "Private files: hidden from agent file reads" while every running session is hidden, "Private files: no agent session is running" while no session runs, and "Private files: agents on this machine can read them" with the reason while a running session started not hidden or the move of the private files did not finish. When the app cannot read the state, the line says so and the card shows "Retry". The line covers the private files, not the store key in the OS keyring: a session can still ask the keyring for that key. The page [Private files and agent sessions](operations.md#private-files-and-agent-sessions) tells what the line covers.
 
 ## Theme
 

@@ -47,6 +47,10 @@ The folder `private/` holds the private files: `office.db` (the office, with its
 9. A copy of a private file from before the first hidden start (a backup, a snapshot, a hard link), and a process of an old session that is still running after the update.
 10. Any program that you run.
 
+The network namespace of a Linux session is the one of your machine, so local network services and abstract sockets stay reachable too. They fall under reaches 3, 4, and 10.
+
+The store key of your secrets, when the OS keyring holds it, stays readable by a session: a process of your user can ask the keyring for it over the same user bus, and this version does not change the keyring.
+
 The Office token card therefore says "hidden from agent file reads" and not "hidden".
 
 **Regenerate the token after the first hidden start.** Copies from before (item 9) still hold the old token. A new token makes them useless; see [Regenerate the token](#regenerate-the-token). This covers the token only: the store key and the secrets in an old copy stay as they were.

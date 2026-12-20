@@ -12,6 +12,7 @@ Archived change specs merged here:
 - [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0024/FR-014 only; its other modified entries are in [Server and terminal](../server-and-terminal/SPEC.md), [Needs-you queue](../needs-you-queue/SPEC.md), and [Idle sleep](../idle-sleep/SPEC.md))
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0024/FR-021, 0024/FR-023, and 0024/SC-008; its change to 0001/FR-020 is in [Server and terminal](../server-and-terminal/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 
 ## How to read this file
 
@@ -340,4 +341,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0050-idle-repaint-not-work - 2026-12-17
 - 0053-pi-agent-kind - 2026-12-13 (0024/FR-021 only)
 - 0057-codex-hook-status - 2026-12-17
+- 0080-agent-private-files - 2026-12-20 (A3 only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
