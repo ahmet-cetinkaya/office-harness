@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { visibleText } from "./task-text";
+
 /** The status words the server sends (FR-014). */
 const STATUS_TEXT: Record<string, string> = {
   starting: "starting",
@@ -71,6 +73,27 @@ export interface AgentHook {
   note: string | null;
 }
 
+/** What the office does about a kept-awake CEO now (0088, FR-005). */
+export type KeepAwakeStateName =
+  | "awake"
+  | "starting"
+  | "retry_wait"
+  | "stopped_by_person"
+  | "held"
+  | "office_held"
+  | "gave_up"
+  | "may_still_run";
+
+export interface KeepAwakeState {
+  state: KeepAwakeStateName;
+  /** 0 to 3. */
+  short_runs: number;
+  /** Unix ms of the next start for `retry_wait`; null otherwise. */
+  next_start_at: number | null;
+  /** The reason of the hold for `held` and `office_held`; null otherwise. */
+  hold_reason: string | null;
+}
+
 export interface Agent {
   id: string;
   name: string;
@@ -93,6 +116,10 @@ export interface Agent {
   temp?: AgentTemp | null;
   /** Null, or absent, for an agent with no running session. */
   hook?: AgentHook | null;
+  /** The keep-awake switch; only a CEO has it on (0088). */
+  keep_awake?: boolean;
+  /** Null, or absent, unless the agent is a CEO with the switch on. */
+  keep_awake_state?: KeepAwakeState | null;
 }
 
 export interface Project {
@@ -260,4 +287,73 @@ export function statusSourceText(agent: Agent): string | null {
   return hook.source !== "exact" && hook.reason !== null
     ? `${hook.source} (${hook.reason})`
     : hook.source;
+}
+
+const KEEP_AWAKE_STATES: readonly unknown[] = [
+  "awake",
+  "starting",
+  "retry_wait",
+  "stopped_by_person",
+  "held",
+  "office_held",
+  "gave_up",
+  "may_still_run",
+];
+const KEEP_AWAKE_MAX_SHORT_RUNS = 3;
+const MILLISECONDS_PER_SECOND = 1000;
+
+const KEEP_AWAKE_FIXED_TEXT: Partial<Record<KeepAwakeStateName, string>> = {
+  awake: "awake",
+  starting: "starting",
+  stopped_by_person: "stopped by you",
+  gave_up: `stopped trying after ${KEEP_AWAKE_MAX_SHORT_RUNS} short runs`,
+  may_still_run: "waiting for you: a process of the last session may still run",
+};
+
+const KEEP_AWAKE_HOLD_TEXT: Partial<Record<KeepAwakeStateName, string>> = {
+  office_held: "waiting: office on hold",
+  held: "waiting: on hold",
+};
+
+/** The keep-awake state from the wire; a missing, badly shaped, or unknown one is null. */
+export function readKeepAwakeState(value: unknown): KeepAwakeState | null {
+  if (typeof value !== "object" || value === null) return null;
+  const fields = value as Record<string, unknown>;
+  if (!KEEP_AWAKE_STATES.includes(fields.state)) return null;
+  return {
+    state: fields.state as KeepAwakeStateName,
+    short_runs: typeof fields.short_runs === "number" ? fields.short_runs : 0,
+    next_start_at:
+      typeof fields.next_start_at === "number" ? fields.next_start_at : null,
+    hold_reason:
+      typeof fields.hold_reason === "string" ? fields.hold_reason : null,
+  };
+}
+
+function retryWaitText(state: KeepAwakeState, now: number): string {
+  const run = `(short run ${state.short_runs} of ${KEEP_AWAKE_MAX_SHORT_RUNS})`;
+  if (state.next_start_at === null) return `starting again soon ${run}`;
+  const seconds = Math.max(
+    0,
+    Math.ceil((state.next_start_at - now) / MILLISECONDS_PER_SECOND),
+  );
+  return `starting again in ${seconds} ${seconds === 1 ? "second" : "seconds"} ${run}`;
+}
+
+/** The keep-awake state as text (0088, FR-005); `now` is Unix ms, for the countdown. */
+export function keepAwakeText(state: KeepAwakeState, now: number): string {
+  if (state.state === "retry_wait") return retryWaitText(state, now);
+  const holdText = KEEP_AWAKE_HOLD_TEXT[state.state];
+  if (holdText !== undefined) {
+    return state.hold_reason === null
+      ? holdText
+      : `${holdText} (${visibleText(state.hold_reason)})`;
+  }
+  return KEEP_AWAKE_FIXED_TEXT[state.state] ?? state.state;
+}
+
+/** The keep-awake text of an agent; null unless it is a CEO with the switch on. */
+export function agentKeepAwakeText(agent: Agent, now: number): string | null {
+  const state = readKeepAwakeState(agent.keep_awake_state);
+  return state === null ? null : keepAwakeText(state, now);
 }

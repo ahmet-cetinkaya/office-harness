@@ -6,6 +6,7 @@
     AdditionsEditor,
     DefinitionEditor,
     isActive,
+    KeepAwakeSwitch,
     NO_PENDING_CHANGE,
     PendingChangeNotice,
     type Agent,
@@ -18,9 +19,16 @@
     agent: Agent;
     /** True while the fields differ from the saved values. */
     isDirty: boolean;
+    /** True for the CEO, the only agent with the keep-awake switch (0088). */
+    hasKeepAwakeSwitch: boolean;
   }
 
-  let { store, agent, isDirty = $bindable() }: Props = $props();
+  let {
+    store,
+    agent,
+    isDirty = $bindable(),
+    hasKeepAwakeSwitch,
+  }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -62,6 +70,13 @@
   />
   <PendingChangeNotice change={pendingChange} oncancel={cancelPendingChange} />
 </section>
+
+{#if hasKeepAwakeSwitch}
+  <KeepAwakeSwitch
+    {agent}
+    onsave={(on) => controller.setKeepAwake(agent.id, on)}
+  />
+{/if}
 
 {#if details === null || details.phase === "loading"}
   <p role="status" class="text-ui text-mut">Loading the agent's settings.</p>

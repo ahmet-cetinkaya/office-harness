@@ -11,6 +11,7 @@ import {
 import type { ActionEntry, ActionRecordSource } from "../../audit";
 import {
   isActive,
+  readKeepAwakeState,
   type Additions,
   type AdditionsView,
   type Agent,
@@ -47,6 +48,7 @@ import {
   EVENT_CLIENT_RESYNC,
   EVENT_DEFINITION_CHANGED,
   EVENT_HOOK_CHANGED,
+  EVENT_KEEP_AWAKE_CHANGED,
   EVENT_PROJECT_CHANGED,
   EVENT_STORAGE_ERROR,
   readActionRecorded,
@@ -57,6 +59,7 @@ import {
   readAgentRestored,
   readDefinitionChanged,
   readHookEvent,
+  readKeepAwakeEvent,
   readLineEvent,
   readStatusEvent,
   readTaskEvent,
@@ -69,6 +72,7 @@ import {
   withDefinition,
   withTaskLabels,
   withHook,
+  withKeepAwake,
   withLine,
   withStatus,
   withTask,
@@ -415,6 +419,12 @@ export function createOfficeController(
         const { agentId, task } = readTaskEvent(event);
         return update({ agents: withTask(snapshot.agents, agentId, task) });
       }
+      case EVENT_KEEP_AWAKE_CHANGED: {
+        const { agentId, keepAwakeState } = readKeepAwakeEvent(event);
+        return update({
+          agents: withKeepAwake(snapshot.agents, agentId, keepAwakeState),
+        });
+      }
       case EVENT_HOOK_CHANGED: {
         const { agentId, hook } = readHookEvent(event);
         return update({ agents: withHook(snapshot.agents, agentId, hook) });
@@ -571,6 +581,19 @@ export function createOfficeController(
         const renamed = await service.renameAgent(agentId, name, expectedName);
         update({ agents: withDefinition(snapshot.agents, renamed) });
       }, describeName),
+
+    /** Turns the keep-awake switch of a CEO on or off; a form shows the failure itself (0088, FR-001). */
+    setKeepAwake: (agentId: string, on: boolean): Promise<FailureText> =>
+      submit(async () => {
+        const saved = await service.setKeepAwake(agentId, on);
+        update({
+          agents: withKeepAwake(
+            withDefinition(snapshot.agents, saved),
+            agentId,
+            readKeepAwakeState(saved.keep_awake_state),
+          ),
+        });
+      }),
 
     deleteProject: (projectId: string): Promise<void> =>
       perform("The project was not deleted.", async () => {

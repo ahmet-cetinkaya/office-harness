@@ -5,9 +5,11 @@ import type { ActionEntry } from "../../audit";
 import type { ArchivedAgent } from "../models/archive";
 import {
   readHook,
+  readKeepAwakeState,
   type AdditionsView,
   type Agent,
   type AgentHook,
+  type KeepAwakeState,
   type AgentTask,
 } from "../models/agent";
 
@@ -16,6 +18,7 @@ export const EVENT_AGENT_CHANGED = "agent.changed";
 export const EVENT_DEFINITION_CHANGED = "agent.definition.changed";
 export const EVENT_AGENT_LINE = "agent.line";
 export const EVENT_AGENT_TASK = "agent.task";
+export const EVENT_KEEP_AWAKE_CHANGED = "keep_awake.changed";
 export const EVENT_HOOK_CHANGED = "hook.changed";
 export const EVENT_AGENT_DELETED = "agent.deleted";
 export const EVENT_AGENT_ARCHIVED = "agent.archived";
@@ -113,7 +116,8 @@ export function withTask(
 /**
  * Patches only the definition: name, command, working folder, project, and
  * worktree. `agent.changed` replaces the whole agent with a null last line, so
- * a definition change never travels on it (0037, PB-5).
+ * a definition change never travels on it (0037, PB-5). The keep-awake
+ * switch travels with it; its state comes on `keep_awake.changed` (0088).
  */
 export function withDefinition(agents: Agent[], changed: Agent): Agent[] {
   return agents.map((agent) =>
@@ -125,6 +129,7 @@ export function withDefinition(agents: Agent[], changed: Agent): Agent[] {
           working_folder: changed.working_folder,
           project_id: changed.project_id,
           worktree: changed.worktree,
+          keep_awake: changed.keep_awake,
         }
       : agent,
   );
@@ -138,6 +143,26 @@ export function withHook(
   return agents.map((agent) =>
     agent.id === agentId ? { ...agent, hook } : agent,
   );
+}
+
+/** Patches only the keep-awake state of one agent (0088, FR-005). */
+export function withKeepAwake(
+  agents: Agent[],
+  agentId: string,
+  keepAwakeState: KeepAwakeState | null,
+): Agent[] {
+  return agents.map((agent) =>
+    agent.id === agentId
+      ? { ...agent, keep_awake_state: keepAwakeState }
+      : agent,
+  );
+}
+
+export function readKeepAwakeEvent(event: ServerEvent) {
+  return {
+    agentId: event.agent_id as string,
+    keepAwakeState: readKeepAwakeState(event.keep_awake_state),
+  };
 }
 
 export function readHookEvent(event: ServerEvent) {

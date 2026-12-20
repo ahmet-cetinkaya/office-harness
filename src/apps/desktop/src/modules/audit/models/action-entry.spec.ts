@@ -265,3 +265,14 @@ describe("private files entries (0080)", () => {
     ).toBe("Reason: this system does not allow it (namespaces-off)");
   });
 });
+
+describe("keep-awake change entries (0088)", () => {
+  test("the kind has its text and a detail label", () => {
+    expect(actionText("keep_awake_change")).toBe(
+      "Changed the keep-awake switch",
+    );
+    expect(
+      detailText({ ...entry(1), action: "keep_awake_change", detail: "on" }),
+    ).toBe("Detail: on");
+  });
+});

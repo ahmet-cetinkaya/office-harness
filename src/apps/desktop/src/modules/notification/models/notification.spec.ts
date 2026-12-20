@@ -252,3 +252,24 @@ describe("office structure events (0074)", () => {
     );
   });
 });
+
+describe("keep-awake waiting notifications (0088)", () => {
+  const waiting: NotificationRow = {
+    id: "k1",
+    agent_id: "a1",
+    agent_name: "Ada",
+    event: "keep_awake_waiting",
+    detail: "Ada is kept awake but waits for you: a process may still run",
+    created_at: 1,
+    read_at: null,
+  };
+
+  test("the text says what the CEO waits for and does not repeat the name", () => {
+    expect(eventText("keep_awake_waiting", waiting.detail ?? null)).toBe(
+      "is kept awake but waits for you: a process of its last session may still run",
+    );
+    expect(announcementText(waiting)).toBe(
+      "Ada is kept awake but waits for you: a process of its last session may still run",
+    );
+  });
+});

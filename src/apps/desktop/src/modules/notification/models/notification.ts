@@ -33,6 +33,10 @@ const EVENT_AUTO_HOLD = "auto_hold";
 const EVENT_RESUME_HOLD = "resume_hold";
 const EVENT_REPORT = "report";
 const EVENT_TEMP_ENDED = "temp_ended";
+/** A kept-awake CEO waits for the person; the server's detail names the CEO again, so the row does not use it (0088, FR-002). */
+const EVENT_KEEP_AWAKE_WAITING = "keep_awake_waiting";
+const KEEP_AWAKE_WAITING_TEXT =
+  "is kept awake but waits for you: a process of its last session may still run";
 /** A schedule run's result, or the missed runs of schedules (0025). */
 export const EVENT_SCHEDULE = "schedule";
 /** An agent changed the definition of another agent (0037, FR-008). */
@@ -98,6 +102,7 @@ export function eventText(event: string, detail: string | null = null): string {
     const base = "asks you to confirm an action";
     return detail === null ? base : `${base}: ${detail}`;
   }
+  if (event === EVENT_KEEP_AWAKE_WAITING) return KEEP_AWAKE_WAITING_TEXT;
   if (event === EVENT_SCHEDULE || event === EVENT_WAITING_ENTRIES_LOST) {
     return detail ?? "";
   }

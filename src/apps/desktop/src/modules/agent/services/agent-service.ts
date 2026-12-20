@@ -122,6 +122,9 @@ export function createAgentService(client: CoreClient) {
       (await send("agent.task.set", { agent_id: agentId, text })) as Agent,
     updateDefinition: async (agentId: string, changes: DefinitionChanges) =>
       (await send("agent.update", { agent_id: agentId, ...changes })) as Agent,
+    /** The keep-awake switch of a CEO (0088, FR-001). */
+    setKeepAwake: async (agentId: string, on: boolean) =>
+      (await send("agent.keep_awake.set", { agent_id: agentId, on })) as Agent,
     /** The own change that waits for the agent to stop (0074). */
     pendingChange: async (agentId: string) =>
       readPendingChange(

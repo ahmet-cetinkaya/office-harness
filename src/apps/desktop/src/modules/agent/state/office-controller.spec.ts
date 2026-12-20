@@ -1058,3 +1058,72 @@ describe("archive services (0044)", () => {
     expect(result.teamId).toBeNull();
   });
 });
+
+describe("office controller keep awake (0088)", () => {
+  const WAIT = {
+    state: "retry_wait" as const,
+    short_runs: 1,
+    next_start_at: 9000,
+    hold_reason: null,
+  };
+
+  test("a keep_awake.changed event patches the state and keeps the rest", async () => {
+    const working = { ...agent("a", "working"), last_line: "building" };
+    const { client, push } = fakeClient(officeHandler([working]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+
+    push({ type: "keep_awake.changed", agent_id: "a", keep_awake_state: WAIT });
+
+    expect(state().agents[0]?.keep_awake_state).toEqual(WAIT);
+    expect(state().agents[0]?.last_line).toBe("building");
+
+    push({ type: "keep_awake.changed", agent_id: "a", keep_awake_state: null });
+
+    expect(state().agents[0]?.keep_awake_state).toBeNull();
+  });
+
+  test("setKeepAwake sends the choice and shows the answer's switch and state", async () => {
+    const answer = {
+      ...agent("a", "working"),
+      keep_awake: true,
+      keep_awake_state: WAIT,
+    };
+    const { client, requests } = fakeClient((kind, fields) =>
+      kind === "agent.keep_awake.set"
+        ? answer
+        : officeHandler([agent("a", "working")])(kind, fields),
+    );
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    await controller.setKeepAwake("a", true);
+
+    expect(requests.at(-1)).toEqual({
+      kind: "agent.keep_awake.set",
+      fields: { agent_id: "a", on: true },
+    });
+    expect(state().agents[0]?.keep_awake).toBe(true);
+    expect(state().agents[0]?.keep_awake_state).toEqual(WAIT);
+  });
+
+  test("a refusal comes back as text and keeps the switch", async () => {
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "agent.keep_awake.set") {
+        throw new CoreRequestError("invalid", "only a CEO has the switch");
+      }
+      return officeHandler([{ ...agent("a", "working"), keep_awake: true }])(
+        kind,
+        fields,
+      );
+    });
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    const failure = await controller.setKeepAwake("a", false);
+
+    expect(state().agents[0]?.keep_awake).toBe(true);
+    expect(failure).toContain("only a CEO has the switch");
+  });
+});

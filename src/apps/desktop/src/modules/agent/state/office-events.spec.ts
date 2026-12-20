@@ -5,6 +5,7 @@ import type { Agent, AgentTask } from "../models/agent";
 import {
   changesTaskSession,
   withDefinition,
+  withKeepAwake,
   withTask,
   withTaskLabels,
 } from "./office-events";
@@ -95,6 +96,43 @@ describe("withDefinition (0037, PB-5)", () => {
     const agents = [agent("a")];
 
     expect(withDefinition(agents, agent("missing"))).toEqual(agents);
+  });
+
+  test("copies the keep-awake switch and nothing else of the keep-awake fields", () => {
+    const agents = [{ ...agent("a"), keep_awake: false }];
+
+    const patched = withDefinition(agents, { ...agent("a"), keep_awake: true });
+
+    expect(patched[0]?.keep_awake).toBe(true);
+    expect(patched[0]?.keep_awake_state).toBeUndefined();
+  });
+});
+
+describe("withKeepAwake (0088)", () => {
+  const AWAKE = {
+    state: "awake" as const,
+    short_runs: 0,
+    next_start_at: null,
+    hold_reason: null,
+  };
+
+  test("patches only the keep-awake state of the named agent", () => {
+    const agents = [agent("a", TASK), agent("b")];
+
+    const patched = withKeepAwake(agents, "a", AWAKE);
+
+    expect(patched[0]).toEqual({ ...agents[0], keep_awake_state: AWAKE });
+    expect(patched[1]).toBe(agents[1]);
+  });
+
+  test("a null state clears the state", () => {
+    const patched = withKeepAwake(
+      [{ ...agent("a"), keep_awake_state: AWAKE }],
+      "a",
+      null,
+    );
+
+    expect(patched[0]?.keep_awake_state).toBeNull();
   });
 });
 
