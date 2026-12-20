@@ -4,7 +4,6 @@ import {
   AdditiveBlending,
   AmbientLight,
   BoxGeometry,
-  DoubleSide,
   CanvasTexture,
   Color,
   DirectionalLight,
@@ -291,7 +290,6 @@ export function createOfficeScene(
     transparent: true,
     blending: AdditiveBlending,
     depthWrite: false,
-    side: DoubleSide,
   });
   const propMaterial = new MeshLambertMaterial({ vertexColors: true });
   const lampShadeMaterial = new MeshLambertMaterial({
