@@ -86,6 +86,25 @@ export interface MockRefusal {
   fields?: unknown;
 }
 
+/** The CEO guide of 0073: the office's three requests, kept in memory. */
+export interface CeoGuideOptions {
+  /** The default guide of the app version; a short fixed text when left out. */
+  defaultText?: string;
+  /** A saved custom guide; the default guide when left out. */
+  customText?: string;
+  /** True gives the saved guide the note "A newer default guide exists". */
+  hasNewerDefault?: boolean;
+  /** Each read fails with this, as an office that is not ready does. */
+  getFailure?: { code: string; message: string };
+  /** Each save is refused with this rule, as the office does for a text that
+   * the window let through. */
+  saveRefusal?: string;
+  /** Each save fails with this, as an office that is busy does. */
+  saveFailure?: { code: string; message: string };
+  /** Each reset fails with this. */
+  resetFailure?: { code: string; message: string };
+}
+
 /** The office export and import of 0061: the core's dialogs and the server. */
 export interface OfficeBackupOptions {
   /** The `office.export.prepare` answer; a small office when left out. */
@@ -380,6 +399,8 @@ export interface MockCoreOptions {
   templateFiles?: TemplateFilesOptions;
   /** The office export and import (0061). */
   officeBackup?: OfficeBackupOptions;
+  /** The CEO guide (0073). The default guide, read-only, when left out. */
+  ceoGuide?: CeoGuideOptions;
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
@@ -1054,6 +1075,38 @@ export async function installMockCore(
       throw fields === undefined
         ? { code, message }
         : { code, message, fields };
+    };
+    // The CEO guide of 0073, as the office answers its three requests.
+    const GUIDE_DEFAULT_TEXT =
+      mock.ceoGuide?.defaultText ??
+      "The default CEO guide of the mock office.\n\nIt teaches the office.";
+    const GUIDE_MAX_CHARS = 4000;
+    let guideCustom: string | null = mock.ceoGuide?.customText ?? null;
+    let guideHasNewerDefault = mock.ceoGuide?.hasNewerDefault ?? false;
+    let guideSavedAt: number | null = guideCustom === null ? null : 1;
+    const guideView = () => ({
+      source: guideCustom === null ? "default" : "custom",
+      text: guideCustom ?? GUIDE_DEFAULT_TEXT,
+      length: [...(guideCustom ?? GUIDE_DEFAULT_TEXT)].length,
+      saved_at: guideSavedAt,
+      has_newer_default: guideCustom !== null && guideHasNewerDefault,
+      default_text: GUIDE_DEFAULT_TEXT,
+    });
+    /** The rule of a save that a text breaks (0073/FR-005), or null. */
+    const guideRule = (text: string): string | null => {
+      const isForbidden = (character: string): boolean => {
+        const code = character.codePointAt(0) ?? 0;
+        return (
+          (code <= 0x1f && code !== 0x0a) || (code >= 0x7f && code <= 0x9f)
+        );
+      };
+      if ([...text].some(isForbidden)) {
+        return "A guide holds line breaks and no other control character";
+      }
+      if ([...text].length > GUIDE_MAX_CHARS) {
+        return "A guide has at most 4,000 characters";
+      }
+      return text.trim() === "" ? "A guide cannot be blank" : null;
     };
     let idSerial = 0;
     /** The ids of the events and reports that an item carries (0055). */
@@ -4453,6 +4506,31 @@ export async function installMockCore(
               (office.scheduleChanges[schedule.id] ?? []).slice(0, 20),
             ),
           };
+        }
+        case "ceo_guide.get":
+          if (mock.ceoGuide?.getFailure !== undefined) {
+            throw mock.ceoGuide.getFailure;
+          }
+          return guideView();
+        case "ceo_guide.save": {
+          if (mock.ceoGuide?.saveFailure !== undefined) {
+            throw mock.ceoGuide.saveFailure;
+          }
+          const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
+          const rule = mock.ceoGuide?.saveRefusal ?? guideRule(text);
+          if (rule !== null) refuse("invalid", rule);
+          guideCustom = text;
+          guideHasNewerDefault = false;
+          guideSavedAt = Date.now();
+          return guideView();
+        }
+        case "ceo_guide.reset": {
+          if (mock.ceoGuide?.resetFailure !== undefined) {
+            throw mock.ceoGuide.resetFailure;
+          }
+          guideCustom = null;
+          guideSavedAt = null;
+          return guideView();
         }
         case "settings.get": {
           const answer = {
