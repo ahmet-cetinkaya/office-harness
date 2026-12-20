@@ -14,60 +14,88 @@ on:
       - 'docs/**'
       - '**.md'
 
+# A new push to a pull request cancels the older run of that pull request.
+# A push to main gets a group of its own, so it is never cancelled or replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # A pull request runs only the checks that its changed files can affect.
+  # A push to main runs every check, so main is always fully checked.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+      web: ${{ steps.changes.outputs.web }}
+      os: ${{ steps.changes.outputs.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Find the changed areas
+        id: changes
+        run: |
+          rust=true
+          web=true
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # When in doubt, run the step: a failed diff or an empty list runs everything.
+            changed="$(git diff --no-renames --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")" || changed=""
+            echo "$changed"
+            if [ -n "$changed" ]; then
+              rust=false
+              web=false
+              # Rust is everything under src/ outside the webview (this includes the SQL
+              # migrations that the code embeds), the Tauri crate, the sidecar script,
+              # the Rust tool configuration, and the workflow file itself.
+              outside_webview="$(grep -vE '^src/apps/desktop/' <<<"$changed" || true)"
+              rust_paths='^src/|(\.rs|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|clippy\.toml|rustfmt\.toml|deny\.toml)$|^\.cargo/|^scripts/|^\.github/workflows/ci\.yml$'
+              web_paths='^src/apps/desktop/|^(package\.json|bun\.lock)$|^\.github/workflows/ci\.yml$'
+              # A here-string, not a pipe: grep -q stops at its first match, and a pipe
+              # would fail with pipefail once the list is larger than the pipe buffer.
+              if grep -qE "$rust_paths" <<<"$outside_webview" || grep -qE '^src/apps/desktop/(src-tauri|scripts)/' <<<"$changed"; then rust=true; fi
+              if grep -qE "$web_paths" <<<"$changed"; then web=true; fi
+            fi
+          fi
+          # macOS and Windows run the Rust tests only (owner decision), so they start only for Rust.
+          os='["ubuntu-latest"]'
+          if [ "$rust" = true ]; then os='["ubuntu-latest", "macos-latest", "windows-latest"]'; fi
+          {
+            echo "rust=$rust"
+            echo "web=$web"
+            echo "os=$os"
+          } >> "$GITHUB_OUTPUT"
+
+  # A job condition cannot read the matrix, so the changes job picks the operating systems.
+  # Every step below runs only in a job that has something to check.
   check:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0
-
-      # A pull request runs only the steps that its changed files can affect.
-      # A push to main runs every step, so main is always fully checked.
-      - name: Find the changed areas
-        id: changes
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-            echo "web=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # When in doubt, run the step: a failed diff or an empty list runs everything.
-          changed="$(git diff --no-renames --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")" || changed=""
-          echo "$changed"
-          rust=true
-          web=true
-          if [ -n "$changed" ]; then
-            rust=false
-            web=false
-            # Rust is everything under src/ outside the webview (this includes the SQL
-            # migrations that the code embeds), the Tauri crate, the sidecar script,
-            # the Rust tool configuration, and the workflow file itself.
-            outside_webview="$(grep -vE '^src/apps/desktop/' <<<"$changed" || true)"
-            rust_paths='^src/|(\.rs|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|clippy\.toml|rustfmt\.toml|deny\.toml)$|^\.cargo/|^scripts/|^\.github/workflows/ci\.yml$'
-            web_paths='^src/apps/desktop/|^(package\.json|bun\.lock)$|^\.github/workflows/ci\.yml$'
-            # A here-string, not a pipe: grep -q stops at its first match, and a pipe
-            # would fail with pipefail once the list is larger than the pipe buffer.
-            if grep -qE "$rust_paths" <<<"$outside_webview" || grep -qE '^src/apps/desktop/(src-tauri|scripts)/' <<<"$changed"; then rust=true; fi
-            if grep -qE "$web_paths" <<<"$changed"; then web=true; fi
-          fi
-          echo "rust=$rust" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
 
       - name: Install Linux system packages for Tauri
         if: runner.os == 'Linux'
@@ -95,12 +123,11 @@ jobs:
 
       # Tauri checks that the sidecar exists, so it is built before any clippy or Tauri run.
       - name: Prepare sidecar
-        if: steps.changes.outputs.rust == 'true' || steps.changes.outputs.web == 'true'
         working-directory: src/apps/desktop
         run: bun scripts/prepare-sidecar.ts
 
       - name: Rust format and lint
-        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
@@ -108,20 +135,20 @@ jobs:
       # The session shim tests need unprivileged user namespaces. Ubuntu 24.04
       # restricts them with AppArmor; the key is absent on other runners.
       - name: Allow user namespaces
-        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       # On Linux a test that cannot make the namespaces fails instead of
       # skipping (0080 D10).
       - name: Rust tests
-        if: steps.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         env:
           OFFICE_REQUIRE_CONFINE_TESTS: ${{ runner.os == 'Linux' && '1' || '' }}
         run: cargo test --workspace
 
       # The unhidden start needs the fault hook, which is off by default.
       - name: Session shim fallback
-        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         env:
           OFFICE_REQUIRE_CONFINE_TESTS: '1'
         run: cargo test -p office-harnessd --features confine-fault --test confine_fallback
@@ -129,21 +156,21 @@ jobs:
       # Records which way the pseudo terminal of each OS goes for the status
       # reports of pi (0053 D8); the line is in the test output.
       - name: Status report pass-through
-        if: steps.changes.outputs.rust == 'true'
+        if: needs.changes.outputs.rust == 'true'
         run: cargo test -p terminal-infrastructure --test terminal_runtime a_status_report_printed_in_the_pseudo_terminal_reaches_the_scanner -- --exact --show-output
 
       - name: Boundaries
-        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         run: |
           scripts/check-boundaries.sh --self-test
           scripts/check-boundaries.sh
 
       - name: Install JavaScript dependencies
-        if: runner.os == 'Linux' && (steps.changes.outputs.rust == 'true' || steps.changes.outputs.web == 'true')
+        if: runner.os == 'Linux'
         run: bun install --frozen-lockfile
 
       - name: Webview lint
-        if: runner.os == 'Linux' && steps.changes.outputs.web == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true'
         working-directory: src/apps/desktop
         run: |
           bun run check
@@ -151,18 +178,18 @@ jobs:
           bun run format:check
 
       - name: Webview tests
-        if: runner.os == 'Linux' && steps.changes.outputs.web == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true'
         working-directory: src/apps/desktop
         run: bun test src scripts
 
       - name: Playwright
-        if: runner.os == 'Linux' && steps.changes.outputs.web == 'true'
+        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true'
         working-directory: src/apps/desktop
         run: |
           bunx playwright install --with-deps chromium
           bun run e2e
 
       - name: Tauri build
-        if: runner.os == 'Linux' && (steps.changes.outputs.rust == 'true' || steps.changes.outputs.web == 'true')
+        if: runner.os == 'Linux'
         working-directory: src/apps/desktop
         run: bun run tauri build --no-bundle
