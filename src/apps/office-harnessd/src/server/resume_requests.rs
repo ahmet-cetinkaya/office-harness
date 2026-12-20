@@ -16,7 +16,7 @@ use wire::{ErrorCode, Request, Response};
 use super::agent_requests::STOPPING_MESSAGE;
 use super::resume_order::start_order;
 use super::resume_run::{
-    ALREADY_BEING_WOKEN_REASON, NO_LONGER_ASLEEP_REASON, ResumeContext, run_resume,
+    ALREADY_BEING_WOKEN_REASON, NO_LONGER_ASLEEP_REASON, ResumeContext, WakeResult, run_resume,
 };
 use super::unclean_stop::UncleanStop;
 use crate::bridges::{Claim, WakeCause, WakeStage, WakeTicket};
@@ -33,6 +33,7 @@ const AGENT_IDS_FIELD: &str = "agent_ids";
 const AGENT_ID_FIELD: &str = "agent_id";
 const MAX_AGENT_IDS: usize = 1000;
 const SESSION_LIST: &str = "session.list";
+const NOT_ASLEEP_REASON: &str = "the agent is not asleep";
 const LOST_EXIT_RESULT: &str = "lost";
 const ALREADY_RUNNING_REASON: &str = "the agent is already running";
 const NOT_INTERRUPTED_REASON: &str = "the agent is no longer interrupted";
@@ -138,6 +139,60 @@ impl ResumeGateway {
         }
         tokio::spawn(run_resume(self.context.clone(), vec![agent_id], actor));
         Ok(json!({ "order": [agent_id.to_string()] }))
+    }
+
+    /// Whether a wake of the agent runs or waits, from its claim to its end.
+    #[must_use]
+    pub fn is_being_woken(&self, agent_id: AgentId) -> bool {
+        self.context.book.stage(agent_id).is_some()
+    }
+
+    /// Wakes one asleep agent for `caller` as the person's wake does (0088/FR-008):
+    /// the fallback, the resume hold, and the sign-in check apply. It answers
+    /// when the wake ended.
+    ///
+    /// # Errors
+    /// `Stopping` while the server stops, `NotFound` for an unknown agent,
+    /// `Refused` for an agent that is not asleep, one that a wake already
+    /// runs for, or one whose first start is refused.
+    pub async fn wake_for(
+        &self,
+        agent_id: AgentId,
+        caller: AgentId,
+    ) -> Result<WakeResult, Refusal> {
+        if self.sweep_gate.wait_until_done().await.is_err() {
+            return Err((ErrorCode::Stopping, STOPPING_MESSAGE.to_owned()));
+        }
+        let store = Arc::clone(&self.context.store);
+        let found = spawn_blocking(move || store.find(agent_id))
+            .await
+            .map_err(|error| internal(&error))?
+            .map_err(|error| internal(&error))?;
+        let agent =
+            found.ok_or_else(|| (ErrorCode::NotFound, "the agent does not exist".to_owned()))?;
+        if agent.status != AgentStatus::Asleep {
+            return Err((ErrorCode::Refused, NOT_ASLEEP_REASON.to_owned()));
+        }
+        let claim = self
+            .context
+            .book
+            .claim(agent_id, WakeCause::Agent(caller))
+            .await;
+        let Claim::Started(ticket) = claim else {
+            return Err((ErrorCode::Refused, ALREADY_BEING_WOKEN_REASON.to_owned()));
+        };
+        match self
+            .context
+            .wake_with_result(agent_id, Actor::Agent(caller), ticket)
+            .await
+        {
+            Ok(receiver) => Ok(receiver.await.unwrap_or(WakeResult::Unfinished)),
+            Err(refused) => {
+                let code = refused.code;
+                let refusal = self.context.end_refused_wake(refused).await;
+                Err((code, refusal.reason))
+            }
+        }
     }
 
     /// Continues a kept-awake CEO as the office (0088/FR-002, FR-003) through

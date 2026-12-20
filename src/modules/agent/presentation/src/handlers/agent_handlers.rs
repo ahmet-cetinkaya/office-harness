@@ -562,10 +562,7 @@ impl AgentHandlers {
     fn sleep_agent(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = SleepAgentRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
-        let agent = self
-            .use_cases
-            .sleep_agent
-            .handle(agent_id, body.idle_minutes)?;
+        let agent = self.use_cases.sleep_agent.handle(agent_id, &body.reason)?;
         Ok(Success::done().with_event(agent_status_event(agent_id, agent.status, None)))
     }
 

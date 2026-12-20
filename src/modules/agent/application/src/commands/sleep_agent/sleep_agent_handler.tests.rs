@@ -9,6 +9,10 @@ use crate::common::actor_scope::ActorScope;
 use crate::common::interfaces::SessionStore;
 use crate::test_support::Office;
 
+fn idle() -> SleepReason {
+    SleepReason::Idle { minutes: 30 }
+}
+
 /// An agent that waits for input in a running session.
 fn waiting_agent(office: &Office) -> (Agent, agent_domain::value_objects::SessionId) {
     let folder = TempDir::new().expect("folder");
@@ -37,7 +41,10 @@ fn a_waiting_agent_sleeps_with_one_office_entry_and_its_session_ends() {
     let entries_before = office.recorder.entries().len();
     let _scope = ActorScope::enter(Actor::Office);
 
-    let slept = office.sleep_agent().handle(agent.id, 30).expect("sleep");
+    let slept = office
+        .sleep_agent()
+        .handle(agent.id, &idle())
+        .expect("sleep");
 
     assert_eq!(slept.status, AgentStatus::Asleep);
     assert_eq!(office.agents.status_of(agent.id), Some(AgentStatus::Asleep));
@@ -66,7 +73,7 @@ fn an_agent_that_does_not_wait_for_input_conflicts_without_a_record_or_a_stop() 
 
     let error = office
         .sleep_agent()
-        .handle(agent.id, 30)
+        .handle(agent.id, &idle())
         .expect_err("not waiting");
 
     assert!(matches!(&error, ApplicationError::Conflict(text) if text.contains("Ana")));
@@ -84,7 +91,7 @@ fn a_reason_of_the_gate_conflicts_without_a_record_or_a_stop() {
 
     let error = office
         .sleep_agent()
-        .handle(agent.id, 30)
+        .handle(agent.id, &idle())
         .expect_err("blocked");
 
     assert_eq!(
@@ -110,7 +117,7 @@ fn an_entry_accepted_after_the_first_check_gives_up_the_sleep_and_ends_the_gate_
 
     let error = office
         .sleep_agent()
-        .handle(agent.id, 30)
+        .handle(agent.id, &idle())
         .expect_err("an entry waits");
 
     assert_eq!(error, ApplicationError::Conflict(reason.to_owned()));
@@ -131,7 +138,7 @@ fn a_stop_that_fails_records_the_failure_and_keeps_the_status() {
 
     let error = office
         .sleep_agent()
-        .handle(agent.id, 30)
+        .handle(agent.id, &idle())
         .expect_err("stop fails");
 
     assert!(matches!(error, ApplicationError::Internal(_)));
@@ -151,7 +158,7 @@ fn a_record_that_cannot_be_written_still_ends_the_gate_scope() {
     let (agent, _) = waiting_agent(&office);
     office.recorder.fail_from_now();
 
-    let result = office.sleep_agent().handle(agent.id, 30);
+    let result = office.sleep_agent().handle(agent.id, &idle());
 
     assert!(result.is_err());
     assert_eq!(office.sleep_gate.calls(), ["begin", "end"]);
@@ -166,7 +173,7 @@ fn a_child_that_ended_on_its_own_records_a_failed_sleep_and_leaves_the_status_to
 
     let error = office
         .sleep_agent()
-        .handle(agent.id, 30)
+        .handle(agent.id, &idle())
         .expect_err("not asleep");
 
     assert_eq!(
@@ -191,8 +198,27 @@ fn an_unknown_agent_is_not_found() {
 
     let error = office
         .sleep_agent()
-        .handle(AgentId::generate(), 30)
+        .handle(AgentId::generate(), &idle())
         .expect_err("unknown");
 
     assert!(matches!(error, ApplicationError::NotFound(_)));
+}
+
+#[test]
+fn a_sleep_that_an_agent_asked_for_records_who_asked() {
+    let office = Office::new();
+    let (agent, _) = waiting_agent(&office);
+    let asked = SleepReason::AskedBy {
+        name: "Boss".to_owned(),
+    };
+
+    office
+        .sleep_agent()
+        .handle(agent.id, &asked)
+        .expect("sleep");
+
+    let entries = office.recorder.entries();
+    let entry = entries.last().expect("entry");
+    assert_eq!(entry.action, AgentAction::Sleep);
+    assert_eq!(entry.detail.as_deref(), Some("put to sleep by Boss"));
 }

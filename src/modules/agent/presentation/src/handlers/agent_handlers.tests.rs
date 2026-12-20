@@ -563,6 +563,10 @@ impl SleepGate for OpenSleepGate {
         None
     }
 
+    fn blocking_reason_except_idle(&self, _agent_id: AgentId) -> Option<String> {
+        None
+    }
+
     fn begin(&self, _agent_id: AgentId) {}
 
     fn end(&self, _agent_id: AgentId) {}

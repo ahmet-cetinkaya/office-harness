@@ -26,6 +26,7 @@ use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
+use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
 use super::agent_structure::{answer_structure_request, is_structure_request};
 use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
@@ -197,6 +198,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         }
     } else if request.kind == DEFINITION_UPDATE {
         return answer_definition_request(state, grant, request).await;
+    } else if is_sleep_wake_request(&request.kind) {
+        return answer_sleep_wake_request(state, grant, request).await;
     } else if is_structure_request(&request.kind) {
         return answer_structure_request(state, grant, request).await;
     } else if request.kind == PERSONA_SET {
@@ -392,6 +395,14 @@ pub fn recorded_and_published<T>(events: &EventHub, work: impl FnOnce() -> T) ->
     outcome
 }
 
+/// The reason that names a smuggled field, which the server does not take.
+pub(super) fn smuggled_reason(field: &str) -> String {
+    format!(
+        "the request carries the field {:?}, which the server does not take",
+        truncated(field, MAX_REFUSAL_TEXT_CHARS)
+    )
+}
+
 /// The name of the first field the frame carries that the server fixes
 /// itself, on any allowed type: the actor comes from the credential, never
 /// from the client.
@@ -415,10 +426,7 @@ fn refusal_reason(refusal: &Refusal, kind: &str) -> String {
             "{} is not available to agents yet",
             truncated(kind, MAX_REFUSAL_TEXT_CHARS)
         ),
-        Refusal::SmuggledField(field) => format!(
-            "the request carries the field {:?}, which the server does not take",
-            truncated(field, MAX_REFUSAL_TEXT_CHARS)
-        ),
+        Refusal::SmuggledField(field) => smuggled_reason(field),
     }
 }
 

@@ -39,7 +39,7 @@ Refused for every caller and recorded with the caller as actor: "only the person
 
 Fields: `agent_id`.
 
-Rules in order: smuggled field, role (CEO, or team lead for its own team), target is not the caller, target active (not archived), target in the caller's subtree, target is not a kept-awake CEO, holds and the lifecycle limit, then the use case. The use case refuses with `conflict` when the target does not show `waiting for input`, or names the blocking condition of 0018/FR-002 (b) to (g). Answer: `{"agent_id": "<id>", "status": "asleep"}`. Record: `sleep` with the caller as actor and the detail "put to sleep by <caller name>".
+Rules in order: smuggled field, role (CEO, or team lead for its own team), target is not the caller, target active (not archived), target in the caller's subtree (a CEO never is, so this rule also refuses a kept-awake CEO; DV-5), holds and the lifecycle limit, then the use case. The use case refuses with `conflict` when the target does not show `waiting for input`, or names the blocking condition of 0018/FR-002 (b) to (g). Answer: `{"agent_id": "<id>", "status": "asleep"}`. Record: `sleep` with the caller as actor and the detail "put to sleep by <caller name>".
 
 ### `agent.wake`
 

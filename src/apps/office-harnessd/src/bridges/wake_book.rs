@@ -43,6 +43,8 @@ pub enum WakeCause {
     /// The person answered an asleep agent.
     Answer,
     Schedule(ScheduleId),
+    /// A CEO or a team lead asked to wake its descendant (0088/FR-008).
+    Agent(AgentId),
     /// The office keeps a CEO awake (0088/FR-002).
     Office,
 }

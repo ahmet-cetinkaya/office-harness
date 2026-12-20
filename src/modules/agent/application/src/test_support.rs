@@ -1356,6 +1356,10 @@ impl SleepGate for FakeSleepGate {
         locked(&self.reason).clone()
     }
 
+    fn blocking_reason_except_idle(&self, agent_id: AgentId) -> Option<String> {
+        self.blocking_reason(agent_id)
+    }
+
     fn begin(&self, _agent_id: AgentId) {
         locked(&self.calls).push("begin");
         if let Some(reason) = locked(&self.reason_after_begin).take() {

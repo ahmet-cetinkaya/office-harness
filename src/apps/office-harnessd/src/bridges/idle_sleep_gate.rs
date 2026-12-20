@@ -167,17 +167,26 @@ impl IdleSleepGate {
                 rule.idle_time.as_secs()
             ));
         }
-        inputs.check_attention_for_sleep(agent_id)?;
-        inputs.check_permission_ask(agent_id)?;
-        inputs.check_input_line(agent_id)?;
-        inputs.check_tree(agent_id)?;
-        inputs.check_keep_awake(agent_id)
+        inputs.check_conditions(agent_id)
+    }
+
+    /// As `check` without the idle time, which also leaves the idle sleep
+    /// setting out: an agent's request does not wait for it (0088/FR-007).
+    fn check_except_idle(&self, agent_id: AgentId) -> Result<(), String> {
+        self.inputs
+            .get()
+            .ok_or(NOT_CONNECTED)?
+            .check_conditions(agent_id)
     }
 }
 
 impl SleepGate for IdleSleepGate {
     fn blocking_reason(&self, agent_id: AgentId) -> Option<String> {
         self.check(agent_id).err()
+    }
+
+    fn blocking_reason_except_idle(&self, agent_id: AgentId) -> Option<String> {
+        self.check_except_idle(agent_id).err()
     }
 
     fn begin(&self, agent_id: AgentId) {
@@ -190,6 +199,15 @@ impl SleepGate for IdleSleepGate {
 }
 
 impl GateInputs {
+    /// The conditions of FR-002 that do not depend on the idle time.
+    fn check_conditions(&self, agent_id: AgentId) -> Result<(), String> {
+        self.check_attention_for_sleep(agent_id)?;
+        self.check_permission_ask(agent_id)?;
+        self.check_input_line(agent_id)?;
+        self.check_tree(agent_id)?;
+        self.check_keep_awake(agent_id)
+    }
+
     /// The shorter of the time since the agent's last prompted wait and the
     /// time since the last person input (Terms: Idle since). A redrawing CLI
     /// writes output without being active, so output does not count.

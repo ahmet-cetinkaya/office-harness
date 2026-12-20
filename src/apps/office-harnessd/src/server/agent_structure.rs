@@ -17,7 +17,9 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, refuse, role_refusal, unreadable};
-use super::agent_call::{MAX_REFUSAL_TEXT_CHARS, journal_refusal, smuggled_field, truncated};
+use super::agent_call::{
+    MAX_REFUSAL_TEXT_CHARS, journal_refusal, smuggled_field, smuggled_reason, truncated,
+};
 use super::agent_confirmations::{
     CONFIRMED_REQUESTS, PLACE_ARCHIVES, answer_confirmed, refuse_place_archive,
 };
@@ -58,11 +60,7 @@ pub(super) async fn answer_structure_request(
         return refuse(state, caller, &request, SWITCH_OFF_REFUSAL.to_owned());
     }
     if let Some(field) = smuggled_field(&request.fields) {
-        let reason = format!(
-            "the request carries the field {:?}, which the server does not take",
-            truncated(&field, MAX_REFUSAL_TEXT_CHARS)
-        );
-        return refuse(state, caller, &request, reason);
+        return refuse(state, caller, &request, smuggled_reason(&field));
     }
     let tree = Arc::clone(&state.hierarchy_tree);
     let rows = match spawn_blocking(move || tree.store_snapshot()).await {

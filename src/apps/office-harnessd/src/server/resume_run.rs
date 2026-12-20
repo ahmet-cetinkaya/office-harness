@@ -1200,6 +1200,34 @@ pub enum WakeResult {
 }
 
 impl WakeResult {
+    /// The result as the answer to an agent's wake names it.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Continued => "continued",
+            Self::NewSession => "new_session",
+            Self::Held(_) => "held",
+            Self::Refused(_) => "refused",
+            Self::NotContinued(_) => STAGE_NOT_CONTINUED,
+            Self::Unfinished => "unfinished",
+        }
+    }
+
+    /// The result as text, with the reason where there is one (0018/FR-008).
+    #[must_use]
+    pub fn text(&self) -> String {
+        match self {
+            Self::Continued => "the agent continued its last session".to_owned(),
+            Self::NewSession => "the agent runs in a new session".to_owned(),
+            Self::Held(reason) => format!("the agent is on hold: {reason}"),
+            Self::Refused(reason) => format!("the wake was refused: {reason}"),
+            Self::NotContinued(reason) => format!("the session was not continued: {reason}"),
+            Self::Unfinished => {
+                "the wake has not ended in time; the agent may be running".to_owned()
+            }
+        }
+    }
+
     /// The stage that an item shows once the watch ended with this result.
     #[must_use]
     pub fn final_stage(&self) -> Option<&'static str> {
