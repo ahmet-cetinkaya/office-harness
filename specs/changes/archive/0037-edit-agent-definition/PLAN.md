@@ -19,7 +19,7 @@ The person edits an agent's name, command, working folder, and project in its Se
 - A version on each agent, so a start and a save never mix old and new values.
 - Sessions stamped with program and folder; one check in `continuation_of` covers the session list, a continue, a wake, and the resume of interrupted agents.
 - A definition form above the office additions in the Settings tab, with locked fields, per-field errors, a saved line, and a "changed in another window" note.
-- The new living spec `specs/agent-definition/SPEC.md` and the change to `0001/FR-011` in `specs/server-and-terminal/SPEC.md`.
+- The new living spec `specs/living/agent-definition.md` and the change to `0001/FR-011` in `specs/living/server-and-terminal.md`.
 
 **Why this approach:** every piece copies a shape that exists: the additions request and event for the path, the schedule module's `invalid_fields` for field errors, the action journal for the record, and the board and schedule routes of 0030 and 0035 for agent access. The version check avoids a lock across the asynchronous start.
 
@@ -118,7 +118,7 @@ Done when: the new spec, `E/office.spec.ts`, `E/agent-region.spec.ts`, and `E/te
 
 ### T7 Docs and ship step (done)
 
-Files: `specs/agent-definition/SPEC.md` (new living spec from the ADDED entries, User experience, Key entities, Success criteria, Edge cases, Assumptions, Out of scope, `## History` with `- 0037-edit-agent-definition - <date>` (the repository uses a hyphen, not a dash)), `specs/server-and-terminal/SPEC.md` (replace 0001/FR-011 with the MODIFIED text, `(modified by 0030, 0035, 0037)`, History line), `specs/agent-hierarchy/SPEC.md` (replace 0002/FR-008 with the MODIFIED text, History line), the change spec `status: shipped`, move `specs/changes/0037-edit-agent-definition/` to `specs/changes/archive/`, `README.md` only if it lists what the Settings tab can change (check first), a `qa-report.md` with the evidence.
+Files: `specs/living/agent-definition.md` (new living spec from the ADDED entries, User experience, Key entities, Success criteria, Edge cases, Assumptions, Out of scope, `## History` with `- 0037-edit-agent-definition - <date>` (the repository uses a hyphen, not a dash)), `specs/living/server-and-terminal.md` (replace 0001/FR-011 with the MODIFIED text, `(modified by 0030, 0035, 0037)`, History line), `specs/living/agent-hierarchy.md` (replace 0002/FR-008 with the MODIFIED text, History line), the change spec `status: shipped`, move `specs/changes/0037-edit-agent-definition/` to `specs/changes/archive/`, `README.md` only if it lists what the Settings tab can change (check first), a `qa-report.md` with the evidence.
 Depends on: T1 to T6 and the final verification below.
 Done when: the living specs hold the entries, no PRESERVED line is carried over, the archive path exists, `git grep -n "0037"` shows no broken path, and the public-text scan (no em dash, no vendor or agent names) is clean.
 

@@ -48,7 +48,7 @@ Abbreviations: `M/` = `src/modules`, `H/` = `src/apps/office-harnessd/src`, `D/`
 - **Frame limit:** `MAX_FRAME_BYTES` is 1 MiB (`src/shared/wire/src/protocol.rs:20`, set on the server socket in `H/server/router.rs:68` and on the desktop socket). 200 cards with 8,192-character notes are about 1.6 MB, so a list with notes cannot pass; D6 keeps notes out of the list.
 - **Agent refusal:** a `board.` request is not in `ALLOWED_REQUESTS` (`H/server/agent_call.rs:31-42`), takes the refusal branch, and `journal_refusal` writes the action record for every refusal, so 0027/PB-4 holds with no change.
 - **Design artifacts:** D2 (the table) and D6 (the wire shapes) are the data model and the contract of this change; no separate `data-model.md` or `contracts/` file is written.
-- **Docs:** `docs/ARCHITECTURE.md` lists modules, request prefixes, and the migration ledgers. QA reports are `specs/changes/archive/<change>/qa-report.md`; a shipped change moves under `specs/changes/archive/` and its requirements merge into `specs/task-board/SPEC.md`.
+- **Docs:** `docs/ARCHITECTURE.md` lists modules, request prefixes, and the migration ledgers. QA reports are `specs/changes/archive/<change>/qa-report.md`; a shipped change moves under `specs/changes/archive/` and its requirements merge into `specs/living/task-board.md`.
 
 ## Decisions
 
@@ -149,7 +149,7 @@ In: specs 0027 and 0028 as approved. Out: everything in their Out of scope lists
 **T10 Real run and QA report** (deps: T9 and phase 1 merged into the umbrella). Run the real server and the desktop app on Linux: make, move, and restart cards; five server restarts and one cold machine start with 200 cards (the machine start is by hand; if it is not run, the report marks it a gap); two real clients (the app and a socket client) for the race and the 2 second live update; and a real-app row: stop the real server with a move in flight, record what the person sees and hears (the 0001 not-reachable view, then the notice and its announcement when the app is connected again), and the card after the server restarts (0028/SC-001, FR-002, FR-004); and a line for Alt+Left and Alt+Right in the real app (the web view must not navigate back). Write `specs/changes/archive/0027-task-board/qa-report.md` (it covers 0028 too) with one row per SC and PB of both specs, the commands, the evidence folder, the Linux live-region residual, and the waived macOS and Windows rows.
 - Acceptance: every SC has a PASS with evidence or a stated GAP; none is marked PASS unrun.
 
-**T11 Verify and ship the specs** (deps: T10). `/ac:verify` against both specs; then set both specs `shipped`, merge their requirements into `specs/task-board/SPEC.md` (ids with the change number as prefix), and move both change folders to `specs/changes/archive/`.
+**T11 Verify and ship the specs** (deps: T10). `/ac:verify` against both specs; then set both specs `shipped`, merge their requirements into `specs/living/task-board.md` (ids with the change number as prefix), and move both change folders to `specs/changes/archive/`.
 - Acceptance: the verify verdict is READY; the living spec holds every requirement of 0027 and 0028; link check clean.
 
 ## Traceability
@@ -192,7 +192,7 @@ In: specs 0027 and 0028 as approved. Out: everything in their Out of scope lists
 2. The real run of T10 is done and its rows are in the QA report.
 3. `/ac:verify` reports READY with a criterion table for every FR, SC, and PB of both specs.
 4. Public-repo hygiene: Conventional Commit titles and PR bodies, no office words, no em dash or zero-width character in added text; every commit signed.
-5. The specs ship (T11): both set to `shipped`, merged into `specs/task-board/SPEC.md`, and moved to the archive.
+5. The specs ship (T11): both set to `shipped`, merged into `specs/living/task-board.md`, and moved to the archive.
 
 ## Risks
 
