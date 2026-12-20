@@ -1,9 +1,9 @@
 ---
-status: draft
-spec: specs/changes/active/0092-office-day-night/SPEC.md
+status: completed
+spec: specs/changes/archive/0092-office-day-night/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review before the build; the owner may overturn it)
+approved_at: 2026-12-20
 ---
 
 # Plan: A day look and a night look for the Office view (0092)
