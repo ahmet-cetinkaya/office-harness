@@ -128,6 +128,7 @@ pub(crate) fn facts_of(
             .persona
             .as_ref()
             .map(|persona| persona.as_str().to_owned()),
+        ceo_guide: None,
         lead: lead_of(row, &snapshot.rows, agents),
         may_direct: !members.is_empty(),
         members,

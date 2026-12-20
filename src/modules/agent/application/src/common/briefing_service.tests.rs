@@ -101,6 +101,7 @@ fn facts_named(name: &str) -> BriefingFacts {
         team: None,
         project: "Office".to_owned(),
         persona: None,
+        ceo_guide: None,
         lead: BriefingLead::Person,
         members: Vec::new(),
         may_direct: false,
