@@ -31,6 +31,7 @@
   let { controller }: Props = $props();
 
   const HEADING_ID = "ceo-guide-heading";
+  const FIELD_ID = "ceo-guide-text";
   const SOURCE_ID = "ceo-guide-source";
   const COUNT_ID = "ceo-guide-count";
   const ERROR_ID = "ceo-guide-error";
@@ -117,9 +118,10 @@
           </Button>
         {/if}
       </p>
+      <label for={FIELD_ID} class="sr-only">CEO guide text</label>
       <textarea
         bind:this={field}
-        aria-labelledby={HEADING_ID}
+        id={FIELD_ID}
         aria-describedby={describedBy}
         aria-readonly={isEditing ? undefined : "true"}
         aria-invalid={snapshot.problem === null ? undefined : "true"}

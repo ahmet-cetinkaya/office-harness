@@ -32,7 +32,7 @@
     class={`${FIELD_CLASS} w-full resize-y whitespace-pre-wrap`}></textarea>
   <DialogFooter>
     <Button variant="secondary" onclick={onclose} bind:element={closeButton}>
-      Close
+      Done
     </Button>
   </DialogFooter>
 </Dialog>
