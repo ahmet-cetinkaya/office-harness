@@ -4,6 +4,7 @@ mod action_recorder;
 mod additions_store;
 mod agent_store;
 mod briefing;
+mod check_host;
 mod cli_adapter;
 mod clock;
 mod failure_reporter;
@@ -31,6 +32,7 @@ pub use briefing::{
     BriefingFactsSource, BriefingQueue, Briefings, FactsByAgent, GivenBriefingStore,
     LateBriefingQueue, LateBriefings,
 };
+pub use check_host::CheckHost;
 pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
 pub use clock::Clock;
 pub use failure_reporter::FailureReporter;

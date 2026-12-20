@@ -21,6 +21,7 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::cli_check::CliCheck;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::Briefings;
@@ -38,6 +39,7 @@ use agent_application::common::models::{
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
+use agent_application::common::sign_in_check::SIGN_IN_TIMEOUT;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_briefing::GetBriefingHandler;
@@ -591,6 +593,19 @@ impl agent_application::common::interfaces::StatusCommandRunner for NoStatusComm
     }
 }
 
+/// A machine where every program is installed.
+struct EveryProgramFound;
+
+impl agent_application::common::interfaces::CheckHost for EveryProgramFound {
+    fn finds_program(&self, _program: &str, _working_folder: &std::path::Path) -> bool {
+        true
+    }
+
+    fn check_folder(&self) -> PathBuf {
+        PathBuf::from("/")
+    }
+}
+
 struct FakeFailures;
 
 impl FailureReporter for FakeFailures {
@@ -753,6 +768,15 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
 }
 
+fn cli_check_of(stores: &FakeStores) -> CliCheck {
+    CliCheck::new(
+        Arc::clone(&stores.adapters),
+        Arc::new(NoStatusCommands),
+        Arc::new(EveryProgramFound),
+        SIGN_IN_TIMEOUT,
+    )
+}
+
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let ender = SessionEnder::new(
@@ -843,6 +867,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
+        cli_check: cli_check_of(stores),
         set_setting: SetSettingHandler::new(Arc::clone(&stores.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
@@ -1168,6 +1193,18 @@ fn a_second_bridge_attach_is_refused_and_the_first_stays_in_place() {
     assert!(matches!(handled.response, Response::Success { .. }));
     assert_eq!(*locked(&first.deleted), [deleted_agent]);
     assert_eq!(*locked(&second.deleted), []);
+}
+
+#[test]
+fn a_cli_check_without_a_command_or_with_an_empty_one_is_refused_as_invalid() {
+    let (_agents, handlers) = single_agent_office();
+
+    for fields in [json!({}), json!({ "command": "  " })] {
+        let handled = handlers.handle(&request("agent.cli_check", &fields));
+
+        assert_eq!(failure_of(&handled).0, "invalid", "{fields}");
+        assert_eq!(handled.events, []);
+    }
 }
 
 #[test]

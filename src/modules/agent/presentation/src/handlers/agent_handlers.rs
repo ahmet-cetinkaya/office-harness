@@ -26,6 +26,7 @@ use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::cli_check::CliCheck;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
@@ -47,17 +48,17 @@ use super::handler_error::HandlerError;
 use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
-    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
-    DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
-    FilesHistoryRequest, FilesListRequest, FilesReadRequest, PersonaRequest, ProjectIdRequest,
-    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
-    SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    AdditionsRequest, AgentIdRequest, CliCheckRequest, CreateAgentRequest, CreateProjectRequest,
+    DefinitionRequest, DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest,
+    FilesDiffRequest, FilesHistoryRequest, FilesListRequest, FilesReadRequest, PersonaRequest,
+    ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest,
+    SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest,
+    WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
     agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
-    briefing_view_json, changes_json, commit_json, comparison_json, content_json,
+    briefing_view_json, changes_json, cli_check_json, commit_json, comparison_json, content_json,
     definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
     project_json, session_json, session_line_json, setting_json, setup_changed_event,
     worktree_info_json, worktree_outcome_json, worktree_status_json,
@@ -96,6 +97,8 @@ pub struct AgentUseCases {
     pub delete_project: DeleteProjectHandler,
     pub rename_project: RenameProjectHandler,
     pub list_projects: ListProjectsHandler,
+    /// The CLI check of the first-run setup (0078); it needs no agent.
+    pub cli_check: CliCheck,
     pub set_setting: SetSettingHandler,
     pub get_settings: GetSettingsHandler,
     pub worktree_info: WorktreeInfoHandler,
@@ -262,6 +265,7 @@ impl AgentHandlers {
             "agent.task.set" => self.set_task_text(request),
             "agent.persona.set" => self.set_persona(request),
             "agent.update" => self.update_definition(request),
+            "agent.cli_check" => self.cli_check(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
             "settings.get" => self.get_setting(request),
@@ -666,6 +670,12 @@ impl AgentHandlers {
         }
         let agent = self.use_cases.stop_agent.handle(agent_id)?;
         Ok(Success::done().with_event(agent_status_event(agent_id, agent.status, None)))
+    }
+
+    fn cli_check(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = CliCheckRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let result = self.use_cases.cli_check.check(&body.command)?;
+        Ok(Success::result(cli_check_json(&result)))
     }
 
     fn get_setting(&self, request: &Request) -> Result<Success, HandlerError> {
