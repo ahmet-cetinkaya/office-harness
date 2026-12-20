@@ -144,7 +144,8 @@ pub use schedule_links::{ScheduleLabels, ScheduledOutcomeRelay, lasting_agent};
 pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use session_confinement::{
-    ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, SessionConfinement,
+    ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
+    SessionConfinement,
 };
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;

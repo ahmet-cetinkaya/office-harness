@@ -17,16 +17,24 @@
     INITIAL_TOKEN,
     type TokenController,
   } from "../state/token-controller";
+  import { protectionLine } from "../models/protection";
+  import {
+    INITIAL_PROTECTION,
+    type ProtectionController,
+  } from "../state/protection-controller";
 
   interface Props {
     controller: TokenController;
+    /** The state of the private files, shown as one line (0080/FR-005). */
+    protection: ProtectionController;
   }
 
-  let { controller }: Props = $props();
+  let { controller, protection }: Props = $props();
 
   const HEADING_ID = "token-heading";
 
   let snapshot = $state(INITIAL_TOKEN);
+  let protectionView = $state(INITIAL_PROTECTION);
   let isAsking = $state(false);
   let cancelButton = $state<HTMLButtonElement | null>(null);
   // The result is set a tick after mount: the reconnect mounts this section
@@ -35,12 +43,18 @@
 
   onMount(() => {
     const unsubscribe = controller.subscribe((next) => (snapshot = next));
+    const unsubscribeProtection = protection.subscribe(
+      (next) => (protectionView = next),
+    );
+    // The card asks once when it opens; the events keep the line current.
+    void protection.load();
     void tick().then(() => (isStatusRegionMounted = true));
     // A result already there at mount was shown here after the reconnect, so
     // a later visit to Settings does not show it again.
     const isResultShownHere = controller.snapshot.isRegenerated;
     return () => {
       unsubscribe();
+      unsubscribeProtection();
       if (isResultShownHere) controller.dismissResult();
     };
   });
@@ -56,6 +70,16 @@
   headingId={HEADING_ID}
   summary={REGENERATE_SUMMARY}
 >
+  <p class="text-ui text-mut" data-testid="protection-line">
+    {protectionLine(protectionView)}
+  </p>
+  {#if protectionView.kind === "failed"}
+    <div>
+      <Button variant="secondary" onclick={() => void protection.load()}
+        >Retry</Button
+      >
+    </div>
+  {/if}
   <div>
     <Button
       variant="secondary"

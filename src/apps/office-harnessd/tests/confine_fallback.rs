@@ -48,10 +48,15 @@ fn command_line(pid: u32) -> String {
 
 /// Starts one agent and gives its id once its session runs.
 async fn start_agent(office: &Office, client: &mut Client) -> String {
+    start_named_agent(office, client, "Ana").await
+}
+
+/// Starts the agent `name` and gives its id once its session runs.
+async fn start_named_agent(office: &Office, client: &mut Client, name: &str) -> String {
     office
         .clis
         .add(WAITING_CLI, "echo up\nwhile :; do sleep 0.2; done");
-    let agent = client.create_agent(office, "Ana", WAITING_CLI, None).await;
+    let agent = client.create_agent(office, name, WAITING_CLI, None).await;
     client.start(&agent).await;
     let runtime = &office.serving.office.services.terminal.runtime;
     let agent_id = agent.parse().expect("agent id");
@@ -143,5 +148,78 @@ async fn a_hidden_start_records_nothing_and_names_the_program_not_the_shim() {
         "{}",
         command_line(root)
     );
+    office.serving.stop().await;
+}
+
+async fn protection_of_office(client: &mut Client) -> Value {
+    let answer = client.ask("office.protection", json!({})).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    answer["result"].clone()
+}
+
+async fn stop(client: &mut Client, agent: &str) {
+    let stopped = client.ask("agent.stop", json!({"agent_id": agent})).await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    client.wait_for_status(agent, "stopped").await;
+}
+
+/// The state that the event and then the request tell, once both agree.
+async fn protection_after_change(
+    listener: &mut Client,
+    client: &mut Client,
+    wanted: &str,
+) -> Value {
+    loop {
+        let event = listener.next_event("protection.changed").await;
+        if event["state"] == wanted {
+            let answer = protection_of_office(client).await;
+            assert_eq!(answer["state"], wanted, "{answer}");
+            assert_eq!(answer["reason"], event["reason"], "{answer} {event}");
+            return answer;
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_card_state_follows_a_not_hidden_and_a_hidden_session_and_no_session() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let mut listener = office.client().await;
+    assert_eq!(
+        protection_of_office(&mut client).await,
+        json!({"state": "no_session", "reason": null})
+    );
+
+    write_fault(&office, Cause::MountRefused.name());
+    let not_hidden = start_named_agent(&office, &mut client, "Ana").await;
+    protection_after_change(&mut listener, &mut client, "not_hidden").await;
+    fs::remove_file(
+        office
+            .serving
+            .office
+            .config
+            .hooks_folder_path()
+            .join("confine-fault"),
+    )
+    .expect("fault removed");
+    let hidden = start_named_agent(&office, &mut client, "Raj").await;
+
+    // One session not hidden: the card says so, with the reason.
+    assert_eq!(
+        protection_of_office(&mut client).await,
+        json!({"state": "not_hidden", "reason": "this system does not allow it"})
+    );
+    assert_eq!(
+        not_hidden_details(&actions_of(&mut client, &hidden).await),
+        Vec::<String>::new()
+    );
+
+    stop(&mut client, &not_hidden).await;
+    let answer = protection_after_change(&mut listener, &mut client, "hidden_file_reads").await;
+    assert_eq!(answer["reason"], Value::Null);
+
+    stop(&mut client, &hidden).await;
+    let answer = protection_after_change(&mut listener, &mut client, "no_session").await;
+    assert_eq!(answer["reason"], Value::Null);
     office.serving.stop().await;
 }

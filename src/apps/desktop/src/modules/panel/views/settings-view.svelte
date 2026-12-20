@@ -123,7 +123,7 @@
 {#snippet securityGroup()}
   {#key replaceCount}
     <SecretsSection controller={store.secrets} {agents} {onannounce} />
-    <TokenSection controller={store.token} />
+    <TokenSection controller={store.token} protection={store.protection} />
   {/key}
   <OfficeBackupSection controller={store.backup} {onannounce} />
 {/snippet}

@@ -21,13 +21,16 @@ use audit_domain::{ActionKind, ActionRecord, ActionResult};
 use audit_presentation::action_recorded_event;
 use kernel::{Actor, AgentId};
 use terminal_application::common::interfaces::TerminalRuntime;
+use terminal_domain::events::TerminalEvent;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::SystemClock;
+use super::terminal_events::AgentTerminalEvent;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::config::Layout;
 use crate::confine::cause::{Cause, STARTED};
 use crate::confine::{CONFINE, hides_sessions_on_this_system};
-use crate::server::EventHub;
+use crate::server::{EventHub, protection_changed_event};
 
 const PROBE_FLAG: &str = "--probe";
 const STATUS_FILE_SUFFIX: &str = "confine-status";
@@ -91,6 +94,20 @@ pub struct ConfinedLaunch {
     pub arguments: Vec<String>,
     /// The status file and the pid file that the shim writes.
     files: Option<(PathBuf, PathBuf)>,
+}
+
+/// The state of the private files that the card shows (FR-005): the worst
+/// state of the running sessions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProtectionState {
+    /// The move did not finish, or a running session started not hidden;
+    /// the reason is that of the oldest such session.
+    NotHidden(NotHiddenReason),
+    /// No session runs; the reason why sessions would start not hidden, on
+    /// a system that cannot hide them.
+    NoSession(Option<NotHiddenReason>),
+    /// Every running session is hidden from agent file reads.
+    HiddenFileReads,
 }
 
 #[derive(Debug, Clone)]
@@ -236,7 +253,57 @@ impl SessionConfinement {
                 protection: protection.clone(),
             },
         );
+        self.publish_protection();
         protection
+    }
+
+    /// The state that the card shows: a move that did not finish, then the
+    /// oldest running session that is not hidden, then no session, then
+    /// hidden (contract `protection.md`).
+    #[must_use]
+    pub fn protection_state(&self) -> ProtectionState {
+        if let ShimCheck::Unusable(NotHiddenReason::MoveNotFinished) = &self.shim_check {
+            return ProtectionState::NotHidden(NotHiddenReason::MoveNotFinished);
+        }
+        let running = self.running();
+        let oldest_not_hidden = running.iter().find_map(|(_, protection)| match protection {
+            Protection::NotHidden(reason) => Some(reason.clone()),
+            Protection::Hidden => None,
+        });
+        if let Some(reason) = oldest_not_hidden {
+            return ProtectionState::NotHidden(reason);
+        }
+        if running.is_empty() {
+            return ProtectionState::NoSession(self.reason_without_shim());
+        }
+        ProtectionState::HiddenFileReads
+    }
+
+    /// Tells every client the state again after each session that ends, so
+    /// the card follows the running sessions (FR-005).
+    pub fn follow_session_ends(
+        self: &Arc<Self>,
+        mut events: broadcast::Receiver<AgentTerminalEvent>,
+    ) {
+        let confinement = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(item) if matches!(item.event, TerminalEvent::Exited { .. }) => {
+                        confinement.publish_protection();
+                    }
+                    Ok(_) => {}
+                    // A missed end is caught up by telling the state now.
+                    Err(RecvError::Lagged(_)) => confinement.publish_protection(),
+                    Err(RecvError::Closed) => break,
+                }
+            }
+        });
+    }
+
+    fn publish_protection(&self) {
+        self.hub
+            .publish(&protection_changed_event(&self.protection_state()));
     }
 
     /// The program that runs each step of the shim.
@@ -250,7 +317,9 @@ impl SessionConfinement {
     pub fn running(&self) -> Vec<(AgentId, Protection)> {
         let mut sessions = self.locked();
         sessions.retain(|agent_id, session| {
-            session.root.is_some() && self.runtime.process_id(*agent_id) == session.root
+            session.root.is_some()
+                && self.runtime.is_running(*agent_id)
+                && self.runtime.process_id(*agent_id) == session.root
         });
         let mut running: Vec<(Instant, AgentId, Protection)> = sessions
             .iter()

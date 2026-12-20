@@ -325,6 +325,8 @@ export interface OfficeSeed {
   scheduleChanges?: Record<string, ChangeRecord[]>;
   /** A refusal to answer with, by request type. The tree reads it too. */
   refusals?: Record<string, { code: string; message: string }>;
+  /** The answer of `office.protection`; every session hidden by default. */
+  protection?: { state: string; reason: string | null };
 }
 
 export interface MockCoreOptions {
@@ -3338,6 +3340,13 @@ export async function installMockCore(
       const scripted = mock.office?.refusals?.[kind];
       if (scripted !== undefined) refuse(scripted.code, scripted.message);
       switch (kind) {
+        case "office.protection":
+          return (
+            mock.office?.protection ?? {
+              state: "hidden_file_reads",
+              reason: null,
+            }
+          );
         case "token.regenerate":
           // The server answers, then closes every connection, this one too;
           // the core reconnects with the new token.

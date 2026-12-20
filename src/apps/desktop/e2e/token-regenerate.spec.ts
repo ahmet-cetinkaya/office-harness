@@ -107,3 +107,40 @@ test("a refusal is shown with its reason", async ({ page }) => {
   );
   await expect(section.getByRole("status")).toHaveText("");
 });
+
+test("the card shows the state of the private files in one line", async ({
+  page,
+}) => {
+  const section = await openSection(page, {
+    protection: {
+      state: "not_hidden",
+      reason: "this system does not allow it",
+    },
+  });
+
+  await expect(section.getByTestId("protection-line")).toHaveText(
+    "Private files: agents on this machine can read them. This system does not allow it.",
+  );
+  await expect(section.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
+test("a state that cannot be read says so and offers Retry", async ({
+  page,
+}) => {
+  const section = await openSection(page, {
+    refusals: {
+      "office.protection": { code: "internal", message: "no state" },
+    },
+  });
+
+  await expect(section.getByTestId("protection-line")).toHaveText(
+    "The protection state could not be read",
+  );
+  await expect(section.getByRole("button", { name: "Retry" })).toBeVisible();
+  const report = await new AxeBuilder({ page }).analyze();
+  expect(
+    report.violations.filter((violation) =>
+      SERIOUS_IMPACTS.includes(violation.impact ?? ""),
+    ),
+  ).toEqual([]);
+});

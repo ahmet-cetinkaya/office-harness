@@ -31,6 +31,7 @@ use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
 use super::process_scan::spawn_process_scan;
+use super::protection_requests::ProtectionGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::resume_run::ResumeContext;
@@ -117,6 +118,9 @@ fn spawn_terminal_bridges(
         }),
     }
     .spawn(services.terminal.events.subscribe());
+    services
+        .confinement
+        .follow_session_ends(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
         .spawn(services.terminal.events.subscribe_lines());
     services.notification_bridge.clone().spawn(
@@ -690,6 +694,7 @@ impl Server {
                 Arc::clone(&services.backup.handlers),
                 services.storage_alerts.clone(),
             ),
+            protection: ProtectionGateway::new(Arc::clone(&services.confinement)),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),
