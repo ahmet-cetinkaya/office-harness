@@ -12,7 +12,9 @@ export type LinkOpenResult =
  * desktop core decides which addresses open, so the page never navigates and
  * shows the refusal text of the core when the address does not open.
  */
-export function createLinkOpener(open: (address: string) => Promise<void> = openBodyLink) {
+export function createLinkOpener(
+  open: (address: string) => Promise<void> = openBodyLink,
+) {
   return async function openLink(address: string): Promise<LinkOpenResult> {
     try {
       await open(address);
