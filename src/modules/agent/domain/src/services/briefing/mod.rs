@@ -6,6 +6,7 @@
 
 mod fit;
 mod kind;
+mod role_texts;
 mod text;
 mod who_am_i;
 
@@ -14,6 +15,7 @@ pub use kind::{
     BriefingKind, BriefingWay, WayChoice, briefing_arguments, briefing_kind, choose_way,
     toml_basic_string,
 };
+pub use role_texts::{MEMBER_TEXT, TEAM_LEAD_TEXT, default_text_of};
 pub use text::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,
     build_briefing,
