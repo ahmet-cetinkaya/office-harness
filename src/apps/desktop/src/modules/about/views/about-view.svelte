@@ -10,7 +10,7 @@
     toCoreRequestError,
   } from "../../../core/api";
   import { AppIcon } from "../../icon-color";
-  import { PROJECT_LINKS } from "../models/project-links";
+  import { PROJECT_LINKS, RELEASE_ICON_PATH } from "../models/project-links";
   import {
     updateStateOf,
     updateStateText,
@@ -22,11 +22,23 @@
   const UPDATES_HEADING_ID = "about-updates-heading";
   const LINKS_HEADING_ID = "about-links-heading";
   const PRODUCT_NAME = "office-harness";
-  const ABOUT_ICON_SIZE = 56;
+  // Larger than the navigation icon, so the header leads the view (0087/FR-001).
+  const ABOUT_ICON_SIZE = 96;
   // The README's first sentence, without the product name.
   const TAGLINE = "A self-hosted control room for AI agent CLIs.";
   const UNKNOWN_VERSION = "unknown";
   const MIDDLE_BUTTON = 1;
+  // A circling arrow, on the grid of the link icons.
+  const REFRESH_ICON_PATH = "M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3v3.5H13";
+  // A link that opens a page looks like the shared button but stays a link
+  // (0087/A1), so it takes the button's shape and colors here.
+  const LINK_BUTTON_CLASS =
+    "inline-flex min-h-[30px] items-center gap-2 rounded-md border px-3 text-ui font-medium";
+  const LINK_LOOKS = {
+    primary: "border-pri bg-pri text-pri-ink hover:bg-pri/85",
+    secondary: "border-line bg-card text-fg hover:bg-s2",
+  };
+  type LinkLook = keyof typeof LINK_LOOKS;
 
   // Read once per opening; an empty text fails a check that finds a release.
   const versionReading: Promise<string> = readAppVersion().catch(() => "");
@@ -94,13 +106,34 @@
   void checkForUpdates();
 </script>
 
-{#snippet externalLink(label: string, url: string, card: LinkCard)}
+{#snippet icon(path: string, className = "")}
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 20 20"
+    class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.6] {className}"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d={path} />
+  </svg>
+{/snippet}
+
+{#snippet externalLink(
+  label: string,
+  url: string,
+  card: LinkCard,
+  iconPath: string,
+  look: LinkLook,
+)}
   <a
     href={url}
     onclick={(event) => openLinkFrom(event, url, card)}
     onauxclick={(event) => openLinkFromAuxClick(event, url, card)}
-    class="text-ui text-pri underline hover:no-underline">{label}</a
+    class="{LINK_BUTTON_CLASS} {LINK_LOOKS[look]}"
   >
+    {@render icon(iconPath)}
+    <span class="min-w-0">{label}</span>
+  </a>
 {/snippet}
 
 {#snippet linkFailureIn(card: LinkCard)}
@@ -112,7 +145,10 @@
   {/if}
 {/snippet}
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+<section
+  aria-labelledby={HEADING_ID}
+  class="mx-auto flex w-full max-w-2xl flex-col gap-6"
+>
   <h1
     id={HEADING_ID}
     tabindex="-1"
@@ -120,37 +156,45 @@
   >
     About
   </h1>
-  <div
-    class="flex items-center gap-4 rounded-[10px] border border-hair bg-card p-4"
-  >
+  <header class="flex flex-col items-center gap-3 text-center">
     <AppIcon size={ABOUT_ICON_SIZE} />
-    <div class="flex min-w-0 flex-col gap-1">
-      <p class="text-base font-semibold text-fg">{PRODUCT_NAME}</p>
+    <div class="flex flex-col items-center gap-1">
+      <p class="text-2xl font-bold text-fg">{PRODUCT_NAME}</p>
       <p class="text-ui text-mut">{TAGLINE}</p>
-      <p class="text-xs text-mut">
-        Version <span data-testid="app-version">{version ?? "…"}</span>
-      </p>
     </div>
-  </div>
+    <p
+      class="max-w-full rounded-full border border-hair bg-s1 px-3 py-0.5 text-xs break-all text-mut"
+    >
+      Version <span data-testid="app-version">{version ?? "…"}</span>
+    </p>
+  </header>
   <SettingsCard
     title="Updates"
     headingId={UPDATES_HEADING_ID}
     summary="Compares this version with the latest release on GitHub. The app sends nothing else."
   >
-    <p class="text-ui text-fg" data-testid="update-state">
-      {updateStateText(updateState)}
-      {#if updateState.kind === "available"}
-        {@render externalLink(
-          `Open the release page of version ${updateState.version}`,
-          updateState.releaseUrl,
-          "updates",
-        )}
-      {/if}
-    </p>
-    <div>
-      <Button variant="secondary" onclick={checkAgain} disabled={isChecking}>
-        Check for updates
-      </Button>
+    <div class="flex flex-col gap-3" data-testid="update-state">
+      <p class="text-ui text-fg">{updateStateText(updateState)}</p>
+      <div class="flex flex-wrap gap-2">
+        {#if updateState.kind === "available"}
+          {@render externalLink(
+            `Open the release page of version ${updateState.version}`,
+            updateState.releaseUrl,
+            "updates",
+            RELEASE_ICON_PATH,
+            "primary",
+          )}
+        {/if}
+        <Button variant="secondary" onclick={checkAgain} disabled={isChecking}>
+          <span class="inline-flex items-center gap-2">
+            {@render icon(
+              REFRESH_ICON_PATH,
+              isChecking ? "motion-safe:animate-spin" : "",
+            )}
+            Check for updates
+          </span>
+        </Button>
+      </div>
     </div>
     {@render linkFailureIn("updates")}
   </SettingsCard>
@@ -159,9 +203,17 @@
     headingId={LINKS_HEADING_ID}
     summary="Each link opens in your browser."
   >
-    <ul class="flex flex-wrap gap-x-4 gap-y-2">
+    <ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
       {#each PROJECT_LINKS as link (link.url)}
-        <li>{@render externalLink(link.label, link.url, "links")}</li>
+        <li class="grid">
+          {@render externalLink(
+            link.label,
+            link.url,
+            "links",
+            link.iconPath,
+            "secondary",
+          )}
+        </li>
       {/each}
     </ul>
     {@render linkFailureIn("links")}

@@ -14,6 +14,9 @@ pub struct Run {
     pub arguments: Vec<String>,
     /// Every byte the start's terminal received; none until it was ready.
     pub typed: Option<String>,
+    /// The states of the turn reports the start printed, one a line, each
+    /// written just before its report (`PiScript::reporting_every_turn`).
+    pub reported: Option<String>,
     /// The session id the start stored, once its first input was submitted.
     pub cli_session_id: Option<String>,
     /// The call credential the start got in its environment.
@@ -27,6 +30,10 @@ pub struct Run {
 impl Run {
     pub fn typed(&self) -> &str {
         self.typed.as_deref().unwrap_or_default()
+    }
+
+    pub fn reported(&self) -> &str {
+        self.reported.as_deref().unwrap_or_default()
     }
 
     pub fn has_arguments(&self, sequence: &[String]) -> bool {
@@ -90,6 +97,7 @@ pub fn runs_of(records: &Path) -> Vec<Run> {
             Run {
                 arguments,
                 typed: sibling("typed"),
+                reported: sibling("reported"),
                 cli_session_id: sibling("id").filter(|id| !id.is_empty()),
                 credential: sibling("token").filter(|token| !token.is_empty()),
                 hook_secret: sibling("hook-secret").filter(|secret| !secret.is_empty()),

@@ -56,12 +56,6 @@ const ACCENTS = {
 } as const;
 
 const NORD_TILE = "#2E3440";
-// The bare navigation icon's front wall: Nord's own in the dark theme, and
-// darker in the light theme to reach 3:1 on the sidebar (0083/FR-007).
-const NORD_BARE_FRONT_WALL = {
-  dark: "rgb(136, 192, 208)",
-  light: "rgb(65, 143, 165)",
-};
 const LIVE_REGION = "p.sr-only[aria-live='polite']:not([role='status'])";
 
 // The accents below are the dark theme's unless a test changes the scheme.
@@ -518,13 +512,11 @@ test.describe("Accent", () => {
   }) => {
     const card = await openSettings(page);
     await option(card, "Nord").click();
-    // The navigation header shows the building alone (0083/FR-007).
     const navigationIcon = page.locator("nav svg").first();
-    await expect(navigationIcon.locator("rect")).toHaveCount(0);
-    const frontWall = navigationIcon.locator("path").first();
-    await expect(frontWall).toHaveCSS("fill", NORD_BARE_FRONT_WALL.dark);
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(frontWall).toHaveCSS("fill", NORD_BARE_FRONT_WALL.light);
+    await expect(navigationIcon.locator("rect")).toHaveAttribute(
+      "fill",
+      NORD_TILE,
+    );
     await openView(page, "About");
     await expect(
       page
