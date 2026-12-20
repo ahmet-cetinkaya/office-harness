@@ -9,6 +9,11 @@ use tauri::Url;
 use thiserror::Error;
 
 const OPENABLE_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+const MAIL_SCHEME: &str = "mailto";
+/// The fields of a mail address that only fill in a new mail. Some mail
+/// programs read other fields, such as `attach`, as a local file to attach,
+/// so a mail address with any other field is refused.
+const MAIL_FIELDS: [&str; 5] = ["to", "cc", "bcc", "subject", "body"];
 
 #[derive(Debug, Error)]
 pub enum BodyLinkError {
@@ -32,7 +37,15 @@ pub fn body_link(address: &str) -> Option<Url> {
     }
     let url = Url::parse(address).ok()?;
     // `Url` keeps the scheme in lower case, so `HTTPS:` compares equal.
-    OPENABLE_SCHEMES.contains(&url.scheme()).then_some(url)
+    if !OPENABLE_SCHEMES.contains(&url.scheme()) {
+        return None;
+    }
+    (url.scheme() != MAIL_SCHEME || has_only_mail_fields(&url)).then_some(url)
+}
+
+fn has_only_mail_fields(url: &Url) -> bool {
+    url.query_pairs()
+        .all(|(field, _)| MAIL_FIELDS.contains(&field.to_ascii_lowercase().as_str()))
 }
 
 /// Opens the checked address without waiting for the program to close. It

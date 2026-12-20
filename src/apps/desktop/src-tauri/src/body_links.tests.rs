@@ -11,6 +11,7 @@ fn accepts_web_and_mail_addresses_in_any_case() {
         "HTTP://example.com",
         "HtTpS://example.com",
         "MAILTO:someone@example.com",
+        "mailto:someone@example.com?subject=Hi&body=See%20card&cc=b@example.com",
     ] {
         assert!(body_link(address).is_some(), "{address}");
     }
@@ -54,4 +55,15 @@ fn names_the_refusal_without_the_address() {
         error.to_string(),
         "the address was not opened: only web and mail addresses open"
     );
+}
+
+#[test]
+fn refuses_a_mail_address_with_a_field_that_can_attach_a_file() {
+    for address in [
+        "mailto:someone@example.com?attach=/home/user/.ssh/id_ed25519",
+        "mailto:someone@example.com?subject=Hi&Attachment=file:///etc/passwd",
+        "mailto:someone@example.com?x-unknown=1",
+    ] {
+        assert!(body_link(address).is_none(), "{address}");
+    }
 }
