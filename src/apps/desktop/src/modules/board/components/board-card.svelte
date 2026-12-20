@@ -7,12 +7,11 @@
     columnLabel,
     countText,
     type AssigneeLook,
-    fullDateText,
     initialsOf,
     moveTargets,
     neighbourStatus,
-    relativeTimeText,
     shortChangerText,
+    timeLook,
     type Card,
     type CardStatus,
   } from "../models/board";
@@ -81,15 +80,7 @@
       card.commentCount > 0 ||
       card.attachmentCount > 0,
   );
-  const changedTime = $derived(
-    card.changedAt === null
-      ? null
-      : {
-          relative: relativeTimeText(card.changedAt, Date.now()),
-          full: fullDateText(card.changedAt),
-          iso: new Date(card.changedAt).toISOString(),
-        },
-  );
+  const changedTime = $derived(timeLook(card.changedAt, Date.now()));
 
   const previous = $derived(neighbourStatus(card.status, -1));
   const next = $derived(neighbourStatus(card.status, 1));

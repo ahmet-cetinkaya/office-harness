@@ -8,6 +8,7 @@ import {
 } from "../../../core/api";
 import { cardsIn, type Card } from "../models/board";
 import { card, toWire } from "../models/card-fixture";
+import { cardEditOf, draftOf } from "../models/page-draft";
 import {
   FORM_CLOSE_SETTLE_MS,
   createBoardController,
@@ -543,6 +544,23 @@ describe("board controller edits", () => {
     expect(controller.snapshot.cards[0].title).toBe("New");
     await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
     expect(controller.snapshot.announcement).toBe("New, saved: title");
+  });
+
+  test("a page edit of the title alone sends no note, so an untouched body stays as kept (0090/FR-004)", async () => {
+    const { controller, requests } = await loaded(() => ({
+      card: card({ title: "New", version: 2 }),
+      changed: true,
+    }));
+    const opening = draftOf({ ...card(), note: "Kept as written." }, [], []);
+    const draft = { ...opening, title: "New" };
+
+    await controller.updateCard("c1", 1, cardEditOf(opening, draft, false));
+
+    expect(requests.at(-1)?.fields).toEqual({
+      card_id: "c1",
+      expected_version: 1,
+      title: "New",
+    });
   });
 
   test("a link is cleared with null and set with an id, and an unsent field stays out", async () => {

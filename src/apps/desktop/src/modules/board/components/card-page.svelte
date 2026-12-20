@@ -1,0 +1,483 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { tick, type Snippet } from "svelte";
+  import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+  import Button from "$shared/ui/button.svelte";
+  import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
+  import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SelectField from "$shared/ui/select-field.svelte";
+  import TextField from "$shared/ui/text-field.svelte";
+  import type { FieldFailure } from "../../../core/api";
+  import {
+    changerText,
+    columnLabel,
+    COLUMNS,
+    EDIT_NOT_CONFIRMED_HINT,
+    timeLook,
+    type Card,
+    type CardDetails,
+  } from "../models/board";
+  import {
+    cardEditOf,
+    draftOf,
+    NO_LINK,
+    type PageDraft,
+  } from "../models/page-draft";
+  import { createLinkOpener } from "../services/link-opener";
+  import type { BoardController } from "../state/board-controller";
+  import MarkdownView from "./markdown-view.svelte";
+
+  interface Named {
+    id: string;
+    name: string;
+  }
+
+  interface Props {
+    controller: BoardController;
+    cardId: string;
+    /** The card as the board shows it now, or null once it left the board. */
+    card: Card | null;
+    /** True when the page opens ready to edit, from the Edit action. */
+    startsInEdit: boolean;
+    projects: Named[];
+    agents: Named[];
+    /** The current names of the card's project and assignee, as text. */
+    projectName: string | null;
+    assigneeName: string | null;
+    /** The board's live region, which this dialog holds while it is open. */
+    announcer: Snippet;
+    ondelete: () => void;
+    onclose: () => void;
+  }
+
+  let {
+    controller,
+    cardId,
+    card,
+    startsInEdit,
+    projects,
+    agents,
+    projectName,
+    assigneeName,
+    announcer,
+    ondelete,
+    onclose,
+  }: Props = $props();
+
+  type Reading =
+    | { kind: "loading" }
+    | { kind: "failed"; message: string }
+    | { kind: "ready"; details: CardDetails };
+
+  /** What an open edit holds: the text it started from, the typed text, and
+   * the version it saw, so a save after another change is refused (0028/FR-001). */
+  interface Edit {
+    opening: PageDraft;
+    draft: PageDraft;
+    expectedVersion: number;
+  }
+
+  /** What the person was doing when the discard question came up. */
+  type DiscardTarget = "close" | "cancel";
+
+  // The links of the edit form name what the person types; the texts keep the
+  // server's own field names for the rest.
+  const FIELD_LABELS: Record<string, string> = {
+    project_id: "project",
+    assignee_id: "assignee",
+    note: "description",
+  };
+  const NOT_KNOWN_TEXT = "Not known";
+  const COPIED_TEXT = "The text is on the clipboard.";
+  const NOT_COPIED_TEXT =
+    "The clipboard could not be used. The system refused it or has none.";
+
+  const uid = $props.id();
+  const openLink = createLinkOpener();
+
+  // svelte-ignore state_referenced_locally
+  let lastCard = $state(card);
+  $effect(() => {
+    if (card !== null) lastCard = card;
+  });
+  const title = $derived(lastCard?.title ?? "");
+
+  let reading = $state<Reading>({ kind: "loading" });
+  let latestRead = 0;
+  // The revision that the last read of the body was for, so a change that
+  // another window or an agent keeps is read once and not again.
+  // svelte-ignore state_referenced_locally
+  let readRevision = card?.revision ?? 0;
+  // svelte-ignore state_referenced_locally
+  let isEditWanted = startsInEdit;
+
+  let edit = $state<Edit | null>(null);
+  let discardTarget = $state<DiscardTarget | null>(null);
+  let problems = $state<FieldFailure[]>([]);
+  let message = $state<string | null>(null);
+  let isSaving = $state(false);
+  let linkFailure = $state<string | null>(null);
+  let copyStatus = $state<string | null>(null);
+  let editForm = $state<HTMLFormElement | null>(null);
+  let editButton = $state<HTMLButtonElement | null>(null);
+  let keepButton = $state<HTMLButtonElement | null>(null);
+
+  // The body is read when the page opens (0027 D6) and again when the card
+  // changed elsewhere. A late answer of an earlier read is dropped.
+  async function read(): Promise<void> {
+    const round = ++latestRead;
+    const outcome = await controller.loadDetails(cardId);
+    if (round !== latestRead) return;
+    if ("failure" in outcome) {
+      if (reading.kind !== "ready") {
+        reading = { kind: "failed", message: outcome.failure };
+      }
+      return;
+    }
+    readRevision = Math.max(readRevision, outcome.card.revision);
+    reading = { kind: "ready", details: outcome.card };
+    if (isEditWanted) {
+      isEditWanted = false;
+      void beginEdit(outcome.card);
+    }
+  }
+
+  function retry(): void {
+    reading = { kind: "loading" };
+    void read();
+  }
+
+  $effect(() => {
+    void read();
+  });
+  $effect(() => {
+    if (card === null || reading.kind !== "ready") return;
+    if (card.revision <= readRevision) return;
+    readRevision = card.revision;
+    void read();
+  });
+
+  const statusOptions = COLUMNS.map((column) => ({
+    value: column.status,
+    label: column.label,
+  }));
+  const projectOptions = $derived([
+    { value: NO_LINK, label: "No project" },
+    ...projects.map((item) => ({ value: item.id, label: item.name })),
+  ]);
+  const assigneeOptions = $derived([
+    { value: NO_LINK, label: "No assignee" },
+    ...agents.map((item) => ({ value: item.id, label: item.name })),
+  ]);
+  const errorId = (field: string): string | undefined =>
+    problems.some((item) => item.field === field)
+      ? `${uid}-error-${field}`
+      : undefined;
+  const problemText = (item: FieldFailure): string =>
+    `${FIELD_LABELS[item.field] ?? item.field} ${item.message}`;
+
+  const isBodyChanged = $derived(
+    edit !== null && edit.draft.note !== edit.opening.note,
+  );
+  const hasUnsavedEdit = $derived(
+    edit !== null &&
+      Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged)).length >
+        0,
+  );
+
+  async function focusEditField(): Promise<void> {
+    await tick();
+    editForm?.querySelector("input")?.focus();
+  }
+
+  async function focusEditButton(): Promise<void> {
+    await tick();
+    editButton?.focus();
+  }
+
+  async function beginEdit(details: CardDetails): Promise<void> {
+    const opening = draftOf(
+      details,
+      projects.map((item) => item.id),
+      agents.map((item) => item.id),
+    );
+    edit = { opening, draft: { ...opening }, expectedVersion: details.version };
+    problems = [];
+    message = null;
+    await focusEditField();
+  }
+
+  function endEdit(): void {
+    edit = null;
+    problems = [];
+    message = null;
+    void focusEditButton();
+  }
+
+  function showFailure(outcome: {
+    problems: FieldFailure[];
+    message: string;
+    isNotConfirmed: boolean;
+  }): void {
+    problems = outcome.problems;
+    message = outcome.isNotConfirmed
+      ? `${outcome.message} ${EDIT_NOT_CONFIRMED_HINT}`
+      : outcome.message;
+  }
+
+  async function save(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (edit === null) return;
+    problems = [];
+    message = null;
+    const patch = cardEditOf(edit.opening, edit.draft, isBodyChanged);
+    // Nothing changed: nothing is sent.
+    if (Object.keys(patch).length === 0) return endEdit();
+    isSaving = true;
+    const outcome = await controller.updateCard(
+      cardId,
+      edit.expectedVersion,
+      patch,
+    );
+    isSaving = false;
+    if (outcome.saved) return endEdit();
+    showFailure(outcome);
+  }
+
+  async function askToDiscard(target: DiscardTarget): Promise<void> {
+    discardTarget = target;
+    await tick();
+    keepButton?.focus();
+  }
+
+  function keepEditing(): void {
+    discardTarget = null;
+    void focusEditField();
+  }
+
+  function discard(): void {
+    const target = discardTarget;
+    discardTarget = null;
+    if (target === "close") return onclose();
+    endEdit();
+  }
+
+  // Escape and Close ask first when a typed change would be lost; Escape on
+  // the question keeps the edit.
+  function requestClose(): void {
+    if (discardTarget !== null) return keepEditing();
+    if (hasUnsavedEdit) return void askToDiscard("close");
+    onclose();
+  }
+
+  // A browser lets a second Escape without a click in between close a modal
+  // dialog by itself, whatever its cancel handler says. The question takes
+  // that key first, so the page never closes without its state.
+  function keepEditingOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || discardTarget === null) return;
+    event.preventDefault();
+    keepEditing();
+  }
+
+  function requestCancel(): void {
+    if (hasUnsavedEdit) return void askToDiscard("cancel");
+    endEdit();
+  }
+
+  function textToCopy(): string {
+    const details = reading.kind === "ready" ? reading.details : null;
+    const shown = edit?.draft ?? {
+      title,
+      note: details?.note ?? "",
+    };
+    return shown.note === "" ? shown.title : `${shown.title}\n\n${shown.note}`;
+  }
+
+  async function copyText(): Promise<void> {
+    try {
+      await writeText(textToCopy());
+      copyStatus = COPIED_TEXT;
+    } catch {
+      copyStatus = NOT_COPIED_TEXT;
+    }
+  }
+
+  async function openBodyLink(address: string): Promise<void> {
+    const result = await openLink(address);
+    linkFailure = result.opened ? null : result.message;
+  }
+</script>
+
+{#snippet timeRows(current: Card)}
+  {@const changed = timeLook(current.changedAt, Date.now())}
+  {@const created = timeLook(current.createdAt, Date.now())}
+  <dt class="text-mut">Last changed</dt>
+  <dd class="text-fg">
+    {changerText(current.changer)}{#if changed !== null}, <time
+        datetime={changed.iso}
+        title={changed.full}>{changed.relative}</time
+      >{/if}
+  </dd>
+  <dt class="text-mut">Created</dt>
+  <dd class="text-fg">
+    {#if created === null}
+      {NOT_KNOWN_TEXT}
+    {:else}
+      <time datetime={created.iso} title={created.full}>{created.relative}</time
+      >
+    {/if}
+  </dd>
+{/snippet}
+
+{#snippet failures()}
+  {#if problems.length > 0}
+    <div class="rounded-md border border-bad bg-bad-bg p-3 text-ui text-bad">
+      <strong>The card was not saved.</strong>
+      <ul class="mt-1 list-disc pl-5">
+        {#each problems as item (item.field + item.rule)}
+          <li id={`${uid}-error-${item.field}`}>{problemText(item)}</li>
+        {/each}
+      </ul>
+    </div>
+  {:else if message !== null}
+    <FailureMessage
+      lead="The card was not saved."
+      {message}
+      isAnnounced={false}
+    />
+  {/if}
+{/snippet}
+
+{#snippet readView(current: Card)}
+  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
+    <dt class="text-mut">Status</dt>
+    <dd class="text-fg">{columnLabel(current.status)}</dd>
+    <dt class="text-mut">Assignee</dt>
+    <dd class="text-fg">{assigneeName ?? "No assignee"}</dd>
+    <dt class="text-mut">Project</dt>
+    <dd class="text-fg">{projectName ?? "No project"}</dd>
+    {@render timeRows(current)}
+  </dl>
+  {#if reading.kind === "loading"}
+    <p role="status" class="text-ui text-mut">Loading the task</p>
+  {:else if reading.kind === "failed"}
+    <FailureMessage
+      lead="The task could not be read."
+      message={reading.message}
+    />
+    <div><Button variant="secondary" onclick={retry}>Retry</Button></div>
+  {:else}
+    {@const details = reading.details}
+    {#if details.note === ""}
+      <p class="text-ui text-mut">
+        No description.
+        <button
+          type="button"
+          class="text-acc underline"
+          onclick={() => void beginEdit(details)}>Add one</button
+        >
+      </p>
+    {:else}
+      <div data-part="body">
+        <MarkdownView body={details.note} onOpenLink={openBodyLink} />
+      </div>
+    {/if}
+    {#if linkFailure !== null}
+      <FailureMessage lead="The link did not open." message={linkFailure} />
+    {/if}
+  {/if}
+  <DialogFooter>
+    <Button
+      bind:element={editButton}
+      disabled={reading.kind !== "ready"}
+      onclick={() =>
+        reading.kind === "ready" && void beginEdit(reading.details)}
+    >
+      Edit
+    </Button>
+    <Button variant="danger" onclick={ondelete}>Delete</Button>
+    <Button variant="secondary" onclick={requestClose}>Close</Button>
+  </DialogFooter>
+{/snippet}
+
+{#snippet editView(current: Card, open: Edit)}
+  {@const draft = open.draft}
+  <form
+    bind:this={editForm}
+    class="flex flex-col gap-4"
+    onsubmit={save}
+    novalidate
+  >
+    {@render failures()}
+    <TextField
+      label="Title"
+      errorId={errorId("title")}
+      bind:value={draft.title}
+    />
+    <SelectField
+      label="Status"
+      options={statusOptions}
+      bind:value={draft.status}
+    />
+    <SelectField
+      label="Assignee"
+      options={assigneeOptions}
+      errorId={errorId("assignee_id")}
+      bind:value={draft.assignee}
+    />
+    <SelectField
+      label="Project"
+      options={projectOptions}
+      errorId={errorId("project_id")}
+      bind:value={draft.project}
+    />
+    <TextField
+      label="Description"
+      isMultiline
+      errorId={errorId("note")}
+      bind:value={draft.note}
+    />
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
+      {@render timeRows(current)}
+    </dl>
+    <DialogFooter>
+      {#if discardTarget === null}
+        <Button type="submit" disabled={isSaving}>Save</Button>
+        <Button variant="secondary" onclick={requestCancel}>Cancel</Button>
+      {:else}
+        <p role="alert" class="w-full text-ui font-semibold text-fg">
+          Discard your changes?
+        </p>
+        <Button variant="danger" onclick={discard}>Discard</Button>
+        <Button
+          bind:element={keepButton}
+          variant="secondary"
+          onclick={keepEditing}
+        >
+          Keep editing
+        </Button>
+      {/if}
+    </DialogFooter>
+  </form>
+{/snippet}
+
+<svelte:window onkeydown={keepEditingOnEscape} />
+
+<Dialog {title} onclose={requestClose} isTitleFocused>
+  {@render announcer()}
+  {#if card === null}
+    <p role="status" class="text-ui text-fg">This task was deleted.</p>
+    {#if copyStatus !== null}
+      <p role="status" class="text-ui text-mut">{copyStatus}</p>
+    {/if}
+    <DialogFooter>
+      <Button onclick={() => void copyText()}>Copy text</Button>
+      <Button variant="secondary" onclick={onclose}>Close</Button>
+    </DialogFooter>
+  {:else if edit !== null}
+    {@render editView(card, edit)}
+  {:else}
+    {@render readView(card)}
+  {/if}
+</Dialog>

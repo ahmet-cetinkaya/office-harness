@@ -286,6 +286,26 @@ export function fullDateText(timeMs: number): string {
   return new Date(timeMs).toLocaleString();
 }
 
+/** A card time as the three forms of a `<time>` element. */
+export interface TimeLook {
+  relative: string;
+  full: string;
+  iso: string;
+}
+
+/** The look of a card time, or null for a card that kept none (0090/D2). */
+export function timeLook(
+  timeMs: number | null,
+  nowMs: number,
+): TimeLook | null {
+  if (timeMs === null) return null;
+  return {
+    relative: relativeTimeText(timeMs, nowMs),
+    full: fullDateText(timeMs),
+    iso: new Date(timeMs).toISOString(),
+  };
+}
+
 /** "2 comments", "1 comment": a count with its noun. */
 export function countText(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;

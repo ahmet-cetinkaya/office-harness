@@ -526,7 +526,7 @@ test("200 cards with full titles and notes load within 3 seconds and 20 moves of
 async function openNoteOf(page: Page, title: string): Promise<string> {
   await titleButton(page, title).click();
   const details = page.getByRole("dialog", { name: title });
-  const note = details.locator("p[dir='auto']");
+  const note = details.locator("[data-part=body]");
   await expect(note).toBeVisible();
   return ((await note.textContent()) ?? "").trim();
 }
