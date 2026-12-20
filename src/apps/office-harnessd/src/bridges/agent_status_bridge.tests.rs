@@ -247,9 +247,7 @@ mod runs {
     ) {
         let store = Arc::new(OneAgent(Mutex::new(agent.clone())));
         let log_folder = tempfile::tempdir().expect("folder");
-        let config = crate::config::Config {
-            data_folder: log_folder.path().join("office"),
-        };
+        let config = crate::config::Config::at(log_folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let ends = Arc::new(EndsOnly::default());
         let records = Arc::new(StopRecords::default());

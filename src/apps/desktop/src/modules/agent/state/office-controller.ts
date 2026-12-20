@@ -21,6 +21,7 @@ import {
 } from "../models/agent";
 import type { ArchivedAgent } from "../models/archive";
 import type { DefinitionChanges } from "../models/definition";
+import type { PendingChange } from "../models/pending-change";
 import {
   deleteResultText,
   KEEP_WORKTREES,
@@ -149,6 +150,8 @@ export function createOfficeController(
   let snapshot: OfficeSnapshot = INITIAL_OFFICE;
   /** Ids of agents that this client deletes, so their event is no news. */
   const ownDeletes = new Set<string>();
+  /** The views that follow the live action record, such as the scene's signals (0081). */
+  const actionListeners = new Set<(entry: ActionEntry) => void>();
 
   function update(changes: Partial<OfficeSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -428,6 +431,7 @@ export function createOfficeController(
       }
       case EVENT_ACTION_RECORDED: {
         const entry = readActionRecorded(event);
+        for (const listener of actionListeners) listener(entry);
         if (entry.agent_id !== null && changesTaskSession(entry.action))
           void refreshTaskSessions(entry.agent_id);
         const details = snapshot.details;
@@ -490,6 +494,18 @@ export function createOfficeController(
 
     /** Loads the office. Call it each time the connection becomes ready. */
     load,
+
+    /**
+     * Calls back with each action record entry as the office records it,
+     * never with an entry recorded before the call. Returns the function
+     * that stops the calls.
+     */
+    watchActions(listener: (entry: ActionEntry) => void): () => void {
+      actionListeners.add(listener);
+      return () => {
+        actionListeners.delete(listener);
+      };
+    },
 
     select(agentId: string): void {
       if (snapshot.selectedAgentId === agentId) return;
@@ -686,6 +702,21 @@ export function createOfficeController(
         update({ isBusy: false });
       }
     },
+
+    /** The pending own change of an agent; null when the read failed. */
+    readPendingChange: async (
+      agentId: string,
+    ): Promise<PendingChange | null> => {
+      try {
+        return await service.pendingChange(agentId);
+      } catch {
+        return null;
+      }
+    },
+
+    /** Cancels the pending own change; resolves to the refusal text, or null. */
+    cancelPendingChange: (agentId: string): Promise<FailureText> =>
+      submit(() => service.cancelPendingChange(agentId)),
 
     /** Sets the task text; blank text clears it (FR-003). */
     saveTask: (agentId: string, text: string): Promise<FailureText> =>

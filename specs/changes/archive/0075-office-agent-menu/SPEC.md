@@ -184,6 +184,7 @@ In the Organization view a secondary click on an agent row opens a menu of agent
 - Q: May the scene start, stop, and archive agents through the menu, which today's "no interaction changes data" rule forbids? Answer: yes, the owner asked for agent actions in the Office view's menu, so the rule changes for the menu only; a primary click or Enter still changes nothing (MODIFIED 0051/PB-2, 0051/A3, 0070/PB-5, and the Out of scope line). Decided on the owner's behalf, owner may overturn.
 - Q: Does the New agent button stay on the floor of the empty office? Answer: no, it is removed from the scene and New agent is an action of the floor menu; the buttons of the Preparing and Unavailable states stay because they have no floor (FR-007, A5). Owner decision, 2026-12-17.
 - Q: Which add action does a team floor offer? Answer: New member, as the team row does, and not New agent (FR-003, A6). Owner decision on review, 2026-12-18.
+- Q: Which living spec holds the entries of this change? Answer: the new capability Office menus (`specs/office-menus/SPEC.md`), because merging them into Office isometric would have passed its 400-line limit; the `capability` field was changed from `office-isometric` to `office-menus` at ship, and the modified entries stay in Office isometric, Office scene, and Office furniture. Decided at ship, 2026-12-18.
 
 ## Deviations
 

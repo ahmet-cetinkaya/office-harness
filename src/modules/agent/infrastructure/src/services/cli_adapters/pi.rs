@@ -126,6 +126,7 @@ impl CliAdapter for PiAdapter {
         let mut command = if let Some(refusal) = refusal_of(plan) {
             let unnamed = SessionPlan {
                 session_name: None,
+                briefing_arguments: &[],
                 ..*plan
             };
             let mut command = new_session_command(&unnamed, &[], None);

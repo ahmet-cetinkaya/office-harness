@@ -5,8 +5,11 @@ use std::sync::Arc;
 use crate::bridges::{delete_worktrees, worktree_report};
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
+use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::interfaces::AgentStore;
-use agent_infrastructure::persistence::{AgentRepository, SharedConnection};
+use agent_infrastructure::persistence::{
+    AgentRepository, GivenBriefingRepository, ProjectRepository, SharedConnection,
+};
 use agent_infrastructure::services::CliSessionTitler;
 use hierarchy_application::commands::create_role_agent::CreateRoleAgentHandler;
 use hierarchy_application::commands::hold::HoldService;
@@ -31,20 +34,21 @@ use hierarchy_infrastructure::persistence::repositories::hold_repository::HoldRe
 use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::KeptEntryRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
-use kernel::AgentId;
+use kernel::{AgentId, TextRedactor};
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, ArchiveAgentsBridge, ArchiveJournalBridge,
-    CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
-    DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
-    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
-    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
+    BriefingFactsBridge, BriefingTextsBridge, CurrentSessions, DirectiveJournalBridge,
+    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes, DirectiveWriterBridge,
+    HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices,
+    PendingApplyHook, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
+    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock,
+    SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
     TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
-    spawn_waiting_list_watch,
+    spawn_briefing_watch, spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -81,6 +85,9 @@ pub struct HierarchyServices {
     /// The hook checks of task session names (0052 D11); the hook status
     /// bridge hands them the prompt reports.
     pub task_name_checks: TaskNameChecks,
+    /// Applies a waiting own change before a task run starts; the server
+    /// connects it with the other start points (0074 D11).
+    pub pending_apply: PendingApplyHook,
     /// The agents that a bulk resume still checks; the target bridge and the
     /// resume run share it (0063/D4).
     pub resume_guard: ResumeGuard,
@@ -98,6 +105,8 @@ pub struct HierarchyServices {
     /// Writes the records of an answer from Needs you; the acceptance and
     /// the delivery share it (0055/D10).
     pub answer_outcomes: AnswerOutcomesBridge,
+    /// The briefing of each agent and the one it was given (0068 D7, D10).
+    pub briefing: BriefingService,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -162,6 +171,7 @@ pub fn build_hierarchy_services(
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
     read_agent: &ReadAgentNotificationsHandler,
+    redactor: &Arc<dyn TextRedactor>,
 ) -> Result<HierarchyServices, StartupError> {
     let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
@@ -170,6 +180,15 @@ pub fn build_hierarchy_services(
     // read the same tree and end agents the same way.
     let archive: Arc<dyn ArchiveStore> = Arc::clone(&repository) as Arc<dyn ArchiveStore>;
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
+    let briefing = BriefingService::new(
+        Arc::new(BriefingFactsBridge::new(
+            Arc::clone(&store),
+            Arc::clone(&agents),
+            Arc::new(ProjectRepository::new(connection.clone())),
+        )),
+        Arc::new(GivenBriefingRepository::new(connection.clone())),
+        Arc::clone(redactor),
+    );
     let subtree = || {
         SubtreeHandler::new(
             Arc::clone(&store),
@@ -243,6 +262,7 @@ pub fn build_hierarchy_services(
         alerts: alerts.clone(),
     };
     let task_name_checks = TaskNameChecks::new(task_stores.clone());
+    let pending_apply = PendingApplyHook::default();
     let kept_store: Arc<dyn KeptEntryStore> =
         Arc::new(KeptEntryRepository::new(connection.handle()));
     let task_registry: Arc<dyn TaskRegistry> = Arc::new(TaskRegistryBridge::new(
@@ -273,6 +293,13 @@ pub fn build_hierarchy_services(
             clock: Arc::new(SteadyClock::default()),
             kept_store: Arc::clone(&kept_store),
             kept_alerts: Arc::new(KeptStoreAlertsBridge(alerts.clone())),
+            briefing_texts: Some(Arc::new(BriefingTextsBridge::new(
+                briefing.clone(),
+                Arc::clone(&agents),
+                Arc::new(SystemClock),
+                agent.journal.clone(),
+                alerts.clone(),
+            ))),
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_archiving(archiving.clone())
@@ -298,6 +325,7 @@ pub fn build_hierarchy_services(
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
                 pending_retries: terminal.pending_retries.clone(),
+                pending_apply: pending_apply.clone(),
             },
         ))),
     );
@@ -309,6 +337,13 @@ pub fn build_hierarchy_services(
         &send_directive,
         events.clone(),
         vec![Arc::new(needs_you.clone())],
+    );
+    spawn_briefing_watch(
+        &send_directive,
+        briefing.clone(),
+        Arc::clone(&agents),
+        events.clone(),
+        log.clone(),
     );
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
@@ -333,12 +368,14 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
+        pending_apply,
         resume_guard,
         wake_book,
         directive_wakes,
         kept_store,
         task_registry,
         answer_outcomes,
+        briefing,
     })
 }
 

@@ -2,21 +2,27 @@
 
 use std::sync::{Arc, OnceLock, PoisonError};
 
+use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::approval_scope::ApprovalScope;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::{HoldService, TreeQuery};
 use hierarchy_presentation::{AGENT_REQUESTS, HierarchyHandlers, REQUEST_PREFIXES};
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
+use super::agent_requests::AgentGateway;
 use super::archived_agents::{archived_event, restored_event};
 use super::event_hub::EventHub;
 use super::hold_requests::{hold_changed_event, without_archived};
 use crate::bootstrap::StorageAlerts;
-use crate::bridges::{NeedsYouBridge, ScheduleBridge, StatusOrder, take_recorded_events};
+use crate::bridges::{
+    ARCHIVED_REASON, NeedsYouBridge, ScheduleBridge, StatusOrder, TEAM_DELETED_REASON,
+    take_recorded_events,
+};
 
 /// The request whose `lead` object creates an agent (0002 contract).
 const TEAM_CREATE_REQUEST: &str = "team.create";
@@ -41,6 +47,8 @@ pub struct HierarchyGateway {
     schedules: Arc<OnceLock<ScheduleBridge>>,
     /// What an archive cleans up besides the tree (0044 D7).
     archive_effects: Option<ArchiveEffects>,
+    /// Drops the own change that waits for an archived agent (0074 D14).
+    pending_changes: Option<Arc<AgentGateway>>,
 }
 
 /// What the host does around an archive: the order it keeps with starts, and
@@ -71,6 +79,7 @@ impl HierarchyGateway {
             storage_alerts,
             schedules: Arc::default(),
             archive_effects: None,
+            pending_changes: None,
         }
     }
 
@@ -90,6 +99,14 @@ impl HierarchyGateway {
             needs_you,
             directives,
         });
+        self
+    }
+
+    /// Lets an archive drop the own change that waits for the agents it
+    /// archived.
+    #[must_use]
+    pub fn with_pending_changes(mut self, agents: AgentGateway) -> Self {
+        self.pending_changes = Some(Arc::new(agents));
         self
     }
 
@@ -114,15 +131,41 @@ impl HierarchyGateway {
     pub async fn handle(&self, request: Request) -> Response {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
-            .await
-            .unwrap_or_else(|error| {
-                Response::failure(
-                    id,
-                    ErrorCode::Internal,
-                    format!("the request task failed: {error}"),
-                )
-            })
+        // Only the window reaches this entrance: a lead that `team.create`
+        // makes here starts with the person's approved values (0074 D10).
+        spawn_blocking(move || {
+            let _approval = ApprovalScope::enter();
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
+    }
+
+    /// Runs a request for `actor` on a blocking thread, through the same
+    /// `run` as the person's, outside the approval of the window, so the
+    /// record entries name `actor` and every window hears the change. The
+    /// agent structure route calls it after its own checks (0074 D5).
+    pub(crate) async fn handle_as(&self, request: Request, actor: Actor) -> Response {
+        let id = request.id;
+        let gateway = self.clone();
+        spawn_blocking(move || {
+            let _scope = ActorScope::enter(actor);
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
     }
 
     /// The scan runs on failure too, because it is idempotent.
@@ -141,6 +184,7 @@ impl HierarchyGateway {
         let _turn = self.archive_turn(request);
         let handled = self.handlers.handle(request);
         self.forget_archived_agents(request, &handled.response);
+        self.stale_team_items(request, &handled.response);
         if request.kind == TEAM_DELETE_REQUEST || !handled.events.is_empty() {
             self.forget_unplaced_makers();
         }
@@ -176,6 +220,22 @@ impl HierarchyGateway {
         )
     }
 
+    /// After a team delete that worked: the open items that asked to delete
+    /// that team become stale (0074 D14).
+    fn stale_team_items(&self, request: &Request, response: &Response) {
+        let (Some(effects), Response::Success { .. }) = (&self.archive_effects, response) else {
+            return;
+        };
+        if request.kind != TEAM_DELETE_REQUEST {
+            return;
+        }
+        if let Some(team_id) = request.fields.get("team_id").and_then(Value::as_str) {
+            effects
+                .needs_you
+                .stale_confirmations_of_target(team_id, TEAM_DELETED_REASON);
+        }
+    }
+
     /// After an archive that worked: the Needs you items of the set go, and
     /// the directives and reports that wait for it or that it sent are
     /// withdrawn and recorded (0044 D7). The schedules follow in the scan
@@ -191,6 +251,12 @@ impl HierarchyGateway {
         let mut agent_ids = agent_ids_at(result, "/archived", None);
         agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
         effects.needs_you.forget_archived_agents(&agent_ids);
+        if let Some(agents) = &self.pending_changes {
+            agents.forget_pending_of(&agent_ids);
+        }
+        effects
+            .needs_you
+            .stale_confirmations_for(&agent_ids, ARCHIVED_REASON);
         effects.directives.withdraw_for(&agent_ids);
     }
 

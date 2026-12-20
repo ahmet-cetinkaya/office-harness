@@ -16,6 +16,7 @@ import {
   sleepSignPathsOf,
   type EyeMark,
 } from "../../assets/characters/eye-shapes";
+import type { EyeInk } from "../../assets/characters/mascot-looks";
 
 /*
  * The atlas of 0051/D19: every eye form, and the sleep sign, is one cell of
@@ -45,9 +46,6 @@ export const EYE_VARIANTS: readonly EyeVariant[] = [
   "blink",
   "faded-open-forward",
 ];
-
-/** The color of the lines of the eyes: dark on a light face, light on a dark one. */
-export type EyeInk = "dark" | "light";
 
 const EYE_INKS: readonly EyeInk[] = ["dark", "light"];
 

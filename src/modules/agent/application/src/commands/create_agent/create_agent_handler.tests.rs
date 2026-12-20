@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
+use crate::common::actor_scope::ActorScope;
 use crate::common::errors::PortError;
 use crate::common::interfaces::WorktreeError;
 use crate::common::models::AgentActionEntry;
@@ -31,6 +32,7 @@ fn request(name: &str) -> CreateAgentRequest {
         additions: None,
         worktree: None,
         temp: None,
+        persona: None,
     }
 }
 
@@ -723,4 +725,66 @@ fn a_person_create_that_conflicts_still_fails_with_a_temp_choice() {
         .expect_err("conflict");
 
     assert!(matches!(error, ApplicationError::Conflict(_)));
+}
+
+#[test]
+fn a_create_by_the_person_with_the_approve_path_stores_the_approved_values() {
+    let office = Office::new();
+
+    let agent = office
+        .create_agent()
+        .handle_approved(request("Ana"))
+        .expect("create");
+
+    let settings = office
+        .agents
+        .approved_settings(agent.id)
+        .expect("read")
+        .expect("settings");
+    assert_eq!(settings.command.as_deref(), Some("claude"));
+    assert_eq!(
+        settings.folder,
+        Some(absolute_folder("work").to_string_lossy().into_owned())
+    );
+}
+
+#[test]
+fn a_create_under_an_agent_actor_leaves_the_approved_values_null() {
+    let office = Office::new();
+    let _scope = ActorScope::enter(Actor::Agent(AgentId::generate()));
+
+    let by_default_path = office
+        .create_agent()
+        .handle(request("Ana"))
+        .expect("create");
+    let by_flag_path = office
+        .create_agent()
+        .handle_approved(request("Bob"))
+        .expect("create");
+
+    for agent in [by_default_path, by_flag_path] {
+        let settings = office
+            .agents
+            .approved_settings(agent.id)
+            .expect("read")
+            .expect("settings");
+        assert_eq!((settings.command, settings.folder), (None, None));
+    }
+}
+
+#[test]
+fn a_create_by_the_default_path_leaves_the_approved_values_null() {
+    let office = Office::new();
+
+    let agent = office
+        .create_agent()
+        .handle(request("Ana"))
+        .expect("create");
+
+    let settings = office
+        .agents
+        .approved_settings(agent.id)
+        .expect("read")
+        .expect("settings");
+    assert_eq!((settings.command, settings.folder), (None, None));
 }

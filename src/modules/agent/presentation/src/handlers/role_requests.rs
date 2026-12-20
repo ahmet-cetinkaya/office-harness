@@ -50,4 +50,6 @@ pub struct RoleSeed {
     pub worktree: Option<OwnWorktree>,
     /// The temp choice and its creator (0020); `None` creates no temp.
     pub temp: Option<NewTemp>,
+    /// The persona as typed; absent or blank means none (0068 D6).
+    pub persona: Option<String>,
 }

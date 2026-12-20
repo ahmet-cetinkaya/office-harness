@@ -7,7 +7,12 @@ export {
   type ShortcutAction,
   type ShortcutKind,
 } from "./actions";
-export { bindingOf, pressedAppShortcut, pressesKind } from "./app-shortcuts";
+export {
+  bindingOf,
+  isBoundShortcut,
+  pressedAppShortcut,
+  pressesKind,
+} from "./app-shortcuts";
 export {
   lostKeysText,
   resolveBindings,

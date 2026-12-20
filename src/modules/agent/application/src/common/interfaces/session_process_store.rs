@@ -33,6 +33,14 @@ pub trait SessionProcessStore: Send + Sync {
     /// `Storage`.
     fn update_command(&self, id: i64, process: &SessionProcess) -> Result<(), PortError>;
 
+    /// Points a CLI row at another process, which stays open. A session that
+    /// starts through the shim may store the shim as its CLI before its
+    /// program runs; the row takes the program once it does.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PortError>;
+
     /// Deletes a helper row. A CLI row is never deleted this way.
     ///
     /// # Errors

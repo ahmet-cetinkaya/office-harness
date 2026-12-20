@@ -99,6 +99,24 @@ fn a_failed_take_types_nothing_and_a_later_round_types_it_once() {
     assert!(emptied.is_empty(), "{emptied:?}");
 }
 
+/// 0074 D4: the outcome line of a confirmation request waits in the asker's
+/// queue and is typed like a directive, with no sender rule.
+#[test]
+fn an_office_notice_is_queued_for_the_asker_and_typed_once() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Ready);
+    let line = "[office] request 7 archive_agent: accepted";
+
+    let queued = harness.handler.push_office_notice(family.member, line);
+    harness.deliver_all();
+
+    assert!(queued);
+    assert_eq!(harness.texts_written(), [line]);
+    let emptied = harness.handler.queue.entries(family.member);
+    assert!(emptied.is_empty(), "{emptied:?}");
+}
+
 /// Counts the journal at each `remove`, to show the row stays until the
 /// outcome of the typing is recorded.
 struct JournalWatchingStore {
@@ -110,6 +128,10 @@ struct JournalWatchingStore {
 impl KeptEntryStore for JournalWatchingStore {
     fn insert(&self, entry: &WaitingDirective) -> Result<(), String> {
         self.inner.insert(entry)
+    }
+
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        self.inner.insert_at_head(entry)
     }
 
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {
@@ -180,6 +202,7 @@ fn the_row_of_a_typed_entry_goes_only_after_its_outcome_is_recorded() {
         clock: harness.clock.clone(),
         kept_store: watching.clone(),
         kept_alerts: harness.kept_alerts.clone(),
+        briefing_texts: None,
     });
     *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
     harness.set_readiness(Readiness::Busy);

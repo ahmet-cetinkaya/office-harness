@@ -13,9 +13,11 @@ use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionChange, DefinitionOutcome, Project, Session,
 };
 use agent_domain::enums::AgentStatus;
+use agent_domain::services::Briefing;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, ProjectId,
-    SessionId, Settings, TaskSessionId, TaskText,
+    AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark, DefinitionApproval,
+    DefinitionWrite, DisplayName, ExitResult, MachineId, PendingValue, ProjectId, SessionId,
+    Settings, TaskSessionId, TaskText,
 };
 use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
@@ -25,6 +27,7 @@ use crate::commands::delete_agent::DeleteAgentHandler;
 use crate::commands::end_session::EndSessionHandler;
 use crate::commands::resume_agent::ResumeAgentHandler;
 use crate::commands::set_office_additions::SetOfficeAdditionsHandler;
+use crate::commands::set_persona::SetPersonaHandler;
 use crate::commands::set_task_text::SetTaskTextHandler;
 use crate::commands::sleep_agent::SleepAgentHandler;
 use crate::commands::start_agent::StartAgentHandler;
@@ -32,19 +35,21 @@ use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
-use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
+use crate::common::briefing_start::PlannedBriefing;
+use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::hook_options_gate::StatusOptionsOffer;
 use crate::common::interfaces::{
-    ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
-    FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
-    SessionStore, SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
-    WorktreeCreate, WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
+    ActionRecorder, AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters,
+    Clock, CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
+    SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
+    StatusCommandRunner, TerminalHost, WorktreeCreate, WorktreeError, WorktreeInfo,
+    WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
-    AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
-    SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
-    StatusCommand, StatusHookStyle, StatusRun, StatusRunResult, StoredProcess, TrackedSession,
-    TrackingRequest,
+    AgentActionEntry, BriefingView, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
+    ProbeError, ProcessKind, SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn,
+    StartTerminal, StatusCommand, StatusHookStyle, StatusRun, StatusRunResult, StoredProcess,
+    TrackedSession, TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -91,7 +96,7 @@ pub fn agent_in_project(name: &str, project_id: ProjectId) -> Agent {
 }
 
 #[derive(Default)]
-pub struct MemoryAgents(Mutex<Vec<Agent>>);
+pub struct MemoryAgents(Mutex<Vec<Agent>>, Mutex<HashMap<AgentId, ApprovedSettings>>);
 
 impl MemoryAgents {
     #[must_use]
@@ -170,6 +175,22 @@ impl AgentStore for MemoryAgents {
         Ok(())
     }
 
+    fn write_persona(
+        &self,
+        id: AgentId,
+        persona: Option<&agent_domain::value_objects::Persona>,
+    ) -> Result<(), PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        agent.persona = persona.cloned();
+        Ok(())
+    }
+
     fn update_temp_objective(
         &self,
         id: AgentId,
@@ -244,6 +265,88 @@ impl AgentStore for MemoryAgents {
         Ok(DefinitionOutcome::Kept(Box::new(kept.clone())))
     }
 
+    fn update_definition_approved(
+        &self,
+        current: &Agent,
+        next: &Agent,
+        approval: &DefinitionApproval,
+    ) -> Result<DefinitionWrite, PortError> {
+        let outcome = self.update_definition(current, next)?;
+        let mut dropped_pending = Vec::new();
+        if matches!(outcome, DefinitionOutcome::Kept(_)) {
+            let mut approved = locked(&self.1);
+            let settings = approved.entry(current.id).or_default();
+            for field in current
+                .changed_fields(next)
+                .into_iter()
+                .filter_map(ApprovedField::from_definition)
+            {
+                apply_approval(settings, field, next, approval, &mut dropped_pending);
+            }
+        }
+        Ok(DefinitionWrite {
+            outcome,
+            dropped_pending,
+        })
+    }
+
+    fn approve_current(&self, id: AgentId) -> Result<(), PortError> {
+        let agent = self.find(id)?.ok_or_else(|| PortError::NotFound {
+            what: format!("agent {id}"),
+        })?;
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        settings.command = Some(agent.command.as_str().to_owned());
+        settings.folder = Some(folder_text(&agent));
+        settings.command_changed_by_agent = None;
+        settings.folder_changed_by_agent = None;
+        Ok(())
+    }
+
+    fn set_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PortError> {
+        let pending = Some(PendingValue {
+            value: value.to_owned(),
+            item_id: Some(item_id.to_owned()),
+        });
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        match field {
+            ApprovedField::Command => settings.pending_command = pending,
+            ApprovedField::WorkingFolder => settings.pending_folder = pending,
+        }
+        Ok(())
+    }
+
+    fn take_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PortError> {
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        Ok(match field {
+            ApprovedField::Command => settings.pending_command.take(),
+            ApprovedField::WorkingFolder => settings.pending_folder.take(),
+        })
+    }
+
+    fn clear_pending(&self, id: AgentId, field: ApprovedField) -> Result<bool, PortError> {
+        Ok(self.take_pending(id, field)?.is_some())
+    }
+
+    fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
+        if self.find(id)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(locked(&self.1).get(&id).cloned().unwrap_or_default()))
+    }
+
     fn delete(&self, id: AgentId) -> Result<(), PortError> {
         let mut agents = locked(&self.0);
         let before = agents.len();
@@ -254,6 +357,48 @@ impl AgentStore for MemoryAgents {
             });
         }
         Ok(())
+    }
+}
+
+fn folder_text(agent: &Agent) -> String {
+    agent
+        .working_folder
+        .as_ref()
+        .map_or_default(|folder| folder.to_string_lossy().into_owned())
+}
+
+/// The approved columns of one changed field, as the database store writes
+/// them.
+fn apply_approval(
+    settings: &mut ApprovedSettings,
+    field: ApprovedField,
+    next: &Agent,
+    approval: &DefinitionApproval,
+    dropped_pending: &mut Vec<ApprovedField>,
+) {
+    let (approved, mark, pending) = match field {
+        ApprovedField::Command => (
+            &mut settings.command,
+            &mut settings.command_changed_by_agent,
+            &mut settings.pending_command,
+        ),
+        ApprovedField::WorkingFolder => (
+            &mut settings.folder,
+            &mut settings.folder_changed_by_agent,
+            &mut settings.pending_folder,
+        ),
+    };
+    if approval.is_person_approved {
+        *approved = Some(match field {
+            ApprovedField::Command => next.command.as_str().to_owned(),
+            ApprovedField::WorkingFolder => folder_text(next),
+        });
+        *mark = None;
+        if pending.take().is_some() {
+            dropped_pending.push(field);
+        }
+    } else if approval.agent_change.is_some() {
+        *mark = approval.agent_change;
     }
 }
 
@@ -607,6 +752,7 @@ fn command_line(plan: &SessionPlan<'_>, middle: &[&str], with_prompt: bool) -> S
     let mut arguments: Vec<String> = plan.fixed_arguments.to_vec();
     arguments.extend(plan.flags.iter().cloned());
     arguments.extend(middle.iter().map(|word| (*word).to_owned()));
+    arguments.extend(plan.briefing_arguments.iter().cloned());
     if let Some(name) = plan.session_name {
         arguments.extend(["--name".to_owned(), name.to_owned()]);
     }
@@ -1070,6 +1216,16 @@ impl SessionProcessStore for MemoryProcessStore {
         Ok(())
     }
 
+    fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PortError> {
+        for row in locked(&self.rows)
+            .iter_mut()
+            .filter(|row| row.id == id && row.kind == ProcessKind::Cli)
+        {
+            row.process = process.clone();
+        }
+        Ok(())
+    }
+
     fn drop_helper(&self, id: i64) -> Result<(), PortError> {
         locked(&self.rows).retain(|row| !(row.id == id && row.kind == ProcessKind::Helper));
         Ok(())
@@ -1206,6 +1362,90 @@ pub enum SessionKeyCall {
     Stored { agent_id: AgentId, key: String },
 }
 
+/// The briefing service of a test: it builds a fixed text, or fails when no
+/// text is set, so a test that does not ask for a briefing starts sessions
+/// with none. It keeps what the launcher gives and what fails.
+#[derive(Default)]
+pub struct FakeBriefings {
+    text: Mutex<Option<String>>,
+    given: Mutex<HashMap<AgentId, GivenBriefing>>,
+    failures: Mutex<Vec<(AgentId, String)>>,
+    queued: Mutex<Vec<AgentId>>,
+}
+
+impl FakeBriefings {
+    /// The text that every agent's briefing has from now on.
+    pub fn say(&self, text: &str) {
+        *self.text.lock().expect("text") = Some(text.to_owned());
+    }
+
+    pub fn put_given(&self, given: GivenBriefing) {
+        self.given
+            .lock()
+            .expect("given")
+            .insert(given.agent_id, given);
+    }
+
+    #[must_use]
+    pub fn given_to(&self, agent_id: AgentId) -> Option<GivenBriefing> {
+        self.given.lock().expect("given").get(&agent_id).cloned()
+    }
+
+    #[must_use]
+    pub fn failures(&self) -> Vec<(AgentId, String)> {
+        self.failures.lock().expect("failures").clone()
+    }
+
+    /// The agents whose start put their briefing at the head of the queue.
+    #[must_use]
+    pub fn queued(&self) -> Vec<AgentId> {
+        self.queued.lock().expect("queued").clone()
+    }
+}
+
+impl BriefingQueue for FakeBriefings {
+    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+        if typed.is_some() {
+            self.queued.lock().expect("queued").push(agent_id);
+        }
+    }
+}
+
+impl Briefings for FakeBriefings {
+    fn view(
+        &self,
+        _agent_id: AgentId,
+        _is_running: bool,
+    ) -> Result<BriefingView, ApplicationError> {
+        unreachable!("a start reads no view")
+    }
+
+    fn current(&self, _agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        let text = self.text.lock().expect("text").clone();
+        text.map(|text| Briefing {
+            text,
+            cut_parts: Vec::new(),
+        })
+        .ok_or_else(|| ApplicationError::Internal("no briefing in this test".to_owned()))
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        Ok(self.given_to(agent_id))
+    }
+
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError> {
+        self.put_given(given.clone());
+        Ok(())
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        self.failures
+            .lock()
+            .expect("failures")
+            .push((agent_id, reason));
+    }
+}
+
 #[derive(Default)]
 pub struct RecordedSessionKeys(Mutex<Vec<SessionKeyCall>>);
 
@@ -1245,6 +1485,7 @@ pub struct Office {
     pub sleep_gate: Arc<FakeSleepGate>,
     pub status_commands: Arc<FakeStatusCommands>,
     pub session_keys: Arc<RecordedSessionKeys>,
+    pub briefings: Arc<FakeBriefings>,
     pub machine_id: MachineId,
 }
 
@@ -1267,6 +1508,7 @@ impl Office {
             sleep_gate: Arc::new(FakeSleepGate::default()),
             status_commands: Arc::new(FakeStatusCommands::default()),
             session_keys: Arc::new(RecordedSessionKeys::default()),
+            briefings: Arc::new(FakeBriefings::default()),
             machine_id: MachineId::generate(),
         }
     }
@@ -1355,10 +1597,13 @@ impl Office {
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
                 presence,
+                briefings: self.briefings.clone(),
+                journal: self.journal(),
                 settings: self.settings.clone(),
                 status_options: StatusOptionsOffer::Value(FAKE_STATUS_OPTION_VALUE.to_owned()),
             },
         )
+        .with_briefing_queue(self.briefings.clone())
     }
 
     #[must_use]
@@ -1423,6 +1668,11 @@ impl Office {
     #[must_use]
     pub fn set_task_text(&self) -> SetTaskTextHandler {
         SetTaskTextHandler::new(self.agents.clone(), Arc::new(FixedClock), self.journal())
+    }
+
+    #[must_use]
+    pub fn set_persona(&self) -> SetPersonaHandler {
+        SetPersonaHandler::new(self.agents.clone(), self.journal())
     }
 
     #[must_use]

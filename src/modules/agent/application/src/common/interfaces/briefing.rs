@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+use agent_domain::services::{Briefing, BriefingFacts};
+use kernel::AgentId;
+
+use crate::common::briefing_start::PlannedBriefing;
+use crate::common::errors::{ApplicationError, PortError};
+use crate::common::models::{BriefingView, GivenBriefing};
+
+/// The office facts that a briefing says, read in one go (0068 D10).
+pub trait BriefingFactsSource: Send + Sync {
+    /// `None` for an agent that does not exist.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError>;
+
+    /// The facts of each listed agent that exists, read once for all of
+    /// them. A failure of one agent's own read stays with that agent. A
+    /// source that reads the office anew for each agent keeps this default;
+    /// the real one reads the agents and the tree once.
+    ///
+    /// # Errors
+    /// `Storage` when the reads that every agent shares fail.
+    fn facts_many(&self, agent_ids: &[AgentId]) -> Result<FactsByAgent, PortError> {
+        let mut found = HashMap::with_capacity(agent_ids.len());
+        for &agent_id in agent_ids {
+            match self.facts(agent_id) {
+                Ok(Some(facts)) => {
+                    found.insert(agent_id, Ok(facts));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    found.insert(agent_id, Err(error));
+                }
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// The facts of several agents, each with the outcome of its own read.
+pub type FactsByAgent = HashMap<AgentId, Result<BriefingFacts, PortError>>;
+
+pub trait GivenBriefingStore: Send + Sync {
+    /// # Errors
+    /// `Storage`, also for a stored row that this build cannot read.
+    fn find(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, PortError>;
+
+    /// Replaces the given briefing of the agent.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist, else `Storage`.
+    fn record(&self, given: &GivenBriefing) -> Result<(), PortError>;
+}
+
+/// The briefing service as the session launcher and the desktop request
+/// see it (0068 D7, D14).
+pub trait Briefings: Send + Sync {
+    /// The state of the Briefing section. `is_running` says whether a changed
+    /// briefing comes as an update now or at the next start.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when a store cannot be
+    /// read.
+    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError>;
+
+    /// The briefing the office would give the agent now.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError>;
+
+    /// The briefing that reached the agent last.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError>;
+
+    /// Keeps the briefing that reached the agent and forgets a failed build.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, else `Storage`.
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError>;
+
+    /// Keeps why the last build for the agent failed, until a briefing is
+    /// given.
+    fn record_failure(&self, agent_id: AgentId, reason: String);
+}
+
+/// The briefings that the host connects after the hierarchy is built,
+/// because the briefing facts read the hierarchy and the hierarchy is built
+/// after the agent module. A call before the connection is an internal
+/// error: the host serves none before it has wired everything.
+#[derive(Default)]
+pub struct LateBriefings {
+    inner: OnceLock<Arc<dyn Briefings>>,
+}
+
+impl LateBriefings {
+    /// The host connects once; a second call has nothing to change.
+    pub fn connect(&self, briefings: Arc<dyn Briefings>) {
+        let _ = self.inner.set(briefings);
+    }
+
+    fn connected(&self) -> Result<&Arc<dyn Briefings>, ApplicationError> {
+        self.inner
+            .get()
+            .ok_or_else(|| ApplicationError::Internal("the briefing is not ready yet".to_owned()))
+    }
+}
+
+impl Briefings for LateBriefings {
+    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
+        self.connected()?.view(agent_id, is_running)
+    }
+
+    fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        self.connected()?.current(agent_id)
+    }
+
+    fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
+        self.connected()?.given(agent_id)
+    }
+
+    fn record_given(&self, given: &GivenBriefing) -> Result<(), ApplicationError> {
+        self.connected()?.record_given(given)
+    }
+
+    fn record_failure(&self, agent_id: AgentId, reason: String) {
+        if let Ok(briefings) = self.connected() {
+            briefings.record_failure(agent_id, reason);
+        }
+    }
+}
+
+/// The queue of an agent as the session launcher sees it (0068 D8).
+pub trait BriefingQueue: Send + Sync {
+    /// A session of the agent started. `typed` is the briefing that the
+    /// start could not pass as an argument: it goes before everything that
+    /// waits for the agent.
+    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>);
+}
+
+/// The queue that the host connects after the hierarchy is built, as
+/// `LateBriefings`. Before the connection nothing is queued: the watch of the
+/// host gives the briefing on its next pass.
+#[derive(Default)]
+pub struct LateBriefingQueue {
+    inner: OnceLock<Arc<dyn BriefingQueue>>,
+}
+
+impl LateBriefingQueue {
+    /// The host connects once; a second call has nothing to change.
+    pub fn connect(&self, queue: Arc<dyn BriefingQueue>) {
+        let _ = self.inner.set(queue);
+    }
+}
+
+impl BriefingQueue for LateBriefingQueue {
+    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+        if let Some(queue) = self.inner.get() {
+            queue.session_started(agent_id, typed);
+        }
+    }
+}

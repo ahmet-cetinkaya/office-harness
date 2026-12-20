@@ -13,6 +13,7 @@ fn seed(name: &str) -> RoleSeed {
         additions: None,
         worktree: None,
         temp: None,
+        persona: None,
     }
 }
 

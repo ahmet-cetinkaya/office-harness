@@ -7,13 +7,15 @@ use agent_domain::entities::{AdditionsRecord, Agent};
 use agent_domain::errors::AgentError;
 use agent_domain::services::temp_name;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, ProjectId,
-    TempMark,
+    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, Persona,
+    ProjectId, TempMark,
 };
 use kernel::{Actor, AgentId};
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::actor_scope::ActorScope;
 use crate::common::additions_input::AdditionsInput;
+use crate::common::approval_scope::ApprovalScope;
 use crate::common::command_line::split_command;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
@@ -36,6 +38,8 @@ pub struct CreateAgentRequest {
     pub worktree: Option<OwnWorktree>,
     /// Present makes the agent a temp (0020).
     pub temp: Option<NewTemp>,
+    /// The persona as typed; absent or blank means none (0068 D6).
+    pub persona: Option<String>,
 }
 
 /// The temp choice of a create: the objective as entered and who asks. The
@@ -138,12 +142,38 @@ impl CreateAgentHandler {
     /// folder is left (0010 FR-004). A temp with a bad objective is `Invalid`,
     /// and one past the temp cap is `Refused`; both create nothing (0020).
     pub fn handle(&self, request: CreateAgentRequest) -> Result<Agent, ApplicationError> {
+        self.create(request, ApprovalScope::is_entered())
+    }
+
+    /// As [`Self::handle`] for the person's own create: the command and the
+    /// working folder that the agent starts with are stored as the approved
+    /// ones (0074 D10) when the actor is the person. The window's own creates
+    /// get the same through [`ApprovalScope`]; the actor never implies this
+    /// approval, so a create that an agent makes leaves them null.
+    ///
+    /// # Errors
+    /// As [`Self::handle`].
+    pub fn handle_approved(&self, request: CreateAgentRequest) -> Result<Agent, ApplicationError> {
+        self.create(request, true)
+    }
+
+    fn create(
+        &self,
+        request: CreateAgentRequest,
+        is_person_approved: bool,
+    ) -> Result<Agent, ApplicationError> {
         let name = self.first_name(&request)?;
         let command = AgentCommand::parse(&request.command)?;
         // A command that cannot be split would fail every start.
         split_command(&command)?;
         let additions = request.additions.unwrap_or_default().into_additions()?;
         let temp = request.temp.as_ref().map(temp_mark).transpose()?;
+        let persona = request
+            .persona
+            .as_deref()
+            .map(Persona::parse)
+            .transpose()?
+            .flatten();
         if let Some(project_id) = request.project_id {
             require_project(&*self.projects, project_id)?;
         }
@@ -178,6 +208,7 @@ impl CreateAgentHandler {
             created,
         )?;
         agent.temp = temp;
+        agent.persona = persona;
         let numbered = request
             .temp
             .as_ref()
@@ -187,6 +218,9 @@ impl CreateAgentHandler {
             return Err(error);
         }
         self.save_additions_or_undo_insert(&agent, additions)?;
+        if is_person_approved && ActorScope::current() == Actor::User {
+            self.approve_or_undo_insert(&agent)?;
+        }
         if let Err(recording) = self.journal.record(agent.id, AgentAction::Create, None) {
             // A create the record cannot hold is undone whole, so the role
             // route that never learns the id leaves no agent, branch, or
@@ -397,6 +431,17 @@ impl CreateAgentHandler {
         };
         self.undo_insert(agent);
         Err(saving.into())
+    }
+
+    /// The person's create stores its values as approved; when that fails the
+    /// agent is removed, so no agent stays behind that the person never
+    /// approved.
+    fn approve_or_undo_insert(&self, agent: &Agent) -> Result<(), ApplicationError> {
+        let Err(approving) = self.agents.approve_current(agent.id) else {
+            return Ok(());
+        };
+        self.undo_insert(agent);
+        Err(approving.into())
     }
 
     /// Removes a stored agent and its worktree. The failure that caused the

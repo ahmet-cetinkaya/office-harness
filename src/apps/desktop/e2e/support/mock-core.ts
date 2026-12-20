@@ -241,6 +241,19 @@ export interface OfficeSeed {
   /** The Needs you items the faked server keeps when the page opens. None
    * when left out. */
   needsYou?: NeedsYouItem[];
+  /** The confirmation items of agents the faked server keeps when the page
+   * opens, as the server sends them in `needs_you.list` (0074). None when
+   * left out. */
+  confirmations?: ConfirmationSeed[];
+  /** How `needs_you.confirm` ends for an item, by item id, when it does not
+   * end accepted or declined: a refused or stale outcome with its reason. */
+  confirmOutcomes?: Record<
+    string,
+    { state: "refused" | "stale"; reason: string }
+  >;
+  /** The accepted own change that waits for an agent to stop, by agent id
+   * (0074). None when left out. */
+  pendingChanges?: Record<string, PendingChangeSeed>;
   /** Milliseconds that `notification.read_agent` waits before it answers and
    * clears the agent's item, as a slow server. Answers at once when left out. */
   readAgentDelayMs?: number;
@@ -325,6 +338,8 @@ export interface OfficeSeed {
   scheduleChanges?: Record<string, ChangeRecord[]>;
   /** A refusal to answer with, by request type. The tree reads it too. */
   refusals?: Record<string, { code: string; message: string }>;
+  /** The answer of `office.protection`; every session hidden by default. */
+  protection?: { state: string; reason: string | null };
 }
 
 export interface MockCoreOptions {
@@ -340,6 +355,9 @@ export interface MockCoreOptions {
   startServer?:
     | { outcome: "ok"; stateAfterStart: ConnectionState }
     | { outcome: "fail"; code: string; message: string };
+  /** Milliseconds that "start_server" waits before it answers, as a server
+   * that takes its time to start. Answers at once when left out. */
+  startDelayMs?: number;
   /** Milliseconds that "agent.stop" waits before it answers, as a CLI that
    * takes its time to end. Answers at once when left out. */
   stopDelayMs?: number;
@@ -398,6 +416,37 @@ export interface BoardCardRow {
   /** Rises with every kept change, the office's clear included. */
   revision: number;
   request_key: string | null;
+}
+
+/** One confirmation entry of `needs_you.list`, as the server sends it (0074). */
+export interface ConfirmationSeed {
+  kind: "confirmation";
+  item_id: string;
+  asker_id: string;
+  asker_name: string;
+  action: string;
+  state: "open" | "deciding" | "accepted" | "declined" | "stale" | "refused";
+  created_at: number;
+  target_kind?: string;
+  target_id?: string;
+  target_name?: string;
+  expected_agent_ids?: string[];
+  expected_temp_ids?: string[];
+  expected_team_ids?: string[];
+  expected_team_id?: string | null;
+  secret_name?: string | null;
+  shown_command?: string | null;
+  shown_folder?: string | null;
+  command_mark?: "none" | "changed_by_agent" | "never_approved";
+  folder_mark?: "none" | "changed_by_agent" | "never_approved";
+  mark_detail?: string | null;
+  reason?: string | null;
+}
+
+/** The answer of `agent.pending_change` (0074). */
+export interface PendingChangeSeed {
+  pending_command: string | null;
+  pending_folder: string | null;
 }
 
 /** One `settings.set` invoke, as the mock records it beside `calls`. */
@@ -552,6 +601,23 @@ declare global {
       };
       /** Replaces the tree that `hierarchy.tree` answers with. */
       setHierarchy(tree: HierarchyTree): void;
+      /** Confirmation items of agents, as the server keeps them (0074). */
+      confirmations: {
+        /** A new item is asked; `needs_you.changed` follows. */
+        add(entry: ConfirmationSeed): void;
+      };
+      /**
+       * Structure changes that an agent makes, as the server applies and
+       * announces them without a request of the window (0074). Each sends
+       * the events that tell every window.
+       */
+      agentMade: {
+        project(name: string, folder: string): string;
+        /** Makes a team with a new lead; answers the team id. */
+        team(name: string, leadName: string): string;
+        /** Adds a new member to a team; answers the member id. */
+        member(teamId: string, name: string): string;
+      };
       /** Sends one `agent.line` frame, as the line bridge does (0003). */
       pushAgentLine(agentId: string, line: string): void;
       /** Gives or takes the system focus of the window, which the attention rule reads. */
@@ -735,6 +801,9 @@ export async function installMockCore(
     const AGENTS_EDIT_DEFINITIONS_KEY = "agents_edit_definitions";
     const AGENTS_EDIT_DEFINITIONS_INVALID =
       "agents_edit_definitions is on or off";
+    const AGENTS_CHANGE_STRUCTURE_KEY = "agents_change_structure";
+    const AGENTS_CHANGE_STRUCTURE_INVALID =
+      "agents_change_structure is on or off";
     /** What `settings.get` answers for a key nobody stored. */
     const SETTING_DEFAULTS: Record<string, string> = {
       [IDLE_SLEEP_KEY]: "0",
@@ -742,6 +811,7 @@ export async function installMockCore(
       [HOOK_STATUS_KEY]: "on",
       [AGENTS_MANAGE_SCHEDULES_KEY]: "on",
       [AGENTS_EDIT_DEFINITIONS_KEY]: "on",
+      [AGENTS_CHANGE_STRUCTURE_KEY]: "on",
     };
     const IDLE_SLEEP_INVALID =
       "idle_sleep_minutes is 0 (off) or a whole number of minutes from 5 to 1440";
@@ -767,6 +837,13 @@ export async function installMockCore(
         min: 1,
         max: 50,
         refusal: "limit_schedules_per_agent is a whole number from 1 to 50",
+      },
+      limit_structure_changes_per_agent: {
+        fallback: "20",
+        min: 1,
+        max: 100,
+        refusal:
+          "limit_structure_changes_per_agent is a whole number from 1 to 100",
       },
       temp_idle_minutes: {
         fallback: "30",
@@ -811,6 +888,9 @@ export async function installMockCore(
       actions: structuredClone(mock.office?.actions ?? []) as ActionEntry[],
       notifications: structuredClone(mock.office?.notifications ?? []),
       needsYou: structuredClone(mock.office?.needsYou ?? []),
+      confirmations: structuredClone(mock.office?.confirmations ?? []),
+      confirmOutcomes: structuredClone(mock.office?.confirmOutcomes ?? {}),
+      pendingChanges: structuredClone(mock.office?.pendingChanges ?? {}),
       templates: (mock.office?.templates ?? []).map((seed) => ({
         ...structuredClone(seed),
         updated_at: 1,
@@ -1030,8 +1110,14 @@ export async function installMockCore(
               nameOf(first.agent_id).localeCompare(nameOf(second.agent_id)),
           ),
       );
+    /** The list as the server sends it: the agents' items, then the
+     * confirmation entries, which the window places by their wait. */
+    const needsYouEntries = () => [
+      ...orderedNeedsYou(),
+      ...structuredClone(office.confirmations),
+    ];
     const pushNeedsYouChanged = () => {
-      pushEvent({ type: "needs_you.changed", items: orderedNeedsYou() });
+      pushEvent({ type: "needs_you.changed", items: needsYouEntries() });
     };
     /** Removes the items that match and publishes only when one left. */
     const clearNeedsYou = (matches: (item: NeedsYouItem) => boolean) => {
@@ -3022,6 +3108,7 @@ export async function installMockCore(
       temp_objective: "temp objective",
       end_notice: "end notice",
       scheduled_directive: "scheduled directive",
+      briefing_update: "briefing update",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;
@@ -3338,6 +3425,13 @@ export async function installMockCore(
       const scripted = mock.office?.refusals?.[kind];
       if (scripted !== undefined) refuse(scripted.code, scripted.message);
       switch (kind) {
+        case "office.protection":
+          return (
+            mock.office?.protection ?? {
+              state: "hidden_file_reads",
+              reason: null,
+            }
+          );
         case "token.regenerate":
           // The server answers, then closes every connection, this one too;
           // the core reconnects with the new token.
@@ -4076,7 +4170,40 @@ export async function installMockCore(
           return null;
         }
         case "needs_you.list":
-          return { items: orderedNeedsYou() };
+          return { items: needsYouEntries() };
+        case "needs_you.confirm": {
+          const entry = office.confirmations.find(
+            (known) => known.item_id === fields.item_id,
+          );
+          if (entry === undefined) {
+            return refuse("not_found", "no such confirmation item");
+          }
+          if (entry.state !== "open") {
+            return refuse("conflict", "the item is no longer waiting");
+          }
+          // The server lists only open items, so a decided one leaves the list.
+          const outcome = office.confirmOutcomes[entry.item_id] ?? {
+            state: fields.accept === true ? "accepted" : "declined",
+            reason: null,
+          };
+          office.confirmations = office.confirmations.filter(
+            (known) => known !== entry,
+          );
+          pushNeedsYouChanged();
+          return outcome;
+        }
+        case "agent.pending_change":
+          findAgent(fields.agent_id);
+          return (
+            office.pendingChanges[String(fields.agent_id)] ?? {
+              pending_command: null,
+              pending_folder: null,
+            }
+          );
+        case "agent.cancel_pending_change":
+          findAgent(fields.agent_id);
+          delete office.pendingChanges[String(fields.agent_id)];
+          return null;
         case "needs_you.answer":
           return answerFromNeedsYou(fields);
         case "needs_you.dismiss": {
@@ -4292,6 +4419,12 @@ export async function installMockCore(
             !["on", "off"].includes(value)
           ) {
             refuse("invalid", AGENTS_EDIT_DEFINITIONS_INVALID);
+          }
+          if (
+            key === AGENTS_CHANGE_STRUCTURE_KEY &&
+            !["on", "off"].includes(value)
+          ) {
+            refuse("invalid", AGENTS_CHANGE_STRUCTURE_INVALID);
           }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
@@ -5191,6 +5324,11 @@ export async function installMockCore(
               (args.fields as Record<string, unknown>) ?? {},
             );
           case "start_server":
+            if (mock.startDelayMs) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, mock.startDelayMs),
+              );
+            }
             if (mock.startServer?.outcome === "fail") {
               throw {
                 code: mock.startServer.code,
@@ -5630,6 +5768,52 @@ export async function installMockCore(
         },
         setHierarchy: (tree: HierarchyTree) => {
           office.hierarchy = structuredClone(tree);
+        },
+        confirmations: {
+          add: (entry: ConfirmationSeed) => {
+            office.confirmations.push(structuredClone(entry));
+            pushNeedsYouChanged();
+          },
+        },
+        agentMade: {
+          project: (name: string, folder: string) => {
+            const project = {
+              id: `project-${office.nextId++}`,
+              name,
+              folder,
+            };
+            office.projects.push(project);
+            pushEvent({
+              type: "project.changed",
+              cause: "created",
+              project_id: project.id,
+            });
+            return project.id;
+          },
+          team: (name: string, leadName: string) => {
+            const lead = createAgentRow({ name: leadName, command: "claude" });
+            const team: TreeTeamRow = {
+              id: `team-${office.nextId++}`,
+              name,
+              project_id: null,
+              created_at: Date.now(),
+              lead: { id: lead.id, role: "lead" },
+              members: [],
+            };
+            treeOf().teams.push(team);
+            pushEvent({ type: "agent.changed", agent: lead });
+            pushEvent({ type: "hierarchy.changed", cause: "team.created" });
+            return team.id;
+          },
+          member: (teamId: string, name: string) => {
+            const team = treeOf().teams.find((known) => known.id === teamId);
+            if (team === undefined) throw new Error(`no team ${teamId}`);
+            const member = createAgentRow({ name, command: "claude" });
+            team.members.push({ id: member.id, role: "member" });
+            pushEvent({ type: "agent.changed", agent: member });
+            pushEvent({ type: "hierarchy.changed", cause: "agent.placed" });
+            return member.id;
+          },
         },
         setWindowFocus: (isFocused: boolean) => {
           document.hasFocus = () => isFocused;

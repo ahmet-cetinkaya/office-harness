@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
+use crate::config::Layout;
 
 #[test]
 fn the_caller_cannot_override_the_type_or_the_id() {
@@ -12,6 +13,16 @@ fn the_caller_cannot_override_the_type_or_the_id() {
     assert_eq!(frame["type"], "agent.whoami");
     assert_eq!(frame["id"], REQUEST_ID);
     assert_eq!(frame["agent_id"], "a1");
+}
+
+#[test]
+fn the_port_is_read_from_a_server_file_that_names_a_layout() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("server.json");
+    let written = Layout::Private.name();
+    std::fs::write(&path, format!(r#"{{"port":4123,"layout":"{written}"}}"#)).expect("file");
+
+    assert_eq!(read_port(&path).expect("port"), 4123);
 }
 
 #[test]

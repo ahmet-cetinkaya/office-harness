@@ -11,7 +11,10 @@ import {
   fitsAt,
   type ArrangementInput,
   differentArrangements,
+  facingOf,
+  floorFootprintOf,
   slotCentreOf,
+  WALL_GAP,
 } from "./arrangement";
 import { FIT_TABLE } from "./fit-table";
 import { lookOf } from "../../assets/characters/character-eyes";
@@ -515,10 +518,12 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
       ).toBe(true);
       const partTexts = new Set(
         withProps.floors.flatMap((floor) =>
-          furnitureOf(floor).flatMap(({ kind, box }) =>
+          furnitureOf(floor).flatMap(({ kind, slot, box }) =>
             box === null
               ? []
-              : buildProp(kind, box)!.boxes.map((part) => JSON.stringify(part)),
+              : buildProp(kind, box, facingOf(slot))!.boxes.map((part) =>
+                  JSON.stringify(part),
+                ),
           ),
         ),
       );
@@ -534,8 +539,8 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
     const floor = floorOfKind(layout, "no-team");
     const placed = furnitureOf(floor).filter(({ box }) => box !== null);
     expect(placed.length).toBeGreaterThan(0);
-    for (const { kind, box } of placed) {
-      const parts = buildProp(kind, box!)!;
+    for (const { kind, slot, box } of placed) {
+      const parts = buildProp(kind, box!, facingOf(slot))!;
       expect(parts.boxes.length).toBeGreaterThan(0);
       for (const part of parts.boxes) {
         expect(isPropPart(part, [box!])).toBe(true);
@@ -548,65 +553,49 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
   });
 });
 
-/** The slot table of research R1, written out apart from the arrangement code. */
-const TABLE_COLUMN_WIDTH = 192;
-const TABLE_PADDING = 12;
-const TABLE_LANE_X: Record<string, number> = {
-  "margin-end": 50,
-  "side-wall": 116,
-};
-const TABLE_LANE_Z = [140, 228, 316, 404];
-const TABLE_LAST_ROW_LANE_Z = 472;
-const TABLE_CELL_Z = [308, 396];
-const TABLE_ROW_PITCH = 352;
+/** The slot table of 0089, written out apart from the arrangement code. */
+const TABLE_WALL_GAP = 6;
+const TABLE_WALL_FIRST_Z = 84;
+const TABLE_WALL_PITCH = 88;
 const CEO_LEFT_SLOT = "ceo-office:left";
 const CEO_RIGHT_SLOT = "ceo-office:right";
 const TABLE_CEO_Z = 100;
 const TABLE_CEO_LEFT_X = 26;
-const TABLE_CEO_RIGHT_FROM_DESK = 216;
 
-/** The centre of a slot by the table of research R1, for a room `roomWidth` wide. */
-function tableCentreOf(slot: string, columns: number, roomWidth: number) {
-  const [name, subIndex] = slot.split("/");
-  const [family, row, column] = name.split(":");
-  const index = Number(subIndex ?? 0);
-  const gridRight = TABLE_PADDING + columns * TABLE_COLUMN_WIDTH;
-  if (name === "lead:back-left") return { x: 14, z: 28 };
-  if (name === "lead:left-middle") return { x: 18, z: 66 };
-  if (name === CEO_LEFT_SLOT) return { x: TABLE_CEO_LEFT_X, z: TABLE_CEO_Z };
-  if (name === "ceo-office:right") {
-    return { x: roomWidth / 2 + TABLE_CEO_RIGHT_FROM_DESK, z: TABLE_CEO_Z };
+/**
+ * The centre of the footprint of `kind` at `slot` by the table, for a room
+ * `roomWidth` wide: a prop against a side wall has its back at the wall and
+ * its width along it.
+ */
+function tableCentreOf(slot: string, kind: RoomKind, roomWidth: number) {
+  const [family, index] = slot.split(":");
+  const wallZ = TABLE_WALL_FIRST_Z + Number(index) * TABLE_WALL_PITCH;
+  const halfDepth = ROOM_FOOTPRINTS[kind].depth / 2;
+  const rightWall = roomWidth - TABLE_WALL_GAP - halfDepth;
+  if (slot === "lead:back-left") return { x: 14, z: 28 };
+  if (slot === "lead:left-middle") return { x: 18, z: 66 };
+  if (slot === CEO_LEFT_SLOT) return { x: TABLE_CEO_LEFT_X, z: TABLE_CEO_Z };
+  if (slot === CEO_RIGHT_SLOT) return { x: rightWall, z: TABLE_CEO_Z };
+  if (family === "left-wall") {
+    return { x: TABLE_WALL_GAP + halfDepth, z: wallZ };
   }
-  if (family === "cell") {
-    return {
-      x: TABLE_PADDING + TABLE_COLUMN_WIDTH * (Number(column) + 0.5),
-      z: TABLE_CELL_Z[index] + (Number(row) - 1) * TABLE_ROW_PITCH,
-    };
-  }
-  return {
-    x: gridRight + TABLE_LANE_X[family],
-    z: row === "0" ? TABLE_LANE_Z[index] : TABLE_LAST_ROW_LANE_Z,
-  };
+  if (family === "side-wall") return { x: rightWall, z: wallZ };
+  throw new Error(`No table centre for ${slot}`);
 }
 
 describe("the slot places (0064/D2)", () => {
-  test("each placed centre equals the table centre of research R1, within 1 unit", () => {
+  test("each placed centre equals the table centre of 0089, within 1 unit", () => {
     let comparedCount = 0;
     const seeds: OfficeSeed[] = [
       { teams: [{ id: "alpha", size: 14 }], hasCeo: true, temps: 3 },
       { looseAgents: 14 },
     ];
-    WIDEST_WIDTH_PER_COLUMNS.forEach((width, index) => {
-      const columns = index + 1;
+    for (const width of WIDEST_WIDTH_PER_COLUMNS) {
       for (const seed of seeds) {
         for (const floor of layoutOf(seed, width).floors) {
-          for (const { slot, box } of floor.roomProps) {
+          for (const { slot, kind, box } of floor.roomProps) {
             if (box === null) continue;
-            const table = tableCentreOf(
-              slot,
-              columnsOf(floor, columns),
-              floor.width,
-            );
+            const table = tableCentreOf(slot, kind, floor.width);
             expect(Math.abs(box.center.x - floor.left - table.x)).toBeLessThan(
               PLACE_TOLERANCE,
             );
@@ -617,67 +606,40 @@ describe("the slot places (0064/D2)", () => {
           }
         }
       }
-    });
+    }
     expect(comparedCount).toBeGreaterThan(0);
   });
 });
 
-describe("the arranged slots of every floor shape (0064/D2)", () => {
-  const CEO_DESK_TO_RIGHT_SLOT = 216;
+describe("the arranged slots of every floor shape (0064/D2, 0089)", () => {
   const shapes: OfficeSeed[] = [
     ...TEAM_SIZES.map((size) => ({ teams: [{ id: "alpha", size }] })),
     ...TEAM_SIZES.map((size) => ({ looseAgents: size })),
     { hasCeo: true },
   ];
 
-  test("no arranged slot leaves its room, and no cell slot crosses a desk, a chair, or a character", () => {
+  test("no arranged slot leaves its room, and every prop against a side wall has its back at the wall", () => {
     let checkedCount = 0;
     WIDEST_WIDTH_PER_COLUMNS.forEach((width, index) => {
       for (const seed of shapes) {
         const layout = layoutOf(seed, width);
-        const bare = layoutOf(seed, width, false);
         for (const floor of layout.floors) {
           const room = roomOf(floor, floorBoxesOf(layout, floor));
           const columns = columnsOf(floor, index + 1);
-          const centreOf = slotCentreOf(columns, floor.width);
+          const centreOf = slotCentreOf(floor.width);
           const arrangement = arrangementOf({
             floorKey: floor.floor.id,
             columns,
             deskCount: floor.desks.length,
           });
-          const bareFloor = bare.floors.find(
-            ({ floor: other }) => other.id === floor.floor.id,
-          )!;
-          const deskParts = [
-            ...floorBoxesOf(bare, bareFloor).filter(
-              ({ tone }) => DESK_TONES.includes(tone) || tone === "chair",
-            ),
-            ...floor.desks.map(({ home }) => characterBoxAt(home)),
-          ];
           for (const { kind, slot } of arrangement) {
             const { x, z } = centreOf(slot);
-            const { width: kindWidth, depth } = ROOM_FOOTPRINTS[kind];
-            expect(z - depth / 2).toBeGreaterThanOrEqual(0);
-            expect(z + depth / 2).toBeLessThanOrEqual(room.depth);
-            // The right slot of the CEO office leaves a narrow room, and the placement leaves its prop out.
-            if (!slot.startsWith(CEO_RIGHT_SLOT)) {
-              expect(x - kindWidth / 2).toBeGreaterThanOrEqual(0);
-              expect(x + kindWidth / 2).toBeLessThanOrEqual(floor.width);
-            }
-            if (!slot.startsWith("cell:")) continue;
-            const footprint: WorldBox = {
-              center: { x: room.left + x, y: room.floorY + 1, z },
-              size: { x: kindWidth, y: 2, z: depth },
-            };
-            const crossed = deskParts.filter((part) =>
-              worldBoxesOverlap(footprint, part),
-            );
-            expect({ width, slot, kind, crossed }).toEqual({
-              width,
-              slot,
-              kind,
-              crossed: [],
-            });
+            const facing = facingOf(slot);
+            const footprint = floorFootprintOf(kind, facing);
+            expect(z - footprint.z / 2).toBeGreaterThanOrEqual(0);
+            expect(z + footprint.z / 2).toBeLessThanOrEqual(room.depth);
+            if (facing === "left") expect(x).toBe(floor.width - WALL_GAP);
+            if (facing === "right") expect(x).toBe(WALL_GAP);
             checkedCount += 1;
           }
         }
@@ -686,19 +648,38 @@ describe("the arranged slots of every floor shape (0064/D2)", () => {
     expect(checkedCount).toBeGreaterThan(0);
   });
 
-  test("the right prop of the CEO office keeps its place from the CEO desk at 2 and at 3 columns", () => {
-    const placedOffsets = [556, 599, 600, 791].map((width) => {
+  test("no placed room prop of the open floor stands between the desks: each lies nearer a side wall than any desk (0089)", () => {
+    let checkedCount = 0;
+    WIDEST_WIDTH_PER_COLUMNS.forEach((width) => {
+      for (const seed of shapes) {
+        for (const floor of layoutOf(seed, width).floors) {
+          const deskXs = floor.desks.map(({ home }) => home.x - floor.left);
+          for (const { slot, box } of floor.roomProps) {
+            if (box === null || facingOf(slot) === "front") continue;
+            const x = box.center.x - floor.left;
+            const toWall = Math.min(x, floor.width - x);
+            for (const deskX of deskXs) {
+              expect(toWall).toBeLessThan(Math.abs(x - deskX));
+            }
+            checkedCount += 1;
+          }
+        }
+      }
+    });
+    expect(checkedCount).toBeGreaterThan(0);
+  });
+
+  test("the right prop of the CEO office keeps its back to the right wall at 2 and at 3 columns", () => {
+    const placedGaps = [556, 599, 600, 791].map((width) => {
       const floor = floorOfKind(layoutOf({ hasCeo: true }, width), "ceo");
       const right = floor.roomProps.find(({ slot }) => slot === CEO_RIGHT_SLOT);
-      return right?.box == null
-        ? null
-        : right.box.center.x - floor.desks[0].home.x;
+      if (right?.box == null) return null;
+      const { center, size } = right.box;
+      return floor.left + floor.width - (center.x + size.x / 2);
     });
-    const placed = placedOffsets.filter((offset) => offset !== null);
+    const placed = placedGaps.filter((gap) => gap !== null);
     expect(placed.length).toBeGreaterThanOrEqual(2);
-    for (const offset of placed) {
-      expect(offset).toBeCloseTo(CEO_DESK_TO_RIGHT_SLOT, 6);
-    }
+    for (const gap of placed) expect(gap).toBeCloseTo(WALL_GAP, 6);
   });
 });
 
@@ -725,22 +706,22 @@ describe("a resize that keeps the desk columns (0064/FR-002, SC-003)", () => {
   }
 
   /**
-   * Each prop by slot: its kind and its place relative to the first desk, or
-   * to the left wall of a floor without an agent. The wall board is not a
-   * room prop of the arrangement and is left out: it follows the second
-   * window strip, which moves with the width (0064/FR-007).
+   * Each prop by slot: its kind and its place relative to the wall it backs
+   * onto, or else to the first desk, or to the left wall of a floor without
+   * an agent (0089). The wall board is not a room prop of the arrangement and
+   * is left out: it follows the second window strip, which moves with the
+   * width (0064/FR-007).
    */
   function offsetsOf(floor: IsometricFloor): Map<string, Offset> {
     const desk = floor.desks[0]?.home ?? { x: floor.left, z: 0 };
+    const leftWall = { x: floor.left, z: desk.z };
+    const rightWall = { x: floor.left + floor.width, z: desk.z };
     return new Map(
       floor.roomProps.map(({ kind, slot, box }) => {
-        // The left slot of the CEO office hangs on the left wall, and the right
-        // one on the middle of the room, where the CEO desk stands, with or without the CEO.
+        const facing = facingOf(slot);
+        const isOnLeftWall = facing === "right" || slot === CEO_LEFT_SLOT;
         const reference =
-          {
-            [CEO_LEFT_SLOT]: { x: floor.left, z: desk.z },
-            [CEO_RIGHT_SLOT]: { x: floor.left + floor.width / 2, z: desk.z },
-          }[slot] ?? desk;
+          facing === "left" ? rightWall : isOnLeftWall ? leftWall : desk;
         const offset: Offset = {
           kind,
           isPlaced: box !== null,
@@ -772,7 +753,7 @@ describe("a resize that keeps the desk columns (0064/FR-002, SC-003)", () => {
   }
 
   for (const [from, to] of RESIZES) {
-    test(`from ${from} to ${to} CSS px and back, each prop keeps its kind and its place beside the desks, and only left-out or brought-back props differ`, () => {
+    test(`from ${from} to ${to} CSS px and back, each prop keeps its kind and its place beside the desks or against its wall, and only left-out or brought-back props differ`, () => {
       for (const { label, seed } of sweepCases()) {
         const small = layoutOf(seed, buildingWidthOf(from));
         const large = layoutOf(seed, buildingWidthOf(to));
@@ -896,8 +877,9 @@ describe("SC-002 on the placed props (0064/FR-002)", () => {
   const OFFICES = 1_000;
   const TEAMS_PER_OFFICE = 10;
   const TEAM_SIZE = 8;
-  const MAX_NON_DIFFERENT_PAIRS = 1;
-  const REQUIRED_SHARE = 0.9;
+  const PAIRS_PER_OFFICE = (TEAMS_PER_OFFICE * (TEAMS_PER_OFFICE - 1)) / 2;
+  /** The largest share of pairs of team floors that may not differ (0089, modifies 0064/SC-002). */
+  const MAX_ALIKE_PAIR_SHARE = 0.1;
   const ID_DRAWS = 2;
   const HEX_RADIX = 16;
   const HEX_DIGITS = 8;
@@ -950,25 +932,24 @@ describe("SC-002 on the placed props (0064/FR-002)", () => {
   });
 
   test(
-    "in at least 900 of 1,000 offices of 10 teams of 8 agents, at most 1 pair of team floors does not differ",
+    "over 1,000 offices of 10 teams of 8 agents, at most 10 percent of the pairs of team floors do not differ (0089)",
     () => {
       const next = seededPicker(hashText(seedText()));
-      let goodOffices = 0;
+      let alikePairs = 0;
       for (let office = 0; office < OFFICES; office++) {
         const teams = Array.from({ length: TEAMS_PER_OFFICE }, () => ({
           id: teamIdFrom(next),
           size: TEAM_SIZE,
         }));
-        const layout = layoutOf({ teams }, BUILDING_WIDTH_1200);
-        if (nonDifferentPairsOf(layout) <= MAX_NON_DIFFERENT_PAIRS) {
-          goodOffices++;
-        }
+        alikePairs += nonDifferentPairsOf(
+          layoutOf({ teams }, BUILDING_WIDTH_1200),
+        );
       }
-      const share = goodOffices / OFFICES;
+      const share = alikePairs / (OFFICES * PAIRS_PER_OFFICE);
       console.log(
-        `SC-002 on placed props (seed ${seedText()}): share ${share.toFixed(3)} of ${OFFICES} offices (required ${REQUIRED_SHARE})`,
+        `SC-002 on placed props (seed ${seedText()}): ${share.toFixed(3)} of the pairs do not differ (at most ${MAX_ALIKE_PAIR_SHARE})`,
       );
-      expect(share).toBeGreaterThanOrEqual(REQUIRED_SHARE);
+      expect(share).toBeLessThanOrEqual(MAX_ALIKE_PAIR_SHARE);
     },
     TEST_TIMEOUT_MS,
   );
@@ -1160,11 +1141,7 @@ describe("the wall board (0064/D12, FR-007)", () => {
       if ((floor.wallBoard?.box ?? null) === null) continue;
       const bareLayout = layoutOf(teamOf(size), BOARD_SCENE_TEAM_OF_8, false);
       const bare = floorOfKind(bareLayout, "team");
-      const { frame, obstacles } = placementOf(
-        bareLayout,
-        bare,
-        COLUMNS_AT_1128,
-      );
+      const { frame, obstacles } = placementOf(bareLayout, bare);
       const alone = placeRoomProps(
         arrangementOf({
           floorKey: bare.floor.id,
@@ -1221,19 +1198,19 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
     depth: number;
   }
 
-  /** Every kind at every sub-position of every slot of the floor that the check of D3 lets stand. */
+  /** Every kind of every slot of the floor that the check of D3 lets stand. */
   function candidatesOf(
     floor: IsometricFloor,
     columns: number,
     { frame, obstacles }: Placement,
   ): Candidate[] {
-    return capacitySpotsOf(floor, columns).flatMap(({ slot, kind, spot }) => {
-      const [placed] = placeRoomProps([{ kind, slot: spot }], frame, obstacles);
+    return capacitySpotsOf(floor, columns).flatMap(({ slot, kind }) => {
+      const [placed] = placeRoomProps([{ kind, slot }], frame, obstacles);
       if (placed.box === null) return [];
       return [
         {
           slot,
-          name: `${kind}@${spot}`,
+          name: `${kind}@${slot}`,
           screen: frame.screenBoxOf(placed.box),
           depth: frame.depthOf(placed.box),
         },
@@ -1295,7 +1272,7 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
             expect(
               placed.roomProps.map(({ kind, slot }) => ({ kind, slot })),
             ).toEqual([...drawn]);
-            const placement = placementOf(layout, floor, columns);
+            const placement = placementOf(layout, floor);
             const candidates = candidatesOf(floor, columns, placement);
             checkedCount += candidates.length;
             return hiddenCandidatesOf(
@@ -1327,7 +1304,7 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
       interface Measurement {
         where: string;
         input: ArrangementInput;
-        spot: string;
+        slot: string;
         kind: RoomKind;
         isPlaced: boolean;
       }
@@ -1338,41 +1315,41 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
             const layout = layoutOf(seedOfType(type, deskCount), width, false);
             const floor = floorOfKind(layout, type);
             const columns = columnsOf(floor, index + 1);
-            const { frame, obstacles } = placementOf(layout, floor, columns);
+            const { frame, obstacles } = placementOf(layout, floor);
             const input = {
               floorKey: floor.floor.id,
               columns,
               deskCount: floor.desks.length,
             };
             const where = `${type} of ${deskCount} at ${columns} columns`;
-            const isPlaced = (kind: RoomKind, spot: string) =>
-              placeRoomProps([{ kind, slot: spot }], frame, obstacles)[0]
-                .box !== null;
+            const isPlaced = (kind: RoomKind, slot: string) =>
+              placeRoomProps([{ kind, slot }], frame, obstacles)[0].box !==
+              null;
             for (const { kind, slot } of arrangementOf(input)) {
               if (!isPlaced(kind, slot)) {
                 drift.push(`${where}: ${kind}@${slot} is drawn, not placed`);
               }
             }
-            return capacitySpotsOf(floor, columns).map(({ kind, spot }) => ({
+            return capacitySpotsOf(floor, columns).map(({ kind, slot }) => ({
               where,
               input,
-              spot,
+              slot,
               kind,
-              isPlaced: isPlaced(kind, spot),
+              isPlaced: isPlaced(kind, slot),
             }));
           }),
         ),
       );
       const keptEverywhere = new Map<string, boolean>();
-      for (const { input, spot, kind, isPlaced } of measurements) {
-        const id = `${fitKeyOf(input, spot)}|${kind}`;
+      for (const { input, slot, kind, isPlaced } of measurements) {
+        const id = `${fitKeyOf(input, slot)}|${kind}`;
         keptEverywhere.set(id, (keptEverywhere.get(id) ?? true) && isPlaced);
       }
-      for (const { where, input, spot, kind } of measurements) {
-        const id = `${fitKeyOf(input, spot)}|${kind}`;
-        if (fitsAt(input, spot, kind) !== keptEverywhere.get(id)) {
+      for (const { where, input, slot, kind } of measurements) {
+        const id = `${fitKeyOf(input, slot)}|${kind}`;
+        if (fitsAt(input, slot, kind) !== keptEverywhere.get(id)) {
           drift.push(
-            `${where}: ${kind}@${spot} is ${keptEverywhere.get(id) ? "kept, not listed" : "listed, not kept"}`,
+            `${where}: ${kind}@${slot} is ${keptEverywhere.get(id) ? "kept, not listed" : "listed, not kept"}`,
           );
         }
       }

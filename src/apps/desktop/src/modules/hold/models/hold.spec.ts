@@ -10,6 +10,8 @@ import {
   type Hold,
 } from "./hold";
 import {
+  agentsChangeStructureOf,
+  agentsChangeStructureValue,
   agentsManageSchedulesOf,
   agentsManageSchedulesValue,
   firstLimitProblem,
@@ -17,6 +19,7 @@ import {
   LIMIT_SETTINGS,
   limitProblem,
   SCHEDULE_SETTINGS,
+  STRUCTURE_SETTINGS,
   TEMP_SETTINGS,
   tempProblem,
   type TempSetting,
@@ -231,5 +234,41 @@ describe("schedule cap setting", () => {
       schedule_cap: "201",
     };
     expect(firstLimitProblem(values)?.limit.label).toBe("Schedule cap");
+  });
+});
+
+describe("structure settings", () => {
+  const [limit] = STRUCTURE_SETTINGS;
+
+  test("the limit row is named, defaults to 20, and takes 1 to 100", () => {
+    expect(limit.label).toBe("Structure changes by one agent");
+    expect(limit.key).toBe("limit_structure_changes_per_agent");
+    expect(limit.defaultValue).toBe(20);
+    for (const text of ["1", "20", " 100 "]) {
+      expect(tempProblem(text, limit)).toBeNull();
+    }
+    for (const text of ["0", "101", "2.5", "abc", ""]) {
+      expect(tempProblem(text, limit)).toBe(limit.invalidMessage);
+    }
+  });
+
+  test("a refused structure limit names its label in the first problem", () => {
+    const values = {
+      ...Object.fromEntries(
+        [...LIMIT_SETTINGS, ...TEMP_SETTINGS, ...SCHEDULE_SETTINGS].map(
+          (setting) => [setting.key, String(setting.defaultValue)],
+        ),
+      ),
+      [limit.key]: "101",
+    };
+    expect(firstLimitProblem(values)?.limit.label).toBe(limit.label);
+  });
+
+  test("the structure switch reads on unless it is stored as off", () => {
+    expect(agentsChangeStructureOf("")).toBe(true);
+    expect(agentsChangeStructureOf("on")).toBe(true);
+    expect(agentsChangeStructureOf("off")).toBe(false);
+    expect(agentsChangeStructureValue(false)).toBe("off");
+    expect(agentsChangeStructureValue(true)).toBe("on");
   });
 });

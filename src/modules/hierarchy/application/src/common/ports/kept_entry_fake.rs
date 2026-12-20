@@ -14,6 +14,7 @@ use crate::commands::send_directive::WaitingDirective;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum KeptCall {
     Insert(EntryId),
+    InsertAtHead(EntryId),
     Replace { old: EntryId, new: EntryId },
     MarkTyping(EntryId, bool),
     UpdateBody(EntryId),
@@ -33,6 +34,7 @@ impl KeptCall {
     fn method(&self) -> &'static str {
         match self {
             Self::Insert(_) => "insert",
+            Self::InsertAtHead(_) => "insert_at_head",
             Self::Replace { .. } => "replace",
             Self::MarkTyping(..) => "mark_typing",
             Self::UpdateBody(_) => "update_body",
@@ -103,6 +105,10 @@ impl FakeKeptStore {
 impl KeptEntryStore for FakeKeptStore {
     fn insert(&self, entry: &WaitingDirective) -> Result<(), String> {
         self.record(KeptCall::Insert(entry.entry_id))
+    }
+
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        self.record(KeptCall::InsertAtHead(entry.entry_id))
     }
 
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {

@@ -108,7 +108,19 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
         .iter()
         .filter_map(|entry| entry["action"].as_str())
         .collect();
-    assert_eq!(kinds, ["create", "start", "continue"]);
+    let (kinds, not_hidden) = support::without_not_hidden(kinds);
+    assert_eq!(
+        kinds,
+        [
+            "create",
+            "briefing_given",
+            "start",
+            "briefing_given",
+            "continue"
+        ]
+    );
+    // The start and the continue each start a session.
+    assert_eq!(not_hidden, support::not_hidden_entries_for(2), "{actions}");
     office.serving.stop().await;
 }
 
@@ -174,7 +186,7 @@ async fn a_stopped_agent_attaches_to_the_output_of_its_last_session() {
 fn fake_codex_body(office: &Office) -> String {
     let records = office.records_path().display();
     format!(
-        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' $$)\"\nstty raw -echo\necho ready\n\
+        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' \"$unique\")\"\nstty raw -echo\necho ready\n\
          until [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\nday=\"$HOME/.codex/sessions/2026/11/15\"\nmkdir -p \"$day\"\n\
          printf '{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"%s\",\"cwd\":\"%s\"}}}}\\n' \"$id\" \"$PWD\" > \"$day/rollout-$id.jsonl\"\n\
          printf '%s' \"$id\" > {records}/own-$tag\nsleep 30"
@@ -338,10 +350,13 @@ async fn a_codex_session_of_the_same_folder_written_before_the_first_line_is_not
 /// into its SQLite index; the test writes that row (`write_agy_index_row`).
 fn fake_agy_body(office: &Office) -> String {
     let records = office.records_path().display();
+    // `-i <text>` (the briefing) submits at the start, so the conversation is
+    // made then; without it, at the first line.
     format!(
-        "printf '%s\\n' \"$@\" > {records}/agy-args-$$\nid=\"$(printf '00000000-0000-4000-8000-%012d' $$)\"\nfor argument; do [ \"$previous\" = --conversation ] && id=\"$argument\"; previous=\"$argument\"; done\n\
-         stty raw -echo\necho ready\nuntil [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\n\
-         d=\"$HOME/.gemini/antigravity-cli/conversations\"\nmkdir -p \"$d\"\n: > \"$d/$id.db\"\nprintf '%s' \"$id\" > {records}/own-agy\nsleep 30"
+        "printf '%s\\n' \"$@\" > {records}/agy-args-$unique\nid=\"$(printf '00000000-0000-4000-8000-%012d' \"$unique\")\"\nfor argument; do [ \"$previous\" = --conversation ] && id=\"$argument\"; [ \"$argument\" = -i ] && submitted=1; previous=\"$argument\"; done\n\
+         make() {{ d=\"$HOME/.gemini/antigravity-cli/conversations\"; mkdir -p \"$d\"; : > \"$d/$id.db\"; printf '%s' \"$id\" > {records}/own-agy; }}\n\
+         [ -n \"$submitted\" ] && make\nstty raw -echo\necho ready\nuntil [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\n\
+         [ -n \"$submitted\" ] || make\nsleep 30"
     )
 }
 
@@ -399,35 +414,6 @@ async fn a_lone_agy_agent_gets_its_conversation_id_and_continues_it() {
             .find(|arguments| arguments.contains(&continue_line))
     })
     .await;
-    client.ask("agent.stop", json!({"agent_id": agent})).await;
-    office.serving.stop().await;
-}
-
-/// `agy` makes its conversation only at the first submit, like codex: a run
-/// started with no task takes the id of the conversation that the first line
-/// made, not one of the same folder made before that line.
-#[tokio::test]
-async fn an_agy_conversation_of_the_same_folder_made_before_the_first_line_is_not_taken() {
-    let office = Office::open().await;
-    office.clis.add("agy", &fake_agy_body(&office));
-    let mut client = office.client().await;
-    let agent = client.create_agent(&office, "Ana", "agy", None).await;
-    client.start(&agent).await;
-    client.wait_for_status(&agent, "waiting_for_input").await;
-    let conversations = office
-        .clis
-        .home_folder()
-        .join(".gemini/antigravity-cli/conversations");
-    fs::create_dir_all(&conversations).expect("conversations folder");
-    let foreign = "11111111-1111-4111-8111-111111111111";
-    fs::write(conversations.join(format!("{foreign}.db")), "").expect("foreign conversation");
-    write_agy_index_row(&office, foreign);
-
-    send_first_line(&mut client, &agent).await;
-
-    let own = wait_for("the conversation file", || own_id(&office, "agy")).await;
-    write_agy_index_row(&office, &own);
-    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
     client.ask("agent.stop", json!({"agent_id": agent})).await;
     office.serving.stop().await;
 }

@@ -538,13 +538,14 @@ async fn a_misspelt_agent_id_is_refused_and_never_releases_the_office_hold() {
 }
 
 #[tokio::test]
-async fn an_agent_connection_asking_for_a_hold_is_refused_as_not_allowed() {
+async fn an_agent_connection_asking_for_a_hold_is_refused_as_the_persons() {
     let setup = setup().await;
 
     let answer = setup.call("hold.set", &json!({})).await;
 
-    assert!(
-        refusal_message(&answer).contains("an agent may only create, start, stop"),
+    assert_eq!(
+        refusal_message(&answer),
+        "only the person does this",
         "{answer}"
     );
 }
@@ -570,8 +571,10 @@ async fn an_agent_connection_asking_to_change_a_place_or_a_name_is_refused_and_r
 
     for (kind, request) in &requests {
         let answer = setup.call(kind, request).await;
+        // These kinds reach the structure route of 0074, which refuses a
+        // team lead by its role.
         assert!(
-            refusal_message(&answer).contains("an agent may only create, start, stop"),
+            refusal_message(&answer).contains("only a CEO agent"),
             "{kind}: {answer}"
         );
     }

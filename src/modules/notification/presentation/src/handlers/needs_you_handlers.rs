@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use kernel::AgentId;
+use notification_application::commands::confirmations::ConfirmationService;
 use notification_application::common::errors::NotificationApplicationError;
 use notification_domain::NeedsYouItem;
 use serde_json::{Value, json};
@@ -11,7 +12,7 @@ use wire::{Request, Response};
 use super::handler_error::HandlerError;
 use super::notification_handlers::parse_id;
 use crate::contracts::{DismissNeedsYouRequest, ListNeedsYouRequest};
-use crate::mappings::needs_you_item_json;
+use crate::mappings::{needs_you_item_json, with_confirmations};
 
 /// The request types of the Needs you queue all start with this prefix.
 pub const NEEDS_YOU_REQUEST_PREFIX: &str = "needs_you.";
@@ -44,12 +45,40 @@ pub trait NeedsYouUseCases: Send + Sync {
 #[derive(Clone)]
 pub struct NeedsYouHandlers {
     use_cases: Arc<dyn NeedsYouUseCases>,
+    confirmations: Option<Arc<ConfirmationService>>,
 }
 
 impl NeedsYouHandlers {
     #[must_use]
     pub fn new(use_cases: Arc<dyn NeedsYouUseCases>) -> Self {
-        Self { use_cases }
+        Self {
+            use_cases,
+            confirmations: None,
+        }
+    }
+
+    /// Adds the open confirmation items to every list this handler answers
+    /// (0074 D7).
+    #[must_use]
+    pub fn with_confirmations(mut self, confirmations: Arc<ConfirmationService>) -> Self {
+        self.confirmations = Some(confirmations);
+        self
+    }
+
+    /// The items in their wire form with the open confirmation items among
+    /// them: what `needs_you.list` answers and `needs_you.changed` carries.
+    ///
+    /// # Errors
+    /// `Storage` when the confirmation items cannot be read.
+    pub fn entries_json(
+        &self,
+        items: &[NeedsYouItem],
+    ) -> Result<Vec<Value>, NotificationApplicationError> {
+        let entries = self.use_cases.items_json(items);
+        match &self.confirmations {
+            Some(confirmations) => Ok(with_confirmations(entries, &confirmations.list_open()?)),
+            None => Ok(entries),
+        }
     }
 
     /// True for the requests that these handlers answer.
@@ -61,10 +90,11 @@ impl NeedsYouHandlers {
     #[must_use]
     pub fn handle(&self, request: &Request) -> Response {
         let id = request.id;
-        match self.route(request) {
-            Ok(items) => {
-                Response::success(id, json!({ "items": self.use_cases.items_json(&items) }))
-            }
+        let entries = self
+            .route(request)
+            .and_then(|items| self.entries_json(&items).map_err(HandlerError::from));
+        match entries {
+            Ok(entries) => Response::success(id, json!({ "items": entries })),
             Err(error) => Response::failure(id, error.code, error.message),
         }
     }

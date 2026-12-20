@@ -60,6 +60,10 @@ pub enum AgentError {
     UnknownDeliveryEnd(String),
     #[error("a task text has at most 8,192 characters")]
     TaskTextTooLong,
+    #[error("A persona holds line breaks and no other control character")]
+    PersonaControlCharacter,
+    #[error("A persona has at most 2,000 characters")]
+    PersonaTooLong,
     #[error("unknown task source: {0}")]
     UnknownTaskSource(String),
     #[error("unknown agent status: {0}")]

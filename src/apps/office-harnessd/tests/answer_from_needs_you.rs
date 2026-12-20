@@ -556,10 +556,13 @@ fn takes_the_line(records: &Path, name: &str) -> String {
     )
 }
 
-/// A turn that goes on until the test releases it, then an input box.
+/// A turn that goes on until the test releases it, then an input box. Each
+/// tick line has its own number: once the screen is full, the same line again
+/// scrolls the screen to what it was, which changes no cell and so ends no
+/// quiet period, and the agent would show `waiting for input` mid-turn.
 fn works_until_released(records: &Path, name: &str) -> String {
     format!(
-        "while [ ! -e {}/{RELEASE_FILE} ]; do echo tick; sleep 0.1; done\n{}",
+        "tick=0\nwhile [ ! -e {}/{RELEASE_FILE} ]; do tick=$((tick+1)); echo \"tick $tick\"; sleep 0.1; done\n{}",
         records.display(),
         takes_the_line(records, name)
     )

@@ -10,6 +10,7 @@
   import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
   import { TerminalSection } from "../../terminal";
+  import { ThemeChoiceSection } from "../../theme-choice";
   import { TokenSection } from "../../token";
   import { WorktreeDependenciesSection } from "../../worktree-dependencies";
   import type { PanelStore } from "../state/panel-store.svelte";
@@ -23,7 +24,7 @@
   let { store, onannounce }: Props = $props();
 
   const HEADING_ID = "settings-heading";
-  // The order and words of the groups (0049/FR-001 as 0071 modified it).
+  // The order and words of the groups (0049/FR-001 as 0083 modified it).
   const GROUPS = {
     safety: {
       id: "settings-safety-heading",
@@ -44,7 +45,8 @@
     appearance: {
       id: "settings-appearance-heading",
       title: "Appearance",
-      description: "How the app icon and the accent color look.",
+      description:
+        "Light or dark, and the colors of the app icon and the window.",
     },
     security: {
       id: "settings-security-heading",
@@ -117,13 +119,14 @@
 {/snippet}
 
 {#snippet appearanceGroup()}
+  <ThemeChoiceSection />
   <IconColorSection {onannounce} />
 {/snippet}
 
 {#snippet securityGroup()}
   {#key replaceCount}
     <SecretsSection controller={store.secrets} {agents} {onannounce} />
-    <TokenSection controller={store.token} />
+    <TokenSection controller={store.token} protection={store.protection} />
   {/key}
   <OfficeBackupSection controller={store.backup} {onannounce} />
 {/snippet}

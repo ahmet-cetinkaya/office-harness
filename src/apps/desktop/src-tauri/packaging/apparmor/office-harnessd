@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Lets the office server make the user namespace of an agent session, in
+# which the private files of the office are hidden (0080 D8). Ubuntu 23.10
+# and later refuses unprivileged user namespaces to a program without such
+# a profile. The profile changes nothing else: the program stays unconfined.
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile office-harnessd /usr/bin/office-harnessd flags=(unconfined) {
+  userns,
+
+  include if exists <local/office-harnessd>
+}

@@ -13,11 +13,20 @@
     size: number;
     /** A palette to show; without one the icon follows the icon color choice. */
     palette?: IconPalette;
+    /**
+     * The view box units cut from each side of the tile, for a larger
+     * building in a small icon; 0 shows the whole tile.
+     */
+    tileInset?: number;
   }
 
-  let { size, palette }: Props = $props();
+  let { size, palette, tileInset = 0 }: Props = $props();
 
   const shown = $derived(palette ?? $iconColor.palette);
+  const parts = $derived(paintedParts(shown));
+  const tileSide = $derived(ICON_VIEW_SIDE - 2 * tileInset);
+  // The corner keeps the share of the tile it has in the app icon.
+  const tileRadius = $derived((TILE_RADIUS * tileSide) / ICON_VIEW_SIDE);
 </script>
 
 <!-- The palette's own colors, not tokens: this is the app icon itself. -->
@@ -25,16 +34,18 @@
   aria-hidden="true"
   width={size}
   height={size}
-  viewBox="0 0 {ICON_VIEW_SIDE} {ICON_VIEW_SIDE}"
+  viewBox={`${tileInset} ${tileInset} ${tileSide} ${tileSide}`}
   class="shrink-0"
 >
   <rect
-    width={ICON_VIEW_SIDE}
-    height={ICON_VIEW_SIDE}
-    rx={TILE_RADIUS}
+    x={tileInset}
+    y={tileInset}
+    width={tileSide}
+    height={tileSide}
+    rx={tileRadius}
     fill={shown.tile}
   />
-  {#each paintedParts(shown) as part (part.path)}
+  {#each parts as part (part.path)}
     <path fill={part.fill} d={part.path} />
   {/each}
 </svg>

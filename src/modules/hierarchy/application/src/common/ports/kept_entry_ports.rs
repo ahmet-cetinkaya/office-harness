@@ -21,6 +21,15 @@ pub trait KeptEntryStore: Send + Sync {
     /// The storage message.
     fn insert(&self, entry: &WaitingDirective) -> Result<(), String>;
 
+    /// Adds the entry before every row of its target whose typing has not
+    /// begun, and after the rows whose typing began: the place that
+    /// `DirectiveQueue::push_at_head` gives it in memory. A restart then
+    /// restores the same order.
+    ///
+    /// # Errors
+    /// The storage message.
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String>;
+
     /// Replaces the entry `old` with `new` in one transaction; the new row
     /// takes the place in the order of the old one.
     ///

@@ -338,6 +338,7 @@ fn lead_seed(
         project_id,
         additions: None,
         worktree: None,
+        persona: None,
     })
 }
 

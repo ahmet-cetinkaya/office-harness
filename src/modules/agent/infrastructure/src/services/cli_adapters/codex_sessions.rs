@@ -240,7 +240,10 @@ impl SessionFileTracking {
             match self.layout.read(&file) {
                 SessionFile::Incomplete => {}
                 SessionFile::Session(meta)
-                    if same_folder(&meta.working_folder, &self.working_folder) =>
+                    if meta
+                        .working_folders
+                        .iter()
+                        .any(|folder| same_folder(folder, &self.working_folder)) =>
                 {
                     ids.push(meta.id);
                 }
@@ -285,7 +288,10 @@ impl SessionTracking for SessionFileTracking {
 
 pub struct SessionMeta {
     pub id: String,
-    pub working_folder: PathBuf,
+    /// The folders that the session works in. The session belongs to a start
+    /// in any of them: `agy` lists the folders of `--add-dir` with the one it
+    /// started in, sorted, so which one it started in is not known.
+    pub working_folders: Vec<PathBuf>,
 }
 
 fn session_files(layout: &dyn SessionLayout, root: &Path) -> Vec<PathBuf> {
@@ -366,7 +372,7 @@ fn read_session_file(file: &Path) -> SessionFile {
     match (id, folder) {
         (Some(id), Some(folder)) if is_uuid(id) => SessionFile::Session(SessionMeta {
             id: id.to_owned(),
-            working_folder: PathBuf::from(folder),
+            working_folders: vec![PathBuf::from(folder)],
         }),
         _ if is_complete => SessionFile::Rejected,
         _ => SessionFile::Incomplete,

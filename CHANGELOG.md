@@ -4,23 +4,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-### Added
-
-- A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
-- A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
-
-### Changed
-
-- The palette that you pick under "App icon color" in Settings now colors the whole window, not only the accent: the background, panels, cards, text, muted text, borders, and focus mark take the hue of the palette, in the dark and the light theme. Teal and navy keeps the neutral gray look. Signs that something needs you, the status colors, the terminal, and the office scene keep their colors.
-
-### Fixed
-
-- The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
-- The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
-
-## [0.1.0] - 2026-12-17
-
-First release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
+There is no release yet. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
 ### Added
 
@@ -49,6 +33,18 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - Open an agent project folder in your code editor and pick folders with the system folder dialog.
 - Screen reader support and keyboard access across the app.
 - Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed. Each installer includes the licenses of the third-party packages it ships, in the `THIRD_PARTY_LICENSES` file.
+- Reorder the view tabs: press and hold a tab, then drag it to a new place. Escape cancels. With a tab focused, Ctrl+Shift+Left or Right (Cmd+Shift on macOS) moves it. The order of the view tabs stays after a restart.
+- A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
+- A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
+
+### Changed
+
+- The palette that you pick under "App icon color" in Settings now colors the whole window, not only the accent: the background, panels, cards, text, muted text, borders, and focus mark take the hue of the palette, in the dark and the light theme. Teal and navy keeps the neutral gray look. Signs that something needs you, the status colors, the terminal, and the office scene keep their colors.
+
+### Fixed
+
+- The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
+- The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 
 ### Security
 

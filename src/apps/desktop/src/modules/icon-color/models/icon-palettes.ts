@@ -101,11 +101,12 @@ export const ICON_PALETTES: readonly IconPalette[] = [
   {
     id: "github-dark",
     name: "Dark (GitHub style)",
+    // GitHub Primer's canvas, foreground, and accent blues (0083).
     tile: "#0D1117",
-    roof: "#E6EDF3",
-    frontWall: "#3FB950",
-    sideWall: "#238636",
-    accent: { dark: "#3fb950", light: "#256c2f" },
+    roof: "#F0F6FC",
+    frontWall: "#4493F8",
+    sideWall: "#1F6FEB",
+    accent: { dark: "#4493f8", light: "#0969da" },
   },
   {
     id: "monokai",

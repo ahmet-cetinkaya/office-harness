@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use access_application::commands::authenticate_agent_call::AgentAuthenticationHandler;
 use access_application::commands::authenticate_connection::AuthenticationHandler;
+use agent_application::common::briefing_service::BriefingService;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::commands::send_report::SendReportHandler;
@@ -12,8 +13,8 @@ use kernel::TextRedactor;
 use tokio::sync::{Semaphore, watch};
 
 use crate::bridges::{
-    BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NotificationBridge,
-    ScheduleAgentSettings,
+    BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NeedsYouBridge,
+    NotificationBridge, ScheduleAgentSettings, StructureAgentSettings,
 };
 
 use super::agent_requests::AgentGateway;
@@ -27,6 +28,7 @@ use super::hold_requests::HoldGateway;
 use super::hook_requests::HookGateway;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
+use super::protection_requests::ProtectionGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -63,6 +65,9 @@ pub struct ServerState {
     /// (FR-008): a request an agent sends names an agent in its own subtree,
     /// or it never reaches a use case.
     pub hierarchy_tree: Arc<TreeQuery>,
+    /// The briefing of each agent and the answer of "who am I" (0068 D10,
+    /// D11).
+    pub briefing: BriefingService,
     /// Tells the paths of an agent, a hook, and a terminal whether an agent
     /// is archived (0044 D10, D11).
     pub archive_guard: ArchiveGuard,
@@ -79,6 +84,9 @@ pub struct ServerState {
     /// The user's `office.export.*` and `office.import.*` requests (0061).
     /// The agent connection never routes requests to it.
     pub office_backup: OfficeBackupGateway,
+    /// The user's `office.protection` request (0080/FR-005). The agent
+    /// connection never routes requests to it.
+    pub protection: ProtectionGateway,
     /// The user's `secret.*` requests and the agent's `secret.available` and
     /// `secret.get` (0026). Only the agent connection routes the second pair.
     pub secrets: SecretGateway,
@@ -103,8 +111,18 @@ pub struct ServerState {
     /// The office setting that decides whether an agent edits definitions
     /// (0037).
     pub definition_agent_settings: Arc<DefinitionAgentSettings>,
+    /// The office setting that decides whether an agent changes the office
+    /// structure (0074).
+    pub structure_agent_settings: Arc<StructureAgentSettings>,
+    /// Taken by an agent's definition change and by the accept of a grant
+    /// item from its fingerprint check to its approval, so no change lands
+    /// between the values the person saw and the grant (0074 B1).
+    pub definition_turn: Arc<tokio::sync::Mutex<()>>,
     /// Tells the person of a definition change by an agent (0037/FR-008).
     pub notifications: Arc<NotificationBridge>,
+    /// Opens, decides, and lists the confirmation items of agents' requests
+    /// (0074 D7).
+    pub needs_you: Arc<NeedsYouBridge>,
     /// The `board.*` requests (0027). The user's connection routes them here;
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.

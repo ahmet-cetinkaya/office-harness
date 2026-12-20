@@ -3,6 +3,7 @@
 import { mount } from "svelte";
 import App from "./app.svelte";
 import { startIconColor } from "./modules/icon-color";
+import { showSystemTheme, startThemeChoice } from "./modules/theme-choice";
 import {
   currentThemeEventWindow,
   followSystemTheme,
@@ -14,7 +15,9 @@ if (!root) {
   throw new Error("The page has no #app element to mount into.");
 }
 
-followSystemTheme(window, document.documentElement, currentThemeEventWindow());
+// The saved theme choice first, so the first frame shows it (0083/FR-006).
+startThemeChoice();
+followSystemTheme(window, showSystemTheme, currentThemeEventWindow());
 // Before the mount, so the first frame shows the saved accent (0071/FR-004).
 startIconColor();
 mount(App, { target: root });

@@ -2,7 +2,14 @@
 
 import type { Agent, Project } from "../../agent";
 import { roleText, type HierarchyTree } from "../../hierarchy";
-import { rowOf, type NeedsYouItem, type NeedsYouRow } from "../../needs-you";
+import {
+  confirmationRowOf,
+  rowOf,
+  type ConfirmationEntry,
+  type ConfirmationRow,
+  type NeedsYouItem,
+  type NeedsYouRow,
+} from "../../needs-you";
 
 /** The project choice that shows the agents of every project. */
 export const ALL_PROJECTS = null;
@@ -113,4 +120,26 @@ export function needsYouRowsOf(
       ),
     ];
   });
+}
+
+/**
+ * The Needs you rows of the confirmation entries. The names of agents, temps,
+ * and teams come from the office and the tree; an id that is in neither reads
+ * as gone.
+ */
+export function needsYouConfirmationRowsOf(
+  entries: ConfirmationEntry[],
+  now: number,
+  agents: Agent[],
+  archivedAgents: Agent[],
+  teamNames: ReadonlyMap<string, string>,
+): ConfirmationRow[] {
+  const names = new Map([
+    ...teamNames,
+    ...[...archivedAgents, ...agents].map((agent): [string, string] => [
+      agent.id,
+      agent.name,
+    ]),
+  ]);
+  return entries.map((entry) => confirmationRowOf(entry, names, now));
 }

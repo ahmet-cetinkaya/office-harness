@@ -2,6 +2,7 @@
 
 mod agent_command;
 mod agent_worktree;
+mod approved_settings;
 mod archive_mark;
 mod display_name;
 mod entity_ids;
@@ -9,6 +10,7 @@ mod env_entry;
 mod exit_result;
 mod objective;
 mod office_additions;
+mod persona;
 mod session_name;
 mod settings;
 mod task_text;
@@ -19,6 +21,10 @@ pub use agent_worktree::{
     AgentWorktree, BRANCH_PREFIX, base_ref, branch_slug, free_branch_name, is_commit_id,
     is_office_branch_name,
 };
+pub use approved_settings::{
+    AgentChangeMark, ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite,
+    PendingValue,
+};
 pub use archive_mark::ArchiveMark;
 pub use display_name::DisplayName;
 pub use entity_ids::{FinishedTempId, MachineId, SessionId, TaskDeliveryId, TaskSessionId};
@@ -28,6 +34,7 @@ pub use exit_result::ExitResult;
 pub use kernel::ProjectId;
 pub use objective::{OBJECTIVE_MAX_CHARS, Objective};
 pub use office_additions::OfficeAdditions;
+pub use persona::{PERSONA_MAX_CHARS, Persona};
 pub use session_name::{SESSION_NAME_MAX_CHARS, SessionName};
 pub use settings::{SettingKey, Settings};
 pub use task_text::{TASK_TEXT_MAX_CHARS, TaskSource, TaskText};

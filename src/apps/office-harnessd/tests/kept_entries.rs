@@ -108,8 +108,25 @@ struct World {
 
 impl World {
     async fn open() -> Self {
-        let options = options();
-        let office = Box::pin(Office::open_with_options(FakeClis::new(), options)).await;
+        let office = Box::pin(Office::open_with_options(FakeClis::new(), options())).await;
+        Self::open_on(office).await
+    }
+
+    /// As `open`, with targets that count as waiting only after
+    /// `quiet_period_ms` without output, for a test whose `busy` targets
+    /// must take no entry for minutes: a loaded runner can stall their
+    /// output for seconds, and a target that looks idle gets its entry typed.
+    async fn open_with_quiet_period(quiet_period_ms: u64) -> Self {
+        let office = Box::pin(Office::open_with_options_and_quiet_period(
+            FakeClis::new(),
+            options(),
+            quiet_period_ms,
+        ))
+        .await;
+        Self::open_on(office).await
+    }
+
+    async fn open_on(office: Office) -> Self {
         office
             .clis
             .add("claude", &target_cli(office.records_path()));
@@ -124,7 +141,7 @@ impl World {
             lead,
             targets: Vec::new(),
             generation: 0,
-            options,
+            options: options(),
         };
         world.set_status(&world.lead.clone(), AgentStatus::Stopped);
         world.place(&world.lead.clone(), Role::Ceo, None);
@@ -352,9 +369,13 @@ impl World {
             .count()
     }
 
-    async fn stop(self) {
-        drop(self.client);
-        Box::pin(self.office.serving.stop()).await;
+    /// Boxed whole, because the world it moves in makes a future larger
+    /// than the lint allows in every test that awaits it.
+    fn stop(self) -> std::pin::Pin<Box<impl std::future::Future<Output = ()>>> {
+        Box::pin(async move {
+            drop(self.client);
+            self.office.serving.stop().await;
+        })
     }
 }
 
@@ -952,7 +973,8 @@ async fn five_targets_with_eight_minutes_counted_are_withdrawn_two_minutes_after
     const LOWER_BOUND: Duration = Duration::from_secs(60);
     const UPPER_BOUND: Duration = Duration::from_secs(180);
     const CHECK_MARGIN: Duration = Duration::from_secs(5);
-    let mut world = World::open().await;
+    const BUSY_QUIET_PERIOD_MS: u64 = 30_000;
+    let mut world = World::open_with_quiet_period(BUSY_QUIET_PERIOD_MS).await;
     for n in 0..TARGETS {
         world.add_target(&format!("member{n}"), "busy").await;
         world.send(n, &format!("counted {n}"));
@@ -999,15 +1021,20 @@ async fn five_targets_with_eight_minutes_counted_are_withdrawn_two_minutes_after
         (LOWER_BOUND..UPPER_BOUND).contains(&waited),
         "withdrawn after {waited:?}"
     );
+    // Each record follows the removal of its own row, so the record of the
+    // last target withdrawn may come just after the rows are all gone.
     for target in &world.targets {
-        assert!(
-            world
-                .audit(&target.id, "directive")
-                .iter()
-                .any(|row| row.says("not typed within 10 minutes")),
-            "{}",
-            target.name
-        );
+        wait_until_by(
+            &format!("the withdrawal record of {}", target.name),
+            Instant::now() + WAIT_LIMIT,
+            || {
+                world
+                    .audit(&target.id, "directive")
+                    .iter()
+                    .any(|row| row.says("not typed within 10 minutes"))
+            },
+        )
+        .await;
     }
     drop(database);
     world.stop().await;

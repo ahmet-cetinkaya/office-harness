@@ -5,11 +5,15 @@
 use std::sync::Mutex;
 
 use kernel::{AgentId, Timestamp};
-use notification_domain::{NeedsYouItem, Notification, NotificationEvent, NotificationId};
+use notification_domain::{
+    ConfirmationAction, ConfirmationItem, ConfirmationState, NeedsYouItem, Notification,
+    NotificationEvent, NotificationId,
+};
 
 use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{
-    AgentNameLookup, NeedsYouStore, NotificationClock, NotificationStore,
+    AgentNameLookup, ConfirmationStore, NeedsYouStore, NotificationClock, NotificationStore,
+    StoredOpening,
 };
 use crate::queries::list_notifications::LIST_LIMIT;
 
@@ -191,5 +195,199 @@ pub struct NoNames;
 impl AgentNameLookup for NoNames {
     fn name_of(&self, _agent_id: AgentId) -> String {
         String::new()
+    }
+}
+
+/// Keeps the confirmation items in memory with the store's rules.
+#[derive(Default)]
+pub struct MemoryConfirmations(Mutex<Vec<ConfirmationItem>>);
+
+fn make_stale(item: &mut ConfirmationItem, reason: &str, at: Timestamp) {
+    item.state = ConfirmationState::Stale;
+    item.reason = Some(reason.to_owned());
+    item.decided_at = Some(at);
+}
+
+impl MemoryConfirmations {
+    fn make_open_stale(
+        &self,
+        applies: impl Fn(&ConfirmationItem) -> bool,
+        reason: &str,
+        at: Timestamp,
+    ) -> Vec<ConfirmationItem> {
+        locked(&self.0)
+            .iter_mut()
+            .filter(|item| item.state == ConfirmationState::Open && applies(item))
+            .map(|item| {
+                make_stale(item, reason, at);
+                item.clone()
+            })
+            .collect()
+    }
+}
+
+impl ConfirmationStore for MemoryConfirmations {
+    fn open(
+        &self,
+        item: &ConfirmationItem,
+        replaced_reason: &str,
+        max_open: usize,
+    ) -> Result<StoredOpening, NotificationApplicationError> {
+        let mut items = locked(&self.0);
+        let replaced = items
+            .iter_mut()
+            .find(|stored| stored.state == ConfirmationState::Open && stored.has_key_of(item))
+            .map(|stored| {
+                make_stale(stored, replaced_reason, item.created_at);
+                Box::new(stored.clone())
+            });
+        let open_of_asker = items
+            .iter()
+            .filter(|stored| {
+                stored.state == ConfirmationState::Open && stored.asker_id == item.asker_id
+            })
+            .count();
+        if open_of_asker >= max_open {
+            return Ok(StoredOpening::CapReached);
+        }
+        items.push(item.clone());
+        Ok(StoredOpening::Opened { replaced })
+    }
+
+    fn claim(
+        &self,
+        item_id: &str,
+    ) -> Result<Option<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter_mut()
+            .find(|item| item.id == item_id && item.state == ConfirmationState::Open)
+            .map(|item| {
+                item.state = ConfirmationState::Deciding;
+                item.clone()
+            }))
+    }
+
+    fn finish(
+        &self,
+        item_id: &str,
+        state: ConfirmationState,
+        reason: Option<&str>,
+        at: Timestamp,
+    ) -> Result<bool, NotificationApplicationError> {
+        let mut items = locked(&self.0);
+        let Some(item) = items
+            .iter_mut()
+            .find(|item| item.id == item_id && item.state == ConfirmationState::Deciding)
+        else {
+            return Ok(false);
+        };
+        item.state = state;
+        item.reason = reason.map(str::to_owned);
+        item.decided_at = Some(at);
+        Ok(true)
+    }
+
+    fn decline(
+        &self,
+        item_id: &str,
+        at: Timestamp,
+    ) -> Result<Option<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter_mut()
+            .find(|item| item.id == item_id && item.state == ConfirmationState::Open)
+            .map(|item| {
+                item.state = ConfirmationState::Declined;
+                item.decided_at = Some(at);
+                item.clone()
+            }))
+    }
+
+    fn make_stale_for(
+        &self,
+        agent_id: AgentId,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(self.make_open_stale(|item| item.involves_agent(agent_id), reason, at))
+    }
+
+    fn make_stale_of_target(
+        &self,
+        target_id: &str,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(self.make_open_stale(|item| item.target_id == target_id, reason, at))
+    }
+
+    fn make_deciding_stale(
+        &self,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter_mut()
+            .filter(|item| item.state == ConfirmationState::Deciding)
+            .map(|item| {
+                make_stale(item, reason, at);
+                item.clone()
+            })
+            .collect())
+    }
+
+    fn make_grant_items_stale(
+        &self,
+        target_agent_id: AgentId,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        let target = target_agent_id.to_string();
+        Ok(self.make_open_stale(
+            |item| item.action == ConfirmationAction::GrantSecret && item.target_id == target,
+            reason,
+            at,
+        ))
+    }
+
+    fn list_open(&self) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter()
+            .filter(|item| item.state == ConfirmationState::Open)
+            .cloned()
+            .collect())
+    }
+
+    fn list_for_asker(
+        &self,
+        asker_id: AgentId,
+        since: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter()
+            .filter(|item| {
+                item.asker_id == asker_id
+                    && (item.state == ConfirmationState::Open || item.created_at >= since)
+            })
+            .cloned()
+            .collect())
+    }
+
+    fn get(&self, item_id: &str) -> Result<Option<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter()
+            .find(|item| item.id == item_id)
+            .cloned())
+    }
+
+    fn prune(&self, cutoff: Timestamp) -> Result<usize, NotificationApplicationError> {
+        let mut items = locked(&self.0);
+        let before = items.len();
+        items.retain(|item| {
+            item.state == ConfirmationState::Open
+                || item
+                    .decided_at
+                    .is_none_or(|decided_at| decided_at >= cutoff)
+        });
+        Ok(before - items.len())
     }
 }

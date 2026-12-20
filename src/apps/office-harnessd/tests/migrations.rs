@@ -522,3 +522,119 @@ fn an_office_from_before_the_archive_keeps_every_agent_team_hold_and_task_row_ac
         .expect("index");
     assert_eq!(archive_index, 1);
 }
+
+#[test]
+fn an_office_from_before_approved_settings_copies_the_current_command_and_folder_of_every_agent() {
+    const APPROVED_VERSION: usize = 17;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..APPROVED_VERSION - 1],
+        &[],
+    )
+    .expect("version 15");
+    connection
+        .execute_batch(
+            "INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, temp_objective, temp_creator)
+             VALUES ('plain', 'Pia', 'pia', 'claude --model x', '/work', 'm1', 'stopped', 1, NULL, NULL),
+                    ('nofolder', 'Nia', 'nia', 'codex', NULL, 'm1', 'stopped', 2, NULL, NULL),
+                    ('temp', 'Tim 1', 'tim 1', 'claude', '/tmp/t', 'm1', 'working', 3, 'fix it', 'user');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, archived_at, archived_by, archive_set_id)
+             VALUES ('old', 'Olga', 'olga', 'gemini', '/old', 'm1', 'stopped', 4, 9, 'user', 's1');",
+        )
+        .expect("data at version 15");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, SCRIPTS.len() - (APPROVED_VERSION - 1));
+    assert_eq!(ledger_versions(&connection), all_versions());
+    let rows: Vec<(String, String, Option<String>, String)> = connection
+        .prepare("SELECT id, approved_command, approved_folder, command FROM agent_agents ORDER BY created_at")
+        .expect("prepare")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    let approved: Vec<(&str, &str, Option<&str>)> = rows
+        .iter()
+        .map(|(id, command, folder, _)| (id.as_str(), command.as_str(), folder.as_deref()))
+        .collect();
+    assert_eq!(
+        approved,
+        [
+            ("plain", "claude --model x", Some("/work")),
+            ("nofolder", "codex", Some("")),
+            ("temp", "claude", Some("/tmp/t")),
+            ("old", "gemini", Some("/old")),
+        ]
+    );
+    let marked: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM agent_agents WHERE agent_command_by IS NOT NULL \
+             OR agent_command_at IS NOT NULL OR agent_folder_by IS NOT NULL \
+             OR agent_folder_at IS NOT NULL OR pending_command IS NOT NULL \
+             OR pending_folder IS NOT NULL OR pending_item_id IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )
+        .expect("marks");
+    assert_eq!(marked, 0);
+}
+
+#[test]
+fn an_office_from_before_the_briefing_keeps_every_agent_with_no_persona() {
+    const BRIEFING_VERSION: usize = 16;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..BRIEFING_VERSION - 1],
+        &[],
+    )
+    .expect("version 15");
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = ON;
+             INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, definition_version)
+             VALUES ('a1', 'Ana', 'ana', 'claude', '/work', 'm1', 'stopped', 1, 3),
+                    ('a2', 'Bo', 'bo', 'claude', '/work', 'm1', 'working', 2, 1);",
+        )
+        .expect("data at version 15");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, SCRIPTS.len() - (BRIEFING_VERSION - 1));
+    let (agents, without_persona, versions): (i64, i64, i64) = connection
+        .query_row(
+            "SELECT COUNT(*), SUM(persona IS NULL), SUM(definition_version) FROM agent_agents",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("agents");
+    assert_eq!((agents, without_persona, versions), (2, 2, 4));
+    connection
+        .execute(
+            "INSERT INTO agent_given_briefings (agent_id, text, given_at, way, source) \
+             VALUES ('a1', 'You are Ana.', 5, 'first_prompt', 'session_start')",
+            [],
+        )
+        .expect("a given briefing");
+    let wrong_way = connection.execute(
+        "INSERT INTO agent_given_briefings (agent_id, text, given_at, way, source) \
+         VALUES ('a2', '', 5, 'shouted', 'session_start')",
+        [],
+    );
+    assert!(wrong_way.is_err(), "the way is checked");
+    connection
+        .execute("DELETE FROM agent_agents WHERE id = 'a1'", [])
+        .expect("delete");
+    let briefings: i64 = connection
+        .query_row("SELECT COUNT(*) FROM agent_given_briefings", [], |row| {
+            row.get(0)
+        })
+        .expect("briefings");
+    assert_eq!(briefings, 0, "the briefing goes with its agent");
+}

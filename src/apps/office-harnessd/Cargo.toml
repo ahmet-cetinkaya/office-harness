@@ -71,10 +71,21 @@ futures-util.workspace = true
 tokio-tungstenite.workspace = true
 wire = { path = "../../shared/wire" }
 
-# The server asks the OS for no memory dump (0026/FR-013), through nix's safe
-# wrappers.
+# The server asks the OS for no memory dump (0026/FR-013) and moves the private
+# files between folder handles (0080/FR-004), and starts a session in its own
+# namespaces (0080/FR-002) and learns which process sent a session's status
+# (0080 D5), through nix's safe wrappers.
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["resource", "process", "user"] }
+nix = { workspace = true, features = [
+    "fs",
+    "mount",
+    "process",
+    "resource",
+    "sched",
+    "signal",
+    "socket",
+    "user",
+] }
 
 [dev-dependencies]
 access-domain = { path = "../../modules/access/domain" }
@@ -82,10 +93,18 @@ base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 
+# The shim tests try to trace the first process of a session (0080 D3).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["mount", "ptrace", "signal"] }
+
 # Crash and pause hooks for the backup tests (0061 SC-006). Never on by
 # default and never in a release build.
 [features]
 backup-failpoints = ["rusqlite/hooks"]
+# A stage of the session shim that fails or hangs on purpose, for the tests
+# of the unhidden start (0080 D5). Never on by default and never in a
+# release build.
+confine-fault = []
 
 [lints]
 workspace = true

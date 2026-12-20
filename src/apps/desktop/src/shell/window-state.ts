@@ -9,6 +9,7 @@ import {
 } from "../modules/notification";
 import type { SelectedPlace, StatusFilter } from "../modules/organization";
 import type { LayoutMode } from "./layout-mode";
+import { moveToSlot, normalizeOrder, placeInOrder } from "./tab-order";
 
 export type { SelectedPlace, StatusFilter };
 
@@ -56,8 +57,13 @@ export interface FileTab {
 
 export interface WindowState {
   middleView: MiddleView;
-  /** In navigation order; Office is always present. */
+  /** In the tab order; Office is always present. */
   openTabs: readonly MiddleView[];
+  /**
+   * Every middle view once, in the order the person set for the view tabs;
+   * navigation order until a tab moves (0082/FR-007).
+   */
+  tabOrder: readonly MiddleView[];
   /** File tabs in the order they opened, after the view tabs. */
   fileTabs: readonly FileTab[];
   /** The file tab that shows instead of the middle view, or null. */
@@ -95,6 +101,7 @@ export function initialWindowState(): WindowState {
   return {
     middleView: HOME_VIEW,
     openTabs: [HOME_VIEW],
+    tabOrder: MIDDLE_VIEWS,
     fileTabs: [],
     shownFileTab: null,
     lastBrowseView: HOME_VIEW,
@@ -117,16 +124,32 @@ function browseViewOf(view: MiddleView): BrowseView | null {
   return view === "office" || view === "organization" ? view : null;
 }
 
-function inNavigationOrder(views: readonly MiddleView[]): MiddleView[] {
-  return MIDDLE_VIEWS.filter((view) => views.includes(view));
+function inTabOrder(
+  order: readonly MiddleView[],
+  views: readonly MiddleView[],
+): MiddleView[] {
+  return order.filter((view) => views.includes(view));
 }
 
-/** Shows a view; the view gets its tab when it has none (0031 D6). */
+/** The tab order from a stored one; see `normalizeOrder`. */
+export function tabOrderOf(stored: readonly string[] | null): MiddleView[] {
+  return normalizeOrder(stored, MIDDLE_VIEWS);
+}
+
+/** The state with the tab order set and the open tabs placed by it. */
+export function withTabOrder(
+  state: WindowState,
+  tabOrder: readonly MiddleView[],
+): WindowState {
+  return { ...state, tabOrder, openTabs: inTabOrder(tabOrder, state.openTabs) };
+}
+
+/** Shows a view; the view gets its tab, by the tab order, when it has none. */
 export function openView(state: WindowState, view: MiddleView): WindowState {
   return {
     ...state,
     middleView: view,
-    openTabs: inNavigationOrder([...state.openTabs, view]),
+    openTabs: inTabOrder(state.tabOrder, [...state.openTabs, view]),
     shownFileTab: null,
     lastBrowseView: browseViewOf(view) ?? state.lastBrowseView,
     shownRegion: "middle",
@@ -163,6 +186,36 @@ export function closeFileTab(state: WindowState, tab: FileTab): WindowState {
     fileTabs: state.fileTabs.filter((open) => !isSameFileTab(open, tab)),
     shownFileTab: isShown ? null : state.shownFileTab,
   };
+}
+
+/**
+ * Moves an open view tab into a slot among the view tabs and keeps the new
+ * place in the tab order; the shown tab stays (0082/FR-003, FR-007).
+ */
+export function moveViewTab(
+  state: WindowState,
+  view: MiddleView,
+  slot: number,
+): WindowState {
+  const from = state.openTabs.indexOf(view);
+  if (from === -1) return state;
+  const openTabs = moveToSlot(state.openTabs, from, slot);
+  return {
+    ...state,
+    openTabs,
+    tabOrder: placeInOrder(state.tabOrder, openTabs, view),
+  };
+}
+
+/** Moves a file tab into a slot among the file tabs (0082/FR-008). */
+export function moveFileTab(
+  state: WindowState,
+  tab: FileTab,
+  slot: number,
+): WindowState {
+  const from = state.fileTabs.findIndex((open) => isSameFileTab(open, tab));
+  if (from === -1) return state;
+  return { ...state, fileTabs: moveToSlot(state.fileTabs, from, slot) };
 }
 
 /** Closes a tab. Office cannot be closed; closing the shown tab shows Office. */
@@ -309,8 +362,12 @@ export function restoreWindowState(
   agentIds: readonly string[],
 ): WindowState {
   const plan = resolveLastView(stored, projectIds, agentIds);
+  const ordered = withTabOrder(
+    initialWindowState(),
+    tabOrderOf(stored.tab_order),
+  );
   return {
-    ...openView(initialWindowState(), stored.view),
+    ...openView(ordered, stored.view),
     selectedAgentId: plan.agent.kind === "present" ? plan.agent.agentId : null,
     agentTab: stored.agent_tab,
     sceneCheck: stored.scene_check,
@@ -318,7 +375,8 @@ export function restoreWindowState(
 }
 
 /**
- * The `last_view` value to store; open tabs are not stored (0031/A4). The
+ * The `last_view` value to store; open tabs are not stored (0031/A4), their
+ * order is (0082/FR-007). The
  * project choice has its own owner, so the caller passes it in.
  */
 export function toLastView(
@@ -332,5 +390,6 @@ export function toLastView(
     view: state.lastBrowseView,
     agent_tab: state.agentTab,
     scene_check: state.sceneCheck,
+    tab_order: [...state.tabOrder],
   };
 }

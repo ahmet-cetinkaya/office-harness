@@ -30,7 +30,9 @@
 set -euo pipefail
 
 readonly USAGE="usage: scripts/scratch-desktop.sh <desktop app binary> <office-harnessd binary>"
-readonly DATABASE_FILE="office.db"
+# The database is in the private folder (0080); an office that still has the
+# old layout keeps it beside server.json.
+readonly DATABASE_FILES=("private/office.db" "office.db")
 readonly APP_FOLDER_NAME="office-harness"
 
 if [[ $# -ne 2 ]]; then
@@ -106,8 +108,14 @@ app_status=0
 "$app_binary" || app_status=$?
 echo "the app ended with code $app_status"
 
-database="$XDG_DATA_HOME/$APP_FOLDER_NAME/$DATABASE_FILE"
-if [[ -e "$database" ]]; then
+database=""
+for candidate in "${DATABASE_FILES[@]}"; do
+  if [[ -e "$XDG_DATA_HOME/$APP_FOLDER_NAME/$candidate" ]]; then
+    database="$XDG_DATA_HOME/$APP_FOLDER_NAME/$candidate"
+    break
+  fi
+done
+if [[ -n "$database" ]]; then
   mapfile -t server_ids < <(holders_of "$(realpath "$database")")
   if [[ ${#server_ids[@]} -gt 1 ]]; then
     echo "more than one process holds $database: ${server_ids[*]}; stop them yourself" >&2

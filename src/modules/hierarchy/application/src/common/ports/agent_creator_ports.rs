@@ -49,6 +49,8 @@ pub struct AgentSeed {
     pub worktree: Option<SeedWorktree>,
     /// Present makes the agent a temporary agent (0020).
     pub temp: Option<TempSeed>,
+    /// The persona as typed; absent or blank means none (0068 D6).
+    pub persona: Option<String>,
 }
 
 /// Why the agent module refused. The kinds follow its error contract, so a

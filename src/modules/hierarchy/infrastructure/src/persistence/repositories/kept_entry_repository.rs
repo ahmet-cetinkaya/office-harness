@@ -74,6 +74,7 @@ enum SenderBody {
     Agent { id: String },
     Schedule { id: String },
     Person,
+    Office,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -90,6 +91,9 @@ enum OriginBody {
     EndNotice {
         text: String,
     },
+    OfficeNotice {
+        text: String,
+    },
     Scheduled {
         run_id: i64,
         objective: bool,
@@ -100,6 +104,7 @@ enum OriginBody {
         delivery_id: String,
     },
     Answer(Box<AnswerBody>),
+    BriefingUpdate,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -145,6 +150,7 @@ impl SenderBody {
                 id: schedule.as_uuid_text(),
             },
             Sender::Person => Self::Person,
+            Sender::Office => Self::Office,
         }
     }
 
@@ -153,6 +159,7 @@ impl SenderBody {
             Self::Agent { id } => AgentId::from_uuid_text(id).map(Sender::Agent),
             Self::Schedule { id } => ScheduleId::from_uuid_text(id).map(Sender::Schedule),
             Self::Person => Some(Sender::Person),
+            Self::Office => Some(Sender::Office),
         }
     }
 }
@@ -169,6 +176,7 @@ impl OriginBody {
                 by: actor_text(*by),
             },
             Origin::EndNotice { text } => Self::EndNotice { text: text.clone() },
+            Origin::OfficeNotice { text } => Self::OfficeNotice { text: text.clone() },
             Origin::Scheduled { run_id, objective } => Self::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -191,6 +199,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             })),
+            Origin::BriefingUpdate => Self::BriefingUpdate,
         }
     }
 
@@ -205,6 +214,7 @@ impl OriginBody {
                 by: parse_actor(by)?,
             },
             Self::EndNotice { text } => Origin::EndNotice { text: text.clone() },
+            Self::OfficeNotice { text } => Origin::OfficeNotice { text: text.clone() },
             Self::Scheduled { run_id, objective } => Origin::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -229,6 +239,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             }),
+            Self::BriefingUpdate => Origin::BriefingUpdate,
         })
     }
 }
@@ -277,7 +288,9 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::Report { .. }
         | Origin::Objective { .. }
         | Origin::EndNotice { .. }
-        | Origin::Answer(_) => (None, None),
+        | Origin::OfficeNotice { .. }
+        | Origin::Answer(_)
+        | Origin::BriefingUpdate => (None, None),
     }
 }
 
@@ -329,9 +342,11 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
     }
     let origin = body.origin.to_origin()?;
     let sender = body.sender.to_sender()?;
-    // The person sends an answer and nothing else, and only the person
-    // answers, so a row cannot get an answer's exemptions (0055 data model).
-    if (sender == Sender::Person) != matches!(origin, Origin::Answer(_)) {
+    // The person sends an answer and the office sends its notice, nothing
+    // else, and no agent sends either, so a row cannot get their exemptions
+    // (0055 data model, 0074 D4).
+    let is_person_origin = matches!(origin, Origin::Answer(_) | Origin::OfficeNotice { .. });
+    if (sender == Sender::Person) != is_person_origin {
         return None;
     }
     if origin_links(&origin) != (run_id, delivery_id.as_deref()) {
@@ -418,6 +433,29 @@ impl KeptEntryStore for KeptEntryRepository {
     fn insert(&self, entry: &WaitingDirective) -> Result<(), String> {
         let body = encode_body(entry)?;
         self.locked(|connection| insert_row(connection, entry, &body, None))
+    }
+
+    fn insert_at_head(&self, entry: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(entry)?;
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            let first_waiting: Option<i64> = transaction.query_row(
+                "SELECT MIN(seq) FROM hierarchy_kept_entries \
+                 WHERE target_id = ?1 AND typing_begun = 0",
+                params![entry.target.as_uuid_text()],
+                |row| row.get(0),
+            )?;
+            // The order has no gap to put a row in, so the rows from the
+            // first waiting one on move up by one.
+            if let Some(seq) = first_waiting {
+                transaction.execute(
+                    "UPDATE hierarchy_kept_entries SET seq = seq + 1 WHERE seq >= ?1",
+                    params![seq],
+                )?;
+            }
+            insert_row(&transaction, entry, &body, first_waiting)?;
+            transaction.commit()
+        })
     }
 
     fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {

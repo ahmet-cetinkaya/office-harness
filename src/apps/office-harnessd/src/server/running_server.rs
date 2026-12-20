@@ -30,7 +30,9 @@ use super::idle_sleep_run::IdleSleeper;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
+use super::pending_own_change::apply_pending_own_change;
 use super::process_scan::spawn_process_scan;
+use super::protection_requests::ProtectionGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::resume_run::ResumeContext;
@@ -55,8 +57,8 @@ use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
     OptionsRetry, PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
-    SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
-    TempLedger, WakeRecorder,
+    SharedScheduleTime, StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder,
+    TempEndings, TempHooks, TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -117,6 +119,9 @@ fn spawn_terminal_bridges(
         }),
     }
     .spawn(services.terminal.events.subscribe());
+    services
+        .confinement
+        .follow_session_ends(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
         .spawn(services.terminal.events.subscribe_lines());
     services.notification_bridge.clone().spawn(
@@ -548,8 +553,13 @@ impl Server {
             .next_nonce()
             .map_err(ServerError::StartNonce)?;
         let announcement_path = config.server_file_path();
-        write_server_file(&announcement_path, port, start_nonce.as_str())
-            .map_err(ServerError::ServerFile)?;
+        write_server_file(
+            &announcement_path,
+            port,
+            start_nonce.as_str(),
+            config.layout,
+        )
+        .map_err(ServerError::ServerFile)?;
 
         Ok(Self::assemble(
             listener,
@@ -634,7 +644,7 @@ impl Server {
             gateway_retries(services),
             Arc::clone(&services.terminal.runtime),
         );
-        let hierarchy = hierarchy_gateway(services, &events);
+        let hierarchy = hierarchy_gateway(services, &events).with_pending_changes(agents.clone());
         let context = resume_context(services, &agents, &events, options.resume_check_period);
         connect_directive_wakes(services, &context, &events);
         let resume = resume_gateway(services, context.clone()).with_sweep_gate(sweep_gate.clone());
@@ -676,6 +686,7 @@ impl Server {
             send_directive: Arc::clone(&services.hierarchy.send_directive),
             send_report: Arc::clone(&services.hierarchy.send_report),
             hierarchy_tree: Arc::clone(&services.hierarchy.tree),
+            briefing: services.briefing.clone(),
             archive_guard: archive_guard(services),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
@@ -685,6 +696,7 @@ impl Server {
                 Arc::clone(&services.backup.handlers),
                 services.storage_alerts.clone(),
             ),
+            protection: ProtectionGateway::new(Arc::clone(&services.confinement)),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),
@@ -696,7 +708,13 @@ impl Server {
                 Arc::clone(&services.agent.settings),
                 log.clone(),
             )),
+            structure_agent_settings: Arc::new(StructureAgentSettings::new(
+                Arc::clone(&services.agent.settings),
+                log.clone(),
+            )),
+            definition_turn: Arc::default(),
             notifications: Arc::new(services.notification_bridge.clone()),
+            needs_you: Arc::new(services.needs_you_bridge.clone()),
             board,
             waiting: WaitingGateway::new(
                 Arc::clone(&services.hierarchy.send_directive),
@@ -711,6 +729,12 @@ impl Server {
             handshake_permits: Arc::new(Semaphore::new(max_handshakes)),
             log: log.clone(),
         };
+        // The apply needs the whole state, which the gateway is part of.
+        let applying = state.clone();
+        let apply: Arc<dyn Fn(kernel::AgentId) + Send + Sync> =
+            Arc::new(move |agent| apply_pending_own_change(&applying, agent));
+        state.agents.pending_apply().connect(Arc::clone(&apply));
+        services.hierarchy.pending_apply.connect(apply);
         Self {
             listener,
             address,

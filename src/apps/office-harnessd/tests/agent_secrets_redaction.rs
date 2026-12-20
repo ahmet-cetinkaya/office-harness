@@ -170,6 +170,11 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_agents.name_key", "frame"),
     ("agent_agents.command", "frame"),
     ("agent_agents.task_text", "frame"),
+    // The persona is a field of `agent.create` and `agent.persona.set`
+    // (0068/FR-007); the briefing that is given is built from it and from
+    // names and fixed words that were replaced (0068).
+    ("agent_agents.persona", "frame"),
+    ("agent_given_briefings.text", "derived"),
     ("agent_agents.temp_objective", "frame"),
     ("agent_office_additions.additions", "frame"),
     ("agent_finished_temps.name", "derived"),
@@ -210,11 +215,41 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_task_sessions.session_name", "derived"),
     ("agent_task_sessions.task_id", "derived"),
     ("agent_task_deliveries.task_id", "derived"),
+    // An own change of an agent arrives in the fields of `agent.update`; the
+    // pending and the raw item values are the replaced frame values, and the
+    // approved values are copies of a stored command or folder (0074).
+    ("agent_agents.pending_command", "frame"),
+    ("agent_agents.pending_folder", "frame"),
+    ("agent_agents.approved_command", "derived"),
+    ("agent_agents.approved_folder", "derived"),
+    ("notification_confirmations.raw_new_command", "frame"),
+    ("notification_confirmations.raw_new_folder", "frame"),
+    ("notification_confirmations.secret_name", "frame"),
+    // The shown values of an item pass the redactor again, and its names and
+    // reasons are built from replaced names and fixed words (0074).
+    ("notification_confirmations.current_command", "derived"),
+    ("notification_confirmations.current_folder", "derived"),
+    ("notification_confirmations.new_command", "derived"),
+    ("notification_confirmations.new_folder", "derived"),
+    ("notification_confirmations.shown_command", "derived"),
+    ("notification_confirmations.shown_folder", "derived"),
+    ("notification_confirmations.asker_name", "derived"),
+    ("notification_confirmations.target_name", "derived"),
+    ("notification_confirmations.mark_detail", "derived"),
+    ("notification_confirmations.reason", "derived"),
 ];
 
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
+    // The id of the agent, the way and the source that the office chose from
+    // fixed words, the fixed reason text, and the numbers of the cut parts of
+    // a given briefing (0068/D7).
+    "agent_given_briefings.agent_id",
+    "agent_given_briefings.cut_parts",
+    "agent_given_briefings.reason",
+    "agent_given_briefings.source",
+    "agent_given_briefings.way",
     // The ids, session keys, and fixed words of an item, and the text that
     // the person typed in an answer that was not delivered (0055/OD-6).
     "notification_needs_you.latest_id",
@@ -238,6 +273,24 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "agent_task_sessions.id",
     // What the person typed or set in a schedule, and its fixed words and ids (0025).
     "audit_actions.actor_label",
+    // The ids, fixed words, and hash of a confirmation item, and the agent
+    // ids and the item id that mark an agent change of a definition (0074).
+    "agent_agents.agent_command_by",
+    "agent_agents.agent_folder_by",
+    "agent_agents.pending_item_id",
+    "notification_confirmations.action",
+    "notification_confirmations.asker_id",
+    "notification_confirmations.command_mark",
+    "notification_confirmations.expected_agent_ids",
+    "notification_confirmations.expected_team_id",
+    "notification_confirmations.expected_team_ids",
+    "notification_confirmations.expected_temp_ids",
+    "notification_confirmations.folder_mark",
+    "notification_confirmations.id",
+    "notification_confirmations.state",
+    "notification_confirmations.target_fingerprint",
+    "notification_confirmations.target_id",
+    "notification_confirmations.target_kind",
     "schedule_runs.queue_entry",
     "schedule_runs.result",
     "schedule_runs.schedule_id",

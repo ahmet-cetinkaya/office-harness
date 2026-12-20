@@ -22,8 +22,11 @@ use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
 use super::agent_board::answer_board_request;
-use super::agent_definitions::answer_definition_request;
+use super::agent_definitions::{
+    answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
+};
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
+use super::agent_structure::{answer_structure_request, is_structure_request};
 use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
@@ -58,12 +61,23 @@ const SCHEDULE_PREFIX: &str = "schedule.";
 /// The definition change goes to its own gateway path: the role, the
 /// subtree, the switch, the secret-holder rule, the hold, and the limit decide
 /// there (0037). It is not in `ALLOWED_REQUESTS`.
-const DEFINITION_UPDATE: &str = "agent.update";
+pub(super) const DEFINITION_UPDATE: &str = "agent.update";
+
+/// The persona change takes the same gateway path as the definition change,
+/// with its own answer (0068 D6). It is not in `ALLOWED_REQUESTS` either.
+const PERSONA_SET: &str = "agent.persona.set";
 
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
 const BOARD_PREFIX: &str = "board.";
 const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the person only; an agent may read, save, switch, and delete schedules";
+
+/// The reason of a request that only the person makes (0074/FR-008).
+pub(super) const PERSON_ONLY: &str = "only the person does this";
+
+/// The requests that FR-008 keeps to the person: settings, holds, the answer
+/// to a confirmation item, and every write of a secret.
+const PERSON_ONLY_PREFIXES: [&str; 4] = ["settings.", "hold.", "needs_you.", "secret."];
 
 /// What the connection of an agent says about a request it will not run.
 pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";
@@ -102,6 +116,8 @@ enum Refusal {
     NotAllowed,
     /// The type is allowed but not served yet.
     NotYet,
+    /// A type that only the person sends (0074/FR-008).
+    PersonOnly,
     /// A schedule request that stays the person's: Run now, or a type the
     /// agent route does not answer (0025/FR-014 as modified by 0035).
     ScheduleRequest,
@@ -151,12 +167,7 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
             Refusal::SmuggledField(field)
         } else {
             match request.kind.as_str() {
-                "agent.whoami" => {
-                    return Response::success(
-                        request.id,
-                        json!({"agent_id": grant.agent_id.to_string()}),
-                    );
-                }
+                "agent.whoami" => return answer_whoami(state, grant, &request).await,
                 "agent.subtree" => return answer_subtree(state, grant, &request).await,
                 "directive.send" => return answer_directive(state, grant, &request).await,
                 REPORT_SEND => return answer_report(state, grant, &request).await,
@@ -165,6 +176,11 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
                 }
                 SECRET_GET => return state.secrets.agent_get(grant.agent_id, request).await,
                 "agent.create" | "agent.start" | "agent.new_task" | "agent.stop" => {
+                    if let Some(refused) =
+                        refuse_persona_while_switch_off(state, grant.agent_id, &request)
+                    {
+                        return refused;
+                    }
                     return answer_office_request(state, grant, &request).await;
                 }
                 _ => Refusal::NotYet,
@@ -172,12 +188,21 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         }
     } else if request.kind == DEFINITION_UPDATE {
         return answer_definition_request(state, grant, request).await;
+    } else if is_structure_request(&request.kind) {
+        return answer_structure_request(state, grant, request).await;
+    } else if request.kind == PERSONA_SET {
+        return answer_persona_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {
         return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
         Refusal::ScheduleRequest
+    } else if PERSON_ONLY_PREFIXES
+        .iter()
+        .any(|prefix| request.kind.starts_with(prefix))
+    {
+        Refusal::PersonOnly
     } else {
         // `{:?}` quotes and escapes, so an embedded newline cannot fake a log
         // line of its own.
@@ -374,6 +399,7 @@ pub(super) fn smuggled_field(fields: &serde_json::Map<String, Value>) -> Option<
 fn refusal_reason(refusal: &Refusal, kind: &str) -> String {
     match refusal {
         Refusal::NotAllowed => NOT_ALLOWED.to_owned(),
+        Refusal::PersonOnly => PERSON_ONLY.to_owned(),
         Refusal::ScheduleRequest => PERSON_ONLY_SCHEDULE_REQUEST.to_owned(),
         Refusal::NotYet => format!(
             "{} is not available to agents yet",
@@ -653,6 +679,27 @@ fn optional_text(
     }
 }
 
+/// Answers "who am I" for the caller (0068/FR-008): the request takes no
+/// target, so it can only ever answer about the connection's own agent.
+async fn answer_whoami(state: &ServerState, grant: &AgentGrant, request: &Request) -> Response {
+    let briefing = state.briefing.clone();
+    let caller = grant.agent_id;
+    let answered = spawn_blocking(move || briefing.who_am_i(caller)).await;
+    match answered {
+        Ok(Ok(who)) => Response::success(request.id, json!(who)),
+        Ok(Err(error)) => {
+            let message = truncated(&error.to_string(), MAX_REFUSAL_TEXT_CHARS);
+            journal_refusal(state, caller, &message);
+            Response::failure(request.id, ErrorCode::Internal, message)
+        }
+        Err(error) => {
+            let message = format!("the request task failed: {error}");
+            journal_refusal(state, caller, &message);
+            Response::failure(request.id, ErrorCode::Internal, message)
+        }
+    }
+}
+
 /// Runs an office request (`agent.create`, `agent.start`, `agent.new_task`,
 /// `agent.stop`) from the caller's actor (0002, FR-008). Before anything
 /// runs, the request's own target must sit in the caller's subtree, checked
@@ -909,7 +956,7 @@ pub(super) fn refuse_outside_subtree(
 /// kinds toward the lifecycle limit with the named agent as the target. The
 /// refusal is journaled with the caller as actor, the kind, and the target
 /// (FR-010); the answer carries the reason alone.
-async fn guard_office_request(
+pub(super) async fn guard_office_request(
     state: &ServerState,
     caller: AgentId,
     request: &Request,
@@ -1232,7 +1279,7 @@ fn allowed_roles_refusal(allowed: &[Role]) -> String {
 /// frame beside them and is validated against the caller's place (A4);
 /// `additions` is refused outright, named by the gate like any other field
 /// the type does not take.
-const CREATE_FIELDS: [&str; 7] = [
+const CREATE_FIELDS: [&str; 8] = [
     "name",
     "command",
     "working_folder",
@@ -1240,6 +1287,7 @@ const CREATE_FIELDS: [&str; 7] = [
     "temp",
     "objective",
     "own_worktree",
+    "persona",
 ];
 
 /// The wire code of a directive failure: a rule between the agents is a

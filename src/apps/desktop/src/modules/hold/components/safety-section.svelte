@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import AgentDefinitionsSection from "./agent-definitions-section.svelte";
+  import AgentStructureSection from "./agent-structure-section.svelte";
   import AgentSchedulesSection from "./agent-schedules-section.svelte";
   import LimitsSection from "./limits-section.svelte";
   import OfficeHoldBar from "./office-hold-bar.svelte";
@@ -39,4 +40,5 @@
 />
 <AgentSchedulesSection {controller} />
 <AgentDefinitionsSection {controller} />
+<AgentStructureSection {controller} />
 <LimitsSection {controller} />

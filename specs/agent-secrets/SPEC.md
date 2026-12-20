@@ -9,6 +9,7 @@ The person saves secrets in the office. The office seals each value and gives it
 Archived change specs merged here:
 
 - [0026-agent-secrets](../changes/archive/0026-agent-secrets/SPEC.md)
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates the threat row T3 and A2 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 
 ## How to read this file
 
@@ -22,6 +23,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
+| 0026/FR-005, 0026/FR-007 | 0074 | Change 0026, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -35,6 +37,7 @@ Changes of other capabilities that this file names:
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
+- 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
 
@@ -48,9 +51,9 @@ Today the person gives an agent an API key as an environment variable in the age
 - **0026/FR-002** (US1, US5): THE SYSTEM SHALL keep every secret value sealed, and SHALL NOT write a value as readable text to the office database file, its write log, its shared-memory file, or any other file the office creates. THE SYSTEM SHALL keep the store key outside the office database file.
 - **0026/FR-003** (US1, US4): THE SYSTEM SHALL keep the store key in the OS keyring where the OS offers one for the owner (macOS Keychain, Windows Credential Manager, Linux Secret Service) and otherwise in an owner-only key file, SHALL decide this once, when the store key is created, SHALL show the key custody as text in the Secrets dialog, and SHALL NOT move or recreate the store key without the person's reset (FR-015).
 - **0026/FR-004** (US1, US5): THE SYSTEM SHALL NOT return a stored value to a user client in any answer, event, export, or screen. The person can replace a value and delete a secret and cannot read a value back.
-- **0026/FR-005** (US1, US2): THE SYSTEM SHALL let the person grant a secret to an agent and revoke the grant, SHALL give a grant to no agent until the person does, SHALL NOT pass a grant to an agent's parent, children, or later agents, and SHALL let an agent read only the secrets it holds a grant for.
+- **0026/FR-005** (US1, US2): THE SYSTEM SHALL let the person grant a secret to an agent and revoke the grant, SHALL give a grant to no agent until the person does, SHALL NOT pass a grant to an agent's parent, children, or later agents, and SHALL let an agent read only the secrets it holds a grant for; WHILE the structure switch of 0074 is on, a CEO or a team lead MAY ask for a grant to an agent of its own subtree, and the grant SHALL be made only when the person accepts the confirmation item of 0074/FR-005, which shows the target's command and working folder and marks agent-made changes to them (0074/FR-010), and MAY revoke a grant of an agent of its own subtree. (modified by 0074)
 - **0026/FR-006** (US2): WHEN a running agent asks the office for its secrets, THE SYSTEM SHALL answer the names and versions of the secrets that agent may read. WHEN it reads a granted secret by name, THE SYSTEM SHALL answer the current value and version, in the same session, without a restart of the agent.
-- **0026/FR-007** (US2, US4): IF an agent reads a secret that does not exist, was deleted, or was never granted to it, THEN THE SYSTEM SHALL answer `not_found` with one text that is the same in all three cases, so that an agent learns nothing about a secret it may not read. A user client cannot call the read request, and an agent cannot save, replace, delete, grant, or revoke; both are refused as any request outside the caller's allowlist (0002).
+- **0026/FR-007** (US2, US4): IF an agent reads a secret that does not exist, was deleted, or was never granted to it, THEN THE SYSTEM SHALL answer `not_found` with one text that is the same in all three cases, so that an agent learns nothing about a secret it may not read. A user client cannot call the read request, and an agent cannot save, replace, or delete a secret, or grant a secret without the confirmation item of 0074/FR-005; both are refused as any request outside the caller's allowlist (0002). (modified by 0074)
 - **0026/FR-008** (US3): WHEN the person saves a value under the name of an existing secret, THE SYSTEM SHALL replace the value, raise the version by 1, keep the grants, and answer every later read with the new value. THE SYSTEM SHALL show for each grant the version that the agent read last and the time, or `not read yet`.
 - **0026/FR-009** (US4): WHEN the person deletes a secret, THE SYSTEM SHALL remove its sealed value and all its grants. WHEN an agent is deleted, THE SYSTEM SHALL remove its grants.
 - **0026/FR-010** (US2, US5): THE SYSTEM SHALL record every read of an agent, accepted or refused, in the action record with the agent as actor, the secret name, and the version when there was one, and SHALL record every save, replace, delete, grant, revoke, and reset of the person with the person as actor and the name, and SHALL NOT put a value in any of these entries.
@@ -114,7 +117,7 @@ Assets: the secret values, and the store key. Trust boundary: the office process
 |---|---|---|---|
 | T1 | Another OS user reads the office's files or the keyring. | Owner-only files (0001/FR-009); the keyring item belongs to the owner's login (FR-002, FR-003). | None above 0001/FR-009. |
 | T2 | A copy of the office database leaves the machine alone: a backup, a sync folder, a support attachment. | Sealed values; the store key is not in the database (FR-002). With `os_keyring` the copy is useless without the keyring. With `key_file` the copy is useless without the key file, which sits in another file of the same folder. | With `key_file` a copy of the whole data folder opens the secrets. The dialog shows the custody, so the person knows. |
-| T3 | A program that runs as the owner reads the keyring item or the key file, or the office token file. | Not stopped. Same boundary as 0001: the office token file is also owner-readable. | A hostile program with the owner's rights can read every secret. This change does not claim otherwise (A2). |
+| T3 | A program that runs as the owner reads the keyring item or the key file, or the office token file. | Not stopped outside an agent session. On Linux an agent session cannot read the key file or the office token file (0080/FR-002); the keyring stays reachable (0080/A5). (updated by 0080) | A hostile program with the owner's rights outside an agent session can read every secret, and the reaches of 0080/A7 stay open. This change does not claim otherwise (A2). |
 | T4 | An agent that is prompt-injected or hostile reads a secret it should not, or all of them. | Per-agent grants, no inheritance (FR-005); the same `not_found` for denied and missing names (FR-007); holds and a rate limit (FR-011); every read recorded (FR-010). | An agent that holds a grant can use or leak that one value (A1). Revoke the grant and rotate the value. |
 | T5 | An agent changes or grants secrets, or reads another agent's secrets. | The agent allowlist has no write request; a user request is not offered (FR-007). | None. |
 | T6 | A value reaches a log, an action record entry, a notification, a Needs you item, an event, or an export. | Placeholders at every storing point (FR-012); no value in logs or errors (FR-013); exports hold no secrets (FR-014); events and entries carry names only (FR-010). | None for an exact value. A changed form of a value (base64, split by an agent over several lines) is not recognized (A3). The replacement is a weak guessing oracle (A14). |
@@ -152,7 +155,7 @@ Assets: the secret values, and the store key. Trust boundary: the office process
 The bare `A1` to `A14` in the text above and in the threat model name these assumptions of 0026.
 
 - **A1:** A value that an agent reads is in that agent's hands. The office cannot take it back, cannot see where the agent puts it, and cannot stop the agent from writing it to a file or sending it to a tool. Revoke and rotate is the answer (FR-005, FR-008). Granting is the person's decision, per agent.
-- **A2:** The office defends against copies of its files, other OS users, and agents. It does not defend against a hostile program that runs as the owner, which can already read the office token and the keyring (T3).
+- **A2:** The office defends against copies of its files, other OS users, and agents. It does not defend against a hostile program that runs as the owner outside an agent session, which can read the office token and the keyring (T3); on Linux an agent session cannot read the token or the key file, and 0080/A7 names the reaches that stay open. (updated by 0080)
 - **A3:** Replacement of values (FR-012) is exact-match and best effort: it finds each occurrence of the value as it is, also across chunk borders, and not an encoded or re-split form. It runs at the points where the office stores or sends text. The live stream to an attached terminal is the person's own screen, and changing it would break escape sequences, so it is not changed. The end of a chunk that could be the start of a value is held back for at most 100 ms of silence and then goes to the screen and the stored output as it is, so a screen and an input-line check never wait for more output; a value split across a longer pause is not replaced.
 - **A4:** FR-012 replaces text by value. A value of 8 bytes or more is the minimum (FR-016), because a one- or two-character value would replace unrelated text across all stored output, which the person cannot undo. A value that is a common word of 8 or more characters can still match unrelated text; the person chooses the value.
 - **A5:** Asking the OS for no memory dump means: core dump size 0 on Linux and macOS for the server process, and on Linux also marking the process not dumpable, which stops a same-user debugger or a read of its memory through `/proc`. Windows has no per-process switch that the office can rely on; the plan records what it can do there, and a dump written by the OS anyway is outside the office's reach.
@@ -196,4 +199,6 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0026-agent-secrets - 2026-11-23
 - 0049-settings-calm - 2026-12-17 - modified 0026/FR-017 and 0026/FR-018; the change itself is folded into [Settings and About](../settings-and-about/SPEC.md)
+- 0074-ceo-office-control - 2026-12-18
+- 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

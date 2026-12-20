@@ -26,10 +26,11 @@ use crate::commands::hold::{DirectiveSlot, HoldService, ReportSlot, ScheduledSlo
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
-    AnswerOutcomes, AnswerSessions, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt,
-    DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore, KeptRow,
-    KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReceiverWakes, Receiving, ReportJournal,
-    ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener, TempObjectives,
+    AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
+    DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
+    KeptRow, KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReceiverWakes, Receiving,
+    ReportJournal, ScheduledOutcome, ScheduledOutcomes, StartBriefing, TaskRegistry,
+    TaskSessionOpener, TempObjectives,
 };
 
 /// How an accepted entry reaches its receiver (0059/D5).
@@ -87,6 +88,10 @@ fn not_running_error(
         HierarchyError::NotRunning { name }
     }
 }
+
+/// Why the Briefing section says that a briefing update was not given.
+const BRIEFING_BUILD_FAILED: &str = "the briefing could not be built";
+const BRIEFING_NOT_SHOWN: &str = "the briefing was typed but did not show at the input line";
 
 /// The record text of a directive that was typed but got no Enter
 /// (0012/FR-003).
@@ -305,6 +310,19 @@ pub struct SendDirectiveHandler {
     /// at the archive; every pass of the delivery thread tries again
     /// (0044/FR-002).
     unwithdrawn_archived: Mutex<HashSet<AgentId>>,
+    briefing_texts: Option<Arc<dyn BriefingTexts>>,
+    /// For each agent, the briefing that needs no update: the one being
+    /// typed or typed last, or the one the person withdrew (0068/D8, PB-2).
+    /// Its lock also makes the check and the push of an update one step.
+    settled_briefings: Mutex<HashMap<AgentId, String>>,
+    /// For each agent, the queued entry that carries the briefing of its
+    /// last start, which is typed even when it equals the given one: the new
+    /// conversation has not seen it (0068 FR-002).
+    start_briefings: Mutex<HashMap<AgentId, (EntryId, StartBriefing)>>,
+    /// For each agent, the start whose briefing is not in the queue: a full
+    /// queue or a failed build kept it out, or it left untyped. The watch
+    /// queues it again (0068 D8, D9).
+    unqueued_starts: Mutex<HashMap<AgentId, StartBriefing>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -320,6 +338,8 @@ pub struct DirectivePorts {
     pub kept_store: Arc<dyn KeptEntryStore>,
     /// Where a failed write of the store is reported (0063/D3).
     pub kept_alerts: Arc<dyn KeptStoreAlerts>,
+    /// Briefing texts and recording for briefing updates (0068/D8).
+    pub briefing_texts: Option<Arc<dyn BriefingTexts>>,
 }
 
 impl SendDirectiveHandler {
@@ -334,6 +354,7 @@ impl SendDirectiveHandler {
             clock,
             kept_store,
             kept_alerts,
+            briefing_texts,
         } = ports;
         Self {
             store,
@@ -359,6 +380,10 @@ impl SendDirectiveHandler {
             kept_rechecks: Mutex::default(),
             orphan_runs: Mutex::default(),
             unwithdrawn_archived: Mutex::default(),
+            briefing_texts,
+            settled_briefings: Mutex::default(),
+            start_briefings: Mutex::default(),
+            unqueued_starts: Mutex::default(),
         }
     }
 
@@ -789,6 +814,25 @@ impl SendDirectiveHandler {
         )
     }
 
+    /// Queues the office line that tells `asker` the outcome of its
+    /// confirmation request (0074 D4), typed under the delivery conditions
+    /// like a directive. It passes no sender rule, no hold, and no rate
+    /// window. Says whether it was queued: not when the queue is full or
+    /// the server is stopping; the asker still reads the outcome.
+    pub fn push_office_notice(&self, asker: AgentId, line: &str) -> bool {
+        let notice = self.entry(
+            Sender::Person,
+            String::new(),
+            asker,
+            line,
+            Origin::OfficeNotice {
+                text: line.to_owned(),
+            },
+            false,
+        );
+        matches!(self.queue.push(notice), DirectivePush::Added { .. })
+    }
+
     /// Puts the person's answer at the end of its target's queue, never typed
     /// at once: the delivery loop types it under the delivery conditions
     /// (0055/D5). The caller has checked the text and the item, and records
@@ -1089,8 +1133,12 @@ impl SendDirectiveHandler {
     /// action record shows it at the targets of its kind, the delivery of a
     /// task directive ends as cut off, and the run of a scheduled entry
     /// settles `unsubmitted` (0063/D9 step 5). An answer goes to
-    /// `AnswerOutcomes` only (0055/D6). The caller removes the row.
+    /// `AnswerOutcomes` only (0055/D6), and a briefing update has no record
+    /// (0068/D8). The caller removes the row.
     pub fn cut_off_at_start(&self, entry: &WaitingDirective) {
+        if entry.origin.is_briefing_update() {
+            return;
+        }
         if entry.origin.answer().is_some() {
             if let Some(outcomes) = &self.answer_outcomes {
                 outcomes.cut_off(entry);
@@ -1214,7 +1262,21 @@ impl SendDirectiveHandler {
             .person_changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        // Taken before the removal, so no watch pass queues the update again
+        // between the two.
+        let mut settled = self.settled_briefings();
         let entry = self.queue.remove_by_person(target, entry_id, version)?;
+        if entry.origin.is_briefing_update() {
+            // The text is built at delivery, so the briefing of now is the
+            // one the person refused, even when the list showed an older one.
+            let refused = self
+                .briefing_texts
+                .as_ref()
+                .and_then(|texts| texts.current(target))
+                .map_or_else(|| entry.text.clone(), |briefing| briefing.text);
+            settled.insert(target, refused);
+        }
+        drop(settled);
         if let Some(task) = entry.origin.task() {
             self.task_withdrawn(target, task);
         }
@@ -1590,6 +1652,153 @@ impl SendDirectiveHandler {
         self.queue.waiting_count(target)
     }
 
+    /// Whether a briefing update waits for `target`; one being typed does
+    /// not count (0068/D8).
+    #[must_use]
+    pub fn has_briefing_update_waiting(&self, target: AgentId) -> bool {
+        self.queue
+            .waiting_of(target)
+            .iter()
+            .any(|entry| entry.origin.is_briefing_update())
+    }
+
+    /// Puts one briefing update with `briefing`, the briefing the office
+    /// would give now, into `target`'s queue, and says whether it went in.
+    /// At most one waits; none goes in for the briefing being typed or the
+    /// one the person withdrew, or for an agent asleep or going to sleep
+    /// (0068/FR-004), and a full queue keeps it out until there is room: the
+    /// watch tries on each pass (0068/D8, PB-2).
+    pub fn push_briefing_update(&self, target: AgentId, briefing: &str) -> bool {
+        if self.targets.is_asleep(target) {
+            return false;
+        }
+        let settled = self.settled_briefings();
+        let is_settled = settled.get(&target).is_some_and(|text| text == briefing);
+        if is_settled || self.has_briefing_update_waiting(target) {
+            return false;
+        }
+        let entry = self.briefing_update_entry(target, briefing);
+        matches!(self.queue.push(entry), DirectivePush::Added { .. })
+    }
+
+    /// Puts the briefing update of a start before every waiting entry of
+    /// `target`, so it comes before a temp's objective and the entries kept
+    /// for the agent (0068 D8). One that waits further back leaves for it, so
+    /// at most one waits; a full queue or a failed build keeps it out, and
+    /// the watch queues it through `push_unqueued_start` when there is room.
+    pub fn push_briefing_update_first(&self, target: AgentId, start: StartBriefing) -> bool {
+        // Held across the push, so a delivery that drops the new entry marks
+        // its start only after this.
+        let mut unqueued = self.unqueued_starts();
+        let is_added = self.push_start_at_head(target, start.clone());
+        if is_added {
+            unqueued.remove(&target);
+        } else {
+            unqueued.insert(target, start);
+        }
+        is_added
+    }
+
+    /// Puts the briefing of the last start of `target` into the queue again
+    /// when the start could not, and says whether it went in (0068 D9); an
+    /// agent asleep or going to sleep gets its briefing at its next start.
+    pub fn push_unqueued_start(&self, target: AgentId) -> bool {
+        if self.targets.is_asleep(target) {
+            return false;
+        }
+        let unqueued = self.unqueued_starts().get(&target).cloned();
+        unqueued.is_some_and(|start| self.push_briefing_update_first(target, start))
+    }
+
+    fn push_start_at_head(&self, target: AgentId, start: StartBriefing) -> bool {
+        let Some(briefing) = self
+            .briefing_texts
+            .as_ref()
+            .and_then(|texts| texts.current(target))
+        else {
+            return false;
+        };
+        let _settled = self.settled_briefings();
+        let waiting_updates = self
+            .queue
+            .waiting_of(target)
+            .into_iter()
+            .filter(|waiting| waiting.origin.is_briefing_update());
+        for waiting in waiting_updates {
+            let _already_gone = self.queue.remove_by_office(target, waiting.entry_id);
+        }
+        // A row the store could not remove keeps its update, so at most one
+        // waits; it stays where it was and carries the briefing of now.
+        if self.has_briefing_update_waiting(target) {
+            return false;
+        }
+        let entry = self.briefing_update_entry(target, &briefing.text);
+        let entry_id = entry.entry_id;
+        let is_added = matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. });
+        if is_added {
+            self.start_briefings().insert(target, (entry_id, start));
+        }
+        is_added
+    }
+
+    /// Forgets the briefing that needed no update and the queued briefing of
+    /// the last start: a new session of `target` started (0068/D8).
+    pub fn briefing_session_started(&self, target: AgentId) {
+        self.settled_briefings().remove(&target);
+        self.start_briefings().remove(&target);
+        self.unqueued_starts().remove(&target);
+    }
+
+    fn unqueued_starts(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, StartBriefing>> {
+        self.unqueued_starts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn start_briefings(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<AgentId, (EntryId, StartBriefing)>> {
+        self.start_briefings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The start whose briefing `entry` carries, if any.
+    fn start_of(&self, entry: &WaitingDirective) -> Option<StartBriefing> {
+        self.start_briefings()
+            .get(&entry.target)
+            .filter(|(entry_id, _)| *entry_id == entry.entry_id)
+            .map(|(_, start)| start.clone())
+    }
+
+    /// Forgets the start of `entry` once the entry left the queue.
+    fn forget_start_of(&self, entry: &WaitingDirective) {
+        let mut starts = self.start_briefings();
+        if starts
+            .get(&entry.target)
+            .is_some_and(|(entry_id, _)| *entry_id == entry.entry_id)
+        {
+            starts.remove(&entry.target);
+        }
+    }
+
+    fn briefing_update_entry(&self, target: AgentId, briefing: &str) -> WaitingDirective {
+        self.entry(
+            Sender::Office,
+            String::new(),
+            target,
+            briefing,
+            Origin::BriefingUpdate,
+            false,
+        )
+    }
+
+    fn settled_briefings(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {
+        self.settled_briefings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The targets that have an entry waiting or being typed.
     #[must_use]
     pub fn waiting_targets(&self) -> Vec<AgentId> {
@@ -1751,6 +1960,10 @@ impl SendDirectiveHandler {
                     self.deliver_task_step(head, task, opener.as_ref());
                     return;
                 }
+                if head.origin.is_briefing_update() {
+                    self.deliver_briefing_update(head);
+                    return;
+                }
                 // Not taken: the person withdrew or edited it, so it stays
                 // untyped.
                 if !self.queue.take_head(head) {
@@ -1770,6 +1983,95 @@ impl SendDirectiveHandler {
                 self.settle_typed(head, typed);
             }
         }
+    }
+
+    /// Types the briefing the office would give now, which may be newer than
+    /// the queued text: it is built outside the queue lock and swapped in
+    /// under it (0068/D8). An update for an agent that takes none, one equal
+    /// to the given or settled briefing, or one whose build failed, leaves
+    /// untyped and unrecorded; the watch queues a new one when the briefing
+    /// changes again. Nothing of its typing is recorded as a directive.
+    fn deliver_briefing_update(&self, head: &WaitingDirective) {
+        let target = head.target;
+        let Some(texts) = &self.briefing_texts else {
+            self.drop_briefing_update(head);
+            return;
+        };
+        if !texts.takes_updates(target) {
+            self.drop_briefing_update(head);
+            return;
+        }
+        let Some(briefing) = texts.current(target) else {
+            texts.record_failure(target, BRIEFING_BUILD_FAILED.to_owned());
+            self.drop_briefing_update(head);
+            return;
+        };
+        // A store that cannot be read: the next round tries again.
+        let Ok(given) = texts.given(target) else {
+            self.queue.release(target);
+            return;
+        };
+        let start = self.start_of(head);
+        let is_settled = self
+            .settled_briefings()
+            .get(&target)
+            .is_some_and(|text| *text == briefing.text);
+        let is_given = given.as_deref() == Some(briefing.text.as_str());
+        if start.is_none() && (is_settled || is_given) {
+            self.drop_briefing_update(head);
+            return;
+        }
+        // Gone or changed since the claim: the next round builds again.
+        let Some(current) = self.queue.refresh_office_text(head, &briefing.text) else {
+            self.queue.release(target);
+            return;
+        };
+        // Taken before the head leaves the list, so no watch pass queues the
+        // same text while it is typed.
+        let mut settled = self.settled_briefings();
+        if !self.queue.take_head(&current) {
+            drop(settled);
+            self.queue.release(target);
+            return;
+        }
+        settled.insert(target, current.text.clone());
+        drop(settled);
+        let typed = self.type_claimed(target, &current.text, None);
+        self.forget_start_of(&current);
+        match typed {
+            Ok(Delivery::Submitted) => texts.record_given(target, briefing, start.as_ref()),
+            // Nothing reached the agent, so the watch may queue it again,
+            // unless the person withdrew that text meanwhile.
+            Err(_) => {
+                let mut settled = self.settled_briefings();
+                if settled.get(&target) == Some(&current.text) {
+                    settled.remove(&target);
+                }
+            }
+            // No Enter followed, so it is not given. The settled mark keeps
+            // it from being typed again until the briefing changes, and the
+            // section says why it waits.
+            Ok(Delivery::Unsubmitted) => {
+                texts.record_failure(target, BRIEFING_NOT_SHOWN.to_owned());
+            }
+        }
+        self.queue.typed_settled(target, current.entry_id);
+    }
+
+    /// Takes a briefing update out with no record: it carries no rights or
+    /// words of anyone, so its leaving untyped is not a withdrawal (0068/D8).
+    /// `None` from the queue means the person withdrew it first; the
+    /// briefing of a start that the office took out waits for the watch.
+    fn drop_briefing_update(&self, head: &WaitingDirective) {
+        let is_removed = self
+            .queue
+            .remove_by_office(head.target, head.entry_id)
+            .is_some();
+        if let Some(start) = self.start_of(head).filter(|_| is_removed) {
+            self.unqueued_starts().insert(head.target, start);
+        }
+        self.forget_start_of(head);
+        self.queue.release(head.target);
     }
 
     /// Takes the head out of the queue and records why it was not typed.
@@ -1842,6 +2144,9 @@ impl SendDirectiveHandler {
         if self.involves_archived(head) {
             return Recheck::Refused(ARCHIVED_WITHDRAWAL.to_owned());
         }
+        if matches!(head.sender, Sender::Office) {
+            return Recheck::Allowed;
+        }
         if let Some(reason) = self
             .tree_refusal(head, rows)
             .or_else(|| self.owner_refusal(head))
@@ -1860,7 +2165,7 @@ impl SendDirectiveHandler {
             .and_then(|guard| match head.sender {
                 Sender::Agent(sender) => guard.refusal(sender, head.target, rows),
                 Sender::Schedule(_) => guard.scheduled_refusal(head.target, rows),
-                Sender::Person => None,
+                Sender::Person | Sender::Office => None,
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
     }
@@ -1901,7 +2206,11 @@ impl SendDirectiveHandler {
             return None;
         };
         match head.origin {
-            Origin::Objective { .. } | Origin::Scheduled { .. } | Origin::Answer(_) => None,
+            Origin::Objective { .. }
+            | Origin::Scheduled { .. }
+            | Origin::Answer(_)
+            | Origin::OfficeNotice { .. }
+            | Origin::BriefingUpdate => None,
             Origin::Directive | Origin::TaskDirective(_) => {
                 check_descendant(rows, sender, head.target)
                     .err()
@@ -1923,7 +2232,8 @@ impl SendDirectiveHandler {
     }
 
     /// Records a directive that left the queue untyped, in the sender's and
-    /// the target's records (0012/FR-005).
+    /// the target's records (0012/FR-005). A briefing update carries no one's
+    /// words, so only the person's withdraw of it is recorded (0068/D8).
     fn withdrawn(&self, directive: &WaitingDirective, reason: &str) {
         self.withdrawn_with(
             directive,
@@ -1941,7 +2251,7 @@ impl SendDirectiveHandler {
         reason: &str,
         outcome: ScheduledOutcome,
     ) {
-        if self.answer_withdrawn(directive, reason) {
+        if directive.origin.is_briefing_update() || self.answer_withdrawn(directive, reason) {
             return;
         }
         if let Some(task) = directive.origin.task() {
@@ -1954,9 +2264,10 @@ impl SendDirectiveHandler {
     /// Records an entry that the office withdrew while it was kept, for a
     /// reason that the restart gives (0063/D11): the delivery of a task
     /// directive ends, the action record shows it at the targets of the kind,
-    /// and the run of a scheduled entry settles.
+    /// and the run of a scheduled entry settles. A briefing update has no
+    /// record (0068/D8).
     fn withdrawn_kept(&self, directive: &WaitingDirective, reason: &str) {
-        if self.answer_withdrawn(directive, reason) {
+        if directive.origin.is_briefing_update() || self.answer_withdrawn(directive, reason) {
             return;
         }
         if let Some(task) = directive.origin.task() {
@@ -2023,7 +2334,7 @@ impl SendDirectiveHandler {
             }
             // An answer reports through `AnswerOutcomes`, never the journal
             // of directives (0055/D6).
-            Sender::Person => return,
+            Sender::Person | Sender::Office => return,
         };
         match (directive.origin.report_text(), &self.report_journal) {
             (Some(record_text), Some(report_journal)) => {

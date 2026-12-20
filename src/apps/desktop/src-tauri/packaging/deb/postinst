@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Installs and loads the AppArmor profile of the office server where the
+# system restricts unprivileged user namespaces through AppArmor (0080 D8).
+# A system without AppArmor 4 needs no profile; the install never fails
+# because of it, and the Office token card then names the cause.
+set -e
+
+PROFILE_SOURCE=/usr/share/office-harness/apparmor/office-harnessd
+PROFILE=/etc/apparmor.d/office-harnessd
+
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+    cp "$PROFILE_SOURCE" "$PROFILE"
+    if command -v apparmor_parser >/dev/null 2>&1; then
+        apparmor_parser --replace --write-cache "$PROFILE" || true
+    fi
+fi
+
+exit 0

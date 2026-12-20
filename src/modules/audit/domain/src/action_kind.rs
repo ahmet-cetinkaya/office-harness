@@ -44,6 +44,18 @@ pub enum ActionKind {
     /// name, command, working folder, or project of an agent; the detail
     /// names the fields, never a command (0037).
     DefinitionChange,
+    /// A CEO or team lead agent changed the office structure; the detail
+    /// names the change by names, never a command (0074).
+    StructureChange,
+    /// An agent asked the person to confirm an action it may not run on its
+    /// own word; the detail names the action and the target (0074).
+    ConfirmationRequested,
+    /// The person accepted or declined a confirmation item, or it was found
+    /// stale or refused; the detail names the asker and the outcome (0074).
+    ConfirmationDecided,
+    /// A pending own change of an agent was dropped; the detail names the
+    /// field and the reason (0074).
+    PendingChangeDropped,
     /// The person moved an agent, a team, or a team's lead; the detail names
     /// the old and the new place and any hold the agent kept (0040 D7).
     PlaceChange,
@@ -80,10 +92,21 @@ pub enum ActionKind {
     /// The person restored an archived agent; the detail names the place it
     /// came back to (0044 D12).
     Restore,
+    /// The office gave an agent its briefing at a session start; the detail
+    /// names the way, and the reason for a later way or `none` (0068 D13).
+    BriefingGiven,
+    /// The office typed a changed briefing into a running agent (0068 D13).
+    BriefingUpdateGiven,
+    /// The person or an agent changed the persona of an agent; the detail
+    /// holds the old and the new persona in visible form (0068 D13).
+    PersonaChange,
+    /// A session started while agents on this machine can read the private
+    /// files; the detail names the cause (0080/FR-009).
+    PrivateFilesNotHidden,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 48] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -109,6 +132,10 @@ impl ActionKind {
         Self::BoardCardDelete,
         Self::ScheduleChange,
         Self::DefinitionChange,
+        Self::StructureChange,
+        Self::ConfirmationRequested,
+        Self::ConfirmationDecided,
+        Self::PendingChangeDropped,
         Self::PlaceChange,
         Self::TaskSessionOpened,
         Self::TaskSessionNamed,
@@ -124,6 +151,10 @@ impl ActionKind {
         Self::Answer,
         Self::Archive,
         Self::Restore,
+        Self::BriefingGiven,
+        Self::BriefingUpdateGiven,
+        Self::PersonaChange,
+        Self::PrivateFilesNotHidden,
     ];
 
     /// The stored and wire name.
@@ -155,6 +186,10 @@ impl ActionKind {
             Self::BoardCardDelete => "board_card_delete",
             Self::ScheduleChange => "schedule_change",
             Self::DefinitionChange => "definition_change",
+            Self::StructureChange => "structure_change",
+            Self::ConfirmationRequested => "confirmation_requested",
+            Self::ConfirmationDecided => "confirmation_decided",
+            Self::PendingChangeDropped => "pending_change_dropped",
             Self::PlaceChange => "place_change",
             Self::TaskSessionOpened => "task_session_opened",
             Self::TaskSessionNamed => "task_session_named",
@@ -170,6 +205,10 @@ impl ActionKind {
             Self::Answer => "answer",
             Self::Archive => "archive",
             Self::Restore => "restore",
+            Self::BriefingGiven => "briefing_given",
+            Self::BriefingUpdateGiven => "briefing_update_given",
+            Self::PersonaChange => "persona_change",
+            Self::PrivateFilesNotHidden => "private_files_not_hidden",
         }
     }
 }

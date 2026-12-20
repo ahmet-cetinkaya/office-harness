@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use notification_domain::{NeedsYouItem, Notification};
+use notification_domain::{ConfirmationItem, NeedsYouItem, Notification};
 use serde_json::{Map, Value, json};
 use wire::Event;
 
@@ -46,6 +46,76 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
             "at": report.at.as_unix_millis(),
         })),
     })
+}
+
+/// The entry kind of a confirmation item (0074 contract).
+const CONFIRMATION_KIND: &str = "confirmation";
+/// The entry kinds that keep their place at the ends of the queue: failed
+/// agents first, exited agents last.
+const FAILED_KIND: &str = "failed";
+const EXITED_KIND: &str = "exited";
+
+/// The wire form of one confirmation item. It never carries the raw new
+/// command or folder of an own change, nor the target fingerprint.
+#[must_use]
+pub fn confirmation_json(item: &ConfirmationItem) -> Value {
+    json!({
+        "kind": CONFIRMATION_KIND,
+        "item_id": item.id,
+        "asker_id": item.asker_id.to_string(),
+        "asker_name": item.asker_name,
+        "action": item.action.as_str(),
+        "target_kind": item.target_kind.as_str(),
+        "target_id": item.target_id,
+        "target_name": item.target_name,
+        "expected_agent_ids": item.expected_agent_ids,
+        "expected_temp_ids": item.expected_temp_ids,
+        "expected_team_ids": item.expected_team_ids,
+        "expected_team_id": item.expected_team_id,
+        "secret_name": item.secret_name,
+        "current_command": item.current_command,
+        "new_command": item.new_command,
+        "current_folder": item.current_folder,
+        "new_folder": item.new_folder,
+        "shown_command": item.shown_command,
+        "shown_folder": item.shown_folder,
+        "command_mark": item.command_mark,
+        "folder_mark": item.folder_mark,
+        "mark_detail": item.mark_detail,
+        "state": item.state.as_str(),
+        "reason": item.reason,
+        "created_at": item.created_at.as_unix_millis(),
+    })
+}
+
+/// The entries with the confirmation items added, each by its wait time: it
+/// goes before the first entry that is not a failed agent and that is an
+/// exited agent or began to wait later. The entries keep their own order.
+#[must_use]
+pub fn with_confirmations(
+    mut entries: Vec<Value>,
+    confirmations: &[ConfirmationItem],
+) -> Vec<Value> {
+    for confirmation in confirmations {
+        let waiting_since = confirmation.created_at.as_unix_millis();
+        let place = entries
+            .iter()
+            .position(|entry| {
+                let kind = entry["kind"].as_str();
+                kind != Some(FAILED_KIND)
+                    && (kind == Some(EXITED_KIND) || wait_start_of(entry) > waiting_since)
+            })
+            .unwrap_or(entries.len());
+        entries.insert(place, confirmation_json(confirmation));
+    }
+    entries
+}
+
+fn wait_start_of(entry: &Value) -> i64 {
+    entry["first_event_at"]
+        .as_i64()
+        .or_else(|| entry["created_at"].as_i64())
+        .unwrap_or(i64::MAX)
 }
 
 /// `needs_you.changed`: the full ordered list after any change (contract).
