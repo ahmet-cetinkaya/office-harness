@@ -71,6 +71,10 @@ No design artifact is written: the change has no data model, no request, and no 
 - **D12 Card text.** Title "Office light", summary "The light of the office: by the time of day, or always day or night.", save failed text from FR-008, radio group named by the heading.
 - **D13 One PR.** About 9 tasks in one desktop area; the spec kept one change. No phases.
 - **D14 Commits per task**, as the repository's other plans; messages in Commit strategy.
+- **D15 Sky picture (owner review 2026-12-20; FR-009, FR-011).** `I/sky-picture.ts` paints a small canvas with 2D calls: a vertical gradient from `SKY_COLORS` (fixed art colors in `I/art/sky-colors.ts`, the same in both themes: day zenith and horizon blues, a dusk pair, a night pair), light clouds (soft white ellipses that fade out toward step 30), and stars (a fixed list of points from a seeded sequence, so every redraw is the same picture; they fade in from step 30 to step 60 and are full at night). The scene draws every `pane` box with a `skyMaterial`: a Lambert material with black color and the canvas as `emissiveMap` at full emissive, so the light share of the look does not dim the sky and the pane shows the picture itself. The canvas is painted again, and the texture marked for upload, only when `setLook` gets another step, so there is no work between looks. No twinkle: the picture is still, which holds under reduced motion. The tokens `--iso-sky-dusk` and `--iso-sky-night` and the tones `sky-dusk` and `sky-night` of D4 are removed; `--pane` stays for the plates.
+- **D16 Light pools (FR-010).** A pool is an additive, depth-tested, depth-write-free quad with a radial gradient texture and the `--iso-lamp-glow` color, one instanced mesh with one draw call, hidden while the lamps are unlit (so the day look draws what it drew before). `I/light-pools.ts` `lightPoolsOf(content)` makes the list from the scene content and nothing else: for each `lamp-shade` prop a floor pool and a back wall pool, for each `desk-lamp-shade` prop a desk top pool, and for each desk top slab (the `desk` box with the top thickness) one ceiling spot: a pool on the desk top, a pool on the floor in front of it, and, when the desk is within `WALL_REACH` of the back wall, a pool on the wall behind it. A pool sits `POOL_LIFT` over its surface, so the objects that stand on it hide it by depth. Each pool adds `POOL_STRENGTH = 0.1` of the glow, and at most 3 pools stack at a point, so the contrast test uses `MAX_STACKED_POOLS * POOL_STRENGTH` = 0.3 as the brightest pool. No prop is added and no model is drawn for a ceiling spot (PB-1).
+- **D17 Dark ring ink (FR-012).** `--acc-ring` in the dark block is `#ffe9b8`, a pale amber of the hue of the light theme's `#452800` (about 40 degrees); the light block keeps `#452800`. Chosen as the lightest of the amber family that still reads as the accent; the contrast against the dark day floor, the dark night floor, and the brightest pool is in the test and in the PR text.
+- **D18 Contrast sets.** The Behind set of every look gains the colors of the sky picture (its gradient stops, cloud, and star colors at the step) and every ground, wall, and desk color under the brightest pool (`pooledColorOf`: `litColorOf` with the glow at `MAX_STACKED_POOLS * POOL_STRENGTH`), while the lamps are lit (step 31 to 60 on dusk, step 29 to 0 on dawn).
 - **Constitution Check.** No conflict with the project instructions: desktop code only, module boundaries kept (D11), tokens stay the one source of colors (D4, D5, D6), no new dependency, no data leaves the machine (PB-8), no em dash and no ticket keys in commit text.
 - **Deferred lines of the spec:** none.
 
@@ -185,6 +189,36 @@ Files: `specs/living/office-isometric.md`, `specs/living/settings-and-about.md`,
 
 Acceptance: the living specs hold the new text of each entry and only the noted parts changed (word diff); the legacy check and the link check find 0 items and 0 new broken links.
 
+### T10 Sky picture (D15; FR-009, FR-011, US4, SC-007)
+
+Files: `I/sky-picture.ts`, `I/sky-picture.spec.ts`, `I/art/sky-colors.ts`, `I/solid-shapes.ts` (the `sky` shape for `pane`), `I/scene.ts`, `I/scene-colors.ts`, `D/styles/tokens.css` (sky tokens removed), `I/office-look-colors.ts` (`skyColorOf` replaced by the picture's color list). Depends on: T9 of the first build.
+
+Acceptance: a unit test paints the picture at steps 0, 30, 60 on a fake context and finds the day blues, the dusk warm horizon, and the stars only from step 30; the same picture twice for one step; `setLook` repaints only on another step; the scene keeps its draw call count except for the pane mesh moving from one material to another.
+
+### T11 Light pools (D16; FR-010, FR-003, US5, SC-008)
+
+Files: `I/light-pools.ts`, `I/light-pools.spec.ts`, `I/scene.ts`, `I/office-look-colors.ts` (`pooledColorOf`). Depends on: T10.
+
+Acceptance: a unit test finds, for a floor with one floor lamp, one desk lamp, and 3 desks, the expected pools and none for a floor with no desk; the pool mesh is hidden while `areLampsLit` is false and shown in the same frame as the lamps; the day look draws no pool.
+
+### T12 Dark ring ink (D17; FR-012, US2/S3, SC-009)
+
+Files: `D/styles/tokens.css`, the contrast test. Depends on: T11.
+
+Acceptance: the contrast test holds at least 3:1 for `--acc-ring` against the floor in the day look, the night look, every step, and under the brightest pool, in both themes, and at least 3:1 for `--acc-ink` on `--acc-ring`.
+
+### T13 Contrast test and e2e for the owner review (D18; SC-007, SC-008, SC-009)
+
+Files: `I/office-look-colors.spec.ts`, `E/office-day-night.spec.ts`. Depends on: T12.
+
+Acceptance: the contrast test of T2 holds with the sky picture and the pools in the Behind set; e2e finds the sky in the panes (not black) at 12:00 in both themes, stars at 23:00, a pool brighter than the floor away from it at 23:00 and none at 12:00, and the existing look tests pass.
+
+### T14 Stills v2 and the PR text (A9)
+
+Files: none in the repository. Depends on: T13.
+
+Acceptance: stills of the light theme and the dark theme at 12:00 and 23:00, and of the Needs you ring in the light theme by day and in the dark theme by day and by night, are made from the app by a test run, with the numbers of every changed ink in the PR text.
+
 ## Commit strategy
 
 | Commit | Tasks | Files staged                                                                                                                                                                     | Message                                                                              |
@@ -197,6 +231,11 @@ Acceptance: the living specs hold the new text of each entry and only the noted 
 | 6      | T6    | `E/support/mock-core.ts`, `E/support/isometric-fixtures.ts`, `E/office-day-night.spec.ts`, `E/office-isometric.spec.ts`                                                          | `test(office): check the day and night look end to end (0092)`                       |
 | 7      | T8    | `docs/ARCHITECTURE.md`                                                                                                                                                           | `docs: name the office light module in the architecture (0092)`                      |
 | 8      | T9    | `specs/living/office-isometric.md`, `specs/living/settings-and-about.md`, `specs/changes/active/0092-office-day-night/**`, `specs/changes/archive/0092-office-day-night/**`      | `docs(specs): ship the office day and night look (0092)`                             |
+| 9      | docs  | `specs/**`                                                                                                                                                                       | `docs(specs): record the owner review of the office look (0092)`                     |
+| 10     | T10   | `I/sky-picture*.ts`, `I/art/sky-colors.ts`, `I/solid-shapes.ts`, `I/scene.ts`, `I/scene-colors.ts`, `D/styles/tokens.css`, `I/office-look-colors.ts`                             | `feat(desktop): show a day and a night sky in the office windows (0092)`             |
+| 11     | T11   | `I/light-pools*.ts`, `I/scene.ts`, `I/office-look-colors.ts`                                                                                                                     | `feat(desktop): light the night office with warm pools from its lamps (0092)`        |
+| 12     | T12   | `D/styles/tokens.css`                                                                                                                                                            | `feat(desktop): make the Needs you ring clear in the dark theme (0092)`              |
+| 13     | T13   | `I/office-look-colors.spec.ts`, `E/office-day-night.spec.ts`                                                                                                                     | `test(office): check the sky, the pools, and the ring ink (0092)`                    |
 
 T7 commits nothing. Commits are GPG signed, as every commit of this repository.
 
@@ -262,6 +301,13 @@ T7 commits nothing. Commits are GPG signed, as every commit of this repository.
 | PB-6        | T3, T6         | theme value unchanged in model test and e2e SC-005                        |
 | PB-7        | T7             | speed tests at 23:00                                                      |
 | PB-8        | T3             | storage key per OS user, not office data; no request added                |
+| FR-009      | T10            | `sky-picture.spec.ts`; e2e panes show the sky                             |
+| FR-010      | T11            | `light-pools.spec.ts`; e2e pool brighter than the floor                   |
+| FR-011      | T10, T11, T13  | e2e dark theme at 12:00 has no black pane                                 |
+| FR-012      | T12, T13       | contrast test `--acc-ring`; ring stills                                   |
+| SC-007      | T13, T14       | e2e panes, stills                                                         |
+| SC-008      | T13, T14       | e2e pool and floor pixels                                                 |
+| SC-009      | T13, T14       | contrast test with sky and pools; ring stills                             |
 
 T7 and T8 have no criterion of their own: T7 is the real-surface gate of FR-006 and PB-7, T8 is the architecture rule of the plan contract.
 
