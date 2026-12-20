@@ -178,6 +178,8 @@ test("a title or a note that breaks a rule is refused 5 of 5 with the field and 
     {
       field: "Description",
       text: "a\u0007b",
+      // The editor shows a sign before the control character and keeps it.
+      shown: "a\u2407\u0007b",
       message: "description must not have control characters",
     },
   ];
@@ -187,7 +189,11 @@ test("a title or a note that breaks a rule is refused 5 of 5 with the field and 
     await dialog.getByLabel(refusal.field).fill(refusal.text);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByText(refusal.message).last()).toBeVisible();
-    await expect(dialog.getByLabel(refusal.field)).toHaveValue(refusal.text);
+    // The title is an input; the description is the markdown editor (0090/FR-004).
+    const field = dialog.getByLabel(refusal.field);
+    if (refusal.field === "Title")
+      await expect(field).toHaveValue(refusal.text);
+    else await expect(field).toHaveText(refusal.shown ?? refusal.text);
   }
   expect(await sentFields(page, "board.update")).toHaveLength(refusals.length);
   expect(await keptCards(page)).toMatchObject([{ title: "Fix it", note: "" }]);

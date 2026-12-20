@@ -65,7 +65,7 @@ function hasAllowedScheme(address: string): boolean {
  * references. A scheme holds no `%`, so an escape such as `%6A` ends the
  * scheme and the address has none: it is refused.
  */
-function allowedAddress(address: string): string | null {
+export function allowedAddress(address: string): string | null {
   const stripped = stripIgnoredCharacters(address);
   return hasAllowedScheme(stripped) ? stripped : null;
 }
@@ -99,12 +99,17 @@ function addressNodes(address: string): PageNode[] {
     : [{ type: "link", address: allowed, children: [text(address)] }];
 }
 
+function imageLead(alt: string): string {
+  return alt === "" ? "(" : `${alt} (`;
+}
+
+/** An image as its text and its address, never as a picture (0090/FR-005). */
+export function imageAsText(alt: string, address: string): string {
+  return `${imageLead(alt)}${address})`;
+}
+
 function imageNodes(alt: string, address: string): PageNode[] {
-  return [
-    text(alt === "" ? "(" : `${alt} (`),
-    ...addressNodes(address),
-    text(")"),
-  ];
+  return [text(imageLead(alt)), ...addressNodes(address), text(")")];
 }
 
 // A link inside a link would call the opener twice for one click, so an inner

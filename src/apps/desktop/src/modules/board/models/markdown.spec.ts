@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { hostileTexts } from "./fixtures/hostile-texts";
 import { plainNotes } from "./fixtures/plain-notes";
-import { excerpt, parseMarkdown, type PageNode } from "./markdown";
+import { excerpt, imageAsText, parseMarkdown, type PageNode } from "./markdown";
 
 const LETTER_RUN = /\p{L}+/gu;
 
@@ -303,5 +303,16 @@ describe("excerpt", () => {
 
   test("shows raw HTML as text and a zero-width character as a sign", () => {
     expect(excerpt("<b>x</b>\u200b")).toBe("<b>x</b>\\u200B");
+  });
+});
+
+describe("imageAsText", () => {
+  test("shows the alt text and the address", () => {
+    expect(imageAsText("a picture", "data:image/png;base64,AAAA")).toBe(
+      "a picture (data:image/png;base64,AAAA)",
+    );
+    expect(imageAsText("", "https://example.invalid/a.png")).toBe(
+      "(https://example.invalid/a.png)",
+    );
   });
 });

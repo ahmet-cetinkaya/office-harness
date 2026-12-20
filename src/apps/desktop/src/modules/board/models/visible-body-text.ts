@@ -30,3 +30,28 @@ export function visibleBodyText(text: string): string {
     .join(TAB)
     .replace(INVISIBLE, escapeInvisible);
 }
+
+/** A character of a text that `visibleBodyText` signs, and its sign. */
+export interface HiddenCharacter {
+  /** The place of the character in the text, in UTF-16 units. */
+  offset: number;
+  /** The length of the character, in UTF-16 units. */
+  length: number;
+  sign: string;
+}
+
+/**
+ * The characters that `visibleBodyText` would sign, in order, for an editor
+ * that shows the signs beside the kept text without changing it (0090/FR-005).
+ */
+export function hiddenCharacters(text: string): HiddenCharacter[] {
+  const found: HiddenCharacter[] = [];
+  let offset = 0;
+  for (const character of text) {
+    const sign = visibleBodyText(character);
+    if (sign !== character)
+      found.push({ offset, length: character.length, sign });
+    offset += character.length;
+  }
+  return found;
+}

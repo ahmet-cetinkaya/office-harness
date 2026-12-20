@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { visibleBodyText } from "./visible-body-text";
+import { hiddenCharacters, visibleBodyText } from "./visible-body-text";
 
 describe("visibleBodyText", () => {
   test("each zero-width character gets a visible sign", () => {
@@ -48,5 +48,24 @@ describe("visibleBodyText", () => {
     expect(visibleBodyText("Plain text, 100% fine.")).toBe(
       "Plain text, 100% fine.",
     );
+  });
+});
+
+describe("hiddenCharacters", () => {
+  test("each signed character comes with its place and its sign", () => {
+    expect(hiddenCharacters("a\u200Bb\u202Ec")).toEqual([
+      { offset: 1, length: 1, sign: "\\u200B" },
+      { offset: 3, length: 1, sign: "\\u202E" },
+    ]);
+  });
+
+  test("a character beyond the basic plane counts two units", () => {
+    expect(hiddenCharacters("\u{1f600}\u{e0041}")).toEqual([
+      { offset: 2, length: 2, sign: "\\u{E0041}" },
+    ]);
+  });
+
+  test("a line feed, a tab, and plain text have no sign", () => {
+    expect(hiddenCharacters("a\tb\nc")).toEqual([]);
   });
 });

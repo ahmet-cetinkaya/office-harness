@@ -79,8 +79,9 @@ The install tool refuses a version that is younger than 14 days (`bunfig.toml`),
 | `mdast-util-from-markdown` | 2.1.0 | 2026-10-03 | latest, no newer release |
 | `micromark-extension-gfm` | 3.0.0 | 2023-06-26 | latest, no newer release |
 | `mdast-util-gfm` | 3.1.0 | 2025-02-10 | latest, no newer release |
+| `@milkdown/kit` | 7.23.1 | 2026-11-28 | added as a direct dependency in T9, because the editor imports the preset, core, and utilities and the isolated install resolves only direct dependencies; the same version that Crepe 7.23.1 already brought, so nothing new is installed |
 
-All four are pinned exactly with `bun add --exact` in `src/apps/desktop`. Crepe brings its sibling packages (the Milkdown kit 7.23.1, ProseMirror, a code editor and a math renderer as its own dependencies) through its own dependency list; no other package was added by hand. Fallback candidate: Carta-md 4.11.5 (2026-10-07, 4.11.6 is 2026-12-11) was not needed.
+All five are pinned exactly with `bun add --exact` in `src/apps/desktop`. Crepe brings its sibling packages (the Milkdown kit 7.23.1, ProseMirror, a code editor and a math renderer as its own dependencies) through its own dependency list; no other package was added by hand, apart from the kit row above. Fallback candidate: Carta-md 4.11.5 (2026-10-07, 4.11.6 is 2026-12-11) was not needed.
 
 ### Result by check
 

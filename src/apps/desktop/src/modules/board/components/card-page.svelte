@@ -26,6 +26,7 @@
   } from "../models/page-draft";
   import { createLinkOpener } from "../services/link-opener";
   import type { BoardController } from "../state/board-controller";
+  import MarkdownEditor from "./markdown-editor.svelte";
   import MarkdownView from "./markdown-view.svelte";
 
   interface Named {
@@ -177,9 +178,9 @@
   const problemText = (item: FieldFailure): string =>
     `${FIELD_LABELS[item.field] ?? item.field} ${item.message}`;
 
-  const isBodyChanged = $derived(
-    edit !== null && edit.draft.note !== edit.opening.note,
-  );
+  // True only after the person changed the document of the editor, so a body
+  // that was not touched is never sent and stays byte for byte (0090/FR-004).
+  let isBodyChanged = $state(false);
   const hasUnsavedEdit = $derived(
     edit !== null &&
       Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged)).length >
@@ -203,6 +204,7 @@
       agents.map((item) => item.id),
     );
     edit = { opening, draft: { ...opening }, expectedVersion: details.version };
+    isBodyChanged = false;
     problems = [];
     message = null;
     await focusEditField();
@@ -301,6 +303,12 @@
     } catch {
       copyStatus = NOT_COPIED_TEXT;
     }
+  }
+
+  function changeBody(markdown: string | null): void {
+    if (edit === null) return;
+    isBodyChanged = markdown !== null;
+    edit.draft.note = markdown ?? edit.opening.note;
   }
 
   async function openBodyLink(address: string): Promise<void> {
@@ -432,12 +440,21 @@
       errorId={errorId("project_id")}
       bind:value={draft.project}
     />
-    <TextField
-      label="Description"
-      isMultiline
-      errorId={errorId("note")}
-      bind:value={draft.note}
-    />
+    <div class="flex flex-col gap-1">
+      <span id={`${uid}-note-label`} class="text-ui font-semibold text-fg"
+        >Description</span
+      >
+      <MarkdownEditor
+        markdown={open.opening.note}
+        labelId={`${uid}-note-label`}
+        errorId={errorId("note")}
+        onChange={changeBody}
+        onOpenLink={openBodyLink}
+      />
+    </div>
+    {#if linkFailure !== null}
+      <FailureMessage lead="The link did not open." message={linkFailure} />
+    {/if}
     <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
       {@render timeRows(current)}
     </dl>
