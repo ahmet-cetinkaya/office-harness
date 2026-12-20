@@ -46,8 +46,7 @@ async fn check(client: &mut Client, command: &str) -> Value {
 
 fn status_runs(office: &Office) -> Vec<String> {
     fs::read_to_string(office.records_path().join("status-runs"))
-        .map(|runs| runs.lines().map(str::to_owned).collect())
-        .unwrap_or_default()
+        .map_or_default(|runs| runs.lines().map(str::to_owned).collect())
 }
 
 /// Every file and folder under `folder` with its size and change time.
