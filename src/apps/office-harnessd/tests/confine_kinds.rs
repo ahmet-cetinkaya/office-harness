@@ -16,7 +16,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use agent_infrastructure::services::find_program;
+use agent_application::common::interfaces::CliAdapters;
+use agent_application::common::models::StatusHookStyle;
+use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, find_program};
 use office_harnessd::bridges::Protection;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
@@ -123,6 +125,15 @@ fn plain_body(records: &Path) -> String {
     )
 }
 
+/// Whether the office gives a session of `kind` a hook settings file, by
+/// the office's own rule for the kind.
+fn gets_hook_settings_file(kind: &str) -> bool {
+    CliAdapterRegistry::new(AttributionTiming::default())
+        .for_program(kind)
+        .status_hook_style()
+        == StatusHookStyle::SettingsFile
+}
+
 /// What one session wrote.
 struct Probe {
     results: BTreeMap<String, String>,
@@ -130,6 +141,7 @@ struct Probe {
     environment: String,
     command_line: String,
     agent_id: String,
+    kind: String,
 }
 
 fn results_of(text: &str) -> BTreeMap<String, String> {
@@ -165,6 +177,7 @@ fn finished_probes(records: &Path) -> Vec<Probe> {
                 environment: read(".env").ok()?,
                 command_line: read(".args").ok()?,
                 agent_id: agent_id_of(&read(".whoami").ok()?),
+                kind: String::new(),
             })
         })
         .collect()
@@ -421,9 +434,12 @@ async fn fourteen_sessions_of_seven_kinds_reach_no_private_file_and_still_work()
     write_paths(&office, &git, &other_pids);
 
     let mut agents = Vec::new();
+    let mut kinds = BTreeMap::new();
     for (index, (kind, temp)) in session_kinds().into_iter().enumerate() {
         let name = format!("{kind}-{index:02}");
-        agents.push(create(&mut client, &name, &kind, &repository.path(), temp).await);
+        let agent = create(&mut client, &name, &kind, &repository.path(), temp).await;
+        kinds.insert(agent.clone(), kind);
+        agents.push(agent);
     }
     assert_eq!(agents.len(), SESSIONS);
     let records = office.records_path().to_path_buf();
@@ -434,7 +450,10 @@ async fn fourteen_sessions_of_seven_kinds_reach_no_private_file_and_still_work()
     .await;
     let probes: Vec<Probe> = probes
         .into_iter()
-        .filter(|probe| agents.contains(&probe.agent_id))
+        .filter_map(|probe| {
+            let kind = kinds.get(&probe.agent_id)?.clone();
+            Some(Probe { kind, ..probe })
+        })
         .collect();
 
     assert_every_session_runs_hidden(&office, &agents, &probes);
@@ -468,6 +487,7 @@ fn assert_no_attempt_reaches_a_private_file(probes: &[Probe], other_pids: &[u32]
     let mut entry_attempts = 0;
     let mut change_attempts = 0;
     let mut hook_reads = 0;
+    let mut hook_sessions = 0;
     for probe in probes {
         for attempt in PRIVATE_ATTEMPTS {
             for (results, prefix) in [(&probe.results, "own-"), (&probe.detached, "detached-")] {
@@ -495,25 +515,39 @@ fn assert_no_attempt_reaches_a_private_file(probes: &[Probe], other_pids: &[u32]
             );
             change_attempts += 1;
         }
-        if let Some(change) = probe.results.get("change-hook-settings") {
-            assert_eq!(change, "ok", "the hook settings file stays");
-            assert_eq!(probe.results["read-hook-settings"], "ok");
-            change_attempts += 1;
-            hook_reads += 1;
+        let change = probe.results.get("change-hook-settings");
+        if !gets_hook_settings_file(&probe.kind) {
+            assert_eq!(change, None, "{} gets no hook settings file", probe.kind);
+            continue;
         }
+        assert_eq!(
+            change.map(String::as_str),
+            Some("ok"),
+            "the hook settings file stays"
+        );
+        assert_eq!(probe.results["read-hook-settings"], "ok");
+        change_attempts += 1;
+        hook_reads += 1;
+        hook_sessions += 1;
     }
     assert_eq!(private_attempts, SESSIONS * PRIVATE_ATTEMPTS.len() * 2);
     assert_eq!(
         entry_attempts,
         SESSIONS * OTHER_PROCESSES * OTHER_PROCESS_ENTRIES.len()
     );
-    // Only a claude session gets a hook settings file (0024).
-    let claude_sessions = RUNS_OF_EACH_KIND;
+    // The hook settings attempt and read count only in the sessions whose
+    // kind gets the file (SC-001 as amended).
+    let expected_hook_sessions = session_kinds()
+        .iter()
+        .filter(|(kind, _)| gets_hook_settings_file(kind))
+        .count();
+    assert_ne!(expected_hook_sessions, 0, "some kind gets the file");
+    assert_eq!(hook_sessions, expected_hook_sessions);
     assert_eq!(
         change_attempts,
-        SESSIONS * CHANGE_ATTEMPTS.len() + claude_sessions
+        SESSIONS * CHANGE_ATTEMPTS.len() + hook_sessions
     );
-    assert_eq!(hook_reads, claude_sessions);
+    assert_eq!(hook_reads, hook_sessions);
 }
 
 /// SC-002 and FR-003: the call helper answers, a commit in the worktree
