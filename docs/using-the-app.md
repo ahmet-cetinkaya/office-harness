@@ -45,6 +45,12 @@ Select an agent and open the "Settings" tab of the agent region. The "Agent defi
 
 The shapes of the request and the event are in [the definition protocol](../specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
 
+## Keep a CEO awake
+
+Select a CEO and open the "Settings" tab of the agent region. The switch "Keep this CEO awake" is there, with its state as text ("On" or "Off") and one line that says what it does. No other agent has it. A change applies at once and is saved by the server. If the server cannot save it, the tab shows "The keep-awake switch was not saved." and the switch returns to its saved state.
+
+The Details tab of the CEO and its row in the "Organization" view show the state, for example "awake", "starting again in 30 seconds (short run 1 of 3)", "stopped by you", "waiting: on hold", or "stopped trying after 3 short runs". The text changes without a reload. See [Keep a CEO awake](agent-lifecycle.md#keep-a-ceo-awake) for the rules.
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in Settings, under Shortcuts, which lists every shortcut. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
