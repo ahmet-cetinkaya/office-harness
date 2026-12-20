@@ -3,7 +3,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use agent_domain::services::{Briefing, BriefingWay, WhoAmI, build_briefing, who_am_i};
+use agent_domain::services::{
+    Briefing, BriefingWay, WhoAmI, briefing_kind, build_briefing, choose_way, command_program_stem,
+    who_am_i,
+};
+use agent_domain::value_objects::AgentCommand;
 use kernel::{AgentId, TextRedactor};
 
 use crate::common::errors::ApplicationError;
@@ -124,7 +128,9 @@ impl BriefingService {
     }
 
     /// The state of the Briefing section. `is_running` says whether a changed
-    /// briefing comes as an update now or at the next start.
+    /// briefing comes as an update now or at the next start; `command` tells
+    /// an agent that a start would give no briefing from one that is not yet
+    /// briefed.
     ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Storage` when a store cannot be
@@ -133,6 +139,7 @@ impl BriefingService {
         &self,
         agent_id: AgentId,
         is_running: bool,
+        command: &AgentCommand,
     ) -> Result<BriefingView, ApplicationError> {
         let given = self.given(agent_id)?;
         let failure = self.failed_builds().get(&agent_id).cloned();
@@ -140,6 +147,9 @@ impl BriefingService {
             return Ok(could_not_be_given(given, reason));
         }
         let Some(given) = given else {
+            if let Some(view) = no_briefing_for_command(command) {
+                return Ok(view);
+            }
             let current = self.current(agent_id)?;
             return Ok(never_briefed(current));
         };
@@ -168,8 +178,13 @@ impl BriefingService {
 }
 
 impl Briefings for BriefingService {
-    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
-        Self::view(self, agent_id, is_running)
+    fn view(
+        &self,
+        agent_id: AgentId,
+        is_running: bool,
+        command: &AgentCommand,
+    ) -> Result<BriefingView, ApplicationError> {
+        Self::view(self, agent_id, is_running, command)
     }
 
     fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {
@@ -217,6 +232,28 @@ fn never_briefed(current: Briefing) -> BriefingView {
         current_text: None,
         delivery: None,
     }
+}
+
+/// The view of an agent that was never started, when its command is not a
+/// known kind: a start gives it no briefing and records this reason.
+fn no_briefing_for_command(command: &AgentCommand) -> Option<BriefingView> {
+    let kind = command_program_stem(command)
+        .as_deref()
+        .and_then(briefing_kind);
+    if kind.is_some() {
+        return None;
+    }
+    let choice = choose_way(kind, &[], false);
+    Some(BriefingView {
+        state: BriefingState::NoBriefing,
+        text: String::new(),
+        way: Some(choice.way),
+        given_at: None,
+        reason: choice.reason.map(str::to_owned),
+        cut_parts: Vec::new(),
+        current_text: None,
+        delivery: None,
+    })
 }
 
 fn no_briefing(given: GivenBriefing) -> BriefingView {

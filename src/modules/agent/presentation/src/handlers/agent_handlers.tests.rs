@@ -970,6 +970,7 @@ impl Briefings for ChangedBriefing {
         &self,
         _agent_id: AgentId,
         is_running: bool,
+        _command: &AgentCommand,
     ) -> Result<BriefingView, agent_application::common::errors::ApplicationError> {
         Ok(BriefingView {
             state: BriefingState::Changed,

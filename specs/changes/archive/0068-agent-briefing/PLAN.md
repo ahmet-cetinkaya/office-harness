@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/active/0068-agent-briefing/SPEC.md
+status: completed
+spec: specs/changes/archive/0068-agent-briefing/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at fddc02c on 2026-12-14; the owner may overturn it)
 approved_at: 2026-12-14
@@ -216,12 +216,16 @@ Files: `D/modules/agent/models/agent.ts` (`persona`, `NewAgent.persona`), `D/mod
 Depends on: PR A merged.
 Done when: `bun test src`, `svelte-check`, eslint, prettier pass.
 
+Outcome (2026-12-20): `persona.ts` holds the rules of D6 (the same two refusals as the server, the count, the 1,900 near-limit), `briefing.ts` reads the answer of `agent.briefing.get` and turns each state into the lines of the section, and `agent-service.ts` has `setPersona` and `briefing`. The controller keeps the briefing read of the open agent in `details.briefing` (its failure never fails the details), reads it again on `agent.briefing.changed` without showing the loading text, and drops an older answer that arrives after a newer one. `agent.definition.changed` carries the persona into the agent list.
+
 ### T11 Desktop components, e2e, accessibility (D14, FR-005, FR-006, SC-008)
 
 Files: `persona-field.svelte`, `briefing-section.svelte`, `agent-form-dialog.svelte`, `settings-tab.svelte`, `details-tab.svelte`, `E/support/mock-core.ts` (persona, `agent.persona.set`, `agent.briefing.get`, the event), `E/agent-briefing.spec.ts`, `E/agent-form.spec.ts`.
 Tests: every state of the spec's User experience; refused persona keeps the field text and names the rule; keyboard only: write a persona, edit it, read and copy 3 briefings with 0 pointer actions; the way and time sit before the text in the accessibility tree for 3 of 3 sections; a bidi character shows a visible sign in the field and the section.
 Depends on: T10.
 Done when: the new and touched Playwright specs pass with the rest of `bun run e2e`.
+
+Outcome (2026-12-20): besides the files named, the Settings tab block is its own component, `persona-editor.svelte`, so that `settings-tab.svelte` changes by one block and one flag. The Persona block joins the unsaved-changes guard of the Settings tab. The briefing text shows in a read-only text box (`role="textbox"`) with `tabindex="0"`, so that a long briefing scrolls with the keyboard. The new cases are all in `agent-briefing.spec.ts` (new agent form, Settings tab, Details tab, keyboard, accessibility), not in `agent-form.spec.ts`. The mock core keeps the persona rules, answers `agent.briefing.get`, and sends `agent.briefing.changed` on a persona change; `window.__mockCore.setBriefing` changes a briefing as the server does.
 
 ### T12 Docs, living specs, owner checks, ship
 
@@ -304,7 +308,7 @@ Each PR reverts on its own; PR B first. Script 0016 adds one nullable column and
 
 ## Deviations
 
-Deviation 2 (T1); Deviations 1 and 3 only if T2 records them. The run adds any other here and in the spec.
+Deviations 1 to 5 are recorded in the spec (Deviation 2 at T1; Deviations 1 and 3 because the owner probes of T2 did not run; Deviation 4 at T3; Deviation 5 because the owner steps of T12 did not run before the ship).
 
 ## Risks
 

@@ -23,6 +23,7 @@ import type {
 } from "../../src/modules/schedule/models/schedule";
 import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
+import type { BriefingView } from "../../src/modules/agent/models/briefing";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
@@ -238,6 +239,11 @@ export interface OfficeSeed {
    * pick answers `refused` with the reason. */
   refusedSessions?: Record<string, string>;
   additions?: Record<string, AdditionsView>;
+  /** What `agent.briefing.get` answers for an agent (0068), by agent id; left
+   * out, the answer is a never-briefed briefing with the agent's name. */
+  briefings?: Record<string, Partial<BriefingView>>;
+  /** The first reads of `agent.briefing.get` that fail, as a busy office (0068). */
+  briefingFailures?: number;
   /** The 0002 tree shape that `hierarchy.tree` answers with. Left out, the
    * office holds no tree answer at all and `hierarchy.tree` answers empty. */
   hierarchy?: HierarchyTree;
@@ -689,6 +695,9 @@ declare global {
         actor: string,
         detail: string | null,
       ): void;
+      /** The briefing of an agent changes (0068): its answer now holds these
+       * fields, and the event that names the agent is sent. */
+      setBriefing(agentId: string, changes: Partial<BriefingView>): void;
       /** The text on the system clipboard, as the clipboard plugin sees it. */
       readClipboard(): string;
       /** Puts text on the system clipboard, as another app does. */
@@ -904,6 +913,8 @@ export async function installMockCore(
       /** The program and folder that each session started under (0037). */
       sessionOrigins: {} as Record<string, { program: string; folder: string }>,
       additions: structuredClone(mock.office?.additions ?? {}),
+      briefings: structuredClone(mock.office?.briefings ?? {}),
+      briefingFailuresLeft: mock.office?.briefingFailures ?? 0,
       /** The 0002 hierarchy shape, kept in step with the agents. */
       hierarchy: structuredClone(mock.office?.hierarchy ?? null),
       actions: structuredClone(mock.office?.actions ?? []) as ActionEntry[],
@@ -2112,6 +2123,36 @@ export async function installMockCore(
       }
       return { objective: String(objective), creator: "user" };
     };
+    // The persona rules of 0068 D6: a refusal names the rule, a blank text is no persona.
+    const personaProblemOf = (text: string): string | null => {
+      const read = text.replaceAll("\r\n", "\n");
+      if (/(?!\n)\p{Cc}/u.test(read)) {
+        return "A persona holds line breaks and no other control character";
+      }
+      return [...read].length > 2000
+        ? "A persona has at most 2,000 characters"
+        : null;
+    };
+
+    const personaOf = (text: unknown): string | null => {
+      if (typeof text !== "string") return null;
+      const problem = personaProblemOf(text);
+      if (problem !== null) refuse("invalid", problem);
+      return text.trim() === "" ? null : text.replaceAll("\r\n", "\n");
+    };
+
+    const briefingOf = (agent: Agent): BriefingView => ({
+      state: "never_briefed",
+      text: `You are ${agent.name}.${agent.persona ? `\n${agent.persona}` : ""}`,
+      way: null,
+      given_at: null,
+      reason: null,
+      cut_parts: [],
+      current_text: null,
+      delivery: null,
+      ...office.briefings[agent.id],
+    });
+
     const createAgentRow = (fields: Record<string, unknown>): Agent => {
       if (!fields.name) refuse("invalid", "name is required");
       const temp = temporaryMark(fields);
@@ -2128,6 +2169,7 @@ export async function installMockCore(
         task: null,
         worktree: null,
         temp,
+        persona: personaOf(fields.persona),
       };
       if (fields.own_worktree === true) {
         const repository = repositoryOf({
@@ -4188,6 +4230,31 @@ export async function installMockCore(
         }
         case "agent.update":
           return updateDefinition(fields);
+        case "agent.persona.set": {
+          const agent = findAgent(fields.agent_id);
+          const before = agent.persona ?? null;
+          agent.persona = personaOf(fields.persona);
+          if (agent.persona === before) return structuredClone(agent);
+          pushEvent({
+            type: "agent.definition.changed",
+            agent: definitionOf(agent),
+          });
+          record(
+            agent.id,
+            "persona_change",
+            "user",
+            `old: ${before ?? "none"}; new: ${agent.persona ?? "none"}`,
+          );
+          return structuredClone(agent);
+        }
+        case "agent.briefing.get": {
+          const agent = findAnyAgent(fields.agent_id);
+          if (office.briefingFailuresLeft > 0) {
+            office.briefingFailuresLeft -= 1;
+            refuse("failed", "the office could not read the briefing");
+          }
+          return briefingOf(agent);
+        }
         case "session.list":
           return sessionsWithOrigin(String(fields.agent_id));
         case "notification.list": {
@@ -5960,6 +6027,13 @@ export async function installMockCore(
           detail: string | null,
         ) => {
           record(agentId, action, actor, detail);
+        },
+        setBriefing: (agentId: string, changes: Partial<BriefingView>) => {
+          office.briefings[agentId] = {
+            ...office.briefings[agentId],
+            ...changes,
+          };
+          pushEvent({ type: "agent.briefing.changed", agent_id: agentId });
         },
         readClipboard: () => clipboardText,
         writeClipboard: (text: string) => {

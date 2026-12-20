@@ -1,8 +1,8 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: agent-briefing
-plan: specs/changes/active/0068-agent-briefing/PLAN.md
+plan: specs/changes/archive/0068-agent-briefing/PLAN.md
 supersedes: 0031/FR-005
 approved_by: owner (independent gate PASS at cefb8c1)
 approved_at: 2026-12-13T19:09:00Z
@@ -281,3 +281,4 @@ A definition agent sets and changes the personas of its own subtree through the 
 - Deviation 1 (FR-002, D3): at a continued `claude` session the office puts one briefing update into the queue, because the CLI keeps the instructions of the first start. Taken without the resume probe of T2: decided on the owner's behalf on 2026-12-17, because the owner could not run the probes on the release day. The queue route works whether or not the resumed session reads a new start text; revisit after the release with the probe.
 - Deviation 3 (FR-003): the briefing says not to use the CLI's own messaging of `claude`, and nothing turns it off. Taken without the messaging probe of T2: decided on the owner's behalf on 2026-12-17, for the same reason; SC-002 then depends on the model following the briefing. Revisit after the release with the probe.
 - Deviation 4 (FR-006): the office backup of 0061 does not carry the persona, and no backup carries a given briefing. Backup file format 1 was fixed before this change, and a new field needs a new format version, which is out of the scope of this change. A restored office has its agents without personas; the next session start gives each agent a new briefing. Decided on the owner's behalf on 2026-12-17; a later format version carries the persona.
+- Deviation 5 (A1, SC-001, SC-002, SC-004): the A1 rows of `codex`, `gemini`, `opencode`, and `agy`, SC-002 (10 runs of the owner test), and the real-program halves of SC-001 and SC-004 did not run before the ship, because they need the signed-in programs and the owner's accounts. The stub-program halves pass in the host tests, and the way of each kind rests on the offline option checks of D2. Decided on the owner's behalf on 2026-12-20; revisit with an owner card that holds the exact commands.

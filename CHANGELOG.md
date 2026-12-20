@@ -37,6 +37,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Reorder the view tabs: press and hold a tab, then drag it to a new place. Escape cancels. With a tab focused, Ctrl+Shift+Left or Right (Cmd+Shift on macOS) moves it. The order of the view tabs stays after a restart.
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 - A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
+- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent in the new agent form or in its Settings tab, and read the briefing that the agent got in its Details tab. The agent can ask the office who it is.
 
 ### Changed
 
