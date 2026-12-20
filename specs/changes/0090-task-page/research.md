@@ -62,3 +62,51 @@ Date: 2026-12-20. Scope: a markdown editor for the card body and comments (US4, 
 - Tiptap markdown status: `https://tiptap.dev/docs/editor/markdown`.
 - Carta viewer source: `https://github.com/BearToCode/carta/blob/master/packages/carta-md/src/lib/Markdown.svelte`.
 - svelte-markdown security notes: `https://markdown.svelte.page/docs/advanced/security`.
+
+## Plan checks
+
+Run on 2026-12-20 in a scratch harness (Vite page, Crepe through `CrepeBuilder`, headless Chromium driven by Playwright 1.65.1). The harness and the script are not in the repository; the texts are in `src/apps/desktop/src/modules/board/models/fixtures/hostile-texts.ts` (the 10 texts of SC-005) and `plain-notes.ts` (20 notes for SC-006). The raw numbers are kept in a result file outside the repository.
+
+Features in the harness (D6): cursor, list item, link tooltip, placeholder, table, toolbar, block edit. Not added: image block, math, code-block language packs. The harness added a decoration for bidi and zero-width characters, a paste handler, and the link and image rendering of D6.
+
+### Pinned versions
+
+The install tool refuses a version that is younger than 14 days (`bunfig.toml`), and each date below is from the npm registry `time` map.
+
+| Package | Pinned | Published | Note |
+| --- | --- | --- | --- |
+| `@milkdown/crepe` | 7.23.1 | 2026-11-28 | 7.24.0 was published on 2026-12-06 at 13:09 UTC; the install tool refused it ("minimum-release-age"), because the install ran on 2026-12-20 before 13:09 UTC, so 7.23.1 is pinned |
+| `mdast-util-from-markdown` | 2.1.0 | 2026-10-03 | latest, no newer release |
+| `micromark-extension-gfm` | 3.0.0 | 2023-06-26 | latest, no newer release |
+| `mdast-util-gfm` | 3.1.0 | 2025-02-10 | latest, no newer release |
+
+All four are pinned exactly with `bun add --exact` in `src/apps/desktop`. Crepe brings its sibling packages (the Milkdown kit 7.23.1, ProseMirror, a code editor and a math renderer as its own dependencies) through its own dependency list; no other package was added by hand. Fallback candidate: Carta-md 4.11.5 (2026-10-07, 4.11.6 is 2026-12-11) was not needed.
+
+### Result by check
+
+1. **`preserveSource`: not present.** A search of every installed package of the Milkdown kit and of Crepe 7.23.1 (source and types) finds no `preserveSource` option. Deviation 1 is written into SPEC.md. An edit rewrote marks that the person did not touch in 11 of the 30 round-trip texts (see check 9): `-` bullets became `*`, a blank line was added after a `#` heading, `*` in text became `\*`, and a line that follows a list item moved into the item.
+2. **Hostile input in the editor: closed.**
+   - The 10 texts of SC-005 were loaded as the body. With the D6 rendering in place: 0 of 10 ran a script or opened a dialog (the window flag stayed unset), 0 requests after the initial load, 0 `img` with a `src`, 0 `iframe`, `script`, `style`, `object`, `embed`, or `link` element in the editor DOM, and 0 `a` elements with a scheme other than `http`, `https`, or `mailto`. Raw HTML shows as text (the `html` node of the commonmark preset writes its value as text).
+   - Without the D6 rendering (the same editor, the preset as it ships): the `javascript:`, `data:`, and `file:` links became `<a href="">` (3 anchors with an empty `href`; the preset's own filter blanks the address but still writes the anchor, and it lets a relative address through), and the `https` image became a real `<img>` that made a request to the remote address (1 request). So the replacement is needed.
+   - `linkSchema.extendSchema` and `imageSchema.extendSchema` exist in 7.23.1 (`$MarkSchema` and `$NodeSchema` from the Milkdown utils package). Using both after the preset replaced the rendering: a link mark writes `<a href>` only when its address, after trimming control and space characters, removing tab and line breaks, and one percent decoding, has the scheme `http`, `https`, or `mailto`, else `<span class="blocked-link">`; an image writes the text `alt (address)`. A further document of 18 links and images (`javascript:` with a character reference, with a percent escape, with a mixed case, and as `<...>`; `data:`, `file:`, `vbscript:`, `blob:`, a relative address, `//host`, three allowed addresses, and 3 images) gave 3 anchors (the 3 allowed), 12 blocked spans, 0 `img`, the 3 images as text, and 0 requests. The kept markdown of the text does not change (the replacement is only `toDOM`).
+   - Settings that the product needs: `uploadConfig` must get an uploader that returns nothing (the default uploader turns a dropped or pasted image file into an image node with a `blob:` address), and the editor must handle a drop itself.
+   - ProseMirror itself writes an `img.ProseMirror-separator` (no `src`) after a hard break or at the end of some blocks; it loads nothing. T9 tests count `img[src]`, or skip that class.
+3. **Parser versions and dates:** see the table above.
+4. **Paste: closed with a paste handler of our own.**
+   - The default paste of the editor keeps an HTML clipboard as nodes: in a first run, the `img` text 2 became a markdown image with its address (1 of 10 images kept) because the default clipboard and upload plugins run before a plugin added later. The handler of D6 must therefore be set as a direct view option (`editorViewOptionsCtx`, `handlePaste`), which runs first.
+   - With that handler (the HTML clipboard is read as its text, parsed as markdown, every `html` node dropped): the 10 hostile texts pasted as `text/html` kept 0 HTML elements in the serialized markdown (10 of 10), 0 images, 0 scripts run, 0 requests, 0 dialogs.
+   - An image clipboard (a `File` of type `image/png`): the document did not change (before and after the same text), 0 `img`, and the handler counted 1 blocked paste, which is the place where the page shows "A picture cannot go into the description".
+5. **Size and open time.**
+   - Built app before (`bun run build`, no editor): JavaScript gzip 150.72 kB (scene) + 0.38 kB + 521.94 kB (main) = 673.04 kB; CSS gzip 9.92 kB.
+   - The editor as built by the harness, with only the D6 features and only the theme files of those features (no code-block, image-block, or math styles): JavaScript 736.3 kB, gzip 233.3 kB; CSS 20.9 kB, gzip 3.65 kB. The added size of the built app is therefore about 237 kB gzip (233.3 kB JavaScript and 3.65 kB CSS), measured on the editor chunk, not on the app with the import (no product code is written in T2). The editor can be loaded as its own chunk when the card page opens. Crepe's own dependency list still pulls in the code-editor and math packages through the block edit and the shared imports; tree shaking was not tuned.
+   - Time to open an editor with an 8,192-character body (create, then two animation frames; 7 runs on the developer machine, headless Chromium): 116, 77, 75, 65, 62, 60, 69 ms; median 69 ms; the first run is the slowest. Target (under 300 ms): met.
+6. **Opener:** no new dependency. `open` is already in `src/apps/desktop/src-tauri/Cargo.toml` (`open.workspace = true`).
+7. Run in T4.
+8. **Bidi and zero-width characters: kept, and shown.** A text with 10 such characters (U+202E, U+202D, U+202A, U+2066, U+2069, U+200B, U+200D, U+200F, U+FEFF, U+2060) was loaded: 10 of 10 are in the serialized markdown, which equals the input; a ProseMirror decoration (widgets, no change of the document) showed 10 of 10 as `[U+XXXX]` labels; after a one-word edit, 10 of 10 were still kept and the text outside the edit was equal to the input.
+9. **Round trip: 30 of 30 keep every run of letters, in order** (20 plain notes and the 10 hostile texts; one word added at the end of the first paragraph; letter runs compared as a subsequence of the output). So no text was lost and no new deviation is needed. The marks of 11 of the 30 texts were rewritten (19 of 30 are byte for byte equal outside the edit): notes 2, 3, 6, 7, 9, 11, 12, 14, 16, 18, and 20, as listed under check 1; that is Deviation 1.
+
+### Result for the plan
+
+- No check failed, so the fallback of D6 (Carta-md, Deviation 2) is not taken and nothing goes back to the gate on that account.
+- Deviation 1 is written into SPEC.md.
+- Product notes for T9: set the paste handler and the empty uploader as view options and config, extend the link and image schemas, add the decoration plugin, and count `img[src]` in tests.

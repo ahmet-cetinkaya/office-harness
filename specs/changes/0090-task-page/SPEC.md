@@ -416,4 +416,5 @@ Each of these was an open question of the first draft; each was decided by gate 
 
 ## Deviations
 
+- **Deviation 1 (FR-004):** an edit of the body may rewrite the marks of lines that the person did not touch; an untouched body is never sent and stays byte for byte. Found by the plan checks (research.md, "Plan checks", check 1): the pinned editor has no `preserveSource` option. The rewrite covers marks only: in the round trip of 30 texts, no run of letters was lost (check 9).
 - **Deviation 3 (FR-009):** the activity of a card keeps only its last 500 entries; older entries, its creation entry included, are removed, and the card page says "Older entries were removed; the last 500 are shown." when that happened. Accepted by the plan gate on the owner's behalf, 2026-12-20. Reason: storage stays bounded under the rate limit for agent board changes, and the page shows at most 500 entries anyway. Deviations 1 and 2 are written here only if the plan checks find them (PLAN.md, T2).

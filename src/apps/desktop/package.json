@@ -17,6 +17,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@milkdown/crepe": "7.23.1",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "@tauri-apps/plugin-notification": "2.8.1",
@@ -26,6 +27,9 @@
     "bits-ui": "2.22.0",
     "clsx": "2.1.1",
     "marked": "18.3.0",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0",
     "svelte": "5.57.3",
     "tailwind-merge": "3.7.0",
     "tailwindcss": "4.3.5",
