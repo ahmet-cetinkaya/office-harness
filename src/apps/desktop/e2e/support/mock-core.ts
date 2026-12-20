@@ -21,6 +21,7 @@ import type {
   RunRecord,
   Schedule,
 } from "../../src/modules/schedule/models/schedule";
+import { OFFICE_LIGHT_KEY } from "../../src/modules/office-light/models/office-light";
 import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
@@ -348,6 +349,13 @@ export interface MockCoreOptions {
   windowTheme?: "light" | "dark";
   /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
   appIconRefused?: boolean;
+  /**
+   * The Office light that the window starts with (0092/D10). "day" is the
+   * default, so a test does not meet the night look when the CI clock is in
+   * the night. A value is written only while nothing is saved, so a reload
+   * keeps a pick; `null` saves nothing, which is "Follow the time of day".
+   */
+  officeLight?: "follow" | "day" | "night" | null;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -765,6 +773,22 @@ export async function installMockCore(
       json: { message: "Not Found" },
     }),
   );
+  const officeLight =
+    options.officeLight === undefined ? "day" : options.officeLight;
+  if (officeLight !== null) {
+    await page.addInitScript(
+      ({ key, value }) => {
+        try {
+          if (window.localStorage.getItem(key) === null) {
+            window.localStorage.setItem(key, value);
+          }
+        } catch {
+          // A window without storage keeps the default look.
+        }
+      },
+      { key: OFFICE_LIGHT_KEY, value: JSON.stringify({ officeLight }) },
+    );
+  }
   await page.addInitScript((mock: SeededMockCore) => {
     const callbacks = new Map<number, (message: unknown) => void>();
     const nextIndex = new Map<number, number>();
