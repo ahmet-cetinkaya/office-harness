@@ -716,9 +716,11 @@ const PI_STORE_LINES: &str = concat!(
 );
 
 /// How long the fake `pi` stays in a state that `reporting_every_turn`
-/// gave it, in seconds.
+/// gave it, in seconds. Longer than the one second a status may take after
+/// its report (SC-003), so a test whose checks stall on a loaded runner still
+/// sees each state; shorter than the turn safe quiet period of `pi_agent`.
 #[cfg(unix)]
-const TURN_REPORT_PAUSE: &str = "0.4";
+const TURN_REPORT_PAUSE: &str = "1.5";
 
 /// The scripted behavior of a fake `pi` (`FakeClis::add_pi_cli`). Each knob
 /// shapes what the fake prints at its pseudo terminal; the session file is

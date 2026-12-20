@@ -17,7 +17,7 @@ use crate::common::ports::PlaceChangePorts;
 /// One change of place as the window asks for it. Each `expected_*` value is
 /// what the window showed; a stored value that differs refuses the change
 /// as stale (0040 D2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaceChangeRequest {
     AgentMove {
         agent_id: AgentId,
@@ -37,7 +37,13 @@ pub enum PlaceChangeRequest {
         expected_lead_id: AgentId,
     },
     /// The client asked the counted question first; `confirm` must be true.
-    TeamDelete { team_id: TeamId, confirm: bool },
+    /// `expected_agent_ids`, when given, is the set of agents the delete
+    /// takes out of the team; a different current set is stale (0074 D19).
+    TeamDelete {
+        team_id: TeamId,
+        confirm: bool,
+        expected_agent_ids: Option<Vec<AgentId>>,
+    },
 }
 
 /// One agent whose role, parent, or team the change rewrote.
@@ -294,8 +300,23 @@ fn checked_change(
                 old_lead_stays,
             })
         }
-        PlaceChangeRequest::TeamDelete { team_id, .. } => {
-            stored_team(snapshot, team_id)?;
+        PlaceChangeRequest::TeamDelete {
+            team_id,
+            expected_agent_ids,
+            ..
+        } => {
+            let team = stored_team(snapshot, team_id)?;
+            if let Some(expected) = expected_agent_ids {
+                let current = team_agent_ids(snapshot, team_id);
+                if sorted(expected) != current {
+                    let names: Vec<String> = current.iter().map(ToString::to_string).collect();
+                    return Err(stale(format!(
+                        "the team {} changed its agents: they are now {}",
+                        team.name().display(),
+                        names.join(", ")
+                    )));
+                }
+            }
             Ok(PlaceChange::TeamDelete { team: team_id })
         }
     }
@@ -334,6 +355,24 @@ fn team_text(snapshot: &TreeSnapshot, team_id: Option<TeamId>) -> String {
             || NO_TEAM.to_owned(),
             |team| format!("the team {}", team.name().display()),
         )
+}
+
+/// The agents whose team is `team_id`, in a stable order.
+fn team_agent_ids(snapshot: &TreeSnapshot, team_id: TeamId) -> Vec<AgentId> {
+    sorted(
+        snapshot
+            .rows
+            .iter()
+            .filter(|row| row.team_id == Some(team_id))
+            .map(|row| row.agent_id)
+            .collect(),
+    )
+}
+
+fn sorted(mut agent_ids: Vec<AgentId>) -> Vec<AgentId> {
+    agent_ids.sort_by_key(ToString::to_string);
+    agent_ids.dedup();
+    agent_ids
 }
 
 const fn stale(message: String) -> HierarchyApplicationError {

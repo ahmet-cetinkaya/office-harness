@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  facingOf,
+  floorFootprintOf,
   slotCentreOf,
   type ArrangedProp,
   type Arrangement,
+  type Facing,
 } from "./arrangement";
 import { ROOM_FOOTPRINTS } from "./furniture-kinds";
 import type { ReservedPlace, ScreenBox } from "./isometric-layout";
@@ -25,8 +28,6 @@ import type { RoomFrame } from "./room-furniture";
 
 export interface PlacementFrame {
   room: RoomFrame;
-  /** Desk columns of the floor, the input of the arrangement. */
-  columns: number;
   /** Where a world box shows on screen, in the perspective of the floor. */
   screenBoxOf: (box: WorldBox) => ScreenBox;
   /** How far a world box lies toward the viewer; larger is nearer. */
@@ -55,6 +56,13 @@ export interface PlacementVerdict extends ArrangedProp {
   isVisible: boolean;
 }
 
+/** Which way the centre of a prop lies from its slot point, across the room: away from its wall. */
+const WALL_SIDE_OF_CENTRE: Record<Facing, number> = {
+  front: 0,
+  left: -1,
+  right: 1,
+};
+
 /** What the `data-furniture` text says for a prop that is not placed, or not visible. */
 const LEFT_OUT_MARK = "left-out";
 const HIDDEN_MARK = "hidden";
@@ -76,20 +84,17 @@ export function roomPropPlacesOf(
     .map(({ box }) => box);
 }
 
+/** The space a prop takes at its slot: a prop against a side wall has its back at the wall. */
 function footprintBoxAt(prop: ArrangedProp, frame: PlacementFrame): WorldBox {
   const { room } = frame;
-  const { x, z } = slotCentreOf(
-    frame.columns,
-    room.right - room.left,
-  )(prop.slot);
-  const { width, depth, height } = ROOM_FOOTPRINTS[prop.kind];
+  const { x, z } = slotCentreOf(room.right - room.left)(prop.slot);
+  const facing = facingOf(prop.slot);
+  const footprint = floorFootprintOf(prop.kind, facing);
+  const { height } = ROOM_FOOTPRINTS[prop.kind];
+  const centreX = x + WALL_SIDE_OF_CENTRE[facing] * (footprint.x / 2);
   return {
-    center: {
-      x: frame.room.left + x,
-      y: frame.room.floorY + height / 2,
-      z,
-    },
-    size: { x: width, y: height, z: depth },
+    center: { x: room.left + centreX, y: room.floorY + height / 2, z },
+    size: { x: footprint.x, y: height, z: footprint.z },
   };
 }
 

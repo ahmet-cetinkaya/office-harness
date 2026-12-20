@@ -7,6 +7,7 @@ export {
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
 export { default as AgentDetails } from "./components/agent-details.svelte";
 export { default as DefinitionEditor } from "./components/definition-editor.svelte";
+export { default as PendingChangeNotice } from "./components/pending-change.svelte";
 export { default as AdditionsEditor } from "./components/additions-editor.svelte";
 export { default as WorktreeDeleteDialog } from "./components/worktree-delete-dialog.svelte";
 export { default as WorktreeField } from "./components/worktree-field.svelte";
@@ -41,6 +42,12 @@ export {
   statusText,
 } from "./models/agent";
 export { readArchivedAgents } from "./models/archive";
+export {
+  NO_PENDING_CHANGE,
+  pendingChangeTexts,
+  readPendingChange,
+  type PendingChange,
+} from "./models/pending-change";
 export { programOf } from "./models/command-preset";
 export {
   archiveFailure,

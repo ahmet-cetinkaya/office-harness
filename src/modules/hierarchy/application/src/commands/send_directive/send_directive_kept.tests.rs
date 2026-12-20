@@ -99,6 +99,24 @@ fn a_failed_take_types_nothing_and_a_later_round_types_it_once() {
     assert!(emptied.is_empty(), "{emptied:?}");
 }
 
+/// 0074 D4: the outcome line of a confirmation request waits in the asker's
+/// queue and is typed like a directive, with no sender rule.
+#[test]
+fn an_office_notice_is_queued_for_the_asker_and_typed_once() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Ready);
+    let line = "[office] request 7 archive_agent: accepted";
+
+    let queued = harness.handler.push_office_notice(family.member, line);
+    harness.deliver_all();
+
+    assert!(queued);
+    assert_eq!(harness.texts_written(), [line]);
+    let emptied = harness.handler.queue.entries(family.member);
+    assert!(emptied.is_empty(), "{emptied:?}");
+}
+
 /// Counts the journal at each `remove`, to show the row stays until the
 /// outcome of the typing is recorded.
 struct JournalWatchingStore {

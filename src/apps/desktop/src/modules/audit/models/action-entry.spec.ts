@@ -234,6 +234,23 @@ describe("office export and import entries (0061)", () => {
   });
 });
 
+describe("office structure entries (0074)", () => {
+  test("each new kind reads as text, and its detail is a Detail line", () => {
+    const texts: [string, string][] = [
+      ["structure_change", "Changed the office structure"],
+      ["confirmation_requested", "Asked you to confirm an action"],
+      ["confirmation_decided", "Confirmation decided"],
+      ["pending_change_dropped", "Dropped a pending change"],
+    ];
+    for (const [action, text] of texts) {
+      expect(actionText(action)).toBe(text);
+      expect(detailText({ ...entry(1), action, detail: "team Web" })).toBe(
+        "Detail: team Web",
+      );
+    }
+  });
+});
+
 describe("private files entries (0080)", () => {
   test("a start that agents could read the private files at names its cause", () => {
     expect(actionText("private_files_not_hidden")).toBe(

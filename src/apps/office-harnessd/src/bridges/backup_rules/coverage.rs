@@ -105,6 +105,23 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("archived_by", CARRIED),
             // Carried as a label local to the file; each label is a new set.
             ("archive_set_id", CARRIED),
+            // An imported agent starts as never approved, so an agent's grant
+            // request for it shows both values as not approved (0074 FR-010).
+            (
+                "approved_command",
+                Coverage::NotCarried("an approval of the person on this office"),
+            ),
+            (
+                "approved_folder",
+                Coverage::NotCarried("an approval of the person on this office"),
+            ),
+            ("agent_command_by", RUNTIME_STATE),
+            ("agent_command_at", RUNTIME_STATE),
+            ("agent_folder_by", RUNTIME_STATE),
+            ("agent_folder_at", RUNTIME_STATE),
+            ("pending_command", RUNTIME_STATE),
+            ("pending_folder", RUNTIME_STATE),
+            ("pending_item_id", RUNTIME_STATE),
             (
                 "persona",
                 Coverage::NotCarried(
@@ -274,6 +291,8 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("secret_store", SECRET_TABLE),
     ("notification_notifications", HISTORY),
     ("notification_needs_you", HISTORY),
+    // A confirmation item names agents by the ids of this office (0074).
+    ("notification_confirmations", HISTORY),
     ("audit_actions", HISTORY),
     ("agent_schema_version", MIGRATION_LEDGER),
     ("audit_schema_version", MIGRATION_LEDGER),
@@ -287,6 +306,11 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
 
 const MACHINE_SETTING: Coverage =
     Coverage::NotCarried("a choice of this machine or this desktop app");
+
+/// A setting of 0074 that the export format of version 1 has no line for; an
+/// import keeps its default. Carrying it needs a format change of its own.
+const NOT_YET_CARRIED: Coverage =
+    Coverage::NotCarried("the export format has no line for it yet; the default applies");
 
 /// Every key of `SettingKey::ALL`, by its stored name. The office limits are
 /// carried; what belongs to the machine or the desktop app is not (OD-17).
@@ -316,6 +340,8 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("app_shortcuts", MACHINE_SETTING),
     ("code_editor", MACHINE_SETTING),
     ("terminal_appearance", MACHINE_SETTING),
+    ("agents_change_structure", NOT_YET_CARRIED),
+    ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
 ];
 
 const OFFICE_FILE: Coverage = Coverage::NotCarried("a file of this office on this machine");

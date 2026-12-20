@@ -27,6 +27,10 @@ pub enum AgentAction {
     /// One kept change of a schedule by an agent (0035). A read of the
     /// schedules counts nothing.
     ScheduleChange,
+    /// One kept change of the office structure by an agent (0074 D3): a
+    /// project, a team, a lead, a place, or a confirmed-action request. A
+    /// read of the structure counts nothing.
+    StructureChange,
 }
 
 /// Timestamps of passed actions inside a rolling window, per key. Only
@@ -103,6 +107,7 @@ pub struct RateWindows {
     secret_reads: SlidingWindows<AgentId>,
     board_changes: SlidingWindows<AgentId>,
     schedule_changes: SlidingWindows<AgentId>,
+    structure_changes: SlidingWindows<AgentId>,
 }
 
 impl RateWindows {
@@ -185,6 +190,15 @@ impl RateWindows {
                 }
                 self.schedule_changes.record(caller, now_millis);
             }
+            AgentAction::StructureChange => {
+                if self
+                    .structure_changes
+                    .is_full(caller, limits.structure_change, now_millis)
+                {
+                    return Err(refusal(LimitKind::StructureChange, limits));
+                }
+                self.structure_changes.record(caller, now_millis);
+            }
         }
         Ok(())
     }
@@ -219,6 +233,14 @@ impl RateWindows {
     /// does for the board.
     pub fn release_schedule_change(&mut self, caller: AgentId, taken_at: Timestamp) {
         self.schedule_changes
+            .release(caller, taken_at.as_unix_millis());
+    }
+
+    /// Gives back the structure-change slot that `try_take` took at
+    /// `taken_at`, for a request that kept nothing, as `release_board_change`
+    /// does for the board.
+    pub fn release_structure_change(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.structure_changes
             .release(caller, taken_at.as_unix_millis());
     }
 

@@ -2,14 +2,19 @@
 
 mod agent_board;
 mod agent_call;
+mod agent_confirmations;
+mod agent_continue;
 mod agent_definitions;
 mod agent_requests;
 mod agent_schedules;
+mod agent_structure;
+mod agent_structure_changes;
 mod answer_requests;
 mod archive_guard;
 mod archived_agents;
 mod board_requests;
 mod channel_subscriber;
+mod confirm_requests;
 mod connection;
 mod dispatcher;
 mod event_hub;
@@ -22,6 +27,7 @@ mod idle_sleep_run;
 mod notification_requests;
 mod office_backup_requests;
 mod options_retry_run;
+mod pending_own_change;
 mod process_scan;
 mod protection_requests;
 mod restart_signal;

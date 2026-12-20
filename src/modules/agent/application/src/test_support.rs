@@ -15,8 +15,9 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::Briefing;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, ProjectId,
-    SessionId, Settings, TaskSessionId, TaskText,
+    AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark, DefinitionApproval,
+    DefinitionWrite, DisplayName, ExitResult, MachineId, PendingValue, ProjectId, SessionId,
+    Settings, TaskSessionId, TaskText,
 };
 use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
@@ -95,7 +96,7 @@ pub fn agent_in_project(name: &str, project_id: ProjectId) -> Agent {
 }
 
 #[derive(Default)]
-pub struct MemoryAgents(Mutex<Vec<Agent>>);
+pub struct MemoryAgents(Mutex<Vec<Agent>>, Mutex<HashMap<AgentId, ApprovedSettings>>);
 
 impl MemoryAgents {
     #[must_use]
@@ -264,6 +265,88 @@ impl AgentStore for MemoryAgents {
         Ok(DefinitionOutcome::Kept(Box::new(kept.clone())))
     }
 
+    fn update_definition_approved(
+        &self,
+        current: &Agent,
+        next: &Agent,
+        approval: &DefinitionApproval,
+    ) -> Result<DefinitionWrite, PortError> {
+        let outcome = self.update_definition(current, next)?;
+        let mut dropped_pending = Vec::new();
+        if matches!(outcome, DefinitionOutcome::Kept(_)) {
+            let mut approved = locked(&self.1);
+            let settings = approved.entry(current.id).or_default();
+            for field in current
+                .changed_fields(next)
+                .into_iter()
+                .filter_map(ApprovedField::from_definition)
+            {
+                apply_approval(settings, field, next, approval, &mut dropped_pending);
+            }
+        }
+        Ok(DefinitionWrite {
+            outcome,
+            dropped_pending,
+        })
+    }
+
+    fn approve_current(&self, id: AgentId) -> Result<(), PortError> {
+        let agent = self.find(id)?.ok_or_else(|| PortError::NotFound {
+            what: format!("agent {id}"),
+        })?;
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        settings.command = Some(agent.command.as_str().to_owned());
+        settings.folder = Some(folder_text(&agent));
+        settings.command_changed_by_agent = None;
+        settings.folder_changed_by_agent = None;
+        Ok(())
+    }
+
+    fn set_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PortError> {
+        let pending = Some(PendingValue {
+            value: value.to_owned(),
+            item_id: Some(item_id.to_owned()),
+        });
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        match field {
+            ApprovedField::Command => settings.pending_command = pending,
+            ApprovedField::WorkingFolder => settings.pending_folder = pending,
+        }
+        Ok(())
+    }
+
+    fn take_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PortError> {
+        let mut approved = locked(&self.1);
+        let settings = approved.entry(id).or_default();
+        Ok(match field {
+            ApprovedField::Command => settings.pending_command.take(),
+            ApprovedField::WorkingFolder => settings.pending_folder.take(),
+        })
+    }
+
+    fn clear_pending(&self, id: AgentId, field: ApprovedField) -> Result<bool, PortError> {
+        Ok(self.take_pending(id, field)?.is_some())
+    }
+
+    fn approved_settings(&self, id: AgentId) -> Result<Option<ApprovedSettings>, PortError> {
+        if self.find(id)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(locked(&self.1).get(&id).cloned().unwrap_or_default()))
+    }
+
     fn delete(&self, id: AgentId) -> Result<(), PortError> {
         let mut agents = locked(&self.0);
         let before = agents.len();
@@ -274,6 +357,48 @@ impl AgentStore for MemoryAgents {
             });
         }
         Ok(())
+    }
+}
+
+fn folder_text(agent: &Agent) -> String {
+    agent
+        .working_folder
+        .as_ref()
+        .map_or_default(|folder| folder.to_string_lossy().into_owned())
+}
+
+/// The approved columns of one changed field, as the database store writes
+/// them.
+fn apply_approval(
+    settings: &mut ApprovedSettings,
+    field: ApprovedField,
+    next: &Agent,
+    approval: &DefinitionApproval,
+    dropped_pending: &mut Vec<ApprovedField>,
+) {
+    let (approved, mark, pending) = match field {
+        ApprovedField::Command => (
+            &mut settings.command,
+            &mut settings.command_changed_by_agent,
+            &mut settings.pending_command,
+        ),
+        ApprovedField::WorkingFolder => (
+            &mut settings.folder,
+            &mut settings.folder_changed_by_agent,
+            &mut settings.pending_folder,
+        ),
+    };
+    if approval.is_person_approved {
+        *approved = Some(match field {
+            ApprovedField::Command => next.command.as_str().to_owned(),
+            ApprovedField::WorkingFolder => folder_text(next),
+        });
+        *mark = None;
+        if pending.take().is_some() {
+            dropped_pending.push(field);
+        }
+    } else if approval.agent_change.is_some() {
+        *mark = approval.agent_change;
     }
 }
 

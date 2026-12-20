@@ -73,3 +73,16 @@ fn an_unknown_count_of_lost_entries_has_its_own_words() {
         "lost at the server start: an unknown number of waiting entries could not be read"
     );
 }
+
+#[test]
+fn each_structure_action_maps_to_its_kind() {
+    let mapped = [
+        (AgentAction::StructureChange, "structure_change"),
+        (AgentAction::ConfirmationRequested, "confirmation_requested"),
+        (AgentAction::ConfirmationDecided, "confirmation_decided"),
+        (AgentAction::PendingChangeDropped, "pending_change_dropped"),
+    ];
+    for (action, wire) in mapped {
+        assert_eq!(action_kind(action).as_str(), wire);
+    }
+}

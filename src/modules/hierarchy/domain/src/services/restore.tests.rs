@@ -347,3 +347,17 @@ fn the_reasons_have_their_wire_words() {
     assert_eq!(NoPlaceReason::TeamGone.as_str(), "team_gone");
     assert_eq!(NoPlaceReason::RoleTaken.as_str(), "role_taken");
 }
+
+/// The probe of an agent's restore request sends empty expected sets, so it
+/// stays a probe only while every set holds its target first.
+#[test]
+fn every_restore_set_holds_its_target_first() {
+    let (rows, teams) = archived_team_of_five();
+
+    for archived in &rows {
+        let target = archived.row.agent_id;
+        let set = restore_set(&rows, &teams, target).expect("a set");
+
+        assert_eq!(set.agent_ids.first(), Some(&target), "{set:?}");
+    }
+}

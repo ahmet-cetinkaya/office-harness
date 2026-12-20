@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use agent_application::commands::start_task_session::{
     NameStep, OpenedIn, OpenedTaskSession as AgentOpened, StartTaskSessionHandler,
@@ -36,6 +36,29 @@ const ID_NOT_FOUND: &str = "the CLI's session id was not found after the submit"
 const OPTIONS_REFUSED_TASK: &str =
     "codex did not accept the status options, so send the task again";
 
+/// What the host runs before a start, with the agent it starts: applies the
+/// own change that waited for the agent to stop (0074 D11). The server
+/// connects it once its state exists, so every start point shares one
+/// connection.
+#[derive(Clone, Default)]
+pub struct PendingApplyHook(Arc<OnceLock<PendingApplyStep>>);
+
+type PendingApplyStep = Arc<dyn Fn(AgentId) + Send + Sync>;
+
+impl PendingApplyHook {
+    /// Connects what runs before a start; the first call counts.
+    pub fn connect(&self, apply: PendingApplyStep) {
+        let _ = self.0.set(apply);
+    }
+
+    /// Runs the connected step for `agent`, if any.
+    pub fn apply(&self, agent: AgentId) {
+        if let Some(apply) = self.0.get() {
+            apply(agent);
+        }
+    }
+}
+
 /// What the host adds to the opener: the order of starts, the stop flag,
 /// the person's input, and the name steps after the submit.
 pub struct OpenerServices {
@@ -49,6 +72,9 @@ pub struct OpenerServices {
     pub name_checks: TaskNameChecks,
     /// Tells the status bridge which run a task delivery waits for.
     pub pending_retries: PendingRetries,
+    /// Applies a waiting own change of the target before its task run
+    /// starts (0074 D11).
+    pub pending_apply: PendingApplyHook,
 }
 
 /// The hierarchy's `TaskSessionOpener` over the agent module.
@@ -215,6 +241,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
             return Opening::Refused(STOPPING.to_owned());
         }
         let _actor = TaskSessionStores::sender_scope(request.sender);
+        self.services.pending_apply.apply(request.target);
         drop(take_recorded_events());
         let opening = self.handler.handle(&TaskSessionRequest {
             target: request.target,
