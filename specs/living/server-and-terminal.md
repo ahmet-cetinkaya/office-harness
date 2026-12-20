@@ -17,6 +17,7 @@ Archived change specs merged here:
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](issue-reporting.md), [Office isometric](office-isometric.md), [Office scene](office-scene.md), and [Office furniture](office-furniture.md))
 - [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](agent-confinement.md))
+- [0084-app-identifier](../changes/archive/0084-app-identifier/SPEC.md)
 
 ## How to read this file
 
@@ -536,6 +537,44 @@ The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in
 - **Gap: the hands-on desktop run is open.** The run through `scripts/scratch-desktop.sh` on a real desktop has not been done; it was waived as a merge blocker on the owner's behalf on 2026-12-17. The Windows path is tested only in CI.
 - **User stories, edge cases, and the other deviations** (OD-9, OD-17, DV-1, DV-10, DV-11) are in the archived spec.
 
+## Change 0084: App identifier
+
+### Intent
+
+The app's identity repeats its own name: the macOS data folder is `dev.office-harness.office-harness` and the Windows data folder is `office-harness\office-harness\data`. The owner's domain becomes the organization, so each data folder names the app once and the desktop bundle identifier matches it. The project is unreleased, so no data moves from the old folders.
+
+### Requirements
+
+- **0084/FR-001**: THE SYSTEM SHALL keep its default data folder in the OS user's local application data folder at `office-harness` on Linux, `me.ahmetcetinkaya.office-harness` on macOS, and `ahmetcetinkaya\office-harness\data` on Windows.
+- **0084/FR-002**: THE SYSTEM SHALL use `me.ahmetcetinkaya.office-harness` as the identifier of the desktop app bundle.
+
+### Preserved behaviors
+
+- **0084/PB-1:** The desktop app and the server find the same default data folder, so the app reads the server's `server.json` and token as before.
+- **0084/PB-2:** On Linux the default data folder stays `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness`.
+- **0084/PB-3:** `--data-folder <path>` still replaces the default data folder.
+- **0084/PB-4:** The keyring service name, the login item name, and the names of the files inside the data folder do not change.
+
+### Success criteria
+
+- **0084/SC-001:** On each of Linux, macOS, and Windows, the server started without arguments writes `server.json` in the folder that FR-001 names, and the desktop app connects to it.
+
+### Edge cases
+
+- An office that ran with the old identity on macOS or Windows starts as a new, empty office: the old folder stays on disk and is not read (Out of scope).
+
+### Assumptions
+
+- **0084/A1** No person outside the owner runs the app on macOS or Windows yet, so the old folders hold no data that must move.
+
+### Out of scope
+
+- Moving data from the old macOS or Windows data folder.
+
+### Clarifications
+
+- Q: Does the change move an existing office from the old folders? → A: No: the project is unreleased. Owner decision, 2026-12-19.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -551,4 +590,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](scheduled-directives.md)
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](issue-reporting.md) and [Office isometric](office-isometric.md)
 - 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](agent-confinement.md)
+- 0084-app-identifier - 2026-12-20
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
