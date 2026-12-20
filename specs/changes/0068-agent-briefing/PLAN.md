@@ -53,7 +53,7 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **Desktop:** tabs `D/shell/agent-region/agent-region-model.ts:19-22`; Details `details-tab.svelte:77-108` renders `D/modules/agent/components/agent-details.svelte` then the waiting list; Settings `settings-tab.svelte:34-41` renders `definition-editor.svelte` (save through `office-controller.ts:607-626`); new agent form `agent-form-dialog.svelte:53-148`; multi-line `D/shared/ui/text-field.svelte` (`isMultiline`, `hint`, `errorId`, no counter); `Agent` and `NewAgent` (`D/modules/agent/models/agent.ts:72-152`); `agent-service.ts:35-36,85-86` passes unknown keys through; visible form `D/modules/agent/models/task-text.ts:25-58`; clipboard `writeText` from `@tauri-apps/plugin-clipboard-manager` (`D/modules/terminal/views/terminal-view.svelte:3,241`). e2e mock core `E/support/mock-core.ts` (`agent.create` `:2778`, `agent.update` `:3224`); specs `agent-form.spec.ts`, `agent-definition.spec.ts`, `agent-region.spec.ts`, `waiting-list.spec.ts`. Unit tests `*.spec.ts` with `bun:test`.
 - **CLI facts (checked offline on 2026-12-13 and 2026-12-14, `--help` of the installed program, no sign-in):** `claude` 2.1.341 takes `--append-system-prompt <text>` (adds to its own prompt and the project files) and `--disallowedTools <tools...>`. What `--append-system-prompt` does at a `--resume` start (adds the new text, keeps only the first text, or replaces it) does not show in `--help`; T2 probes it. `codex` 0.166 takes `-c developer_instructions=<toml value>` and a positional `[PROMPT]`. `gemini` 0.70 takes `-i <prompt>` (prompt, then interactive). `opencode` 2.2.5 takes `--prompt <text>`. `agy` 1.4.8 takes `-i <prompt>`. No documented start option turns off the cross-session messaging of `claude`; `--disallowedTools` with its tool names is the candidate that T2 checks.
 - **Living specs:** flat `specs/<capability>/SPEC.md`; 0031/FR-005 lives in `specs/agent-panel/SPEC.md:207`. The hierarchy protocol contract is `specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md:61` (stale); README is the live contract of the helper.
-- **Gates:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on touched crates (Rust 1.100 lints: a message on `assert!(x.is_empty())`, box large futures), touched-crate tests, `scripts/check-boundaries.sh`, `scripts/check-commit-msg.sh`; in `src/apps/desktop`: `bun test src`, `svelte-check`, eslint, prettier, Playwright. Heavy runs one at a time through the floor's lock. QA uses a scratch data folder, a scratch `HOME`, and stub programs; never the owner's office database, `.env`, or CLI configuration.
+- **Gates:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on touched crates (Rust 1.100 lints: a message on `assert!(x.is_empty())`, box large futures), touched-crate tests, `scripts/check-boundaries.sh`; in `src/apps/desktop`: `bun test src`, `svelte-check`, eslint, prettier, Playwright. Heavy runs one at a time through the floor's lock. QA uses a scratch data folder, a scratch `HOME`, and stub programs; never the owner's office database, `.env`, or CLI configuration.
 
 ### Start re-read on main 6aea853 (2026-12-17)
 
@@ -232,7 +232,7 @@ Done when: Final verification passes and the Traceability table has evidence in 
 
 ## Commit strategy
 
-`commits: per-task`: one commit per task, staged by name, each passing `scripts/check-commit-msg.sh`. A task that a review sends back gets a new commit, not an amend of a pushed one.
+`commits: per-task`: one commit per task, staged by name. A task that a review sends back gets a new commit, not an amend of a pushed one.
 
 | Task | Staged files | Message |
 |---|---|---|
@@ -261,7 +261,7 @@ T1 then T2, T3, T4 (T3 and T4 in parallel); T5 after T3 and T4; T7 after T5; T6 
 
 ## Final verification
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on every touched crate (`agent-*`, `hierarchy-application`, `audit-domain`, `office-harnessd`), `scripts/check-boundaries.sh`, `scripts/check-commit-msg.sh` on each commit (heavy runs one at a time).
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on every touched crate (`agent-*`, `hierarchy-application`, `audit-domain`, `office-harnessd`), `scripts/check-boundaries.sh` (heavy runs one at a time).
 - In `src/apps/desktop`: `bun run check`, `bun run lint`, `bun run format:check`, `bun test src`, `bun run e2e`.
 - CI green on Linux, macOS, and Windows for both PRs.
 - The Traceability table has evidence in every row; the owner steps of T12 are recorded.
