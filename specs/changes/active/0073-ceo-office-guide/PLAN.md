@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0073-ceo-office-guide/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: owner (independent gate PASS at abe2cc4)
+approved_at: 2026-12-20
 ---
 
 # Plan: CEO office guide (0073)
