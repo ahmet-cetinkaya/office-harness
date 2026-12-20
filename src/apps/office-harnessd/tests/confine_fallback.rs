@@ -61,6 +61,16 @@ async fn start_named_agent(office: &Office, client: &mut Client, name: &str) -> 
     let runtime = &office.serving.office.services.terminal.runtime;
     let agent_id = agent.parse().expect("agent id");
     wait_for("the session", || runtime.process_id(agent_id)).await;
+    // The office learns how the session started off the start's own path.
+    let confinement = &office.serving.office.services.confinement;
+    wait_for("the protection of the session", || {
+        confinement
+            .running()
+            .iter()
+            .any(|(running, _)| *running == agent_id)
+            .then_some(())
+    })
+    .await;
     agent
 }
 
@@ -78,6 +88,9 @@ fn protection_of(office: &Office) -> Vec<Protection> {
 
 #[tokio::test]
 async fn a_stage_that_fails_starts_the_agent_unhidden_with_the_same_pid_and_one_entry() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let office = Office::open().await;
     write_fault(&office, Cause::MountRefused.name());
     let mut client = office.client().await;
@@ -108,6 +121,9 @@ async fn a_stage_that_fails_starts_the_agent_unhidden_with_the_same_pid_and_one_
 
 #[tokio::test]
 async fn a_status_that_never_comes_is_a_check_that_timed_out() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let office = Office::open().await;
     write_fault(&office, "hang");
     let mut client = office.client().await;
@@ -124,8 +140,63 @@ async fn a_status_that_never_comes_is_a_check_that_timed_out() {
     office.serving.stop().await;
 }
 
+/// The status address on the command line of the session's shim.
+fn status_address_of(root: u32) -> Option<String> {
+    let line = command_line(root);
+    let mut words = line.split(' ');
+    words.find(|word| *word == "--status-socket")?;
+    words.next().map(str::to_owned)
+}
+
+#[tokio::test]
+async fn a_started_claim_of_another_process_does_not_make_a_session_hidden() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    // The stage hangs, so the shim says nothing in time; another process of
+    // the user claims the start while the server waits (0080/FR-005).
+    write_fault(&office, "hang");
+    office
+        .clis
+        .add(WAITING_CLI, "echo up\nwhile :; do sleep 0.2; done");
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", WAITING_CLI, None).await;
+    client.start(&agent).await;
+    let runtime = &office.serving.office.services.terminal.runtime;
+    let agent_id = agent.parse().expect("agent id");
+    let root = wait_for("the session", || runtime.process_id(agent_id)).await;
+    let address = wait_for("the status address", || status_address_of(root)).await;
+    let claims = std::thread::spawn(move || {
+        for _ in 0..20 {
+            office_harnessd::confine::status_channel::send(&address, "started");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
+
+    let confinement = &office.serving.office.services.confinement;
+    wait_for("the protection of the session", || {
+        (!confinement.running().is_empty()).then_some(())
+    })
+    .await;
+    claims.join().expect("claims");
+
+    assert_eq!(
+        protection_of(&office),
+        [Protection::NotHidden(NotHiddenReason::CheckTimedOut)]
+    );
+    assert_eq!(
+        protection_of_office(&mut client).await["state"],
+        "not_hidden"
+    );
+    office.serving.stop().await;
+}
+
 #[tokio::test]
 async fn a_hidden_start_records_nothing_and_names_the_program_not_the_shim() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let office = Office::open().await;
     let mut client = office.client().await;
 
@@ -182,6 +253,9 @@ async fn protection_after_change(
 
 #[tokio::test]
 async fn the_card_state_follows_a_not_hidden_and_a_hidden_session_and_no_session() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let office = Office::open().await;
     let mut client = office.client().await;
     let mut listener = office.client().await;

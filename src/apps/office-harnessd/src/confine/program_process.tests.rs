@@ -54,3 +54,20 @@ fn a_step_is_this_program_with_a_step_name_and_nothing_else_is() {
         &own
     ));
 }
+
+#[test]
+fn a_shim_started_from_the_running_program_is_a_step_too() {
+    // After the program's file is removed, the server starts the shim from
+    // its process entry, and each step keeps that name (B3).
+    let own = OsString::from("/home/person/office/bin/office-harnessd");
+    let command = |parts: &[&str]| parts.iter().map(OsString::from).collect::<Vec<_>>();
+
+    assert!(is_shim_command(
+        &command(&["/proc/self/exe", "confine"]),
+        &own
+    ));
+    assert!(!is_shim_command(
+        &command(&["/proc/self/exe", "agent-call"]),
+        &own
+    ));
+}

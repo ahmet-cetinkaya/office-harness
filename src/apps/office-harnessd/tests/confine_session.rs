@@ -58,6 +58,9 @@ fn recorded_program(office: &Office) -> Option<u32> {
 
 #[tokio::test]
 async fn the_wrapper_is_the_recorded_program_and_a_stop_reaches_the_program_behind_it_once() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let office = Office::open().await;
     let records = office.records_path();
     office.clis.add(WRAPPED_CLI, &wrapper_body(records));

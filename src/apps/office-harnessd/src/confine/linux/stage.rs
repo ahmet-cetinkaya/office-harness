@@ -4,16 +4,13 @@
 //! namespace where the user is root, a mount namespace, and a PID
 //! namespace; it makes the mounts; and it starts the first process of the
 //! PID namespace, which checks the mounts and starts the program. It writes
-//! the pid file and the status file that the server reads, tells the shim
-//! the verdict, forwards a stop to the first process, and exits as the
-//! program did.
+//! the pid file, tells the shim the verdict (the shim tells the server),
+//! forwards a stop to the first process, and exits as the program did.
 
 use std::env;
 use std::fs::File;
-use std::io::Write;
 use std::os::fd::AsRawFd;
-use std::path::Path;
-use std::process::{Child, Command, ExitCode};
+use std::process::{Child, ExitCode};
 
 use nix::fcntl::OFlag;
 use nix::sched::CloneFlags;
@@ -24,12 +21,13 @@ use nix::unistd::{getgid, getuid, pipe2};
 
 use super::mounts::{self, MountPlan};
 use super::namespaces::{enter, map_one};
-use super::pipes::{RELEASE, inherit, read_verdict, send_verdict_on, take_end};
+use super::pipes::{inherit, read_verdict, send_release, send_verdict_on, take_end};
 use super::relay::relay;
 use super::signals::read_signals;
+use super::steps::next_step;
 use crate::confine::CONFINE_INIT;
 use crate::confine::arguments::{InitArguments, ShimArguments};
-use crate::confine::cause::{Cause, STARTED};
+use crate::confine::cause::Cause;
 use crate::confine::session_files::SessionFiles;
 
 const ROOT: u32 = 0;
@@ -49,10 +47,7 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
     }
     match started {
         Ok(session) => relay(session.first_process, session.signals),
-        Err(cause) => {
-            files.write_status(cause.name());
-            ExitCode::from(cause.exit_code())
-        }
+        Err(cause) => ExitCode::from(cause.exit_code()),
     }
 }
 
@@ -67,7 +62,6 @@ fn start(arguments: &ShimArguments, files: &mut SessionFiles) -> Result<Session,
     fault_for_tests(arguments)?;
     let user = getuid().as_raw();
     let group = getgid().as_raw();
-    let program = env::current_exe().map_err(|_| Cause::Unexpected)?;
     let working_folder = env::current_dir().ok();
     let data_folder = arguments
         .data_folder
@@ -83,7 +77,7 @@ fn start(arguments: &ShimArguments, files: &mut SessionFiles) -> Result<Session,
     if let Some(folder) = &working_folder {
         let _ = env::set_current_dir(folder);
     }
-    let first_process = spawn_first_process(arguments, &plan, &program, (user, group), files)?;
+    let first_process = spawn_first_process(arguments, &plan, (user, group), files)?;
     Ok(Session {
         first_process,
         signals,
@@ -95,7 +89,6 @@ fn start(arguments: &ShimArguments, files: &mut SessionFiles) -> Result<Session,
 fn spawn_first_process(
     arguments: &ShimArguments,
     plan: &MountPlan,
-    program: &Path,
     (user, group): (u32, u32),
     files: &mut SessionFiles,
 ) -> Result<Child, Cause> {
@@ -105,14 +98,13 @@ fn spawn_first_process(
     inherit(&report_write)?;
     let init = InitArguments {
         is_probe: arguments.is_probe,
-        covered: plan.private_covers.clone(),
         sync_fd: sync_read.as_raw_fd(),
         report_fd: report_write.as_raw_fd(),
         user,
         group,
         program: arguments.program.clone(),
     };
-    let child = Command::new(program)
+    let child = next_step()
         .arg(CONFINE_INIT)
         .args(init.to_arguments())
         .spawn()
@@ -120,12 +112,9 @@ fn spawn_first_process(
     drop(sync_read);
     drop(report_write);
     files.write_pid(child.id());
-    // The first process waits for this byte before it changes anything.
-    File::from(sync_write)
-        .write_all(&[RELEASE])
-        .map_err(|_| Cause::Unexpected)?;
+    // The first process waits for the release before it changes anything.
+    send_release(File::from(sync_write), &plan.private_covers)?;
     read_verdict(report_read)?;
-    files.write_status(STARTED);
     Ok(child)
 }
 

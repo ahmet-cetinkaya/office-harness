@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The one-byte messages between the shim, its stage, and the first
-//! process: a release, and the verdict of the check.
+//! The messages between the shim, its stage, and the first process: a
+//! release with the paths to check, and the verdict of the check.
 
+use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::path::Path;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 
+use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, fcntl};
-use nix::unistd::close;
+use nix::unistd::{close, read};
 
 use crate::confine::cause::Cause;
 
 /// The byte of a check that passed.
 pub const CHECK_PASSED: u8 = 0;
 /// The byte that lets the first process go on.
-pub const RELEASE: u8 = 1;
+const RELEASE: u8 = 1;
+/// Ends each path of a release; no path holds it.
+const PATH_END: u8 = 0;
 
 const OWN_DESCRIPTORS: &str = "/proc/self/fd";
 
@@ -81,3 +86,57 @@ pub fn read_verdict(end: OwnedFd) -> Result<(), Cause> {
         _ => Err(Cause::Unexpected),
     }
 }
+
+/// Lets the first process go on and tells it the paths to check: each path
+/// ended by a zero byte, then the release byte. They travel here, not on
+/// its command line, which is readable inside the session.
+///
+/// # Errors
+/// `Unexpected` when the first process cannot be told.
+pub fn send_release(mut pipe: File, covered: &[PathBuf]) -> Result<(), Cause> {
+    let mut message = Vec::new();
+    for path in covered {
+        message.extend_from_slice(path.as_os_str().as_bytes());
+        message.push(PATH_END);
+    }
+    message.push(RELEASE);
+    pipe.write_all(&message).map_err(|_| Cause::Unexpected)
+}
+
+/// The paths of the release on an end that the process got by its number,
+/// or `None` when the stage ended before it sent the release. The end is
+/// closed after.
+#[must_use]
+pub fn read_release(descriptor: i32) -> Option<Vec<PathBuf>> {
+    let message = read_to_end(descriptor);
+    let _ = close(descriptor);
+    let paths = message?;
+    let paths = paths.strip_suffix(&[RELEASE])?;
+    let paths = paths.strip_suffix(&[PATH_END]).unwrap_or(paths);
+    if paths.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(
+        paths
+            .split(|byte| *byte == PATH_END)
+            .map(|path| PathBuf::from(OsStr::from_bytes(path)))
+            .collect(),
+    )
+}
+
+fn read_to_end(descriptor: i32) -> Option<Vec<u8>> {
+    let mut message = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    loop {
+        match read(descriptor, &mut buffer) {
+            Ok(0) => return Some(message),
+            Ok(count) => message.extend_from_slice(&buffer[..count]),
+            Err(Errno::EINTR) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "pipes.tests.rs"]
+mod tests;

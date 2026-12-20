@@ -13,6 +13,8 @@ pub mod program_process;
 pub mod seatbelt;
 #[cfg(unix)]
 mod session_files;
+#[cfg(unix)]
+pub mod status_channel;
 
 #[cfg(target_os = "linux")]
 mod linux;

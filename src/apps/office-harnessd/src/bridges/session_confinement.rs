@@ -3,14 +3,16 @@
 //! Starts each agent session hidden from the private files where it can,
 //! and keeps, for each running session, whether it is (0080/FR-002, FR-009,
 //! D5 as amended). On Linux every session starts through the shim while the
-//! private files are in the private folder; the shim's status file says
-//! whether the session is hidden, and a session that is not gets one entry
-//! in the action record, with the cause.
+//! private files are in the private folder; the shim says on the status
+//! channel whether the session is hidden, and only the session's own first
+//! process can say it. A session that is not hidden gets one entry in the
+//! action record, with the cause.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -29,15 +31,28 @@ use super::terminal_events::AgentTerminalEvent;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::config::Layout;
 use crate::confine::cause::{Cause, STARTED};
+#[cfg(unix)]
+use crate::confine::status_channel::StatusListener;
 use crate::confine::{CONFINE, hides_sessions_on_this_system};
 use crate::server::{EventHub, protection_changed_event};
 
 const PROBE_FLAG: &str = "--probe";
-const STATUS_FILE_SUFFIX: &str = "confine-status";
+/// The status file of a server before the status channel; the sweep still
+/// removes one that an older server left.
+const OLD_STATUS_FILE_SUFFIX: &str = "confine-status";
 const PID_FILE_SUFFIX: &str = "confine-pid";
-const STATUS_POLL: Duration = Duration::from_millis(20);
-/// How long a start waits for the shim's status file.
+const PROBE_POLL: Duration = Duration::from_millis(20);
+/// How long a start waits for the shim's status, and the probe for its end.
 const STATUS_WAIT: Duration = Duration::from_secs(5);
+/// A probe that failed for a passing reason is tried again at a start after
+/// this long, so a slow login does not leave every session not hidden until
+/// the server restarts (N1).
+const PROBE_AGAIN_AFTER: Duration = Duration::from_secs(30);
+/// The running program by its process entry: a start works also after the
+/// program's file was removed, such as a login copy that the person turned
+/// off (B3).
+#[cfg(target_os = "linux")]
+const RUNNING_PROGRAM: &str = "/proc/self/exe";
 
 /// Why a session runs where agents can read the private files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,14 +101,26 @@ pub enum Protection {
     NotHidden(NotHiddenReason),
 }
 
-/// The program and arguments that start a session, and the status file of
-/// its shim when it starts through one.
-#[derive(Debug, Clone)]
+/// The program and arguments that start a session, and how the server
+/// learns whether it started hidden.
+#[derive(Debug)]
 pub struct ConfinedLaunch {
     pub program: String,
     pub arguments: Vec<String>,
-    /// The status file and the pid file that the shim writes.
-    files: Option<(PathBuf, PathBuf)>,
+    outcome: LaunchOutcome,
+}
+
+#[derive(Debug)]
+enum LaunchOutcome {
+    /// Through the shim: its status comes on the listener, and the shim
+    /// writes the pid file.
+    #[cfg(unix)]
+    Shim {
+        listener: StatusListener,
+        pid_file: PathBuf,
+    },
+    /// Without the shim, for this reason.
+    NotHidden(NotHiddenReason),
 }
 
 /// The state of the private files that the card shows (FR-005): the worst
@@ -117,18 +144,40 @@ struct RunningSession {
     protection: Protection,
 }
 
-/// What the check of the shim at the start of the server found.
+/// What the check of the shim found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ShimCheck {
     Works,
     Unusable(NotHiddenReason),
 }
 
+impl ShimCheck {
+    /// A probe that may pass when it runs again: it ran out of time, or it
+    /// failed in a way that names no refusal of the system.
+    fn may_pass_later(&self) -> bool {
+        matches!(
+            self,
+            Self::Unusable(
+                NotHiddenReason::CheckTimedOut | NotHiddenReason::SystemRefuses(Cause::Unexpected)
+            )
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ProbeResult {
+    check: ShimCheck,
+    at: Instant,
+}
+
 /// The shim of the sessions and what each running session got.
 pub struct SessionConfinement {
-    shim_check: ShimCheck,
+    shim_check: Mutex<ProbeResult>,
+    is_probing: AtomicBool,
+    is_moved: bool,
     server_program: PathBuf,
     data_folder: PathBuf,
+    private_folder: PathBuf,
     hooks_folder: PathBuf,
     runtime: Arc<dyn TerminalRuntime>,
     record: RecordActionHandler,
@@ -142,6 +191,7 @@ pub struct SessionConfinement {
 pub struct ConfinementParts {
     pub server_program: PathBuf,
     pub data_folder: PathBuf,
+    pub private_folder: PathBuf,
     pub hooks_folder: PathBuf,
     pub layout: Layout,
     pub runtime: Arc<dyn TerminalRuntime>,
@@ -161,18 +211,24 @@ impl SessionConfinement {
         if let Ok(real_path) = std::fs::canonicalize(&parts.server_program) {
             parts.server_program = real_path;
         }
-        let shim_check = check_shim(&parts);
-        if let ShimCheck::Unusable(reason) = &shim_check {
-            parts.log.info(&format!(
-                "sessions start where agents can read the private files: {} ({})",
-                reason.words(),
-                reason.cause()
-            ));
-        }
+        let is_moved = parts.layout == Layout::Private;
+        let shim_check = check_shim(
+            is_moved,
+            &parts.server_program,
+            &parts.data_folder,
+            &parts.log,
+        );
+        log_unusable(&shim_check, &parts.log);
         Self {
-            shim_check,
+            shim_check: Mutex::new(ProbeResult {
+                check: shim_check,
+                at: Instant::now(),
+            }),
+            is_probing: AtomicBool::new(false),
+            is_moved,
             server_program: parts.server_program,
             data_folder: parts.data_folder,
+            private_folder: parts.private_folder,
             hooks_folder: parts.hooks_folder,
             runtime: parts.runtime,
             record: parts.record,
@@ -187,60 +243,117 @@ impl SessionConfinement {
     /// can hide the private files, else the program as it is.
     #[must_use]
     pub fn launch(
-        &self,
+        self: &Arc<Self>,
         session_id: &str,
         program: &str,
         arguments: Vec<String>,
     ) -> ConfinedLaunch {
-        if self.reason_without_shim().is_some() {
-            return ConfinedLaunch {
-                program: program.to_owned(),
-                arguments,
-                files: None,
-            };
+        self.probe_again_if_it_may_pass();
+        if let Some(reason) = self.reason_without_shim() {
+            return without_shim(program, arguments, reason);
         }
-        let status_file = self.session_file(session_id, STATUS_FILE_SUFFIX);
+        match self.shim_launch(session_id, program, &arguments) {
+            Some(launch) => launch,
+            None => without_shim(
+                program,
+                arguments,
+                NotHiddenReason::SystemRefuses(Cause::Unexpected),
+            ),
+        }
+    }
+
+    #[cfg(unix)]
+    fn shim_launch(
+        &self,
+        session_id: &str,
+        program: &str,
+        arguments: &[String],
+    ) -> Option<ConfinedLaunch> {
+        let Some(shim_program) = self.program_for_start() else {
+            self.log
+                .error("the session shim program is gone; the session starts not hidden");
+            return None;
+        };
+        let listener = match StatusListener::bind(&self.private_folder, session_id) {
+            Ok(listener) => listener,
+            Err(error) => {
+                self.log.error(&format!(
+                    "the status channel of a session could not open: {error}"
+                ));
+                return None;
+            }
+        };
         let pid_file = self.session_file(session_id, PID_FILE_SUFFIX);
-        // A file of an earlier start must not read as this one's.
-        let _ = fs::remove_file(&status_file);
         let mut shim_arguments = vec![
             CONFINE.to_owned(),
             "--data-folder".to_owned(),
             path_text(&self.data_folder),
             "--pid-file".to_owned(),
             path_text(&pid_file),
-            "--status-file".to_owned(),
-            path_text(&status_file),
+            "--status-socket".to_owned(),
+            listener.address().to_owned(),
             "--".to_owned(),
             program.to_owned(),
         ];
-        shim_arguments.extend(arguments);
-        ConfinedLaunch {
-            program: path_text(&self.server_program),
+        shim_arguments.extend(arguments.iter().cloned());
+        Some(ConfinedLaunch {
+            program: path_text(&shim_program),
             arguments: shim_arguments,
-            files: Some((status_file, pid_file)),
+            outcome: LaunchOutcome::Shim { listener, pid_file },
+        })
+    }
+
+    #[cfg(not(unix))]
+    fn shim_launch(&self, _: &str, _: &str, _: &[String]) -> Option<ConfinedLaunch> {
+        None
+    }
+
+    /// The program that starts the shim now: the one of the server start
+    /// while its file is there; on Linux the running program by its process
+    /// entry once the file is gone (B3).
+    #[cfg_attr(
+        target_os = "linux",
+        allow(
+            clippy::unnecessary_wraps,
+            reason = "other systems have no process entry of the running program"
+        )
+    )]
+    fn program_for_start(&self) -> Option<PathBuf> {
+        if self.server_program.exists() {
+            return Some(self.server_program.clone());
+        }
+        #[cfg(target_os = "linux")]
+        return Some(PathBuf::from(RUNNING_PROGRAM));
+        #[cfg(not(target_os = "linux"))]
+        return None;
+    }
+
+    /// Learns, without holding up the start or the requests behind it, what
+    /// the started session got; keeps it and records a session that is not
+    /// hidden. A session is hidden only when its own first process said
+    /// `started` (N2).
+    pub fn started(self: &Arc<Self>, agent_id: AgentId, launch: ConfinedLaunch) {
+        let root = self.runtime.process_id(agent_id);
+        let confinement = Arc::clone(self);
+        let spawned = thread::Builder::new()
+            .name("session-confinement".to_owned())
+            .spawn(move || {
+                let protection = protection_of(launch.outcome, root);
+                confinement.keep(agent_id, root, protection);
+            });
+        if let Err(error) = spawned {
+            self.log.error(&format!(
+                "the status of a session start could not be read: {error}"
+            ));
+            self.keep(
+                agent_id,
+                root,
+                Protection::NotHidden(NotHiddenReason::CheckTimedOut),
+            );
         }
     }
 
-    /// Reads what the started session got, keeps it, and records a session
-    /// that is not hidden. A session is hidden only when its shim wrote
-    /// `started`.
-    pub fn started(&self, agent_id: AgentId, launch: &ConfinedLaunch) -> Protection {
-        let protection = match &launch.files {
-            Some((status_file, pid_file)) => {
-                let status = read_status(status_file);
-                // Nothing reads them after the status; a shim that writes
-                // them after the wait leaves them to the sweep of the next
-                // start.
-                let _ = fs::remove_file(status_file);
-                let _ = fs::remove_file(pid_file);
-                protection_from(&status)
-            }
-            None => Protection::NotHidden(
-                self.reason_without_shim()
-                    .unwrap_or(NotHiddenReason::SystemCannot),
-            ),
-        };
+    fn keep(&self, agent_id: AgentId, root: Option<u32>, protection: Protection) {
         match &protection {
             Protection::Hidden => self.runtime.ask_child_alone_to_end(agent_id),
             Protection::NotHidden(reason) => self.record_not_hidden(agent_id, reason),
@@ -248,13 +361,12 @@ impl SessionConfinement {
         self.locked().insert(
             agent_id,
             RunningSession {
-                root: self.runtime.process_id(agent_id),
+                root,
                 started_at: Instant::now(),
-                protection: protection.clone(),
+                protection,
             },
         );
         self.publish_protection();
-        protection
     }
 
     /// The state that the card shows: a move that did not finish, then the
@@ -262,7 +374,7 @@ impl SessionConfinement {
     /// hidden (contract `protection.md`).
     #[must_use]
     pub fn protection_state(&self) -> ProtectionState {
-        if let ShimCheck::Unusable(NotHiddenReason::MoveNotFinished) = &self.shim_check {
+        if !self.is_moved {
             return ProtectionState::NotHidden(NotHiddenReason::MoveNotFinished);
         }
         let running = self.running();
@@ -340,7 +452,7 @@ impl SessionConfinement {
         };
         for path in entries.flatten().map(|entry| entry.path()) {
             let is_shim_file = path.extension().is_some_and(|extension| {
-                extension == STATUS_FILE_SUFFIX || extension == PID_FILE_SUFFIX
+                extension == OLD_STATUS_FILE_SUFFIX || extension == PID_FILE_SUFFIX
             });
             if is_shim_file {
                 let _ = fs::remove_file(path);
@@ -350,9 +462,53 @@ impl SessionConfinement {
 
     /// Why no session can start through the shim on this server.
     fn reason_without_shim(&self) -> Option<NotHiddenReason> {
-        match &self.shim_check {
+        match &self.probe_result().check {
             ShimCheck::Works => None,
             ShimCheck::Unusable(reason) => Some(reason.clone()),
+        }
+    }
+
+    fn probe_result(&self) -> ProbeResult {
+        self.shim_check
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Runs the probe again in the background when the last one failed for
+    /// a passing reason long enough ago; this start goes on with what the
+    /// last probe found.
+    fn probe_again_if_it_may_pass(self: &Arc<Self>) {
+        let last = self.probe_result();
+        if !last.check.may_pass_later() || last.at.elapsed() < PROBE_AGAIN_AFTER {
+            return;
+        }
+        if self.is_probing.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let confinement = Arc::clone(self);
+        let spawned = thread::Builder::new()
+            .name("session-shim-probe".to_owned())
+            .spawn(move || {
+                let check = check_shim(
+                    confinement.is_moved,
+                    &confinement.server_program,
+                    &confinement.data_folder,
+                    &confinement.log,
+                );
+                log_unusable(&check, &confinement.log);
+                *confinement
+                    .shim_check
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = ProbeResult {
+                    check,
+                    at: Instant::now(),
+                };
+                confinement.is_probing.store(false, Ordering::Release);
+                confinement.publish_protection();
+            });
+        if spawned.is_err() {
+            self.is_probing.store(false, Ordering::Release);
         }
     }
 
@@ -393,23 +549,44 @@ impl SessionConfinement {
     }
 }
 
-/// Whether sessions can start through the shim: the system offers it, the
-/// private files are in the private folder, and the server program answers
+/// Why no session can start through the shim before any probe: the move of
+/// the private files comes first on every system, so the card names it on
+/// Windows and macOS too (B2).
+fn reason_before_probe(
+    is_moved: bool,
+    is_windows: bool,
+    hides_sessions: bool,
+) -> Option<NotHiddenReason> {
+    if !is_moved {
+        return Some(NotHiddenReason::MoveNotFinished);
+    }
+    if is_windows {
+        return Some(NotHiddenReason::Windows);
+    }
+    if !hides_sessions {
+        return Some(NotHiddenReason::SystemCannot);
+    }
+    None
+}
+
+/// Whether sessions can start through the shim: the private files are in
+/// the private folder, the system offers it, and the server program answers
 /// a probe of the shim. A program that gives no code of a cause is not the
 /// shim (a test harness runs the server in its own program).
-fn check_shim(parts: &ConfinementParts) -> ShimCheck {
-    if cfg!(windows) {
-        return ShimCheck::Unusable(NotHiddenReason::Windows);
+fn check_shim(
+    is_moved: bool,
+    server_program: &Path,
+    data_folder: &Path,
+    log: &ServerLog,
+) -> ShimCheck {
+    if let Some(reason) =
+        reason_before_probe(is_moved, cfg!(windows), hides_sessions_on_this_system())
+    {
+        return ShimCheck::Unusable(reason);
     }
-    if !hides_sessions_on_this_system() {
-        return ShimCheck::Unusable(NotHiddenReason::SystemCannot);
-    }
-    if parts.layout == Layout::Legacy {
-        return ShimCheck::Unusable(NotHiddenReason::MoveNotFinished);
-    }
-    let probe = Command::new(&parts.server_program)
+    let probe = Command::new(server_program)
         .args([CONFINE, PROBE_FLAG, "--data-folder"])
-        .arg(&parts.data_folder)
+        .arg(data_folder)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -425,11 +602,21 @@ fn check_shim(parts: &ConfinementParts) -> ShimCheck {
     }
     let cause = Cause::from_exit_code(code).unwrap_or(Cause::Unexpected);
     if cause == Cause::Unexpected {
-        parts.log.error(&format!(
+        log.error(&format!(
             "the probe of the session shim ended with code {code}; sessions start as before"
         ));
     }
     ShimCheck::Unusable(NotHiddenReason::SystemRefuses(cause))
+}
+
+fn log_unusable(check: &ShimCheck, log: &ServerLog) {
+    if let ShimCheck::Unusable(reason) = check {
+        log.info(&format!(
+            "sessions start where agents can read the private files: {} ({})",
+            reason.words(),
+            reason.cause()
+        ));
+    }
 }
 
 /// The exit code of the probe, or `None` when it ran past the wait (it is
@@ -439,7 +626,7 @@ fn wait_with_deadline(probe: &mut Child) -> Option<i32> {
     loop {
         match probe.try_wait() {
             Ok(Some(status)) => return status.code(),
-            Ok(None) if Instant::now() < deadline => thread::sleep(STATUS_POLL),
+            Ok(None) if Instant::now() < deadline => thread::sleep(PROBE_POLL),
             _ => {
                 let _ = probe.kill();
                 let _ = probe.wait();
@@ -449,17 +636,26 @@ fn wait_with_deadline(probe: &mut Child) -> Option<i32> {
     }
 }
 
-/// Waits for the shim to write its status; an empty text when it wrote none
-/// in time.
-fn read_status(status_file: &Path) -> String {
-    let deadline = Instant::now() + STATUS_WAIT;
-    loop {
-        let text = fs::read_to_string(status_file).unwrap_or_default();
-        let line = text.trim();
-        if !line.is_empty() || Instant::now() >= deadline {
-            return line.to_owned();
+fn without_shim(program: &str, arguments: Vec<String>, reason: NotHiddenReason) -> ConfinedLaunch {
+    ConfinedLaunch {
+        program: program.to_owned(),
+        arguments,
+        outcome: LaunchOutcome::NotHidden(reason),
+    }
+}
+
+/// What a started session got: the status that its first process sent, or
+/// the reason it started without the shim. The pid file is removed once the
+/// status is in; a shim that writes it later leaves it to the next sweep.
+fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> Protection {
+    match outcome {
+        #[cfg(unix)]
+        LaunchOutcome::Shim { listener, pid_file } => {
+            let status = root.map_or_else(String::new, |root| listener.receive(root, STATUS_WAIT));
+            let _ = fs::remove_file(pid_file);
+            protection_from(&status)
         }
-        thread::sleep(STATUS_POLL);
+        LaunchOutcome::NotHidden(reason) => Protection::NotHidden(reason),
     }
 }
 

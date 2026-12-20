@@ -12,6 +12,7 @@ use super::arguments::ShimArguments;
 use super::cause::{Cause, STARTED};
 use super::seatbelt;
 use super::session_files::SessionFiles;
+use super::status_channel;
 
 /// Off (A9): `scripts/confine-macos-smoke.sh` on a Mac is the evidence that
 /// turns it on.
@@ -22,7 +23,10 @@ const NOT_STARTED_EXIT_CODE: u8 = 127;
 pub fn run(arguments: &ShimArguments) -> ExitCode {
     let mut files = SessionFiles::open(arguments);
     if !HIDING_IS_ON {
-        files.write_status(Cause::NamespacesOff.name());
+        status_channel::tell(
+            arguments.status_address.as_ref(),
+            Cause::NamespacesOff.name(),
+        );
         if arguments.is_probe {
             return ExitCode::from(Cause::NamespacesOff.exit_code());
         }
@@ -34,7 +38,10 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
         return ExitCode::from(NOT_STARTED_EXIT_CODE);
     }
     let Ok(data_folder) = arguments.data_folder.canonicalize() else {
-        files.write_status(Cause::FolderNotFound.name());
+        status_channel::tell(
+            arguments.status_address.as_ref(),
+            Cause::FolderNotFound.name(),
+        );
         return ExitCode::from(Cause::FolderNotFound.exit_code());
     };
     let profile = seatbelt::profile(&data_folder);
@@ -52,7 +59,7 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
     }
     // The sandbox program becomes the agent, so this pid stays the session's.
     files.write_pid(std::process::id());
-    files.write_status(STARTED);
+    status_channel::tell(arguments.status_address.as_ref(), STARTED);
     let error = Command::new(SANDBOX_PROGRAM)
         .arg("-p")
         .arg(&profile)

@@ -8,6 +8,9 @@ use std::ffi::OsString;
 use super::{CONFINE, CONFINE_EXEC, CONFINE_INIT, CONFINE_STAGE};
 
 const SHIM_STEPS: [&str; 4] = [CONFINE, CONFINE_STAGE, CONFINE_INIT, CONFINE_EXEC];
+/// The name of the shim when the server started it from the running
+/// program's process entry, after the program's file was removed (B3).
+const RUNNING_PROGRAM: &str = "/proc/self/exe";
 
 /// The root when it is not a step of the shim (a session started without
 /// the shim, or a shim that became the program), else the first descendant
@@ -24,13 +27,15 @@ pub fn program_process(
 }
 
 /// Whether a command line is a step of this program's shim: its program is
-/// `own_program` and its first argument names a step.
+/// `own_program`, or the running program's process entry, and its first
+/// argument names a step.
 #[must_use]
 pub fn is_shim_command(command: &[OsString], own_program: &OsString) -> bool {
     let [program, step, ..] = command else {
         return false;
     };
-    program == own_program && SHIM_STEPS.iter().any(|name| step == name)
+    (program == own_program || program == RUNNING_PROGRAM)
+        && SHIM_STEPS.iter().any(|name| step == name)
 }
 
 /// Reads the command line of a process. The first process of a session

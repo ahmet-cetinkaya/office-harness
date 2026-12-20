@@ -4,6 +4,7 @@
 
 pub mod archive_office;
 pub mod backup_transfer;
+pub mod confine_gate;
 pub mod fake_cli;
 pub mod git_repo;
 pub mod git_repository;

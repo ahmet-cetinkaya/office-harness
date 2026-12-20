@@ -216,6 +216,7 @@ pub fn start_with(
             )
         }),
         data_folder: config.data_folder.clone(),
+        private_folder: config.private_folder_path(),
         hooks_folder: config.hooks_folder_path(),
         layout: config.layout,
         runtime: Arc::clone(&terminal.runtime),

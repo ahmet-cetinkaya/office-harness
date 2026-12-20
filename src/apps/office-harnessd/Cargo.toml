@@ -73,7 +73,8 @@ wire = { path = "../../shared/wire" }
 
 # The server asks the OS for no memory dump (0026/FR-013) and moves the private
 # files between folder handles (0080/FR-004), and starts a session in its own
-# namespaces (0080/FR-002), through nix's safe wrappers.
+# namespaces (0080/FR-002) and learns which process sent a session's status
+# (0080 D5), through nix's safe wrappers.
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = [
     "fs",
@@ -82,6 +83,7 @@ nix = { workspace = true, features = [
     "resource",
     "sched",
     "signal",
+    "socket",
     "user",
 ] }
 

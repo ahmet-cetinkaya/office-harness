@@ -402,6 +402,9 @@ async fn plain_environments() -> (Office, Vec<String>) {
 
 #[tokio::test]
 async fn fourteen_sessions_of_seven_kinds_reach_no_private_file_and_still_work() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
     let git = git_program();
     let clis = FakeClis::new();
     clis.add("git", &format!("exec '{}' \"$@\"", git.display()));

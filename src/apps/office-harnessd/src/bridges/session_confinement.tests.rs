@@ -50,12 +50,46 @@ fn every_reason_has_the_words_of_the_card_and_a_cause() {
 }
 
 #[test]
-fn a_missing_status_file_is_read_as_empty_after_the_wait() {
-    let folder = tempfile::tempdir().expect("folder");
-    let started = Instant::now();
+fn a_move_that_did_not_finish_is_the_reason_on_every_system() {
+    // SC-004: Windows and a system that cannot hide name the move first.
+    for (is_windows, hides_sessions) in [(true, false), (false, false), (false, true)] {
+        assert_eq!(
+            reason_before_probe(false, is_windows, hides_sessions),
+            Some(NotHiddenReason::MoveNotFinished)
+        );
+    }
+}
 
-    let status = read_status(&folder.path().join("none.confine-status"));
+#[test]
+fn after_the_move_the_system_gives_the_reason() {
+    assert_eq!(
+        reason_before_probe(true, true, false),
+        Some(NotHiddenReason::Windows)
+    );
+    assert_eq!(
+        reason_before_probe(true, false, false),
+        Some(NotHiddenReason::SystemCannot)
+    );
+    assert_eq!(reason_before_probe(true, false, true), None);
+}
 
-    assert_eq!(status, "");
-    assert!(started.elapsed() >= STATUS_WAIT);
+#[test]
+fn only_a_probe_that_timed_out_or_failed_unexpectedly_runs_again() {
+    assert!(ShimCheck::Unusable(NotHiddenReason::CheckTimedOut).may_pass_later());
+    assert!(
+        ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::Unexpected)).may_pass_later()
+    );
+    assert!(
+        !ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::NamespacesOff)).may_pass_later()
+    );
+    assert!(!ShimCheck::Unusable(NotHiddenReason::MoveNotFinished).may_pass_later());
+    assert!(!ShimCheck::Works.may_pass_later());
+}
+
+#[test]
+fn a_start_without_the_shim_keeps_its_reason() {
+    assert_eq!(
+        protection_of(LaunchOutcome::NotHidden(NotHiddenReason::Windows), Some(1)),
+        Protection::NotHidden(NotHiddenReason::Windows)
+    );
 }

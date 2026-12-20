@@ -13,8 +13,8 @@ fn a_session_reads_its_files_and_its_program() {
         "/office",
         "--pid-file",
         "/office/hooks/s/pid",
-        "--status-file",
-        "/office/hooks/s/status",
+        "--status-socket",
+        "@c-s",
         "--",
         "claude",
         "--resume",
@@ -24,6 +24,7 @@ fn a_session_reads_its_files_and_its_program() {
     assert!(!parsed.is_probe);
     assert_eq!(parsed.data_folder, PathBuf::from("/office"));
     assert_eq!(parsed.pid_file, Some(PathBuf::from("/office/hooks/s/pid")));
+    assert_eq!(parsed.status_address, Some(OsString::from("@c-s")));
     assert_eq!(parsed.program, arguments(&["claude", "--resume"]));
 }
 
@@ -54,7 +55,6 @@ fn a_missing_data_folder_or_an_unknown_flag_is_refused() {
 fn the_first_process_reads_back_what_the_shim_writes() {
     let written = InitArguments {
         is_probe: false,
-        covered: vec![PathBuf::from("/a/private"), PathBuf::from("/b/private")],
         sync_fd: 5,
         report_fd: 7,
         user: 1000,
@@ -65,6 +65,15 @@ fn the_first_process_reads_back_what_the_shim_writes() {
     let read = InitArguments::parse(&written.to_arguments()).expect("valid");
 
     assert_eq!(read, written);
+}
+
+#[test]
+fn the_first_process_gets_no_covered_path_on_its_command_line() {
+    // The command line of the first process is readable inside the session
+    // (`/proc/1/cmdline`), so the covered paths go on the release pipe.
+    let parsed = InitArguments::parse(&arguments(&["--covered", "/a/private"]));
+
+    assert_eq!(parsed, Err(ArgumentError::Unknown("--covered".to_owned())));
 }
 
 #[test]
@@ -85,7 +94,7 @@ fn the_stage_reads_back_what_the_shim_writes() {
         prints_profile: false,
         data_folder: PathBuf::from("/office"),
         pid_file: Some(PathBuf::from("/office/hooks/s/pid")),
-        status_file: None,
+        status_address: Some(OsString::from("@c-s")),
         verdict_fd: Some(9),
         program: arguments(&["claude", "--", "x"]),
     };

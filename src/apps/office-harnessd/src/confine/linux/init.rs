@@ -7,10 +7,9 @@
 //! starts the program as that user, without capabilities and unable to gain
 //! any. It reaps every process of the namespace and ends with the program.
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use nix::fcntl::{FcntlArg, FdFlag, fcntl};
 use nix::mount::{MsFlags, mount};
@@ -20,11 +19,12 @@ use nix::sys::signal::{Signal, kill};
 use nix::sys::signalfd::SignalFd;
 use nix::sys::statfs::{TMPFS_MAGIC, statfs};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
-use nix::unistd::{Pid, close, read};
+use nix::unistd::Pid;
 
 use super::namespaces::{enter, map_one};
-use super::pipes::send_verdict;
+use super::pipes::{read_release, send_verdict};
 use super::signals::{SENT_BY_A_PROCESS, read_signals, signal_of};
+use super::steps::next_step;
 use crate::confine::CONFINE_EXEC;
 use crate::confine::arguments::InitArguments;
 use crate::confine::cause::Cause;
@@ -44,10 +44,10 @@ pub fn run(arguments: &InitArguments) -> ExitCode {
     let Ok(signals) = read_signals() else {
         return ExitCode::from(Cause::Unexpected.exit_code());
     };
-    if !wait_for_release(arguments.sync_fd) {
+    let Some(covered) = wait_for_release(arguments.sync_fd) else {
         return ExitCode::from(Cause::Unexpected.exit_code());
-    }
-    let verdict = prepare(arguments);
+    };
+    let verdict = prepare(arguments, &covered);
     send_verdict(arguments.report_fd, verdict);
     if let Err(cause) = verdict {
         return ExitCode::from(cause.exit_code());
@@ -59,17 +59,14 @@ pub fn run(arguments: &InitArguments) -> ExitCode {
     start_program(&arguments.program, signals)
 }
 
-/// Waits until the shim wrote the pid file; the end of the pipe means the
-/// shim is gone.
-fn wait_for_release(sync_fd: i32) -> bool {
-    let mut byte = [0_u8; 1];
-    let released = matches!(read(sync_fd, &mut byte), Ok(1));
-    let _ = close(sync_fd);
-    released
+/// Waits until the stage wrote the pid file and gets the paths to check;
+/// `None` when the stage is gone.
+fn wait_for_release(sync_fd: i32) -> Option<Vec<PathBuf>> {
+    read_release(sync_fd)
 }
 
 /// The process list, the check, and the user namespace of the program.
-fn prepare(arguments: &InitArguments) -> Result<(), Cause> {
+fn prepare(arguments: &InitArguments, covered: &[PathBuf]) -> Result<(), Cause> {
     mount(
         Some("proc"),
         PROCESS_LIST,
@@ -78,7 +75,7 @@ fn prepare(arguments: &InitArguments) -> Result<(), Cause> {
         None::<&str>,
     )
     .map_err(|_| Cause::ProcessListRefused)?;
-    check_covers(&arguments.covered)?;
+    check_covers(covered)?;
     check_process_list()?;
     enter(CloneFlags::CLONE_NEWUSER)?;
     map_one((arguments.user, arguments.group), (ROOT, ROOT))?;
@@ -135,13 +132,11 @@ fn keep_descriptors_from_the_program() {
 /// Starts the program and serves until it ends. The program starts through
 /// `confine-exec`, which opens the signals this process blocks.
 fn start_program(program: &[std::ffi::OsString], signals: SignalFd) -> ExitCode {
-    let spawned = env::current_exe().and_then(|own_program| {
-        Command::new(own_program)
-            .arg(CONFINE_EXEC)
-            .arg("--")
-            .args(program)
-            .spawn()
-    });
+    let spawned = next_step()
+        .arg(CONFINE_EXEC)
+        .arg("--")
+        .args(program)
+        .spawn();
     match spawned {
         Ok(child) => {
             let pid = Pid::from_raw(i32::try_from(child.id()).unwrap_or(0));

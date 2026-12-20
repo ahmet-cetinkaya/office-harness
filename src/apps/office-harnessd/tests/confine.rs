@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The session shim on the real program (0080/FR-002, FR-003, D3). A machine
-//! that cannot make the namespaces skips these tests with the reason, unless
-//! `OFFICE_REQUIRE_CONFINE_TESTS=1`, which makes a skip a failure (D10).
+//! The session shim on the real program (0080/FR-002, FR-003, D3). The skip
+//! rule of a machine without namespaces is in `support::confine_gate` (D10).
 
 #![cfg(target_os = "linux")]
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
+mod support;
 
 use std::collections::BTreeMap;
 use std::env;
@@ -19,10 +20,10 @@ use std::time::{Duration, Instant};
 
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
+use office_harnessd::confine::status_channel::{self, StatusListener};
 use tempfile::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_office-harnessd");
-const REQUIRE_VARIABLE: &str = "OFFICE_REQUIRE_CONFINE_TESTS";
 /// Set for the run of this test binary inside a session; it names the data
 /// folder.
 const INSIDE_VARIABLE: &str = "OFFICE_CONFINE_INSIDE";
@@ -34,10 +35,12 @@ const STARTED: &str = "started";
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
 
-/// A data folder with a private file, a session's hook file, and a worktree.
+/// A data folder with a private file, a session's hook file, and a worktree,
+/// and the channel on which its shim tells how a session started.
 struct Office {
     root: TempDir,
     data_folder: PathBuf,
+    status: StatusListener,
 }
 
 impl Office {
@@ -53,7 +56,13 @@ impl Office {
         fs::write(data_folder.join("private/token"), TOKEN_VALUE).expect("token");
         fs::write(data_folder.join("server.json"), "{}").expect("server file");
         fs::write(self_hook(&data_folder), HOOK_TEXT).expect("hook file");
-        Self { root, data_folder }
+        let status =
+            StatusListener::bind(&data_folder.join("private"), "session").expect("status channel");
+        Self {
+            root,
+            data_folder,
+            status,
+        }
     }
 
     fn worktree(&self) -> PathBuf {
@@ -65,7 +74,7 @@ impl Office {
     }
 
     /// `confine` for `program`, started in the worktree, with the pid file
-    /// and the status file of the session.
+    /// and the status channel of the session.
     fn shim(&self, program: &[&str]) -> Command {
         let mut command = Command::new(PROGRAM);
         command
@@ -74,8 +83,8 @@ impl Office {
             .arg(&self.data_folder)
             .arg("--pid-file")
             .arg(self.session_file("pid"))
-            .arg("--status-file")
-            .arg(self.session_file("status"))
+            .arg("--status-socket")
+            .arg(self.status.address())
             .arg("--")
             .args(program)
             .current_dir(self.worktree())
@@ -83,40 +92,26 @@ impl Office {
         command
     }
 
-    fn status(&self) -> String {
-        fs::read_to_string(self.session_file("status"))
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
+    /// The status that the shim `shim` sent; a status of another process
+    /// is not taken.
+    fn status_of(&self, shim: u32) -> String {
+        self.status.receive(shim, WAIT_LIMIT)
     }
+}
+
+/// Runs a shim to its end: its output and its pid.
+fn run_to_end(command: &mut Command) -> (Output, u32) {
+    let child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("session");
+    let pid = child.id();
+    (child.wait_with_output().expect("session end"), pid)
 }
 
 fn self_hook(data_folder: &Path) -> PathBuf {
     data_folder.join("hooks/session/settings.json")
-}
-
-/// Whether this machine can run the shim; a machine that cannot skips the
-/// test with the reason, unless the variable makes that a failure.
-fn machine_can_confine() -> bool {
-    let office = Office::new();
-    let probe = Command::new(PROGRAM)
-        .args(["confine", "--probe", "--data-folder"])
-        .arg(&office.data_folder)
-        .output()
-        .expect("probe");
-    if probe.status.success() {
-        return true;
-    }
-    let reason = format!(
-        "the probe of this machine failed with {:?}",
-        probe.status.code()
-    );
-    assert!(
-        env::var(REQUIRE_VARIABLE).as_deref() != Ok("1"),
-        "{reason}, and {REQUIRE_VARIABLE}=1 asks for these tests"
-    );
-    eprintln!("skipped: {reason}");
-    false
 }
 
 fn text_of(output: &Output) -> String {
@@ -139,22 +134,22 @@ fn verdicts(output: &Output) -> BTreeMap<String, String> {
 }
 
 /// Runs this test binary inside a session to run the checks there.
-fn run_checks_inside(office: &Office, private_paths: &[PathBuf]) -> Output {
+fn run_checks_inside(office: &Office, private_paths: &[PathBuf]) -> (Output, u32) {
     let this_test = env::current_exe().expect("test binary");
     let paths = env::join_paths(private_paths).expect("paths");
-    office
-        .shim(&[
-            this_test.to_str().expect("utf-8 path"),
-            "--exact",
-            "inside_a_session",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env(INSIDE_VARIABLE, &office.data_folder)
-        .env(PATHS_VARIABLE, paths)
-        .env(OUTSIDE_PID_VARIABLE, std::process::id().to_string())
-        .output()
-        .expect("session")
+    run_to_end(
+        office
+            .shim(&[
+                this_test.to_str().expect("utf-8 path"),
+                "--exact",
+                "inside_a_session",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(INSIDE_VARIABLE, &office.data_folder)
+            .env(PATHS_VARIABLE, paths)
+            .env(OUTSIDE_PID_VARIABLE, std::process::id().to_string()),
+    )
 }
 
 fn assert_every_check_passed(output: &Output, expected: &[&str]) {
@@ -185,21 +180,21 @@ const CHECKS: [&str; 11] = [
 
 #[test]
 fn a_session_reads_nothing_of_the_private_folder_and_keeps_its_worktree() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
 
-    let output = run_checks_inside(&office, &[office.data_folder.join("private")]);
+    let (output, shim) = run_checks_inside(&office, &[office.data_folder.join("private")]);
 
     assert!(output.status.success(), "{}", text_of(&output));
     assert_every_check_passed(&output, &CHECKS);
-    assert_eq!(office.status(), STARTED);
+    assert_eq!(office.status_of(shim), STARTED);
 }
 
 #[test]
 fn a_bind_mounted_path_to_the_data_folder_reads_nothing_either() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
@@ -210,13 +205,12 @@ fn a_bind_mounted_path_to_the_data_folder_reads_nothing_either() {
         .expect("paths");
     // A user namespace of the test's own may bind; the shim runs inside it.
     let script = format!(
-        "mount --bind '{}' '{}' && exec '{}' confine --data-folder '{}' --status-file '{}' -- \
+        "mount --bind '{}' '{}' && exec '{}' confine --data-folder '{}' -- \
          '{}' --exact inside_a_session --nocapture --test-threads=1",
         office.data_folder.display(),
         alias.display(),
         PROGRAM,
         office.data_folder.display(),
-        office.session_file("status").display(),
         this_test.display(),
     );
 
@@ -236,44 +230,43 @@ fn a_bind_mounted_path_to_the_data_folder_reads_nothing_either() {
 
 #[test]
 fn the_shim_ends_as_the_program_did_and_writes_its_files() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
 
-    let output = office
-        .shim(&["sh", "-c", "exit 7"])
-        .output()
-        .expect("session");
+    let (output, shim) = run_to_end(&mut office.shim(&["sh", "-c", "exit 7"]));
 
     assert_eq!(output.status.code(), Some(7), "{}", text_of(&output));
-    assert_eq!(office.status(), STARTED);
+    assert_eq!(office.status_of(shim), STARTED);
     let pid = fs::read_to_string(office.session_file("pid")).expect("pid file");
     assert!(pid.trim().parse::<u32>().is_ok(), "{pid}");
 }
 
 #[test]
 fn a_session_that_cannot_be_hidden_still_starts_and_names_the_cause() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
     fs::remove_file(office.data_folder.join("private/token")).expect("token");
     fs::remove_dir(office.data_folder.join("private")).expect("no private folder");
 
-    let output = office
-        .shim(&["sh", "-c", "touch started-unhidden; exit 7"])
-        .output()
-        .expect("session");
+    // Another process of the user claims the start first; it is not the
+    // shim, so its claim is not taken (0080/FR-005).
+    status_channel::send(office.status.address(), STARTED);
+
+    let (output, shim) =
+        run_to_end(&mut office.shim(&["sh", "-c", "touch started-unhidden; exit 7"]));
 
     assert_eq!(output.status.code(), Some(7), "{}", text_of(&output));
     assert!(office.worktree().join("started-unhidden").exists());
-    assert_eq!(office.status(), "folder-not-found");
+    assert_eq!(office.status_of(shim), "folder-not-found");
 }
 
 #[test]
 fn the_program_gets_no_descriptor_of_the_shim() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
@@ -293,7 +286,7 @@ fn the_program_gets_no_descriptor_of_the_shim() {
 
 #[test]
 fn common_tools_work_in_a_session() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
@@ -316,7 +309,7 @@ fn common_tools_work_in_a_session() {
 
 #[test]
 fn a_stop_from_a_process_reaches_the_program_once() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
@@ -335,7 +328,7 @@ fn a_stop_from_a_process_reaches_the_program_once() {
 
 #[test]
 fn a_killed_shim_leaves_no_process_of_the_session() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
@@ -343,7 +336,7 @@ fn a_killed_shim_leaves_no_process_of_the_session() {
         .shim(&["sh", "-c", "sleep 300 & echo $! > child; wait"])
         .spawn()
         .expect("session");
-    wait_for(|| office.status() == STARTED);
+    assert_eq!(office.status_of(shim.id()), STARTED);
     let first = read_pid(&office.session_file("pid"));
     wait_for(|| !children_of(first).is_empty());
     let program = children_of(first)[0];
@@ -357,7 +350,7 @@ fn a_killed_shim_leaves_no_process_of_the_session() {
 
 #[test]
 fn ctrl_c_reaches_the_program_as_often_as_without_the_shim() {
-    if !machine_can_confine() {
+    if !support::confine_gate::can_confine() {
         return;
     }
     let office = Office::new();
