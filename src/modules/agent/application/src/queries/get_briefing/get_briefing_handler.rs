@@ -28,7 +28,8 @@ impl GetBriefingHandler {
     /// `NotFound` for an unknown agent, or `Storage`.
     pub fn handle(&self, agent_id: AgentId) -> Result<BriefingView, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
-        self.views.view(agent_id, agent.status.is_running())
+        self.views
+            .view(agent_id, agent.status.is_running(), &agent.command)
     }
 }
 

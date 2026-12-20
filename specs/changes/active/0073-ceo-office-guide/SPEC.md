@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-briefing
 supersedes:
-approved_by:
-approved_at:
+approved_by: owner (independent gate PASS at abe2cc4)
+approved_at: 2026-12-20
 ---
 
 # 0073: CEO office guide
@@ -158,7 +158,8 @@ Text taken from 0068 as it stands on main (status in_progress, its server part s
 
 - Q: Which Settings group holds the CEO guide? Answer: the Agents group, as its first card; the Safety group keeps the switches of 0035, 0037, and 0074 (FR-003, PB-4). Review of 2026-12-18.
 - Q: What does "expert approval" for a changed CEO briefing mean? Answer: a confirmation dialog that explains the risk before the changed guide is saved; there is no separate expert mode for the guide (FR-004, A1); the Expert mode of 0079 is a switch of one agent for its own system prompt. Decided on the owner's behalf, owner may overturn.
+- Q: What does "read" mean in FR-008, given that a CEO carries the guide in its own briefing? Answer: "read" means a `ceo_guide.*` request. The CEO's own briefing and `agent.whoami` carry the guide (FR-001), and no answer to a team lead, a member, a temp, or an agent with no role carries it; a request of an agent to read or change the guide alone is refused and recorded. Decided on the owner's behalf, owner may overturn.
 
 ## Deviations
 
-None.
+Deviation 1 (FR-007, FR-010): the office backup of 0061 does not carry the CEO guide. Backup file format 1 was fixed before this change, and a new line needs a new format version, which is out of the scope of this change. A restored office has the default guide until the person saves a custom guide again. Decided on the owner's behalf; a later format version carries it.

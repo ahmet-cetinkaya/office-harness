@@ -79,6 +79,9 @@ pub enum AgentAction {
     BriefingUpdateGiven,
     /// The person or an agent changed the persona (0068 D13).
     PersonaChange,
+    /// The person saved or reset the CEO guide of the office; the detail
+    /// holds the old and the new text in visible form (0073/FR-007).
+    GuideChange,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

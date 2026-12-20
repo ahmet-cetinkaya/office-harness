@@ -564,6 +564,24 @@ impl PersonaRequest {
     }
 }
 
+/// `ceo_guide.save` (0073): the whole text of the guide.
+#[derive(Debug)]
+pub struct CeoGuideSaveRequest {
+    pub text: String,
+}
+
+impl CeoGuideSaveRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("ceo_guide.save", &["text"])?;
+        Ok(Self {
+            text: fields.required_text("text")?,
+        })
+    }
+}
+
 /// `session.continue`.
 #[derive(Debug)]
 pub struct SessionIdRequest {

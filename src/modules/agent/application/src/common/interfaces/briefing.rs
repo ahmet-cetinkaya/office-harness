@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use agent_domain::services::{Briefing, BriefingFacts};
+use agent_domain::value_objects::AgentCommand;
 use kernel::AgentId;
 
 use crate::common::briefing_start::PlannedBriefing;
@@ -61,12 +62,19 @@ pub trait GivenBriefingStore: Send + Sync {
 /// see it (0068 D7, D14).
 pub trait Briefings: Send + Sync {
     /// The state of the Briefing section. `is_running` says whether a changed
-    /// briefing comes as an update now or at the next start.
+    /// briefing comes as an update now or at the next start; `command` tells
+    /// an agent that a start would give no briefing from one that is not yet
+    /// briefed.
     ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Storage` when a store cannot be
     /// read.
-    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError>;
+    fn view(
+        &self,
+        agent_id: AgentId,
+        is_running: bool,
+        command: &AgentCommand,
+    ) -> Result<BriefingView, ApplicationError>;
 
     /// The briefing the office would give the agent now.
     ///
@@ -115,8 +123,13 @@ impl LateBriefings {
 }
 
 impl Briefings for LateBriefings {
-    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
-        self.connected()?.view(agent_id, is_running)
+    fn view(
+        &self,
+        agent_id: AgentId,
+        is_running: bool,
+        command: &AgentCommand,
+    ) -> Result<BriefingView, ApplicationError> {
+        self.connected()?.view(agent_id, is_running, command)
     }
 
     fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {

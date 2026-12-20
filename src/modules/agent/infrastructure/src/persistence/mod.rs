@@ -11,8 +11,9 @@ mod shared_connection;
 pub use migrations::{LEDGER_TABLE, PRE_MIGRATION_CHECKS, PreMigrationCheck, SCRIPTS};
 pub use persistence_error::PersistenceError;
 pub use repositories::{
-    AdditionsRepository, AgentRepository, FinishedTempRepository, GivenBriefingRepository,
-    MachineRepository, MaintenanceRepository, ProjectRepository, SessionProcessRepository,
-    SessionRepository, SettingsRepository, TaskRepository, WriteLogCheckpoint,
+    AdditionsRepository, AgentRepository, CeoGuideRepository, FinishedTempRepository,
+    GivenBriefingRepository, MachineRepository, MaintenanceRepository, ProjectRepository,
+    SessionProcessRepository, SessionRepository, SettingsRepository, TaskRepository,
+    WriteLogCheckpoint,
 };
 pub use shared_connection::SharedConnection;

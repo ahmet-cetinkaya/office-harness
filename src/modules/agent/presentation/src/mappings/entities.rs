@@ -4,8 +4,8 @@ use agent_application::commands::delete_agent::WorktreeOutcome;
 use agent_application::common::cli_check::CliCheckResult;
 use agent_application::common::interfaces::WorktreeInfo;
 use agent_application::common::models::{
-    AdditionsView, BriefingState, BriefingView, ChangeDelivery, SessionLine, SessionView,
-    TaskSessionLine,
+    AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, SessionLine,
+    SessionView, TaskSessionLine,
 };
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
@@ -238,6 +238,21 @@ pub fn briefing_view_json(view: &BriefingView) -> Value {
         "cut_parts": view.cut_parts.iter().map(|part| part.as_str()).collect::<Vec<_>>(),
         "current_text": view.current_text,
         "delivery": view.delivery.map(briefing_delivery_word),
+    })
+}
+
+/// The answer of `ceo_guide.get`, `ceo_guide.save`, and `ceo_guide.reset`
+/// (0073 D1): `saved_at` is null for the default guide, and both texts are
+/// redacted and in visible form.
+#[must_use]
+pub fn ceo_guide_json(view: &CeoGuideView) -> Value {
+    json!({
+        "source": view.source.as_str(),
+        "text": view.text,
+        "length": view.length,
+        "saved_at": view.saved_at.map(kernel::Timestamp::as_unix_millis),
+        "has_newer_default": view.has_newer_default,
+        "default_text": view.default_text,
     })
 }
 

@@ -2,6 +2,7 @@
 
 mod additions_repository;
 mod agent_repository;
+mod ceo_guide_repository;
 mod finished_temp_repository;
 mod given_briefing_repository;
 mod machine_repository;
@@ -14,6 +15,7 @@ mod task_repository;
 
 pub use additions_repository::AdditionsRepository;
 pub use agent_repository::AgentRepository;
+pub use ceo_guide_repository::CeoGuideRepository;
 pub use finished_temp_repository::FinishedTempRepository;
 pub use given_briefing_repository::GivenBriefingRepository;
 pub use machine_repository::MachineRepository;

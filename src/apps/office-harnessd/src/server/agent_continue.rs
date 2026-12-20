@@ -4,7 +4,8 @@
 //! continues the last session of a stopped descendant through the person's
 //! resume path, and reads the earlier sessions of a descendant as times and
 //! task names, never terminal text. Both run after the switch, the
-//! actor-field rule, and the role rule of the structure route.
+//! actor-field rule, and the role rule of the structure route, and an office
+//! hold or a hold on the caller refuses both.
 
 use kernel::{Actor, AgentId, visible_text};
 use serde_json::{Map, Value, json};

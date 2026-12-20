@@ -4,12 +4,14 @@ mod action_recorder;
 mod additions_store;
 mod agent_store;
 mod briefing;
+mod ceo_guide_store;
 mod check_host;
 mod cli_adapter;
 mod clock;
 mod failure_reporter;
 mod file_view;
 mod finished_temp_store;
+mod office_action_recorder;
 mod process_probe;
 mod project_store;
 mod project_teams;
@@ -32,12 +34,14 @@ pub use briefing::{
     BriefingFactsSource, BriefingQueue, Briefings, FactsByAgent, GivenBriefingStore,
     LateBriefingQueue, LateBriefings,
 };
+pub use ceo_guide_store::CeoGuideStore;
 pub use check_host::CheckHost;
 pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
 pub use clock::Clock;
 pub use failure_reporter::FailureReporter;
 pub use file_view::{DiffRequest, FileView, FileViewError};
 pub use finished_temp_store::FinishedTempStore;
+pub use office_action_recorder::OfficeActionRecorder;
 pub use process_probe::ProcessProbe;
 pub use project_store::ProjectStore;
 pub use project_teams::{LateProjectTeams, ProjectTeams};

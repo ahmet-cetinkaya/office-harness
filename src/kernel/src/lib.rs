@@ -22,4 +22,4 @@ pub use project_id::{ProjectId, ProjectIdError};
 pub use schedule_id::{ScheduleId, ScheduleIdError};
 pub use text_redactor::{NoRedaction, StreamRedactor, TextRedactor};
 pub use timestamp::Timestamp;
-pub use visible_text::visible_text;
+pub use visible_text::{visible_lines, visible_text};
