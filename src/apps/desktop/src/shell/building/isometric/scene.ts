@@ -66,10 +66,13 @@ import {
   AMBIENT_LIGHT_SHARE,
   DIRECT_LIGHT_SHARE,
   LIGHT_DIRECTION,
+  lightShareOf,
 } from "./light";
+import { DAY_LOOK, type OfficeLook } from "./office-look";
+import { LAMP_GLOW_INTENSITY, skyColorOf } from "./office-look-colors";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
-import type { SceneColors } from "./scene-colors";
+import type { SceneColors, SceneTone } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
 import {
   atlasTexture,
@@ -114,6 +117,12 @@ export interface OfficeScene {
   setContent(content: SceneContent): void;
   /** Colors the rooms and the sleep signs for a new theme. */
   setColors(colors: SceneColors): void;
+  /**
+   * Sets the light of the rooms, the sky of the windows, and the lamps for a
+   * look of the time of day (0092). The day look is the scene as it was; a
+   * theme change keeps the look.
+   */
+  setLook(look: OfficeLook): void;
   draw(frame: SceneFrame): void;
   /**
    * The color at a point of the canvas, in CSS px from its top left, read in
@@ -189,13 +198,23 @@ function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
   );
 }
 
-function lightsOf(): (AmbientLight | DirectionalLight)[] {
+/** The color of an unlit lamp shade, which glows with nothing. */
+const UNLIT_GLOW = new Color(0, 0, 0);
+
+/** The room props whose shade glows while the lamps are lit (0092/D5). */
+const LAMP_SHADE_KINDS: ReadonlySet<PropKind> = new Set([
+  "lamp-shade",
+  "desk-lamp-shade",
+]);
+
+function lightsOf(): { ambient: AmbientLight; direct: DirectionalLight } {
   const direct = new DirectionalLight(
     0xffffff,
     DIRECT_LIGHT_SHARE * FULL_LIGHT,
   );
   direct.position.copy(LIGHT_DIRECTION);
-  return [new AmbientLight(0xffffff, AMBIENT_LIGHT_SHARE * FULL_LIGHT), direct];
+  const ambient = new AmbientLight(0xffffff, AMBIENT_LIGHT_SHARE * FULL_LIGHT);
+  return { ambient, direct };
 }
 
 /**
@@ -210,7 +229,8 @@ export function createOfficeScene(
 ): OfficeScene {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true });
   const scene = new Scene();
-  scene.add(...lightsOf());
+  const { ambient, direct } = lightsOf();
+  scene.add(ambient, direct);
   const camera = new OrthographicCamera();
 
   const material = new MeshLambertMaterial();
@@ -220,6 +240,11 @@ export function createOfficeScene(
     depthWrite: false,
   });
   const propMaterial = new MeshLambertMaterial({ vertexColors: true });
+  const lampShadeMaterial = new MeshLambertMaterial({
+    vertexColors: true,
+    emissive: UNLIT_GLOW,
+    emissiveIntensity: LAMP_GLOW_INTENSITY,
+  });
   const mascotMaterial = new MeshLambertMaterial({ vertexColors: true });
   const fadedMascotMaterial = new MeshLambertMaterial({
     vertexColors: true,
@@ -234,6 +259,7 @@ export function createOfficeScene(
     material,
     glassMaterial,
     propMaterial,
+    lampShadeMaterial,
     mascotMaterial,
     fadedMascotMaterial,
   ];
@@ -261,8 +287,10 @@ export function createOfficeScene(
   const scale = new Vector3();
   const noTurn = new Quaternion();
   const color = new Color();
+  const glow = new Color();
 
   let colors = initialColors;
+  let look = DAY_LOOK;
   let meshes: InstancedMesh[] = [];
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
@@ -355,7 +383,7 @@ export function createOfficeScene(
     const mesh = newMesh(
       propGeometries[kind].clone(),
       props.map(({ base }) => viewOfPartAt(base.y)),
-      propMaterial,
+      LAMP_SHADE_KINDS.has(kind) ? lampShadeMaterial : propMaterial,
     );
     scale.set(1, 1, 1);
     props.forEach(({ base }, index) => {
@@ -506,15 +534,33 @@ export function createOfficeScene(
     }
   }
 
+  /** The color of a tone in the look: the panes show the sky (0092/D4). */
+  function toneColorOf(tone: SceneTone): string {
+    if (tone !== "pane") return colors[tone];
+    return skyColorOf(
+      {
+        day: colors.pane,
+        dusk: colors["sky-dusk"],
+        night: colors["sky-night"],
+      },
+      look.step,
+    );
+  }
+
   function paint(): void {
     for (const { boxes, mesh } of boxMeshes) {
       boxes.forEach((box, index) =>
-        mesh.setColorAt(index, color.set(colors[box.tone])),
+        mesh.setColorAt(index, color.set(toneColorOf(box.tone))),
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
     tintRoundProps(tintedPropMeshes, colors);
     setSpriteTint(signMaterial, colors["sleep-sign"]);
+  }
+
+  /** The color that the lamp shades glow with in the look, or none. */
+  function glowOf(): Color {
+    return look.areLampsLit ? glow.set(colors["lamp-glow"]) : UNLIT_GLOW;
   }
 
   function resize(frame: SceneFrame): void {
@@ -553,6 +599,16 @@ export function createOfficeScene(
 
     setColors(nextColors) {
       colors = nextColors;
+      lampShadeMaterial.emissive.set(glowOf());
+      paint();
+    },
+
+    setLook(nextLook) {
+      look = nextLook;
+      const share = lightShareOf(look.step);
+      ambient.intensity = AMBIENT_LIGHT_SHARE * FULL_LIGHT * share;
+      direct.intensity = DIRECT_LIGHT_SHARE * FULL_LIGHT * share;
+      lampShadeMaterial.emissive.set(glowOf());
       paint();
     },
 
