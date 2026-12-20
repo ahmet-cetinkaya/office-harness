@@ -24,7 +24,7 @@ import {
 } from "./support/isometric-fixtures";
 import type { MockCoreOptions } from "./support/mock-core";
 import { openView } from "./support/navigation";
-import { officeScene, openWindow } from "./support/window-fixtures";
+import { item, officeScene, openWindow } from "./support/window-fixtures";
 
 test.use({ timezoneId: "UTC" });
 
@@ -40,6 +40,22 @@ const OPAQUE = 255;
 const TEXT_MINIMUM = 4.5;
 const SC003_LIMIT_MS = 180_000;
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
+/** The floor that the ceiling spot of a desk lights lies a little below its plate. */
+const BELOW_PLATE_GAP_PX = 22;
+const BELOW_PLATE_HEIGHT_PX = 8;
+/** The night keeps this share of the light of the day in linear light (0092/D2), within rounding. */
+const NIGHT_LIGHT_SHARE_TOLERANCE = 0.04;
+const MIN_STAR_PIXELS = 8;
+const MIN_SKY_PIXELS = 100;
+const STAR_NEIGHBOUR_PX = 3;
+const MIN_STAR_LUMINANCE = 0.15;
+const MAX_NIGHT_SKY_LUMINANCE = 0.03;
+/** The night sky is a blue, which the dark ink of a mascot's eyes is not. */
+const MIN_NIGHT_SKY_BLUE_LEAD = 12;
+/** A lit floor shows at least this much more of its light than the same floor in a dark corner (0092/SC-008). */
+const MIN_POOL_GAIN = 1.25;
+/** The pool mesh is drawn once in each of the two passes of a frame: the pinned CEO band and the scrolling floors. */
+const MAX_POOL_DRAW_CALLS = 2;
 
 type Theme = "light" | "dark";
 
@@ -116,10 +132,21 @@ interface Region {
   pixels: number[];
 }
 
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** The pixels of the canvas under the box of an element, read after a frame. */
 async function readRegion(page: Page, target: Locator): Promise<Region> {
   const box = await target.boundingBox();
   if (box === null) throw new Error("The element has no box");
+  return readArea(page, box);
+}
+
+async function readArea(page: Page, box: Area): Promise<Region> {
   return sceneCanvas(page).evaluate(
     (canvas: HTMLCanvasElement, { area, channels }) => {
       const context = canvas.getContext("webgl2");
@@ -187,6 +214,76 @@ function luminanceOf([red, green, blue]: number[]): number {
   return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 }
 
+const pixelAt = (region: Region, index: number): number[] =>
+  region.pixels.slice(index, index + 3);
+
+const isDaySky = ([red, green, blue]: number[]): boolean =>
+  blue >= 200 && green >= 170 && red <= 215 && blue - red >= 25;
+
+const isNightSky = (color: number[]): boolean =>
+  color[2] - color[0] >= MIN_NIGHT_SKY_BLUE_LEAD &&
+  luminanceOf(color) < MAX_NIGHT_SKY_LUMINANCE;
+
+function countPixels(
+  region: Region,
+  matches: (color: number[]) => boolean,
+): number {
+  let count = 0;
+  for (let index = 0; index < region.pixels.length; index += RGBA_CHANNELS) {
+    if (isDrawn(region, index) && matches(pixelAt(region, index))) count += 1;
+  }
+  return count;
+}
+
+/** The bright dots on a dark blue sky, which are the stars: bright, with night sky on both sides. */
+function starCount(region: Region): number {
+  let count = 0;
+  const step = STAR_NEIGHBOUR_PX * RGBA_CHANNELS;
+  for (
+    let index = step;
+    index < region.pixels.length - step;
+    index += RGBA_CHANNELS
+  ) {
+    if (!isDrawn(region, index)) continue;
+    if (luminanceOf(pixelAt(region, index)) < MIN_STAR_LUMINANCE) continue;
+    if (
+      isNightSky(pixelAt(region, index - step)) &&
+      isNightSky(pixelAt(region, index + step))
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * The share of the day light that the night shows of a color: the most common
+ * colors of a still at night that are the day color at the same share in each
+ * channel, in linear light. A surface away from every pool shows exactly this.
+ */
+function dimmedShareOf(
+  dayColor: number[],
+  nightColors: number[][],
+): number | undefined {
+  const linear = (color: number[]) =>
+    color.map((channel) => luminanceOf([channel, channel, channel]));
+  const day = linear(dayColor);
+  for (const candidate of nightColors) {
+    const night = linear(candidate);
+    const shares = night.map((channel, index) => channel / day[index]);
+    const [first] = shares;
+    if (
+      shares.every(
+        (share) => Math.abs(share - first) < NIGHT_LIGHT_SHARE_TOLERANCE * 2,
+      ) &&
+      first < 1
+    ) {
+      return first;
+    }
+  }
+  return undefined;
+}
+
 function contrastOf(first: number[], second: number[]): number {
   const [lighter, darker] = [luminanceOf(first), luminanceOf(second)].sort(
     (left, right) => right - left,
@@ -213,6 +310,8 @@ async function deskLampArt(page: Page): Promise<Locator> {
 
 interface Measures {
   floor: Region;
+  /** The floor below the plate of the middle desk, where its ceiling spot lights the floor. */
+  belowPlate: Region;
   deskWithLamp: Region;
   deskWithoutLamp: Region;
   drawCalls: number;
@@ -224,8 +323,18 @@ async function measureStill(page: Page): Promise<Measures> {
   expect(await lampless.getAttribute("data-desk-props")).not.toContain(
     "desk-lamp-shade",
   );
+  const plate = await page
+    .locator(`button[data-agent-id="${agentId(10)}"] [data-plate-status]`)
+    .boundingBox();
+  if (plate === null) throw new Error("The plate has no box");
   return {
     floor: await readRegion(page, floorOf(page, "team-3")),
+    belowPlate: await readArea(page, {
+      x: plate.x,
+      y: plate.y + plate.height + BELOW_PLATE_GAP_PX,
+      width: plate.width,
+      height: BELOW_PLATE_HEIGHT_PX,
+    }),
     deskWithLamp: await readRegion(page, await deskLampArt(page)),
     deskWithoutLamp: await readRegion(page, lampless),
     drawCalls: await lastFrameDrawCalls(page),
@@ -305,14 +414,25 @@ for (const theme of ["light", "dark"] as const) {
     await expectLook(day.page, "day", "unlit");
     await expectLook(night.page, "night", "lit");
 
-    // The most common color of the floor box is the floor, the next the back wall.
+    // The floor and the back wall, away from every pool, show the night share
+    // of their day light (the two most common colors of the floor box by day).
     const [dayFloor, dayWall] = commonColors(day.measures.floor, 2);
-    const [nightFloor, nightWall] = commonColors(night.measures.floor, 2);
-    expect(luminanceOf(nightFloor) / luminanceOf(dayFloor)).toBeLessThanOrEqual(
-      MAX_NIGHT_LUMINANCE_SHARE,
-    );
-    expect(luminanceOf(nightWall) / luminanceOf(dayWall)).toBeLessThanOrEqual(
-      MAX_NIGHT_LUMINANCE_SHARE,
+    const nightColors = commonColors(night.measures.floor, 12);
+    for (const dayColor of [dayFloor, dayWall]) {
+      const share = dimmedShareOf(dayColor, nightColors);
+      expect(share, `no night color for ${dayColor}`).toBeDefined();
+      expect(share).toBeLessThanOrEqual(MAX_NIGHT_LUMINANCE_SHARE);
+    }
+
+    // A ceiling spot lights the floor below the plate of a desk at night (0092/SC-008).
+    const [dayBelow] = commonColors(day.measures.belowPlate, 1);
+    const [nightBelow] = commonColors(night.measures.belowPlate, 1);
+    expect(
+      luminanceOf(nightBelow) / luminanceOf(dayBelow),
+      "the floor below the plate at night against by day",
+    ).toBeGreaterThan(MAX_NIGHT_LUMINANCE_SHARE * MIN_POOL_GAIN);
+    expect(day.measures.belowPlate.pixels).not.toEqual(
+      night.measures.belowPlate.pixels,
     );
 
     // Only a lit lamp shade is brighter at night: a floor lamp and a desk
@@ -326,21 +446,23 @@ for (const theme of ["light", "dark"] as const) {
         night.measures.deskWithLamp,
       ),
     ).toBeGreaterThan(0);
-    expect(
-      brighterPixelCount(
-        day.measures.deskWithoutLamp,
-        night.measures.deskWithoutLamp,
-      ),
-    ).toBe(0);
 
-    // The night sky is a dark blue in the windows; the day sky is not dark.
-    const skyAt23 = commonColors(night.measures.floor, 12).find(
-      ([red, , blue]) => blue > red && luminanceOf([red, 0, blue]) < 0.02,
+    // The windows show the day sky by day and the starry night sky at night
+    // (0092/SC-007), and no window is black by day.
+    expect(countPixels(day.measures.floor, isDaySky)).toBeGreaterThan(
+      MIN_SKY_PIXELS,
     );
-    expect(skyAt23).toBeDefined();
+    expect(countPixels(night.measures.floor, isDaySky)).toBe(0);
+    expect(countPixels(night.measures.floor, isNightSky)).toBeGreaterThan(
+      MIN_SKY_PIXELS,
+    );
+    expect(starCount(night.measures.floor)).toBeGreaterThan(MIN_STAR_PIXELS);
+    expect(starCount(day.measures.floor)).toBe(0);
 
-    // The look changes no draw call (D3).
-    expect(night.measures.drawCalls).toBe(day.measures.drawCalls);
+    // The pools are one mesh in each pass of the frame, and only while the lamps are lit (D16).
+    const poolDrawCalls = night.measures.drawCalls - day.measures.drawCalls;
+    expect(poolDrawCalls).toBeGreaterThan(0);
+    expect(poolDrawCalls).toBeLessThanOrEqual(MAX_POOL_DRAW_CALLS);
 
     for (const [name, shot] of [
       ["day", day.page],
@@ -634,3 +756,31 @@ test("US1/S4: a theme change at 23:00 keeps the night look and draws it in the n
     .toBe(true);
   await expectLook(page, "night", "lit");
 });
+
+const RING_INK = {
+  light: "rgb(69, 40, 0)",
+  dark: "rgb(255, 240, 204)",
+} as const;
+
+for (const theme of ["light", "dark"] as const) {
+  test(`FR-012: the Needs you ring is drawn in its ${theme} theme ink`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ({ key, value }) => window.localStorage.setItem(key, value),
+      { key: THEME_KEY, value: JSON.stringify({ theme }) },
+    );
+    await openWindow(
+      page,
+      {
+        ...office(TWELVE_AGENTS),
+        needsYou: [item(agentId(2), "waiting_for_input", MS_PER_MINUTE)],
+      },
+      { officeLight: "night" },
+    );
+    const ring = page.locator(
+      `button[data-agent-id="${agentId(2)}"] [data-sign="ring"]`,
+    );
+    await expect(ring).toHaveCSS("outline-color", RING_INK[theme]);
+  });
+}
