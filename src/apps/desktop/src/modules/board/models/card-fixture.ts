@@ -31,6 +31,8 @@ const WIRE_NAMES: Record<string, string> = {
   changedAt: "changed_at",
   commentCount: "comment_count",
   attachmentCount: "attachment_count",
+  // A plain excerpt reads back as itself; null sends no start of the body.
+  excerpt: "body_start",
 };
 
 /** What the server sends for a value that holds cards: the keys of a card in

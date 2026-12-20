@@ -142,6 +142,26 @@ describe("board controller events", () => {
     expect(controller.snapshot.cards[0].title).toBe("newer");
   });
 
+  test("a note edit updates the excerpt from the change event, and the answer keeps it", async () => {
+    // A window's update answer carries no start of the body (0090 Deviation 4).
+    const answered = card({ version: 2, excerpt: null });
+    const { controller, push } = await loaded(
+      (kind) =>
+        kind === "board.update" ? { card: answered, changed: true } : {},
+      [card({ excerpt: "old words" })],
+    );
+    expect(controller.snapshot.cards[0].excerpt).toBe("old words");
+
+    await controller.updateCard("c1", 1, { note: "**new** words" });
+    expect(controller.snapshot.cards[0].excerpt).toBe("old words");
+
+    push({
+      type: "board.card_changed",
+      card: card({ version: 2, excerpt: "**new** words" }),
+    });
+    expect(controller.snapshot.cards[0].excerpt).toBe("new words");
+  });
+
   test("an event from another window announces nothing", async () => {
     const { controller, push } = await loaded(() => ({}));
     push({

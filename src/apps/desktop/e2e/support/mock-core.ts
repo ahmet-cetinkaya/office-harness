@@ -2678,6 +2678,7 @@ export async function installMockCore(
     const BOARD_CARD_CAP = 200;
     const BOARD_TITLE_MAX = 200;
     const BOARD_NOTE_MAX = 8192;
+    const BOARD_BODY_START_CHARACTERS = 300;
     const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
     const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
     const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
@@ -2735,12 +2736,17 @@ export async function installMockCore(
       seq: row.seq,
       version: row.version,
       revision: row.revision,
-      // The mock sends the body with every card, so the card can show its excerpt.
-      note: row.note,
       created_at: row.created_at ?? null,
       changed_at: row.changed_at ?? null,
       comment_count: row.comment_count ?? 0,
       attachment_count: row.attachment_count ?? 0,
+    });
+    /** A card as the list and the change event of a window carry it: with
+     * the first characters of its note, as the server sends them
+     * (0090 Deviation 4). */
+    const listedBoardCard = (row: BoardCardRow) => ({
+      ...boardCard(row),
+      body_start: [...row.note].slice(0, BOARD_BODY_START_CHARACTERS).join(""),
     });
     /** One kept change: the version, the revision, and who made it. */
     const touchBoardCard = (
@@ -2761,7 +2767,7 @@ export async function installMockCore(
       Math.max(0, ...office.board.map((row) => row.seq)) + 1;
     const publishBoardCard = (row: BoardCardRow) => {
       if (office.isBoardEventLost) return;
-      pushEvent({ type: "board.card_changed", card: boardCard(row) });
+      pushEvent({ type: "board.card_changed", card: listedBoardCard(row) });
     };
     const moveBoardCard = (
       row: BoardCardRow,
@@ -4156,7 +4162,7 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.boardListDelayMs),
             );
           }
-          return { cards: boardOrdered().map(boardCard) };
+          return { cards: boardOrdered().map(listedBoardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
           return { card: { ...boardCard(row), note: row.note } };

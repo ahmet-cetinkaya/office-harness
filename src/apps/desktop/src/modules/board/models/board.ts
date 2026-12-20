@@ -34,8 +34,11 @@ export interface Card {
    * sends them (0090/FR-002). */
   commentCount: number;
   attachmentCount: number;
-  /** The first words of the body as plain text, "" when there is none. */
-  excerpt: string;
+  /** The first words of the body as plain text, "" when there is none;
+   * null when the answer did not carry the start of the body, which only
+   * the list and the change event of the person's windows carry
+   * (0090 Deviation 4). */
+  excerpt: string | null;
 }
 
 /** What the picture of a card's assignee needs: its program and status word. */
@@ -150,7 +153,8 @@ export function readCard(value: unknown): Card | null {
     changedAt: timeOf(value.changed_at),
     commentCount: countOf(value.comment_count),
     attachmentCount: countOf(value.attachment_count),
-    excerpt: typeof value.note === "string" ? excerpt(value.note) : "",
+    excerpt:
+      typeof value.body_start === "string" ? excerpt(value.body_start) : null,
   };
 }
 

@@ -240,7 +240,7 @@
     {#if assigneeName !== null}<p dir="auto">
         Assigned to: {assigneeName}
       </p>{/if}
-    {#if card.excerpt !== ""}<p dir="auto">{card.excerpt}</p>{/if}
+    {#if card.excerpt}<p dir="auto">{card.excerpt}</p>{/if}
     {#if card.commentCount > 0}<p>
         {countText(card.commentCount, "comment")}
       </p>{/if}
@@ -253,7 +253,7 @@
         : `, ${changedTime.full}`}
     </p>
   </div>
-  {#if card.excerpt !== ""}
+  {#if card.excerpt}
     <p
       data-part="excerpt"
       aria-hidden="true"

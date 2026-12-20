@@ -204,11 +204,17 @@ describe("card times, counts, and excerpt", () => {
     expect(read?.attachmentCount).toBe(0);
   });
 
-  test("the excerpt is the body without marks, and empty without a body", () => {
+  test("the excerpt is the start of the body without marks", () => {
     expect(
-      readCard({ ...wire, note: "# Plan\n\nDo **it** now" })?.excerpt,
+      readCard({ ...wire, body_start: "# Plan\n\nDo **it** now" })?.excerpt,
     ).toBe("Plan Do it now");
-    expect(readCard(wire)?.excerpt).toBe("");
+    expect(readCard({ ...wire, body_start: "" })?.excerpt).toBe("");
+  });
+
+  test("an answer without the start of the body has no excerpt yet", () => {
+    const withoutStart = { ...wire, body_start: undefined };
+    expect(readCard(withoutStart)?.excerpt).toBeNull();
+    expect(readCard({ ...withoutStart, note: "# Plan" })?.excerpt).toBeNull();
   });
 });
 
