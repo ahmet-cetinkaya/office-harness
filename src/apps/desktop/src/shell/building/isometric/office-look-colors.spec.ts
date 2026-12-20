@@ -12,8 +12,8 @@ import {
   floorAtStep,
   LAMP_GLOW_INTENSITY,
   litColorOf,
-  skyColorOf,
 } from "./office-look-colors";
+import { SLEEP_HALO_INK } from "../../assets/characters/eye-shapes";
 import { NIGHT_STEP, officeLookOf, type OfficeLook } from "./office-look";
 
 const TEXT_MINIMUM = 4.5;
@@ -48,21 +48,17 @@ const LEFT = shadeOf(new Vector3(-1, 0, 0));
 const RIGHT = shadeOf(new Vector3(1, 0, 0));
 const FACES = { top: TOP, front: FRONT, left: LEFT, right: RIGHT };
 
+/** A token of the theme, or a `#rrggbb` color that no theme changes. */
+function colorOf(theme: ThemeName, nameOrColor: string): string {
+  return nameOrColor.startsWith("#")
+    ? nameOrColor
+    : tokenOf(theme, nameOrColor);
+}
+
 function tokenOf(theme: ThemeName, name: string): string {
   const color = THEMES[theme].get(name);
   if (color === undefined) throw new Error(`No token --${name}`);
   return color;
-}
-
-function skyOf(theme: ThemeName, step: number): string {
-  return skyColorOf(
-    {
-      day: tokenOf(theme, "pane"),
-      dusk: tokenOf(theme, "iso-sky-dusk"),
-      night: tokenOf(theme, "iso-sky-night"),
-    },
-    step,
-  );
 }
 
 function at(hour: number, minute: number): OfficeLook {
@@ -119,11 +115,17 @@ interface Item {
 const ITEMS_ON_SCENE: Item[] = [
   { name: "Needs you ring and badge", ink: "acc-ring", minimum: PART_MINIMUM },
   { name: "focus mark", ink: "foc", minimum: PART_MINIMUM },
-  { name: "sleep sign", ink: "fg", minimum: PART_MINIMUM },
 ];
 
 /** The text on a surface of its own, which no look changes. */
 const ITEMS_ON_OWN_SURFACE = [
+  // The sleep sign may lie over a window, so it carries its own dark rim.
+  {
+    name: "sleep sign",
+    ink: "#ffffff",
+    surface: SLEEP_HALO_INK,
+    minimum: PART_MINIMUM,
+  },
   { name: "plate text", ink: "fg", surface: "plate", minimum: TEXT_MINIMUM },
   {
     name: "selected plate text",
@@ -189,8 +191,8 @@ describe("the look keeps its contrast (0092/FR-005, US2)", () => {
     test(`items on a surface of their own hold their contrast, ${theme} theme`, () => {
       for (const { name, ink, surface, minimum } of ITEMS_ON_OWN_SURFACE) {
         const ratio = contrastRatio(
-          tokenOf(theme, ink),
-          tokenOf(theme, surface),
+          colorOf(theme, ink),
+          colorOf(theme, surface),
         );
         expect(
           ratio,
@@ -261,25 +263,8 @@ describe("the night look (0092/FR-002, SC-002)", () => {
   }
 });
 
-describe("the sky of the windows (0092/D4)", () => {
+describe("the dimming of the floor (0092/D2)", () => {
   for (const theme of THEME_NAMES) {
-    test(`is the day pane at step 0, warm at dusk, and dark blue at night, ${theme} theme`, () => {
-      expect(skyOf(theme, 0)).toBe(tokenOf(theme, "pane"));
-      const dusk = skyOf(theme, 30);
-      const [red, , blue] = [1, 3, 5].map((index) =>
-        parseInt(dusk.slice(index, index + 2), 16),
-      );
-      expect(red).toBeGreaterThan(blue);
-      const night = skyOf(theme, NIGHT_STEP);
-      const [nightRed, , nightBlue] = [1, 3, 5].map((index) =>
-        parseInt(night.slice(index, index + 2), 16),
-      );
-      expect(nightBlue).toBeGreaterThan(nightRed);
-      expect(luminanceOf(night)).toBeLessThan(
-        luminanceOf(tokenOf(theme, "pane")),
-      );
-    });
-
     test(`gets darker from the first step to the last, ${theme} theme`, () => {
       const floors = Array.from({ length: NIGHT_STEP + 1 }, (_, step) =>
         luminanceOf(floorAtStep(tokenOf(theme, "iso-floor"), step)),

@@ -10,7 +10,8 @@ import type { PropKind, ScenePropPlacement } from "./room-furniture";
  * not grow with the number of desks.
  */
 
-export type BoxShape = "solid" | "see-through";
+/** A pane shows the sky picture (0092/FR-009), so it has a mesh of its own. */
+export type BoxShape = "solid" | "see-through" | "sky";
 
 export interface MeshGroups {
   boxes: Map<BoxShape, SceneBox[]>;
@@ -18,7 +19,8 @@ export interface MeshGroups {
 }
 
 export function boxShapeOf(box: SceneBox): BoxShape {
-  return box.tone === "glass" ? "see-through" : "solid";
+  if (box.tone === "glass") return "see-through";
+  return box.tone === "pane" ? "sky" : "solid";
 }
 
 function groupBy<Item, Key>(

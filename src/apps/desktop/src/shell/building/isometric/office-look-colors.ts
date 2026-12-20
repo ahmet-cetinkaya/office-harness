@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { channelsOf, hexOf, mixedWith } from "../../../shared/color-mix";
+import { channelsOf, hexOf } from "../../../shared/color-mix";
 import { Vector3 } from "three";
 import { lightShareOf, shadeOf } from "./light";
 import { NIGHT_STEP } from "./office-look";
 
 /*
- * The colors of the day and night looks (0092): the sky of the windows, the
- * glow of a lit lamp, and a lit part as the scene draws it. The scene shades
- * linear color, so a lit part is the decoded color of its tone times the
- * shade of its face, times the share of light that the look keeps (0092/D2).
+ * The colors of the day and night looks (0092): the glow of a lit lamp and a
+ * lit part as the scene draws it. The scene shades linear color, so a lit part
+ * is the decoded color of its tone times the shade of its face, times the
+ * share of light that the look keeps (0092/D2).
  */
 
 const CHANNEL_MAX = 255;
-const DUSK_STEP = NIGHT_STEP / 2;
 const SRGB_THRESHOLD = 0.04045;
 const SRGB_GAMMA_THRESHOLD = 0.0031308;
 /**
@@ -66,24 +65,6 @@ export function litColorOf(
       return toSrgb(lit + glowing);
     }),
   );
-}
-
-/** The tokens that give the sky of the windows, in the theme that applies. */
-export interface SkyColors {
-  day: string;
-  dusk: string;
-  night: string;
-}
-
-/**
- * The color of the window panes at a step: the day pane at step 0, the dusk
- * sky at step 30, the night sky at step 60, mixed in sRGB between (0092/D4).
- */
-export function skyColorOf(sky: SkyColors, step: number): string {
-  if (step <= 0) return sky.day;
-  if (step >= NIGHT_STEP) return sky.night;
-  if (step <= DUSK_STEP) return mixedWith(sky.day, sky.dusk, step / DUSK_STEP);
-  return mixedWith(sky.dusk, sky.night, (step - DUSK_STEP) / DUSK_STEP);
 }
 
 const TOP_FACE_SHADE = shadeOf(new Vector3(0, 1, 0));

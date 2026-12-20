@@ -3,6 +3,7 @@
 import {
   AmbientLight,
   BoxGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   InstancedBufferAttribute,
@@ -13,6 +14,7 @@ import {
   PlaneGeometry,
   Quaternion,
   Scene,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
   type BufferGeometry,
@@ -69,16 +71,16 @@ import {
   lightShareOf,
 } from "./light";
 import { DAY_LOOK, type OfficeLook } from "./office-look";
-import { LAMP_GLOW_INTENSITY, skyColorOf } from "./office-look-colors";
+import { LAMP_GLOW_INTENSITY } from "./office-look-colors";
+import { paintSky, SKY_HEIGHT, SKY_WIDTH } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
-import type { SceneColors, SceneTone } from "./scene-colors";
+import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
 import {
   atlasTexture,
   CELL_RECT_ATTRIBUTE,
   CELL_RECT_SIZE,
-  setSpriteTint,
   spriteMaterial,
 } from "./sprite-material";
 
@@ -200,6 +202,28 @@ function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
 
 /** The color of an unlit lamp shade, which glows with nothing. */
 const UNLIT_GLOW = new Color(0, 0, 0);
+const FULL_EMISSIVE = new Color(1, 1, 1);
+
+/**
+ * The sky picture of the panes, painted for a step. The texture is marked for
+ * upload only here, so a frame that keeps its step uploads nothing.
+ */
+function skyTextureOf(): { texture: CanvasTexture; paint(step: number): void } {
+  const canvas = document.createElement("canvas");
+  canvas.width = SKY_WIDTH;
+  canvas.height = SKY_HEIGHT;
+  const context = canvas.getContext("2d");
+  if (context === null) throw new Error("The sky picture needs a 2D canvas");
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return {
+    texture,
+    paint(step) {
+      paintSky(context, step);
+      texture.needsUpdate = true;
+    },
+  };
+}
 
 /** The room props whose shade glows while the lamps are lit (0092/D5). */
 const LAMP_SHADE_KINDS: ReadonlySet<PropKind> = new Set([
@@ -239,6 +263,14 @@ export function createOfficeScene(
     opacity: GLASS_OPACITY,
     depthWrite: false,
   });
+  const sky = skyTextureOf();
+  sky.paint(DAY_LOOK.step);
+  // The sky gives its own light: it shows its picture, whatever the lights.
+  const skyMaterial = new MeshLambertMaterial({
+    color: UNLIT_GLOW,
+    emissive: FULL_EMISSIVE,
+    emissiveMap: sky.texture,
+  });
   const propMaterial = new MeshLambertMaterial({ vertexColors: true });
   const lampShadeMaterial = new MeshLambertMaterial({
     vertexColors: true,
@@ -254,10 +286,12 @@ export function createOfficeScene(
   const boxMaterials: Record<BoxShape, MeshLambertMaterial> = {
     solid: material,
     "see-through": glassMaterial,
+    sky: skyMaterial,
   };
   const litMaterials = [
     material,
     glassMaterial,
+    skyMaterial,
     propMaterial,
     lampShadeMaterial,
     mascotMaterial,
@@ -534,28 +568,15 @@ export function createOfficeScene(
     }
   }
 
-  /** The color of a tone in the look: the panes show the sky (0092/D4). */
-  function toneColorOf(tone: SceneTone): string {
-    if (tone !== "pane") return colors[tone];
-    return skyColorOf(
-      {
-        day: colors.pane,
-        dusk: colors["sky-dusk"],
-        night: colors["sky-night"],
-      },
-      look.step,
-    );
-  }
-
   function paint(): void {
     for (const { boxes, mesh } of boxMeshes) {
+      if (mesh.material === skyMaterial) continue;
       boxes.forEach((box, index) =>
-        mesh.setColorAt(index, color.set(toneColorOf(box.tone))),
+        mesh.setColorAt(index, color.set(colors[box.tone])),
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
     tintRoundProps(tintedPropMeshes, colors);
-    setSpriteTint(signMaterial, colors["sleep-sign"]);
   }
 
   /** The color that the lamp shades glow with in the look, or none. */
@@ -604,12 +625,12 @@ export function createOfficeScene(
     },
 
     setLook(nextLook) {
+      if (nextLook.step !== look.step) sky.paint(nextLook.step);
       look = nextLook;
       const share = lightShareOf(look.step);
       ambient.intensity = AMBIENT_LIGHT_SHARE * FULL_LIGHT * share;
       direct.intensity = DIRECT_LIGHT_SHARE * FULL_LIGHT * share;
       lampShadeMaterial.emissive.set(glowOf());
-      paint();
     },
 
     draw(frame) {
@@ -662,6 +683,7 @@ export function createOfficeScene(
         each.dispose();
       }
       texture.dispose();
+      sky.texture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },
