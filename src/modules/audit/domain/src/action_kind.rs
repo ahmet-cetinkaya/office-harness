@@ -100,10 +100,13 @@ pub enum ActionKind {
     /// The person or an agent changed the persona of an agent; the detail
     /// holds the old and the new persona in visible form (0068 D13).
     PersonaChange,
+    /// A session started while agents on this machine can read the private
+    /// files; the detail names the cause (0080/FR-009).
+    PrivateFilesNotHidden,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -151,6 +154,7 @@ impl ActionKind {
         Self::BriefingGiven,
         Self::BriefingUpdateGiven,
         Self::PersonaChange,
+        Self::PrivateFilesNotHidden,
     ];
 
     /// The stored and wire name.
@@ -204,6 +208,7 @@ impl ActionKind {
             Self::BriefingGiven => "briefing_given",
             Self::BriefingUpdateGiven => "briefing_update_given",
             Self::PersonaChange => "persona_change",
+            Self::PrivateFilesNotHidden => "private_files_not_hidden",
         }
     }
 }

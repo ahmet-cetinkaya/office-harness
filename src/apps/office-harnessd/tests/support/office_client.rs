@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use office_harnessd::bootstrap::LoginSetup;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -19,6 +20,8 @@ use super::running_office::{
 use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
+/// A path where no program is, as the shim of an office without hiding.
+const PROGRAM_THAT_DOES_NOT_RUN: &str = "/nonexistent/office-harnessd";
 /// Generous, because a wait returns as soon as its condition holds: a cold
 /// CI runner can take more than 20 s for the first helper process.
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
@@ -59,6 +62,24 @@ impl Office {
 
     /// An office whose agents count as waiting after `quiet_period_ms` of
     /// silence, for a test that must not depend on the runner's scheduling.
+    /// An office whose sessions start without the shim: its program does
+    /// not run, so the office starts each session as on a system that cannot
+    /// hide the private files (0080). A test compares a session with it.
+    pub async fn open_without_hiding(clis: FakeClis) -> Self {
+        let login = LoginSetup {
+            session_shim: Some(PathBuf::from(PROGRAM_THAT_DOES_NOT_RUN)),
+            ..clis.login_setup()
+        };
+        let serving =
+            serve_office_with(ServerOptions::default(), login, Some(QUIET_PERIOD_MS)).await;
+        Self {
+            serving,
+            clis,
+            work_folder: tempfile::tempdir().expect("work folder"),
+            records: tempfile::tempdir().expect("records"),
+        }
+    }
+
     pub async fn open_with_quiet_period(clis: FakeClis, quiet_period_ms: u64) -> Self {
         Self::open_with_options_and_quiet_period(clis, ServerOptions::default(), quiet_period_ms)
             .await
@@ -404,7 +425,7 @@ pub struct Record {
 pub fn recording_body(records: &Path, rest: &str) -> String {
     let folder = records.display();
     format!(
-        "printf '%s' \"$OFFICE_KEY\" > {folder}/key-$$\nprintf '%s\\n' \"$@\" > {folder}/partial-$$ && mv {folder}/partial-$$ {folder}/args-$$\n{rest}"
+        "printf '%s' \"$OFFICE_KEY\" > {folder}/key-$unique\nprintf '%s\\n' \"$@\" > {folder}/partial-$unique && mv {folder}/partial-$unique {folder}/args-$unique\n{rest}"
     )
 }
 

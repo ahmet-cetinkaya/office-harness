@@ -36,7 +36,12 @@ pub struct ServingOffice {
 }
 
 pub async fn bind_office(options: ServerOptions) -> RunningOffice {
-    bind_office_with(options, LoginSetup::detect(), None).await
+    // Sessions start through the real shim, as in the app (0080).
+    let login = LoginSetup {
+        session_shim: Some(env!("CARGO_BIN_EXE_office-harnessd").into()),
+        ..LoginSetup::detect()
+    };
+    bind_office_with(options, login, None).await
 }
 
 /// Binds with the given login environment, and with the quiet period (in
@@ -47,9 +52,7 @@ pub async fn bind_office_with(
     quiet_period_ms: Option<u64>,
 ) -> RunningOffice {
     let folder = tempfile::tempdir().expect("folder");
-    let config = Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = Config::at(folder.path().join("office"));
     let log = bootstrap::open_log(&config).expect("log");
     if let Some(quiet_period_ms) = quiet_period_ms {
         store_quiet_period(&config, quiet_period_ms);
@@ -146,6 +149,10 @@ pub async fn serve_again_with(
 /// on typing and writing rows in the shared file, so the test copies the
 /// database through SQLite (one consistent read) and starts the next server
 /// on the copy without the process identities of the live agents. What the
+/// The mode of the private folder, which the server checks.
+#[cfg(unix)]
+const PRIVATE_FOLDER_MODE: u32 = 0o700;
+
 /// live office does after the copy reaches the old folder alone.
 pub struct CrashImage {
     pub config: Config,
@@ -155,10 +162,19 @@ pub struct CrashImage {
 impl CrashImage {
     pub fn of(live: &RunningOffice) -> Self {
         let folder = tempfile::tempdir().expect("image folder");
-        let config = Config {
-            data_folder: folder.path().join("office"),
-        };
-        fs::create_dir_all(&config.data_folder).expect("image data folder");
+        let config = Config::at(folder.path().join("office"));
+        let private_folder = config.private_folder_path();
+        fs::create_dir_all(&private_folder).expect("image data folder");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // The server uses a private folder that only its owner opens.
+            fs::set_permissions(
+                &private_folder,
+                fs::Permissions::from_mode(PRIVATE_FOLDER_MODE),
+            )
+            .expect("private folder mode");
+        }
         let source =
             rusqlite::Connection::open(live.config.database_path()).expect("live database");
         source

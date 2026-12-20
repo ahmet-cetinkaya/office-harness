@@ -104,6 +104,7 @@ impl Watch {
         let folder = tempfile::tempdir().expect("folder");
         let config = crate::config::Config {
             data_folder: folder.path().join("office"),
+            layout: crate::config::Layout::Private,
         };
         let log = crate::bootstrap::open_log(&config).expect("log");
         let facts = Arc::new(CountingFacts::new(agents, failing));

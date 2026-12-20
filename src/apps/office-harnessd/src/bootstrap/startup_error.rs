@@ -25,6 +25,10 @@ pub enum StartupError {
     AlreadyRunning(PathBuf),
     #[error("cannot prepare the data folder or its files: {0}")]
     DataFolder(#[from] io::Error),
+    /// The private files are in two places and cannot be served from either
+    /// (0080/FR-004).
+    #[error("the private files of the office cannot be served: {0}")]
+    PrivateFiles(String),
     #[error("cannot install the shutdown signal handler: {0}")]
     SignalHandler(io::Error),
     #[error("cannot find the path of the running server, so agents cannot call it: {0}")]

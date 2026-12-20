@@ -46,9 +46,7 @@ struct Office {
 
 fn office() -> Office {
     let data = tempfile::tempdir().expect("data folder");
-    let config = Config {
-        data_folder: data.path().join("office"),
-    };
+    let config = Config::at(data.path().join("office"));
     let log = bootstrap::open_log(&config).expect("log");
     let services = bootstrap::start_with(&config, &log, LoginSetup::detect()).expect("start");
     Office {

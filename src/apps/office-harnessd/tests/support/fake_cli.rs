@@ -45,6 +45,51 @@ const START_PAUSE: Duration = Duration::from_millis(10);
 /// stand-in holds only the tool folder.
 #[cfg(unix)]
 const SCRIPT_PATH: &str = "PATH=/usr/bin:/bin";
+/// The folder of the fake home, tools, and XDG folders, which tests watch
+/// for writes, and the folder beside it where each run of a fake CLI claims
+/// its own number.
+const FAKES_FOLDER: &str = "fakes";
+const CLAIMS_FOLDER: &str = "claims";
+/// The shell text by which a fake CLI names its own process: its pid in its
+/// PID namespace and that namespace. A session has its own PID namespace
+/// (0080), so a pid alone names no process outside it; `host_pid` turns the
+/// pair into the pid that the office and the test see.
+pub const OWN_PROCESS: &str = "\"$$ $(readlink /proc/$$/ns/pid)\"";
+
+/// The pid outside a session of a process that a fake CLI named with
+/// `OWN_PROCESS`; a bare pid is already one. `None` once the process ended.
+#[cfg(target_os = "linux")]
+pub fn host_pid(named: &str) -> Option<u32> {
+    let mut words = named.split_whitespace();
+    let inner: u32 = words.next()?.parse().ok()?;
+    let Some(namespace) = words.next() else {
+        return Some(inner);
+    };
+    fs::read_dir("/proc")
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+        .find(|pid| {
+            fs::read_link(format!("/proc/{pid}/ns/pid"))
+                .is_ok_and(|link| link.as_os_str() == namespace)
+                && innermost_pid(*pid) == Some(inner)
+        })
+}
+
+/// A bare pid on a system without PID namespaces.
+#[cfg(not(target_os = "linux"))]
+pub fn host_pid(named: &str) -> Option<u32> {
+    named.split_whitespace().next()?.parse().ok()
+}
+
+/// The pid of a process in its own PID namespace.
+#[cfg(target_os = "linux")]
+fn innermost_pid(pid: u32) -> Option<u32> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let line = status.lines().find(|line| line.starts_with("NSpid:"))?;
+    line.split_whitespace().last()?.parse().ok()
+}
+
 /// The version that every fake CLI answers to `--version`, as the office
 /// asks before it gives a `claude` session its status hooks (0024 D5).
 const DEFAULT_CLI_VERSION: &str = "2.1.322";
@@ -81,7 +126,8 @@ const ATTRIBUTION_TIMEOUT: Duration = Duration::from_secs(3);
 /// A folder of fake CLIs that only the stand-in login environment's `PATH`
 /// knows.
 pub struct FakeClis {
-    _folder: TempDir,
+    /// Holds the fake folders and, beside them, the claims folder.
+    folder: TempDir,
     tool_folder: PathBuf,
     /// How long the stand-in login shell takes to answer, in seconds.
     #[cfg(unix)]
@@ -122,7 +168,8 @@ impl FakeClis {
     #[must_use]
     pub fn new() -> Self {
         let folder = TempDir::new().expect("folder");
-        let tool_folder = folder.path().join("tools");
+        let fakes = folder.path().join(FAKES_FOLDER);
+        let tool_folder = fakes.join("tools");
         fs::create_dir_all(&tool_folder).expect("tools folder");
         for name in [
             HOME_FOLDER,
@@ -131,10 +178,11 @@ impl FakeClis {
             XDG_STATE_FOLDER,
             XDG_CACHE_FOLDER,
         ] {
-            fs::create_dir_all(folder.path().join(name)).expect("fake folder");
+            fs::create_dir_all(fakes.join(name)).expect("fake folder");
         }
+        fs::create_dir_all(folder.path().join(CLAIMS_FOLDER)).expect("claims folder");
         Self {
-            _folder: folder,
+            folder,
             tool_folder,
             #[cfg(unix)]
             login_delay_seconds: 0,
@@ -263,9 +311,25 @@ impl FakeClis {
         write_executable(
             &path,
             &format!(
-                "#!/bin/sh\n{SCRIPT_PATH}\nif [ \"$1\" = '--version' ]; then echo '{version} (Claude Code)'; exit 0; fi\n{status}\n{body}\n"
+                "#!/bin/sh\n{SCRIPT_PATH}\n{}\nif [ \"$1\" = '--version' ]; then echo '{version} (Claude Code)'; exit 0; fi\n{status}\n{body}\n",
+                self.claim_line()
             ),
         );
+    }
+
+    /// The line that sets `$unique` to a number that no other run of a fake
+    /// CLI of this test took. A session has its own PID namespace (0080), so
+    /// `$$` repeats between sessions and names nothing alone. The count
+    /// starts after the claims already made, by a shell builtin, so a run
+    /// does not try every earlier number: a test runs a fake tool hundreds
+    /// of times.
+    #[cfg(unix)]
+    fn claim_line(&self) -> String {
+        let claims = self.folder.path().join(CLAIMS_FOLDER);
+        let claims = claims.display();
+        format!(
+            "claimed() {{ unique=$(($# + 1)); }}; claimed \"{claims}\"/*; until mkdir \"{claims}/$unique\" 2>/dev/null; do unique=$((unique+1)); done"
+        )
     }
 
     /// Adds an executable `name` that runs `script` and nothing else: it has
@@ -275,7 +339,10 @@ impl FakeClis {
     pub fn add_raw(&self, name: &str, script: &str) {
         write_executable(
             &self.tool_folder.join(name),
-            &format!("#!/bin/sh\n{SCRIPT_PATH}\n{script}\n"),
+            &format!(
+                "#!/bin/sh\n{SCRIPT_PATH}\n{}\n{script}\n",
+                self.claim_line()
+            ),
         );
     }
 
@@ -407,6 +474,8 @@ impl FakeClis {
                 }) as Arc<dyn SessionPresence>
             }),
             status_options: self.status_options.clone(),
+            // Sessions start through the real shim, as in the app (0080).
+            session_shim: Some(env!("CARGO_BIN_EXE_office-harnessd").into()),
         }
     }
 
@@ -581,7 +650,7 @@ impl CliShape {
             ),
             Self::Codex => concat!(
                 "if [ -z \"$id\" ]; then\n",
-                "id=$(printf '00000000-0000-0000-0000-%012d' $$)\n",
+                "id=$(printf '00000000-0000-0000-0000-%012d' \"$unique\")\n",
                 "d=\"$HOME/.codex/sessions/2026/12/12\"; mkdir -p \"$d\"\n",
                 "printf '{\"type\":\"session_meta\",\"payload\":{\"id\":\"%s\",\"cwd\":\"%s\"}}\\n' \"$id\" \"$PWD\" > \"$d/rollout-2026-12-12T00-00-00-$id.jsonl\"\n",
                 "fi\n",
@@ -811,7 +880,7 @@ impl PiScript {
     /// Each submitted input, the first one included, gets `states` as
     /// reports, a pause after each so that a test sees every state. Just
     /// before each report, the fake adds its state as a line to
-    /// `reported-<pid>`, so a test can time from the report.
+    /// `reported-<unique>`, so a test can time from the report.
     #[must_use]
     pub fn reporting_every_turn(mut self, states: &[&str]) -> Self {
         self.turn_reports = states.iter().map(|state| (*state).to_owned()).collect();
@@ -837,7 +906,7 @@ impl PiScript {
             .environment_folder
             .as_ref()
             .map_or_else(String::new, |folder| {
-                format!("env > \"{}/environment-$$\"\n", folder.display())
+                format!("env > \"{}/environment-$unique\"\n", folder.display())
             });
         format!(
             "{environment}{paste}{}",
@@ -864,7 +933,7 @@ impl PiScript {
                 lines
             });
         format!(
-            "{first}reported=\"${{typed%/*}}/reported-$$\"\nturns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
+            "{first}reported=\"${{typed%/*}}/reported-$unique\"\nturns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
         )
     }
 
@@ -966,12 +1035,12 @@ pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiS
     let record = recording_body(
         records,
         &format!(
-            "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\n{start}echo ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\n{submit}wait\n"
+            "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$unique\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$unique\"\n{start}echo ready\ntyped=\"{folder}/typed-$unique\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$unique\"\n{submit}wait\n"
         ),
     );
     // Before the record of the arguments, so a start that has its arguments
     // listed has its environment listed.
-    format!("{export}env > \"{folder}/env-$$\"\n{record}")
+    format!("{export}env > \"{folder}/env-$unique\"\n{record}")
 }
 
 /// A script body that prints `text` and then keeps the CLI alive for the

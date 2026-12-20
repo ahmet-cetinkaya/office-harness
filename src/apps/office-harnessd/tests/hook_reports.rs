@@ -55,9 +55,7 @@ struct Fixture {
 
 async fn serve() -> Fixture {
     let folder = tempfile::tempdir().expect("folder");
-    let config = Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = Config::at(folder.path().join("office"));
     let log = bootstrap::open_log(&config).expect("log");
     let mut services = bootstrap::start_with(&config, &log, LoginSetup::detect()).expect("start");
     let recorder = Arc::new(Recorder::default());

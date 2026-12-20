@@ -161,6 +161,32 @@ struct Wiring {
     status_options: StatusOptionsOffer,
 }
 
+/// The recorder of the processes of each session; its probe knows the shim
+/// steps, so it records the program of the session, not a step (0080 D7).
+fn process_recorder_of(
+    connection: &SharedConnection,
+    terminal: &TerminalServices,
+    sessions: &Arc<dyn SessionStore>,
+    journal: &ActionJournal,
+    alerts: &StorageAlerts,
+    agent_calls: &AgentCalls,
+) -> SessionProcessRecorder {
+    SessionProcessRecorder::new(
+        Arc::clone(sessions),
+        Arc::new(RedactingProcessStore::new(
+            Arc::new(SessionProcessRepository::new(connection.clone())),
+            Arc::clone(&terminal.redactor),
+        )),
+        Arc::new(ProcessProbeBridge::new(
+            Arc::clone(&terminal.runtime),
+            Arc::clone(&terminal.inspector),
+            agent_calls.confinement.shim_program(),
+        )),
+        journal.clone(),
+        Arc::new(alerts.clone()),
+    )
+}
+
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
 /// and the action record. Every store uses the one `connection`.
 #[must_use]
@@ -190,18 +216,13 @@ pub fn build_agent_services(
     ));
     let sessions: Arc<dyn SessionStore> = Arc::new(SessionRepository::new(connection.clone()));
     let journal = ActionJournal::new(recorder, Arc::clone(&clock));
-    let process_recorder = SessionProcessRecorder::new(
-        Arc::clone(&sessions),
-        Arc::new(RedactingProcessStore::new(
-            Arc::new(SessionProcessRepository::new(connection.clone())),
-            Arc::clone(&terminal.redactor),
-        )),
-        Arc::new(ProcessProbeBridge::new(
-            Arc::clone(&terminal.runtime),
-            Arc::clone(&terminal.inspector),
-        )),
-        journal.clone(),
-        Arc::new(alerts.clone()),
+    let process_recorder = process_recorder_of(
+        connection,
+        terminal,
+        &sessions,
+        &journal,
+        alerts,
+        &agent_calls,
     );
     let sleep_gate = Arc::new(IdleSleepGate::default());
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));

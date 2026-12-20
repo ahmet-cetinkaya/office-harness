@@ -1102,6 +1102,34 @@ fn a_replaced_command_line_updates_the_row_in_place_and_keeps_it_open() {
 }
 
 #[test]
+fn replacing_points_a_cli_row_at_another_process_and_never_a_helper_row() {
+    let folder = TempDir::new().expect("folder");
+    let (office, _agent, session) = office_with_running_session(&folder);
+    for (pid, kind) in [(7, ProcessKind::Cli), (8, ProcessKind::Helper)] {
+        office
+            .processes
+            .insert_open(session.id, kind, &process_of(pid, 100, "shim"))
+            .expect("insert");
+    }
+    let rows = office.processes.open_for_session(session.id).expect("rows");
+    let program = process_of(9, 200, "claude");
+
+    for row in &rows {
+        office
+            .processes
+            .replace_cli(row.id, &program)
+            .expect("replace");
+    }
+
+    let rows = office.processes.open_for_session(session.id).expect("rows");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].kind, ProcessKind::Cli);
+    assert_eq!(rows[0].process, program);
+    assert_eq!(rows[1].kind, ProcessKind::Helper);
+    assert_eq!(rows[1].process.pid, 8);
+}
+
+#[test]
 fn dropping_removes_a_helper_row_and_never_a_cli_row() {
     let folder = TempDir::new().expect("folder");
     let (office, _agent, session) = office_with_running_session(&folder);

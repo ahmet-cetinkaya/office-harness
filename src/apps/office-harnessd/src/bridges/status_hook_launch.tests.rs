@@ -50,9 +50,7 @@ fn agent() -> AgentId {
 
 fn fixture() -> Fixture {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let secrets = Arc::new(MemoryHookSecretStore::new().expect("store"));
     let switch = Arc::new(Switch(AtomicBool::new(true)));
@@ -135,9 +133,7 @@ fn the_switch_and_a_missing_port_give_no_file() {
         (0, NOTE_SWITCHED_OFF)
     );
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let unbound = StatusHookLaunch::for_tests(folder.path().join("hooks"), log);
     let plan = unbound.plan(
@@ -354,9 +350,7 @@ mod run_options {
     #[test]
     fn a_wanted_run_option_before_the_listener_is_bound_says_so_and_adds_nothing() {
         let folder = tempfile::tempdir().expect("folder");
-        let config = crate::config::Config {
-            data_folder: folder.path().join("office"),
-        };
+        let config = crate::config::Config::at(folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let unbound = StatusHookLaunch::new(
             StatusHookFiles::new(folder.path().join("hooks"), log.clone()),

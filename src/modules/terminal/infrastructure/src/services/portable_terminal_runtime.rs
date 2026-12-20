@@ -188,6 +188,12 @@ impl TerminalRuntime for PortableTerminalRuntime {
         self.require_session(agent_id)?.stop(grace)
     }
 
+    fn ask_child_alone_to_end(&self, agent_id: AgentId) {
+        if let Some(session) = self.running_session(agent_id) {
+            session.ask_child_alone_to_end();
+        }
+    }
+
     fn is_running(&self, agent_id: AgentId) -> bool {
         self.running_session(agent_id).is_some()
     }
