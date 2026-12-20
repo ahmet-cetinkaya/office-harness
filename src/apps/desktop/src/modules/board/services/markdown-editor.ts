@@ -39,6 +39,7 @@ import {
   paragraphSchema,
   remarkPreserveEmptyLinePlugin,
 } from "@milkdown/kit/preset/commonmark";
+import type { MarkdownNode, SerializerState } from "@milkdown/kit/transformer";
 import { $prose } from "@milkdown/kit/utils";
 import { allowedAddress, imageAsText } from "../models/markdown";
 import { judgePaste, type ClipboardSnapshot } from "../models/markdown-paste";
@@ -314,6 +315,13 @@ const isOnlyLineBreaks = (node: ProseNode): boolean => {
   return onlyBreaks;
 };
 
+// The check of a task item needs content after it to read back as a check
+// and the writer would give it a raw space, which the reader trims. An
+// encoded space survives, and any other empty paragraph stays empty.
+const taskItemGap: MarkdownNode[] = [{ type: "html", value: "&#x20;" }];
+const emptyLineChildren = (state: SerializerState): MarkdownNode[] =>
+  typeof state.top()?.props.checked === "boolean" ? taskItemGap : [];
+
 const emptyLineAsEmptyText = paragraphSchema.extendSchema(
   (previous) => (ctx) => {
     const spec = previous(ctx);
@@ -325,9 +333,7 @@ const emptyLineAsEmptyText = paragraphSchema.extendSchema(
           if (!isOnlyLineBreaks(node)) {
             return spec.toMarkdown.runner(state, node);
           }
-          state.openNode("paragraph");
-          state.addNode("text", undefined, "");
-          state.closeNode();
+          state.addNode("paragraph", emptyLineChildren(state));
         },
       },
     };
@@ -414,7 +420,13 @@ const blockedLinkAddresses = $prose(
                   parentPosition + 1 + offset + child.nodeSize,
                   blockedAddressWidget(String(mark.attrs.href)),
                   // No marks, so the address is not drawn inside the next anchor.
-                  { side: 1, marks: [] },
+                  {
+                    side: 1,
+                    marks: [],
+                    // A key keeps the widget through a transaction, so a
+                    // composition in progress is not cut.
+                    key: `${BLOCKED_ADDRESS_CLASS}:${String(mark.attrs.href)}`,
+                  },
                 ),
               );
             });

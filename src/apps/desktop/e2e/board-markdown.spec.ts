@@ -772,3 +772,21 @@ test("a refused link directly followed by an allowed link shows its address outs
   await expect(editor.getByText("(/etc/passwd)")).toBeVisible();
   await expect(editor.locator("a[href]").getByText("passwd")).toHaveCount(0);
 });
+
+test("an empty task item is saved as a task item and opens as one again (0090/FR-004)", async ({
+  page,
+}) => {
+  const { card, editor } = await openEditor(page, "");
+
+  await editor.click();
+  await page.keyboard.type("- [ ] ");
+  await save(card);
+
+  expect(await keptNote(page)).toMatch(/^[-*] \[ \] &#x20;$/m);
+  await card.getByRole("button", { name: "Edit" }).click();
+  // A bullet item with the literal text "[ ]" is the lost task item.
+  const reopened = editorOf(card);
+  await expect(reopened.locator("li")).toHaveCount(1);
+  await expect(reopened.locator("li .label.bullet")).toHaveCount(0);
+  await expect(reopened.getByText("[ ]")).toHaveCount(0);
+});
