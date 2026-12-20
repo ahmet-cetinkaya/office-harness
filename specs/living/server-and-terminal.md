@@ -9,13 +9,13 @@ A background server keeps the agent CLIs running on one machine, and the desktop
 Archived change specs merged here:
 
 - [0001-office-server-and-terminal](../changes/archive/0001-office-server-and-terminal/SPEC.md)
-- [0038-terminal-appearance-and-editing](../changes/archive/0038-terminal-appearance-and-editing/SPEC.md) (modifies 0001/FR-017 only; its other entries are in [Terminal appearance and text-edit keys](../server-and-terminal/terminal-appearance.md))
+- [0038-terminal-appearance-and-editing](../changes/archive/0038-terminal-appearance-and-editing/SPEC.md) (modifies 0001/FR-017 only; its other entries are in [Terminal appearance and text-edit keys](terminal-appearance.md))
 - [0048-stale-server-build](../changes/archive/0048-stale-server-build/SPEC.md)
-- [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0001/FR-014 only; its other entries are in [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md))
+- [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0001/FR-014 only; its other entries are in [Exact agent status from CLI hooks](agent-status.md))
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md)
-- [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md))
+- [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](agent-status.md))
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
-- [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](../server-and-terminal/issue-reporting.md), [Office isometric](../server-and-terminal/office-isometric.md), [Office scene](../server-and-terminal/office-scene.md), and [Office furniture](../server-and-terminal/office-furniture.md))
+- [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](issue-reporting.md), [Office isometric](office-isometric.md), [Office scene](office-scene.md), and [Office furniture](office-furniture.md))
 - [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](agent-confinement.md))
 
 ## How to read this file
@@ -34,35 +34,35 @@ Modified requirements:
 | 0001/FR-011 | 0030, 0035, 0037 | Change 0001, Requirements |
 | 0001/FR-012 | 0044 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024, 0050 | Change 0001, Requirements |
-| 0001/FR-017 | 0003, 0007, 0008, 0036, 0038 | [Change 0008](../server-and-terminal/needs-you-queue.md), Requirements (the entry under Change 0001 is read with it) |
+| 0001/FR-017 | 0003, 0007, 0008, 0036, 0038 | [Change 0008](needs-you-queue.md), Requirements (the entry under Change 0001 is read with it) |
 | 0001/FR-020 | 0024, 0053, 0057 | Change 0001, Requirements |
 | 0053/FR-001, 0053/SC-007 | 0072 | Change 0053, Requirements and Success criteria |
 
 Changes of other capabilities that this file names:
 
-- 0002: [Agent hierarchy and directives](../server-and-terminal/agent-hierarchy.md)
-- 0003, 0011: [Agent panel](../server-and-terminal/agent-panel.md)
-- 0024: [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md)
-- 0007: [Hold switch and agent action limits](../server-and-terminal/hold-and-limits.md)
-- 0018: [Idle sleep](../server-and-terminal/idle-sleep.md)
-- 0008: [Needs-you queue](../server-and-terminal/needs-you-queue.md)
-- 0017: [Leftover processes and ended commands](../server-and-terminal/process-cleanup.md)
-- 0037: [Agent definition](../server-and-terminal/agent-definition.md)
-- 0044: [Agent archive](../server-and-terminal/agent-archive.md)
-- 0012, 0052: [Agent hierarchy and directives](../server-and-terminal/agent-hierarchy.md)
-- 0013: [Bulk resume](../server-and-terminal/bulk-resume.md)
-- 0019: [CLI sign-in check before a start](../server-and-terminal/cli-sign-in-check.md)
-- 0032: [Office scene](../server-and-terminal/office-scene.md)
-- 0051, 0072: [Office isometric](../server-and-terminal/office-isometric.md)
-- 0072: [Issue reporting](../server-and-terminal/issue-reporting.md)
-- 0047: [Agent panel](../server-and-terminal/agent-panel.md)
-- 0009: [Agent and team templates](../server-and-terminal/agent-templates.md)
-- 0016: [Read-only file browser of an agent](../server-and-terminal/file-browser.md)
-- 0025, 0034, 0035: [Scheduled directives](../server-and-terminal/scheduled-directives.md)
-- 0026: [Secrets that reach running agents](../server-and-terminal/agent-secrets.md)
-- 0027: [Task board](../server-and-terminal/task-board.md)
-- 0038: [Terminal appearance and text-edit keys](../server-and-terminal/terminal-appearance.md)
-- 0050: [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md)
+- 0002: [Agent hierarchy and directives](agent-hierarchy.md)
+- 0003, 0011: [Agent panel](agent-panel.md)
+- 0024: [Exact agent status from CLI hooks](agent-status.md)
+- 0007: [Hold switch and agent action limits](hold-and-limits.md)
+- 0018: [Idle sleep](idle-sleep.md)
+- 0008: [Needs-you queue](needs-you-queue.md)
+- 0017: [Leftover processes and ended commands](process-cleanup.md)
+- 0037: [Agent definition](agent-definition.md)
+- 0044: [Agent archive](agent-archive.md)
+- 0012, 0052: [Agent hierarchy and directives](agent-hierarchy.md)
+- 0013: [Bulk resume](bulk-resume.md)
+- 0019: [CLI sign-in check before a start](cli-sign-in-check.md)
+- 0032: [Office scene](office-scene.md)
+- 0051, 0072: [Office isometric](office-isometric.md)
+- 0072: [Issue reporting](issue-reporting.md)
+- 0047: [Agent panel](agent-panel.md)
+- 0009: [Agent and team templates](agent-templates.md)
+- 0016: [Read-only file browser of an agent](file-browser.md)
+- 0025, 0034, 0035: [Scheduled directives](scheduled-directives.md)
+- 0026: [Secrets that reach running agents](agent-secrets.md)
+- 0027: [Task board](task-board.md)
+- 0038: [Terminal appearance and text-edit keys](terminal-appearance.md)
+- 0050: [Exact agent status from CLI hooks](agent-status.md)
 
 ## Change 0001: Office server and terminal
 
@@ -88,7 +88,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no visible output during the quiet period (0050/FR-001); for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024, 0050)
 - **0001/FR-015** (US1): THE SYSTEM SHALL run each agent CLI in its own pseudo-terminal, so that full-screen display, colors, cursor movement, and control keys behave as in the user's native terminal.
 - **0001/FR-016** (US1): WHEN the user attaches to an agent, THE SYSTEM SHALL show the agent's recent output followed by its live output.
-- **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003, 0007, 0008, 0036, and 0038; the final text is under [Change 0008](../server-and-terminal/needs-you-queue.md)) [Change 0007](../server-and-terminal/hold-and-limits.md) added the office hold shortcut to this list (see its Deviations), and change 0008 added the jump shortcut.
+- **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003, 0007, 0008, 0036, and 0038; the final text is under [Change 0008](needs-you-queue.md)) [Change 0007](hold-and-limits.md) added the office hold shortcut to this list (see its Deviations), and change 0008 added the jump shortcut.
 - **0001/FR-018** (US1): WHEN the user resizes the terminal view, THE SYSTEM SHALL resize the agent's terminal to the new size.
 - **0001/FR-019** (US1): WHEN the user detaches from a terminal or the desktop app closes, THE SYSTEM SHALL keep the agent running and keep recording its output.
 - **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run. (modified by 0024, 0053, and 0057)
@@ -142,7 +142,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 
 ### Intent
 
-The office runs `claude`, `codex`, `gemini`, and `opencode` as known agent CLIs, and any other command as a general one. This change makes the Pi coding agent CLI (program `pi`) a sixth kind. The office starts each session with an id it chooses, continues it by that id after it checks that Pi still stores the session, names task sessions in the CLI, takes the exact status from Pi's own status reports, keeps Pi's own questions (project trust, first-time setup, sign-in, extension dialogs) safe from office input, offers a Pi preset, and draws Pi with its own character and mascot. The change replaces 0001/FR-020 (final text under Change 0001, Requirements); it also replaces 0024/FR-021 in [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md), 0047/FR-001 in [Agent panel](../server-and-terminal/agent-panel.md), and 0051/FR-009 in [Office scene](../server-and-terminal/office-scene.md).
+The office runs `claude`, `codex`, `gemini`, and `opencode` as known agent CLIs, and any other command as a general one. This change makes the Pi coding agent CLI (program `pi`) a sixth kind. The office starts each session with an id it chooses, continues it by that id after it checks that Pi still stores the session, names task sessions in the CLI, takes the exact status from Pi's own status reports, keeps Pi's own questions (project trust, first-time setup, sign-in, extension dialogs) safe from office input, offers a Pi preset, and draws Pi with its own character and mascot. The change replaces 0001/FR-020 (final text under Change 0001, Requirements); it also replaces 0024/FR-021 in [Exact agent status from CLI hooks](agent-status.md), 0047/FR-001 in [Agent panel](agent-panel.md), and 0051/FR-009 in [Office scene](office-scene.md).
 
 ### Terms
 
@@ -411,7 +411,7 @@ The person imports the file into an empty office. The person sees what it will c
 - **0061/FR-007** (US2): WHEN an import completes, THE SYSTEM SHALL leave every imported agent stopped and start none, SHALL carry no CLI session, so that each agent's first start is a new session, SHALL list each task session as "cannot be reopened", SHALL run no imported command, SHALL switch every imported schedule off, with the off reason "imported" only when its target or parent and its maker came with the file, with the off reason of 0025/FR-010 or 0034/FR-006 (which needs an edit before a switch on) when its target or parent is not carried, and with the off reason "maker gone" (0035/FR-009) when its maker is not carried, in which case it stays agent-made and shows the maker by the name that the file holds; WHEN both its target or parent and its maker are not carried, the off reason of the target or parent wins and the result names both links, and SHALL give an archived agent whose last place names an agent that the file does not carry the place that 0044/FR-006 gives a restored agent in that case.
 - **0061/FR-008** (US1, US2): THE SYSTEM SHALL record each export and each import in the action record with the person as actor and the number of records of each kind, without any command or value, and one create entry for each agent that an import creates, with the person as actor (0001/FR-011), and SHALL record a refused import with its reason; and WHEN an import completes, THE SYSTEM SHALL show the person, as plain text, that no secret and no grant came and how many nameless placeholders the texts hold, the environment variables without a value, the schedules that came in off because a target, parent, or maker is not carried, each with its off reason, the cards, task sessions, and schedules that came in without a link that the file marks "not carried", and the agents that came in held, with the holds that the office set marked as such.
 
-The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in [Scheduled directives](../server-and-terminal/scheduled-directives.md).
+The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in [Scheduled directives](scheduled-directives.md).
 
 ### User experience
 
@@ -542,13 +542,13 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0001-office-server-and-terminal - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
-- 0038-terminal-appearance-and-editing - 2026-12-17 - modified 0001/FR-017; the change itself is folded into [Terminal appearance and text-edit keys](../server-and-terminal/terminal-appearance.md)
-- 0044-agent-archive - 2026-12-13 - modified 0001/FR-012; the change itself is folded into [Agent archive](../server-and-terminal/agent-archive.md)
+- 0038-terminal-appearance-and-editing - 2026-12-17 - modified 0001/FR-017; the change itself is folded into [Terminal appearance and text-edit keys](terminal-appearance.md)
+- 0044-agent-archive - 2026-12-13 - modified 0001/FR-012; the change itself is folded into [Agent archive](agent-archive.md)
 - 0048-stale-server-build - 2026-12-17
-- 0050-idle-repaint-not-work - 2026-12-17 - modified 0001/FR-014; the change itself is folded into [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md)
+- 0050-idle-repaint-not-work - 2026-12-17 - modified 0001/FR-014; the change itself is folded into [Exact agent status from CLI hooks](agent-status.md)
 - 0053-pi-agent-kind - 2026-12-13
-- 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](../server-and-terminal/agent-status.md)
-- 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](../server-and-terminal/scheduled-directives.md)
-- 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](../server-and-terminal/issue-reporting.md) and [Office isometric](../server-and-terminal/office-isometric.md)
+- 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](agent-status.md)
+- 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](scheduled-directives.md)
+- 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](issue-reporting.md) and [Office isometric](office-isometric.md)
 - 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](agent-confinement.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
