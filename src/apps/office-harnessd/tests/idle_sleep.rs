@@ -14,10 +14,12 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use hierarchy_application::commands::send_directive::{AnswerEntry, AnswerItemState};
+use hierarchy_domain::Role;
 use kernel::AgentId;
 use office_harnessd::bridges::{Claim, WakeCause};
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
+use support::archive_office::place;
 use support::fake_cli::FakeClis;
 use support::office_client::{Client, Office, error_text, recording_body, records_of};
 use support::running_office::serve_again;
@@ -400,6 +402,77 @@ async fn a_hold_keeps_the_agent_awake() {
 
     turn_on(&mut client, IDLE_MINUTES).await;
     stays_awake(&mut client, &agent).await;
+    office.serving.stop().await;
+}
+
+async fn set_keep_awake(client: &mut Client, agent: &str, on: bool) {
+    let answer = client
+        .ask("agent.keep_awake.set", json!({"agent_id": agent, "on": on}))
+        .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
+/// SC-005, first half: the keep-awake switch keeps an idle CEO awake for three
+/// idle times (0018/FR-002 (h)).
+#[tokio::test]
+async fn a_kept_awake_ceo_stays_awake_after_three_idle_times() {
+    let office = open_office().await;
+    office.clis.add("plain-cli", KEEPS_RUNNING);
+    let mut client = office.client().await;
+    let ceo = client.create_agent(&office, "Ceo", "plain-cli", None).await;
+    place(&office, &ceo, Role::Ceo, None);
+    client.start(&ceo).await;
+    client.wait_for_status(&ceo, "waiting_for_input").await;
+    client.dismiss_needs_you(&ceo).await;
+
+    turn_on(&mut client, IDLE_MINUTES).await;
+    stays_awake(&mut client, &ceo).await;
+    office.serving.stop().await;
+}
+
+/// SC-005, second half: a CEO with the switch off sleeps as any agent does.
+#[tokio::test]
+async fn a_ceo_with_the_switch_off_is_put_to_sleep() {
+    let office = open_office().await;
+    office.clis.add("plain-cli", KEEPS_RUNNING);
+    let mut client = office.client().await;
+    let ceo = client.create_agent(&office, "Ceo", "plain-cli", None).await;
+    place(&office, &ceo, Role::Ceo, None);
+    set_keep_awake(&mut client, &ceo, false).await;
+    client.start(&ceo).await;
+    client.wait_for_status(&ceo, "waiting_for_input").await;
+    client.dismiss_needs_you(&ceo).await;
+
+    turn_on(&mut client, IDLE_MINUTES).await;
+    client.wait_for_status(&ceo, "asleep").await;
+    assert_eq!(
+        entries(&actions_of(&mut client, &ceo).await, "sleep").len(),
+        1
+    );
+    office.serving.stop().await;
+}
+
+/// PB-5: the switch counts only for a CEO, so a member whose stored switch is
+/// on still sleeps.
+#[tokio::test]
+async fn a_member_with_the_switch_on_is_put_to_sleep() {
+    let office = open_office().await;
+    office.clis.add("plain-cli", KEEPS_RUNNING);
+    let mut client = office.client().await;
+    let ceo = client.create_agent(&office, "Ceo", "plain-cli", None).await;
+    let lead = client
+        .create_agent(&office, "Lead", "plain-cli", None)
+        .await;
+    let member = client.create_agent(&office, "Mia", "plain-cli", None).await;
+    place(&office, &ceo, Role::Ceo, None);
+    place(&office, &lead, Role::Lead, Some(&ceo));
+    place(&office, &member, Role::Member, Some(&lead));
+    client.start(&member).await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    client.dismiss_needs_you(&member).await;
+
+    turn_on(&mut client, IDLE_MINUTES).await;
+    client.wait_for_status(&member, "asleep").await;
     office.serving.stop().await;
 }
 

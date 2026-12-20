@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use agent_application::common::interfaces::{AgentStore, SleepGate};
 use hierarchy_application::{HoldService, SendDirectiveHandler, TreeQuery};
-use hierarchy_domain::{Hold, TreeRow, hold_refusal};
+use hierarchy_domain::{Hold, Role, TreeRow, hold_refusal};
 use kernel::AgentId;
 use notification_domain::NeedsYouItem;
 use notification_presentation::NeedsYouUseCases;
@@ -29,6 +29,7 @@ const QUEUE_NOT_EMPTY: &str = "a directive, a report, or an answer waits in its 
 const TEXT_WAITS: &str = "text waits at its input line";
 const CHILD_RUNS: &str = "one of its children runs";
 const PERMISSION_ASK_OPEN: &str = "it asks for permission";
+const KEPT_AWAKE_CEO: &str = "it is a CEO with the keep-awake switch on";
 
 /// How often a wake that waits for an agent to fall asleep looks at it, as the
 /// delivery loop looks at its queue.
@@ -169,7 +170,8 @@ impl IdleSleepGate {
         inputs.check_attention_for_sleep(agent_id)?;
         inputs.check_permission_ask(agent_id)?;
         inputs.check_input_line(agent_id)?;
-        inputs.check_tree(agent_id)
+        inputs.check_tree(agent_id)?;
+        inputs.check_keep_awake(agent_id)
     }
 }
 
@@ -277,6 +279,29 @@ impl GateInputs {
         }
         if self.has_running_child(&rows, agent_id)? {
             return Err(CHILD_RUNS.to_owned());
+        }
+        Ok(())
+    }
+
+    /// FR-002 h (0088/FR-004): a CEO of the tree whose keep-awake switch is
+    /// on. The switch of any other agent does not count.
+    fn check_keep_awake(&self, agent_id: AgentId) -> Result<(), String> {
+        let rows = self
+            .tree
+            .store_snapshot()
+            .map_err(|error| error.to_string())?;
+        let is_ceo = rows
+            .iter()
+            .any(|row| row.agent_id == agent_id && row.role == Some(Role::Ceo));
+        if !is_ceo {
+            return Ok(());
+        }
+        let agent = self
+            .agents
+            .find(agent_id)
+            .map_err(|error| error.to_string())?;
+        if agent.is_some_and(|agent| agent.keep_awake) {
+            return Err(KEPT_AWAKE_CEO.to_owned());
         }
         Ok(())
     }
