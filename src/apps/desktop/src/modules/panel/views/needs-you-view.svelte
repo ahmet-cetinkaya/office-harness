@@ -55,6 +55,7 @@
       snapshot.confirmations,
       snapshot.now,
       office.agents,
+      office.archivedAgents,
       teamNames,
     ),
   );

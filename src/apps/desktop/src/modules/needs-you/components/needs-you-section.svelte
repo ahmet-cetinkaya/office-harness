@@ -3,7 +3,11 @@
   import { tick, type Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { mergeEntries, type ConfirmationRow } from "../models/confirmation";
+  import {
+    decisionText,
+    mergeEntries,
+    type ConfirmationRow,
+  } from "../models/confirmation";
   import {
     EMPTY_TEXT,
     type NeedsYouRow,
@@ -87,8 +91,11 @@
   let decidingItemIds = $state<string[]>([]);
   let confirmFailures = $state<Record<string, string>>({});
 
-  // The decided item stays in the list with its new state, so focus moves to
-  // the state text, which says what happened.
+  // The server lists only open items, so the decided item leaves the list at
+  // once. Its outcome stays as text in a live region, and focus moves to the
+  // heading, as it does after a dismiss.
+  let decisionNotice = $state<string | null>(null);
+
   async function decide(row: ConfirmationRow, isAccepted: boolean) {
     decidingItemIds = [...decidingItemIds, row.itemId];
     const outcome = await onconfirm(row.itemId, isAccepted);
@@ -98,12 +105,9 @@
       return;
     }
     delete confirmFailures[row.itemId];
+    decisionNotice = decisionText(row, outcome);
     await tick();
-    root
-      ?.querySelector<HTMLElement>(
-        `[data-confirmation-state="${CSS.escape(row.itemId)}"]`,
-      )
-      ?.focus();
+    heading?.focus();
   }
 
   const agentById = $derived(new Map(agents.map((agent) => [agent.id, agent])));
@@ -224,6 +228,12 @@
   {#if jumpOffText !== null}
     <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
   {/if}
+  <p
+    role="status"
+    class={decisionNotice === null ? "sr-only" : "px-3 pt-2 text-ui text-fg"}
+  >
+    {decisionNotice}
+  </p>
   {#if failure !== null}
     <FailureMessage lead="The item did not leave." message={failure} />
   {/if}

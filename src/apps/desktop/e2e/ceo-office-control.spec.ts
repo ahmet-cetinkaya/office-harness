@@ -9,6 +9,7 @@ import {
   installMockCore,
   type ConfirmationSeed,
   type OfficeSeed,
+  type SeededArchivedAgent,
 } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
 import {
@@ -27,8 +28,27 @@ const CY_ID = "agent-cy";
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
 const MINUTE_MS = 60_000;
 
+const DEX_ID = "agent-dex";
 const ARCHIVE_ITEM_ID = "confirmation-archive";
 const GRANT_ITEM_ID = "confirmation-grant";
+const RESTORE_ITEM_ID = "confirmation-restore";
+
+const ARCHIVED_DEX: SeededArchivedAgent = {
+  ...agent(DEX_ID, "Dex", "stopped"),
+  archive: {
+    at: Date.UTC(2026, 11, 12),
+    by: "user",
+    set_id: "set-dex",
+    last_place: {
+      role: null,
+      parent_id: null,
+      parent_name: null,
+      team_id: null,
+      team_name: null,
+      project_id: null,
+    },
+  },
+};
 
 const OFFICE: OfficeSeed = {
   agents: [
@@ -104,6 +124,10 @@ async function openNeedsYou(page: Page, office: OfficeSeed): Promise<void> {
   await openWindow(page, office);
   await openView(page, /^Needs you/);
   await expect(needsYouSection(page)).toBeVisible();
+}
+
+function decisionNotice(page: Page): Locator {
+  return needsYouSection(page).getByRole("status");
 }
 
 function itemOf(page: Page, itemId: string): Locator {
@@ -295,14 +319,57 @@ test.describe("confirmation items", () => {
     await expect(accept).toBeFocused();
     await page.keyboard.press("Enter");
 
-    await expect(item).toContainText("State: Accepted");
+    await expect(decisionNotice(page)).toHaveText(
+      "Ada asks to archive agent Bo: Accepted",
+    );
     expect(await requestsOf(page, "needs_you.confirm")).toEqual([
       { item_id: ARCHIVE_ITEM_ID, accept: true },
     ]);
+    await expect(item).toHaveCount(0);
     await expect(
-      page.locator(`[data-confirmation-state="${ARCHIVE_ITEM_ID}"]`),
+      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
-    await expect(item.getByRole("button", { name: /^Accept/ })).toHaveCount(0);
+  });
+
+  test("a refused decision shows its reason as text after the item left", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      confirmations: [archiveItem()],
+      confirmOutcomes: {
+        [ARCHIVE_ITEM_ID]: { state: "refused", reason: "Bo is on hold" },
+      },
+    });
+
+    await itemOf(page, ARCHIVE_ITEM_ID)
+      .getByRole("button", { name: /^Accept/ })
+      .click();
+
+    await expect(decisionNotice(page)).toHaveText(
+      "Ada asks to archive agent Bo: Refused: Bo is on hold",
+    );
+    await expect(itemOf(page, ARCHIVE_ITEM_ID)).toHaveCount(0);
+    await expect(
+      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
+    ).toBeFocused();
+    await expectNoViolations(page);
+  });
+
+  test("a stale decision shows its reason as text", async ({ page }) => {
+    await openNeedsYou(page, {
+      confirmations: [archiveItem()],
+      confirmOutcomes: {
+        [ARCHIVE_ITEM_ID]: { state: "stale", reason: "Cy left the office" },
+      },
+    });
+
+    await itemOf(page, ARCHIVE_ITEM_ID)
+      .getByRole("button", { name: /^Accept/ })
+      .click();
+
+    await expect(decisionNotice(page)).toHaveText(
+      "Ada asks to archive agent Bo: Stale: Cy left the office",
+    );
   });
 
   test("Decline works by keyboard alone", async ({ page }) => {
@@ -315,10 +382,34 @@ test.describe("confirmation items", () => {
     await expect(decline).toBeFocused();
     await page.keyboard.press("Space");
 
-    await expect(item).toContainText("State: Declined");
+    await expect(decisionNotice(page)).toHaveText(
+      "Ada asks to archive agent Bo: Declined",
+    );
     expect(await requestsOf(page, "needs_you.confirm")).toEqual([
       { item_id: ARCHIVE_ITEM_ID, accept: false },
     ]);
+    await expect(item).toHaveCount(0);
+  });
+
+  test("a restore item names an archived agent that it brings back", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      archivedAgents: [ARCHIVED_DEX],
+      confirmations: [
+        archiveItem({
+          item_id: RESTORE_ITEM_ID,
+          action: "restore_agent",
+          target_id: DEX_ID,
+          target_name: "Dex",
+          expected_agent_ids: [DEX_ID],
+        }),
+      ],
+    });
+    const item = itemOf(page, RESTORE_ITEM_ID);
+
+    await expect(item).toContainText("Also restores agents: Dex");
+    await expect(item).not.toContainText("gone");
   });
 
   test("opening the asking agent leaves the item in the list", async ({

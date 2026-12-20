@@ -131,11 +131,15 @@ export function needsYouConfirmationRowsOf(
   entries: ConfirmationEntry[],
   now: number,
   agents: Agent[],
+  archivedAgents: Agent[],
   teamNames: ReadonlyMap<string, string>,
 ): ConfirmationRow[] {
   const names = new Map([
     ...teamNames,
-    ...agents.map((agent): [string, string] => [agent.id, agent.name]),
+    ...[...archivedAgents, ...agents].map((agent): [string, string] => [
+      agent.id,
+      agent.name,
+    ]),
   ]);
   return entries.map((entry) => confirmationRowOf(entry, names, now));
 }
