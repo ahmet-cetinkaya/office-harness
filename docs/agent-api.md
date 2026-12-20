@@ -110,6 +110,12 @@ The agent decides whether to try again. See [Holding the office and limiting age
 
 An agent acts only within its own descendants: the agents under it in the tree. When the actions of that list arrive, a request about an agent that is not the asking agent's descendant will be refused and recorded.
 
+## The CEO guide
+
+An agent whose role is CEO gets a guide to the office as the last part of its briefing, after the facts and the request lines. The guide says what a project, a team, and a role are here, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. It comes with the app. You read it in the "CEO guide" card of the "Agents" group in the "Settings" view, change it only after a confirmation, and restore the default at any time. A team lead, a member, a temp, and an agent with no role get no guide.
+
+The guide is yours to change. The requests `ceo_guide.get`, `ceo_guide.save`, and `ceo_guide.reset` are refused for an agent with "only the person does this", and the refusal is recorded. A CEO reads the guide only as a part of its briefing, in its start instructions, in a briefing update, and in the `briefing` field of the answer of `agent.whoami`. Each secret value in the guide is replaced by `[secret NAME]`. A change adds one `guide_change` entry to the action record, with the old and the new text, and reaches a running CEO as a briefing update within two seconds. The guide counts in the 8,192 characters of the briefing and is cut from its end after the persona.
+
 ## Secrets for agents
 
 Open the **Secrets** section of the **Settings** view to save an API key once and let running agents read it without a restart. You give a secret a name such as `OPENAI_API_KEY` and a value of at least 8 bytes, and grant it to each agent that may read it. A grant belongs to one agent: it passes to no parent, child, or later agent. The value is write-only. The section never shows it again; to change it, save a new value under the same name, and every agent reads the new value at its next read. For each grant the section shows the version the agent read last, so you see which agents are behind after a rotation. Deleting a secret removes it and its grants at once; revoking a grant applies at the agent's next read.

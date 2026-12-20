@@ -28,6 +28,7 @@ fn facts() -> BriefingFacts {
         team: Some("Platform".to_owned()),
         project: "Office".to_owned(),
         persona: Some("Be brief.\nAsk first.".to_owned()),
+        ceo_guide: None,
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
             name: "Boss".to_owned(),
