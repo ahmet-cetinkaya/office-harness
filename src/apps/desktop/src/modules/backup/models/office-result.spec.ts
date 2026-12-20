@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   countsText,
   linkText,
+  listText,
   readImportResult,
   readPreparedExport,
   scheduleOffText,
@@ -66,11 +67,17 @@ describe("the import result (FR-008)", () => {
       ],
       holds_in_force: true,
       secrets_not_carried: true,
+      card_data_not_carried: ["comments", "activity", "attachments"],
       left_to_do: ["Start the agents you need."],
     });
     expect(result.counts.agents).toBe(12);
     expect(result.left_to_do).toEqual(["Start the agents you need."]);
     expect(result.secrets_not_carried).toBe(true);
+    expect(result.card_data_not_carried).toEqual([
+      "comments",
+      "activity",
+      "attachments",
+    ]);
     expect(result.environment_variables_without_value).toEqual([
       { agent: "Ana", names: ["KEY"] },
     ]);
@@ -93,5 +100,15 @@ describe("a schedule that came in off", () => {
       "the agent that made it is gone; only you can switch it on again",
     );
     expect(scheduleOffText("a_later_reason")).toBe("a later reason");
+  });
+});
+
+describe("a list as one phrase", () => {
+  test("joins one, two, and three items", () => {
+    expect(listText(["comments"])).toBe("comments");
+    expect(listText(["comments", "activity"])).toBe("comments and activity");
+    expect(listText(["comments", "activity", "attachments"])).toBe(
+      "comments, activity, and attachments",
+    );
   });
 });

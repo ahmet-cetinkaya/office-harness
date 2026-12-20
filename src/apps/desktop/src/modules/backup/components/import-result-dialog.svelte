@@ -8,6 +8,7 @@
   import {
     countsText,
     linkText,
+    listText,
     scheduleOffText,
     type ImportResult,
   } from "../models/office-result";
@@ -96,6 +97,12 @@
               <li class="break-all">{linkText(link)}</li>
             {/each}
           </ul>
+        </li>
+      {/if}
+      {#if result.card_data_not_carried.length > 0}
+        <li class="flex flex-col gap-1">
+          <h3 class="font-semibold">Card data that did not come</h3>
+          <p>{listText(result.card_data_not_carried)} did not come.</p>
         </li>
       {/if}
       {#if result.agents_held.length > 0}
