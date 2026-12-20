@@ -12,7 +12,7 @@
     lostKeysText,
     shortcutState,
   } from "../../../core/shortcuts";
-  import { needsYouRowsOf } from "../models/panel";
+  import { needsYouConfirmationRowsOf, needsYouRowsOf } from "../models/panel";
   import type { PanelStore } from "../state/panel-store.svelte";
 
   interface Props {
@@ -21,9 +21,11 @@
     onopen: (agentId: string, control: HTMLElement) => void;
     character: Snippet<[Agent]>;
     shortWait: (wait: string) => string;
+    /** The names of the teams, for the teams an item also ends or restores. */
+    teamNames: ReadonlyMap<string, string>;
   }
 
-  let { store, onopen, character, shortWait }: Props = $props();
+  let { store, onopen, character, shortWait, teamNames }: Props = $props();
 
   const office = $derived(store.office.snapshot);
 
@@ -48,13 +50,24 @@
     ),
   );
 
+  const confirmations = $derived(
+    needsYouConfirmationRowsOf(
+      snapshot.confirmations,
+      snapshot.now,
+      office.agents,
+      office.archivedAgents,
+      teamNames,
+    ),
+  );
+
   const isOffered = (agentId: string) =>
     rows.find((row) => row.agentId === agentId)?.answer.isOffered ?? false;
 </script>
 
 <NeedsYouSection
   {rows}
-  count={rows.length}
+  {confirmations}
+  count={rows.length + confirmations.length}
   {jumpOffText}
   agents={office.agents}
   {onopen}
@@ -65,4 +78,5 @@
     store.needsYou.answer(agentId, text, shown, isOffered)}
   draftOf={store.needsYou.draftOf}
   ondraft={store.needsYou.setDraft}
+  onconfirm={store.needsYou.confirm}
 />

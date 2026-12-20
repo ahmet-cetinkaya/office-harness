@@ -200,7 +200,13 @@ impl Fixture {
         Self::open_with_tick(TICK).await
     }
 
+    /// Boxed, because the office it builds makes a future larger than the
+    /// lint allows in every test that awaits it.
     async fn open_with_tick(tick: Duration) -> Self {
+        Box::pin(Self::build(tick)).await
+    }
+
+    async fn build(tick: Duration) -> Self {
         let clis = FakeClis::new();
         let environment = std::env::vars().collect();
         let git_program =

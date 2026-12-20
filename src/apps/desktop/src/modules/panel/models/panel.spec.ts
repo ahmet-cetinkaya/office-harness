@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import type { Agent } from "../../agent";
+import type { Agent, ArchivedAgent } from "../../agent";
 import type { HierarchyTree } from "../../hierarchy";
+import { readConfirmations } from "../../needs-you";
 import {
   agentHierarchy,
   hierarchyText,
   isEmptyProject,
+  needsYouConfirmationRowsOf,
   needsYouRowsOf,
   projectNameOf,
   visibleAgents,
@@ -141,6 +143,40 @@ describe("panel list", () => {
 
     expect(rows.map((row) => [row.agentName, row.projectName])).toEqual([
       ["Ada", "Site"],
+    ]);
+  });
+});
+
+describe("confirmation rows", () => {
+  test("an archived agent and an active agent are named, not read as gone", () => {
+    const archived = {
+      ...agent("old", { name: "Cy" }),
+      archive: {},
+    } as unknown as ArchivedAgent;
+    const [row] = needsYouConfirmationRowsOf(
+      readConfirmations({
+        items: [
+          {
+            kind: "confirmation",
+            item_id: "i1",
+            asker_id: "a",
+            asker_name: "Ada",
+            action: "restore_agent",
+            state: "open",
+            created_at: 1,
+            target_name: "Cy",
+            expected_agent_ids: ["old", "live", "missing"],
+          },
+        ],
+      }),
+      60_000,
+      [agent("live", { name: "Bo" })],
+      [archived],
+      new Map(),
+    );
+
+    expect(row.alsoLines).toEqual([
+      "Also restores agents: Cy, Bo, an agent that is gone",
     ]);
   });
 });

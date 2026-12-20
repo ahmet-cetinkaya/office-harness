@@ -814,6 +814,25 @@ impl SendDirectiveHandler {
         )
     }
 
+    /// Queues the office line that tells `asker` the outcome of its
+    /// confirmation request (0074 D4), typed under the delivery conditions
+    /// like a directive. It passes no sender rule, no hold, and no rate
+    /// window. Says whether it was queued: not when the queue is full or
+    /// the server is stopping; the asker still reads the outcome.
+    pub fn push_office_notice(&self, asker: AgentId, line: &str) -> bool {
+        let notice = self.entry(
+            Sender::Person,
+            String::new(),
+            asker,
+            line,
+            Origin::OfficeNotice {
+                text: line.to_owned(),
+            },
+            false,
+        );
+        matches!(self.queue.push(notice), DirectivePush::Added { .. })
+    }
+
     /// Puts the person's answer at the end of its target's queue, never typed
     /// at once: the delivery loop types it under the delivery conditions
     /// (0055/D5). The caller has checked the text and the item, and records
@@ -2190,6 +2209,7 @@ impl SendDirectiveHandler {
             Origin::Objective { .. }
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
+            | Origin::OfficeNotice { .. }
             | Origin::BriefingUpdate => None,
             Origin::Directive | Origin::TaskDirective(_) => {
                 check_descendant(rows, sender, head.target)

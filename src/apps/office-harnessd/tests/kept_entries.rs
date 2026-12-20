@@ -352,9 +352,13 @@ impl World {
             .count()
     }
 
-    async fn stop(self) {
-        drop(self.client);
-        Box::pin(self.office.serving.stop()).await;
+    /// Boxed whole, because the world it moves in makes a future larger
+    /// than the lint allows in every test that awaits it.
+    fn stop(self) -> std::pin::Pin<Box<impl std::future::Future<Output = ()>>> {
+        Box::pin(async move {
+            drop(self.client);
+            self.office.serving.stop().await;
+        })
     }
 }
 

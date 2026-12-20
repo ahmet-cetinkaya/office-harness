@@ -369,6 +369,54 @@ impl NotificationBridge {
         }
     }
 
+    /// Records that an agent changed the office structure (0074/FR-007): the
+    /// agent's id and name, and the text of the change as the detail. The
+    /// caller builds the detail from names only, never from a command value.
+    /// It adds no Needs you item, because the change needs nothing from the
+    /// person.
+    pub fn record_structure_changed(&self, asker: AgentId, asker_name: &str, detail: String) {
+        self.record_structure_event(
+            asker,
+            asker_name,
+            NotificationEvent::StructureChanged,
+            detail,
+        );
+    }
+
+    /// Records that an agent asks the person to confirm an action
+    /// (0074/FR-005). The confirmation item itself is the Needs you entry,
+    /// so this adds the notification only; the detail names the action and
+    /// its target, never a command value.
+    pub fn record_confirmation_requested(&self, asker: AgentId, asker_name: &str, detail: String) {
+        self.record_structure_event(
+            asker,
+            asker_name,
+            NotificationEvent::ConfirmationRequested,
+            detail,
+        );
+    }
+
+    fn record_structure_event(
+        &self,
+        asker: AgentId,
+        asker_name: &str,
+        event: NotificationEvent,
+        detail: String,
+    ) {
+        let created = self.create.handle(CreateNotification {
+            agent_id: Some(asker),
+            agent_name: asker_name.to_owned(),
+            event,
+            at: self.clock.now(),
+            detail: Some(detail),
+        });
+        match created {
+            Ok(Some(notification)) => self.hub.publish(&created_event(&notification)),
+            Ok(None) => {}
+            Err(error) => self.report(&error, asker, event),
+        }
+    }
+
     /// Records that `schedules` schedules missed runs at `at`. One
     /// notification serves a whole minute: a call in a minute that already
     /// has one adds its count to that row (0025/FR-006, D5).
@@ -678,6 +726,8 @@ const fn attention_kind_of(event: NotificationEvent) -> Option<AttentionKind> {
         NotificationEvent::TempEnded
         | NotificationEvent::Schedule
         | NotificationEvent::DefinitionChanged
+        | NotificationEvent::StructureChanged
+        | NotificationEvent::ConfirmationRequested
         | NotificationEvent::WaitingEntriesLost => return None,
     })
 }

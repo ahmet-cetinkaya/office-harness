@@ -16,7 +16,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0040/FR-001, 0040/FR-007, and 0040/FR-008, by 0044 ([Agent archive](../agent-archive/SPEC.md)); each shows its final text and ends with "(modified by 0044)".
+- Modified requirements: 0040/FR-001, 0040/FR-007, and 0040/FR-008, by 0044 ([Agent archive](../agent-archive/SPEC.md)); and 0040/PB-3, by 0074 ([Agent hierarchy and directives](../agent-hierarchy/SPEC.md)); each shows its final text and ends with its "(modified by ...)" note.
 
 Requirements of other capabilities that 0040 modified, with their final text there:
 
@@ -89,7 +89,7 @@ Today the person reads the agents in two middle views: the Agents view lists eve
 
 - **0040/PB-1:** Every function of the Agents view and of the Team view in [inventory.md](../changes/archive/0040-organization-screen/inventory.md) stays available in the place that its last column names (0031/PB-1 and 0005/PB-2 under the Terms of this change).
 - **0040/PB-2:** The tree rules of 0002/FR-001 stay, also after a change of place: one CEO, one lead per team, a lead's parent is the CEO while one exists, a member's parent is its lead, and a create at a place that the rules do not allow is refused with the allowed roles (0002/FR-003). The question of 0002/FR-007 and the "End temp" wording of 0020 stay as they are. The delete questions of 0002/FR-006 and 0010/FR-005 move to the permanent delete of 0044.
-- **0040/PB-3:** An agent cannot rename or move a project, a team, or an agent, or change a lead or a role. Such a request from inside a session is refused, the agent learns the reason, and the refusal is recorded (0002/FR-008, 0002/FR-009). One exception: WHILE the agent switch of 0037 (`agents_edit_definitions`) is on, an agent may rename an agent in its own subtree, as 0037/FR-008 allows as part of a definition change. Every other part of this boundary stays.
+- **0040/PB-3:** An agent cannot rename or move a project, a team, or an agent, or change a lead or a role, except through the requests of 0074. Every other request of this kind from inside a session is refused, the agent learns the reason, and the refusal is recorded (0002/FR-008, 0002/FR-009). Two exceptions: WHILE the agent switch of 0037 (`agents_edit_definitions`) is on, an agent may rename an agent in its own subtree, as 0037/FR-008 allows as part of a definition change; and WHILE the structure switch of 0074 is on, a CEO may rename projects and teams, move teams, change the lead of a team, and move agents of its own subtree, and a team lead may rename members of its own team, as 0074/FR-002 and 0074/FR-003 allow, with no change of an agent's role to CEO. Every other part of this boundary stays. (modified by 0074)
 - **0040/PB-4:** Showing the Organization view, selecting, expanding, collapsing, filtering, searching, renaming, moving, or changing a lead starts, stops, or restarts no agent (0031/PB-6).
 - **0040/PB-5:** Every status shows as text, never color alone, and every action is available from the keyboard (0031/PB-7). The loading, server-not-reachable, and not-authorized states of 0001 show before the regions (0031/PB-5).
 - **0040/PB-6:** The agent region header, the Needs you banner, the agent tabs and their keys, and the opening of an agent by a desk, a Needs you item, a notification, the Schedules view, the jump, or the switcher work as before (0031/FR-004, 0031/FR-005).
@@ -193,3 +193,4 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0040-organization-screen - 2026-12-12 - new capability; 0040 named `agent-panel`, which was at its size limit; split approved by the maintainer
 - 0044-agent-archive - 2026-12-13 - modified 0040/FR-001, 0040/FR-007, and 0040/FR-008; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
+- 0074-ceo-office-control - 2026-12-18

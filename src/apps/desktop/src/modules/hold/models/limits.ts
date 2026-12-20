@@ -110,6 +110,19 @@ export const SCHEDULE_SETTINGS: readonly TempSetting[] = [
   },
 ];
 
+/** The limit of structure changes that one agent makes (0074). */
+export const STRUCTURE_SETTINGS: readonly TempSetting[] = [
+  {
+    key: "limit_structure_changes_per_agent",
+    label: "Structure changes by one agent",
+    defaultValue: 20,
+    min: 1,
+    max: 100,
+    invalidMessage:
+      "limit_structure_changes_per_agent is a whole number from 1 to 100",
+  },
+];
+
 /** The switch that lets CEO and team lead agents manage schedules (0035). */
 export const AGENTS_MANAGE_SCHEDULES_KEY = "agents_manage_schedules";
 export const AGENTS_MANAGE_SCHEDULES_HELP_TEXT =
@@ -128,6 +141,15 @@ export const AGENTS_EDIT_DEFINITIONS_ON_TEXT =
 export const AGENTS_EDIT_DEFINITIONS_OFF_TEXT =
   "Off: agents cannot edit agent definitions.";
 
+/** The switch that lets a CEO and team lead agents change the office structure (0074, D2). */
+export const AGENTS_CHANGE_STRUCTURE_KEY = "agents_change_structure";
+export const AGENTS_CHANGE_STRUCTURE_HELP_TEXT =
+  "A CEO may make and rename projects and teams, move teams and agents, and change team leads, and a team lead may make and rename members of its own team. Deletes, archives, grants of secrets, and a change of the agent's own command or folder wait for your Accept. Turning this off stops every one of these requests.";
+export const AGENTS_CHANGE_STRUCTURE_ON_TEXT =
+  "On: agents may change the office structure.";
+export const AGENTS_CHANGE_STRUCTURE_OFF_TEXT =
+  "Off: agents cannot change the office structure.";
+
 /** A stored value that is not "off" reads as on, the default. */
 export function agentsManageSchedulesOf(stored: string): boolean {
   return stored !== "off";
@@ -135,6 +157,14 @@ export function agentsManageSchedulesOf(stored: string): boolean {
 
 export function agentsEditDefinitionsOf(stored: string): boolean {
   return stored !== "off";
+}
+
+export function agentsChangeStructureOf(stored: string): boolean {
+  return stored !== "off";
+}
+
+export function agentsChangeStructureValue(isOn: boolean): string {
+  return isOn ? "on" : "off";
 }
 
 export function agentsEditDefinitionsValue(isOn: boolean): string {
@@ -149,7 +179,12 @@ export function agentsManageSchedulesValue(isOn: boolean): string {
 export const ALL_LIMIT_SETTINGS: readonly {
   key: string;
   defaultValue: number;
-}[] = [...LIMIT_SETTINGS, ...TEMP_SETTINGS, ...SCHEDULE_SETTINGS];
+}[] = [
+  ...LIMIT_SETTINGS,
+  ...TEMP_SETTINGS,
+  ...SCHEDULE_SETTINGS,
+  ...STRUCTURE_SETTINGS,
+];
 
 const WHOLE_NUMBER = /^\d+$/;
 
@@ -181,7 +216,11 @@ export function firstLimitProblem(
     const problem = limitProblem(values[limit.key]);
     if (problem !== null) return { limit, problem };
   }
-  for (const setting of [...TEMP_SETTINGS, ...SCHEDULE_SETTINGS]) {
+  for (const setting of [
+    ...TEMP_SETTINGS,
+    ...SCHEDULE_SETTINGS,
+    ...STRUCTURE_SETTINGS,
+  ]) {
     const problem = tempProblem(values[setting.key], setting);
     if (problem !== null) return { limit: setting, problem };
   }
