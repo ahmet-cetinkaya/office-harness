@@ -6,8 +6,13 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { installMockCore, type CeoGuideOptions } from "./support/mock-core";
-import { navigationRow } from "./support/navigation";
+import {
+  installMockCore,
+  type CeoGuideOptions,
+  type OfficeSeed,
+} from "./support/mock-core";
+import { navigationRow, openAgentTab, openView } from "./support/navigation";
+import { agent, agentRegion, agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DEFAULT_TEXT = "The default CEO guide.\n\nIt teaches the office.";
@@ -338,4 +343,42 @@ test("the whole flow works by keyboard, the count is spoken near the limit, and 
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");
   await expect(guideText(card)).toHaveValue("Typed by keyboard.");
+});
+
+test("the Details tab of a CEO shows the guide inside its briefing, and names a cut guide", async ({
+  page,
+}) => {
+  const facts = "You are Ada, the CEO of no team.";
+  const office: OfficeSeed = {
+    agents: [agent("agent-ada", "Ada", "stopped")],
+    briefings: {
+      "agent-ada": {
+        state: "briefed",
+        text: `${facts}\n${DEFAULT_TEXT}`,
+        way: "first_prompt",
+        given_at: 1_700_000_000_000,
+        cut_parts: ["persona", "guide"],
+      },
+    },
+  };
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office,
+  });
+  await page.goto("/");
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
+  await openAgentTab(page, "Details");
+
+  const section = agentRegion(page).getByRole("region", {
+    name: "Briefing",
+    exact: true,
+  });
+  const text = await section
+    .getByRole("textbox", { name: "Briefing text" })
+    .evaluate((element) => element.textContent);
+  expect(text).toBe(`${facts}\n${DEFAULT_TEXT}`);
+  await expect(
+    section.getByText("The briefing was shortened: persona, guide"),
+  ).toBeVisible();
 });
