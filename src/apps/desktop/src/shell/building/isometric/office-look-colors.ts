@@ -78,3 +78,33 @@ export function floorAtStep(floor: string, step: number): string {
 export function floorsOfLooks(floor: string): string[] {
   return [floorAtStep(floor, 0), floorAtStep(floor, NIGHT_STEP)];
 }
+
+/**
+ * How much of the glow color one light pool adds at its middle. The graphics
+ * chip blends the pool over the drawn color in sRGB, so the pool adds the
+ * encoded glow times this strength (0092/D16).
+ */
+export const POOL_STRENGTH = 0.2;
+/** The most pools that lie over each other at one point of a floor. */
+export const MAX_STACKED_POOLS = 2;
+
+/**
+ * The color of a drawn surface under `stacked` pools of the glow color at
+ * their middle, each at `poolShare` of its strength, as the additive blend
+ * shows it. A channel above full shows
+ * as full.
+ */
+export function pooledColorOf(
+  hex: string,
+  glowHex: string,
+  poolShare = 1,
+  stacked = MAX_STACKED_POOLS,
+): string {
+  const glow = channelsOf(glowHex);
+  return hexOf(
+    channelsOf(hex).map(
+      (channel, index) =>
+        channel + glow[index] * POOL_STRENGTH * poolShare * stacked,
+    ),
+  );
+}

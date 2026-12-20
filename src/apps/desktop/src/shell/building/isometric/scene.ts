@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  AdditiveBlending,
   AmbientLight,
   BoxGeometry,
+  DoubleSide,
   CanvasTexture,
   Color,
   DirectionalLight,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   OrthographicCamera,
   PlaneGeometry,
@@ -69,9 +72,12 @@ import {
   DIRECT_LIGHT_SHARE,
   LIGHT_DIRECTION,
   lightShareOf,
+  poolShareOf,
 } from "./light";
 import { DAY_LOOK, type OfficeLook } from "./office-look";
-import { LAMP_GLOW_INTENSITY } from "./office-look-colors";
+import { lightPoolsOf, type LightPool } from "./light-pools";
+import { LAMP_GLOW_INTENSITY, POOL_STRENGTH } from "./office-look-colors";
+import { poolTextureOf } from "./pool-texture";
 import { paintSky, SKY_HEIGHT, SKY_WIDTH } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
@@ -203,6 +209,11 @@ function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
 /** The color of an unlit lamp shade, which glows with nothing. */
 const UNLIT_GLOW = new Color(0, 0, 0);
 const FULL_EMISSIVE = new Color(1, 1, 1);
+/** A pool on a floor or a desk lies flat: the unit square, which faces the viewer, turns to face up. */
+const FLAT_TURN = new Quaternion().setFromAxisAngle(
+  new Vector3(1, 0, 0),
+  -Math.PI / 2,
+);
 
 /**
  * The sky picture of the panes, painted for a step. The texture is marked for
@@ -271,6 +282,17 @@ export function createOfficeScene(
     emissive: FULL_EMISSIVE,
     emissiveMap: sky.texture,
   });
+  const poolTexture = poolTextureOf();
+  // A pool adds its warm light to what is drawn under it and hides nothing.
+  const poolMaterial = new MeshBasicMaterial({
+    color: initialColors["lamp-glow"],
+    map: poolTexture,
+    opacity: POOL_STRENGTH,
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide,
+  });
   const propMaterial = new MeshLambertMaterial({ vertexColors: true });
   const lampShadeMaterial = new MeshLambertMaterial({
     vertexColors: true,
@@ -297,7 +319,7 @@ export function createOfficeScene(
     mascotMaterial,
     fadedMascotMaterial,
   ];
-  for (const each of litMaterials) seeInFloorView(each);
+  for (const each of [...litMaterials, poolMaterial]) seeInFloorView(each);
   const texture = atlasTexture(atlas);
   const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
   const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
@@ -326,6 +348,7 @@ export function createOfficeScene(
   let colors = initialColors;
   let look = DAY_LOOK;
   let meshes: InstancedMesh[] = [];
+  let poolMesh: InstancedMesh | null = null;
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
   let boxMeshes: BoxMesh[] = [];
@@ -394,6 +417,7 @@ export function createOfficeScene(
     boxMeshes = [];
     tintedPropMeshes = [];
     characters = [];
+    poolMesh = null;
   }
 
   function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
@@ -427,6 +451,24 @@ export function createOfficeScene(
     if (isRoundKind(kind)) {
       tintedPropMeshes.push({ mesh, tone: ROUND_PROP_TONES[kind] });
     }
+  }
+
+  /** One mesh for every light pool; it shows only while the lamps are lit. */
+  function placePools(pools: readonly LightPool[]): void {
+    if (pools.length === 0) return;
+    const mesh = newMesh(
+      new PlaneGeometry(1, 1),
+      pools.map(({ center }) => viewOfPartAt(center.y)),
+      poolMaterial,
+    );
+    pools.forEach(({ facing, center, width, depth }, index) => {
+      position.set(center.x, center.y, center.z);
+      scale.set(width, depth, 1);
+      const turn = facing === "up" ? FLAT_TURN : noTurn;
+      mesh.setMatrixAt(index, matrix.compose(position, turn, scale));
+    });
+    mesh.visible = look.areLampsLit;
+    poolMesh = mesh;
   }
 
   function mascotGeometryOf(kind: ArtKind, isFaded: boolean): BufferGeometry {
@@ -615,11 +657,13 @@ export function createOfficeScene(
       for (const [shape, boxes] of groups.boxes) placeBoxes(boxes, shape);
       for (const [kind, props] of groups.props) placeProps(props, kind);
       placeCharacters(content.characters);
+      placePools(lightPoolsOf(content));
       paint();
     },
 
     setColors(nextColors) {
       colors = nextColors;
+      poolMaterial.color.set(colors["lamp-glow"]);
       lampShadeMaterial.emissive.set(glowOf());
       paint();
     },
@@ -627,10 +671,12 @@ export function createOfficeScene(
     setLook(nextLook) {
       if (nextLook.step !== look.step) sky.paint(nextLook.step);
       look = nextLook;
+      if (poolMesh !== null) poolMesh.visible = look.areLampsLit;
       const share = lightShareOf(look.step);
       ambient.intensity = AMBIENT_LIGHT_SHARE * FULL_LIGHT * share;
       direct.intensity = DIRECT_LIGHT_SHARE * FULL_LIGHT * share;
       lampShadeMaterial.emissive.set(glowOf());
+      poolMaterial.opacity = POOL_STRENGTH * poolShareOf(look.step);
     },
 
     draw(frame) {
@@ -676,6 +722,7 @@ export function createOfficeScene(
       for (const geometry of Object.values(propGeometries)) geometry.dispose();
       for (const each of [
         ...litMaterials,
+        poolMaterial,
         eyesMaterial,
         fadedEyesMaterial,
         signMaterial,
@@ -684,6 +731,7 @@ export function createOfficeScene(
       }
       texture.dispose();
       sky.texture.dispose();
+      poolTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

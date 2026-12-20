@@ -11,7 +11,7 @@ import type { SceneTone } from "./scene-colors";
  * stands. Units are world units, as in the layout.
  */
 
-const DESK_TOP_THICKNESS = 7;
+export const DESK_TOP_THICKNESS = 7;
 const DESK_LEG_WIDTH = 5;
 /** From each edge of the top to its leg. */
 const DESK_LEG_INSET = 3;

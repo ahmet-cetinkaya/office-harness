@@ -7,11 +7,12 @@ import { Vector3 } from "three";
 import { contrastRatio, relativeLuminance } from "../../../shared/contrast";
 import { DECOR_COLORS } from "./art/decor-colors";
 import { MASCOT_COLORS } from "./art/mascot-colors";
-import { lightShareOf, NIGHT_LIGHT_SHARE, shadeOf } from "./light";
+import { lightShareOf, NIGHT_LIGHT_SHARE, poolShareOf, shadeOf } from "./light";
 import {
   floorAtStep,
   LAMP_GLOW_INTENSITY,
   litColorOf,
+  pooledColorOf,
 } from "./office-look-colors";
 import { SLEEP_HALO_INK } from "../../assets/characters/eye-shapes";
 import { NIGHT_STEP, officeLookOf, type OfficeLook } from "./office-look";
@@ -20,6 +21,8 @@ const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;
 const LOOK_COUNT = 124;
 const MAX_NIGHT_LUMINANCE_SHARE = 0.6;
+/** A color keeps 8 bits, so a dark mascot color rounds by a few hundredths of its ratio. */
+const RATIO_ROUNDING = 0.03;
 
 const tokensCss = readFileSync(
   join(import.meta.dir, "../../../styles/tokens.css"),
@@ -97,11 +100,22 @@ const GROUND_TONES = [
   "iso-shadow",
 ];
 
-function behindOf(theme: ThemeName, step: number): string[] {
-  const share = lightShareOf(step);
-  return [
+/**
+ * While the lamps are lit, every surface can also lie under the brightest
+ * light pool (0092/FR-010), which only brightens it. The panes are not in the
+ * set: the signs of the plates and the desks lie below the window strip.
+ */
+function behindOf(theme: ThemeName, look: OfficeLook): string[] {
+  const share = lightShareOf(look.step);
+  const surfaces = [
     ...GROUND_TONES.map((tone) => litColorOf(tokenOf(theme, tone), TOP, share)),
     litColorOf(tokenOf(theme, "iso-wall"), FRONT, share),
+  ];
+  if (!look.areLampsLit) return surfaces;
+  const glow = tokenOf(theme, "iso-lamp-glow");
+  return [
+    ...surfaces,
+    ...surfaces.map((hex) => pooledColorOf(hex, glow, poolShareOf(look.step))),
   ];
 }
 
@@ -176,9 +190,7 @@ describe("the look keeps its contrast (0092/FR-005, US2)", () => {
         const color = tokenOf(theme, ink);
         const lowest = Math.min(
           ...LOOKS.flatMap((look) =>
-            behindOf(theme, look.step).map((back) =>
-              contrastRatio(color, back),
-            ),
+            behindOf(theme, look).map((back) => contrastRatio(color, back)),
           ),
         );
         expect(
@@ -229,7 +241,7 @@ describe("the night look (0092/FR-002, SC-002)", () => {
           const ratio =
             luminanceOf(litColorOf(color, FRONT, NIGHT_LIGHT_SHARE)) /
             luminanceOf(litColorOf(color, FRONT, 1));
-          expect(ratio).toBeGreaterThanOrEqual(wallRatio - 0.02);
+          expect(ratio).toBeGreaterThanOrEqual(wallRatio - RATIO_ROUNDING);
         }
       }
     });

@@ -20,7 +20,7 @@ export const AMBIENT_LIGHT_SHARE = 0.35;
  * day luminance (0092/FR-002), and above 0.35, so the light theme keeps its
  * contrast. The mascots of the scene keep the same ratio as the walls.
  */
-export const NIGHT_LIGHT_SHARE = 0.5;
+export const NIGHT_LIGHT_SHARE = 0.55;
 /**
  * The share of the day light in a step of the look, from 1 by day to
  * `NIGHT_LIGHT_SHARE` at night. Lambert shading is linear in the light, so the
@@ -28,6 +28,16 @@ export const NIGHT_LIGHT_SHARE = 0.5;
  */
 export function lightShareOf(step: number): number {
   return 1 - ((1 - NIGHT_LIGHT_SHARE) * step) / NIGHT_STEP;
+}
+
+/**
+ * How much of their full strength the light pools of the lit fixtures show in
+ * a step of the look (0092/D16): they grow with the dark, so that lamps that
+ * switch on at dusk, while the room is still bright, do not wash out the
+ * floor under them.
+ */
+export function poolShareOf(step: number): number {
+  return Math.min(1, Math.max(0, step / NIGHT_STEP));
 }
 
 /**
