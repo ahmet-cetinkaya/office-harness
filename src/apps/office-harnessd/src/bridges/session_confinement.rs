@@ -142,6 +142,9 @@ struct RunningSession {
     root: Option<u32>,
     started_at: Instant,
     protection: Protection,
+    /// The pid file of a shim that had not reported when the wait ended; it
+    /// may still write the file, so it goes when the session has ended.
+    late_pid_file: Option<PathBuf>,
 }
 
 /// What the check of the shim found.
@@ -339,8 +342,8 @@ impl SessionConfinement {
         let spawned = thread::Builder::new()
             .name("session-confinement".to_owned())
             .spawn(move || {
-                let protection = protection_of(launch.outcome, root);
-                confinement.keep(agent_id, root, protection);
+                let (protection, late_pid_file) = protection_of(launch.outcome, root);
+                confinement.keep(agent_id, root, protection, late_pid_file);
             });
         if let Err(error) = spawned {
             self.log.error(&format!(
@@ -350,11 +353,18 @@ impl SessionConfinement {
                 agent_id,
                 root,
                 Protection::NotHidden(NotHiddenReason::CheckTimedOut),
+                None,
             );
         }
     }
 
-    fn keep(&self, agent_id: AgentId, root: Option<u32>, protection: Protection) {
+    fn keep(
+        &self,
+        agent_id: AgentId,
+        root: Option<u32>,
+        protection: Protection,
+        late_pid_file: Option<PathBuf>,
+    ) {
         match &protection {
             Protection::Hidden => self.runtime.ask_child_alone_to_end(agent_id),
             Protection::NotHidden(reason) => self.record_not_hidden(agent_id, reason),
@@ -365,6 +375,7 @@ impl SessionConfinement {
                 root,
                 started_at: Instant::now(),
                 protection,
+                late_pid_file,
             },
         );
         self.publish_protection();
@@ -430,9 +441,13 @@ impl SessionConfinement {
     pub fn running(&self) -> Vec<(AgentId, Protection)> {
         let mut sessions = self.locked();
         sessions.retain(|agent_id, session| {
-            session.root.is_some()
+            let still_runs = session.root.is_some()
                 && self.runtime.is_running(*agent_id)
-                && self.runtime.process_id(*agent_id) == session.root
+                && self.runtime.process_id(*agent_id) == session.root;
+            if !still_runs && let Some(pid_file) = &session.late_pid_file {
+                let _ = fs::remove_file(pid_file);
+            }
+            still_runs
         });
         let mut running: Vec<(Instant, AgentId, Protection)> = sessions
             .iter()
@@ -651,21 +666,36 @@ fn without_shim(program: &str, arguments: Vec<String>, reason: NotHiddenReason) 
 
 /// What a started session got: the status that its first process sent, or
 /// the reason it started without the shim. The pid file is removed once the
-/// status is in; a shim that writes it later leaves it to the next sweep.
+/// status is in. Without a status in time the shim may still write it, so
+/// it is given back to be removed when the session ends.
 #[cfg_attr(
     not(unix),
     allow(unused_variables, reason = "only a Unix shim reports")
 )]
-fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> Protection {
+fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> (Protection, Option<PathBuf>) {
     match outcome {
         #[cfg(unix)]
         LaunchOutcome::Shim { listener, pid_file } => {
             let status = root.map_or_else(String::new, |root| listener.receive(root, STATUS_WAIT));
-            let _ = fs::remove_file(pid_file);
-            protection_from(&status)
+            let late_pid_file = remove_unless_status_missing(&status, pid_file);
+            (protection_from(&status), late_pid_file)
         }
-        LaunchOutcome::NotHidden(reason) => Protection::NotHidden(reason),
+        LaunchOutcome::NotHidden(reason) => (Protection::NotHidden(reason), None),
     }
+}
+
+/// Removes the pid file of a shim that reported; a shim that did not report
+/// may still write it, so its file is given back.
+#[cfg_attr(
+    not(unix),
+    allow(dead_code, reason = "only a Unix system starts the shim")
+)]
+fn remove_unless_status_missing(status: &str, pid_file: PathBuf) -> Option<PathBuf> {
+    if status.is_empty() {
+        return Some(pid_file);
+    }
+    let _ = fs::remove_file(pid_file);
+    None
 }
 
 #[cfg_attr(
