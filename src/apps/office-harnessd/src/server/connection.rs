@@ -19,6 +19,7 @@ use super::hold_requests::HoldGateway;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::pending_own_change::{answer_pending_change, is_pending_change_request};
+use super::protection_requests::ProtectionGateway;
 use super::restart_signal::RESTART_REQUEST;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -281,6 +282,10 @@ async fn answer_request(
             spawn_secret_request(state.secrets.clone(), request, responses.clone());
             return Ok(());
         }
+        Some(request) if ProtectionGateway::accepts(&request.kind) => TerminalAnswer {
+            response: state.protection.handle(&request),
+            snapshot_frame: None,
+        },
         Some(request) if HoldGateway::accepts(&request.kind) => {
             let holds = state.holds.clone();
             let responses = responses.clone();

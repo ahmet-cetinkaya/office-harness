@@ -29,6 +29,7 @@ mod office_backup_requests;
 mod options_retry_run;
 mod pending_own_change;
 mod process_scan;
+mod protection_requests;
 mod restart_signal;
 mod resume_guard;
 mod resume_order;
@@ -67,6 +68,7 @@ pub use hook_requests::{HookEventKind, HookGateway, HookReport, HookReportSink};
 pub use idle_sleep_run::IdleSetting;
 pub use notification_requests::NotificationGateway;
 pub use office_backup_requests::{IdleTimeLink, OfficeBackupGateway, OfficeEventPublisher};
+pub use protection_requests::{ProtectionGateway, protection_changed_event};
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_guard::{GuardedResume, ResumeGuard};
 pub use resume_run::{

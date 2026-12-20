@@ -12,6 +12,7 @@ Archived change specs merged here:
 - [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0024/FR-014 only; its other modified entries are in [Server and terminal](../server-and-terminal/SPEC.md), [Needs-you queue](../needs-you-queue/SPEC.md), and [Idle sleep](../idle-sleep/SPEC.md))
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0024/FR-021, 0024/FR-023, and 0024/SC-008; its change to 0001/FR-020 is in [Server and terminal](../server-and-terminal/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 
 ## How to read this file
 
@@ -137,7 +138,7 @@ The bare `A1` to `A10` in the text above name these assumptions of 0024.
 
 - **A1:** The facts about `claude` that this change relies on come from the CLI's documentation and are checked by the plan on the installed version, in a hands-on run: an extra settings file layers over the person's settings and keeps all their hooks; a hook that fails does not block the CLI; hooks are held back until the person trusts the folder; the Escape key ends a turn without a stop report; the events of FR-011 to FR-013 exist. Where a fact is wrong, the session is estimated and this spec's fallback holds.
 - **A2:** Reports of one session arrive in the order in which the events happened, because the CLI waits for each report before it goes on. The office applies them in the order of arrival.
-- **A3:** A process of the same OS user is as trusted as the person (0001). The session secret keeps other OS users, other machines, and web pages out. It does not keep out a process of the same user or the CLI's own tools: they run with the secret in their environment, and an injected model can print it into the terminal, where the stored output keeps it. A forged report can change the displayed status of its own session only. It can end an open permission ask early, and the screen checks of 0012 and 0018 then still guard a directive and a sleep (A5). Nothing in this change tries to hide the secret from the CLI.
+- **A3:** A process of the same OS user is as trusted as the person (0001), except that on Linux an agent session cannot read the office's private files (0080/FR-002; updated by 0080). The session secret keeps other OS users, other machines, and web pages out. It does not keep out a process of the same user or the CLI's own tools: they run with the secret in their environment, and an injected model can print it into the terminal, where the stored output keeps it. A forged report can change the displayed status of its own session only. It can end an open permission ask early, and the screen checks of 0012 and 0018 then still guard a directive and a sleep (A5). Nothing in this change tries to hide the secret from the CLI.
 - **A4:** A turn of the CLI draws a moving indicator, so an open turn or a running compaction that makes no output for a full quiet period is not working: it was interrupted or its report was lost (FR-014). A CLI setting that turns the indicator off can make a long silent turn look late. The next report makes the session exact again.
 - **A5:** The end of a permission ask at the first person input is a simplification. The office has no event for the answer. The screen check of 0012 and the open-question check of 0018 stay, so an ask that is still open after an early end is still guarded.
 - **A6:** The hook status is on by default. The person can turn it off for the whole office (FR-024). A per-agent switch is not offered.
@@ -340,4 +341,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0050-idle-repaint-not-work - 2026-12-17
 - 0053-pi-agent-kind - 2026-12-13 (0024/FR-021 only)
 - 0057-codex-hook-status - 2026-12-17
+- 0080-agent-private-files - 2026-12-20 (A3 only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

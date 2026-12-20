@@ -266,6 +266,7 @@
     void panel.templates.watch();
     void panel.board.watch();
     void panel.backup.watch();
+    void panel.protection.watch();
     void osNotificationTap();
   });
 

@@ -10,7 +10,7 @@ While an agent's session runs, office-harness gives that session three environme
 | `OFFICE_HARNESS_CLI`         | The absolute path of the running `office-harnessd` program.                                                                                                |
 | `OFFICE_HARNESS_SERVER_FILE` | The path of the `server.json` file in the data folder, from which the helper reads the port.                                                               |
 
-The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals.
+The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals. On Linux an agent session cannot read the private files of the office (the token, the database, the stored output, and the key file); on Windows, on macOS in this version, and on a Linux system that does not allow it, it can. The reaches that stay open on every system are in [Private files and agent sessions](operations.md#private-files-and-agent-sessions).
 
 An agent asks the office with the helper:
 
@@ -116,12 +116,12 @@ Open the **Secrets** section of the **Settings** view to save an API key once an
 
 The office keeps every value sealed (an authenticated cipher, a fresh nonce for each save, bound to the secret's name and version). The key that seals them is kept outside `office.db`:
 
-| OS      | Where the key lives                                                                                                                    |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS   | The Keychain of your login.                                                                                                            |
-| Windows | The Credential Manager of your login.                                                                                                  |
-| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers.                                                   |
-| Any     | `secrets.key` in the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
+| OS      | Where the key lives                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS   | The Keychain of your login.                                                                                                                                  |
+| Windows | The Credential Manager of your login.                                                                                                                        |
+| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers.                                                                         |
+| Any     | `secrets.key` in the private folder of the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
 
 The choice is made once, when you save the first secret, and the section says which one it is (`Stored with: OS keyring` or `Stored with: key file`). If a keyring is locked or its entry is gone, the section says `Locked` with the reason, reads and saves are refused, and nothing is overwritten; it works again when the keyring returns. **Reset** removes every secret and the key, after a confirmation, for a key that is lost for good.
 
@@ -134,7 +134,7 @@ office-harnessd agent-call secret.get '{"name":"OPENAI_API_KEY"}' --value-only |
 
 `--value-only` prints the value alone, with no line break, and prints nothing to standard output on an error. Hand the value to a tool through standard input or a file descriptor, never as an argument: a command line is stored for the sweep of leftover processes and shown in the CLI's own transcript. Every read, and every refusal, is in the agent's action record with the name and the version, never the value. A hold refuses a read, and the limit `reads of secrets by one agent` (default 20 per 60 seconds) applies.
 
-What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, the names and objectives of new agents, and the name and command of an `agent.update`; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
+What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, the names and objectives of new agents, and the name and command of an `agent.update`; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token; an agent session on Linux cannot read the key file or the token (see [Private files and agent sessions](operations.md#private-files-and-agent-sessions)). The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
 
 ## The board for agents
 

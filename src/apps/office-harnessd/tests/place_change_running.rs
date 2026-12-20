@@ -23,6 +23,7 @@ use hierarchy_domain::{Role, TreeRow};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use serde_json::{Value, json};
+use support::fake_cli::{OWN_PROCESS, host_pid};
 use support::office_client::{Client, Office, wait_for};
 
 /// The real server binary that the fake CLIs run as the helper.
@@ -49,7 +50,7 @@ const WITHDRAWN: &str = "withdrawn before typing";
 fn watched_body(records: &Path, name: &str) -> String {
     let folder = records.display();
     format!(
-        "echo $$ >> {folder}/{name}.pids\nenv > {folder}/{name}.part\nmv {folder}/{name}.part {folder}/{name}.env\necho ready\nstty raw echo\ndd bs=1 count=1 of={folder}/{name}.typed 2>/dev/null\nsleep 60\n"
+        "echo {OWN_PROCESS} >> {folder}/{name}.pids\nenv > {folder}/{name}.part\nmv {folder}/{name}.part {folder}/{name}.env\necho ready\nstty raw echo\ndd bs=1 count=1 of={folder}/{name}.typed 2>/dev/null\nsleep 60\n"
     )
 }
 
@@ -221,8 +222,11 @@ async fn first_process_id(records: &Path, name: &str) -> String {
 }
 
 fn is_process_running(process_id: &str) -> bool {
+    let Some(pid) = host_pid(process_id) else {
+        return false;
+    };
     Command::new("kill")
-        .args(["-0", process_id])
+        .args(["-0", &pid.to_string()])
         .status()
         .is_ok_and(|status| status.success())
 }

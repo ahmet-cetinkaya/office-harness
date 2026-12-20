@@ -55,6 +55,10 @@ impl SessionProcessStore for RedactingProcessStore {
         self.inner.update_command(id, &self.redacted(process))
     }
 
+    fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PortError> {
+        self.inner.replace_cli(id, &self.redacted(process))
+    }
+
     fn drop_helper(&self, id: i64) -> Result<(), PortError> {
         self.inner.drop_helper(id)
     }

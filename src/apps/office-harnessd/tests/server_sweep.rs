@@ -21,7 +21,7 @@ use office_harnessd::config::Config;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::config_in;
-use support::fake_cli::FakeClis;
+use support::fake_cli::{FakeClis, OWN_PROCESS, host_pid};
 use support::office_client::{Client, recording_body, wait_for, wait_for_records};
 use support::server_process::{ServerProcess, connect, spawn_server, wait_until_started};
 
@@ -193,11 +193,12 @@ impl Scenario {
         // ends the helper first finds the stand-in already gone ("not running")
         // when it reaches it. A read on a pipe that the stand-in also holds
         // open for writing blocks without a child and never reads end of file.
-        let hold = format!("mkfifo {records}/hold-$$; exec 3<>{records}/hold-$$; read -r _ <&3");
+        let hold =
+            format!("mkfifo {records}/hold-$unique; exec 3<>{records}/hold-$unique; read -r _ <&3");
         let helper = format!(
-            "{SESSION_START_COMMAND} sh -c 'printf \"%s\\n\" \"$$\" >> {records}/helper-pids; exec sleep 600' &"
+            "{SESSION_START_COMMAND} sh -c 'printf \"%s %s\\n\" \"$$\" \"$(readlink /proc/$$/ns/pid)\" >> {records}/helper-pids; exec sleep 600' &"
         );
-        let record_cli = format!("printf '%s\\n' \"$$\" >> {records}/cli-pids");
+        let record_cli = format!("printf '%s\\n' {OWN_PROCESS} >> {records}/cli-pids");
         self.clis.add(
             STUBBORN_CLI,
             &format!("trap '' HUP TERM\n{record_cli}\n{helper}\necho ready\n{hold}"),
@@ -255,11 +256,23 @@ impl Scenario {
         Connection::open(self.config.database_path()).expect("database")
     }
 
+    /// The pids of `count` stand-in CLIs and their helpers, once each has
+    /// written its pid and each pid was found.
+    fn stand_in_pids(&self, count: usize) -> Option<Vec<u32>> {
+        let mut pids = self.pids_in("cli-pids");
+        let clis = pids.len();
+        pids.extend(self.pids_in("helper-pids"));
+        let is_complete = clis >= count && pids.len() >= count * 2 && !pids.contains(&0);
+        is_complete.then_some(pids)
+    }
+
     fn pids_in(&self, name: &str) -> Vec<u32> {
         fs::read_to_string(self.records.path().join(name))
             .unwrap_or_default()
             .lines()
-            .filter_map(|line| line.trim().parse().ok())
+            // A process that ended names no pid any more; its line still
+            // counts.
+            .map(|line| host_pid(line).unwrap_or(0))
             .collect()
     }
 
@@ -267,25 +280,22 @@ impl Scenario {
     /// their pids and the office stored an open identity for each of those
     /// processes, then remembers them for the cleanup.
     async fn wait_for_stored_processes(&mut self, count: usize) -> Vec<Mark> {
-        let pids = wait_for("the pids of the stand-ins", || {
-            let mut pids = self.pids_in("cli-pids");
-            let clis = pids.len();
-            pids.extend(self.pids_in("helper-pids"));
-            (clis >= count && pids.len() >= count * 2).then_some(pids)
-        })
-        .await;
-        let listed: Vec<String> = pids.iter().map(u32::to_string).collect();
-        let open_rows = format!(
-            "SELECT COUNT(*) FROM agent_session_processes \
-             WHERE state = 'open' AND pid IN ({})",
-            listed.join(", ")
-        );
-        wait_for("the stored identities of the stand-ins", || {
+        // The pids are looked up again on each try: a stand-in in a session
+        // names itself by its pid in its own namespace, and a lookup that
+        // misses once must not hold a wrong pid for the whole wait.
+        let pids = wait_for("the stored identities of the stand-ins", || {
+            let pids = self.stand_in_pids(count)?;
+            let listed: Vec<String> = pids.iter().map(u32::to_string).collect();
+            let open_rows = format!(
+                "SELECT COUNT(*) FROM agent_session_processes \
+                 WHERE state = 'open' AND pid IN ({})",
+                listed.join(", ")
+            );
             let stored: i64 = self
                 .database()
                 .query_row(&open_rows, [], |row| row.get(0))
                 .ok()?;
-            (usize::try_from(stored).ok()? >= pids.len()).then_some(())
+            (usize::try_from(stored).ok()? >= pids.len()).then_some(pids)
         })
         .await;
         let marks: Vec<Mark> = pids
@@ -564,17 +574,21 @@ async fn a_process_with_another_start_time_or_command_or_without_an_identity_is_
     drop(client);
     // The stored identity of one process now says another start time, and
     // that of another one says another command line: what a process id that
-    // the OS gave to a different process would look like to the sweep.
+    // the OS gave to a different process would look like to the sweep. The
+    // processes of a session share its PID namespace, which ends with its
+    // CLI, so each process of those two sessions gets the changed identity.
     let database = scenario.database();
     database
         .execute(
-            "UPDATE agent_session_processes SET started_at = started_at + 1 WHERE pid = ?1",
+            "UPDATE agent_session_processes SET started_at = started_at + 1 \
+             WHERE session_id = (SELECT session_id FROM agent_session_processes WHERE pid = ?1)",
             [other_start_time],
         )
         .expect("another start time");
     database
         .execute(
-            "UPDATE agent_session_processes SET command_hash = zeroblob(32) WHERE pid = ?1",
+            "UPDATE agent_session_processes SET command_hash = zeroblob(32) \
+             WHERE session_id = (SELECT session_id FROM agent_session_processes WHERE pid = ?1)",
             [other_command],
         )
         .expect("another command line");

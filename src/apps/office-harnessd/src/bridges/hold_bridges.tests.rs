@@ -54,9 +54,7 @@ fn bridge_over(log: &Arc<MemoryLog>) -> (HoldJournalBridge, EventHub) {
 
 fn bridge_with_queue(log: &Arc<MemoryLog>) -> (HoldJournalBridge, EventHub, NeedsYouBridge) {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let server_log = crate::bootstrap::open_log(&config).expect("log");
     let hub = EventHub::new();
     let alerts = StorageAlerts::new(server_log.clone());

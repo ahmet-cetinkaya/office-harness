@@ -9,6 +9,7 @@ use crate::test_support::{Office, process_running};
 
 const CLI_PID: u32 = 100;
 const HELPER_PID: u32 = 200;
+const PROGRAM_PID: u32 = 300;
 const STARTED_AT: u64 = 5_000;
 
 struct Fixture {
@@ -94,6 +95,49 @@ fn a_new_helper_is_stored_once_however_often_it_is_scanned() {
     let rows = fixture.office.processes.rows();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].kind, ProcessKind::Helper);
+}
+
+/// The shim was stored as the CLI because the program was not up yet at the
+/// start; a scan that finds the program below it moves the CLI row to it.
+#[test]
+fn a_program_that_came_up_after_its_shim_was_stored_becomes_the_cli() {
+    let fixture = fixture();
+    fixture.recorder.record_cli(&fixture.session);
+    start_helper(&fixture, PROGRAM_PID, "claude");
+    fixture.office.probe.set_descendants(&[PROGRAM_PID]);
+    fixture
+        .office
+        .probe
+        .set_cli(fixture.session.agent_id, PROGRAM_PID);
+
+    fixture.recorder.scan();
+
+    let rows = fixture.office.processes.rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].kind, ProcessKind::Cli);
+    assert_eq!(rows[0].process.pid, PROGRAM_PID);
+}
+
+/// A scan that ran while the probe still gave the shim stored the program
+/// as a helper; the move keeps one row for it, the CLI row.
+#[test]
+fn a_program_stored_as_a_helper_meanwhile_is_stored_once_as_the_cli() {
+    let fixture = fixture();
+    fixture.recorder.record_cli(&fixture.session);
+    start_helper(&fixture, PROGRAM_PID, "claude");
+    fixture.office.probe.set_descendants(&[PROGRAM_PID]);
+    fixture.recorder.scan();
+    fixture
+        .office
+        .probe
+        .set_cli(fixture.session.agent_id, PROGRAM_PID);
+
+    fixture.recorder.scan();
+
+    let rows = fixture.office.processes.rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].kind, ProcessKind::Cli);
+    assert_eq!(rows[0].process.pid, PROGRAM_PID);
 }
 
 #[test]

@@ -59,9 +59,7 @@ impl Setup {
             .expect("pragma");
         let connection = SharedConnection::new(connection);
         let log_folder = TempDir::new().expect("folder");
-        let config = crate::config::Config {
-            data_folder: log_folder.path().join("office"),
-        };
+        let config = crate::config::Config::at(log_folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let recorder = Arc::new(RecordingRecorder::default());
         let stores = TaskSessionStores {
