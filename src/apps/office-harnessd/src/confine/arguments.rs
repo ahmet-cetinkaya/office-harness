@@ -11,6 +11,7 @@ const PRINT_PROFILE_FLAG: &str = "--print-profile";
 const DATA_FOLDER_FLAG: &str = "--data-folder";
 const PID_FILE_FLAG: &str = "--pid-file";
 const STATUS_FILE_FLAG: &str = "--status-file";
+const VERDICT_FD_FLAG: &str = "--verdict-fd";
 const COVERED_FLAG: &str = "--covered";
 const SYNC_FD_FLAG: &str = "--sync-fd";
 const REPORT_FD_FLAG: &str = "--report-fd";
@@ -28,6 +29,8 @@ pub struct ShimArguments {
     pub data_folder: PathBuf,
     pub pid_file: Option<PathBuf>,
     pub status_file: Option<PathBuf>,
+    /// The pipe end on which the stage tells the shim its verdict.
+    pub verdict_fd: Option<i32>,
     pub program: Vec<OsString>,
 }
 
@@ -69,6 +72,7 @@ impl ShimArguments {
             data_folder: PathBuf::new(),
             pid_file: None,
             status_file: None,
+            verdict_fd: None,
             program,
         };
         let mut options = options.iter();
@@ -85,6 +89,9 @@ impl ShimArguments {
                 Some(STATUS_FILE_FLAG) => {
                     parsed.status_file = Some(value_of(&mut options, STATUS_FILE_FLAG)?.into());
                 }
+                Some(VERDICT_FD_FLAG) => {
+                    parsed.verdict_fd = Some(number_of(&mut options, VERDICT_FD_FLAG)?);
+                }
                 _ => return Err(unknown(option)),
             }
         }
@@ -96,6 +103,35 @@ impl ShimArguments {
             return Err(ArgumentError::NoProgram);
         }
         Ok(parsed)
+    }
+}
+
+impl ShimArguments {
+    /// The command line that `parse` reads back, without the subcommand.
+    #[must_use]
+    pub fn to_arguments(&self) -> Vec<OsString> {
+        let mut arguments = Vec::new();
+        if self.is_probe {
+            arguments.push(PROBE_FLAG.into());
+        }
+        arguments.push(DATA_FOLDER_FLAG.into());
+        arguments.push(self.data_folder.clone().into_os_string());
+        for (flag, path) in [
+            (PID_FILE_FLAG, &self.pid_file),
+            (STATUS_FILE_FLAG, &self.status_file),
+        ] {
+            if let Some(path) = path {
+                arguments.push(flag.into());
+                arguments.push(path.clone().into_os_string());
+            }
+        }
+        if let Some(descriptor) = self.verdict_fd {
+            arguments.push(VERDICT_FD_FLAG.into());
+            arguments.push(descriptor.to_string().into());
+        }
+        arguments.push(PROGRAM_SEPARATOR.into());
+        arguments.extend(self.program.iter().cloned());
+        arguments
     }
 }
 

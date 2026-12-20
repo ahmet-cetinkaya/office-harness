@@ -8,8 +8,7 @@
 //! any. It reaps every process of the namespace and ends with the program.
 
 use std::env;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -24,7 +23,7 @@ use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::{Pid, close, read};
 
 use super::namespaces::{enter, map_one};
-use super::shim::CHECK_PASSED;
+use super::pipes::send_verdict;
 use super::signals::{SENT_BY_A_PROCESS, read_signals, signal_of};
 use crate::confine::CONFINE_EXEC;
 use crate::confine::arguments::InitArguments;
@@ -49,7 +48,7 @@ pub fn run(arguments: &InitArguments) -> ExitCode {
         return ExitCode::from(Cause::Unexpected.exit_code());
     }
     let verdict = prepare(arguments);
-    report(arguments.report_fd, verdict);
+    send_verdict(arguments.report_fd, verdict);
     if let Err(cause) = verdict {
         return ExitCode::from(cause.exit_code());
     }
@@ -117,19 +116,6 @@ fn check_process_list() -> Result<(), Cause> {
     }
 }
 
-/// Sends the result of the check to the shim, which writes the status file.
-fn report(report_fd: i32, verdict: Result<(), Cause>) {
-    let byte = verdict.map_or_else(Cause::exit_code, |()| CHECK_PASSED);
-    // A pipe opens again through the process list as a new descriptor.
-    let reopened = OpenOptions::new()
-        .write(true)
-        .open(Path::new(OWN_DESCRIPTORS).join(report_fd.to_string()));
-    if let Ok(mut pipe) = reopened {
-        let _ = pipe.write_all(&[byte]);
-    }
-    let _ = close(report_fd);
-}
-
 /// Marks every descriptor above the standard three to close when the
 /// program starts, so no handle of the shim reaches the session.
 fn keep_descriptors_from_the_program() {
@@ -171,8 +157,13 @@ fn start_program(program: &[std::ffi::OsString], signals: SignalFd) -> ExitCode 
     }
 }
 
-/// Forwards a stop that a process sent to the program, reaps every child,
-/// and ends with the program's status.
+/// Every process of the session's namespace but this one: a signal to it
+/// reaches each process once, as the stop of a session's process group did
+/// before the shim, so a program behind a wrapper shell gets it too.
+const EVERY_OTHER_PROCESS: Pid = Pid::from_raw(-1);
+
+/// Forwards a stop that a process sent to every process of the session,
+/// reaps every child, and ends with the program's status.
 fn serve(program: Pid, mut signals: SignalFd) -> ExitCode {
     loop {
         let info = match signals.read_signal() {
@@ -189,7 +180,7 @@ fn serve(program: Pid, mut signals: SignalFd) -> ExitCode {
             Some(signal @ (Signal::SIGTERM | Signal::SIGHUP))
                 if info.ssi_code == SENT_BY_A_PROCESS =>
             {
-                let _ = kill(program, signal);
+                let _ = kill(EVERY_OTHER_PROCESS, signal);
             }
             _ => {}
         }

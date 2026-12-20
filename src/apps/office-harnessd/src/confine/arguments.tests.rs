@@ -77,3 +77,20 @@ fn the_first_process_needs_every_number() {
         Err(ArgumentError::Required("--report-fd"))
     );
 }
+
+#[test]
+fn the_stage_reads_back_what_the_shim_writes() {
+    let written = ShimArguments {
+        is_probe: false,
+        prints_profile: false,
+        data_folder: PathBuf::from("/office"),
+        pid_file: Some(PathBuf::from("/office/hooks/s/pid")),
+        status_file: None,
+        verdict_fd: Some(9),
+        program: arguments(&["claude", "--", "x"]),
+    };
+
+    let read = ShimArguments::parse(&written.to_arguments()).expect("valid");
+
+    assert_eq!(read, written);
+}

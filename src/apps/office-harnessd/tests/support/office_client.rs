@@ -404,7 +404,7 @@ pub struct Record {
 pub fn recording_body(records: &Path, rest: &str) -> String {
     let folder = records.display();
     format!(
-        "printf '%s' \"$OFFICE_KEY\" > {folder}/key-$$\nprintf '%s\\n' \"$@\" > {folder}/partial-$$ && mv {folder}/partial-$$ {folder}/args-$$\n{rest}"
+        "printf '%s' \"$OFFICE_KEY\" > {folder}/key-$unique\nprintf '%s\\n' \"$@\" > {folder}/partial-$unique && mv {folder}/partial-$unique {folder}/args-$unique\n{rest}"
     )
 }
 

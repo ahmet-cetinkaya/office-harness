@@ -253,6 +253,25 @@ fn the_shim_ends_as_the_program_did_and_writes_its_files() {
 }
 
 #[test]
+fn a_session_that_cannot_be_hidden_still_starts_and_names_the_cause() {
+    if !machine_can_confine() {
+        return;
+    }
+    let office = Office::new();
+    fs::remove_file(office.data_folder.join("private/token")).expect("token");
+    fs::remove_dir(office.data_folder.join("private")).expect("no private folder");
+
+    let output = office
+        .shim(&["sh", "-c", "touch started-unhidden; exit 7"])
+        .output()
+        .expect("session");
+
+    assert_eq!(output.status.code(), Some(7), "{}", text_of(&output));
+    assert!(office.worktree().join("started-unhidden").exists());
+    assert_eq!(office.status(), "folder-not-found");
+}
+
+#[test]
 fn the_program_gets_no_descriptor_of_the_shim() {
     if !machine_can_confine() {
         return;

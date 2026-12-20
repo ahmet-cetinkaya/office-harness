@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use office_harnessd::config::Config;
 use serde_json::{Value, json};
 use support::config_in;
-use support::fake_cli::FakeClis;
+use support::fake_cli::{FakeClis, OWN_PROCESS, host_pid};
 use support::office_client::{Client, recording_body, wait_for, wait_for_records};
 use support::wire_client::WireClient;
 
@@ -163,7 +163,7 @@ async fn create_and_start(client: &mut Client, name: &str, command: &str, folder
 /// A script body that writes its pid to `pid-<name>` and then runs `rest`.
 fn pid_then(records: &Path, name: &str, rest: &str) -> String {
     format!(
-        "printf '%s' \"$$\" > {}/pid-{name}\n{rest}",
+        "printf '%s' {OWN_PROCESS} > {}/pid-{name}\n{rest}",
         records.display()
     )
 }
@@ -171,7 +171,7 @@ fn pid_then(records: &Path, name: &str, rest: &str) -> String {
 async fn pid_of(records: &Path, name: &str) -> ProcessIdentity {
     let path: PathBuf = records.join(format!("pid-{name}"));
     let pid = wait_for(&format!("the pid of {name}"), || {
-        fs::read_to_string(&path).ok()?.trim().parse::<u32>().ok()
+        host_pid(&fs::read_to_string(&path).ok()?)
     })
     .await;
     ProcessIdentity::read(pid).expect("the CLI runs")

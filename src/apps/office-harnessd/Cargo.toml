@@ -99,6 +99,10 @@ nix = { workspace = true, features = ["mount", "ptrace", "signal"] }
 # default and never in a release build.
 [features]
 backup-failpoints = ["rusqlite/hooks"]
+# A stage of the session shim that fails or hangs on purpose, for the tests
+# of the unhidden start (0080 D5). Never on by default and never in a
+# release build.
+confine-fault = []
 
 [lints]
 workspace = true

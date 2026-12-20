@@ -54,6 +54,7 @@ const ACTION_TEXT: Record<string, string> = {
   restore: "Restored",
   export: "Exported the office",
   import: "Imported the office",
+  private_files_not_hidden: "Started while agents can read the private files",
 };
 
 /**

@@ -186,6 +186,7 @@ pub fn build_agent_services(
         Arc::new(ProcessProbeBridge::new(
             Arc::clone(&terminal.runtime),
             Arc::clone(&terminal.inspector),
+            agent_calls.confinement.shim_program(),
         )),
         journal.clone(),
         Arc::new(alerts.clone()),

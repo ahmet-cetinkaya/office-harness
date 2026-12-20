@@ -15,7 +15,7 @@ use super::session_files::SessionFiles;
 
 /// Off (A9): `scripts/confine-macos-smoke.sh` on a Mac is the evidence that
 /// turns it on.
-const HIDING_IS_ON: bool = false;
+pub const HIDING_IS_ON: bool = false;
 const SANDBOX_PROGRAM: &str = "/usr/bin/sandbox-exec";
 const NOT_STARTED_EXIT_CODE: u8 = 127;
 
@@ -23,7 +23,15 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
     let mut files = SessionFiles::open(arguments);
     if !HIDING_IS_ON {
         files.write_status(Cause::NamespacesOff.name());
-        return ExitCode::from(Cause::NamespacesOff.exit_code());
+        if arguments.is_probe {
+            return ExitCode::from(Cause::NamespacesOff.exit_code());
+        }
+        // The agent still starts (A2), not hidden.
+        let error = Command::new(&arguments.program[0])
+            .args(&arguments.program[1..])
+            .exec();
+        eprintln!("office-harnessd: cannot start the program: {error}");
+        return ExitCode::from(NOT_STARTED_EXIT_CODE);
     }
     let Ok(data_folder) = arguments.data_folder.canonicalize() else {
         files.write_status(Cause::FolderNotFound.name());

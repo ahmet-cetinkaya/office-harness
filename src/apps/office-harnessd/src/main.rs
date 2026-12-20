@@ -33,6 +33,9 @@ fn main() -> ExitCode {
         if first == confine::CONFINE {
             return confine::run_shim(&arguments[1..]);
         }
+        if first == confine::CONFINE_STAGE {
+            return confine::run_stage(&arguments[1..]);
+        }
         if first == confine::CONFINE_INIT {
             return confine::run_init(&arguments[1..]);
         }

@@ -80,10 +80,13 @@ pub enum ActionKind {
     /// The person restored an archived agent; the detail names the place it
     /// came back to (0044 D12).
     Restore,
+    /// A session started while agents on this machine can read the private
+    /// files; the detail names the cause (0080/FR-009).
+    PrivateFilesNotHidden,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -124,6 +127,7 @@ impl ActionKind {
         Self::Answer,
         Self::Archive,
         Self::Restore,
+        Self::PrivateFilesNotHidden,
     ];
 
     /// The stored and wire name.
@@ -170,6 +174,7 @@ impl ActionKind {
             Self::Answer => "answer",
             Self::Archive => "archive",
             Self::Restore => "restore",
+            Self::PrivateFilesNotHidden => "private_files_not_hidden",
         }
     }
 }

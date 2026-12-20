@@ -8,6 +8,7 @@
 pub mod arguments;
 pub mod cause;
 pub mod mount_aliases;
+pub mod program_process;
 pub mod seatbelt;
 #[cfg(unix)]
 mod session_files;
@@ -26,6 +27,8 @@ use cause::Cause;
 
 /// The subcommand that starts a session through the shim.
 pub const CONFINE: &str = "confine";
+/// The subcommand of the stage that makes the namespaces for the shim.
+pub const CONFINE_STAGE: &str = "confine-stage";
 /// The subcommand of the first process inside the namespaces.
 pub const CONFINE_INIT: &str = "confine-init";
 /// The subcommand that becomes the program, with the signals that the shim
@@ -34,11 +37,31 @@ pub const CONFINE_EXEC: &str = "confine-exec";
 
 const USAGE_EXIT_CODE: u8 = 2;
 
+/// Whether a session on this system starts through the shim: on Linux, and
+/// on macOS while its switch is on (A9).
+#[must_use]
+pub const fn hides_sessions_on_this_system() -> bool {
+    #[cfg(target_os = "linux")]
+    return true;
+    #[cfg(target_os = "macos")]
+    return macos::HIDING_IS_ON;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    return false;
+}
+
 /// Runs `confine` with the arguments after the subcommand.
 pub fn run_shim(arguments: &[OsString]) -> ExitCode {
     match ShimArguments::parse(arguments) {
         Ok(parsed) if parsed.prints_profile => print_profile(&parsed),
         Ok(parsed) => start_shim(&parsed),
+        Err(error) => usage_failure(&error),
+    }
+}
+
+/// Runs `confine-stage` with the arguments after the subcommand.
+pub fn run_stage(arguments: &[OsString]) -> ExitCode {
+    match ShimArguments::parse(arguments) {
+        Ok(parsed) => start_stage(&parsed),
         Err(error) => usage_failure(&error),
     }
 }
@@ -83,6 +106,11 @@ fn start_shim(arguments: &ShimArguments) -> ExitCode {
 }
 
 #[cfg(target_os = "linux")]
+fn start_stage(arguments: &ShimArguments) -> ExitCode {
+    linux::stage::run(arguments)
+}
+
+#[cfg(target_os = "linux")]
 fn start_init(arguments: &InitArguments) -> ExitCode {
     linux::init::run(arguments)
 }
@@ -105,6 +133,11 @@ fn start_shim(arguments: &ShimArguments) -> ExitCode {
 /// This system has no mechanism the shim can use.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn start_shim(_arguments: &ShimArguments) -> ExitCode {
+    ExitCode::from(Cause::NamespacesOff.exit_code())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_stage(_arguments: &ShimArguments) -> ExitCode {
     ExitCode::from(Cause::NamespacesOff.exit_code())
 }
 
