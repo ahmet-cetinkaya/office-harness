@@ -319,13 +319,16 @@ impl FakeClis {
 
     /// The line that sets `$unique` to a number that no other run of a fake
     /// CLI of this test took. A session has its own PID namespace (0080), so
-    /// `$$` repeats between sessions and names nothing alone.
+    /// `$$` repeats between sessions and names nothing alone. The count
+    /// starts after the claims already made, by a shell builtin, so a run
+    /// does not try every earlier number: a test runs a fake tool hundreds
+    /// of times.
     #[cfg(unix)]
     fn claim_line(&self) -> String {
         let claims = self.folder.path().join(CLAIMS_FOLDER);
         let claims = claims.display();
         format!(
-            "unique=1; until mkdir \"{claims}/$unique\" 2>/dev/null; do unique=$((unique+1)); done"
+            "claimed() {{ unique=$(($# + 1)); }}; claimed \"{claims}\"/*; until mkdir \"{claims}/$unique\" 2>/dev/null; do unique=$((unique+1)); done"
         )
     }
 
