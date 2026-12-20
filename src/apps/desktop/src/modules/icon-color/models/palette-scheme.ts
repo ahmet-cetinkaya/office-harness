@@ -30,12 +30,8 @@ export const TINTED_TOKENS = [
 
 export type TintedToken = (typeof TINTED_TOKENS)[number];
 
-/**
- * Every token that a palette sets: the tinted ones, the accent pair, and the
- * walls of the app icon without its tile.
- */
-export type SchemeToken =
-  TintedToken | "pri" | "pri-ink" | "icon-front" | "icon-side";
+/** Every token that a palette sets: the tinted ones and the accent pair. */
+export type SchemeToken = TintedToken | "pri" | "pri-ink";
 
 export type PaletteScheme = Record<SchemeToken, string>;
 
@@ -398,27 +394,6 @@ function withSurfaceContrast(colors: WindowColors, theme: Theme): WindowColors {
   return separated;
 }
 
-/**
- * The walls of the app icon without its tile, each moved the least that
- * reaches 3:1 on the sidebar it shows on (0083/FR-007).
- */
-function bareIconWalls(
-  palette: IconPalette,
-  sidebar: string,
-  theme: Theme,
-): Record<"icon-front" | "icon-side", string> {
-  const wall = (color: string): string =>
-    fitted(
-      color.toLowerCase(),
-      (candidate) => contrastRatio(candidate, sidebar) >= PART_MINIMUM,
-      markRounding(theme),
-    );
-  return {
-    "icon-front": wall(palette.frontWall),
-    "icon-side": wall(palette.sideWall),
-  };
-}
-
 /** The accent with the contrast of 0071/FR-008 on these surfaces. */
 function fittedAccent(
   accent: string,
@@ -489,7 +464,6 @@ export function paletteScheme(
     ...withTextContrast(surfaces, accent, theme),
     pri: accent,
     "pri-ink": ACCENT_INK[theme],
-    ...bareIconWalls(palette, surfaces.s1, theme),
   };
 }
 

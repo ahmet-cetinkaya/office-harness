@@ -97,6 +97,25 @@ fn only_one_folder_dialog_opens_at_a_time() {
     assert!(FolderDialogTurn::take().is_some());
 }
 
+/// The workspace line that pins the dialog plugin.
+fn dialog_plugin_dependency() -> &'static str {
+    include_str!("../../../../../Cargo.toml")
+        .lines()
+        .find(|line| line.starts_with("tauri-plugin-dialog "))
+        .expect("the dialog plugin in the workspace dependencies")
+}
+
+#[test]
+fn linux_dialogs_use_the_desktop_portal_and_not_gtk() {
+    let dependency = dialog_plugin_dependency();
+    assert!(
+        dependency.contains("default-features = false"),
+        "{dependency}"
+    );
+    assert!(dependency.contains("\"xdg-portal\""), "{dependency}");
+    assert!(!dependency.contains("gtk3"), "{dependency}");
+}
+
 fn unreachable_connection() -> Connection {
     Connection::new(crate::connection::DataFolder::at(std::env::temp_dir()))
 }

@@ -7,6 +7,8 @@ import {
   closeView as closeViewIn,
   forgetMissingAgent as forgetMissingAgentIn,
   initialWindowState,
+  moveFileTab as moveFileTabIn,
+  moveViewTab as moveViewTabIn,
   openAgent as openAgentIn,
   openFileTab as openFileTabIn,
   openView as openViewIn,
@@ -19,6 +21,7 @@ import {
   showAgentTab as showAgentTabIn,
   showMiddleRegion as showMiddleRegionIn,
   terminalAgentId,
+  withTabOrder,
   type FileTab,
   type MiddleView,
   type Origin,
@@ -33,6 +36,7 @@ export function createWindowStore() {
   // A view the user chose before the stored one was read wins over it, and so
   // does a check result that came before it (0051).
   let hasUserSwitched = false;
+  let hasUserMovedTab = false;
   let hasOwnSceneCheck = false;
 
   return {
@@ -57,6 +61,13 @@ export function createWindowStore() {
     },
     closeFileTab(tab: FileTab): void {
       state = closeFileTabIn(state, tab);
+    },
+    moveViewTab(view: MiddleView, slot: number): void {
+      hasUserMovedTab = true;
+      state = moveViewTabIn(state, view, slot);
+    },
+    moveFileTab(tab: FileTab, slot: number): void {
+      state = moveFileTabIn(state, tab, slot);
     },
     showAgentTab(tab: AgentTab): void {
       state = showAgentTabIn(state, tab);
@@ -97,8 +108,12 @@ export function createWindowStore() {
       hasOwnSceneCheck = true;
       state = { ...state, sceneCheck: check };
     },
-    /** Applies the stored state, keeping a view and a search the user already chose. */
+    /**
+     * Applies the stored state, keeping a view, a search, and a tab order the
+     * user already chose.
+     */
     restore(stored: WindowState): void {
+      const tabOrder = hasUserMovedTab ? state.tabOrder : stored.tabOrder;
       const restored = {
         ...stored,
         search: state.search,
@@ -108,7 +123,7 @@ export function createWindowStore() {
         layoutMode: state.layoutMode,
         sceneCheck: hasOwnSceneCheck ? state.sceneCheck : stored.sceneCheck,
       };
-      state = hasUserSwitched
+      const kept = hasUserSwitched
         ? {
             ...restored,
             middleView: state.middleView,
@@ -116,6 +131,7 @@ export function createWindowStore() {
             lastBrowseView: state.lastBrowseView,
           }
         : restored;
+      state = withTabOrder(kept, tabOrder);
     },
   };
 }

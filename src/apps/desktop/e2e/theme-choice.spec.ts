@@ -8,12 +8,16 @@ import { openWindow } from "./support/window-fixtures";
 
 const STORAGE_KEY = "office-harness.theme";
 const THEME_UPDATE_BUDGET_MS = 1000;
-const NAVIGATION_ICON_SIZE = 24;
+const NAVIGATION_ICON_SIZE = 36;
+// Below the width of the three regions, the navigation shows icons only.
+const COMPACT_VIEWPORT = { width: 1100, height: 900 };
 const SAVE_FAILED_TEXT =
   "Could not save the theme. It applies until you close the app.";
 
 test.use({ colorScheme: "dark" });
 
+const centerOf = (box: { x: number; width: number } | null): number =>
+  (box?.x ?? 0) + (box?.width ?? 0) / 2;
 const themeOf = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => document.documentElement.dataset.theme);
 
@@ -116,14 +120,21 @@ test("FR-006: a failed save keeps the pick for the session and says so", async (
   await expect(card.getByText(SAVE_FAILED_TEXT)).toBeVisible();
 });
 
-test("SC-005: the navigation header shows the app icon with no tile at 24 px", async ({
+test("SC-005: the navigation header shows the app icon on its tile at 36 px, centered when compact", async ({
   page,
 }) => {
   await openWindow(page);
   const icon = page.locator("nav svg").first();
   await expect(icon).toHaveAttribute("aria-hidden", "true");
-  await expect(icon.locator("rect")).toHaveCount(0);
+  await expect(icon.locator("rect")).toHaveCount(1);
   const box = await icon.boundingBox();
   expect(box?.width).toBe(NAVIGATION_ICON_SIZE);
   expect(box?.height).toBe(NAVIGATION_ICON_SIZE);
+
+  await page.setViewportSize(COMPACT_VIEWPORT);
+  const viewIcon = navigationRow(page, "Office").locator("svg");
+  await expect(viewIcon).toHaveCSS("width", "24px");
+  const compactBox = await icon.boundingBox();
+  const viewIconBox = await viewIcon.boundingBox();
+  expect(centerOf(compactBox)).toBeCloseTo(centerOf(viewIconBox), 0);
 });

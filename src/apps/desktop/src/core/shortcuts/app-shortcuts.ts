@@ -31,6 +31,14 @@ export function pressedAppShortcut(
   return action;
 }
 
+/** True when the event presses the keys of any app shortcut. */
+export function isBoundShortcut(
+  event: ShortcutEvent,
+  bindings: readonly ShortcutBinding[] = currentBindings(),
+): boolean {
+  return pressedBinding(event, bindings) !== undefined;
+}
+
 /** True when the event presses the action kind's keys. */
 export function pressesKind(
   event: ShortcutEvent,
