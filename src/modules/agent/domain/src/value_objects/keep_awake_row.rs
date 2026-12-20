@@ -13,4 +13,8 @@ pub struct KeepAwakeRow {
     /// True after the third short run, until the person releases the hold or
     /// starts, continues, or wakes the CEO.
     pub gave_up: bool,
+    /// True from a keep-awake start until the loop counts its end, so a
+    /// server stop between the end and the count still counts it at the
+    /// next start.
+    pub is_in_flight: bool,
 }

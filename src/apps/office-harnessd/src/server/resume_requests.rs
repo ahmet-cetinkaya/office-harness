@@ -8,7 +8,7 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::SessionId;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::HoldScope;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -39,6 +39,13 @@ const NOT_INTERRUPTED_REASON: &str = "the agent is no longer interrupted";
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
 
 type Refusal = (ErrorCode, String);
+
+/// What the start pass of 0088 needs of the last session.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LastSessionEnd {
+    pub ended_at: Option<Timestamp>,
+    pub may_still_run: bool,
+}
 
 /// Runs `resume.plan` and `resume.start` (0013 D2) for the user's
 /// connections only: the agent connection answers neither (A10). The
@@ -131,6 +138,63 @@ impl ResumeGateway {
         }
         tokio::spawn(run_resume(self.context.clone(), vec![agent_id], actor));
         Ok(json!({ "order": [agent_id.to_string()] }))
+    }
+
+    /// Continues a kept-awake CEO as the office (0088/FR-002, FR-003) through
+    /// the person's resume path, which also takes an `exited` or `failed` CEO
+    /// whose CLI ended by itself, when the office asks.
+    ///
+    /// # Errors
+    /// As `resume_for`, and `Refused` for a status that no keep-awake start
+    /// continues.
+    pub async fn keep_awake_continue(&self, agent_id: AgentId) -> Result<(), Refusal> {
+        if self.sweep_gate.wait_until_done().await.is_err() {
+            return Err((ErrorCode::Stopping, STOPPING_MESSAGE.to_owned()));
+        }
+        let store = Arc::clone(&self.context.store);
+        let found = spawn_blocking(move || store.find(agent_id))
+            .await
+            .map_err(|error| internal(&error))?
+            .map_err(|error| internal(&error))?;
+        let agent =
+            found.ok_or_else(|| (ErrorCode::NotFound, "the agent does not exist".to_owned()))?;
+        if agent.status.is_running() {
+            return Err((ErrorCode::Refused, ALREADY_RUNNING_REASON.to_owned()));
+        }
+        if !matches!(
+            agent.status,
+            AgentStatus::Interrupted | AgentStatus::Exited | AgentStatus::Failed
+        ) {
+            return Err((ErrorCode::Refused, NOT_INTERRUPTED_REASON.to_owned()));
+        }
+        tokio::spawn(run_resume(
+            self.context.clone(),
+            vec![agent_id],
+            Actor::Office,
+        ));
+        Ok(())
+    }
+
+    /// The end time of the agent's last session and whether a process of it
+    /// may still run (0013/FR-008), for the start pass of 0088.
+    ///
+    /// # Errors
+    /// A failed read of the sessions or of the sweep summary.
+    pub fn last_session_end(&self, agent_id: AgentId) -> Result<LastSessionEnd, Refusal> {
+        let last_session = self.last_session(agent_id)?;
+        let ended_at = last_session
+            .as_ref()
+            .and_then(|session| session.get("ended_at"))
+            .and_then(Value::as_i64)
+            .map(Timestamp::from_unix_millis);
+        let may_still_run = self
+            .unclean_stop(last_session.as_ref())?
+            .as_ref()
+            .is_some_and(UncleanStop::warns);
+        Ok(LastSessionEnd {
+            ended_at,
+            may_still_run,
+        })
     }
 
     /// The answer and, for `resume.start`, the agents to start in order.

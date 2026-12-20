@@ -402,7 +402,7 @@ impl AgentRepository {
         self.connection.with(|connection| {
             Ok(connection
                 .query_row(
-                    "SELECT short_runs, last_start_at, gave_up FROM agent_keep_awake \
+                    "SELECT short_runs, last_start_at, gave_up, in_flight FROM agent_keep_awake \
                      WHERE agent_id = ?1",
                     params![id.to_string()],
                     |row| {
@@ -412,6 +412,7 @@ impl AgentRepository {
                                 .get::<_, Option<i64>>(1)?
                                 .map(Timestamp::from_unix_millis),
                             gave_up: row.get(2)?,
+                            is_in_flight: row.get(3)?,
                         })
                     },
                 )
@@ -431,15 +432,17 @@ impl AgentRepository {
         self.connection.with(|connection| {
             connection
                 .execute(
-                    "INSERT INTO agent_keep_awake (agent_id, short_runs, last_start_at, gave_up) \
-                     VALUES (?1, ?2, ?3, ?4) \
+                    "INSERT INTO agent_keep_awake (agent_id, short_runs, last_start_at, gave_up, \
+                     in_flight) VALUES (?1, ?2, ?3, ?4, ?5) \
                      ON CONFLICT(agent_id) DO UPDATE SET short_runs = excluded.short_runs, \
-                     last_start_at = excluded.last_start_at, gave_up = excluded.gave_up",
+                     last_start_at = excluded.last_start_at, gave_up = excluded.gave_up, \
+                     in_flight = excluded.in_flight",
                     params![
                         id.to_string(),
                         row.short_runs,
                         row.last_start_at.map(Timestamp::as_unix_millis),
-                        row.gave_up
+                        row.gave_up,
+                        row.is_in_flight
                     ],
                 )
                 .map_err(|error| match constraint_of(&error) {

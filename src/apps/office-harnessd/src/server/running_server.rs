@@ -27,6 +27,8 @@ use super::hold_requests::HoldGateway;
 use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
+use super::keep_awake_rules::Timing;
+use super::keep_awake_run::KeepAwakeLoop;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
@@ -34,7 +36,7 @@ use super::pending_own_change::apply_pending_own_change;
 use super::process_scan::spawn_process_scan;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
-use super::resume_run::ResumeContext;
+use super::resume_run::{OfficeLabels, ResumeContext};
 use super::router::build_router;
 use super::schedule_reach::TreeScheduleReach;
 use super::schedule_requests::ScheduleGateway;
@@ -173,7 +175,33 @@ fn resume_context(
         )),
         sessions: Arc::clone(&services.agent.sessions),
         recorder,
+        office_labels: OfficeLabels::default(),
     }
+}
+
+/// The loop that keeps each CEO with the switch on awake (0088).
+fn keep_awake_loop(
+    services: &Services,
+    context: &ResumeContext,
+    resume: &ResumeGateway,
+    sweep_gate: &SweepGate,
+    log: &ServerLog,
+    options: &ServerOptions,
+) -> KeepAwakeLoop {
+    KeepAwakeLoop::new(
+        context.clone(),
+        resume.clone(),
+        Arc::clone(&services.hierarchy.tree),
+        services.notification_bridge.clone(),
+        sweep_gate.clone(),
+        options.keep_awake_tick,
+        Timing {
+            waits: options.keep_awake_waits,
+            healthy_run: options.keep_awake_healthy_run,
+            check_period: options.resume_check_period,
+        },
+        log.clone(),
+    )
 }
 
 /// Writes the wake entries that the agent module does not write (0059/D10).
@@ -650,6 +678,8 @@ impl Server {
         agents.connect_idle_setting(sleeper.setting());
         services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
+        keep_awake_loop(services, &context, &resume, &sweep_gate, log, &options)
+            .spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
             services,

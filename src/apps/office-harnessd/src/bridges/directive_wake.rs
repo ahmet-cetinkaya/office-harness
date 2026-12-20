@@ -650,7 +650,7 @@ fn join_detail(cause: &WakeCause) -> Option<String> {
         WakeCause::Report { sender_name, .. } => {
             Some(format!("{JOINED_THE_WAKE_OF} {REPORT_FROM} {sender_name}"))
         }
-        WakeCause::Person | WakeCause::Answer | WakeCause::Schedule(_) => None,
+        WakeCause::Person | WakeCause::Answer | WakeCause::Schedule(_) | WakeCause::Office => None,
     }
 }
 

@@ -76,9 +76,9 @@ fn the_structure_events_have_their_own_wire_names_and_close_the_list() {
         "confirmation_requested".parse::<NotificationEvent>(),
         Ok(NotificationEvent::ConfirmationRequested)
     );
-    assert_eq!(NotificationEvent::ALL.len(), 15);
+    assert_eq!(NotificationEvent::ALL.len(), 16);
     assert_eq!(
-        NotificationEvent::ALL[13..],
+        NotificationEvent::ALL[13..15],
         [
             NotificationEvent::StructureChanged,
             NotificationEvent::ConfirmationRequested
@@ -95,5 +95,21 @@ fn the_waiting_entries_lost_event_has_its_own_wire_name() {
     assert_eq!(
         "waiting_entries_lost".parse::<NotificationEvent>(),
         Ok(NotificationEvent::WaitingEntriesLost)
+    );
+}
+
+#[test]
+fn the_keep_awake_waiting_event_has_its_own_wire_name_and_ends_the_list() {
+    assert_eq!(
+        NotificationEvent::KeepAwakeWaiting.as_str(),
+        "keep_awake_waiting"
+    );
+    assert_eq!(
+        "keep_awake_waiting".parse::<NotificationEvent>(),
+        Ok(NotificationEvent::KeepAwakeWaiting)
+    );
+    assert_eq!(
+        NotificationEvent::ALL[15],
+        NotificationEvent::KeepAwakeWaiting
     );
 }

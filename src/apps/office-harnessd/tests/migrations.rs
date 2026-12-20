@@ -678,14 +678,17 @@ fn an_office_from_before_keep_awake_keeps_every_agent_with_the_switch_on() {
     connection
         .execute("INSERT INTO agent_keep_awake (agent_id) VALUES ('a1')", [])
         .expect("a state row");
-    let (short_runs, last_start_at, gave_up): (i64, Option<i64>, i64) = connection
+    let (short_runs, last_start_at, gave_up, in_flight): (i64, Option<i64>, i64, i64) = connection
         .query_row(
-            "SELECT short_runs, last_start_at, gave_up FROM agent_keep_awake",
+            "SELECT short_runs, last_start_at, gave_up, in_flight FROM agent_keep_awake",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .expect("defaults");
-    assert_eq!((short_runs, last_start_at, gave_up), (0, None, 0));
+    assert_eq!(
+        (short_runs, last_start_at, gave_up, in_flight),
+        (0, None, 0, 0)
+    );
     let too_many = connection.execute(
         "INSERT INTO agent_keep_awake (agent_id, short_runs) VALUES ('a2', 4)",
         [],

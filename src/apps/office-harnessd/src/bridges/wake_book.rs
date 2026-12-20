@@ -43,6 +43,8 @@ pub enum WakeCause {
     /// The person answered an asleep agent.
     Answer,
     Schedule(ScheduleId),
+    /// The office keeps a CEO awake (0088/FR-002).
+    Office,
 }
 
 impl WakeCause {

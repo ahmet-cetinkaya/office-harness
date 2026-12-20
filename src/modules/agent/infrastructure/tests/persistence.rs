@@ -208,6 +208,7 @@ fn the_keep_awake_row_round_trips_and_goes_with_its_agent() {
         short_runs: 2,
         last_start_at: Some(Timestamp::from_unix_millis(1_700_000_000_500)),
         gave_up: false,
+        is_in_flight: true,
     };
 
     office
@@ -222,6 +223,7 @@ fn the_keep_awake_row_round_trips_and_goes_with_its_agent() {
         short_runs: 3,
         last_start_at: None,
         gave_up: true,
+        is_in_flight: false,
     };
     office
         .agents

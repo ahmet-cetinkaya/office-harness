@@ -5,9 +5,10 @@ use std::sync::Arc;
 use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ExitResult, SessionId};
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::actor_scope::ActorScope;
 use crate::common::continuation::{
     adapter_of, continuation_of, continuation_of_going_to_sleep, replaced_session_note,
     unchecked_session_note,
@@ -111,13 +112,16 @@ impl ResumeAgentHandler {
         }
     }
 
+    /// The office also resumes an agent whose CLI ended by itself (`exited`
+    /// or `failed`), which keeps a CEO awake (0088/FR-003); nobody else does.
+    ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
     /// interrupted, and the errors of a start.
     pub fn resume(&self, agent_id: AgentId) -> Result<ResumeOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&agent)?;
-        if agent.status != AgentStatus::Interrupted {
+        if !is_resumable_by(agent.status, ActorScope::current()) {
             return Err(ApplicationError::Conflict(
                 "the agent is no longer interrupted".to_owned(),
             ));
@@ -438,6 +442,15 @@ impl ResumeAgentHandler {
         self.journal
             .record_start(agent_id, action, &outcome, detail)?;
         outcome
+    }
+}
+
+/// Whether `actor` may resume an agent in `status`.
+fn is_resumable_by(status: AgentStatus, actor: Actor) -> bool {
+    match status {
+        AgentStatus::Interrupted => true,
+        AgentStatus::Exited | AgentStatus::Failed => actor == Actor::Office,
+        _ => false,
     }
 }
 

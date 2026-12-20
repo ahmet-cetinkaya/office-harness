@@ -24,6 +24,8 @@ mod hold_requests;
 mod hook_events;
 mod hook_requests;
 mod idle_sleep_run;
+mod keep_awake_rules;
+mod keep_awake_run;
 mod notification_requests;
 mod office_backup_requests;
 mod options_retry_run;

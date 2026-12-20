@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use agent_application::commands::resume_agent::refusal_reason;
@@ -87,6 +88,35 @@ pub struct ResumeContext {
     pub sessions: Arc<dyn SessionStore>,
     /// Writes the entry of a person who joins a wake on directive.
     pub recorder: WakeRecorder,
+    /// The reason of each keep-awake start in flight, for its record entry
+    /// (0088/FR-002, FR-003).
+    pub office_labels: OfficeLabels,
+}
+
+/// The record label of the office's own start of an agent, kept while that
+/// start runs: the start reads it on its blocking thread, where the actor
+/// scope of the caller does not reach.
+#[derive(Clone, Default)]
+pub struct OfficeLabels {
+    labels: Arc<Mutex<HashMap<AgentId, &'static str>>>,
+}
+
+impl OfficeLabels {
+    pub fn set(&self, agent_id: AgentId, label: &'static str) {
+        self.locked().insert(agent_id, label);
+    }
+
+    pub fn clear(&self, agent_id: AgentId) {
+        self.locked().remove(&agent_id);
+    }
+
+    fn get(&self, agent_id: AgentId) -> Option<&'static str> {
+        self.locked().get(&agent_id).copied()
+    }
+
+    fn locked(&self) -> MutexGuard<'_, HashMap<AgentId, &'static str>> {
+        self.labels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// The person action that a watch follows: the bulk resume of 0013 or the
@@ -595,7 +625,14 @@ impl ResumeContext {
         };
         let label = match actor {
             Actor::Schedule(schedule) => self.labels.get(schedule),
-            Actor::User | Actor::Office | Actor::Agent(_) => None,
+            Actor::Office => request
+                .fields
+                .get("agent_id")
+                .and_then(Value::as_str)
+                .and_then(|text| AgentId::from_str(text).ok())
+                .and_then(|agent_id| self.office_labels.get(agent_id))
+                .map(Arc::from),
+            Actor::User | Actor::Agent(_) => None,
         };
         spawn_blocking(move || {
             let _scope = match label {
