@@ -205,7 +205,7 @@ Depends on: T13, T14.
 
 #### T16: Docs and ship step (done)
 
-`docs/ARCHITECTURE.md` (archive and restore in the hierarchy module, the agent migration with its final number from T2, the snapshot split); living specs: the new living spec `specs/agent-archive/SPEC.md` (the ADDED FRs, PBs, and SCs, History; decided at ship, see Deviations of the spec) and `specs/server-and-terminal/SPEC.md` (MODIFIED 0001/FR-012, History), `specs/agent-hierarchy/SPEC.md` (MODIFIED 0002/SC-005, History), the living spec that holds 0040/FR-001 and FR-007 after 0040 ships (MODIFIED text, History); README where it names the delete; change spec `status: shipped`; folder moved to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
+`docs/ARCHITECTURE.md` (archive and restore in the hierarchy module, the agent migration with its final number from T2, the snapshot split); living specs: the new living spec `specs/living/agent-archive.md` (the ADDED FRs, PBs, and SCs, History; decided at ship, see Deviations of the spec) and `specs/living/server-and-terminal.md` (MODIFIED 0001/FR-012, History), `specs/living/agent-hierarchy.md` (MODIFIED 0002/SC-005, History), the living spec that holds 0040/FR-001 and FR-007 after 0040 ships (MODIFIED text, History); README where it names the delete; change spec `status: shipped`; folder moved to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
 Depends on: T15 and the final verification.
 
 ## Dependencies
