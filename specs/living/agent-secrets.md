@@ -9,7 +9,7 @@ The person saves secrets in the office. The office seals each value and gives it
 Archived change specs merged here:
 
 - [0026-agent-secrets](../changes/archive/0026-agent-secrets/SPEC.md)
-- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates the threat row T3 and A2 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates the threat row T3 and A2 only; its entries are in [Private files out of the agents' reach](agent-confinement.md))
 
 ## How to read this file
 
@@ -200,5 +200,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0026-agent-secrets - 2026-11-23
 - 0049-settings-calm - 2026-12-17 - modified 0026/FR-017 and 0026/FR-018; the change itself is folded into [Settings and About](settings-and-about.md)
 - 0074-ceo-office-control - 2026-12-18
-- 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
+- 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](agent-confinement.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

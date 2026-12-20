@@ -9,10 +9,10 @@ The status of an agent comes exactly from the hooks of its CLI, `claude` first, 
 Archived change specs merged here:
 
 - [0024-cli-hook-status](../changes/archive/0024-cli-hook-status/SPEC.md)
-- [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0024/FR-014 only; its other modified entries are in [Server and terminal](server-and-terminal.md), [Needs-you queue](needs-you-queue.md), and [Idle sleep](idle-sleep.md))
-- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](server-and-terminal.md))
-- [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0024/FR-021, 0024/FR-023, and 0024/SC-008; its change to 0001/FR-020 is in [Server and terminal](server-and-terminal.md))
-- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
+- [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0024/FR-014 only; its other modified entries are in [Server and terminal](../agent-status/server-and-terminal.md), [Needs-you queue](../agent-status/needs-you-queue.md), and [Idle sleep](../agent-status/idle-sleep.md))
+- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](../agent-status/server-and-terminal.md))
+- [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0024/FR-021, 0024/FR-023, and 0024/SC-008; its change to 0001/FR-020 is in [Server and terminal](../agent-status/server-and-terminal.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](agent-confinement.md))
 
 ## How to read this file
 
@@ -24,16 +24,16 @@ Archived change specs merged here:
 
 Changes of other capabilities that this file names:
 
-- 0012: [Directive delivery](directive-delivery.md)
-- 0003: [Agent panel](agent-panel.md)
-- 0015: [Agent state and reports in the hierarchy](agent-reports.md)
-- 0019: [CLI sign-in check before a start](cli-sign-in-check.md)
-- 0007: [Hold switch and agent action limits](hold-and-limits.md)
-- 0018, 0022: [Idle sleep](idle-sleep.md)
-- 0008: [Needs-you queue](needs-you-queue.md)
-- 0005: [Office scene](office-scene.md)
-- 0001, 0053: [Server and terminal](server-and-terminal.md)
-- 0020: [Temporary agents](temporary-agents.md)
+- 0012: [Directive delivery](../agent-status/directive-delivery.md)
+- 0003: [Agent panel](../agent-status/agent-panel.md)
+- 0015: [Agent state and reports in the hierarchy](../agent-status/agent-reports.md)
+- 0019: [CLI sign-in check before a start](../agent-status/cli-sign-in-check.md)
+- 0007: [Hold switch and agent action limits](../agent-status/hold-and-limits.md)
+- 0018, 0022: [Idle sleep](../agent-status/idle-sleep.md)
+- 0008: [Needs-you queue](../agent-status/needs-you-queue.md)
+- 0005: [Office scene](../agent-status/office-scene.md)
+- 0001, 0053: [Server and terminal](../agent-status/server-and-terminal.md)
+- 0020: [Temporary agents](../agent-status/temporary-agents.md)
 
 ## Change 0024: Exact agent status from CLI hooks, `claude` first
 
@@ -69,7 +69,7 @@ The office guesses what an agent does from its terminal output: after a quiet pe
 - **0024/FR-024** (US3): THE SYSTEM SHALL let the person turn the hook status off for the whole office, with the default on. WHEN it is off, THE SYSTEM SHALL make no office settings file, and the change SHALL apply from the next session start and be said so in the setting, as in 0001/FR-023.
 - **0024/FR-025** (US2): THE SYSTEM SHALL NOT end a temp for its idle limit (0020/FR-004) WHILE a permission ask of an exact session of that temp is open, also when its item is gone.
 
-This change modified: 0001/FR-014, 0001/FR-020, 0008/FR-002, 0012/FR-002, 0018/FR-002, and Assumption A1 of 0001 and A3 of 0003 for `claude` sessions. The final text of 0001/FR-014, 0001/FR-020, 0012/FR-002, and 0018/FR-002 is under the change that owns each id. The final text of 0008/FR-002 is under [Change 0008](needs-you-queue.md).
+This change modified: 0001/FR-014, 0001/FR-020, 0008/FR-002, 0012/FR-002, 0018/FR-002, and Assumption A1 of 0001 and A3 of 0003 for `claude` sessions. The final text of 0001/FR-014, 0001/FR-020, 0012/FR-002, and 0018/FR-002 is under the change that owns each id. The final text of 0008/FR-002 is under [Change 0008](../agent-status/needs-you-queue.md).
 
 ### Preserved behaviors
 
@@ -185,7 +185,7 @@ The bare `A1` to `A10` in the text above name these assumptions of 0024.
 - **0057/FR-006** (US3): THE SYSTEM SHALL make each status hook read the session secret only from its own environment, send the office only the event kind and whether the report comes from a helper sub-agent, put neither the secret nor any content of the CLI's payload on the command line of any process, and end within the 2 seconds of 0024/FR-006 with the result that the CLI reads as no effect and with nothing on its output, in every case: report accepted, refused, not delivered, timed out, or its sending program missing; and THE SYSTEM SHALL make the CLI wait for each status hook, so that the reports of a session reach the office in the order of their events (0024/A2).
 - **0057/FR-007** (US1): WHEN the person submits input to an exact `codex` session with no open turn and no accepted report follows within 1 second, THE SYSTEM SHALL follow the estimated rules for that session until the next accepted report, and SHALL show `estimated` as its status source with the reason `work without a report`.
 
-This change modified: 0001/FR-020, 0024/FR-021, 0024/FR-023, 0024/SC-008, 0053/PB-1, and 0024 User story 3 scenario 6 (for `codex` sessions). The final text of 0024/FR-021, 0024/FR-023, and 0024/SC-008 is under Change 0024. The final text of 0001/FR-020 is under [Change 0001](server-and-terminal.md).
+This change modified: 0001/FR-020, 0024/FR-021, 0024/FR-023, 0024/SC-008, 0053/PB-1, and 0024 User story 3 scenario 6 (for `codex` sessions). The final text of 0024/FR-021, 0024/FR-023, and 0024/SC-008 is under Change 0024. The final text of 0001/FR-020 is under [Change 0001](../agent-status/server-and-terminal.md).
 
 ### Terms
 
@@ -331,7 +331,7 @@ An agent that sits idle at its prompt keeps changing between `working` and `wait
 - Q: Which other rules that speak of output change their meaning? → A: 0024/FR-014 and 0008/SC-005 now mean visible output, and the rationale of 0022/A10 changes with FR-002; they are listed as MODIFIED. Decided in review, 2026-12-12.
 
 
-This change modified 0001/FR-014, 0024/FR-014, 0008/SC-005, and 0022/A10. The final text of 0024/FR-014 is under Change 0024. The final text of 0001/FR-014 is under [Change 0001](server-and-terminal.md), of 0008/SC-005 under [Change 0008](needs-you-queue.md), and of 0022/A10 under [Change 0022](idle-sleep.md).
+This change modified 0001/FR-014, 0024/FR-014, 0008/SC-005, and 0022/A10. The final text of 0024/FR-014 is under Change 0024. The final text of 0001/FR-014 is under [Change 0001](../agent-status/server-and-terminal.md), of 0008/SC-005 under [Change 0008](../agent-status/needs-you-queue.md), and of 0022/A10 under [Change 0022](../agent-status/idle-sleep.md).
 
 ## History
 
