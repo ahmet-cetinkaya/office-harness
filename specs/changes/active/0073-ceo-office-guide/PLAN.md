@@ -310,6 +310,8 @@ Each PR reverts on its own; PR B first. Script 0018 adds one table that an older
 
 Deviation 1 (T1). Deviation 2 (the record length) only if T3 finds a limit on the detail of an action record. The run adds any other here and in the spec.
 
+Deviation 3 (T9, T10). 0068 has not shipped, so the ship step waits as the plan says: PR B carries the docs of T10 (`docs/ARCHITECTURE.md`, `docs/using-the-app.md`, `CHANGELOG.md`) but not the living specs, the spec status `shipped`, or the move to `specs/changes/archive/`. The real desktop app could not be built on the machine of the run (no GTK libraries), so the hands-on run of T9 is the browser build with the mock core plus the host tests on the real server; the owner's runs with a real CEO are listed in the PR text and are not run.
+
 ## Risks
 
 - **Guide wording:** the default guide is the product of this change, and a real CEO may still misread a part of it. SC-002 is the owner's check with 10 runs, and a failed point revises the text in PR B before it merges.
