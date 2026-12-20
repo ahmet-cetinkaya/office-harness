@@ -1,10 +1,10 @@
 ---
-status: draft
+status: in_progress
 shape: full
 capability: agent-briefing
 supersedes:
-approved_by:
-approved_at:
+approved_by: owner (plan gate, owner proxy)
+approved_at: 2026-12-20
 ---
 
 # 0079: A system prompt for each agent, editable in Expert mode

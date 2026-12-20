@@ -1,9 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/active/0079-system-prompt-and-brief/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: owner (plan gate, owner proxy)
+approved_at: 2026-12-20
 ---
 
 # Plan: A system prompt for each agent, editable in Expert mode (0079)
