@@ -68,7 +68,7 @@ Pure module `modules/report/models/issue-text.ts`: title, body (Context, Details
 Add `reportName` to `FailureMessage` (D3); set it at every use; classify the inline errors of Context against the Terms (error display or not) and convert the ones that are error displays; D1 modal rule in the shared component. Acceptance: a unit or e2e test that fails when a `FailureMessage` has no fixed name; SC-002 walk through the views; keyboard order and the unchanged announcement (SC-008).
 
 ### T6 Spec ship and docs (A12; the merge of MODIFIED entries)
-Merge the deltas into the living specs named in A12 (create `specs/issue-reporting/SPEC.md`), archive the change directory, update `docs/using-the-app.md` (the Office view and the Report button). Acceptance: the ship checks of the spec contract (links resolve, size limits); public-text scan clean.
+Merge the deltas into the living specs named in A12 (create `specs/living/issue-reporting.md`), archive the change directory, update `docs/using-the-app.md` (the Office view and the Report button). Acceptance: the ship checks of the spec contract (links resolve, size limits); public-text scan clean.
 
 ### T7 Final verification
 `/ac:verify`: all gates on the delivered state, with the criterion table; the memory budget (D7), the GitHub behavior of A15 (record it, hands-on rows waived by the owner's decision of 2026-12-17).

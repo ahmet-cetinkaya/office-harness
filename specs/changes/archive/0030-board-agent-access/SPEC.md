@@ -15,7 +15,7 @@ The person works on the task board of 0027, 0028, and 0029. This change lets the
 ## Context
 
 - The owner decided on 2026-11-28 that the board is read and changed by the person and by agents whose role is CEO or team lead (0002/FR-001); a member agent cannot (Clarifications).
-- This change depends on 0027, 0028, and 0029 (the board, the cards, the rules, the conflict refusal, the editing), on 0002 (the roles and the refusal of an agent request), on 0007 (the hold and the rate limits), and on 0001 (the action record). It extends the capability `task-board`. Ids such as `0028/FR-001` point to the living spec `specs/task-board/SPEC.md` once 0027, 0028, and 0029 ship.
+- This change depends on 0027, 0028, and 0029 (the board, the cards, the rules, the conflict refusal, the editing), on 0002 (the roles and the refusal of an agent request), on 0007 (the hold and the rate limits), and on 0001 (the action record). It extends the capability `task-board`. Ids such as `0028/FR-001` point to the living spec `specs/living/task-board.md` once 0027, 0028, and 0029 ship.
 - This change modifies four living requirements (MODIFIED below) and changes two preserved statements of the earlier changes: 0027/PB-4 and 0029/PB-3 state that the agent's connection gets no board request; from this change they hold for every agent except a board agent.
 - The requirements describe behavior only. The plan decides how to build them.
 

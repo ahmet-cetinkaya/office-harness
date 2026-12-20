@@ -13,7 +13,7 @@ The task board of 0027 holds cards with a title, an optional note, and a status.
 
 ## Context
 
-- This change depends on 0027 (the board, the card, the columns, the text rules, the card details, and the announcements) and on 0028 (the conflict refusal and the not-kept handling) and on 0001 and 0020 (agents, projects, and a temp that ends). The requirements of 0027 are in the living spec `specs/task-board/SPEC.md` once 0027 ships; ids such as `0028/FR-001` point to them. Terms of 0027 apply here.
+- This change depends on 0027 (the board, the card, the columns, the text rules, the card details, and the announcements) and on 0028 (the conflict refusal and the not-kept handling) and on 0001 and 0020 (agents, projects, and a temp that ends). The requirements of 0027 are in the living spec `specs/living/task-board.md` once 0027 ships; ids such as `0028/FR-001` point to them. Terms of 0027 apply here.
 - It extends the capability `task-board`: all requirements below are ADDED; none of 0027 is modified. The conflict rule of 0028/FR-001 and the not-kept handling of 0028/FR-002 apply to every change below.
 - Undo of a delete, ordering inside a column, and a time of the last change stay out, as in 0027. The project switcher of the panel (0003/FR-005) filters the board, by owner decision of 2026-11-28 (FR-007 and FR-008).
 - The requirements describe behavior only. The plan decides how to build them.
