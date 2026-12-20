@@ -799,20 +799,7 @@ impl AgentGateway {
             self.forget_deleted_agents();
         }
         self.record_refused_person_create(request, &response);
-        if let Some(minutes) = kept_idle_minutes(request, &response) {
-            // The change applies at once, not at the next round (0018/FR-001).
-            if let Some(setting) = self.idle_setting.get() {
-                setting.apply(minutes);
-            }
-        }
-        if switched_agent_schedules_off(request, &response) {
-            // Every agent-made schedule that is on goes off with the setting
-            // (0035/FR-008); the setting is already stored, so a request of an
-            // agent that follows is refused.
-            if let Some(schedules) = self.schedules.get() {
-                schedules.switch_off_agent_schedules();
-            }
-        }
+        self.apply_kept_settings(request, &response);
         if request.kind == PROJECT_DELETE_REQUEST && matches!(response, Response::Success { .. }) {
             self.stale_project_items(request);
         }
@@ -849,6 +836,25 @@ impl AgentGateway {
             start,
             changed,
             is_persona_changed,
+        }
+    }
+
+    /// A kept setting that applies at once: the idle time, and the switch of
+    /// the schedules that agents made.
+    fn apply_kept_settings(&self, request: &Request, response: &Response) {
+        if let Some(minutes) = kept_idle_minutes(request, response) {
+            // The change applies at once, not at the next round (0018/FR-001).
+            if let Some(setting) = self.idle_setting.get() {
+                setting.apply(minutes);
+            }
+        }
+        if switched_agent_schedules_off(request, response) {
+            // Every agent-made schedule that is on goes off with the setting
+            // (0035/FR-008); the setting is already stored, so a request of an
+            // agent that follows is refused.
+            if let Some(schedules) = self.schedules.get() {
+                schedules.switch_off_agent_schedules();
+            }
         }
     }
 
