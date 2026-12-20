@@ -63,7 +63,9 @@ tauri-build = "=2.7.4"
 # OS notifications for the 0003 panel (research R7, plan D7).
 tauri-plugin-notification = "=2.8.1"
 # Save and open dialogs for the 0009 template files; used from Rust only (plan D6).
-tauri-plugin-dialog = "=2.8.4"
+# On Linux the dialogs go through the XDG desktop portal, so each desktop shows its own
+# file chooser (the Qt one on KDE, the GTK one on GNOME); without a portal, zenity.
+tauri-plugin-dialog = { version = "=2.8.4", default-features = false, features = ["xdg-portal"] }
 # Opens the 0042 About links in the system browser; the core allows only repository pages.
 open = "=5.4.5"
 # The system clipboard for the 0038 terminal copy and paste, without the webview's paste prompt.

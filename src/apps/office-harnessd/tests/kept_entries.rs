@@ -1003,15 +1003,20 @@ async fn five_targets_with_eight_minutes_counted_are_withdrawn_two_minutes_after
         (LOWER_BOUND..UPPER_BOUND).contains(&waited),
         "withdrawn after {waited:?}"
     );
+    // Each record follows the removal of its own row, so the record of the
+    // last target withdrawn may come just after the rows are all gone.
     for target in &world.targets {
-        assert!(
-            world
-                .audit(&target.id, "directive")
-                .iter()
-                .any(|row| row.says("not typed within 10 minutes")),
-            "{}",
-            target.name
-        );
+        wait_until_by(
+            &format!("the withdrawal record of {}", target.name),
+            Instant::now() + WAIT_LIMIT,
+            || {
+                world
+                    .audit(&target.id, "directive")
+                    .iter()
+                    .any(|row| row.says("not typed within 10 minutes"))
+            },
+        )
+        .await;
     }
     drop(database);
     world.stop().await;
