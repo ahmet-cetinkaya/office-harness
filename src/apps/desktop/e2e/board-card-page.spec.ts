@@ -352,7 +352,7 @@ test("with the keyboard alone the person opens a card, edits its title and body,
   ]);
 });
 
-const NARROW_WITH_PANEL = [
+const NARROW_VIEWPORTS = [
   { width: 960, height: 540 },
   { width: 1000, height: 600 },
   { width: 360, height: 800 },
@@ -360,7 +360,11 @@ const NARROW_WITH_PANEL = [
 ];
 const LONG_NAMES = ["Documentation of the whole site", "Docs", "X".repeat(40)];
 
-test("every part of every card stays inside its card at 960 and 1000 px with the agent panel open, at 360 px, and at 200% zoom (0090/SC-002)", async ({
+// The e2e app has no agent panel to open, so the narrow viewports stand in
+// for the width that an open panel leaves to the board.
+const LONG_ASSIGNEE = { ...ADA, name: "Ada ".repeat(12).trim() };
+
+test("every part of every card, with a long assignee name, stays inside its card and clips nothing at 960, 1000, 640 by 360, and 360 px (0090/SC-002)", async ({
   page,
 }) => {
   const projects = LONG_NAMES.map((name, index) => ({
@@ -378,16 +382,28 @@ test("every part of every card stays inside its card at 960 and 1000 px with the
     attachmentCount: index % 2,
     changedAt: Date.now() - 60_000,
   }));
-  await openBoard(page, cards, { projects });
+  await openBoard(page, cards, {
+    projects,
+    agents: [LONG_ASSIGNEE, BOB],
+  });
 
-  for (const viewport of NARROW_WITH_PANEL) {
+  for (const viewport of NARROW_VIEWPORTS) {
     await page.setViewportSize(viewport);
     await expect(titleButton(page, cards[0].title)).toBeVisible();
     const outside = await page.evaluate(() =>
       [...document.querySelectorAll("li[data-card-id]")].flatMap((card) => {
         const edge = card.getBoundingClientRect().right;
         return [...card.querySelectorAll("[data-part], button")]
-          .filter((part) => part.getBoundingClientRect().right > edge + 0.5)
+          .filter(
+            (part) =>
+              part.getBoundingClientRect().right > edge + 0.5 ||
+              // Only the parts are measured for clipping: the title button
+              // is squeezed by the menu button in a 54 px card at 960 px.
+              (part.hasAttribute("data-part") &&
+                part.scrollWidth > part.clientWidth &&
+                // The project chip ends in an ellipsis on purpose.
+                getComputedStyle(part).textOverflow !== "ellipsis"),
+          )
           .map((part) => part.getAttribute("data-part") ?? part.tagName);
       }),
     );

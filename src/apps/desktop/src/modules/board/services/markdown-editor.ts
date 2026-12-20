@@ -58,6 +58,7 @@ const BLOCKED_LINK_CLASS = "blocked-link";
 const IMAGE_TEXT_CLASS = "image-text";
 const HIDDEN_CHARACTER_CLASS = "hidden-character";
 const PLACEHOLDER_TEXT = "Write the description";
+const HARD_BREAK_NAME = "hardbreak";
 const BLOCKED_ADDRESS_CLASS = "blocked-address";
 const SIGNED_CHARACTER_CLASS = "signed-character";
 const HTML_NODE_NAME = "html";
@@ -302,7 +303,17 @@ const visibleHtmlRendering = htmlSchema.extendSchema((previous) => (ctx) => ({
 
 // A paragraph with no content is written as an empty text, never as the
 // `<br />` line of the preset. A node with no children would stop the
-// serializer on an empty task list item, and the editor with it.
+// serializer on an empty task list item, and the editor with it. A paragraph
+// of only line breaks is the same: the preset drops a last line break, which
+// leaves no children.
+const isOnlyLineBreaks = (node: ProseNode): boolean => {
+  let onlyBreaks = true;
+  node.forEach((child) => {
+    if (child.type.name !== HARD_BREAK_NAME) onlyBreaks = false;
+  });
+  return onlyBreaks;
+};
+
 const emptyLineAsEmptyText = paragraphSchema.extendSchema(
   (previous) => (ctx) => {
     const spec = previous(ctx);
@@ -311,7 +322,9 @@ const emptyLineAsEmptyText = paragraphSchema.extendSchema(
       toMarkdown: {
         ...spec.toMarkdown,
         runner: (state, node) => {
-          if (node.content.size > 0) return spec.toMarkdown.runner(state, node);
+          if (!isOnlyLineBreaks(node)) {
+            return spec.toMarkdown.runner(state, node);
+          }
           state.openNode("paragraph");
           state.addNode("text", undefined, "");
           state.closeNode();
@@ -400,7 +413,8 @@ const blockedLinkAddresses = $prose(
                 Decoration.widget(
                   parentPosition + 1 + offset + child.nodeSize,
                   blockedAddressWidget(String(mark.attrs.href)),
-                  { side: 1 },
+                  // No marks, so the address is not drawn inside the next anchor.
+                  { side: 1, marks: [] },
                 ),
               );
             });

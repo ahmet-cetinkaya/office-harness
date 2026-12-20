@@ -742,3 +742,33 @@ test("an opened task list keeps both items after a one-word edit (0090/FR-004)",
   expect(kept).toMatch(/^[-*] \[ \] first more$/m);
   expect(kept).toMatch(/^[-*] \[x\] second$/m);
 });
+
+test("a line break typed in an empty task item keeps the typed text and the editor keeps reporting (0090/FR-004)", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  const { card, editor } = await openEditor(page, "");
+
+  await editor.click();
+  await page.keyboard.type("- [ ] ");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("after the break");
+  await save(card);
+
+  expect(failures).toEqual([]);
+  expect(await keptNote(page)).toContain("after the break");
+});
+
+test("a refused link directly followed by an allowed link shows its address outside both anchors (0090/FR-005)", async ({
+  page,
+}) => {
+  const { editor } = await openEditor(
+    page,
+    "[bad](/etc/passwd)[good](https://example.com/p)",
+  );
+
+  await expect(editor.locator("a[href]")).toHaveCount(1);
+  await expect(editor.getByText("(/etc/passwd)")).toBeVisible();
+  await expect(editor.locator("a[href]").getByText("passwd")).toHaveCount(0);
+});
