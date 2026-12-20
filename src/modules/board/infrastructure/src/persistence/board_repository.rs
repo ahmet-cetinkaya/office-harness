@@ -46,12 +46,15 @@ pub(super) fn storage_failure(error: &rusqlite::Error) -> BoardApplicationError 
     }
 }
 
-/// `SELECT_CARD` with the note cut to its start, so that a list does not read
-/// every whole note. SQLite counts characters in `substr`, and `body_start`
-/// applies the one rule again on what it gets.
+/// The columns of `SELECT_CARD` with the note cut to its start, so that a
+/// list does not read every whole note. SQLite counts characters in `substr`,
+/// and `body_start` applies the one rule again on what it gets.
 fn select_summary() -> String {
-    let start = format!("substr(note, 1, {BODY_START_CHARACTERS})");
-    format!("{} ORDER BY seq", SELECT_CARD.replacen("note", &start, 1))
+    format!(
+        "SELECT id, title, substr(note, 1, {BODY_START_CHARACTERS}), status, project_id, \
+         assignee_id, changed_by, changed_by_name, seq, version, revision, created_at, \
+         changed_at FROM board_cards ORDER BY seq"
+    )
 }
 
 /// The columns of one card as stored, before they are checked.

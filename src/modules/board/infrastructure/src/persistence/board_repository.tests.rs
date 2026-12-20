@@ -143,6 +143,25 @@ fn a_status_outside_the_four_is_refused_by_the_table() {
     assert!(result.is_err());
 }
 
+/// A long note of characters of one, two, three, and four bytes keeps its
+/// first `BODY_START_CHARACTERS` characters, whole, in the list.
+#[test]
+fn the_list_carries_the_start_of_a_long_multi_byte_note() {
+    let repository = memory_repository();
+    let note: String = "a\u{e9}\u{20ac}\u{1f600}".repeat(NOTE_MAX_CHARS / 4);
+    let card = NewCard {
+        note: CardNote::parse(&note).expect("note"),
+        ..new_card(1, CardStatus::Todo)
+    };
+    repository.insert(&card).expect("insert");
+
+    let listed = repository.list().expect("list");
+
+    let expected: String = note.chars().take(BODY_START_CHARACTERS).collect();
+    assert_eq!(listed[0].body_start, expected);
+    assert_eq!(listed[0].body_start.chars().count(), BODY_START_CHARACTERS);
+}
+
 #[test]
 fn the_list_has_no_notes_and_follows_seq() {
     let repository = memory_repository();
