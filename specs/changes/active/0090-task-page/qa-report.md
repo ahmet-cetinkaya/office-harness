@@ -132,3 +132,29 @@ Steps: in the Tasks view with the agent panel on the right (the default split), 
 - The first open of the editor adds one app style sheet (`markdown-editor-*.css`) to the page; it is an app file and is not caused by any text.
 - With the keyboard alone, Tab reached the new card after 55 presses; the arrow keys for moving between cards are P3 (FR-016).
 - The "agent-written card" test used a stub agent connection, so the real agent tooling was not used.
+
+## P1 re-verification at bd448ef
+
+Run on the head bd448ef (after the merge of `main` at 1e99351) with a clean tree. Hands-on rows and the `bun test` results on unchanged modules come from the earlier run on c1a7aae.
+
+| Check | Status | Observable |
+| --- | --- | --- |
+| `bun run e2e` | PASS | 1427 passed, 1 skipped, 0 failed (7.6 min), on private port 4291 because another agent's `vite preview` held port 4173; the `localhost:4173` check in `board-markdown.spec.ts` was patched for the run and reverted |
+| `cargo fmt --check` | PASS | exit 0 |
+| `cargo clippy --workspace --exclude office-harness-desktop --all-targets -- -D warnings` | PASS | exit 0 with the pinned 1.100.0 toolchain |
+| `cargo test -p office-harnessd` migrations, board, board_agent, board_editing | PASS | 11, 8, 8, 18 passed, 0 failed |
+| `bun run check`, `lint`, `format:check` | PASS | 2324 files, 0 errors, 0 warnings; lint and format exit 0 |
+| `bun test src scripts` | PASS | 2819 pass, 0 fail |
+
+Limit: the desktop crate `office-harness-desktop` is outside the clippy run (it needs GTK development files that this shell does not have); no file in it changed since 9cb8b34, and its clippy passed in the earlier run.
+
+## Independent reviews of the editor (T4 and T9)
+
+Each review was read-only, in a fresh context, and ran on the code, not on a summary.
+
+- T9, round 1: changes requested. Round 2: changes requested (a lone `<br>` was lost, and a drop into a table cell skipped the guard). Round 3: both closed; a new regression from `stopPropagation` on the drop guard was found and removed.
+- c1a7aae and d4f6980 (task item, refused link address, card layout): changes requested, two findings, both fixed in bd448ef with tests.
+  - Medium, FR-004: an empty task item was saved as `- [ ] ` and lost its check on reopen. It is now saved with an encoded space after the check and reads back as a task item.
+  - Low: the address widget after a refused link was rebuilt on every change. It now has a key.
+- The c1a7aae patch added `emptyLineAsEmptyText`, which treats a paragraph of only line breaks as empty. The earlier verify run found that case uncovered; d4f6980 covers it with a test.
+- No review of the final head changes the FR-005 result: no raw HTML, link or image path was added.
