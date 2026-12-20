@@ -1955,7 +1955,7 @@ const DAY: i64 = 24 * HOUR;
 fn temp_cli_body(records: &Path) -> String {
     let folder = records.display();
     format!(
-        "env > {folder}/temp-$$.part\nmv {folder}/temp-$$.part {folder}/temp-$$.env\n\
+        "env > {folder}/temp-$unique.part\nmv {folder}/temp-$unique.part {folder}/temp-$unique.env\n\
          echo ready\nstty raw echo\ncat >> {folder}/typed-temp"
     )
 }

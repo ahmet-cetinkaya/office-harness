@@ -6,7 +6,8 @@ use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, Objective, Persona, TaskSource,
+    AgentChangeMark, AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark,
+    DefinitionApproval, DefinitionWrite, DisplayName, Objective, PendingValue, Persona, TaskSource,
     TaskText, TempMark, creator_text, parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
@@ -388,6 +389,22 @@ impl AgentRepository {
         current: &Agent,
         next: &Agent,
     ) -> Result<DefinitionOutcome, PersistenceError> {
+        Ok(self
+            .update_definition_approved(current, next, &DefinitionApproval::default())?
+            .outcome)
+    }
+
+    /// As [`Self::update_definition`], with the approved columns of the
+    /// changed command and working folder written in the same transaction.
+    ///
+    /// # Errors
+    /// As [`Self::update_definition`].
+    pub fn update_definition_approved(
+        &self,
+        current: &Agent,
+        next: &Agent,
+        approval: &DefinitionApproval,
+    ) -> Result<DefinitionWrite, PersistenceError> {
         let locked_fields: Vec<DefinitionField> = current
             .changed_fields(next)
             .into_iter()
@@ -396,11 +413,13 @@ impl AgentRepository {
         self.connection.with(|connection| {
             let transaction = connection.transaction()?;
             let written = write_definition(&transaction, current, next, !locked_fields.is_empty())?;
+            let mut dropped_pending = Vec::new();
             let outcome = match written {
                 Written::Row => {
                     if !locked_fields.is_empty() {
                         fill_session_origin(&transaction, current)?;
                     }
+                    dropped_pending = write_approval(&transaction, current, next, approval)?;
                     read_agent(&transaction, current.id)?
                         .map_or(DefinitionOutcome::NotFound, |agent| {
                             DefinitionOutcome::Kept(Box::new(agent))
@@ -411,7 +430,149 @@ impl AgentRepository {
                 Written::UnknownProject => DefinitionOutcome::UnknownProject,
             };
             transaction.commit()?;
-            Ok(outcome)
+            Ok(DefinitionWrite {
+                outcome,
+                dropped_pending,
+            })
+        })
+    }
+
+    /// Copies the stored command and working folder to the approved ones and
+    /// clears both agent-change marks.
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn approve_current(&self, id: AgentId) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET approved_command = command, \
+                 approved_folder = COALESCE(working_folder, ''), \
+                 agent_command_by = NULL, agent_command_at = NULL, \
+                 agent_folder_by = NULL, agent_folder_at = NULL WHERE id = ?1",
+                [id.to_string()],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// Stores a pending own change; a newer value of the field replaces it.
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn set_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+        value: &str,
+        item_id: &str,
+    ) -> Result<(), PersistenceError> {
+        let columns = columns_of(field);
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                &format!(
+                    "UPDATE agent_agents SET {} = ?2, pending_item_id = ?3 WHERE id = ?1",
+                    columns.pending
+                ),
+                params![id.to_string(), value, item_id],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// Returns the pending value of a field and clears it.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn take_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<Option<PendingValue>, PersistenceError> {
+        self.connection.with(|connection| {
+            let transaction = connection.transaction()?;
+            let taken = read_pending(&transaction, id, field)?;
+            if taken.is_some() {
+                clear_pending_column(&transaction, id, field)?;
+            }
+            transaction.commit()?;
+            Ok(taken)
+        })
+    }
+
+    /// Clears the pending value of a field; true when there was one.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn clear_pending(
+        &self,
+        id: AgentId,
+        field: ApprovedField,
+    ) -> Result<bool, PersistenceError> {
+        Ok(self.take_pending(id, field)?.is_some())
+    }
+
+    /// The approved values, the agent-change marks, and the pending values;
+    /// `None` when no agent has the id.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn approved_settings(
+        &self,
+        id: AgentId,
+    ) -> Result<Option<ApprovedSettings>, PersistenceError> {
+        self.connection.with(|connection| {
+            let row = connection
+                .query_row(
+                    "SELECT approved_command, approved_folder, \
+                     agent_command_by, agent_command_at, agent_folder_by, agent_folder_at, \
+                     pending_command, pending_folder, pending_item_id \
+                     FROM agent_agents WHERE id = ?1",
+                    [id.to_string()],
+                    |row| {
+                        Ok((
+                            row.get::<_, Option<String>>(0)?,
+                            row.get::<_, Option<String>>(1)?,
+                            (
+                                row.get::<_, Option<String>>(2)?,
+                                row.get::<_, Option<i64>>(3)?,
+                            ),
+                            (
+                                row.get::<_, Option<String>>(4)?,
+                                row.get::<_, Option<i64>>(5)?,
+                            ),
+                            row.get::<_, Option<String>>(6)?,
+                            row.get::<_, Option<String>>(7)?,
+                            row.get::<_, Option<String>>(8)?,
+                        ))
+                    },
+                )
+                .optional()?;
+            Ok(row.map(
+                |(
+                    command,
+                    folder,
+                    command_mark,
+                    folder_mark,
+                    pending_command,
+                    pending_folder,
+                    item,
+                )| {
+                    let pending = |value: Option<String>| {
+                        value.map(|value| PendingValue {
+                            value,
+                            item_id: item.clone(),
+                        })
+                    };
+                    ApprovedSettings {
+                        command,
+                        folder,
+                        command_changed_by_agent: change_mark(command_mark),
+                        folder_changed_by_agent: change_mark(folder_mark),
+                        pending_command: pending(pending_command),
+                        pending_folder: pending(pending_folder),
+                    }
+                },
+            ))
         })
     }
 
@@ -446,6 +607,142 @@ impl AgentRepository {
             Ok(changed)
         })
     }
+}
+
+/// The columns that one approved field uses.
+struct ApprovedColumns {
+    approved: &'static str,
+    agent_by: &'static str,
+    agent_at: &'static str,
+    pending: &'static str,
+}
+
+const fn columns_of(field: ApprovedField) -> ApprovedColumns {
+    match field {
+        ApprovedField::Command => ApprovedColumns {
+            approved: "approved_command",
+            agent_by: "agent_command_by",
+            agent_at: "agent_command_at",
+            pending: "pending_command",
+        },
+        ApprovedField::WorkingFolder => ApprovedColumns {
+            approved: "approved_folder",
+            agent_by: "agent_folder_by",
+            agent_at: "agent_folder_at",
+            pending: "pending_folder",
+        },
+    }
+}
+
+/// A mark that is half stored, or whose id the domain cannot read, reads as
+/// no mark: the next change overwrites it.
+fn change_mark((by, at): (Option<String>, Option<i64>)) -> Option<AgentChangeMark> {
+    let (Some(by), Some(at)) = (by, at) else {
+        return None;
+    };
+    Some(AgentChangeMark {
+        agent_id: by.parse().ok()?,
+        at: Timestamp::from_unix_millis(at),
+    })
+}
+
+/// Writes the approved columns of the command and the working folder that the
+/// kept save changed, and returns the pending changes that the person's save
+/// dropped.
+fn write_approval(
+    connection: &Connection,
+    current: &Agent,
+    next: &Agent,
+    approval: &DefinitionApproval,
+) -> Result<Vec<ApprovedField>, PersistenceError> {
+    let mut dropped = Vec::new();
+    for field in current
+        .changed_fields(next)
+        .into_iter()
+        .filter_map(ApprovedField::from_definition)
+    {
+        if approval.is_person_approved {
+            let value = match field {
+                ApprovedField::Command => next.command.as_str().to_owned(),
+                ApprovedField::WorkingFolder => next
+                    .working_folder
+                    .as_ref()
+                    .map_or_default(|folder| folder.to_string_lossy().into_owned()),
+            };
+            let columns = columns_of(field);
+            connection.execute(
+                &format!(
+                    "UPDATE agent_agents SET {} = ?2, {} = NULL, {} = NULL WHERE id = ?1",
+                    columns.approved, columns.agent_by, columns.agent_at
+                ),
+                params![current.id.to_string(), value],
+            )?;
+            if read_pending(connection, current.id, field)?.is_some() {
+                clear_pending_column(connection, current.id, field)?;
+                dropped.push(field);
+            }
+        } else if let Some(mark) = approval.agent_change {
+            let columns = columns_of(field);
+            connection.execute(
+                &format!(
+                    "UPDATE agent_agents SET {} = ?2, {} = ?3 WHERE id = ?1",
+                    columns.agent_by, columns.agent_at
+                ),
+                params![
+                    current.id.to_string(),
+                    mark.agent_id.to_string(),
+                    mark.at.as_unix_millis()
+                ],
+            )?;
+        }
+    }
+    Ok(dropped)
+}
+
+fn read_pending(
+    connection: &Connection,
+    id: AgentId,
+    field: ApprovedField,
+) -> Result<Option<PendingValue>, PersistenceError> {
+    let columns = columns_of(field);
+    let row = connection
+        .query_row(
+            &format!(
+                "SELECT {}, pending_item_id FROM agent_agents WHERE id = ?1",
+                columns.pending
+            ),
+            [id.to_string()],
+            |row| {
+                Ok((
+                    row.get::<_, Option<String>>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(row.and_then(|(value, item_id)| value.map(|value| PendingValue { value, item_id })))
+}
+
+/// Clears one pending column, and the item id when no pending value is left.
+fn clear_pending_column(
+    connection: &Connection,
+    id: AgentId,
+    field: ApprovedField,
+) -> Result<(), PersistenceError> {
+    let columns = columns_of(field);
+    connection.execute(
+        &format!(
+            "UPDATE agent_agents SET {} = NULL WHERE id = ?1",
+            columns.pending
+        ),
+        [id.to_string()],
+    )?;
+    connection.execute(
+        "UPDATE agent_agents SET pending_item_id = NULL \
+         WHERE id = ?1 AND pending_command IS NULL AND pending_folder IS NULL",
+        [id.to_string()],
+    )?;
+    Ok(())
 }
 
 fn read_agent(connection: &Connection, id: AgentId) -> Result<Option<Agent>, PersistenceError> {

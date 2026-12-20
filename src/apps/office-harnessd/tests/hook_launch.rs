@@ -25,11 +25,21 @@ const SETTINGS_OPTION: &str = "--settings";
 /// A session that writes its arguments and the hook secret of its
 /// environment to the records folder.
 fn claude_script(records: &Path) -> String {
+    let arguments = arguments_record(records);
     let records = records.display();
     format!(
-        "echo \"$@\" > {records}/args; printf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > {records}/secret; \
+        "{arguments}; printf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > {records}/secret; \
          echo ready; sleep 60"
     )
+}
+
+/// The shell line that writes the arguments of a start to the `args` record.
+/// The line goes to a temporary name that is renamed into place when whole:
+/// a shell writes a line longer than its output buffer in parts (1 KB on
+/// macOS), so a reader of the record itself could see the first part only.
+fn arguments_record(records: &Path) -> String {
+    let records = records.display();
+    format!("echo \"$@\" > {records}/args.partial && mv {records}/args.partial {records}/args")
 }
 
 async fn open_with(command: &str, script: impl Fn(&Path) -> String) -> (Office, Client, String) {
@@ -54,16 +64,9 @@ async fn recorded(office: &Office, name: &str) -> String {
     wait_for("the CLI's record", || std::fs::read_to_string(&path).ok()).await
 }
 
-/// The shell creates the record empty before it writes the line, so an empty
-/// read is a record that is not complete yet.
+/// The arguments of the start, whole: see `arguments_record`.
 async fn recorded_arguments(office: &Office) -> String {
-    let path = office.records_path().join("args");
-    wait_for("the CLI's arguments", || {
-        std::fs::read_to_string(&path)
-            .ok()
-            .filter(|arguments| !arguments.is_empty())
-    })
-    .await
+    recorded(office, "args").await
 }
 
 fn hook_files(office: &Office) -> Vec<PathBuf> {
@@ -209,8 +212,7 @@ async fn the_hooks_and_settings_of_the_person_stay_byte_for_byte_through_a_sessi
 async fn a_session_that_exits_or_fails_or_stops_with_the_server_leaves_no_file() {
     for (name, ending) in [("exit", "exit 0"), ("failure", "exit 3")] {
         let (office, mut client, agent) = open_with("claude", |records| {
-            let records = records.display();
-            format!("echo \"$@\" > {records}/args; sleep 1; {ending}")
+            format!("{}; sleep 1; {ending}", arguments_record(records))
         })
         .await;
         client.start(&agent).await;

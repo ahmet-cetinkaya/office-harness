@@ -123,6 +123,31 @@ impl SessionProcessRepository {
         })
     }
 
+    /// Points a CLI row at another process, which stays open.
+    ///
+    /// # Errors
+    /// A storage failure, or a start time that does not fit the database.
+    pub fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PersistenceError> {
+        let started_at = integer_of(process.started_at)?;
+        self.connection.with(|connection| {
+            connection.execute(
+                "UPDATE agent_session_processes SET pid = ?2, started_at = ?3, \
+                 command_hash = ?4, command_display = ?5, boot = ?6 \
+                 WHERE id = ?1 AND kind = ?7",
+                params![
+                    id,
+                    process.pid,
+                    started_at,
+                    process.command_hash.as_slice(),
+                    process.command_display,
+                    process.boot,
+                    KIND_CLI,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Deletes a helper row. A CLI row stays for the end of its session.
     ///
     /// # Errors

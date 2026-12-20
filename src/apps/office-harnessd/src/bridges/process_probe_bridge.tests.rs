@@ -14,6 +14,7 @@ use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use super::*;
 
 const KNOWN_PID: u32 = 42;
+const SHIM_PROGRAM: &str = "/usr/bin/office-harnessd";
 
 struct FixedHandle(Result<ProcessIdentity, ReadError>);
 
@@ -130,7 +131,11 @@ impl TerminalRuntime for ProcessIdOnly {
 }
 
 fn probe(read: Result<ProcessIdentity, ReadError>) -> ProcessProbeBridge {
-    ProcessProbeBridge::new(Arc::new(ProcessIdOnly), Arc::new(OneProcess(read)))
+    ProcessProbeBridge::new(
+        Arc::new(ProcessIdOnly),
+        Arc::new(OneProcess(read)),
+        Path::new(SHIM_PROGRAM),
+    )
 }
 
 fn identity() -> ProcessIdentity {
@@ -155,6 +160,7 @@ fn a_process_that_the_os_refuses_to_open_reads_as_not_readable() {
     let bridge = ProcessProbeBridge::new(
         Arc::new(ProcessIdOnly),
         Arc::new(CannotOpen(ReadError::NotReadable)),
+        Path::new(SHIM_PROGRAM),
     );
 
     assert_eq!(bridge.read(KNOWN_PID), Err(ProbeError::NotReadable));

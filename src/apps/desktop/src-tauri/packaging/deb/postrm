@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Unloads and removes the AppArmor profile that postinst installed.
+set -e
+
+PROFILE=/etc/apparmor.d/office-harnessd
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    if [ -e "$PROFILE" ]; then
+        if command -v apparmor_parser >/dev/null 2>&1; then
+            apparmor_parser --remove "$PROFILE" || true
+        fi
+        rm -f "$PROFILE"
+    fi
+fi
+
+exit 0

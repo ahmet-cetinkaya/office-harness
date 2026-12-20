@@ -18,7 +18,7 @@ import { createSchedulesController } from "../../schedule";
 import { createTempsController } from "../../temps";
 import { createTemplateController } from "../../template";
 import { createHookStatusController } from "../../hook-status";
-import { createTokenController } from "../../token";
+import { createProtectionController, createTokenController } from "../../token";
 import { createWaitingController } from "../../waiting";
 import { createWorktreeDependenciesController } from "../../worktree-dependencies";
 
@@ -65,6 +65,7 @@ export function createPanelStore(
   const worktreeDependencies = createWorktreeDependenciesController(client);
   const hookStatus = createHookStatusController(client);
   const token = createTokenController(client);
+  const protection = createProtectionController(client);
   const backup = createOfficeBackupController(client);
   let projectChoice = $state<string | null>(null);
 
@@ -96,6 +97,7 @@ export function createPanelStore(
     worktreeDependencies,
     hookStatus,
     token,
+    protection,
     templates,
     board,
     backup,

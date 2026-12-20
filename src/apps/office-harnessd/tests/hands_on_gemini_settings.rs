@@ -156,6 +156,7 @@ async fn start_gemini(
         sign_in_watch: SignInWatchTiming::default(),
         session_presence: None,
         status_options: None,
+        session_shim: None,
     };
     let serving = serve_office_with(ServerOptions::default(), login, None).await;
     let wire = WireClient::authenticate_ok(serving.office.port, &serving.office.token()).await;

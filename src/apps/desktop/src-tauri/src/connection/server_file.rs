@@ -13,6 +13,10 @@ pub struct ServerFile {
     /// before that change writes none.
     #[serde(default)]
     pub build: Option<String>,
+    /// Where the server keeps the token: `private` or `legacy` (0080/FR-001).
+    /// A server from before that change writes none.
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
 /// The server and the app cannot work together as they are.

@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { slotCentreOf, type Arrangement } from "./arrangement";
+import { slotCentreOf, WALL_GAP, type Arrangement } from "./arrangement";
 import { ROOM_FOOTPRINTS } from "./furniture-kinds";
 import type {
   ReservedPlace,
@@ -21,18 +21,17 @@ import {
   type PropObstacles,
 } from "./prop-placement";
 
-const COLUMNS = 5;
 const ROOM = { left: 100, right: 1300, floorY: 0, wallTop: 70, depth: 600 };
-/** The slots below stand at the first and second sub-positions of the same lane. */
-const FIRST_SLOT = "margin-end:0/0";
-const SECOND_SLOT = "margin-end:0/1";
+/** The slots below stand one after the other along the left wall. */
+const FIRST_SLOT = "left-wall:0";
+const SECOND_SLOT = "left-wall:1";
+const RIGHT_WALL_SLOT = "side-wall:0";
 const NO_OBSTACLES: PropObstacles = { world: [], screen: [], hiding: [] };
-const centreOf = slotCentreOf(COLUMNS);
+const centreOf = slotCentreOf(ROOM.right - ROOM.left);
 
 /** A flat map of the floor: x across, z down, so a box shows as its footprint. */
 const FRAME: PlacementFrame = {
   room: ROOM,
-  columns: COLUMNS,
   screenBoxOf: ({ center, size }) => ({
     left: center.x - size.x / 2,
     top: center.z - size.z / 2,
@@ -47,12 +46,13 @@ const ARRANGEMENT: Arrangement = [
   { kind: "seating", slot: SECOND_SLOT },
 ];
 
+/** The footprint of a prop against the left wall: its back at the wall, its width along it. */
 function footprintAt(slot: string, kind: "cabinet" | "seating"): WorldBox {
   const { x, z } = centreOf(slot);
   const { width, depth, height } = ROOM_FOOTPRINTS[kind];
   return {
-    center: { x: ROOM.left + x, y: height / 2, z },
-    size: { x: width, y: height, z: depth },
+    center: { x: ROOM.left + x + depth / 2, y: height / 2, z },
+    size: { x: depth, y: height, z: width },
   };
 }
 
@@ -71,6 +71,25 @@ describe("placeRoomProps (0064/D2)", () => {
       footprintAt(FIRST_SLOT, "cabinet"),
       footprintAt(SECOND_SLOT, "seating"),
     ]);
+  });
+
+  test("stands a prop with its back at the wall it backs onto, along that wall (0089)", () => {
+    const [left, right] = placeRoomProps(
+      [
+        { kind: "cabinet", slot: FIRST_SLOT },
+        { kind: "cabinet", slot: RIGHT_WALL_SLOT },
+      ],
+      FRAME,
+      NO_OBSTACLES,
+    );
+    const { width, depth } = ROOM_FOOTPRINTS.cabinet;
+    const leftBox = left.box!;
+    const rightBox = right.box!;
+    expect(leftBox.center.x - leftBox.size.x / 2).toBe(ROOM.left + WALL_GAP);
+    expect(rightBox.center.x + rightBox.size.x / 2).toBe(ROOM.right - WALL_GAP);
+    for (const box of [leftBox, rightBox]) {
+      expect(box.size).toEqual({ x: depth, y: box.size.y, z: width });
+    }
   });
 
   test("keeps the order of the arrangement and its kind and slot", () => {

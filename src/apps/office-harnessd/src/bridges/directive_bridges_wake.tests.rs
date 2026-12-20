@@ -51,9 +51,7 @@ fn bridge_of(status: AgentStatus) -> (DirectiveTargetBridge, AgentId) {
 
 fn book() -> (WakeBook, tempfile::TempDir) {
     let folder = tempfile::tempdir().expect("folder");
-    let config = Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let book = WakeBook::new(log, StoppingFlag::new(AtomicBool::new(false)));
     (book, folder)

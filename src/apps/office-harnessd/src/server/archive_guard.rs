@@ -68,6 +68,17 @@ impl ArchiveGuard {
         rows.extend(self.tree.archived_rows().map_err(read_failed)?);
         Ok(check_descendant(&rows, caller, target).is_ok())
     }
+
+    /// The archived agents below `target` that were archived in its set, which
+    /// a permanent delete of `target` takes with it.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    pub fn archived_below(&self, target: AgentId) -> Result<Vec<AgentId>, String> {
+        self.tree
+            .archived_below(target)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// The text of a refusal that names the archive.

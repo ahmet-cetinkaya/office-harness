@@ -41,9 +41,7 @@ impl SettingsStore for SwitchableSettings {
 
 fn source_over(store: &Arc<SwitchableSettings>) -> SettingsRateLimits {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     SettingsRateLimits::new(
         GetSettingsHandler::new(Arc::clone(store) as Arc<dyn SettingsStore>),
@@ -87,6 +85,9 @@ fn a_changed_setting_applies_to_the_next_call() {
     changed
         .set_from_text(SettingKey::LimitScheduleChangesPerAgent, "5")
         .expect("valid");
+    changed
+        .set_from_text(SettingKey::LimitStructureChangesPerAgent, "12")
+        .expect("valid");
     store.save(&changed).expect("saved");
 
     assert_eq!(
@@ -100,6 +101,7 @@ fn a_changed_setting_applies_to_the_next_call() {
             secret_read: 6,
             board_change: 8,
             schedule_change: 5,
+            structure_change: 12,
         }
     );
 }

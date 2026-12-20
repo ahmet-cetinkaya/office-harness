@@ -2,7 +2,7 @@
 
 import { CEO_FLOOR_COLUMNS } from "../floor-layout";
 import { CEO_PIN_MIN_HEIGHT } from "../../layout-mode";
-import { slotsOf, usableSubPositionCount } from "./arrangement";
+import { slotsOf } from "./arrangement";
 import { officeOf, type OfficeSeed } from "./furniture-fixtures";
 import type { RoomKind } from "./furniture-kinds";
 import {
@@ -106,46 +106,35 @@ export interface Placement {
 export function placementOf(
   layout: IsometricLayout,
   floor: IsometricFloor,
-  columns: number,
 ): Placement {
   const views = layout.floors.map(({ view }) => view);
   const boxes = floorBoxesOf(layout, floor);
   const instanced = layout.props.filter(
     ({ base }) => floorViewAt(views, base.y) === floor.view,
   );
-  const frame = placementFrameOf(roomOf(floor, boxes), columns, floor.view);
+  const frame = placementFrameOf(roomOf(floor, boxes), floor.view);
   return { frame, obstacles: propObstaclesOf(floor, boxes, instanced, frame) };
 }
 
 export interface CapacitySpot {
-  /** The slot without its sub-position. */
   slot: string;
   kind: RoomKind;
-  /** The slot as an arrangement names it, with its sub-position. */
-  spot: string;
 }
 
-/** Every kind of the capacity of every slot of the floor, at every sub-position of the slot. */
+/** Every kind of the capacity of every slot of the floor. */
 export function capacitySpotsOf(
   floor: IsometricFloor,
   columns: number,
 ): CapacitySpot[] {
-  const input = {
+  const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf({
     floorKey: floor.floor.id,
     columns,
     deskCount: floor.desks.length,
-  };
-  const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);
+  });
   const slots = [leadSlot, ...floorSlots, leadMiddleSlot].flatMap(
     (slot) => slot ?? [],
   );
-  return slots.flatMap(({ name, kinds }) => {
-    const count = usableSubPositionCount(input, name);
-    const names = Array.from({ length: count }, (_, position) =>
-      count > 1 ? `${name}/${position}` : name,
-    );
-    return names.flatMap((spot) =>
-      kinds.map((kind) => ({ slot: name, kind, spot })),
-    );
-  });
+  return slots.flatMap(({ name, kinds }) =>
+    kinds.map((kind) => ({ slot: name, kind })),
+  );
 }

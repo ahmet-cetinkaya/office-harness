@@ -13,6 +13,9 @@ import {
   type HoldState,
 } from "../models/hold";
 import {
+  AGENTS_CHANGE_STRUCTURE_KEY,
+  agentsChangeStructureOf,
+  agentsChangeStructureValue,
   AGENTS_EDIT_DEFINITIONS_KEY,
   agentsEditDefinitionsOf,
   agentsEditDefinitionsValue,
@@ -220,6 +223,21 @@ export function createHoldController(
         service.writeSetting(
           AGENTS_EDIT_DEFINITIONS_KEY,
           agentsEditDefinitionsValue(isOn),
+        ),
+      ),
+
+    /** Whether agents may change the office structure; on when nothing is stored. */
+    readAgentsChangeStructure: async (): Promise<boolean> =>
+      agentsChangeStructureOf(
+        await service.readSetting(AGENTS_CHANGE_STRUCTURE_KEY),
+      ),
+
+    /** Stores the switch; resolves to the refusal text, or null when saved. */
+    saveAgentsChangeStructure: (isOn: boolean): Promise<FailureText> =>
+      submit(() =>
+        service.writeSetting(
+          AGENTS_CHANGE_STRUCTURE_KEY,
+          agentsChangeStructureValue(isOn),
         ),
       ),
 

@@ -92,9 +92,7 @@ mod refused_starts {
     /// A refused start for one agent, with the ticket of a wake of a test book.
     async fn refused(code: ErrorCode, reason: &str) -> (RefusedWake, tempfile::TempDir) {
         let folder = tempfile::tempdir().expect("folder");
-        let config = Config {
-            data_folder: folder.path().join("office"),
-        };
+        let config = Config::at(folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let book = WakeBook::new(log, StoppingFlag::new(AtomicBool::new(false)));
         let Claim::Started(ticket) = book.claim(AgentId::from_u128(1), WakeCause::Person).await
@@ -172,9 +170,7 @@ mod refused_starts {
 
 async fn step_marks_of(cause: WakeCause, person_joins: bool) -> (WakeBook, StepMarks) {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let book = WakeBook::new(log, Arc::new(std::sync::atomic::AtomicBool::new(false)));
     let agent_id = AgentId::from_u128(3);

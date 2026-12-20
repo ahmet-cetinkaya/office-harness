@@ -34,6 +34,8 @@ const AGENT_ID_FIELD: &str = "agent_id";
 const MAX_AGENT_IDS: usize = 1000;
 const SESSION_LIST: &str = "session.list";
 const LOST_EXIT_RESULT: &str = "lost";
+const ALREADY_RUNNING_REASON: &str = "the agent is already running";
+const NOT_INTERRUPTED_REASON: &str = "the agent is no longer interrupted";
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
 
 type Refusal = (ErrorCode, String);
@@ -89,7 +91,7 @@ impl ResumeGateway {
         match answered {
             Ok(Ok((result, order))) => {
                 if !order.is_empty() {
-                    tokio::spawn(run_resume(self.context.clone(), order));
+                    tokio::spawn(run_resume(self.context.clone(), order, Actor::User));
                 }
                 Response::success(id, result)
             }
@@ -100,6 +102,35 @@ impl ResumeGateway {
                 format!("the request task failed: {error}"),
             ),
         }
+    }
+
+    /// Continues one agent for `actor` through the person's resume path: the
+    /// sweep gate, the first start, the fallback to a new session, and the
+    /// resume hold all apply. The answer names the agent as `resume.start`
+    /// does; the outcome follows as `resume.result`.
+    ///
+    /// # Errors
+    /// `Stopping` while the server stops, `NotFound` for an unknown agent,
+    /// `Refused` for a running agent or one that no resume can continue.
+    pub async fn resume_for(&self, agent_id: AgentId, actor: Actor) -> Result<Value, Refusal> {
+        if self.sweep_gate.wait_until_done().await.is_err() {
+            return Err((ErrorCode::Stopping, STOPPING_MESSAGE.to_owned()));
+        }
+        let store = Arc::clone(&self.context.store);
+        let found = spawn_blocking(move || store.find(agent_id))
+            .await
+            .map_err(|error| internal(&error))?
+            .map_err(|error| internal(&error))?;
+        let agent =
+            found.ok_or_else(|| (ErrorCode::NotFound, "the agent does not exist".to_owned()))?;
+        if agent.status.is_running() {
+            return Err((ErrorCode::Refused, ALREADY_RUNNING_REASON.to_owned()));
+        }
+        if agent.status != AgentStatus::Interrupted {
+            return Err((ErrorCode::Refused, NOT_INTERRUPTED_REASON.to_owned()));
+        }
+        tokio::spawn(run_resume(self.context.clone(), vec![agent_id], actor));
+        Ok(json!({ "order": [agent_id.to_string()] }))
     }
 
     /// The answer and, for `resume.start`, the agents to start in order.

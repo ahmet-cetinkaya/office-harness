@@ -14,9 +14,10 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
 use super::agent_call::{
-    MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target, refuse_outside_subtree,
-    smuggled_field, target_of, truncated,
+    DEFINITION_UPDATE, MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target,
+    refuse_outside_subtree, smuggled_field, target_of, truncated,
 };
+use super::agent_confirmations::{own_change_named, request_own_change};
 use super::agent_requests::DefinitionAnswered;
 use super::server_state::ServerState;
 
@@ -46,6 +47,8 @@ const MEMBER_REFUSAL: &str =
     "agent definitions are for CEO and team lead agents; this agent is a member";
 const NO_ROLE_REFUSAL: &str =
     "agent definitions are for CEO and team lead agents; this agent has no role";
+/// Why an open grant item for the target went stale (0074 B1).
+const GRANT_VALUES_CHANGED: &str = "an agent changed the command, the folder, or the project";
 pub(super) const SWITCH_OFF_REFUSAL: &str =
     "agents may not edit agent definitions; the person switched this off in the office settings";
 
@@ -68,9 +71,6 @@ pub(super) async fn answer_definition_request(
         Ok(checked) => checked,
         Err(response) => return response,
     };
-    if let Some(refusal) = secret_holder_refusal(state, caller_id, &request, checked.target).await {
-        return refusal;
-    }
     run_change(
         state,
         caller_id,
@@ -151,6 +151,17 @@ async fn check_caller(
     if let Some(response) = refuse_archived_target(state, caller_id, request, target).await {
         return Err(response);
     }
+    // An own command or folder is the one change of the agent itself that
+    // the person may accept; a persona has no such change.
+    if target == caller_id
+        && request.kind == DEFINITION_UPDATE
+        && let Some(change) = own_change_named(request)
+    {
+        if let Some(refusal) = secret_holder_refusal(state, caller_id, request, target).await {
+            return Err(refusal);
+        }
+        return Err(request_own_change(state, caller_id, request, &change, &rows).await);
+    }
     // The agent itself is no descendant of itself, so its own definition is
     // refused here too.
     if check_descendant(&rows, caller_id, target).is_err() {
@@ -203,6 +214,13 @@ async fn run_change(
         Err(response) => return response,
     };
     let kind = request.kind.clone();
+    let _definitions = state.definition_turn.lock().await;
+    // The accept of a grant takes the same turn, so no grant can land
+    // between this check and the change.
+    if let Some(refusal) = secret_holder_refusal(state, caller, &request, target).await {
+        state.hold_service.release_definition_change(slot);
+        return refusal;
+    }
     let DefinitionAnswered {
         response, changed, ..
     } = state.agents.handle_as(request, Actor::Agent(caller)).await;
@@ -217,6 +235,11 @@ async fn run_change(
                 .unwrap_or_default();
             if !changed.is_empty() {
                 notify(state, asker_name, target, name, &changed);
+            }
+            if changed.iter().any(|field| *field != DefinitionField::Name) {
+                state
+                    .needs_you
+                    .stale_grant_confirmations(target, GRANT_VALUES_CHANGED);
             }
             Response::success(id, change_answer(target, name, &labels(&changed)))
         }

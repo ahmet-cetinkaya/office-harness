@@ -607,14 +607,16 @@ async fn reports_reach_only_the_parent_and_the_parent_answers_with_a_directive()
 
 /// A parent that shows a permission question for a while, notes whatever
 /// reached it meanwhile, then clears the question, shows an input line with
-/// echo, and reads one report line.
+/// echo, and reads one report line. Echo is on before the input line shows:
+/// the office may type as soon as the question is gone, and text it types
+/// without echo never shows, so it gets no Enter (0012 A11).
 fn questioning_body(records: &Path, name: &str, count: usize) -> String {
     let folder = records.display();
     sender_body(
         records,
         name,
         &format!(
-            "echo 'Do you want to proceed? (y/n)'\nsleep 4\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/early 2>/dev/null\nprintf '\\033[2J\\033[H> '\nstty raw echo min 1 time 0\ndd bs=1 count={count} of={folder}/{name}.typed 2>/dev/null"
+            "echo 'Do you want to proceed? (y/n)'\nsleep 4\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/early 2>/dev/null\nstty raw echo min 1 time 0\nprintf '\\033[2J\\033[H> '\ndd bs=1 count={count} of={folder}/{name}.typed 2>/dev/null"
         ),
     )
 }

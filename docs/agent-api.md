@@ -10,7 +10,7 @@ While an agent's session runs, office-harness gives that session three environme
 | `OFFICE_HARNESS_CLI`         | The absolute path of the running `office-harnessd` program.                                                                                                |
 | `OFFICE_HARNESS_SERVER_FILE` | The path of the `server.json` file in the data folder, from which the helper reads the port.                                                               |
 
-The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals.
+The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals. On Linux an agent session cannot read the private files of the office (the token, the database, the stored output, and the key file); on Windows, on macOS in this version, and on a Linux system that does not allow it, it can. The reaches that stay open on every system are in [Private files and agent sessions](operations.md#private-files-and-agent-sessions).
 
 An agent asks the office with the helper:
 
@@ -78,7 +78,7 @@ An agent creates a temp below it with `agent.create` and the fields `"temp": tru
 office-harnessd agent-call agent.create '{"name":"docs","command":"claude","role":{"kind":"member"},"temp":true,"objective":"update the changelog and report done"}'
 ```
 
-An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)) and the schedules of its own subtree (see [Schedules made by agents](#schedules-made-by-agents)).
+An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)) and the schedules of its own subtree (see [Schedules made by agents](#schedules-made-by-agents)). It may also read and change the office structure, continue an interrupted descendant, and ask you to confirm deletes, archives, restores, and grants (see [Running the office structure](#running-the-office-structure)).
 
 A parent agent sends a directive with `directive.send` and the fields `target_agent_id` and `text`. With `task_name`, `task_id`, or both, the directive is a task directive: the target's CLI starts a new session for the task, and the office types the task there. The task name has 1 to 80 printable characters on one line, with no leading or trailing space. The task id has 1 to 32 letters, digits, `.`, `_`, or `-`. With no task id, the office gives the next free `T-<number>`. With the id of an existing task and no task name, the office uses that task's name and reopens that task's session. A new task needs a task name, and the office alone makes a new task with an id of the form `T-<number>`. The answer adds the field `task_id` to the delivery answer:
 
@@ -100,11 +100,11 @@ A task session can be reopened with its CLI session id, never with its name. A l
 
 A hold or a limit can refuse these requests as well. The answer is `refused`, and its message is one of these, checked after the rules above in this order:
 
-| Message                                        | Meaning                                                                                                                                                                                                                                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `the office is on hold`                        | You hold the office.                                                                                                                                                                                                                                                                     |
-| `the agent <id> is on hold`                    | The asking agent, the target, or one of their ancestors is on hold.                                                                                                                                                                                                                      |
-| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, and new tasks by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, or `board changes by one agent`. |
+| Message                                        | Meaning                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the office is on hold`                        | You hold the office.                                                                                                                                                                                                                                                                                                                                        |
+| `the agent <id> is on hold`                    | The asking agent, the target, or one of their ancestors is on hold.                                                                                                                                                                                                                                                                                         |
+| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, and new tasks by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, `board changes by one agent`, `schedule changes by one agent`, or `structure changes by one agent`. |
 
 The agent decides whether to try again. See [Holding the office and limiting agents](organizing-agents.md#holding-the-office-and-limiting-agents).
 
@@ -116,12 +116,12 @@ Open the **Secrets** section of the **Settings** view to save an API key once an
 
 The office keeps every value sealed (an authenticated cipher, a fresh nonce for each save, bound to the secret's name and version). The key that seals them is kept outside `office.db`:
 
-| OS      | Where the key lives                                                                                                                    |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS   | The Keychain of your login.                                                                                                            |
-| Windows | The Credential Manager of your login.                                                                                                  |
-| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers.                                                   |
-| Any     | `secrets.key` in the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
+| OS      | Where the key lives                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS   | The Keychain of your login.                                                                                                                                  |
+| Windows | The Credential Manager of your login.                                                                                                                        |
+| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers.                                                                         |
+| Any     | `secrets.key` in the private folder of the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
 
 The choice is made once, when you save the first secret, and the section says which one it is (`Stored with: OS keyring` or `Stored with: key file`). If a keyring is locked or its entry is gone, the section says `Locked` with the reason, reads and saves are refused, and nothing is overwritten; it works again when the keyring returns. **Reset** removes every secret and the key, after a confirmation, for a key that is lost for good.
 
@@ -134,7 +134,7 @@ office-harnessd agent-call secret.get '{"name":"OPENAI_API_KEY"}' --value-only |
 
 `--value-only` prints the value alone, with no line break, and prints nothing to standard output on an error. Hand the value to a tool through standard input or a file descriptor, never as an argument: a command line is stored for the sweep of leftover processes and shown in the CLI's own transcript. Every read, and every refusal, is in the agent's action record with the name and the version, never the value. A hold refuses a read, and the limit `reads of secrets by one agent` (default 20 per 60 seconds) applies.
 
-What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, the names and objectives of new agents, and the name and command of an `agent.update`; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
+What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, the names and objectives of new agents, and the name and command of an `agent.update`; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token; an agent session on Linux cannot read the key file or the token (see [Private files and agent sessions](operations.md#private-files-and-agent-sessions)). The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
 
 ## The board for agents
 
@@ -177,7 +177,7 @@ office-harnessd agent-call agent.update '{"agent_id":"<agent id>","name":"review
 office-harnessd agent-call agent.update '{"agent_id":"<agent id>","command":"claude --model opus"}'
 ```
 
-The answer holds only the agent id, its name, and the names of the fields that changed, never the command or the folder. A member agent, an agent with no role, an agent that names itself or an agent outside its subtree is refused, and the action record keeps the refusal. An agent may not change the command, the working folder, or the project of an agent that holds a secret grant or has an environment variable in its office additions: the whole request is refused with a reason that does not say which of the two it is, and the agent may still rename it. You are not limited. Each kept change counts as one create toward the limit of creates by one agent, adds one action record entry with the agent as actor, and adds one notification that names the agent, the target, and the changed fields, with no Needs you item. A grant that you add after a change does not undo it.
+The answer holds only the agent id, its name, and the names of the fields that changed, never the command or the folder. A member agent, an agent with no role, an agent that names itself or an agent outside its subtree is refused, and the action record keeps the refusal. The one exception is a change of the agent's own command or working folder, which waits for your confirmation (see [Running the office structure](#running-the-office-structure)). An agent may not change the command, the working folder, or the project of an agent that holds a secret grant or has an environment variable in its office additions: the whole request is refused with a reason that does not say which of the two it is, and the agent may still rename it. You are not limited. Each kept change counts as one create toward the limit of creates by one agent, adds one action record entry with the agent as actor, and adds one notification that names the agent, the target, and the changed fields, with no Needs you item. A grant that you add after a change does not undo it.
 
 Turn the "Agents may edit agent definitions" switch of the "Safety" group in the "Settings" view off, or set `agents_edit_definitions` to `off`, to refuse all of this; it is on by default. A hold refuses these requests like any agent-made action.
 
@@ -189,3 +189,55 @@ office-harnessd agent-call agent.create '{"name":"docs","command":"claude","pers
 ```
 
 A blank or `null` persona clears it. A persona has at most 2,000 characters and no control character other than a line break. Each secret value in it is replaced by `[secret NAME]` before the office stores it. The answer of `agent.persona.set` is like the answer of `agent.update`, with the field `persona` in `changed` when the persona changed and an empty list when it did not. A kept change adds one action record entry with the agent as actor and one notification that names no persona text. A create that holds a persona is refused, and the refusal recorded, while the switch is off.
+
+## Running the office structure
+
+An agent whose role is CEO or team lead reads the office structure, changes it within its own subtree, continues an interrupted descendant, and asks you to confirm the actions that remove or restore agents or give out secrets. A member agent and an agent with no role are refused with the role reason. The request shapes are in [the structure protocol](../specs/changes/archive/0074-ceo-office-control/contracts/structure-protocol.md).
+
+**Reads.** These count toward no limit.
+
+```sh
+office-harnessd agent-call structure.read
+office-harnessd agent-call session.list '{"agent_id":"<agent id>"}'
+office-harnessd agent-call confirmation.list
+```
+
+`structure.read` answers the projects, the teams, and the agents. For an agent of the caller's own subtree it adds the status, the command, the working folder, and the project, with every secret value replaced; for an agent that holds a secret grant or an environment variable it leaves out the command and the folder. For any other agent it gives only the id, the name, the role, and the place. A team lead gets only its own team, its project, and its own subtree. Archived agents and teams are never listed. `session.list` answers the earlier sessions of a descendant with their times, task names, and whether each can be continued or reopened, never terminal text. `confirmation.list` answers the caller's own confirmation requests of the last 7 days with their state and reason.
+
+**Structure changes.** Only a CEO makes these:
+
+```sh
+office-harnessd agent-call project.create '{"name":"web","folder":"/home/me/web"}'
+office-harnessd agent-call project.rename '{"project_id":"<project id>","name":"site","expected_name":"web"}'
+office-harnessd agent-call team.create '{"name":"frontend","project_id":"<project id>","lead":{"name":"front lead","command":"claude"}}'
+office-harnessd agent-call team.rename '{"team_id":"<team id>","name":"ui","expected_name":"frontend"}'
+office-harnessd agent-call team.move '{"team_id":"<team id>","project_id":"<project id>","expected_project_id":null}'
+office-harnessd agent-call team.change_lead '{"team_id":"<team id>","new_lead_id":"<agent id>","old_lead_stays":true,"expected_lead_id":"<agent id>"}'
+office-harnessd agent-call agent.move '{"agent_id":"<agent id>","team_id":"<team id>","expected_team_id":"<team id>","expected_role":"member"}'
+```
+
+The same rules as for you apply, and each change works only on teams and agents of the caller's own subtree. A change names the value that the agent read (`expected_*`); if the value changed since then, the answer is `conflict` with the value as it is now. `team.create` makes the team and its new lead under the caller in one change. `team.change_lead` refuses the caller as the new lead, and `agent.move` refuses `null` as the team, because either would take an agent out of the subtree. A team lead creates members and renames members of its own team with `agent.create` and `agent.update`, as before.
+
+**Continue.** `agent.resume` continues the last session of an interrupted descendant the same way as your Resume does: when the CLI cannot continue the session, the office starts a new session and says why, and the resume hold applies. A running agent is refused with "the agent is already running". The lifecycle holds and the limit of starts, stops, and new tasks of the caller apply. The answer names the agent; the outcome follows as for your Resume.
+
+```sh
+office-harnessd agent-call agent.resume '{"agent_id":"<agent id>"}'
+```
+
+**Confirmed actions.** These requests change nothing at once. Each answers `{"item_id":"<item id>","state":"open"}` and puts one confirmation item in Needs you:
+
+| Request          | Fields                                                         | Who            | Target                                                          |
+| ---------------- | -------------------------------------------------------------- | -------------- | --------------------------------------------------------------- |
+| `agent.archive`  | `agent_id`                                                     | CEO, team lead | An active agent of the caller's subtree, not the caller.        |
+| `agent.restore`  | `agent_id`                                                     | CEO, team lead | An archived agent whose last place was in the caller's subtree. |
+| `agent.delete`   | `agent_id`                                                     | CEO, team lead | An archived agent whose last place was in the caller's subtree. |
+| `team.delete`    | `team_id`                                                      | CEO            | A team whose lead is in the caller's subtree.                   |
+| `project.delete` | `project_id`                                                   | CEO            | A project that no agent and no team uses.                       |
+| `secret.grant`   | `name`, `agent_id`                                             | CEO, team lead | An agent of the caller's subtree.                               |
+| `agent.update`   | `agent_id` of the caller, `command`, `working_folder`, or both | CEO, team lead | The caller itself.                                              |
+
+The item shows who asks, the action, the target, the agents, temps, and teams that the action also ends or restores, the secret name, and for an own change the current and the new value with every secret value replaced. A grant item marks a command or folder that an agent changed and that you never approved. Choose Accept or Decline. On Accept the office checks the request again and runs exactly the action that the item shows, as if you asked for it; if the office changed in between, the item becomes stale and nothing happens. An accepted own change applies at once while the agent is stopped. While it runs, the agent's Settings tab shows the pending change with "Cancel change", and the change applies after the agent stops and before its next start, if the rules still hold then. A request to delete permanently an agent that is not archived is refused at once with "only an archived agent is deleted permanently". A request to archive a project or a team is refused with "a project or a team has no archive; ask to archive the team's lead". `secret.revoke` with `name` and `agent_id` takes back a grant of an agent of the caller's subtree at once, with no item. One agent has at most 10 open items.
+
+A running agent learns each outcome as one line in its terminal, `[office] request <item id> <action>: <accepted | declined | stale | refused>`. Any asking agent, a stopped one included, reads the outcome and its reason with `confirmation.list`. A user client decides an item with `needs_you.confirm` and the fields `item_id` and `accept` (`true` or `false`), reads a pending own change with `agent.pending_change` and the field `agent_id` (the answer holds `pending_command` and `pending_folder`, each `null` when none waits), and cancels it with `agent.cancel_pending_change` and the field `agent_id`.
+
+**Switch, holds, and limit.** Turn the "Agents may change the office structure" switch of the "Safety" group in the "Settings" view off, or set `agents_change_structure` to `off`, to refuse every request of this section with "the person switched off agent changes of the office structure"; it is on by default. A change of a descendant's definition with `agent.update` keeps only the "Agents may edit agent definitions" switch. A request of this section that names the field `actor` or `caller` is refused. Every request passes the holds. Each structure change, each confirmed-action request, and each `secret.revoke` counts toward the limit `structure changes by one agent` (default 20 per 60 seconds, 1 to 100); a continue counts toward the limit of starts, stops, and new tasks instead, and a read counts toward none. Each kept change and each refusal adds one action record entry with the agent as actor, and each kept change and each confirmation request adds one notification.

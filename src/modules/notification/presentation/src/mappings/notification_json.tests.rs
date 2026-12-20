@@ -2,8 +2,8 @@
 
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
-    AttentionEvent, AttentionKind, ItemReport, NeedsYouItem, Notification, NotificationEvent,
-    NotificationId,
+    AttentionEvent, AttentionKind, ConfirmationAction, ConfirmationItem, ConfirmationTargetKind,
+    ItemReport, NeedsYouItem, Notification, NotificationEvent, NotificationId,
 };
 use serde_json::Value;
 
@@ -148,4 +148,104 @@ fn an_item_sends_the_id_of_its_latest_event() {
     let json = needs_you_item_json(&item_with_origin(None));
 
     assert_eq!(json["event_id"], LATEST_ID);
+}
+
+fn confirmation(asked_at: i64) -> ConfirmationItem {
+    let mut item = ConfirmationItem::request(
+        AgentId::from_u128(2),
+        "Ana".to_owned(),
+        ConfirmationAction::OwnChange,
+        ConfirmationTargetKind::Agent,
+        AgentId::from_u128(2).to_string(),
+        "Ana".to_owned(),
+        Timestamp::from_unix_millis(asked_at),
+    );
+    item.current_command = Some("claude".to_owned());
+    item.new_command = Some("claude --flag [secret]".to_owned());
+    item.raw_new_command = Some("RAW-COMMAND-SECRET".to_owned());
+    item.raw_new_folder = Some("/raw/folder/secret".to_owned());
+    item.target_fingerprint = Some("FINGERPRINT".to_owned());
+    item
+}
+
+#[test]
+fn a_confirmation_names_its_kind_and_shown_fields() {
+    let item = confirmation(7);
+
+    let body = confirmation_json(&item);
+
+    assert_eq!(body["kind"], "confirmation");
+    assert_eq!(body["item_id"], item.id);
+    assert_eq!(body["asker_name"], "Ana");
+    assert_eq!(body["action"], "own_change");
+    assert_eq!(body["target_kind"], "agent");
+    assert_eq!(body["new_command"], "claude --flag [secret]");
+    assert_eq!(body["state"], "open");
+    assert_eq!(body["reason"], Value::Null);
+    assert_eq!(body["created_at"], 7);
+}
+
+#[test]
+fn a_confirmation_never_carries_a_raw_value_or_the_fingerprint() {
+    let text = confirmation_json(&confirmation(7)).to_string();
+
+    assert!(!text.contains("RAW-COMMAND-SECRET"));
+    assert!(!text.contains("/raw/folder/secret"));
+    assert!(!text.contains("FINGERPRINT"));
+    assert!(!text.contains("raw_new"));
+}
+
+#[test]
+fn confirmations_join_the_entries_by_wait_time_between_failed_and_exited() {
+    let failed = needs_you_item_json(&NeedsYouItem {
+        latest: AttentionEvent {
+            kind: AttentionKind::Failed,
+            ..item_with_origin(None).latest
+        },
+        first_event_at: Timestamp::from_unix_millis(9_000),
+        ..item_with_origin(None)
+    });
+    let early = needs_you_item_json(&item_with_origin(None));
+    let late = needs_you_item_json(&NeedsYouItem {
+        first_event_at: Timestamp::from_unix_millis(5_000),
+        ..item_with_origin(None)
+    });
+    let exited = needs_you_item_json(&NeedsYouItem {
+        latest: AttentionEvent {
+            kind: AttentionKind::Exited,
+            ..item_with_origin(None).latest
+        },
+        first_event_at: Timestamp::from_unix_millis(8_000),
+        ..item_with_origin(None)
+    });
+    let middle = confirmation(3_000);
+    let last = confirmation(4_000);
+    let entries = vec![failed, early, late, exited];
+
+    let merged = with_confirmations(entries, &[middle.clone(), last.clone()]);
+
+    let kinds: Vec<_> = merged
+        .iter()
+        .map(|entry| entry["kind"].as_str().expect("kind"))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "failed",
+            "bell",
+            "confirmation",
+            "confirmation",
+            "bell",
+            "exited"
+        ]
+    );
+    assert_eq!(merged[2]["item_id"], middle.id);
+    assert_eq!(merged[3]["item_id"], last.id);
+}
+
+#[test]
+fn confirmations_with_no_entries_stand_alone() {
+    let merged = with_confirmations(Vec::new(), &[confirmation(1)]);
+
+    assert_eq!(merged.len(), 1);
 }

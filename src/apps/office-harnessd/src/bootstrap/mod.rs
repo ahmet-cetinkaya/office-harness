@@ -11,8 +11,10 @@ mod instance_lock;
 mod interrupt_agents;
 mod kept_answers;
 mod kept_entries;
+mod layout_migration;
 mod migrations;
 mod notification_services;
+mod private_folder;
 mod process_hardening;
 mod schedule_services;
 mod secret_services;
@@ -34,8 +36,10 @@ pub use hierarchy_services::{HierarchyServices, build_hierarchy_services};
 pub use instance_lock::{InstanceLock, acquire_single_instance};
 pub use interrupt_agents::interrupt_running_agents;
 pub use kept_entries::restore_kept_entries;
+pub use layout_migration::{MOVE_NOTE_FILE, MoveOutcome, move_private_files};
 pub use migrations::run_migrations;
 pub use notification_services::{NotificationServices, build_notification_services};
+pub use private_folder::prepare_folders;
 pub use process_hardening::refuse_memory_dumps;
 pub use schedule_services::{
     AgentCommandCheck, ScheduleServices, TreeParentCheck, build_schedule_services,

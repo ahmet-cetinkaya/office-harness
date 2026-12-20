@@ -5,9 +5,9 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use private_fs::{create_private_dir_all, open_private_file};
+use private_fs::open_private_file;
 
-use super::StartupError;
+use super::{StartupError, prepare_folders};
 use crate::config::Config;
 
 /// The owner-only `server.log`. Lines hold ids, status, and error kinds, and
@@ -57,12 +57,13 @@ impl RefusalWindow {
     }
 }
 
-/// Creates the private data folder and opens `server.log` for appending.
+/// Creates the data folders (0080/FR-001) and opens `server.log` for
+/// appending.
 ///
 /// # Errors
 /// `DataFolder` when the folder or the file cannot be prepared.
 pub fn open_log(config: &Config) -> Result<ServerLog, StartupError> {
-    create_private_dir_all(&config.data_folder)?;
+    prepare_folders(config)?;
     let file = open_private_file(&config.log_path(), OpenOptions::new().append(true))?;
     Ok(ServerLog {
         file: Arc::new(Mutex::new(file)),

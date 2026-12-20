@@ -82,6 +82,14 @@ pub struct DefinitionSlot {
     taken_at: Timestamp,
 }
 
+/// The structure-change slot that `reserve_structure_change` took. Handing
+/// it back frees that reservation's own entry, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StructureSlot {
+    caller: AgentId,
+    taken_at: Timestamp,
+}
+
 /// The directive slots that `reserve_directive` took. Handing it back frees
 /// that reservation's own entries, and no other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -496,6 +504,35 @@ impl HoldService {
         self.locked()
             .windows
             .release_create(slot.caller, slot.taken_at);
+    }
+
+    /// Checks one structure change by an agent that touches `target` like
+    /// `guard` does, and returns the slot it took: the holds of the caller,
+    /// the target, and the office first, then the window of structure changes
+    /// (0074/FR-007, 0007). The caller hands the slot to
+    /// `release_structure_change` when the request kept nothing, so the limit
+    /// counts kept changes only.
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
+    pub fn reserve_structure_change(
+        &self,
+        caller: AgentId,
+        target: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<StructureSlot, GuardRefusal> {
+        match self.decide(caller, AgentAction::StructureChange, Some(target), rows) {
+            Ok(taken_at) => Ok(StructureSlot { caller, taken_at }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Gives back a slot of `reserve_structure_change` for a request that
+    /// kept nothing.
+    pub fn release_structure_change(&self, slot: StructureSlot) {
+        self.locked()
+            .windows
+            .release_structure_change(slot.caller, slot.taken_at);
     }
 
     /// The reason a hold would refuse `caller` to read the board or the

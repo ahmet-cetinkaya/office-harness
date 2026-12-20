@@ -22,6 +22,7 @@ pub enum EntryKind {
     EndNotice,
     ScheduledDirective,
     Answer,
+    OfficeNotice,
     BriefingUpdate,
 }
 
@@ -37,6 +38,7 @@ impl EntryKind {
             } => Self::TempObjective,
             Origin::EndNotice { .. } => Self::EndNotice,
             Origin::Answer(_) => Self::Answer,
+            Origin::OfficeNotice { .. } => Self::OfficeNotice,
             Origin::BriefingUpdate => Self::BriefingUpdate,
             Origin::Scheduled {
                 objective: false, ..
@@ -55,6 +57,7 @@ impl EntryKind {
             Self::EndNotice => "end_notice",
             Self::ScheduledDirective => "scheduled_directive",
             Self::Answer => "answer",
+            Self::OfficeNotice => "office_notice",
             Self::BriefingUpdate => "briefing_update",
         }
     }
