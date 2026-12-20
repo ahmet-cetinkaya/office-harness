@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AgentStore, BriefingFactsSource, FactsByAgent, ProjectStore,
@@ -26,6 +28,7 @@ pub struct BriefingFactsBridge {
     tree: Arc<dyn HierarchyStore>,
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
+    guide: CeoGuideService,
 }
 
 impl BriefingFactsBridge {
@@ -34,12 +37,25 @@ impl BriefingFactsBridge {
         tree: Arc<dyn HierarchyStore>,
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
+        guide: CeoGuideService,
     ) -> Self {
         Self {
             tree,
             agents,
             projects,
+            guide,
         }
+    }
+
+    /// The guide in force, for a CEO and for no other role (0073/FR-002).
+    fn guide_for(&self, role: BriefingRole) -> Result<Option<String>, PortError> {
+        if role != BriefingRole::Ceo {
+            return Ok(None);
+        }
+        self.guide
+            .applied_text()
+            .map(Some)
+            .map_err(|error| guide_failure(&error.to_string()))
     }
 
     fn project_name(&self, agent: &Agent) -> Result<String, PortError> {
@@ -77,7 +93,9 @@ impl BriefingFactsSource for BriefingFactsBridge {
         };
         let snapshot = self.snapshot()?;
         let project = self.project_name(agent)?;
-        Ok(Some(facts_of(agent, &snapshot, &agents, project)))
+        let mut facts = facts_of(agent, &snapshot, &agents, project);
+        facts.ceo_guide = self.guide_for(facts.role)?;
+        Ok(Some(facts))
     }
 
     /// One read of the agents and one of the tree for all of `agent_ids`, so
@@ -89,16 +107,35 @@ impl BriefingFactsSource for BriefingFactsBridge {
         }
         let agents = self.all_agents()?;
         let snapshot = self.snapshot()?;
+        // One read of the guide for all CEOs, made when the first CEO shows.
+        let guide = OnceCell::new();
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
             .map(|agent| {
-                let facts = self
-                    .project_name(agent)
-                    .map(|project| facts_of(agent, &snapshot, &agents, project));
+                let facts = self.project_name(agent).and_then(|project| {
+                    let mut facts = facts_of(agent, &snapshot, &agents, project);
+                    if facts.role == BriefingRole::Ceo {
+                        facts.ceo_guide = guide
+                            .get_or_init(|| {
+                                self.guide_for(BriefingRole::Ceo)
+                                    .map_err(|error| error.to_string())
+                            })
+                            .clone()
+                            .map_err(|text| guide_failure(&text))?;
+                    }
+                    Ok(facts)
+                });
                 (agent.id, facts)
             })
             .collect())
+    }
+}
+
+fn guide_failure(text: &str) -> PortError {
+    PortError::Storage {
+        message: format!("the CEO guide could not be read: {text}"),
+        is_disk_failure: false,
     }
 }
 
