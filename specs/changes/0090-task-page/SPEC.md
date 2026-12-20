@@ -1,10 +1,11 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: task-page
+plan: specs/changes/0090-task-page/PLAN.md
 supersedes:
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-20
 ---
 
 # 0090: The task as a page, with a markdown body, comments, activity, and attachments
