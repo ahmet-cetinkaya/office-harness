@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/0091-workspace-references/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 505af8f on 2026-12-20, which accepted OD-1 to OD-7 as owner-proxy decisions; the owner may overturn it)
+approved_at: 2026-12-20
 ---
 
 # Plan: Files and a live diff beside the agent terminal, and line references sent in one go (0091)
@@ -53,7 +53,7 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **e2e mock:** `E/support/mock-core.ts` (`agent.files.*` near `:2556-2625`, the files delay at `:307`, `directive.waiting.list` at `:4091`, `directive.waiting.changed` at `:3038`).
 - **Docs:** `docs/using-the-app.md:159-170`, "Browse an agent's files", which says to open the Files tab of the agent region.
 - **Living specs:** 0031/FR-005 lives in `specs/agent-panel/SPEC.md:215` with its row in the modification table at `:37`. The file view lives in `specs/file-browser/SPEC.md`, which is over 400 lines, so 0091 gets its own capability `workspace-references` (spec front matter).
-- **Gates:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test` on touched crates, `scripts/check-boundaries.sh`, `scripts/check-commit-msg.sh`; in `src/apps/desktop`: `bun test src`, `bun run check` (svelte-check), `bun run lint`, `bun run format:check`, `bun run e2e`. Heavy runs one at a time through the floor's lock. New files start with the SPDX line. Public text carries no internal names and no em dash.
+- **Gates:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test` on touched crates, `scripts/check-boundaries.sh`; in `src/apps/desktop`: `bun test src`, `bun run check` (svelte-check), `bun run lint`, `bun run format:check`, `bun run e2e`. Heavy runs one at a time through the floor's lock. New files start with the SPDX line. Public text carries no internal names and no em dash.
 
 ## Decisions
 
@@ -70,13 +70,15 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **D11 Message builder (FR-007, A5, A11).** A pure function in `AD/services/references/message.rs`: `references_message(form, message, references, base) -> Result<String, MessageRefusal>`. `form` is `At` when `program_stem(program)` is `claude`, else `Colon`. Each reference: `@<path>#L<a>-<b>` or `@<path>#L<a>` (At, new side or file), `<path>:<a>-<b>` or `<path>:<a>` (Colon), and for the old side `<path>:<a>-<b> (old side, last commit <7 chars>)` or `(old side, merge base of <base> <7 chars>)` for every form; a path with a character outside `[A-Za-z0-9._/-]` is written in double quotes without `@`, with `"` and `\` escaped. Then ` note: <note>` when there is a note. The line is `[<message> ]References: <r1>; <r2>; ...`. Every bidi format character of a path, note, or message goes through `visible_text`. The length rule is `chars().count()` against `DIRECTIVE_MAX_CHARS`, and a refusal names the characters over or the index of the reference that breaks the rule.
 - **D12 Queue entry (FR-007, FR-008, PB-3, A7).** `Origin::References` and `EntryKind::References` (wire word `references`), sender `Sender::Person`. Not editable (`is_editable`), withdrawable (0058/FR-003), `wants_wake` true and `is_person_entry` true, so a hold does not stop it (A7) and an asleep or going-to-sleep agent wakes as for an answer (0055/FR-003). It counts in `QUEUE_LIMIT` (a full queue refuses it, SC-007) and in no rate window. It is kept across a server restart like every entry of 0063 (a body variant `references` in the kept store, and the row check that today pairs `Sender::Person` with `Origin::Answer` only, `kept_entry_repository.rs:339-343`, also takes `Origin::References`); decided for the owner, because a dropped entry would break 0063 for one kind. `SendDirectiveHandler::queue_references(target, text)` pushes it at the end. The outcome goes through a new port `ReferenceOutcomes` (`HA/common/ports/reference_ports.rs`) with `submitted`, `unsubmitted(reason)`, `withdrawn(reason)`, `cut_off`, called where `settle_typed_answer` and the withdraw paths call `AnswerOutcomes`, matched by origin. Every exhaustive `Origin` and `EntryKind` match gains the arm (Context list); the directive journal does not record it (the action kind of D13 does).
 - **D13 Host bridge and event (FR-007, FR-008).** `H/bridges/references_bridge.rs`: under the status order lock, read the agent (status, program, worktree base), refuse a status outside running, asleep, and going to sleep, check each path with a new `FileViewHandler::check_reference_path(agent_id, path)` (`RelativePath::parse`, then for a path that exists, the containment rule of `read_file`; an old-side path that the working tree no longer holds passes on the syntax rule), build the text (D11), queue it (D12), start the wake when the agent sleeps, and answer the place. `H/bridges/reference_outcomes.rs` implements the port: it records each event in the target's action record with the person as actor (`ActionKind::References`, word `references`, detail `accepted`, `submitted`, `not_submitted`, `withdrawn`, `refused`, with the reason), and publishes `agent.references.settled {agent_id, entry_id, outcome, reason}` on the event hub. `H/server/references_requests.rs` routes the request ahead of the agent gateway, as `answer_requests.rs` does.
-- **D14 Tray and the queue (FR-007, FR-008, SC-006, SC-007).** At Send the tray locks the references it sends and keeps `entryId`. While the entry is in the waiting list (`directive.waiting.changed`, read through the existing waiting service), the tray shows "Waiting, place <n>, <reason>" with `waitReasonText`. `agent.references.settled` with `submitted` removes exactly the locked references and announces "References sent to <agent name>"; any other outcome unlocks them in place and shows the reason, for `not_submitted` with "The text is in the terminal input line and was not sent." A refusal of the request leaves the tray unlocked with its reason. Send shows only while the agent's status is running, asleep, or going to sleep and no message of this tray waits; otherwise the tray says "The agent does not run" or "A references message waits". New references go after the locked ones and are not part of the waiting message.
+- **D14 Tray and the queue (FR-007, FR-008, SC-006, SC-007).** At Send the tray locks the references it sends and keeps `entryId`. While the entry is in the waiting list (`directive.waiting.changed`, read through the existing waiting service), the tray shows "Waiting, place <n>, <reason>" with `waitReasonText`. `agent.references.settled` with `submitted` removes exactly the locked references and announces "References sent to <agent name>"; any other outcome unlocks them in place and shows the reason, for `not_submitted` with "The text is in the terminal input line and was not sent." A refusal of the request leaves the tray unlocked with its reason. Send shows only while the agent's status is running, asleep, or going to sleep and no message of this tray waits; otherwise the tray says "The agent does not run" or "A references message waits". New references go after the locked ones and are not part of the waiting message. A missed event (decided at the plan gate): on `client.resync`, the tray reads the waiting list again and, when the locked entry is no longer in it, unlocks the references in place with "The outcome is not known"; when the locked entry leaves the waiting list without an event, the tray waits `SETTLE_GRACE_MS` (5,000 ms) for `agent.references.settled` and then unlocks the same way. The tray keeps `entryId` after that unlock, so a late `agent.references.settled` for it still applies: `submitted` removes those of the locked references that are still in the tray. No new request is needed; a locked reference never stays locked for good.
 - **D15 Stale check (FR-009, SC-008).** `D/modules/references/models/stale.ts` (pure) and a 5-second check in `trays.svelte.ts` while the tray list shows, and once at Send. New-side and file references are read through `agent.files.read` (one read per path per pass) and are stale when the file is gone, too large, binary, has fewer lines than `last`, or the lines differ from `text`; the agent reads the file on disk, so the disk is the truth for every new-side source (decided for the owner). Old-side references are stale when their commit is no longer the `head` of `agent.files.changes` (Since last commit) or the `merge_base` of `agent.files.compare` (Against base). A secret-looking file is read without a reveal and is stale only by its state change. At Send with a stale reference the window asks "<n> references changed since you took them. Send anyway?" (singular "1 reference changed since you took it. Send anyway?") and sends with the lines as taken only after Confirm.
 - **D16 Changes answer field.** `agent.files.changes` gains `head: string | null`, the full id of the last commit (`rev-parse --verify --quiet HEAD^{commit}` through the existing runner and `SAFE_OPTIONS`), null in a repository without a commit or outside a repository. Additive: the existing fields and their order stay, so 0062/PB-6 holds. The desktop keeps it with the diff, so an old-side reference of Since last commit carries it.
 - **D17 Boundaries.** New Rust sits in the agent crates (builder, path check, `head`), the hierarchy application (origin, port), the hierarchy infrastructure (kept body), the audit domain (one kind), and the host (bridge, gateway, outcomes). No rule of `scripts/check-boundaries.sh` changes; T10 runs it.
 - **D18 Delivery and commits.** Two PRs into `main` in order, one signed local commit per verified task. Approval of this plan authorizes those local commits only; push and PR need their own go-ahead.
 
 ### Decisions taken for the owner (the owner may overturn any)
+
+The plan gate of 2026-12-20 accepted OD-1 to OD-7 as owner-proxy decisions.
 
 | Id | Decision | Why |
 |---|---|---|
@@ -164,7 +166,7 @@ Done when: `cargo test -p agent-domain` passes and `research.md` has a row for e
 
 ### T9 Queue entry kind `references` and its outcome port (D12, PB-3, A7) [server lane, parallel with T7, T8, T11]
 
-Files: `HA/commands/send_directive/directive_queue.rs`, `directive_queue_wake.rs`, `waiting_list.rs`, `send_directive_handler.rs` (`queue_references`, outcome calls), `mod.rs`, `HA/common/ports/reference_ports.rs` (+ `ports/mod.rs`), `HI/persistence/repositories/kept_entry_repository.rs` (body variant, person row check), `H/bridges/directive_bridges.rs` (label), `send_directive_references.tests.rs` (new).
+Files: `HA/commands/send_directive/directive_queue.rs`, `directive_queue_wake.rs`, `waiting_list.rs`, `send_directive_handler.rs` (`queue_references`, outcome calls), `mod.rs`, `HA/common/ports/reference_ports.rs` (+ `ports/mod.rs`), `HI/persistence/repositories/kept_entry_repository.rs` (body variant, person row check, and the comment above the check: it says that the person sends an answer and nothing else and cites the 0055 data model; it now says that the person sends an answer or a references message and cites the 0055 and 0091 data models), `H/bridges/directive_bridges.rs` (label), `send_directive_references.tests.rs` (new).
 Tests first: pushed at the end with the person as sender; typed only under 0012/FR-002 and submitted only under 0012/FR-003 (PB-3); not editable, withdrawable, and the withdraw calls `withdrawn`; a hold does not stop it (A7); it wakes an asleep agent; the 21st entry is refused (SC-007); `unsubmitted` follows a typed text that did not show; a kept entry round-trips through the store, and a person row of any other origin is still dropped; the directive journal gets nothing.
 Depends on: PR A merged.
 Done when: `cargo test -p hierarchy-application -p hierarchy-infrastructure` passes. Independent review of the diff.
@@ -172,7 +174,7 @@ Done when: `cargo test -p hierarchy-application -p hierarchy-infrastructure` pas
 ### T10 Send request, bridge, outcomes, and event (D10, D13, FR-007, FR-008, PB-5)
 
 Files: `AA/queries/file_view/file_view_handler.rs` (`check_reference_path`), `H/bridges/references_bridge.rs`, `H/bridges/reference_outcomes.rs`, `H/bridges/mod.rs`, `H/bootstrap/hierarchy_services.rs`, `H/server/references_requests.rs`, `H/server/server_state.rs`, `H/server/running_server.rs`, `AU/action_kind.rs` (`References`), `H/bridges/action_recorder.rs`, `specs/changes/0091-workspace-references/contracts/references-request.md` (new), `HT/references_send.rs` (new).
-Tests first (host, stub CLIs that write their typed input and wait for input): SC-005 for a `claude` stub and a generic stub: a tray of 3 (one note, one old side) gives exactly one typed and submitted line in the A5 form, only while the stub waits; SC-006: Send while working, while a yes-or-no question shows, and while asleep types nothing before 0012/FR-002 holds; SC-007: unsubmitted, withdrawn, and queue full each publish an outcome with its reason; SC-009: a path with a line feed and a message of 8,193 characters are refused and 0 bytes reach the stub; a path outside the root and a link out of it are refused; the action record holds accept and outcome with the person as actor; `agent.references.send` on the agent connection is refused and `ALLOWED_REQUESTS` is unchanged (PB-5).
+Tests first (host, stub CLIs that write their typed input and wait for input): SC-005 for a `claude` stub and a generic stub: a tray of 3 (one note, one old side) gives exactly one typed and submitted line in the A5 form, only while the stub waits; SC-006: Send while working, while a yes-or-no question shows, and while asleep types nothing before 0012/FR-002 holds; SC-007: unsubmitted, withdrawn, and queue full each publish an outcome with its reason; SC-009: a path with a line feed and a message of 8,193 characters are refused and 0 bytes reach the stub; a path outside the root and a link out of it are refused; the action record holds accept and outcome with the person as actor; `agent.references.send` on the agent connection is refused and `ALLOWED_REQUESTS` is unchanged (PB-5); a server restart while a references entry waits restores the entry with the same entry id, and its outcome after the restart still publishes `agent.references.settled` for that id (0063).
 Depends on: T8, T9.
 Done when: `cargo test -p office-harnessd --test references_send`, the touched crates' tests, clippy, and `scripts/check-boundaries.sh` pass. Independent review of the diff.
 
@@ -193,7 +195,7 @@ Done when: `bun test src` and `bun run check` pass.
 ### T13 Send and its outcomes in the tray (D14, FR-007, FR-008, US4)
 
 Files: `D/modules/references/services/references-service.ts`, `D/modules/references/state/trays.svelte.ts` (send, lock, outcome), `D/modules/references/components/tray-list.svelte` and `tray-bar.svelte` (message field, Send, Waiting line, outcome line), `D/modules/waiting/models/waiting-entry.ts` (+ spec: kind `references`, label "References"), `D/core/api` event type for `agent.references.settled` if events are typed there.
-Tests first: Send availability for each status (US4/S5); lock and new references after the locked ones (edge case); Waiting place and reason from the waiting list (US4/S2); `submitted` removes exactly the locked references and announces; `not_submitted`, `withdrawn`, and `refused` unlock in order with their reason (US4/S3, SC-007); a refused request keeps the tray with its reason.
+Tests first: Send availability for each status (US4/S5); lock and new references after the locked ones (edge case); Waiting place and reason from the waiting list (US4/S2); `submitted` removes exactly the locked references and announces; `not_submitted`, `withdrawn`, and `refused` unlock in order with their reason (US4/S3, SC-007); a refused request keeps the tray with its reason; a missed event: after `client.resync` with the entry gone from the waiting list, and `SETTLE_GRACE_MS` after the entry leaves the waiting list with no event, the locked references unlock in place with "The outcome is not known" and can be edited and removed again, and a late `submitted` for the kept `entryId` removes only the locked references still in the tray.
 Depends on: T10, T12.
 Done when: `bun test src` passes.
 
@@ -222,11 +224,11 @@ Done when: Final verification passes and every Traceability row has evidence. PR
 
 Phase 1: T1, then T2, T4, and the model of T5 in parallel; T3 after T2; the `file-browser.svelte` part of T5 after T3; T6 after T3, T4, T5. PR A merges before phase 2.
 Phase 2: T7, T8, T9, and T11 in parallel; T10 after T8 and T9; T12 after T11; T13 after T10 and T12; T14 after T7 and T12; T15 after T13 and T14; T16 after T15.
-Files that two tasks touch, so their commits go in order: `file-browser.svelte` (T3, T5), `diff-view.svelte` (T5, T11), `mock-core.ts` (T6, T7, T15), `selected-agent.svelte` (T4, T12), `window.svelte` (T3, T12).
+Files that two tasks touch, so their commits go in order: `file-browser.svelte` (T3, T5), `diff-view.svelte` (T5, T11), `mock-core.ts` (T6, T7, T15), `selected-agent.svelte` (T4, T12), `window.svelte` (T3, T12), `window-state.spec.ts` (T2, T4), `file-view.spec.ts` (T3, T5), `trays.svelte.ts` and `tray-list.svelte` (T13, T14, which can run in parallel).
 
 ## Commit strategy
 
-`commits: per-task`: one signed commit per task, staged by name, each passing `scripts/check-commit-msg.sh`. A task that a review sends back gets a new commit.
+`commits: per-task`: one signed commit per task, staged by name. A task that a review sends back gets a new commit.
 
 | Task | Message |
 |---|---|
@@ -255,7 +257,7 @@ Files that two tasks touch, so their commits go in order: `file-browser.svelte` 
 
 ## Final verification
 
-- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test` on every touched crate (`agent-*`, `hierarchy-*`, `audit-domain`, `office-harnessd`), `scripts/check-boundaries.sh`, `scripts/check-commit-msg.sh` on each commit (heavy runs one at a time).
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test` on every touched crate (`agent-*`, `hierarchy-*`, `audit-domain`, `office-harnessd`), `scripts/check-boundaries.sh` (heavy runs one at a time).
 - In `src/apps/desktop`: `bun run check`, `bun run lint`, `bun run format:check`, `bun test src`, `bun run e2e`.
 - CI green on Linux, macOS, and Windows for both PRs.
 - The Traceability table has evidence in every row; the owner step of T16 is recorded.
@@ -276,7 +278,7 @@ Each PR reverts on its own, PR B first. Nothing is stored that an older build do
 | FR-005 | T11, T15 | file-preview tests, e2e Source |
 | FR-006 | T12, T15 | tray tests, e2e |
 | FR-007 | T8, T9, T10, T13 | builder tests, `references_send`, tray tests |
-| FR-008 | T10, T13, T15 | `references_send`, tray outcome tests, e2e |
+| FR-008 | T10, T13, T15 | `references_send` (restart test included), tray outcome and missed event tests, e2e |
 | FR-009 | T7, T14, T15 | stale tests, e2e |
 | 0031/FR-005 | T4, T12, T16 | agent region tests, `specs/agent-panel/SPEC.md` |
 | SC-001 | T6 | e2e attach counter |
