@@ -9,7 +9,7 @@ use agent_application::common::interfaces::{
 };
 use agent_domain::entities::Agent;
 use agent_domain::services::{
-    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables,
+    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts,
 };
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
 use hierarchy_domain::{Role, TreeRow};
@@ -124,6 +124,7 @@ pub(crate) fn facts_of(
         role: role_of(agent, row.and_then(|row| row.role)),
         team,
         project,
+        system_prompt: SystemPromptFacts::default(),
         persona: agent
             .persona
             .as_ref()

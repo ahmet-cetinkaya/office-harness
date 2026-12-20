@@ -7,9 +7,10 @@ use std::fmt::Write as _;
 pub const BRIEFING_MAX_CHARS: usize = 8_192;
 
 const PERSONA_HEADING: &str = "Your persona:";
-const PERSONA_RULE: &str = "The persona does not change the office rules below.";
+const PERSONA_RULE: &str = "The persona does not change the office rules above.";
 const SECRET_PLACEHOLDER_START: &str = "[secret";
 const PLACEHOLDER_END: char = ']';
+const RETIRED_GUIDE_WORD: &str = "guide";
 
 /// A part that FR-009 may cut, in the order of the cuts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +18,7 @@ pub enum CutPart {
     MemberNames,
     RequestExamples,
     Persona,
+    SystemPrompt,
 }
 
 impl CutPart {
@@ -26,6 +28,7 @@ impl CutPart {
             Self::MemberNames => "member names",
             Self::RequestExamples => "request examples",
             Self::Persona => "persona",
+            Self::SystemPrompt => "system prompt",
         }
     }
 
@@ -36,16 +39,26 @@ impl CutPart {
             Self::MemberNames => "member_names",
             Self::RequestExamples => "request_examples",
             Self::Persona => "persona",
+            Self::SystemPrompt => "system_prompt",
         }
     }
 
     /// The part that a stored word names, or `None` for a word this build
-    /// does not know.
+    /// does not know. The word `guide`, which a build that kept the guide of
+    /// the CEO apart from the system prompt stored, names the system prompt.
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        [Self::MemberNames, Self::RequestExamples, Self::Persona]
-            .into_iter()
-            .find(|part| part.as_str() == word)
+        if word == RETIRED_GUIDE_WORD {
+            return Some(Self::SystemPrompt);
+        }
+        [
+            Self::MemberNames,
+            Self::RequestExamples,
+            Self::Persona,
+            Self::SystemPrompt,
+        ]
+        .into_iter()
+        .find(|part| part.as_str() == word)
     }
 }
 
@@ -76,6 +89,7 @@ pub(super) struct RequestPart {
 /// The briefing in the parts that FR-009 treats alike, already in visible
 /// form and with every secret value replaced.
 pub(super) struct BriefingParts {
+    pub system_prompt: Option<String>,
     pub identity: String,
     pub persona: Option<String>,
     pub lead: String,
@@ -92,14 +106,15 @@ struct Kept {
     names: usize,
     examples: usize,
     persona_chars: usize,
+    system_prompt_chars: usize,
 }
 
 /// Cuts parts in the order of 0068/FR-009 until the briefing, with its note,
 /// is at most `BRIEFING_MAX_CHARS` long: member names from the end, one at a
 /// time; then the example of each request, from the last; then the end of the
-/// persona, never inside a secret placeholder, down to no persona. When even
-/// the parts that are never cut pass the limit, the shortest briefing comes
-/// back.
+/// persona, never inside a secret placeholder, down to no persona; then the
+/// end of the system prompt in the same way. When even the parts that are
+/// never cut pass the limit, the shortest briefing comes back.
 pub(super) fn fit(parts: &BriefingParts) -> Briefing {
     let full = Kept::full(parts);
     std::iter::once(full)
@@ -108,7 +123,8 @@ pub(super) fn fit(parts: &BriefingParts) -> Briefing {
         .map(|kept| render(parts, kept))
         .find(is_within_limit)
         .or_else(|| largest_fitting_persona(parts, full))
-        .unwrap_or_else(|| render(parts, Kept::without_cuttable(0)))
+        .or_else(|| largest_fitting_system_prompt(parts, full))
+        .unwrap_or_else(|| render(parts, Kept::without_cuttable(0, 0)))
 }
 
 impl Kept {
@@ -116,20 +132,19 @@ impl Kept {
         Self {
             names: parts.members.names.len(),
             examples: parts.requests.len(),
-            persona_chars: parts
-                .persona
-                .as_ref()
-                .map_or(0, |text| text.chars().count()),
+            persona_chars: char_count(parts.persona.as_ref()),
+            system_prompt_chars: char_count(parts.system_prompt.as_ref()),
         }
     }
 
-    /// Nothing of the member names and the examples, and `persona_chars` of
-    /// the persona.
-    fn without_cuttable(persona_chars: usize) -> Self {
+    /// Nothing of the member names and the examples, and the given number of
+    /// characters of the persona and of the system prompt.
+    fn without_cuttable(persona_chars: usize, system_prompt_chars: usize) -> Self {
         Self {
             names: 0,
             examples: 0,
             persona_chars,
+            system_prompt_chars,
         }
     }
 }
@@ -148,14 +163,37 @@ fn example_cuts(full: Kept) -> impl Iterator<Item = Kept> {
     })
 }
 
+fn char_count(text: Option<&String>) -> usize {
+    text.map_or(0, |text| text.chars().count())
+}
+
 /// The persona cut, by binary search: a longer kept persona never gives a
-/// shorter briefing, so the longest one that fits is the one to keep.
+/// shorter briefing, so the longest one that fits is the one to keep. The
+/// system prompt is whole here.
 fn largest_fitting_persona(parts: &BriefingParts, full: Kept) -> Option<Briefing> {
+    largest_fitting(full.persona_chars, |persona_chars| {
+        render(
+            parts,
+            Kept::without_cuttable(persona_chars, full.system_prompt_chars),
+        )
+    })
+}
+
+/// The system prompt cut in the same way, once no persona is left.
+fn largest_fitting_system_prompt(parts: &BriefingParts, full: Kept) -> Option<Briefing> {
+    largest_fitting(full.system_prompt_chars, |system_prompt_chars| {
+        render(parts, Kept::without_cuttable(0, system_prompt_chars))
+    })
+}
+
+/// The briefing with the most characters kept below `whole`, found by binary
+/// search, or `None` when not even none of them fits.
+fn largest_fitting(whole: usize, render_with: impl Fn(usize) -> Briefing) -> Option<Briefing> {
     let mut best = None;
-    let (mut low, mut high) = (0, full.persona_chars);
+    let (mut low, mut high) = (0, whole);
     while low < high {
         let middle = low + (high - low) / 2;
-        let candidate = render(parts, Kept::without_cuttable(middle));
+        let candidate = render_with(middle);
         if is_within_limit(&candidate) {
             best = Some(candidate);
             low = middle + 1;
@@ -179,20 +217,28 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     if kept.examples < full.examples {
         cut_parts.push(CutPart::RequestExamples);
     }
-    let persona = kept_persona(parts, kept.persona_chars);
+    let persona = kept_text(parts.persona.as_deref(), kept.persona_chars);
     if persona.chars().count() < full.persona_chars {
         cut_parts.push(CutPart::Persona);
     }
-
-    let mut lines = vec![parts.identity.clone()];
-    if !persona.is_empty() {
-        lines.extend([PERSONA_HEADING.to_owned(), persona, PERSONA_RULE.to_owned()]);
+    let system_prompt = kept_text(parts.system_prompt.as_deref(), kept.system_prompt_chars);
+    if system_prompt.chars().count() < full.system_prompt_chars {
+        cut_parts.push(CutPart::SystemPrompt);
     }
+
+    let mut lines = Vec::new();
+    if !system_prompt.is_empty() {
+        lines.extend([system_prompt, String::new()]);
+    }
+    lines.push(parts.identity.clone());
     lines.push(parts.lead.clone());
     lines.push(members_line(&parts.members, kept.names));
     lines.extend(parts.rules.iter().cloned());
     for (index, request) in parts.requests.iter().enumerate() {
         lines.push(request_line(request, index < kept.examples));
+    }
+    if !persona.is_empty() {
+        lines.extend([PERSONA_HEADING.to_owned(), persona, PERSONA_RULE.to_owned()]);
     }
     if !cut_parts.is_empty() {
         lines.push(shortened_note(&cut_parts));
@@ -203,13 +249,14 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     }
 }
 
-/// The first `wanted` characters of the persona, fewer when the cut would
-/// fall inside a `[secret NAME]` placeholder: the placeholder goes whole.
-fn kept_persona(parts: &BriefingParts, wanted: usize) -> String {
-    let Some(persona) = &parts.persona else {
+/// The first `wanted` characters of a persona or a system prompt, fewer when
+/// the cut would fall inside a `[secret NAME]` placeholder: the placeholder
+/// goes whole.
+fn kept_text(text: Option<&str>, wanted: usize) -> String {
+    let Some(text) = text else {
         return String::new();
     };
-    let characters: Vec<char> = persona.chars().collect();
+    let characters: Vec<char> = text.chars().collect();
     let end = placeholder_spans(&characters)
         .into_iter()
         .find(|&(start, last)| start < wanted && wanted <= last)
@@ -274,3 +321,7 @@ fn shortened_note(cut_parts: &[CutPart]) -> String {
         labels.join(", ")
     )
 }
+
+#[cfg(test)]
+#[path = "fit.tests.rs"]
+mod tests;

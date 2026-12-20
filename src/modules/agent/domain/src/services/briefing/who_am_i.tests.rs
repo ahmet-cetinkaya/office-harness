@@ -3,7 +3,7 @@
 use kernel::{NoRedaction, StreamRedactor};
 use serde_json::{Value, json};
 
-use super::super::text::{BriefingMember, BriefingRole, HelperVariables};
+use super::super::text::{BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts};
 use super::*;
 
 /// Replaces each listed value by `[secret NAME]`, as the office does.
@@ -27,6 +27,7 @@ fn facts() -> BriefingFacts {
         role: BriefingRole::TeamLead,
         team: Some("Platform".to_owned()),
         project: "Office".to_owned(),
+        system_prompt: SystemPromptFacts::default(),
         persona: Some("Be brief.\nAsk first.".to_owned()),
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
