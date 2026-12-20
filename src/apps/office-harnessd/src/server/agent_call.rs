@@ -66,6 +66,11 @@ pub(super) const DEFINITION_UPDATE: &str = "agent.update";
 /// The persona change takes the same gateway path as the definition change,
 /// with its own answer (0068 D6). It is not in `ALLOWED_REQUESTS` either.
 const PERSONA_SET: &str = "agent.persona.set";
+/// The request that sets the keep-awake switch, and the key that carries it
+/// in a definition or persona change (0088/FR-001).
+const KEEP_AWAKE_SET: &str = "agent.keep_awake.set";
+pub(super) const KEEP_AWAKE_FIELD: &str = "keep_awake";
+pub(super) const KEEP_AWAKE_PERSON_ONLY: &str = "only the person changes the keep-awake switch";
 
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
@@ -114,6 +119,8 @@ enum Refusal {
     ScheduleRequest,
     /// The frame names an actor or caller, which the credential already is.
     SmuggledField(String),
+    /// The keep-awake switch, which stays the person's for every role.
+    KeepAwakePersonOnly,
 }
 
 /// Serves one authenticated agent connection: requests and answers, nothing
@@ -153,7 +160,9 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
     if let Some(response) = refuse_archived_caller(state, grant, &request).await {
         return response;
     }
-    let refusal = if ALLOWED_REQUESTS.contains(&request.kind.as_str()) {
+    let refusal = if request.kind == KEEP_AWAKE_SET {
+        Refusal::KeepAwakePersonOnly
+    } else if ALLOWED_REQUESTS.contains(&request.kind.as_str()) {
         if let Some(field) = smuggled_field(&request.fields) {
             Refusal::SmuggledField(field)
         } else {
@@ -386,6 +395,7 @@ fn refusal_reason(refusal: &Refusal, kind: &str) -> String {
     match refusal {
         Refusal::NotAllowed => NOT_ALLOWED.to_owned(),
         Refusal::ScheduleRequest => PERSON_ONLY_SCHEDULE_REQUEST.to_owned(),
+        Refusal::KeepAwakePersonOnly => KEEP_AWAKE_PERSON_ONLY.to_owned(),
         Refusal::NotYet => format!(
             "{} is not available to agents yet",
             truncated(kind, MAX_REFUSAL_TEXT_CHARS)
