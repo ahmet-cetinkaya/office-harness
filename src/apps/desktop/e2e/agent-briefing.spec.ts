@@ -242,6 +242,9 @@ test.describe("the Persona block of the Settings tab", () => {
     await personaField(region).fill("a".repeat(NEAR_LIMIT + 1));
     await expect(spoken).toHaveText("1,901 of 2,000 characters");
 
+    await personaField(region).fill("a".repeat(NEAR_LIMIT + 50));
+    await expect(spoken).toHaveText("1,950 of 2,000 characters");
+
     await personaField(region).fill("a".repeat(NEAR_LIMIT - 1));
     await expect(spoken).toHaveCount(0);
   });

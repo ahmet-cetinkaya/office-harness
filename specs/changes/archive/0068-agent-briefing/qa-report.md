@@ -20,15 +20,15 @@
 | --------------------------------------------------------- | --------------------------- |
 | Desktop unit tests (`bun test src scripts`)               | 2697 pass, 0 fail           |
 | New unit tests (persona 7, briefing 10, controller 9, events 1) | 27 of the 2697        |
-| Playwright, all specs (`bun run e2e`)                     | see "Final run" below       |
-| Playwright, `e2e/agent-briefing.spec.ts`                  | 22 tests                    |
+| Playwright, all specs (`bun run e2e`)                     | 1322 passed, 1 skipped      |
+| Playwright, `e2e/agent-briefing.spec.ts` (part of the 1322) | 22 tests                  |
 | `svelte-check` (errors, warnings)                         | 0, 0                        |
 | `eslint`, `prettier --check`                              | clean                       |
 | Rust                                                      | not run: no Rust file changed in this part |
 
 ### Final run
 
-The full `bun run e2e` run and `bun run build` on the last commit are recorded in the hand-over of this branch (the counts are not copied here, so that this file cannot be older than the run).
+On the last code commit: `bun run e2e` 1322 passed, 0 failed, 1 skipped; `bun run build` ok. Two earlier full runs each had one failure that no longer applies: a keyboard create test that now tabs past the new field (fixed in its own commit), and a board announcement test that passes 5 of 5 alone and passed in the other runs (a timing flake under load, not related to this change).
 
 ## Traceability of the desktop part
 

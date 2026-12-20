@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { untrack } from "svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import {
     isNearPersonaLimit,
@@ -22,12 +21,8 @@
   const visibleForm = $derived(visibleText(value));
   const showsVisibleForm = $derived(visibleForm !== value);
 
-  // The count is spoken when the text passes 1,900, not on each key after it.
-  let spokenCount = $state("");
-  $effect(() => {
-    const text = isNear ? untrack(() => personaCountText(count)) : "";
-    spokenCount = text;
-  });
+  // The count is spoken once the text passes 1,900, and then follows the text.
+  const spokenCount = $derived(isNear ? personaCountText(count) : "");
 </script>
 
 <div class="flex flex-col gap-1">
