@@ -1,8 +1,8 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: agent-briefing
-plan: specs/changes/active/0068-agent-briefing/PLAN.md
+plan: specs/changes/archive/0068-agent-briefing/PLAN.md
 supersedes: 0031/FR-005
 approved_by: owner (independent gate PASS at cefb8c1)
 approved_at: 2026-12-13T19:09:00Z
