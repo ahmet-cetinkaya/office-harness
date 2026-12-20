@@ -146,8 +146,8 @@ Done when: the QA report holds each check with its evidence, and `git grep -n "o
 
 ### T7 Final verification and ship step
 
-Files: `specs/office-isometric/SPEC.md` (the 0051 deltas, or `specs/office-scene/SPEC.md` if the split of 0064 did not ship; SPEC A7), `specs/agent-panel/SPEC.md` (the two Last view rows), the change's `capability:` field and its links (to `office-isometric` when the split shipped), the archive move of `specs/changes/0070-isometric-only/`.
-Steps: the final verification below; then the ship step: set `status: shipped`; merge the MODIFIED and REMOVED entries into the living specs, add the rows of this change to their header lists and their tables of modified requirements; merge the two Last view rows into `specs/agent-panel/SPEC.md`; move the change folder under `specs/changes/archive/`; then `git grep -n "0070-isometric-only"` and `git grep -n "office_style"` under `specs/` and `docs/` show only links that resolve and text that says the value is ignored; then `/ac:verify`.
+Files: `specs/living/office-isometric.md` (the 0051 deltas, or `specs/living/office-scene.md` if the split of 0064 did not ship; SPEC A7), `specs/living/agent-panel.md` (the two Last view rows), the change's `capability:` field and its links (to `office-isometric` when the split shipped), the archive move of `specs/changes/0070-isometric-only/`.
+Steps: the final verification below; then the ship step: set `status: shipped`; merge the MODIFIED and REMOVED entries into the living specs, add the rows of this change to their header lists and their tables of modified requirements; merge the two Last view rows into `specs/living/agent-panel.md`; move the change folder under `specs/changes/archive/`; then `git grep -n "0070-isometric-only"` and `git grep -n "office_style"` under `specs/` and `docs/` show only links that resolve and text that says the value is ignored; then `/ac:verify`.
 Depends on: T6.
 Done when: `/ac:verify` reports READY; both living specs stay within the size limit of the spec contract (a living spec already past it follows the contract's oversized rule); the public-text scan is clean.
 
