@@ -27,3 +27,23 @@ async fn any_other_request_of_the_person_takes_no_turn() {
     assert!(definition_turn_of(&turn, "secret.revoke").await.is_none());
     assert!(definition_turn_of(&turn, "agent.update").await.is_none());
 }
+
+#[tokio::test]
+async fn the_definition_turn_is_free_once_the_answer_is_ready_to_send() {
+    let turn = Arc::new(tokio::sync::Mutex::new(()));
+
+    let answer = answer_in_definition_turn(&turn, "secret.grant", async {
+        assert!(
+            turn.try_lock().is_err(),
+            "the turn was not held while the request ran"
+        );
+        "answer".to_owned()
+    })
+    .await;
+
+    assert_eq!(answer, "answer");
+    assert!(
+        turn.try_lock().is_ok(),
+        "the turn is still held after the answer"
+    );
+}

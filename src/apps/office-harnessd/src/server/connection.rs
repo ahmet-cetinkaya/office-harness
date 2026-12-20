@@ -441,6 +441,18 @@ async fn definition_turn_of(
     Some(Arc::clone(turn).lock_owned().await)
 }
 
+/// Runs `answer` under the definition turn when the request needs it and
+/// releases the turn before returning, so a window that stops reading its
+/// answers never holds the turn while the answer waits for room to be sent.
+async fn answer_in_definition_turn(
+    turn: &Arc<tokio::sync::Mutex<()>>,
+    kind: &str,
+    answer: impl Future<Output = String>,
+) -> String {
+    let _turn = definition_turn_of(turn, kind).await;
+    answer.await
+}
+
 /// Runs an agent request apart from the connection loop and queues its
 /// encoded answer for the loop to send.
 fn spawn_agent_request(
@@ -450,8 +462,11 @@ fn spawn_agent_request(
     responses: mpsc::Sender<String>,
 ) {
     tokio::spawn(async move {
-        let _turn = definition_turn_of(&definition_turn, &request.kind).await;
-        let answer = gateway.handle(request).await.encode();
+        let kind = request.kind.clone();
+        let answer = answer_in_definition_turn(&definition_turn, &kind, async {
+            gateway.handle(request).await.encode()
+        })
+        .await;
         // The connection may be gone by now; the request still ran.
         let _ = responses.send(answer).await;
     });
@@ -466,8 +481,11 @@ fn spawn_secret_request(
     responses: mpsc::Sender<String>,
 ) {
     tokio::spawn(async move {
-        let _turn = definition_turn_of(&definition_turn, &request.kind).await;
-        let answer = gateway.handle(request).await.encode();
+        let kind = request.kind.clone();
+        let answer = answer_in_definition_turn(&definition_turn, &kind, async {
+            gateway.handle(request).await.encode()
+        })
+        .await;
         let _ = responses.send(answer).await;
     });
 }
