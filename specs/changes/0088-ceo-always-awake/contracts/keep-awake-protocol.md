@@ -16,7 +16,7 @@ Fields: `agent_id`, `on` (`true` or `false`).
 
 ### Agent JSON
 
-Each agent object of `agent.list`, `agent.get`, and the agent events gets:
+Each agent object of `agent.list`, of the other answers that carry the agent JSON, and of the agent events (`agent.changed`, `agent.definition.changed`) gets:
 
 - `keep_awake`: `true` or `false` (the stored switch).
 - `keep_awake_state`: `null` unless the agent is a CEO with the switch on; else an object:

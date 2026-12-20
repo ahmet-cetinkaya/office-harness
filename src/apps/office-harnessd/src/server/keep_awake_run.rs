@@ -23,6 +23,7 @@ use super::keep_awake_rules::{
     Action, GAVE_UP_REASON, HoldCover, Input, KeepAwakeState, Memory, StartKind, StartReason,
     Timing, decide,
 };
+use super::keep_awake_state::{KeepAwakeStates, keep_awake_changed_event};
 use super::resume_requests::{LastSessionEnd, ResumeGateway};
 use super::resume_run::ResumeContext;
 use crate::bootstrap::ServerLog;
@@ -38,7 +39,6 @@ const LEFTOVER_NOTICE: &str =
 #[derive(Default)]
 struct Seen {
     memory: HashMap<AgentId, Memory>,
-    states: HashMap<AgentId, KeepAwakeState>,
 }
 
 /// The parts the loop starts, holds, and notifies through.
@@ -52,6 +52,9 @@ pub struct KeepAwakeLoop {
     pub tick: Duration,
     pub timing: Timing,
     pub log: ServerLog,
+    /// The state of each CEO, which the agent gateway reads and which
+    /// `keep_awake.changed` follows.
+    pub states: KeepAwakeStates,
     seen: Arc<Mutex<Seen>>,
 }
 
@@ -74,6 +77,7 @@ impl KeepAwakeLoop {
         tick: Duration,
         timing: Timing,
         log: ServerLog,
+        states: KeepAwakeStates,
     ) -> Self {
         Self {
             context,
@@ -84,6 +88,7 @@ impl KeepAwakeLoop {
             tick,
             timing,
             log,
+            states,
             seen: Arc::default(),
         }
     }
@@ -141,9 +146,8 @@ impl KeepAwakeLoop {
         let mut seen = self.locked_seen();
         seen.memory
             .retain(|agent_id, _| ceos.iter().any(|ceo| ceo.id == *agent_id));
-        seen.states
-            .retain(|agent_id, _| ceos.iter().any(|ceo| ceo.id == *agent_id));
         let mut decided = Vec::new();
+        let mut states = HashMap::new();
         for (ceo, input) in ceos.iter().zip(inputs) {
             let memory = seen.memory.get(&ceo.id).cloned().unwrap_or_default();
             let outcome = decide(&input, &memory, &self.timing);
@@ -154,17 +158,29 @@ impl KeepAwakeLoop {
                 self.context.office_labels.clear(ceo.id);
             }
             seen.memory.insert(ceo.id, outcome.memory);
-            match outcome.state {
-                Some(state) => seen.states.insert(ceo.id, state),
-                None => seen.states.remove(&ceo.id),
-            };
+            if let Some(state) = outcome.state {
+                states.insert(ceo.id, state);
+            }
             decided.push(Decided {
                 agent_id: ceo.id,
                 agent_name: ceo.name.as_str().to_owned(),
                 action: outcome.action,
             });
         }
+        drop(seen);
+        self.publish_changes(states);
         Some(decided)
+    }
+
+    /// Takes the states of this round and tells the clients of each change.
+    /// It runs after the round let go of `seen`, so the gateway that reads
+    /// the states never waits for it.
+    fn publish_changes(&self, states: HashMap<AgentId, KeepAwakeState>) {
+        for (agent_id, state) in self.states.replace(states) {
+            self.context
+                .events
+                .publish(&keep_awake_changed_event(agent_id, state.as_ref()));
+        }
     }
 
     /// The agents that the tree gives the CEO role, archived ones too, so the

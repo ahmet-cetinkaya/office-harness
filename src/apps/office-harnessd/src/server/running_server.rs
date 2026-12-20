@@ -29,6 +29,7 @@ use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
 use super::keep_awake_rules::Timing;
 use super::keep_awake_run::KeepAwakeLoop;
+use super::keep_awake_state::KeepAwakeStates;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
@@ -187,6 +188,7 @@ fn keep_awake_loop(
     sweep_gate: &SweepGate,
     log: &ServerLog,
     options: &ServerOptions,
+    states: KeepAwakeStates,
 ) -> KeepAwakeLoop {
     KeepAwakeLoop::new(
         context.clone(),
@@ -201,6 +203,7 @@ fn keep_awake_loop(
             check_period: options.resume_check_period,
         },
         log.clone(),
+        states,
     )
 }
 
@@ -632,6 +635,8 @@ impl Server {
         let secrets = secret_gateway(services, &events);
         let board = board_gateway(services, log);
         let sweep_gate = services.orphan_sweep.gate();
+        let keep_awake_states = KeepAwakeStates::default();
+        events.connect_keep_awake_states(keep_awake_states.clone());
         let agents = AgentGateway::new(
             Arc::clone(&services.agent.handlers),
             services.agent.audit.clone(),
@@ -657,6 +662,7 @@ impl Server {
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())
         .with_hook_sessions(services.terminal.hook_sessions.clone())
+        .with_keep_awake_states(keep_awake_states.clone())
         .with_options_retries(gateway_retries(services));
         spawn_options_retries(
             agents.clone(),
@@ -678,8 +684,16 @@ impl Server {
         agents.connect_idle_setting(sleeper.setting());
         services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
-        keep_awake_loop(services, &context, &resume, &sweep_gate, log, &options)
-            .spawn(stopping.clone());
+        keep_awake_loop(
+            services,
+            &context,
+            &resume,
+            &sweep_gate,
+            log,
+            &options,
+            keep_awake_states.clone(),
+        )
+        .spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
             services,

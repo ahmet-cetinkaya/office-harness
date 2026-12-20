@@ -23,6 +23,7 @@ use support::fake_cli::FakeClis;
 use support::office_client::{Client, Leave, Office, recording_body};
 use support::session_runs::runs_of;
 
+const PERSONA: &str = "Calm.";
 const SERVER_START: &str = "kept awake: server start";
 const ENDED_BY_ITSELF: &str = "kept awake: the CLI ended by itself";
 const GAVE_UP: &str = "kept awake: stopped trying after 3 short runs";
@@ -160,6 +161,18 @@ impl Fixture {
                 |row| row.get(0),
             )
             .expect("a keep-awake row")
+    }
+
+    /// The `keep_awake_state` that `agent.list` shows for `agent`.
+    async fn listed_state(&mut self, agent: &str) -> Value {
+        let agents = ok(&mut self.client, "agent.list", json!({})).await;
+        agents
+            .as_array()
+            .expect("agents")
+            .iter()
+            .find(|entry| entry["id"] == agent)
+            .expect("the agent is listed")["keep_awake_state"]
+            .clone()
     }
 
     fn run_log(&self) -> String {
@@ -782,16 +795,263 @@ async fn resume_start_skips_a_ceo_that_the_loop_already_continued() {
             .all(|entry| entry["agent_id"] != fixture.ceo.as_str()),
         "{plan}"
     );
+    let mut watcher = fixture.office.client().await;
     ok(
         &mut fixture.client,
         "resume.start",
         json!({"agent_ids": [fixture.ceo]}),
     )
     .await;
-    let result = tokio::time::timeout(STATUS_WAIT, fixture.client.next_event("resume.result"))
-        .await
-        .expect("a resume result");
+    // The first starts of the loop may still report; the skip is its own.
+    let skipped = tokio::time::timeout(STATUS_WAIT, async {
+        loop {
+            let event = watcher.next_event("resume.result").await;
+            if event["agent_id"] == fixture.ceo.as_str() && event["result"] == "skipped" {
+                return event;
+            }
+        }
+    })
+    .await;
 
-    assert_eq!(result["result"], "skipped", "{result}");
+    assert!(skipped.is_ok(), "no skipped result");
     assert_eq!(fixture.runs(), 2, "no second start");
+}
+
+/// The next `keep_awake.changed` event of `agent` whose state is `expected`
+/// (`None` for a state of null), within the wait that a window allows.
+async fn next_state_event(watcher: &mut Client, agent: &str, expected: Option<&str>) -> Value {
+    let found = tokio::time::timeout(STATUS_WAIT, async {
+        loop {
+            let event = watcher.next_event("keep_awake.changed").await;
+            let state = event["keep_awake_state"]["state"].as_str();
+            if event["agent_id"] == agent && state == expected {
+                return event;
+            }
+        }
+    })
+    .await;
+    found.unwrap_or_else(|_| panic!("no keep_awake.changed event with the state {expected:?}"))
+}
+
+/// SC-011: the state follows awake, retry wait, and the next start, in the
+/// list and in one event for each change.
+#[tokio::test]
+async fn the_state_follows_awake_retry_wait_and_starting_in_the_list_and_the_events() {
+    let slow_first_wait = options_with_waits([
+        Duration::from_secs(4),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+    ]);
+    let mut fixture = Fixture::open_with(slow_first_wait, RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+
+    let awake = next_state_event(&mut watcher, &fixture.ceo, Some("awake")).await;
+    assert_eq!(awake["keep_awake_state"]["short_runs"], 0, "{awake}");
+    assert_eq!(awake["keep_awake_state"]["next_start_at"], Value::Null);
+    let waiting = next_state_event(&mut watcher, &fixture.ceo, Some("retry_wait")).await;
+    assert!(
+        waiting["keep_awake_state"]["next_start_at"].is_i64(),
+        "{waiting}"
+    );
+    let ceo = fixture.ceo.clone();
+    let listed = fixture.listed_state(&ceo).await;
+    assert_eq!(listed, waiting["keep_awake_state"]);
+    next_state_event(&mut watcher, &fixture.ceo, Some("starting")).await;
+}
+
+#[tokio::test]
+async fn a_stopped_ceo_shows_stopped_by_the_person() {
+    let mut fixture = Fixture::open(KEEPS_RUNNING).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+    fixture.wait_running().await;
+
+    ok(
+        &mut fixture.client,
+        "agent.stop",
+        json!({"agent_id": fixture.ceo}),
+    )
+    .await;
+
+    let event = next_state_event(&mut watcher, &fixture.ceo, Some("stopped_by_person")).await;
+    // The dying session may report once more, so the list is read when the
+    // stop has settled.
+    tokio::time::sleep(QUIET_WINDOW).await;
+    let ceo = fixture.ceo.clone();
+    assert_eq!(fixture.listed_state(&ceo).await, event["keep_awake_state"]);
+}
+
+#[tokio::test]
+async fn an_agent_hold_and_the_office_hold_show_held_and_office_held() {
+    let slow_first_wait = options_with_waits([
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+    ]);
+    let mut fixture = Fixture::open_with(slow_first_wait, RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+    next_state_event(&mut watcher, &fixture.ceo, Some("retry_wait")).await;
+    let ceo = fixture.ceo.clone();
+
+    ok(&mut fixture.client, "hold.set", json!({"agent_id": ceo})).await;
+    let held = next_state_event(&mut watcher, &ceo, Some("held")).await;
+    assert_eq!(fixture.listed_state(&ceo).await, held["keep_awake_state"]);
+    ok(
+        &mut fixture.client,
+        "hold.release",
+        json!({"agent_id": ceo}),
+    )
+    .await;
+    next_state_event(&mut watcher, &ceo, Some("retry_wait")).await;
+
+    ok(&mut fixture.client, "hold.set", json!({})).await;
+    let office_held = next_state_event(&mut watcher, &ceo, Some("office_held")).await;
+    assert_eq!(
+        fixture.listed_state(&ceo).await,
+        office_held["keep_awake_state"]
+    );
+}
+
+#[tokio::test]
+async fn the_office_gives_up_and_the_state_says_so() {
+    let mut fixture = Fixture::open(RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+
+    let event = next_state_event(&mut watcher, &fixture.ceo, Some("gave_up")).await;
+
+    assert_eq!(event["keep_awake_state"]["short_runs"], 3, "{event}");
+    let ceo = fixture.ceo.clone();
+    assert_eq!(fixture.listed_state(&ceo).await, event["keep_awake_state"]);
+}
+
+#[tokio::test]
+async fn a_leftover_process_shows_may_still_run() {
+    let mut fixture = Fixture::open(KEEPS_RUNNING).await;
+    fixture.client.start(&fixture.ceo).await;
+    fixture.wait_running().await;
+    let mut fixture = Box::pin(
+        fixture.restart_leaving(Leave::ByCrash, options(), |database| {
+            Connection::open(database)
+                .expect("database")
+                .execute("DELETE FROM agent_session_processes", [])
+                .expect("no stored process");
+        }),
+    )
+    .await;
+    tokio::time::sleep(QUIET_WINDOW).await;
+
+    let ceo = fixture.ceo.clone();
+    let listed = fixture.listed_state(&ceo).await;
+
+    assert_eq!(listed["state"], "may_still_run", "{listed}");
+}
+
+/// FR-005: only a CEO with the switch on has a state.
+#[tokio::test]
+async fn a_member_and_a_ceo_with_the_switch_off_have_no_state() {
+    let mut fixture = Fixture::open(KEEPS_RUNNING).await;
+    fixture.office.clis.add("lead", KEEPS_RUNNING);
+    let member = fixture
+        .client
+        .create_agent(&fixture.office, "Lead", "lead", None)
+        .await;
+    place(&fixture.office, &member, Role::Lead, Some(&fixture.ceo));
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+    next_state_event(&mut watcher, &fixture.ceo, Some("awake")).await;
+    assert_eq!(fixture.listed_state(&member).await, Value::Null);
+
+    fixture.set_switch(false).await;
+
+    next_state_event(&mut watcher, &fixture.ceo, None).await;
+    let ceo = fixture.ceo.clone();
+    assert_eq!(fixture.listed_state(&ceo).await, Value::Null);
+}
+
+/// FR-003 and 0013/FR-006: a keep-awake start that succeeds gives the person
+/// no notice, and its `resume.result` events reach every client.
+#[tokio::test]
+async fn a_successful_keep_awake_start_has_its_results_and_no_notification() {
+    let mut fixture = Fixture::open_continuing(options()).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+
+    let mut results = Vec::new();
+    loop {
+        let event = tokio::time::timeout(STATUS_WAIT, watcher.next_event("resume.result"))
+            .await
+            .expect("a resume result");
+        if event["agent_id"] != fixture.ceo.as_str() {
+            continue;
+        }
+        let is_final = event["is_final"] == true;
+        results.push(event["result"].as_str().unwrap_or_default().to_owned());
+        if is_final {
+            break;
+        }
+    }
+
+    assert_eq!(results, ["checking", "continued"]);
+    for event in [
+        "resume_hold",
+        "keep_awake_waiting",
+        "leftover_kept",
+        "failed",
+    ] {
+        assert_eq!(fixture.notifications_of(event).await.len(), 0, "{event}");
+    }
+}
+
+/// The next event of `kind` whose agent object is `agent` and has the
+/// persona `persona`, which tells it from the events of earlier changes.
+async fn next_agent_event(watcher: &mut Client, kind: &str, agent: &str, persona: &str) -> Value {
+    tokio::time::timeout(STATUS_WAIT, async {
+        loop {
+            let event = watcher.next_event(kind).await;
+            if event["agent"]["id"] == agent && event["agent"]["persona"] == persona {
+                return event;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no {kind} event of {agent}"))
+}
+
+/// The protocol: the agent events that carry an agent object carry its
+/// `keep_awake_state` too, null for a member.
+#[tokio::test]
+async fn the_agent_events_carry_the_keep_awake_state() {
+    let mut fixture = Fixture::open(KEEPS_RUNNING).await;
+    fixture.office.clis.add("lead", KEEPS_RUNNING);
+    let member = fixture
+        .client
+        .create_agent(&fixture.office, "Lead", "lead", None)
+        .await;
+    place(&fixture.office, &member, Role::Lead, Some(&fixture.ceo));
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+    next_state_event(&mut watcher, &fixture.ceo, Some("awake")).await;
+
+    fixture.set_switch(false).await;
+    next_state_event(&mut watcher, &fixture.ceo, None).await;
+    fixture.set_switch(true).await;
+    next_state_event(&mut watcher, &fixture.ceo, Some("awake")).await;
+    for agent in [&fixture.ceo, &member] {
+        ok(
+            &mut fixture.client,
+            "agent.persona.set",
+            json!({"agent_id": agent, "persona": PERSONA}),
+        )
+        .await;
+    }
+
+    let kind = "agent.definition.changed";
+    let ceo_event = next_agent_event(&mut watcher, kind, &fixture.ceo, PERSONA).await;
+    assert_eq!(ceo_event["agent"]["keep_awake_state"]["state"], "awake");
+    let member_event = next_agent_event(&mut watcher, kind, &member, PERSONA).await;
+    assert_eq!(member_event["agent"]["keep_awake_state"], Value::Null);
+    assert!(member_event["agent"].get("keep_awake_state").is_some());
 }

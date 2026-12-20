@@ -39,6 +39,7 @@ use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
 use super::hook_events::hook_json;
 use super::idle_sleep_run::IdleSetting;
+use super::keep_awake_state::{KeepAwakeStates, fill_keep_awake_states};
 use super::options_retry_run::GatewayRetries;
 use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
@@ -197,6 +198,9 @@ pub struct AgentGateway {
     /// What the reports of `claude` sessions say, merged into each agent's
     /// answer as `hook` (0024).
     hooks: Option<HookSessions>,
+    /// The keep-awake state of each CEO, merged into each agent's answer as
+    /// `keep_awake_state` (0088/FR-005).
+    keep_awake_states: Option<KeepAwakeStates>,
     /// The schedule bridge, which the server connects after it built the
     /// gateway that the bridge wakes agents through (0025 D13).
     schedules: Arc<OnceLock<ScheduleBridge>>,
@@ -253,6 +257,7 @@ impl AgentGateway {
             sign_in: None,
             temps: None,
             hooks: None,
+            keep_awake_states: None,
             schedules: Arc::default(),
             secrets: None,
             board: None,
@@ -304,6 +309,13 @@ impl AgentGateway {
     #[must_use]
     pub fn with_hook_sessions(mut self, hooks: HookSessions) -> Self {
         self.hooks = Some(hooks);
+        self
+    }
+
+    /// Puts the `keep_awake_state` of 0088 into every agent answer.
+    #[must_use]
+    pub fn with_keep_awake_states(mut self, states: KeepAwakeStates) -> Self {
+        self.keep_awake_states = Some(states);
         self
     }
 
@@ -789,6 +801,7 @@ impl AgentGateway {
         }
         self.add_last_lines(&mut response);
         self.add_hook_states(&mut response);
+        self.add_keep_awake_states(&mut response);
         if request.kind.starts_with(AGENT_PREFIX) {
             self.add_places(&mut response);
         }
@@ -1023,6 +1036,17 @@ impl AgentGateway {
         fill_hook_states(result, &|agent_id| hooks.state(agent_id));
     }
 
+    /// Fills `keep_awake_state` into every agent object the response
+    /// carries (0088/FR-005). The live updates arrive as `keep_awake.changed`
+    /// events.
+    fn add_keep_awake_states(&self, response: &mut Response) {
+        let (Some(states), Response::Success { result, .. }) = (&self.keep_awake_states, response)
+        else {
+            return;
+        };
+        fill_keep_awake_states(result, &|agent_id| states.get(agent_id));
+    }
+
     /// Fills `archive.last_place` into every archived agent object the
     /// response carries, read from the hierarchy at answer time. A failed
     /// read raises the storage alert and leaves each place null.
@@ -1246,7 +1270,7 @@ pub(super) fn fill_places(result: &mut Value, places: &HashMap<AgentId, RowPlace
 
 /// The agent objects of a response result: the list is an array of
 /// agents, every other agent response is one agent.
-fn agent_objects(result: &mut Value) -> Vec<&mut Value> {
+pub(super) fn agent_objects(result: &mut Value) -> Vec<&mut Value> {
     match result {
         Value::Array(agents) => agents.iter_mut().collect(),
         agent @ Value::Object(_) => vec![agent],
