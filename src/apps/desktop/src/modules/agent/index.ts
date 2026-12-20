@@ -6,6 +6,8 @@ export {
 } from "./state/office.store.svelte";
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
 export { default as AgentDetails } from "./components/agent-details.svelte";
+export { default as BriefingSection } from "./components/briefing-section.svelte";
+export { default as PersonaEditor } from "./components/persona-editor.svelte";
 export { default as DefinitionEditor } from "./components/definition-editor.svelte";
 export { default as PendingChangeNotice } from "./components/pending-change.svelte";
 export { default as AdditionsEditor } from "./components/additions-editor.svelte";

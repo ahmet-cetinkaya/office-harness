@@ -33,6 +33,16 @@ pub fn visible_text(text: &str) -> String {
     visible
 }
 
+/// Like [`visible_text`], with the line feeds kept: a text of several lines,
+/// such as a persona or a guide, stays in lines.
+#[must_use]
+pub fn visible_lines(text: &str) -> String {
+    text.split('\n')
+        .map(visible_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn push_visible(visible: &mut String, character: char) {
     let code = u32::from(character);
     if code <= C0_END {
