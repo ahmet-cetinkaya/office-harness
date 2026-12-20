@@ -242,6 +242,9 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
+    // The guide that the person wrote for the CEOs; the briefing and the
+    // views replace secret values wherever the text leaves the store (0073).
+    "agent_ceo_guide.text",
     // The id of the agent, the way and the source that the office chose from
     // fixed words, the fixed reason text, and the numbers of the cut parts of
     // a given briefing (0068/D7).

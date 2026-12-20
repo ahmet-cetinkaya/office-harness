@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AgentStore, BriefingFactsSource, CeoGuideSource, FactsByAgent, ProjectStore,
@@ -23,14 +24,19 @@ use crate::bridges::terminal_host::{AGENT_TOKEN_VARIABLE, CLI_VARIABLE, SERVER_F
 /// What the briefing says for an agent with no project.
 const NO_PROJECT: &str = "no project";
 
-/// The CEO guide until the change that stores it is on: there is none, so a
-/// CEO has no system prompt part unless the person gave it a custom text
+/// The CEO guide that applies (0073), as the default text of the CEO role
 /// (0079 D6).
-pub struct NoCeoGuide;
+pub struct AppliedCeoGuide(pub CeoGuideService);
 
-impl CeoGuideSource for NoCeoGuide {
+impl CeoGuideSource for AppliedCeoGuide {
     fn guide(&self) -> Result<Option<String>, PortError> {
-        Ok(None)
+        self.0
+            .applied_text()
+            .map(Some)
+            .map_err(|error| PortError::Storage {
+                message: format!("the CEO guide could not be read: {error}"),
+                is_disk_failure: false,
+            })
     }
 }
 

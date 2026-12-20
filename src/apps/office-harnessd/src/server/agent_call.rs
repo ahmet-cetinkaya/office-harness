@@ -5,6 +5,7 @@ use std::sync::Arc;
 use access_application::commands::authenticate_agent_call::AgentGrant;
 use agent_application::common::actor_scope::ActorScope;
 use agent_domain::entities::FinishedReport;
+use agent_presentation::CEO_GUIDE_PREFIX;
 use axum::extract::ws::{Message, WebSocket};
 use hierarchy_application::commands::send_directive::{
     DirectiveOutcome, SendDirectiveHandler, TaskRequest,
@@ -76,13 +77,14 @@ const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the per
 pub(super) const PERSON_ONLY: &str = "only the person does this";
 
 /// The requests that FR-008 keeps to the person: settings, holds, the answer
-/// to a confirmation item, every write of a secret, and the system prompt and
-/// Expert mode of any agent (0079/FR-008).
-const PERSON_ONLY_PREFIXES: [&str; 6] = [
+/// to a confirmation item, every write of a secret, the CEO guide (0073), and
+/// the system prompt and Expert mode of any agent (0079/FR-008).
+const PERSON_ONLY_PREFIXES: [&str; 7] = [
     "settings.",
     "hold.",
     "needs_you.",
     "secret.",
+    CEO_GUIDE_PREFIX,
     "agent.system_prompt.",
     "agent.expert_mode.",
 ];

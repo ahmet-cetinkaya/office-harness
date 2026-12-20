@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use kernel::{AgentId, TextRedactor, visible_text};
+use kernel::{AgentId, TextRedactor, visible_lines, visible_text};
 
 use crate::enums::AgentStatus;
 
@@ -123,12 +123,12 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
             .in_use()
             // The line break that ends a text file would add a blank line.
             .map(|text| text.trim_end_matches('\n'))
-            .and_then(|text| visible_lines(text, redactor)),
+            .and_then(|text| shown_lines(text, redactor)),
         identity: identity_line(facts, &shown),
         persona: facts
             .persona
             .as_deref()
-            .and_then(|text| visible_lines(text, redactor)),
+            .and_then(|text| shown_lines(text, redactor)),
         lead: lead_line(&facts.lead, &shown),
         members: members_part(facts, &shown),
         rules: rule_lines(&facts.helper),
@@ -152,13 +152,12 @@ fn identity_line(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Strin
 
 /// A persona or a system prompt with its line feeds kept and every other
 /// control character shown; `None` for a text that is blank.
-pub(super) fn visible_lines(text: &str, redactor: &dyn TextRedactor) -> Option<String> {
+pub(super) fn shown_lines(text: &str, redactor: &dyn TextRedactor) -> Option<String> {
     let redacted = redactor.redact_text(text);
     if redacted.trim().is_empty() {
         return None;
     }
-    let lines: Vec<String> = redacted.split('\n').map(visible_text).collect();
-    Some(lines.join("\n"))
+    Some(visible_lines(&redacted))
 }
 
 fn lead_line(lead: &BriefingLead, shown: &dyn Fn(&str) -> String) -> String {

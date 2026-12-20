@@ -1462,6 +1462,7 @@ impl Briefings for FakeBriefings {
         &self,
         _agent_id: AgentId,
         _is_running: bool,
+        _command: &AgentCommand,
     ) -> Result<BriefingView, ApplicationError> {
         unreachable!("a start reads no view")
     }

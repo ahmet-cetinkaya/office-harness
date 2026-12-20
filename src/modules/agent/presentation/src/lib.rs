@@ -10,8 +10,8 @@ pub mod handlers;
 pub mod mappings;
 
 pub use handlers::{
-    AgentHandlers, AgentUseCases, Handled, REQUEST_PREFIXES, RoleRequests, RoleResult, RoleSeed,
-    SubtreeRequests, SubtreeResult,
+    AgentHandlers, AgentUseCases, CEO_GUIDE_PREFIX, Handled, REQUEST_PREFIXES, RoleRequests,
+    RoleResult, RoleSeed, SubtreeRequests, SubtreeResult,
 };
 pub use mappings::{
     agent_line_event, agent_status_event, agent_task_event, definition_changed_event,

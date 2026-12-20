@@ -25,7 +25,6 @@ Requirements of other capabilities that 0044 modified, with their final text the
 | 0001/FR-012                           | [Server and terminal](server-and-terminal.md), Change 0001        |
 | 0002/SC-005                           | [Agent hierarchy and directives](agent-hierarchy.md), Change 0002 |
 | 0040/FR-001, 0040/FR-007, 0040/FR-008 | [Organization view](organization-view.md), Change 0040            |
-| 0074/FR-005 (the confirmation item)   | [Agent hierarchy and directives](agent-hierarchy.md), Change 0074 |
 
 ## Change 0044: Archive an agent instead of deleting it
 

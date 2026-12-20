@@ -17,6 +17,8 @@ Archived change specs merged here:
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](issue-reporting.md), [Office isometric](office-isometric.md), [Office scene](office-scene.md), and [Office furniture](office-furniture.md))
 - [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](agent-confinement.md))
+- [0084-app-identifier](../changes/archive/0084-app-identifier/SPEC.md)
+- [0085-friendlier-server-screens](../changes/archive/0085-friendlier-server-screens/SPEC.md)
 
 ## How to read this file
 
@@ -536,6 +538,85 @@ The final text of 0025/FR-013 and 0035/FR-003, which this change modified, is in
 - **Gap: the hands-on desktop run is open.** The run through `scripts/scratch-desktop.sh` on a real desktop has not been done; it was waived as a merge blocker on the owner's behalf on 2026-12-17. The Windows path is tested only in CI.
 - **User stories, edge cases, and the other deviations** (OD-9, OD-17, DV-1, DV-10, DV-11) are in the archived spec.
 
+## Change 0084: App identifier
+
+### Intent
+
+The app's identity repeats its own name: the macOS data folder is `dev.office-harness.office-harness` and the Windows data folder is `office-harness\office-harness\data`. The owner's domain becomes the organization, so each data folder names the app once and the desktop bundle identifier matches it. The project is unreleased, so no data moves from the old folders.
+
+### Requirements
+
+- **0084/FR-001**: THE SYSTEM SHALL keep its default data folder in the OS user's local application data folder at `office-harness` on Linux, `me.ahmetcetinkaya.office-harness` on macOS, and `ahmetcetinkaya\office-harness\data` on Windows.
+- **0084/FR-002**: THE SYSTEM SHALL use `me.ahmetcetinkaya.office-harness` as the identifier of the desktop app bundle.
+
+### Preserved behaviors
+
+- **0084/PB-1:** The desktop app and the server find the same default data folder, so the app reads the server's `server.json` and token as before.
+- **0084/PB-2:** On Linux the default data folder stays `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness`.
+- **0084/PB-3:** `--data-folder <path>` still replaces the default data folder.
+- **0084/PB-4:** The keyring service name, the login item name, and the names of the files inside the data folder do not change.
+
+### Success criteria
+
+- **0084/SC-001:** On each of Linux, macOS, and Windows, the server started without arguments writes `server.json` in the folder that FR-001 names, and the desktop app connects to it.
+
+### Edge cases
+
+- An office that ran with the old identity on macOS or Windows starts as a new, empty office: the old folder stays on disk and is not read (Out of scope).
+
+### Assumptions
+
+- **0084/A1** No person outside the owner runs the app on macOS or Windows yet, so the old folders hold no data that must move.
+
+### Out of scope
+
+- Moving data from the old macOS or Windows data folder.
+
+### Clarifications
+
+- Q: Does the change move an existing office from the old folders? → A: No: the project is unreleased. Owner decision, 2026-12-19.
+
+## Change 0085: Friendlier office server screens
+
+### Intent
+
+Before the office shows, the app shows one screen about the office server: connecting, busy, not running, not accepted, or another version. Today each screen is a narrow column of text at the top left of the window, the same for every state, and a failure says what went wrong but not where to look next. The owner asked for screens that sit in the middle of the window and that a person understands at a glance: what happened, what to do, and where to find the details.
+
+### Requirements
+
+- **0085/FR-001**: THE SYSTEM SHALL show each office server screen and the "The app core did not answer" screen as one card in the middle of the window, both horizontally and vertically, at every window size, and SHALL keep the whole card readable without a sideways scroll at a window width of 320 CSS px.
+- **0085/FR-002**: THE SYSTEM SHALL show on each such card, before its heading, an icon for its state: a turning circle while the app connects, a clock when the server is busy, a power sign when the server is not running, a lock when the server did not accept the app, and a warning sign for another version or no app core; the icon is hidden from assistive technology, so the heading alone names the state.
+- **0085/FR-003**: WHEN a screen with a main action shows (Start server, Check again, or Restart server), THE SYSTEM SHALL put the keyboard focus on that action.
+- **0085/FR-004**: IF the server did not start or did not restart, THEN THE SYSTEM SHALL show, under the reason, the default place of the server log file for this OS, with a Copy button that puts the place on the clipboard and says "Copied" or, when the clipboard refuses, that the text was not copied.
+- **0085/FR-005**: WHEN the server did not accept the app, THE SYSTEM SHALL show the default place of the token file for this OS, with the same Copy button.
+
+### Preserved behaviors
+
+- **0085/PB-1:** Every heading, button name, and step of 0001/FR-026, 0001/FR-027, and 0048 keeps its words, so the troubleshooting guide still names what the person sees.
+- **0085/PB-2:** The restart confirmation of 0048 stays: Restart server opens it, Escape cancels it, and the focus moves to Cancel.
+- **0085/PB-3:** The screens keep their roles: the connecting and busy texts are status messages, and a failure is an alert with a Report button (0072).
+
+### Success criteria
+
+- **0085/SC-001:** An e2e test finds, for each of the five server states, the card's center within 2 CSS px of the window's center on both axes at 1280 by 800 CSS px, and no sideways scroll at 320 CSS px.
+- **0085/SC-002:** An e2e test finds Start server focused when the not running screen shows, and Check again focused when the not accepted screen shows.
+- **0085/SC-003:** An e2e test makes the start fail and finds the server log place with a Copy button that puts it on the clipboard.
+
+### Edge cases
+
+- **A data folder set with `--data-folder`:** the app does not know it, so the screens name the default place and say "by default".
+- **A short window:** the card scrolls with the page and starts at the top, so no part of it is cut off.
+- **Reduced motion:** the turning circle does not turn when the system asks for reduced motion.
+
+### Assumptions
+
+- **0085/A1** The default data folder of each OS is the one in the operations guide; a change to it changes the place that FR-004 and FR-005 show.
+
+### Out of scope
+
+- Asking the server or the app core for the data folder in use.
+- New states, new actions, and changes to when a screen shows.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -551,4 +632,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](scheduled-directives.md)
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](issue-reporting.md) and [Office isometric](office-isometric.md)
 - 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](agent-confinement.md)
+- 0084-app-identifier - 2026-12-20
+- 0085-friendlier-server-screens - 2026-12-20
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

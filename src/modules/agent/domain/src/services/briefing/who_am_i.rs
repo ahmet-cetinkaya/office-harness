@@ -3,7 +3,7 @@
 use kernel::{AgentId, TextRedactor, visible_text};
 use serde::{Serialize, Serializer};
 
-use super::text::{BriefingFacts, BriefingLead, visible_lines};
+use super::text::{BriefingFacts, BriefingLead, shown_lines};
 use crate::enums::AgentStatus;
 
 /// What the lead of the answer says when the lead is the person.
@@ -91,7 +91,7 @@ pub fn who_am_i(
         persona: facts
             .persona
             .as_deref()
-            .and_then(|text| visible_lines(text, redactor)),
+            .and_then(|text| shown_lines(text, redactor)),
         lead: match &facts.lead {
             BriefingLead::Person => WhoAmILead::Person,
             BriefingLead::Agent { id, name, role } => WhoAmILead::Agent {

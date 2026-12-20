@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::ops::ControlFlow;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{OwnedMutexGuard, broadcast, mpsc, watch};
 use tokio::time::timeout;
 use wire::{CLOSE_TRY_AGAIN_LATER, CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
@@ -265,7 +266,12 @@ async fn answer_request(
             return Ok(());
         }
         Some(request) if AgentGateway::accepts(&request.kind) => {
-            spawn_agent_request(state.agents.clone(), request, responses.clone());
+            spawn_agent_request(
+                state.agents.clone(),
+                state.definition_turn.clone(),
+                request,
+                responses.clone(),
+            );
             return Ok(());
         }
         Some(request) if HierarchyGateway::accepts(&request.kind) => {
@@ -279,7 +285,12 @@ async fn answer_request(
             return Ok(());
         }
         Some(request) if SecretGateway::accepts(&request.kind) => {
-            spawn_secret_request(state.secrets.clone(), request, responses.clone());
+            spawn_secret_request(
+                state.secrets.clone(),
+                state.definition_turn.clone(),
+                request,
+                responses.clone(),
+            );
             return Ok(());
         }
         Some(request) if ProtectionGateway::accepts(&request.kind) => TerminalAnswer {
@@ -414,11 +425,48 @@ fn spawn_answer(
     });
 }
 
+/// The requests of the person that give an agent a secret grant or an
+/// environment variable. They wait for the turn that an agent's definition
+/// change and the accept of a grant take, so no grant or variable lands
+/// between the check of the change and the change (0074 L1).
+const DEFINITION_TURN_REQUESTS: [&str; 2] = ["secret.grant", "agent.additions.set"];
+
+async fn definition_turn_of(
+    turn: &Arc<tokio::sync::Mutex<()>>,
+    kind: &str,
+) -> Option<OwnedMutexGuard<()>> {
+    if !DEFINITION_TURN_REQUESTS.contains(&kind) {
+        return None;
+    }
+    Some(Arc::clone(turn).lock_owned().await)
+}
+
+/// Runs `answer` under the definition turn when the request needs it and
+/// releases the turn before returning, so a window that stops reading its
+/// answers never holds the turn while the answer waits for room to be sent.
+async fn answer_in_definition_turn(
+    turn: &Arc<tokio::sync::Mutex<()>>,
+    kind: &str,
+    answer: impl Future<Output = String>,
+) -> String {
+    let _turn = definition_turn_of(turn, kind).await;
+    answer.await
+}
+
 /// Runs an agent request apart from the connection loop and queues its
 /// encoded answer for the loop to send.
-fn spawn_agent_request(gateway: AgentGateway, request: Request, responses: mpsc::Sender<String>) {
+fn spawn_agent_request(
+    gateway: AgentGateway,
+    definition_turn: Arc<tokio::sync::Mutex<()>>,
+    request: Request,
+    responses: mpsc::Sender<String>,
+) {
     tokio::spawn(async move {
-        let answer = gateway.handle(request).await.encode();
+        let kind = request.kind.clone();
+        let answer = answer_in_definition_turn(&definition_turn, &kind, async {
+            gateway.handle(request).await.encode()
+        })
+        .await;
         // The connection may be gone by now; the request still ran.
         let _ = responses.send(answer).await;
     });
@@ -426,9 +474,18 @@ fn spawn_agent_request(gateway: AgentGateway, request: Request, responses: mpsc:
 
 /// Runs a `secret.*` request apart from the connection loop, as an agent
 /// request does.
-fn spawn_secret_request(gateway: SecretGateway, request: Request, responses: mpsc::Sender<String>) {
+fn spawn_secret_request(
+    gateway: SecretGateway,
+    definition_turn: Arc<tokio::sync::Mutex<()>>,
+    request: Request,
+    responses: mpsc::Sender<String>,
+) {
     tokio::spawn(async move {
-        let answer = gateway.handle(request).await.encode();
+        let kind = request.kind.clone();
+        let answer = answer_in_definition_turn(&definition_turn, &kind, async {
+            gateway.handle(request).await.encode()
+        })
+        .await;
         let _ = responses.send(answer).await;
     });
 }
@@ -482,3 +539,7 @@ async fn wait_for_peer_close(socket: &mut WebSocket) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "connection.tests.rs"]
+mod tests;

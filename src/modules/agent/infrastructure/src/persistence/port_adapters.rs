@@ -4,11 +4,11 @@
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
+    AdditionsStore, AgentStore, CeoGuideStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
     SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite, TaskStore,
 };
 use agent_application::common::models::{
-    GivenBriefing, ProcessKind, SessionProcess, StoredProcess,
+    GivenBriefing, ProcessKind, SessionProcess, StoredCeoGuide, StoredProcess,
 };
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, FinishedTemp, Project, Session, Task,
@@ -23,9 +23,9 @@ use agent_domain::value_objects::{
 use kernel::{AgentId, Timestamp};
 
 use crate::persistence::{
-    AdditionsRepository, AgentRepository, FinishedTempRepository, GivenBriefingRepository,
-    PersistenceError, ProjectRepository, SessionProcessRepository, SessionRepository,
-    SettingsRepository, TaskRepository,
+    AdditionsRepository, AgentRepository, CeoGuideRepository, FinishedTempRepository,
+    GivenBriefingRepository, PersistenceError, ProjectRepository, SessionProcessRepository,
+    SessionRepository, SettingsRepository, TaskRepository,
 };
 
 impl From<PersistenceError> for PortError {
@@ -46,6 +46,20 @@ impl From<PersistenceError> for PortError {
                 is_disk_failure,
             },
         }
+    }
+}
+
+impl CeoGuideStore for CeoGuideRepository {
+    fn find(&self) -> Result<Option<StoredCeoGuide>, PortError> {
+        Ok(Self::find(self)?)
+    }
+
+    fn save(&self, guide: &StoredCeoGuide) -> Result<(), PortError> {
+        Ok(Self::save(self, guide)?)
+    }
+
+    fn delete(&self) -> Result<(), PortError> {
+        Ok(Self::delete(self)?)
     }
 }
 

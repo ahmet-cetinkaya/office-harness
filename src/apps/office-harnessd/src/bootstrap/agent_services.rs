@@ -28,12 +28,13 @@ use agent_application::commands::start_task_session::{
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
+use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapters, Clock, FailureReporter,
-    FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams, ProjectStore,
-    SessionKeys, SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner,
-    TaskStore, TerminalHost, WorktreeManager,
+    FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams,
+    OfficeActionRecorder, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
+    SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -51,9 +52,9 @@ use agent_application::queries::list_sessions::ListSessionsHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
 use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
-    AdditionsRepository, AgentRepository, FinishedTempRepository, ProjectRepository,
-    SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
-    TaskRepository,
+    AdditionsRepository, AgentRepository, CeoGuideRepository, FinishedTempRepository,
+    ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
+    SharedConnection, TaskRepository,
 };
 use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
 use agent_presentation::{AgentHandlers, AgentUseCases};
@@ -165,6 +166,7 @@ struct Wiring {
     briefing_queue: Arc<LateBriefingQueue>,
     status_options: StatusOptionsOffer,
     redactor: Arc<dyn TextRedactor>,
+    ceo_guide: CeoGuideService,
 }
 
 /// The recorder of the processes of each session; its probe knows the shim
@@ -190,6 +192,22 @@ fn process_recorder_of(
         )),
         journal.clone(),
         Arc::new(alerts.clone()),
+    )
+}
+
+/// The service that keeps the one CEO guide of the office and records each
+/// change of it.
+fn ceo_guide_of(
+    connection: &SharedConnection,
+    terminal: &TerminalServices,
+    recorder: &Arc<ActionRecorderBridge>,
+    clock: &Arc<dyn Clock>,
+) -> CeoGuideService {
+    CeoGuideService::new(
+        Arc::new(CeoGuideRepository::new(connection.clone())),
+        Arc::clone(recorder) as Arc<dyn OfficeActionRecorder>,
+        Arc::clone(clock),
+        Arc::clone(&terminal.redactor),
     )
 }
 
@@ -221,6 +239,7 @@ pub fn build_agent_services(
         alerts.clone(),
     ));
     let sessions: Arc<dyn SessionStore> = Arc::new(SessionRepository::new(connection.clone()));
+    let ceo_guide = ceo_guide_of(connection, terminal, &recorder, &clock);
     let journal = ActionJournal::new(recorder, Arc::clone(&clock));
     let process_recorder = process_recorder_of(
         connection,
@@ -257,6 +276,7 @@ pub fn build_agent_services(
         briefing_queue: Arc::new(LateBriefingQueue::default()),
         status_options,
         redactor: Arc::clone(&terminal.redactor),
+        ceo_guide,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -518,6 +538,7 @@ fn use_cases(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.additions),
         ),
+        ceo_guide: wiring.ceo_guide.clone(),
         get_briefing: GetBriefingHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,

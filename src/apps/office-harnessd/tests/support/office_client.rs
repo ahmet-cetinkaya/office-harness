@@ -60,8 +60,6 @@ impl Office {
         Self::open_with_options_and_quiet_period(clis, options, QUIET_PERIOD_MS).await
     }
 
-    /// An office whose agents count as waiting after `quiet_period_ms` of
-    /// silence, for a test that must not depend on the runner's scheduling.
     /// An office whose sessions start without the shim: its program does
     /// not run, so the office starts each session as on a system that cannot
     /// hide the private files (0080). A test compares a session with it.
@@ -80,6 +78,8 @@ impl Office {
         }
     }
 
+    /// An office whose agents count as waiting after `quiet_period_ms` of
+    /// silence, for a test that must not depend on the runner's scheduling.
     pub async fn open_with_quiet_period(clis: FakeClis, quiet_period_ms: u64) -> Self {
         Self::open_with_options_and_quiet_period(clis, ServerOptions::default(), quiet_period_ms)
             .await

@@ -70,6 +70,12 @@ pub enum AgentError {
     SystemPromptTooLong,
     #[error("A system prompt must not be blank; restore the default instead")]
     SystemPromptBlank,
+    #[error("A guide holds line breaks and no other control character")]
+    GuideControlCharacter,
+    #[error("A guide has at most 4,000 characters")]
+    GuideTooLong,
+    #[error("A guide cannot be blank")]
+    GuideBlank,
     #[error("unknown task source: {0}")]
     UnknownTaskSource(String),
     #[error("unknown agent status: {0}")]
