@@ -4,6 +4,25 @@ import { describe, expect, test } from "bun:test";
 import { currentSceneCheck, parseLastView, resolveLastView } from "./last-view";
 
 describe("last view parse", () => {
+  test("the texts of a list are kept as the tab order, anything but a list means none (0082/FR-007)", () => {
+    const withOrder = (tab_order: unknown) =>
+      parseLastView(
+        JSON.stringify({
+          project: null,
+          agent: null,
+          terminal_open: false,
+          tab_order,
+        }),
+      )?.tab_order;
+    expect(withOrder(["settings", "office"])).toEqual(["settings", "office"]);
+    expect(withOrder("settings")).toBeNull();
+    expect(withOrder(["settings", 3, null, "office"])).toEqual([
+      "settings",
+      "office",
+    ]);
+    expect(withOrder(undefined)).toBeNull();
+  });
+
   test("the documented shape parses (D6)", () => {
     expect(
       parseLastView(
@@ -16,6 +35,7 @@ describe("last view parse", () => {
       view: "office",
       agent_tab: "terminal",
       scene_check: null,
+      tab_order: null,
     });
     expect(
       parseLastView(
@@ -28,6 +48,7 @@ describe("last view parse", () => {
       view: "office",
       agent_tab: "terminal",
       scene_check: null,
+      tab_order: null,
     });
   });
 
@@ -185,6 +206,7 @@ describe("last view resolve", () => {
         view: "organization",
         agent_tab: "terminal",
         scene_check: null,
+        tab_order: null,
       },
       PROJECTS,
       AGENTS,
@@ -202,6 +224,7 @@ describe("last view resolve", () => {
         view: "organization",
         agent_tab: "terminal",
         scene_check: null,
+        tab_order: null,
       },
       PROJECTS,
       AGENTS,
@@ -219,6 +242,7 @@ describe("last view resolve", () => {
         view: "organization",
         agent_tab: "terminal",
         scene_check: null,
+        tab_order: null,
       },
       PROJECTS,
       AGENTS,
@@ -236,6 +260,7 @@ describe("last view resolve", () => {
         view: "organization",
         agent_tab: "terminal",
         scene_check: null,
+        tab_order: null,
       },
       PROJECTS,
       AGENTS,

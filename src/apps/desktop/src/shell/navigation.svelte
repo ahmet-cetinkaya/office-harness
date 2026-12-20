@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import { openRepositoryLink, toCoreRequestError } from "../core/api";
   import { SUPPORT_LABEL, SUPPORT_URL } from "../modules/about";
-  import { AppIcon } from "../modules/icon-color";
+  import { AppIcon, CLOSE_TILE_INSET } from "../modules/icon-color";
   import type { MenuAnchor } from "../modules/organization";
   import type { Floor } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
@@ -79,8 +79,8 @@
   }
 
   const PRODUCT_NAME = "office-harness";
-  // The building alone, a little larger than the old tiled icon (0083/FR-007).
-  const NAVIGATION_ICON_SIZE = 24;
+  // Larger than the 24 px view icons, so it reads as the app icon (0083/FR-007).
+  const NAVIGATION_ICON_SIZE = 36;
   const HOLD_VIEW: MiddleView = "settings";
   const ATTENTION_VIEW: MiddleView = "needs-you";
 
@@ -170,8 +170,12 @@
     class="flex min-h-0 flex-1 flex-col justify-between gap-px overflow-y-auto p-1"
   >
     <div class="flex flex-col gap-px">
-      <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
-        <AppIcon size={NAVIGATION_ICON_SIZE} hasTile={false} />
+      <div
+        class="flex items-center gap-2 px-1.5 pt-1 pb-2.5 {isCompact
+          ? 'justify-center'
+          : ''}"
+      >
+        <AppIcon size={NAVIGATION_ICON_SIZE} tileInset={CLOSE_TILE_INSET} />
         {#if !isCompact}
           <span class="min-w-0 truncate text-ui font-semibold text-fg"
             >{PRODUCT_NAME}</span

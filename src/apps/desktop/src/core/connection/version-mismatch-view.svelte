@@ -4,6 +4,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
   import type { ActionProgress } from "./connection-controller";
+  import DataFolderFile from "./data-folder-file.svelte";
 
   interface Props {
     serverVersion: string;
@@ -18,6 +19,7 @@
 
   let isConfirming = $state(false);
   let cancelButton = $state<HTMLButtonElement | null>(null);
+  let restartButton = $state<HTMLButtonElement | null>(null);
   const isRestarting = $derived(action.phase === "running");
   // The core reports a mismatch with equal versions only when the builds
   // differ (0048/FR-005): an older build of this version still runs.
@@ -26,6 +28,13 @@
   // Moving focus into the confirmation keeps a keyboard user on the choice.
   $effect(() => {
     if (isConfirming) cancelButton?.focus();
+  });
+
+  // The main action takes the focus when it shows, also after a Cancel
+  // (0085/FR-003), and again when a restart ends, because the disabled button
+  // lost it.
+  $effect(() => {
+    if (!isRestarting) restartButton?.focus();
   });
 
   function confirmRestart(): void {
@@ -42,6 +51,7 @@
   title={isOtherBuild
     ? "The server is another build"
     : "The server has another version"}
+  icon="warning"
 >
   {#if isOtherBuild}
     <p class="text-mut">
@@ -92,10 +102,20 @@
     </div>
   {:else}
     <div>
-      <Button onclick={() => (isConfirming = true)} disabled={isRestarting}>
+      <Button
+        onclick={() => (isConfirming = true)}
+        disabled={isRestarting}
+        bind:element={restartButton}
+      >
         {isRestarting ? "Restarting the server" : "Restart server"}
       </Button>
     </div>
+  {/if}
+  {#if action.phase === "failed"}
+    <DataFolderFile
+      lead="The server log says why. By default it is here:"
+      fileName="server.log"
+    />
   {/if}
   {#if isRestarting}
     <p role="status" class="text-sm text-mut">

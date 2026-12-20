@@ -11,8 +11,7 @@
  * the scheme of the default icon palette, Teal and navy: neutral grays with
  * its accent in pri and pri-ink. modules/icon-color sets the scheme of the
  * other palettes over the window tokens (ground, surfaces, text, borders,
- * focus, accent) in the hue of each palette, and the walls of the bare
- * navigation icon in icon-front and icon-side; the attention, status,
+ * focus, accent) in the hue of each palette; the attention, status,
  * terminal, and office scene tokens stay as they are.
  */
 :root {
@@ -30,8 +29,6 @@
   --acc-ink: #1a1a1a;
   --pri: #22aaa3;
   --pri-ink: #0b0b0b;
-  --icon-front: #22aaa3;
-  --icon-side: #147079;
   --foc: #e6e6e6;
   --tb: #141414;
   --rowline: #2b2b2b;
@@ -100,8 +97,6 @@
   --acc-ink: #ffffff;
   --pri: #156a66;
   --pri-ink: #ffffff;
-  --icon-front: #1e9690;
-  --icon-side: #105a61;
   --foc: #1c1c1c;
   --tb: #f3f3f2;
   --rowline: #d6d6d4;

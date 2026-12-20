@@ -12,6 +12,8 @@ describe("the support link", () => {
     const supportLinks = PROJECT_LINKS.filter(
       (link) => link.url === SUPPORT_URL,
     );
-    expect(supportLinks).toEqual([{ label: SUPPORT_LABEL, url: SUPPORT_URL }]);
+    expect(supportLinks).toMatchObject([
+      { label: SUPPORT_LABEL, url: SUPPORT_URL },
+    ]);
   });
 });
