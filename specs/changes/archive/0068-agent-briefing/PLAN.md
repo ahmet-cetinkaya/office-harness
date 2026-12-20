@@ -308,7 +308,7 @@ Each PR reverts on its own; PR B first. Script 0016 adds one nullable column and
 
 ## Deviations
 
-Deviations 1 to 4 are recorded in the spec (Deviation 2 at T1; Deviations 1 and 3 because the owner probes of T2 did not run; Deviation 4 at T3).
+Deviations 1 to 5 are recorded in the spec (Deviation 2 at T1; Deviations 1 and 3 because the owner probes of T2 did not run; Deviation 4 at T3; Deviation 5 because the owner steps of T12 did not run before the ship).
 
 ## Risks
 

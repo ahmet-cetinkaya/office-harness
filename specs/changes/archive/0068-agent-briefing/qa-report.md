@@ -74,7 +74,7 @@ after a persona change while it runs: state=changed delivery=next_update current
 Findings of the run:
 
 - **The briefing event follows the given briefing only.** A persona change of an agent that was never briefed sends `agent.definition.changed` and no `agent.briefing.changed` (the watch of the server keeps a state only for an agent that was given a briefing). The section of such an agent would show the old "gets this briefing at its next start" text. The desktop therefore reads the briefing again on `agent.definition.changed` of the open agent (commit "read the briefing again when the definition of the open agent changes"), and a unit test and the e2e test of the persona in the text cover it. The mock core does not send the extra event.
-- **An unknown program is `never_briefed` before its first start.** `agent.briefing.get` for a command `sh` answered the text that a known kind would get, with no way. The state `no_briefing` shows only after a start decides the way `none`. The spec's US4 scenario 3 is about an agent of the way `none`, which the e2e test covers; whether the section should say it before the first start is a question for the server part (see the hand-over).
+- **An unknown program was `never_briefed` before its first start.** `agent.briefing.get` for a command `sh` answered the text that a known kind would get, with no way. The server part now answers `no_briefing` with the reason a start records for such a command, before its first start too (commit "say no briefing for a never-started agent of an unknown kind").
 
 ## Owner steps
 
