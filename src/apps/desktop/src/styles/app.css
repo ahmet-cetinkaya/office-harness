@@ -25,6 +25,7 @@
   --color-mut: var(--mut);
   --color-acc: var(--acc);
   --color-acc-ink: var(--acc-ink);
+  --color-acc-ring: var(--acc-ring);
   --color-pri: var(--pri);
   --color-pri-ink: var(--pri-ink);
   --color-foc: var(--foc);

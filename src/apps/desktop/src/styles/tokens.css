@@ -76,6 +76,15 @@
   --iso-carpet: #4a3c2f;
   --iso-shadow: #2c241c;
   --iso-glass: #5a7a88;
+  /*
+   * The look of the night (0092): the sky of the windows at dusk and at night,
+   * the glow of a lit lamp, and the ink of the Needs you ring and badge, which
+   * lies on the scene in every look.
+   */
+  --iso-sky-dusk: #5a3f3a;
+  --iso-sky-night: #121a2c;
+  --iso-lamp-glow: #ffc66b;
+  --acc-ring: #f2b441;
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */
@@ -143,4 +152,8 @@
   --iso-carpet: #cfa982;
   --iso-shadow: #c4a886;
   --iso-glass: #a0c8d7;
+  --iso-sky-dusk: #e3b48f;
+  --iso-sky-night: #26324f;
+  --iso-lamp-glow: #ffb347;
+  --acc-ring: #452800;
 }

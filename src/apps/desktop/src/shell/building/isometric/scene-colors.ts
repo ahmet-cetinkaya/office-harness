@@ -17,7 +17,10 @@ export type TokenTone =
   | "shadow"
   | "laptop"
   | "pot"
-  | "sleep-sign";
+  | "sleep-sign"
+  | "sky-dusk"
+  | "sky-night"
+  | "lamp-glow";
 
 /** What a box of the scene shows; the scene picks its colors. */
 export type SceneTone = TokenTone | DecorTone;
@@ -42,6 +45,9 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   laptop: "--lap-k",
   pot: "--pot-t",
   "sleep-sign": "--fg",
+  "sky-dusk": "--iso-sky-dusk",
+  "sky-night": "--iso-sky-night",
+  "lamp-glow": "--iso-lamp-glow",
 };
 
 export type SceneColors = Record<SceneTone, string>;
