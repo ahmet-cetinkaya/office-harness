@@ -28,4 +28,4 @@ What is not stored, and why:
 
 ## Backup
 
-`keep_awake` is carried by the office backup (it is the person's choice). `agent_keep_awake` is runtime state and is not carried; an import starts with no short runs.
+`keep_awake` is not carried by the office backup, so backup format v1 and its golden list `carried-v1.txt` stay unchanged; `coverage.rs` lists the column as not carried, with that reason. A restored CEO gets the default, on (A1). An imported CEO is not `interrupted` or `asleep`, so the start of FR-002 starts nothing at import. `agent_keep_awake` is runtime state and is not carried either; an import starts with no short runs.
