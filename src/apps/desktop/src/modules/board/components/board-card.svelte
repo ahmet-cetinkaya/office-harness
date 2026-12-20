@@ -1,15 +1,22 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import {
     changerText,
     columnLabel,
+    countText,
+    type AssigneeLook,
+    fullDateText,
+    initialsOf,
     moveTargets,
     neighbourStatus,
+    relativeTimeText,
     shortChangerText,
     type Card,
     type CardStatus,
   } from "../models/board";
+  import { isOpeningClick, type Press } from "../models/card-click";
   import {
     CARD_ITEM_ATTRIBUTE,
     CARD_TITLE_ATTRIBUTE,
@@ -22,6 +29,10 @@
     /** The current names of the card's project and assignee, as text. */
     projectName: string | null;
     assigneeName: string | null;
+    /** The picture of the assignee, or null to show its initials. */
+    assigneeLook: AssigneeLook | null;
+    /** Draws the picture of an assignee; the shell owns the art. */
+    assigneePicture: Snippet<[AssigneeLook]>;
     /** True under All projects, where the muted line names the project. */
     showProject: boolean;
     onopen: () => void;
@@ -37,6 +48,8 @@
     description,
     projectName,
     assigneeName,
+    assigneeLook,
+    assigneePicture,
     showProject,
     onopen,
     onedit,
@@ -49,10 +62,34 @@
   const menuId = `${uid}-actions`;
   const descriptionId = `${uid}-description`;
   const SHIFT_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
+  /** Marks the Actions button and its list: a click there never opens. */
+  const ACTIONS_ATTRIBUTE = "data-card-actions";
+  /** `click.detail` of a click that a keyboard or a screen reader made. */
+  const NO_POINTER_DETAIL = 0;
 
   let isMenuOpen = $state(false);
+  let cardElement = $state<HTMLLIElement | null>(null);
   let titleButton = $state<HTMLButtonElement | null>(null);
   let actionsButton = $state<HTMLButtonElement | null>(null);
+  // Not reactive: the press and the drag are read at the click, never drawn.
+  let press: Press | null = null;
+  let hasDragStarted = false;
+
+  const hasMetaLine = $derived(
+    assigneeName !== null ||
+      (showProject && projectName !== null) ||
+      card.commentCount > 0 ||
+      card.attachmentCount > 0,
+  );
+  const changedTime = $derived(
+    card.changedAt === null
+      ? null
+      : {
+          relative: relativeTimeText(card.changedAt, Date.now()),
+          full: fullDateText(card.changedAt),
+          iso: new Date(card.changedAt).toISOString(),
+        },
+  );
 
   const previous = $derived(neighbourStatus(card.status, -1));
   const next = $derived(neighbourStatus(card.status, 1));
@@ -113,7 +150,45 @@
     onshift(step);
   }
 
+  function hasSelectedTextInCard(): boolean {
+    const selection = window.getSelection();
+    if (selection === null || selection.isCollapsed) return false;
+    return (
+      cardElement?.contains(selection.anchorNode) === true ||
+      cardElement?.contains(selection.focusNode) === true
+    );
+  }
+
+  function recordPress(event: PointerEvent): void {
+    press = { x: event.clientX, y: event.clientY, isOnCard: true };
+    hasDragStarted = false;
+  }
+
+  function handleClick(event: MouseEvent): void {
+    const target = event.target as Element;
+    if (event.detail === NO_POINTER_DETAIL) {
+      // Enter or Space on the title button, or a screen reader's activation.
+      if (titleButton?.contains(target)) open();
+      return;
+    }
+    if (press === null) return;
+    const wasOpeningClick = isOpeningClick(
+      press,
+      {
+        x: event.clientX,
+        y: event.clientY,
+        isOnCard: cardElement?.contains(target) === true,
+        isInActions: target.closest(`[${ACTIONS_ATTRIBUTE}]`) !== null,
+        hasDragStarted,
+      },
+      { hasTextInCard: hasSelectedTextInCard() },
+    );
+    press = null;
+    if (wasOpeningClick) open();
+  }
+
   function startDrag(event: DragEvent): void {
+    hasDragStarted = true;
     if (event.dataTransfer === null) return;
     event.dataTransfer.setData("text/plain", card.id);
     event.dataTransfer.effectAllowed = "move";
@@ -121,13 +196,18 @@
 </script>
 
 <!-- The keydown is the Alt+Arrow shortcut of a focused control inside the card;
-  every key move also has a button in the Actions list. -->
+  every key move also has a button in the Actions list. The pointer handlers
+  make the whole card a click target; the title button stays the one keyboard
+  stop, and Enter on it comes through the click handler. -->
 <li
+  bind:this={cardElement}
   {...{ [CARD_ITEM_ATTRIBUTE]: card.id }}
   draggable="true"
   ondragstart={startDrag}
+  onpointerdown={recordPress}
+  onclick={handleClick}
   onkeydown={handleKeydown}
-  class="flex flex-col gap-1 rounded-[10px] border border-hair bg-card p-2"
+  class="flex cursor-pointer flex-col gap-1 rounded-[10px] border border-line bg-card p-2 hover:border-fg hover:bg-s2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foc"
 >
   <div class="flex items-start gap-1">
     <button
@@ -135,7 +215,6 @@
       bind:this={titleButton}
       {...{ [CARD_TITLE_ATTRIBUTE]: card.id }}
       aria-describedby={descriptionId}
-      onclick={open}
       dir="auto"
       class="min-h-6 min-w-0 flex-1 rounded-md text-left text-ui font-medium [overflow-wrap:break-word] text-fg hover:underline"
     >
@@ -144,6 +223,7 @@
     <button
       type="button"
       bind:this={actionsButton}
+      {...{ [ACTIONS_ATTRIBUTE]: "" }}
       aria-expanded={isMenuOpen}
       aria-controls={menuId}
       onclick={() => (isMenuOpen = !isMenuOpen)}
@@ -169,27 +249,91 @@
     {#if assigneeName !== null}<p dir="auto">
         Assigned to: {assigneeName}
       </p>{/if}
-    <p dir="auto">{changerText(card.changer)}</p>
+    {#if card.excerpt !== ""}<p dir="auto">{card.excerpt}</p>{/if}
+    {#if card.commentCount > 0}<p>
+        {countText(card.commentCount, "comment")}
+      </p>{/if}
+    {#if card.attachmentCount > 0}<p>
+        {countText(card.attachmentCount, "attachment")}
+      </p>{/if}
+    <p dir="auto">
+      {changerText(card.changer)}{changedTime === null
+        ? ""
+        : `, ${changedTime.full}`}
+    </p>
   </div>
-  <p
-    aria-hidden="true"
-    dir="auto"
-    class="flex flex-wrap items-center gap-x-1 text-xs text-mut"
-  >
-    {#if assigneeName !== null}
-      <span class="font-medium text-fg">{assigneeName}</span>
-      <span>&middot;</span>
-    {/if}
-    {#if showProject && projectName !== null}
-      <span class="inline-flex h-[19px] items-center rounded-[10px] bg-s2 px-2"
-        >{projectName}</span
-      >
-      <span>&middot;</span>
-    {/if}
-    <span>{shortChangerText(card.changer)}</span>
+  {#if card.excerpt !== ""}
+    <p
+      data-part="excerpt"
+      aria-hidden="true"
+      dir="auto"
+      class="line-clamp-2 text-xs [overflow-wrap:anywhere] text-mut"
+    >
+      {card.excerpt}
+    </p>
+  {/if}
+  {#if hasMetaLine}
+    <div
+      data-part="meta"
+      aria-hidden="true"
+      dir="auto"
+      class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mut"
+    >
+      {#if assigneeName !== null}
+        <span
+          data-part="assignee"
+          class="inline-flex items-center gap-1 font-medium text-fg"
+        >
+          {#if assigneeLook !== null}
+            <span class="block w-[18px] shrink-0"
+              >{@render assigneePicture(assigneeLook)}</span
+            >
+          {:else}
+            <span
+              class="inline-grid size-[18px] shrink-0 place-items-center rounded-full bg-pri text-[9px] font-bold text-pri-ink"
+              >{initialsOf(assigneeName)}</span
+            >
+          {/if}
+          {assigneeName}
+        </span>
+      {/if}
+      {#if showProject && projectName !== null}
+        <span
+          data-part="project"
+          class="inline-flex h-[19px] items-center rounded-[10px] border border-line bg-s1 px-2 text-fg"
+          >{projectName}</span
+        >
+      {/if}
+      {#if card.commentCount > 0}
+        <span data-part="count" class="inline-flex items-center gap-1">
+          <svg viewBox="0 0 16 16" class="size-3.5" fill="currentColor"
+            ><path d="M2 2h12v9H8l-3 3v-3H2z" /></svg
+          >{countText(card.commentCount, "comment")}
+        </span>
+      {/if}
+      {#if card.attachmentCount > 0}
+        <span data-part="count" class="inline-flex items-center gap-1">
+          <svg viewBox="0 0 16 16" class="size-3.5" fill="currentColor"
+            ><path d="M4 1h6l3 3v11H4z" /></svg
+          >{countText(card.attachmentCount, "attachment")}
+        </span>
+      {/if}
+    </div>
+  {/if}
+  <p data-part="changed" aria-hidden="true" dir="auto" class="text-xs text-mut">
+    {shortChangerText(card.changer)}{#if changedTime !== null}<span
+        >,
+        <time datetime={changedTime.iso} title={changedTime.full}
+          >{changedTime.relative}</time
+        ></span
+      >{/if}
   </p>
   {#if isMenuOpen}
-    <ul id={menuId} class="flex flex-col gap-1">
+    <ul
+      id={menuId}
+      {...{ [ACTIONS_ATTRIBUTE]: "" }}
+      class="flex flex-col gap-1"
+    >
       <li>
         <Button variant="secondary" size="compact" onclick={open}>Open</Button>
       </li>

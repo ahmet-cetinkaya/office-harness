@@ -15,6 +15,11 @@ export function card(overrides: Partial<Card> = {}): Card {
     seq: 1,
     version,
     revision: overrides.revision ?? version,
+    createdAt: null,
+    changedAt: null,
+    commentCount: 0,
+    attachmentCount: 0,
+    excerpt: "",
     ...overrides,
   };
 }
@@ -22,6 +27,10 @@ export function card(overrides: Partial<Card> = {}): Card {
 const WIRE_NAMES: Record<string, string> = {
   projectId: "project_id",
   assigneeId: "assignee_id",
+  createdAt: "created_at",
+  changedAt: "changed_at",
+  commentCount: "comment_count",
+  attachmentCount: "attachment_count",
 };
 
 /** What the server sends for a value that holds cards: the keys of a card in

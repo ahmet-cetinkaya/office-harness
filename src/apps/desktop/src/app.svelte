@@ -353,6 +353,10 @@
   <Character command={agent.command} status={agent.status} />
 {/snippet}
 
+{#snippet assigneePicture(look: { command: string; status: string })}
+  <Character command={look.command} status={look.status} />
+{/snippet}
+
 {#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
@@ -413,6 +417,7 @@
           projects={panel.office.snapshot.projects}
           agents={panel.office.snapshot.agents}
           archivedAgents={panel.office.snapshot.archivedAgents}
+          {assigneePicture}
           projectChoice={effectiveChoice(
             panel.office.snapshot.projects,
             panel.projectChoice,

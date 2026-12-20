@@ -12,6 +12,11 @@ import {
   type BoardCardSeed,
   type OfficeSeed,
 } from "./support/mock-core";
+import {
+  cardOf,
+  colorContrastViolations,
+  measureCardContrast,
+} from "./support/board-page";
 import { openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
 
@@ -38,6 +43,8 @@ const LIVE_UPDATE_LIMIT_MS = 2_000;
 const SLOW_READ_MS = 800;
 /** Tall enough for five cards in one column without scrolling. */
 const TALL = { width: 1280, height: 1400 };
+/** Tall enough for ten cards with all their parts in one column, so that a drag never scrolls the page. */
+const TEN_CARDS_TALL = { width: 1280, height: 2400 };
 const PHONE = { width: 360, height: 800 };
 /** A 1280 by 720 window at 200% zoom. */
 const ZOOMED = { width: 640, height: 360 };
@@ -1130,4 +1137,225 @@ test("making and moving 10 cards sends no terminal input, no task change and not
   );
   expect(requestKinds.length).toBeGreaterThanOrEqual(20);
   expect(requestKinds.filter((kind) => !kind.startsWith("board."))).toEqual([]);
+});
+
+const DOCS_PROJECT = {
+  id: "project-docs",
+  name: "Docs",
+  folder: "/work/docs",
+};
+const HOUR_MS = 3_600_000;
+const CARDS_PER_CHECK = 10;
+/** The parts of a card that a click can land on, besides its empty space. */
+const CLICK_PARTS = ["title", "excerpt", "assignee", "count"] as const;
+const OPEN_WINDOW_LIMIT_MS = 2_000;
+
+function richCard(index: number, status: Status = "todo"): BoardCardSeed {
+  return {
+    title: `Card ${index}`,
+    status,
+    note: `Write the **guide** for card ${index}.`,
+    assigneeId: "agent-ada",
+    commentCount: 2,
+    attachmentCount: 1,
+    changedAt: Date.now() - 3 * HOUR_MS,
+  };
+}
+
+function richCards(): BoardCardSeed[] {
+  return Array.from({ length: CARDS_PER_CHECK }, (_, index) =>
+    richCard(index + 1),
+  );
+}
+
+/** Opens the board with 10 rich cards once every card shows its assignee, so
+ * that no card grows after the test has measured where to press. */
+async function openRichBoard(page: Page): Promise<void> {
+  await openBoard(page, richCards(), { agents: AGENT_SEED }, TEN_CARDS_TALL);
+  await expect(page.locator("[data-part=assignee]")).toHaveCount(
+    CARDS_PER_CHECK,
+  );
+}
+
+function partOf(page: Page, title: string, part: string): Locator {
+  if (part === "title") return titleButton(page, title);
+  return cardOf(page, title).locator(`[data-part=${part}]`).first();
+}
+
+async function clickPartOf(page: Page, title: string, part: string) {
+  if (part !== "space") return partOf(page, title, part).click();
+  const box = await cardOf(page, title).boundingBox();
+  if (box === null) throw new Error(`no box for ${title}`);
+  const bottomPadding = 4;
+  await cardOf(page, title).click({
+    position: { x: box.width / 2, y: box.height - bottomPadding },
+  });
+}
+
+/** A press and a release in place on the target, as the browser sends them
+ * after a selection: the real press would collapse the selection first. */
+async function pressAndReleaseOn(target: Locator) {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("the target has no box");
+  const point = { clientX: box.x + 2, clientY: box.y + 2 };
+  await target.dispatchEvent("pointerdown", point);
+  await target.dispatchEvent("click", { ...point, detail: 1 });
+}
+
+const selectTextOf = (target: Locator) =>
+  target.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+
+test("a click on 5 parts of each of 10 cards opens the page 50 of 50 times, and a click on Actions opens it 0 of 10 times (0090/SC-001)", async ({
+  page,
+}) => {
+  await openRichBoard(page);
+  const dialog = page.getByRole("dialog");
+  let opened = 0;
+
+  for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
+    for (const part of [...CLICK_PARTS, "space"]) {
+      await clickPartOf(page, `Card ${index}`, part);
+      await expect(dialog).toBeVisible({ timeout: OPEN_WINDOW_LIMIT_MS });
+      opened += 1;
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  }
+  expect(opened).toBe(CARDS_PER_CHECK * 5);
+
+  for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
+    await page
+      .getByRole("button", { name: `Actions for Card ${index}`, exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Open`, exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: `Actions for Card ${index}`, exact: true })
+      .click();
+  }
+});
+
+test("10 drags to another column move 10 cards and open 0 pages, and 10 selections inside cards open 0 pages (0090/SC-001)", async ({
+  page,
+}) => {
+  await openRichBoard(page);
+  const dialog = page.getByRole("dialog");
+
+  for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
+    await cardOf(page, `Card ${index}`).dragTo(column(page, "doing"));
+    await expect(column(page, "doing")).toContainText(`Card ${index}`);
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(await sentFields(page, "board.move")).toHaveLength(CARDS_PER_CHECK);
+
+  for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
+    const excerpt = partOf(page, `Card ${index}`, "excerpt");
+    await selectTextOf(excerpt);
+    await pressAndReleaseOn(excerpt);
+    await expect(dialog).toHaveCount(0);
+  }
+
+  // The same press and release with nothing selected opens the page.
+  const excerpt = partOf(page, "Card 1", "excerpt");
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await pressAndReleaseOn(excerpt);
+  await expect(dialog).toBeVisible();
+});
+
+test("a move of more than 4 pixels between press and release opens nothing (0090/D8)", async ({
+  page,
+}) => {
+  await openBoard(page, [richCard(1)], { agents: AGENT_SEED });
+  const excerpt = partOf(page, "Card 1", "excerpt");
+  const box = await excerpt.boundingBox();
+  if (box === null) throw new Error("the excerpt has no box");
+  await excerpt.dispatchEvent("pointerdown", {
+    clientX: box.x + 2,
+    clientY: box.y + 2,
+  });
+  await excerpt.dispatchEvent("click", {
+    clientX: box.x + 2 + 5,
+    clientY: box.y + 2,
+    detail: 1,
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a card with all 6 parts shows them, a title-only card shows its title and last change, and both meet the contrast in the Light and the Dark theme (0090/SC-002)", async ({
+  page,
+}) => {
+  await openBoard(
+    page,
+    [
+      { ...richCard(1), projectId: DOCS_PROJECT.id },
+      { title: "Only a title", status: "doing", changedAt: Date.now() },
+    ],
+    { agents: AGENT_SEED, projects: [DOCS_PROJECT] },
+  );
+  const full = cardOf(page, "Card 1");
+  await expect(full.locator("[data-part=excerpt]")).toHaveText(
+    "Write the guide for card 1.",
+  );
+  await expect(full.locator("[data-part=assignee]")).toContainText("Ada");
+  await expect(full.locator("[data-part=project]")).toHaveText("Docs");
+  await expect(full.locator("[data-part=count]")).toHaveText([
+    "2 comments",
+    "1 attachment",
+  ]);
+  await expect(full.locator("[data-part=changed] time")).toHaveText(
+    "3 hours ago",
+  );
+  await expect(full.locator("[data-part=changed] time")).toHaveAttribute(
+    "title",
+    /\d/,
+  );
+  await expect(titleButton(page, "Card 1")).toHaveAccessibleDescription(
+    /Changed by you, .*\d/,
+  );
+
+  const bare = cardOf(page, "Only a title");
+  await expect(bare.locator("[data-part=excerpt]")).toHaveCount(0);
+  await expect(bare.locator("[data-part=count]")).toHaveCount(0);
+  await expect(bare.locator("[data-part=meta]")).toHaveCount(0);
+  await expect(bare.locator("[data-part=changed]")).toContainText("by you");
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const measures = await measureCardContrast(
+      full,
+      titleButton(page, "Card 1"),
+    );
+    expect(measures).toHaveLength(8);
+    for (const measure of measures) {
+      expect(
+        measure.ratio,
+        `${colorScheme} ${measure.name}`,
+      ).toBeGreaterThanOrEqual(measure.minimum);
+    }
+    expect(await colorContrastViolations(page)).toEqual([]);
+  }
+});
+
+test("cards with long titles and bodies show no sideways scroll at 360 px and at 200% zoom (0090/SC-002)", async ({
+  page,
+}) => {
+  const longWord = "W".repeat(TITLE_MAX);
+  const cards = [
+    { ...richCard(1), title: longWord, note: longWord.repeat(8) },
+    { ...richCard(2), note: "long words ".repeat(400) },
+  ];
+  await openBoard(page, cards, { agents: AGENT_SEED });
+  for (const viewport of [PHONE, ZOOMED]) {
+    await page.setViewportSize(viewport);
+    await expect(titleButton(page, longWord)).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  }
 });

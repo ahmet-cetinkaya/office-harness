@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
@@ -16,6 +16,7 @@
     isBoardEmpty,
     placeText,
     visibleCards,
+    type AssigneeLook,
     type Card,
     type CardStatus,
   } from "../models/board";
@@ -42,9 +43,11 @@
     controller: BoardController;
     /** The projects and agents of the office, for the form and the names. */
     projects: Named[];
-    agents: Named[];
+    agents: (Named & AssigneeLook)[];
     /** The archived agents: a card keeps its link and shows "archived" (0044). */
-    archivedAgents: Named[];
+    archivedAgents: (Named & AssigneeLook)[];
+    /** Draws the picture of an assignee; the shell owns the art. */
+    assigneePicture: Snippet<[AssigneeLook]>;
     /** The project choice shared with the panel: a project id, or null for
      * All projects (0029/FR-007). */
     projectChoice: string | null;
@@ -56,6 +59,7 @@
     projects,
     agents,
     archivedAgents,
+    assigneePicture,
     projectChoice,
     onprojectchoice,
   }: Props = $props();
@@ -85,6 +89,11 @@
       ? nameOf(agents, card.assigneeId)
       : `${archivedName} (archived)`;
   };
+
+  const assigneeLookOf = (card: Card): AssigneeLook | null =>
+    [...agents, ...archivedAgents].find(
+      (agent) => agent.id === card.assigneeId,
+    ) ?? null;
 
   // The cards that the project choice shows; counts and places count these.
   const shownCards = $derived(visibleCards(snapshot.cards, projectChoice));
@@ -328,6 +337,8 @@
         isLoaded={snapshot.phase === "ready"}
         {projectNameOf}
         {assigneeNameOf}
+        {assigneeLookOf}
+        {assigneePicture}
         showProject={projectChoice === null}
         onopen={(cardId) => (detailsCardId = cardId)}
         onedit={edit}
