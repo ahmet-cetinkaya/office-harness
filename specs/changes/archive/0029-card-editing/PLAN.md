@@ -56,7 +56,7 @@ Abbreviations: `M/` = `src/modules`, `H/` = `src/apps/office-harnessd/src`, `D/`
 - **Core error path.** `C/connection/session.rs:60-76` reads `error.fields` only as a list of `{field, rule, message}` and drops anything else without a trace; the board's `Conflict` (`fields = {current}`) and cap (`[{cap}]`) never reach the webview. `C/api_error.rs:14-35` (`FieldFailure`, `ApiError.fields: Option<Vec<FieldFailure>>`, ts-rs export to `D/core/api/generated/`); webview `D/core/api/core-request-error.ts` and its two readers (`board-controller.ts:384`, `card-form.svelte:87`).
 - **Mock core.** `e2e/support/mock-core.ts`: board rows, `board.*` handlers, test controls (`failNext`, `hangNext`, `loseAnswerNext`, `delayNext`, `conflictNext`, `moveElsewhere`, `addElsewhere`), `project.delete` (refuses when agents use it), `agent.delete` (emits `agent.deleted`).
 - **Frame limit.** `MAX_FRAME_BYTES` is 1 MiB on every socket. An agent read of 200 notes of 8,192 characters cannot pass in one frame; D12 keeps notes out of the list for agents too.
-- **Docs.** `docs/ARCHITECTURE.md` lists modules, request prefixes, tables, and settings; `README.md` documents the agent helper (`office-harnessd agent-call ...`, secret section at `:442`). Living specs: `specs/task-board/SPEC.md` (0027 and 0028), and the files that hold 0002/FR-008, 0007/FR-007, 0007/FR-009, and 0001/FR-011 (T15 finds them by id).
+- **Docs.** `docs/ARCHITECTURE.md` lists modules, request prefixes, tables, and settings; `README.md` documents the agent helper (`office-harnessd agent-call ...`, secret section at `:442`). Living specs: `specs/living/task-board.md` (0027 and 0028), and the files that hold 0002/FR-008, 0007/FR-007, 0007/FR-009, and 0001/FR-011 (T15 finds them by id).
 - **Design artifacts.** D2 and D6 to D8 are the data model and the contract; no separate `data-model.md` or `contracts/` file is written.
 
 ## Decisions
@@ -190,7 +190,7 @@ In: specs 0029 and 0030 as approved, including the four MODIFIED requirements of
 **T14 Architecture doc** (deps: T13). `docs/ARCHITECTURE.md`: the two new requests, the event, the table columns and the script, the agent board path, the new setting, the new action kind, and the module hook list of D8.
 - Acceptance: link check clean; every claim matches the code on the branch.
 
-**T15 Verify and ship the specs** (deps: T14). `/ac:verify` against both specs; then set both specs `shipped`, merge their requirements into `specs/task-board/SPEC.md` (ids with the change number as prefix), apply the four MODIFIED requirements and the new row of the 0007 limit table in the living files that hold them, change 0027/PB-4 and 0029/PB-3 as 0030 says, and move both change folders to `specs/changes/archive/`.
+**T15 Verify and ship the specs** (deps: T14). `/ac:verify` against both specs; then set both specs `shipped`, merge their requirements into `specs/living/task-board.md` (ids with the change number as prefix), apply the four MODIFIED requirements and the new row of the 0007 limit table in the living files that hold them, change 0027/PB-4 and 0029/PB-3 as 0030 says, and move both change folders to `specs/changes/archive/`.
 - Acceptance: the verify verdict is READY; the living specs hold every requirement; link check clean.
 
 ## Traceability

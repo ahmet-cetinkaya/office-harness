@@ -30,7 +30,7 @@ The Office view gets a second look for the same building: Isometric, the new def
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/archive/0051-office-3d-view/SPEC.md`, proven by unit and e2e tests and by measurements, with CI green, and the change merged into the living spec `specs/office-scene/SPEC.md`.
+Every FR, SC, and PB of `specs/changes/archive/0051-office-3d-view/SPEC.md`, proven by unit and e2e tests and by measurements, with CI green, and the change merged into the living spec `specs/living/office-scene.md`.
 
 ## Context
 
@@ -156,7 +156,7 @@ Done when: the T8 runs (show time, 10-second scroll, idle frames with reduce mot
 
 ### T9 Docs and ship step (done: a028a3e; the numbers of T12 are added by its docs commit)
 
-Files: `specs/office-scene/SPEC.md` (the ADDED entries FR-001 to FR-009, the MODIFIED FR-002 of Amendment 1, the changes to 0032/FR-001 and 0032/SC-007 for the Isometric style, the success criteria with SC-012, the edge cases, the assumptions, the Out of scope list, the Key entities with the wording fixed: the style choice and the check result are stored in the last view, which is one per desktop app on the machine and kept in the office settings, as 0031 keeps it; and a `## History` line `- 0051-office-3d-view - <date>`; no PRESERVED line carried over), the change spec `status: shipped` with the same Key entities fix, the move of `specs/changes/0051-office-3d-view/` to `specs/changes/archive/`, `README.md` only if it describes the Office view (check first), `docs/ARCHITECTURE.md` (the Isometric scene in the desktop section), `qa-report.md`.
+Files: `specs/living/office-scene.md` (the ADDED entries FR-001 to FR-009, the MODIFIED FR-002 of Amendment 1, the changes to 0032/FR-001 and 0032/SC-007 for the Isometric style, the success criteria with SC-012, the edge cases, the assumptions, the Out of scope list, the Key entities with the wording fixed: the style choice and the check result are stored in the last view, which is one per desktop app on the machine and kept in the office settings, as 0031 keeps it; and a `## History` line `- 0051-office-3d-view - <date>`; no PRESERVED line carried over), the change spec `status: shipped` with the same Key entities fix, the move of `specs/changes/0051-office-3d-view/` to `specs/changes/archive/`, `README.md` only if it describes the Office view (check first), `docs/ARCHITECTURE.md` (the Isometric scene in the desktop section), `qa-report.md`.
 Depends on: T1 to T8, T10 to T12, and the final verification below.
 Done when: the living spec holds the entries and stays under 400 lines and 30 requirements, the archive path exists, `git grep -n "0051-office-3d-view"` shows no broken path, and the public-text scan (no em dash, no vendor or agent names) is clean.
 

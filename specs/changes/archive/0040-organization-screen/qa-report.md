@@ -65,4 +65,4 @@ Phase C changes no Rust code. The Rust gates of Phases A and B are in their pull
 
 - A refused create, move, lead change, or delete in the Organization view now leads with "The hierarchy did not change.", as the inventory row of the Team view promises.
 - The layout check skips screen-reader-only text, which is cut on purpose. The About view's announcer showed as cut text before.
-- The spec ships as the new living spec [organization-view](../../../organization-view/SPEC.md), because `agent-panel` was at its size limit. Spec 0036 shipped first, into the new living spec [keyboard-shortcuts](../../../keyboard-shortcuts/SPEC.md), because this change modifies 0036/FR-001.
+- The spec ships as the new living spec [organization-view](../../../living/organization-view.md), because `agent-panel` was at its size limit. Spec 0036 shipped first, into the new living spec [keyboard-shortcuts](../../../living/keyboard-shortcuts.md), because this change modifies 0036/FR-001.

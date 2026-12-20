@@ -203,7 +203,7 @@ Depends on: T19.
 
 #### T21: Docs and ship step
 
-`docs/ARCHITECTURE.md` (the new desktop `organization` module and the place-change service); living specs: `specs/agent-panel/SPEC.md` (ADDED FRs and SCs, MODIFIED 0031/FR-001, History), `specs/agent-hierarchy/SPEC.md` (MODIFIED 0002/FR-004 and SC-002, History), 0036's text where it lives, `specs/window-accessibility/SPEC.md` (MODIFIED 0033/SC-004, History); README if it names the Agents or Team view; change spec `status: shipped`; move the folder to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
+`docs/ARCHITECTURE.md` (the new desktop `organization` module and the place-change service); living specs: `specs/living/agent-panel.md` (ADDED FRs and SCs, MODIFIED 0031/FR-001, History), `specs/living/agent-hierarchy.md` (MODIFIED 0002/FR-004 and SC-002, History), 0036's text where it lives, `specs/living/window-accessibility.md` (MODIFIED 0033/SC-004, History); README if it names the Agents or Team view; change spec `status: shipped`; move the folder to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
 Depends on: T20 and the final verification.
 
 ## Dependencies
