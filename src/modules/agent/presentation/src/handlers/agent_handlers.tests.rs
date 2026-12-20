@@ -791,6 +791,10 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one struct literal wires every use case of the agent module"
+)]
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let briefings: Arc<dyn Briefings> = Arc::new(ChangedBriefing);
@@ -2166,7 +2170,7 @@ fn the_system_prompt_of_an_agent_with_no_custom_text_is_the_default_of_its_role(
             "can_restore": false,
         })
     );
-    assert!(handled.events.is_empty());
+    assert_eq!(handled.events.len(), 0);
 }
 
 #[test]
@@ -2217,7 +2221,7 @@ fn a_save_with_expert_mode_off_is_refused_with_the_reason_and_sends_no_event() {
         failure_of(&refused),
         ("refused", "Expert mode is off for this agent".to_owned())
     );
-    assert!(refused.events.is_empty());
+    assert_eq!(refused.events.len(), 0);
 }
 
 #[test]
@@ -2244,7 +2248,7 @@ fn an_invalid_text_is_invalid_with_the_rule_named_and_sends_no_event() {
         let (code, message) = failure_of(&handled);
         assert_eq!(code, "invalid");
         assert!(message.contains(rule), "{message}");
-        assert!(handled.events.is_empty());
+        assert_eq!(handled.events.len(), 0);
     }
 }
 
@@ -2274,7 +2278,7 @@ fn a_restore_clears_the_custom_text_and_a_second_restore_sends_no_event() {
     assert_eq!(answer_of(&first)["source"], "default");
     assert_eq!(answer_of(&first)["text"], "Role text.");
     assert_eq!(event_jsons(&first).len(), 1);
-    assert!(second.events.is_empty());
+    assert_eq!(second.events.len(), 0);
 }
 
 #[test]
@@ -2289,7 +2293,7 @@ fn turning_expert_mode_on_twice_sends_one_event() {
 
     assert_eq!(answer_of(&first)["is_expert_mode"], true);
     assert_eq!(event_jsons(&first).len(), 1);
-    assert!(second.events.is_empty());
+    assert_eq!(second.events.len(), 0);
 }
 
 #[test]
@@ -2353,7 +2357,7 @@ fn the_system_prompt_requests_refuse_an_unknown_agent_a_bad_id_and_a_field_they_
     for (kind, fields, code) in cases {
         let handled = handlers.handle(&request(kind, &fields));
         assert_eq!(failure_of(&handled).0, code, "{kind} {fields}");
-        assert!(handled.events.is_empty());
+        assert_eq!(handled.events.len(), 0);
     }
 }
 

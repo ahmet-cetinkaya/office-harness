@@ -434,6 +434,10 @@ fn definition_updater(wiring: &Wiring) -> UpdateDefinitionHandler {
     )
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one struct literal wires every use case of the agent module"
+)]
 fn use_cases(
     wiring: &Wiring,
     launcher: &SessionLauncher,
