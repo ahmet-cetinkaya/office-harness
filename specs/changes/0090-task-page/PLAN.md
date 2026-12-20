@@ -1,9 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0090-task-page/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-20
 ---
 
 # Plan: The task as a page, with a markdown body, comments, activity, and attachments (0090)
@@ -54,6 +54,8 @@ Abbreviations: `BD/` = `src/modules/board/domain/src`, `BA/` = `src/modules/boar
 - **Agent docs:** `docs/agent-api.md:144-148` lists the board helper calls; README carries the helper contract.
 - **Gates:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --exclude office-harness-desktop -- -D warnings` plus clippy of `src/apps/desktop/src-tauri` where the system libraries exist, touched-crate tests and the full `cargo test --workspace` before each PR, `scripts/check-boundaries.sh`; in `src/apps/desktop`: `bun test src`, `bun run check`, `bun run lint`, `bun run format:check`, `bun run e2e`, `bun run build`. Heavy runs one at a time. QA uses a scratch data folder and a scratch `HOME`, never the owner's office database or CLI configuration.
 
+- **Start re-read (T1, 2026-12-20):** base `main` at `11c44c6` with the spec branch at `e5c4fca` merged in. The next free board script number is still `0003`, so no script is renamed. 0076 (`character.svelte`) and 0083 (theme tokens, #342) are on `main`. The agent request allowlist `ALLOWED_REQUESTS` in `H/server/agent_call.rs` has 10 entries. Tauri is 2.12.5. On the base, the CI job `Check (macos-latest)` fails its Rust tests on the two commits before `11c44c6` (not caused by this plan); the run records it and compares the macOS result of PR A with it.
+
 ## Decisions
 
 - **D1 Start.** PR A rebases on `main` at its start. T1 records the next free board script number (`0003` at the read) and renames the scripts of this plan if it moved.
@@ -66,6 +68,7 @@ Abbreviations: `BD/` = `src/modules/board/domain/src`, `BA/` = `src/modules/boar
   - Fallback: if T2 finds that Crepe runs or loads anything from hostile input, or keeps HTML from a paste, and no setting closes it, the editor becomes Carta-md 4.11.5 (the runner-up), recorded as Deviation 2 (A3: the editor is a source editor, not what-you-see), and US9 is built on its toolbar. Carta-md is taken only when it passes the same T2 checks first (the 14-day age rule, checks 2, 4, 5, 8, and 9). Only its input mode is used: its own preview and its highlighter render HTML, so they stay off, and the page shows the body through the D3 renderer. Its input is a text area, so no link or image renders in it. Deviation 2 reverses the owner-proxy decision Q3, so when T2 writes it, it goes back to the gate before T9 starts.
 - **D7 Link opener (FR-005 last sentence, research check 6).** `DC/body_links.rs` with `body_link(address) -> Option<Url>`: parse with `tauri::Url`, accept only the schemes `http`, `https`, and `mailto`, refuse every other address with the error "the address was not opened: only web and mail addresses open"; open with `open::that_detached`. Command `open_body_link` in `DC/commands.rs`, registered in `DC/main.rs`. The page handles a click on a rendered link itself (`preventDefault`) and calls `D/modules/board/services/link-opener.ts`; it never sets `window.location` and has no `target`. A rendered link has the label suffix "(opens outside the app)" for assistive technology and shows its address in a `title` and on focus.
   - Navigation guard (FR-005 "never navigate the app window"): the desktop core has no navigation guard today. `DC/navigation_guard.rs` adds one through `on_navigation` of a Tauri plugin builder, registered in `DC/main.rs`: it allows a navigation only to the origin of the app (the dev server origin in a dev build, the app origin of the platform in a release build) and refuses every other address, so a link that a renderer or the editor misses still cannot move the window. A refused address is not opened anywhere; only the D7 command opens addresses.
+  - New windows (FR-005, gate note): `on_navigation` does not see a request for a new window. The page and the editor never call `window.open` and render no `target`; the desktop core also sets a new-window handler on the main window (`on_new_window` of the webview builder, where the pinned Tauri version has it) that refuses every new window and opens nothing, with a test of its pure check. If the pinned Tauri version has no such handler, the run records that `window.open` stays unused, with a test that the board module source holds no `window.open` and no `target=`.
 - **D8 Card click (FR-001).** A pure function `isOpeningClick(press, release, selection)` in `D/modules/board/models/card-click.ts`: it opens only when the press and the release are on the card, the pointer moved at most 4 px, no drag started, the selection inside the card is empty after the release, and the target is not inside the Actions button or its list. The title button stays the one keyboard stop of the card (spec Accessibility); the card itself takes the pointer handler, not a tab stop.
 - **D9 Card page (FR-003, A4).** `D/modules/board/components/card-page.svelte` replaces `card-details.svelte` and the edit mode of `card-form.svelte` for an existing card; `card-form.svelte` stays for New card. It is a `dialog.svelte` with the title as its name, focus on the title at open and back on the card at close. Property rows are a description list. The page reads the card with `board.get` at open and again when a `board.card_changed` event for it carries a higher revision; an open edit keeps its typed text and its expected version, so the save is refused under 0028/FR-001. A deleted card shows the deleted state with Copy text and Close. Sections show as their phases ship.
 - **D10 Comments and activity storage (FR-007, FR-009).** Script `0004_card_comments_activity.sql`:
@@ -169,7 +172,7 @@ Done when: `bun test src/modules/board` passes and `markdown-view.svelte` has no
 ### T5 Link opener in the desktop core (D7, FR-005, SC-005) [parallel with T3, T4, T6]
 
 Files: `DC/body_links.rs` (+ `body_links.tests.rs`), `DC/navigation_guard.rs` (+ `navigation_guard.tests.rs`), `DC/commands.rs`, `DC/main.rs`, `D/modules/board/services/link-opener.ts` (+ `.spec.ts`).
-Tests first: `http`, `https`, `mailto` accepted, with upper case schemes; `file:`, `javascript:`, `data:`, `ftp:`, `about:`, an empty address, and an address with a leading space refused (SC-005, the 2 refusals of the last row among them); the navigation guard's pure check allows the app origin of each platform and the dev server origin and refuses `https://example.com`, `file:///etc/passwd`, `data:text/html,x`, and `javascript:x`.
+Tests first: `http`, `https`, `mailto` accepted, with upper case schemes; `file:`, `javascript:`, `data:`, `ftp:`, `about:`, an empty address, and an address with a leading space refused (SC-005, the 2 refusals of the last row among them); the navigation guard's pure check allows the app origin of each platform and the dev server origin and refuses `https://example.com`, `file:///etc/passwd`, `data:text/html,x`, and `javascript:x`; the new-window check refuses every request (or, without a handler, the source test finds no `window.open` and no `target=` in the board module).
 Depends on: T1.
 Done when: `cargo test` in `src/apps/desktop/src-tauri` passes (where the system libraries exist; CI otherwise) and `bun test src/modules/board/services` passes.
 
