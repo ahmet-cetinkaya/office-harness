@@ -306,3 +306,26 @@ async fn with_the_switch_off_the_read_is_refused_with_the_reason_and_recorded() 
     let answer = call(&fixture.ceo, "structure.read", &json!({})).await;
     assert_eq!(answer["ok"], true, "{answer}");
 }
+
+/// L1 of the security gate: the structure read is refused under the office
+/// hold and under a hold on the caller, as the board and schedule reads are.
+#[tokio::test]
+async fn a_read_under_the_office_hold_or_a_hold_on_the_caller_is_refused_and_recorded() {
+    let mut fixture = fixture().await;
+    let ceo_id = fixture.ceo_id.clone();
+
+    for hold in [json!({}), json!({"agent_id": ceo_id})] {
+        ok(&mut fixture.client, "hold.set", hold.clone()).await;
+        let before = refusals(&mut fixture.client, &ceo_id).await;
+
+        let answer = call(&fixture.ceo, "structure.read", &json!({})).await;
+
+        let (code, message) = error_text(&answer);
+        assert_eq!(code, "refused", "{hold}: {answer}");
+        assert!(message.contains("on hold"), "{hold}: {message}");
+        assert_eq!(refusals(&mut fixture.client, &ceo_id).await, before + 1);
+        ok(&mut fixture.client, "hold.release", hold).await;
+    }
+    let answer = call(&fixture.ceo, "structure.read", &json!({})).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}

@@ -636,7 +636,7 @@ async fn open_item(
 
 /// What an item asks, in names only: never a command, a folder, or a value.
 pub(super) fn request_detail(item: &ConfirmationItem) -> String {
-    let name = &item.target_name;
+    let name = visible_text(&item.target_name);
     match item.action {
         ConfirmationAction::ArchiveAgent => format!("asks to archive {name}"),
         ConfirmationAction::RestoreAgent => format!("asks to restore {name}"),
@@ -754,3 +754,7 @@ pub(super) fn now_ms() -> i64 {
             i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
         })
 }
+
+#[cfg(test)]
+#[path = "agent_confirmations.tests.rs"]
+mod tests;

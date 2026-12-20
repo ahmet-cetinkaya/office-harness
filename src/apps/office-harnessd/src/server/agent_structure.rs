@@ -106,6 +106,9 @@ async fn answer_read(
         journal_refusal(state, caller, &message);
         return Response::failure(request.id, ErrorCode::Invalid, message);
     }
+    if let Some(reason) = state.hold_service.read_refusal(caller, &rows) {
+        return refuse(state, caller, request, reason);
+    }
     let reader = state.clone();
     let read = spawn_blocking(move || OfficeView::read(&reader, caller, rows)).await;
     match read {

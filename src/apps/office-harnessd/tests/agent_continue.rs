@@ -392,3 +392,34 @@ fn attach_task_session(office: &Office, agent: &str, task_name: &str) {
         )
         .expect("link");
 }
+
+/// L1 of the security gate: the session list is refused under the office
+/// hold and under a hold on the caller, as the board and schedule reads are.
+#[tokio::test]
+async fn a_session_list_under_the_office_hold_or_a_hold_on_the_caller_is_refused_and_recorded() {
+    let mut fixture = fixture().await;
+    let behavior = Behavior {
+        on_resume: KEEPS_RUNNING,
+        on_new: KEEPS_RUNNING,
+    };
+    let agent = fixture.interrupted_member("Ana", &behavior).await;
+    let ceo_id = fixture.ceo_id.clone();
+
+    for hold in [json!({}), json!({"agent_id": ceo_id})] {
+        let set = fixture.client.ask("hold.set", hold.clone()).await;
+        assert_eq!(set["ok"], true, "{set}");
+        let before = fixture.refusals().await.len();
+
+        let answer = call(&fixture.ceo, "session.list", &json!({"agent_id": agent})).await;
+
+        let (code, message) = error_text(&answer);
+        assert_eq!(code, "refused", "{hold}: {answer}");
+        assert!(message.contains("on hold"), "{hold}: {message}");
+        assert_eq!(fixture.refusals().await.len(), before + 1);
+        let released = fixture.client.ask("hold.release", hold).await;
+        assert_eq!(released["ok"], true, "{released}");
+    }
+    let answer = call(&fixture.ceo, "session.list", &json!({"agent_id": agent})).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    fixture.office.serving.stop().await;
+}

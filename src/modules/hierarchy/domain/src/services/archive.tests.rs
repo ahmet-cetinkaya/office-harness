@@ -295,3 +295,16 @@ fn an_agent_outside_the_set_gets_no_hold() {
         vec![(agent_id(3), Some("kept on an archive".to_owned()), true)]
     );
 }
+
+/// The probe of an agent's archive request sends empty expected sets, so it
+/// stays a probe only while every set holds its target first.
+#[test]
+fn every_archive_set_holds_its_target_first() {
+    let office = office();
+
+    for row in &office.rows {
+        let set = archive_set(&office.rows, &office.teams, &office.temps, row.agent_id);
+
+        assert_eq!(set.agent_ids.first(), Some(&row.agent_id), "{set:?}");
+    }
+}
