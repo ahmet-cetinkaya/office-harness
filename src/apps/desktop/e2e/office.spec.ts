@@ -107,6 +107,8 @@ test("an agent is created and started from the keyboard alone", async ({
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
+  // Past the persona field.
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Create agent" }),
   ).toBeFocused();
