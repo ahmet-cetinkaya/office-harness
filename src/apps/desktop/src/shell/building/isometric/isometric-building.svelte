@@ -46,6 +46,8 @@
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
   import type { SceneFailure } from "./scene-state";
+  import type { ActionEntry } from "../../../modules/audit";
+  import SignalLayer from "./signal-layer.svelte";
 
   interface Props {
     layout: IsometricLayout;
@@ -66,6 +68,8 @@
     isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
     onfailure: (failure: SceneFailure, error: unknown) => void;
+    /** Calls back with each action record entry as the office records it (0081). */
+    watchActions: (listener: (entry: ActionEntry) => void) => () => void;
   }
 
   let {
@@ -82,6 +86,7 @@
     onfloormenu,
     isFloorsListHidden,
     onfailure,
+    watchActions,
   }: Props = $props();
 
   /** The desk button's padding, which lies around the room for the art. */
@@ -93,7 +98,7 @@
   const SELECTED_LAYER = 900;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
-  /** The attribute of the root that `followSystemTheme` sets. */
+  /** The attribute of the root that the theme choice sets. */
   const THEME_ATTRIBUTE = "data-theme";
   // The icon color tints the main text, which the sleep sign shows in.
   const ICON_COLOR_ATTRIBUTE = "data-icon-color";
@@ -102,6 +107,8 @@
   let canvas = $state<HTMLCanvasElement | null>(null);
   let scrollingFloors = $state<HTMLElement | null>(null);
   let scene = $state.raw<OfficeScene | null>(null);
+  /** True once the scene has drawn a frame, so a signal has desks to run between. */
+  let hasDrawnFrame = $state(false);
 
   // The CEO floor, the top floor, keeps one place in the page whether it is
   // pinned or not, so a focused desk on it keeps the focus when the pin changes.
@@ -256,6 +263,7 @@
       return;
     }
     firstFrameWatch.frameDrawn();
+    hasDrawnFrame = true;
     drawnMotionOff = isOff;
     motionTick.update(
       nextMotionAt(nowMs, isOff, movingCharacters, {
@@ -298,6 +306,7 @@
       frameRequest = null;
       created?.dispose();
       scene = null;
+      hasDrawnFrame = false;
       drawnContentKey = null;
     };
   });
@@ -493,6 +502,13 @@
     style:height="{canvasHeight}px"
     style:margin-bottom="-{canvasHeight}px"
   ></canvas>
+  <SignalLayer
+    {layout}
+    top={headerHeight}
+    height={canvasHeight}
+    isSceneShown={hasDrawnFrame}
+    {watchActions}
+  />
   {#if ceoFloor !== undefined}
     <div
       class={ceoFloor.isPinned ? "sticky z-10" : "relative"}

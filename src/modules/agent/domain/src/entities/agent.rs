@@ -8,7 +8,8 @@ use crate::enums::{AgentStatus, StatusEvent};
 use crate::errors::AgentError;
 use crate::services::next_status;
 use crate::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, MachineId, ProjectId, TaskText, TempMark,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, MachineId, Persona, ProjectId, TaskText,
+    TempMark,
 };
 
 /// The version of a definition that was never changed.
@@ -39,6 +40,9 @@ pub struct Agent {
     /// Present while the agent is archived (0044): the office keeps its row
     /// but does not run it or count it.
     pub archive: Option<ArchiveMark>,
+    /// How the person wants the agent to work, given in its briefing (0068).
+    /// Not a definition field: a change takes no lock and no version.
+    pub persona: Option<Persona>,
 }
 
 impl Agent {
@@ -107,6 +111,7 @@ impl Agent {
             temp: None,
             definition_version: FIRST_DEFINITION_VERSION,
             archive: None,
+            persona: None,
         })
     }
 

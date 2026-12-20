@@ -342,6 +342,9 @@ export interface MockCoreOptions {
   startServer?:
     | { outcome: "ok"; stateAfterStart: ConnectionState }
     | { outcome: "fail"; code: string; message: string };
+  /** Milliseconds that "start_server" waits before it answers, as a server
+   * that takes its time to start. Answers at once when left out. */
+  startDelayMs?: number;
   /** Milliseconds that "agent.stop" waits before it answers, as a CLI that
    * takes its time to end. Answers at once when left out. */
   stopDelayMs?: number;
@@ -3024,6 +3027,7 @@ export async function installMockCore(
       temp_objective: "temp objective",
       end_notice: "end notice",
       scheduled_directive: "scheduled directive",
+      briefing_update: "briefing update",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;
@@ -5200,6 +5204,11 @@ export async function installMockCore(
               (args.fields as Record<string, unknown>) ?? {},
             );
           case "start_server":
+            if (mock.startDelayMs) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, mock.startDelayMs),
+              );
+            }
             if (mock.startServer?.outcome === "fail") {
               throw {
                 code: mock.startServer.code,

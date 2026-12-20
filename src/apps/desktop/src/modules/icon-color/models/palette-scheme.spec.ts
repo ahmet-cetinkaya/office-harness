@@ -4,14 +4,17 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio } from "../../../shared/contrast";
-import { DEFAULT_PALETTE, ICON_PALETTES } from "./icon-palettes";
+import { DEFAULT_PALETTE, ICON_PALETTES, paletteById } from "./icon-palettes";
 import {
+  FIXED_TOKENS,
   paletteScheme,
   paletteStyleSheet,
   TINTED_TOKENS,
   type PaletteScheme,
   type Theme,
+  type TintedToken,
 } from "./palette-scheme";
+import { THEME_COLORS } from "./theme-colors";
 
 const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;
@@ -40,10 +43,40 @@ const THEMES: Record<Theme, Map<string, string>> = {
 const TEXT_SURFACES = ["bg", "s1", "s2", "card", "tb", "input"] as const;
 // Surfaces of the office scene that keep their colors and carry an accent.
 const SCENE_SURFACES = ["floor", "plate"];
+// Surfaces of the office scene that carry window text.
+const SCENE_TEXT_SURFACES = ["floor", "plate", "slab", "carpet"];
+const EDITOR_THEME_IDS = [
+  "catppuccin-mocha",
+  "dracula",
+  "github-dark",
+  "monokai",
+  "nord",
+  "one-dark",
+  "solarized-dark",
+  "tokyo-night",
+];
+// HSL hues that read as green.
+const GREEN_HUE = { from: 90, to: 150 };
 // A selected row or choice chip is the accent at 15 percent under main text.
 const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
+// A selected row (s2) stands apart from the ground, sidebar, and cards under it.
+const SELECTION_MINIMUM = 1.12;
+const SELECTION_BACKS = ["bg", "s1", "card"] as const;
+// GitHub Primer 11.10 dark default that the contrast fit keeps as published:
+// canvas default, inset, and muted; control active; border default; fg default.
+const PRIMER_DARK = {
+  bg: "#0d1117",
+  s1: "#010409",
+  s2: "#2a313c",
+  card: "#151b23",
+  tb: "#010409",
+  input: "#0d1117",
+  hair: "#3d444d",
+  scroll: "#3d444d",
+  fg: "#f0f6fc",
+};
 
 /** The color of a token in a palette's scheme, or the fixed token value. */
 function colorOf(scheme: PaletteScheme, theme: Theme, token: string): string {
@@ -104,18 +137,117 @@ describe("palette schemes", () => {
     }
   });
 
-  test("every other palette changes every window token of both themes", () => {
-    for (const palette of ICON_PALETTES.slice(1)) {
+  test("an editor theme shows its published colors, or their hue where the contrast fit moved one (0083/FR-001, FR-002, FR-004)", () => {
+    for (const [paletteId, pair] of Object.entries(THEME_COLORS)) {
+      const palette = paletteById(paletteId);
+      if (palette === undefined) throw new Error(`no palette ${paletteId}`);
+      for (const theme of THEME_NAMES) {
+        const published = pair[theme];
+        if (published === undefined) continue;
+        const scheme = paletteScheme(palette, theme);
+        const offHue = Object.entries(published).filter(
+          ([token, color]) =>
+            scheme[token as TintedToken] !== color &&
+            hueDistance(hueOf(scheme[token as TintedToken]), hueOf(color)) >
+              HUE_TOLERANCE_DEGREES,
+        );
+        expect(`${paletteId} ${theme}: ${offHue.join(" ")}`).toBe(
+          `${paletteId} ${theme}: `,
+        );
+      }
+    }
+  });
+
+  test("every editor theme has its published dark colors (0083/SC-001)", () => {
+    expect(Object.keys(THEME_COLORS).sort()).toEqual(
+      EDITOR_THEME_IDS.slice().sort(),
+    );
+  });
+
+  test("Dark (GitHub style) shows no green in either theme (0083/SC-001)", () => {
+    const github = paletteById("github-dark");
+    if (github === undefined) throw new Error("no GitHub palette");
+    for (const theme of THEME_NAMES) {
+      const scheme = paletteScheme(github, theme);
+      const green = Object.entries(scheme).filter(([, color]) => {
+        const hue = hueOf(color);
+        return hue >= GREEN_HUE.from && hue <= GREEN_HUE.to;
+      });
+      expect(`${theme}: ${green.join(" ")}`).toBe(`${theme}: `);
+    }
+  });
+
+  test("Dark (GitHub style) keeps GitHub Primer's dark colors (0083/SC-001)", () => {
+    const github = paletteById("github-dark");
+    if (github === undefined) throw new Error("no GitHub palette");
+    const scheme = paletteScheme(github, "dark");
+    const shown = Object.fromEntries(
+      Object.keys(PRIMER_DARK).map((token) => [
+        token,
+        scheme[token as TintedToken],
+      ]),
+    );
+    expect(shown).toEqual(PRIMER_DARK);
+  });
+
+  test("Tokyo Night light keeps its selected row and its sidebar apart (0083/FR-004)", () => {
+    const tokyoNight = paletteById("tokyo-night");
+    if (tokyoNight === undefined) throw new Error("no Tokyo Night palette");
+    const scheme = paletteScheme(tokyoNight, "light");
+    expect(contrastRatio(scheme.s2, scheme.s1)).toBeGreaterThanOrEqual(
+      SELECTION_MINIMUM,
+    );
+    expect(contrastRatio(scheme.s1, scheme.bg)).toBeGreaterThanOrEqual(
+      SELECTION_MINIMUM,
+    );
+  });
+
+  test("an editor theme with no light variant tints the light grays in the hue of its dark ground (0083/FR-002)", () => {
+    for (const [paletteId, pair] of Object.entries(THEME_COLORS)) {
+      if (pair.light !== undefined) continue;
+      const palette = paletteById(paletteId);
+      if (palette === undefined) throw new Error(`no palette ${paletteId}`);
+      const scheme = paletteScheme(palette, "light");
+      expect(
+        hueDistance(hueOf(scheme.line), hueOf(pair.dark.bg)),
+      ).toBeLessThanOrEqual(HUE_TOLERANCE_DEGREES);
+    }
+  });
+
+  test("a palette named for two colors takes the hue of its tile (0083/FR-003)", () => {
+    for (const id of ["amber-indigo", "mint-charcoal", "electric-blue"]) {
+      const palette = paletteById(id);
+      if (palette === undefined) throw new Error(`no palette ${id}`);
+      for (const theme of THEME_NAMES) {
+        expect(
+          hueDistance(
+            hueOf(paletteScheme(palette, theme).line),
+            hueOf(palette.tile),
+          ),
+        ).toBeLessThanOrEqual(HUE_TOLERANCE_DEGREES);
+      }
+    }
+    // A gray or black tile has no hue, so the window keeps the neutral grays.
+    for (const id of ["grey", "gold-black"]) {
+      const palette = paletteById(id);
+      if (palette === undefined) throw new Error(`no palette ${id}`);
       for (const theme of THEME_NAMES) {
         const scheme = paletteScheme(palette, theme);
         const neutral = paletteScheme(DEFAULT_PALETTE, theme);
-        const unchanged = TINTED_TOKENS.filter(
-          (token) =>
-            scheme[token] === neutral[token] &&
-            !(theme === "light" && scheme[token] === "#ffffff"),
-        );
-        expect(`${palette.id} ${theme}: ${unchanged.join(" ")}`).toBe(
-          `${palette.id} ${theme}: `,
+        for (const token of TINTED_TOKENS) {
+          expect(`${id} ${theme} ${token}: ${scheme[token]}`).toBe(
+            `${id} ${theme} ${token}: ${neutral[token]}`,
+          );
+        }
+      }
+    }
+  });
+
+  test("the fixed tokens of the contrast fit are those of styles/tokens.css", () => {
+    for (const theme of THEME_NAMES) {
+      for (const [token, color] of Object.entries(FIXED_TOKENS[theme])) {
+        expect(`--${token}: ${color}`).toBe(
+          `--${token}: ${THEMES[theme].get(token)}`,
         );
       }
     }
@@ -156,7 +288,7 @@ describe("palette schemes", () => {
         };
 
         test("main and muted text reach 4.5:1 on every surface", () => {
-          for (const surface of TEXT_SURFACES) {
+          for (const surface of [...TEXT_SURFACES, ...SCENE_TEXT_SURFACES]) {
             expectRatio("fg", surface, TEXT_MINIMUM);
             expectRatio("mut", surface, TEXT_MINIMUM);
           }
@@ -168,6 +300,12 @@ describe("palette schemes", () => {
           }
           for (const surface of ["bg", "s1", "card", "input"]) {
             expectRatio("line", surface, PART_MINIMUM);
+          }
+        });
+
+        test("a selected row stands apart from the surface under it (0083/FR-004)", () => {
+          for (const surface of SELECTION_BACKS) {
+            expectRatio("s2", surface, SELECTION_MINIMUM);
           }
         });
 
@@ -197,13 +335,6 @@ describe("palette schemes", () => {
               TEXT_MINIMUM,
             );
           }
-        });
-
-        test("the window tokens take the hue of the palette", () => {
-          if (palette.id === DEFAULT_PALETTE.id) return;
-          expect(
-            hueDistance(hueOf(scheme.line), hueOf(palette.frontWall)),
-          ).toBeLessThanOrEqual(HUE_TOLERANCE_DEGREES);
         });
       });
     }

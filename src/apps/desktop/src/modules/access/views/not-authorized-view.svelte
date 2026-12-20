@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { DataFolderFile } from "../../../core/connection";
   import Button from "$shared/ui/button.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
 
@@ -8,13 +9,18 @@
   }
 
   let { onretry }: Props = $props();
+  let retryButton = $state<HTMLButtonElement | null>(null);
+
+  // The one action of the screen takes the focus (0085/FR-003).
+  $effect(() => {
+    retryButton?.focus();
+  });
 </script>
 
-<StatusPanel title="The server did not accept this app">
-  <p class="text-mut">
-    The app reads the office token from a file in the office data folder. The
-    server rejected that token, so it will not share any agents with this app.
-    To give the app a token that the server accepts:
+<StatusPanel title="The server did not accept this app" icon="locked">
+  <p class="text-fg">
+    The server rejected the office token that this app read, so it shares no
+    agents with it. A new token fixes this.
   </p>
   <ol class="list-decimal space-y-2 pl-6 text-fg">
     <li>
@@ -31,10 +37,11 @@
       reads it.
     </li>
   </ol>
+  <DataFolderFile lead="By default the token file is here:" fileName="token" />
   <p class="text-mut">
     If you changed the token file another way, choose Check again.
   </p>
   <div>
-    <Button onclick={onretry}>Check again</Button>
+    <Button onclick={onretry} bind:element={retryButton}>Check again</Button>
   </div>
 </StatusPanel>

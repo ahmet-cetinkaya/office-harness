@@ -19,8 +19,8 @@ The server keeps its state in your local application data folder:
 | OS      | Folder                                                              |
 | ------- | ------------------------------------------------------------------- |
 | Linux   | `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness` |
-| macOS   | `~/Library/Application Support/dev.office-harness.office-harness`   |
-| Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`                 |
+| macOS   | `~/Library/Application Support/me.ahmetcetinkaya.office-harness`    |
+| Windows | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness\data`                 |
 
 The folder holds `server.json` (the port of the running server), `server.lock`, `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](supported-clis.md#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](organizing-agents.md#git-worktree-isolation)), `bin/` (the login copies), and the folder `private/`.
 

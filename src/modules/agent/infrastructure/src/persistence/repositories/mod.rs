@@ -3,6 +3,7 @@
 mod additions_repository;
 mod agent_repository;
 mod finished_temp_repository;
+mod given_briefing_repository;
 mod machine_repository;
 mod maintenance_repository;
 mod project_repository;
@@ -14,6 +15,7 @@ mod task_repository;
 pub use additions_repository::AdditionsRepository;
 pub use agent_repository::AgentRepository;
 pub use finished_temp_repository::FinishedTempRepository;
+pub use given_briefing_repository::GivenBriefingRepository;
 pub use machine_repository::MachineRepository;
 pub use maintenance_repository::{MaintenanceRepository, WriteLogCheckpoint};
 pub use project_repository::ProjectRepository;

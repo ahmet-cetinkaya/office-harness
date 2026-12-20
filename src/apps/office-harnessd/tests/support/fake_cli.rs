@@ -873,7 +873,9 @@ impl PiScript {
     }
 
     /// Each submitted input, the first one included, gets `states` as
-    /// reports, a pause after each so that a test sees every state.
+    /// reports, a pause after each so that a test sees every state. Just
+    /// before each report, the fake adds its state as a line to
+    /// `reported-<unique>`, so a test can time from the report.
     #[must_use]
     pub fn reporting_every_turn(mut self, states: &[&str]) -> Self {
         self.turn_reports = states.iter().map(|state| (*state).to_owned()).collect();
@@ -920,13 +922,13 @@ impl PiScript {
                 use std::fmt::Write as _;
                 let _ = writeln!(
                     lines,
-                    "{}sleep {TURN_REPORT_PAUSE}",
+                    "printf '%s\\n' '{state}' >> \"$reported\"\n{}sleep {TURN_REPORT_PAUSE}",
                     report_lines(std::slice::from_ref(state))
                 );
                 lines
             });
         format!(
-            "{first}turns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
+            "{first}reported=\"${{typed%/*}}/reported-$unique\"\nturns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
         )
     }
 

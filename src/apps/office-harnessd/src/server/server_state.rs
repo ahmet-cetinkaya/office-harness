@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use access_application::commands::authenticate_agent_call::AgentAuthenticationHandler;
 use access_application::commands::authenticate_connection::AuthenticationHandler;
+use agent_application::common::briefing_service::BriefingService;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::commands::send_report::SendReportHandler;
@@ -64,6 +65,9 @@ pub struct ServerState {
     /// (FR-008): a request an agent sends names an agent in its own subtree,
     /// or it never reaches a use case.
     pub hierarchy_tree: Arc<TreeQuery>,
+    /// The briefing of each agent and the answer of "who am I" (0068 D10,
+    /// D11).
+    pub briefing: BriefingService,
     /// Tells the paths of an agent, a hook, and a terminal whether an agent
     /// is archived (0044 D10, D11).
     pub archive_guard: ArchiveGuard,

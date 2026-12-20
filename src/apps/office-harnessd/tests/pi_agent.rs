@@ -183,17 +183,55 @@ mod unix_scenarios {
         }
     }
 
+    /// How many times the fake `pi` reported `state` at a turn, in all its
+    /// starts.
+    fn turn_reports_of(office: &Office, state: &str) -> usize {
+        runs_of(office.records_path())
+            .iter()
+            .map(|run| run.reported().lines().filter(|line| *line == state).count())
+            .sum()
+    }
+
+    /// Waits until the fake `pi` reported `state` for the `count`th time,
+    /// and returns an instant that comes before that report: the last check
+    /// that did not see it, or `typed` (when the turn was typed) if the
+    /// first check saw it. A limit timed from it covers the whole way from
+    /// the report to the status, and not the time the fake takes to see the
+    /// typed line on a loaded runner.
+    async fn wait_for_turn_report(
+        office: &Office,
+        state: &str,
+        count: usize,
+        typed: Instant,
+    ) -> Instant {
+        let deadline = Instant::now() + LIMIT;
+        let mut before_the_report = typed;
+        loop {
+            let checked = Instant::now();
+            if turn_reports_of(office, state) >= count {
+                return before_the_report;
+            }
+            assert!(
+                checked < deadline,
+                "the fake did not report {state} {count} times"
+            );
+            before_the_report = checked;
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     async fn wait_for_status_within(
         client: &mut Client,
         agent: &str,
         wanted: &str,
         limit: Duration,
+        reported: Instant,
     ) {
-        let deadline = Instant::now() + limit;
+        let deadline = reported + limit;
         while client.status_of(agent).await != wanted {
             assert!(
                 Instant::now() < deadline,
-                "the agent did not become {wanted} within {limit:?}"
+                "the agent did not become {wanted} within {limit:?} of the report"
             );
             tokio::time::sleep(POLL).await;
         }
@@ -474,8 +512,10 @@ mod unix_scenarios {
         wait_for_hook(&mut client, &agent, |hook| hook["ask_open"] == false).await;
         for prompt in 1..=3 {
             clear_items(&mut client, &agent).await;
+            let typed = Instant::now();
             type_in(&mut client, &agent, TYPED_LINE).await;
-            wait_for_status_within(&mut client, &agent, "working", REPORT_LIMIT).await;
+            let reported = wait_for_turn_report(&office, "working", prompt, typed).await;
+            wait_for_status_within(&mut client, &agent, "working", REPORT_LIMIT, reported).await;
             let hook = hook_of(&mut client, &agent).await;
             assert_eq!(hook["source"], "exact", "prompt {prompt}: {hook}");
             wait_for_item(

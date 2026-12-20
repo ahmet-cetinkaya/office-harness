@@ -647,6 +647,9 @@ fn a_failed_insert_of_a_session_that_never_started_does_not_leave_the_agent_star
 #[path = "session_launcher_task.tests.rs"]
 mod task_runs;
 
+#[path = "session_launcher_briefing.tests.rs"]
+mod briefings;
+
 #[path = "session_launcher_presence.tests.rs"]
 mod presence;
 #[path = "session_launcher_keys.tests.rs"]

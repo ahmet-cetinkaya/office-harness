@@ -47,7 +47,7 @@ The shapes of the request and the event are in [the definition protocol](../spec
 
 ## Keyboard shortcuts
 
-Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
+Every shortcut can be changed in Settings, under Shortcuts, which lists every shortcut. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
 
 | Action                               | Linux and Windows | macOS             |
 | ------------------------------------ | ----------------- | ----------------- |
@@ -96,13 +96,17 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 The "Security" group of the "Settings" view has the Office token card. "Regenerate token…" replaces the office token after a confirmation. One line under the summary of the card says the state of the private files: "Private files: hidden from agent file reads" while every running session is hidden, "Private files: no agent session is running" while no session runs, and "Private files: agents on this machine can read them" with the reason while a running session started not hidden or the move of the private files did not finish. When the app cannot read the state, the line says so and the card shows "Retry". The page [Private files and agent sessions](operations.md#private-files-and-agent-sessions) tells what the line covers.
 
+## Theme
+
+Open the "Appearance" group of the "Settings" view and pick "Match system" (the default), "Light", or "Dark" in the "Theme" card. The window changes at once. "Match system" follows the dark or light setting of your system, and is dark when the system has none; "Light" and "Dark" ignore the system setting. The choice stays on this computer for your OS user and applies from the first frame at launch. If the app cannot save it, the card says so and the choice applies until you close the app. The title bar of the window keeps the system theme.
+
 ## App icon color
 
 Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, the app icon in the navigation and the About view, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.
 
 The choice stays on this computer for your OS user, applies at launch before the window connects to the office, and is not part of the office backup. The installed app keeps the teal icon in your launcher, file manager, pinned shortcuts, and installer, and some desktops (many Wayland desktops, a pinned Windows taskbar item) show that installed icon for the open window too.
 
-The palette colors the whole window, not only the accent. The background, the panels and cards, the main and muted text, the borders, and the focus mark take the hue of the palette, in the dark and the light theme, and keep the contrast of the default look. Teal and navy keeps the neutral gray look. Signs that something needs you, the success and error colors, the terminal, and the office scene keep their colors in every palette.
+The palette colors the whole window, not only the accent: the background, the sidebar, the selected row, the panels and cards, the main and muted text, the borders, and the focus mark. A palette named after a code editor theme shows the published colors of that theme, in the dark and the light theme; a theme with no published light variant shows the light grays in the hue of its dark background. A palette named for two colors shows the neutral grays in the hue of its icon tile. Where a color misses a contrast that the app needs, only its lightness moves, the least that is enough, so the text stays readable, a selected row stands apart from the surface under it, and the walls of the navigation icon show on the sidebar. Teal and navy keeps the neutral gray look. Signs that something needs you, the success and error colors, the terminal, and the office scene keep their colors in every palette.
 
 ## Support the project
 

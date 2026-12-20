@@ -485,7 +485,7 @@
 {:else}
   <main>
     {#if snapshot.coreError !== null}
-      <StatusPanel title="The app core did not answer">
+      <StatusPanel title="The app core did not answer" icon="warning">
         <FailureMessage
           lead="No connection to the desktop core."
           message="Open office-harness from its own window. A browser tab has no desktop core."

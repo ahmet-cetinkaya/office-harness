@@ -1004,6 +1004,7 @@
               onfloormenu={openFloorMenu}
               {isFloorsListHidden}
               onfailure={onSceneReport}
+              watchActions={(listener) => controller.watchActions(listener)}
             />
           </svelte:boundary>
         {/if}

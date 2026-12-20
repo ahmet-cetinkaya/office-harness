@@ -48,6 +48,12 @@ const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 /// Reported when the wait on the child itself fails.
 const UNKNOWN_EXIT_CODE: u32 = u32::MAX;
+/// The most bytes one write to the child takes. A PTY on macOS holds about
+/// 1 KB of input, and one larger write there can arrive broken, its echo
+/// with it, so a long text never shows whole at the input line.
+const INPUT_CHUNK_BYTES: usize = 512;
+/// The pause between two chunks, so the child and its echo keep up.
+const INPUT_CHUNK_PAUSE: Duration = Duration::from_millis(5);
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -55,6 +61,23 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn io_failure(error: impl std::fmt::Display) -> TerminalRuntimeError {
     TerminalRuntimeError::Io(error.to_string())
+}
+
+/// Writes `bytes` in order, at most `INPUT_CHUNK_BYTES` at a time, with
+/// `pause` between two chunks, and flushes after each.
+fn write_in_chunks(
+    writer: &mut impl Write,
+    bytes: &[u8],
+    mut pause: impl FnMut(),
+) -> std::io::Result<()> {
+    for (index, chunk) in bytes.chunks(INPUT_CHUNK_BYTES).enumerate() {
+        if index > 0 {
+            pause();
+        }
+        writer.write_all(chunk)?;
+        writer.flush()?;
+    }
+    Ok(())
 }
 
 struct Subscription {
@@ -283,9 +306,7 @@ impl TerminalSession {
             return Err(TerminalRuntimeError::NotRunning(self.agent_id));
         }
         let mut writer = locked(&self.writer);
-        writer
-            .write_all(bytes)
-            .and_then(|()| writer.flush())
+        write_in_chunks(&mut *writer, bytes, || thread::sleep(INPUT_CHUNK_PAUSE))
             .map_err(io_failure)
     }
 
@@ -618,3 +639,7 @@ impl TerminalSession {
         is_done(&guard)
     }
 }
+
+#[cfg(test)]
+#[path = "terminal_session.tests.rs"]
+mod tests;

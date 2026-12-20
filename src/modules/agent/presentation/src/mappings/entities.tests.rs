@@ -201,3 +201,83 @@ fn an_agent_shows_the_task_id_and_name_of_its_task_session_or_null() {
     assert_eq!(agent_json(&agent)["task_id"], Value::Null);
     assert_eq!(agent_json(&agent)["task_name"], Value::Null);
 }
+
+fn briefing_view(state: BriefingState) -> BriefingView {
+    BriefingView {
+        state,
+        text: "You are Ana.".to_owned(),
+        way: Some(agent_domain::services::BriefingWay::StartInstructions),
+        given_at: Some(Timestamp::from_unix_millis(1_700_000_000_000)),
+        reason: None,
+        cut_parts: vec![agent_domain::services::CutPart::MemberNames],
+        current_text: None,
+        delivery: None,
+    }
+}
+
+#[test]
+fn a_given_briefing_shows_its_words_its_time_and_the_cut_parts() {
+    let json = briefing_view_json(&briefing_view(BriefingState::Briefed));
+
+    assert_eq!(
+        json,
+        json!({
+            "state": "briefed",
+            "text": "You are Ana.",
+            "way": "start_instructions",
+            "given_at": 1_700_000_000_000_i64,
+            "reason": null,
+            "cut_parts": ["member_names"],
+            "current_text": null,
+            "delivery": null,
+        })
+    );
+}
+
+#[test]
+fn a_changed_briefing_shows_the_text_to_come_and_when_it_comes() {
+    let view = BriefingView {
+        current_text: Some("You are Ana, lead.".to_owned()),
+        delivery: Some(ChangeDelivery::NextStart),
+        ..briefing_view(BriefingState::Changed)
+    };
+
+    let json = briefing_view_json(&view);
+
+    assert_eq!(json["state"], "changed");
+    assert_eq!(json["current_text"], "You are Ana, lead.");
+    assert_eq!(json["delivery"], "next_start");
+    assert_eq!(
+        briefing_view_json(&BriefingView {
+            delivery: Some(ChangeDelivery::NextUpdate),
+            ..view
+        })["delivery"],
+        "next_update"
+    );
+}
+
+#[test]
+fn every_state_has_its_word_and_an_unbriefed_agent_has_no_way_and_no_time() {
+    let words = [
+        (BriefingState::NeverBriefed, "never_briefed"),
+        (BriefingState::Briefed, "briefed"),
+        (BriefingState::Changed, "changed"),
+        (BriefingState::NoBriefing, "no_briefing"),
+        (BriefingState::CouldNotBeGiven, "could_not_be_given"),
+    ];
+    for (state, word) in words {
+        assert_eq!(briefing_view_json(&briefing_view(state))["state"], word);
+    }
+
+    let never = BriefingView {
+        way: None,
+        given_at: None,
+        reason: Some("no folder".to_owned()),
+        cut_parts: Vec::new(),
+        ..briefing_view(BriefingState::CouldNotBeGiven)
+    };
+    let json = briefing_view_json(&never);
+    assert!(json["way"].is_null() && json["given_at"].is_null());
+    assert_eq!(json["reason"], "no folder");
+    assert_eq!(json["cut_parts"], json!([]));
+}

@@ -1,10 +1,10 @@
 ---
-status: draft
+status: shipped
 shape: full
 capability: office-scene
 supersedes:
-approved_by:
-approved_at:
+approved_by: spec pull request #332 merged to main
+approved_at: 2026-12-18
 ---
 
 # 0081: A light signal between agents in the Office view
@@ -197,4 +197,5 @@ Text taken from the living spec [Office scene](../../office-scene/SPEC.md) as it
 
 ## Deviations
 
-None.
+- **A1, the kind continue:** no `continue` entry has an agent as actor today, because an agent cannot ask for a continue (the office lets it call start, stop, new task, directive, report, create, and a definition change; a directive that wakes an agent records `wake`). Reported as the gap that A1 names; no event added. The app still accepts the kind. Decision: keep FR-001 as written (orchestrator, 2026-12-18).
+- **SC-007, reference computer:** the frame counts are proven in the browser tests; the scroll and memory budgets on the reference computer of 0051/A8 were not measured. Decision: report as an open check, not a pass.

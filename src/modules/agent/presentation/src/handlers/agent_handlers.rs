@@ -17,6 +17,7 @@ use agent_application::commands::rename_project::{
 };
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
+use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
@@ -28,6 +29,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
+use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
@@ -47,17 +49,18 @@ use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
     DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
-    FilesHistoryRequest, FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody,
-    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
-    SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
+    FilesHistoryRequest, FilesListRequest, FilesReadRequest, PersonaRequest, ProjectIdRequest,
+    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
+    SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
     WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json, changes_json,
-    commit_json, comparison_json, content_json, definition_changed_event, diff_json, history_json,
-    listing_json, project_changed_event, project_json, session_json, session_line_json,
-    setting_json, worktree_info_json, worktree_outcome_json, worktree_status_json,
+    agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
+    briefing_view_json, changes_json, commit_json, comparison_json, content_json,
+    definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
+    project_json, session_json, session_line_json, setting_json, worktree_info_json,
+    worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -81,8 +84,10 @@ pub struct AgentUseCases {
     pub sleep_agent: SleepAgentHandler,
     pub set_office_additions: SetOfficeAdditionsHandler,
     pub set_task_text: SetTaskTextHandler,
+    pub set_persona: SetPersonaHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
+    pub get_briefing: GetBriefingHandler,
     pub list_sessions: ListSessionsHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
     pub current_task: CurrentTaskHandler,
@@ -108,12 +113,16 @@ pub struct Handled {
     /// The fields that a kept `agent.update` changed; empty for every other
     /// request and for a save that changed nothing.
     pub changed: Vec<DefinitionField>,
+    /// Whether a kept `agent.persona.set` changed the persona. The persona is
+    /// not a definition field (0068 D6), so it has its own flag.
+    pub is_persona_changed: bool,
 }
 
 struct Success {
     result: Value,
     events: Vec<Event>,
     changed: Vec<DefinitionField>,
+    is_persona_changed: bool,
 }
 
 impl Success {
@@ -122,6 +131,7 @@ impl Success {
             result,
             events: Vec::new(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }
     }
 
@@ -203,6 +213,7 @@ impl AgentHandlers {
                 events: success.events,
                 disk_failure: None,
                 changed: success.changed,
+                is_persona_changed: success.is_persona_changed,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -214,6 +225,7 @@ impl AgentHandlers {
                 events: Vec::new(),
                 disk_failure: error.disk_failure,
                 changed: Vec::new(),
+                is_persona_changed: false,
             },
         }
     }
@@ -246,7 +258,9 @@ impl AgentHandlers {
             "agent.wake" => self.wake_agent(request),
             "agent.additions.get" => self.get_additions(request),
             "agent.additions.set" => self.set_additions(request),
+            "agent.briefing.get" => self.get_briefing(request),
             "agent.task.set" => self.set_task_text(request),
+            "agent.persona.set" => self.set_persona(request),
             "agent.update" => self.update_definition(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
@@ -338,6 +352,7 @@ impl AgentHandlers {
             additions: body.additions,
             worktree: body.worktree,
             temp,
+            persona: body.persona,
         })?;
         Ok(Success::result(agent_json(&agent)).with_event(agent_changed_event(&agent)))
     }
@@ -365,6 +380,7 @@ impl AgentHandlers {
             additions: body.additions.clone(),
             worktree: body.worktree.clone(),
             temp: new_temp(body),
+            persona: body.persona.clone(),
         };
         match roles.create_role_agent(
             &seed,
@@ -558,6 +574,26 @@ impl AgentHandlers {
             .with_event(agent_task_event(agent_id, agent.task.as_ref())))
     }
 
+    /// `agent.persona.set` (0068 D6): null or a blank text clears. A change
+    /// sends `agent.definition.changed`, so every client shows the persona.
+    fn set_persona(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = PersonaRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let saved = self
+            .use_cases
+            .set_persona
+            .handle(agent_id, body.persona.as_deref())?;
+        let task = self.use_cases.current_task.handle(agent_id)?;
+        let success = Success::result(agent_json_with_task(&saved.agent, task.as_ref()));
+        if !saved.is_changed {
+            return Ok(success);
+        }
+        Ok(Success {
+            is_persona_changed: true,
+            ..success.with_event(definition_changed_event(&saved.agent, task.as_ref()))
+        })
+    }
+
     fn update_definition(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = DefinitionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
@@ -603,6 +639,13 @@ impl AgentHandlers {
         let agent_id = parse_agent_id(request)?;
         let view = self.use_cases.get_office_additions.handle(agent_id)?;
         Ok(Success::result(additions_json(&view)))
+    }
+
+    /// `agent.briefing.get` (0068 D14): the Briefing section of one agent.
+    fn get_briefing(&self, request: &Request) -> Result<Success, HandlerError> {
+        let agent_id = parse_agent_id(request)?;
+        let view = self.use_cases.get_briefing.handle(agent_id)?;
+        Ok(Success::result(briefing_view_json(&view)))
     }
 
     fn set_additions(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -729,11 +772,13 @@ fn subtree_outcome(
             result: Value::Null,
             events: ids.into_iter().map(event_of).collect(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }),
         SubtreeResult::Deleted { agents, worktrees } => Ok(Success {
             result: worktree_outcome_json(&worktrees),
             events: agents.into_iter().map(event_of).collect(),
             changed: Vec::new(),
+            is_persona_changed: false,
         }),
     }
 }

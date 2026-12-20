@@ -109,6 +109,20 @@ pub fn command_program_stem(command: &AgentCommand) -> Option<String> {
     program_stem(&program)
 }
 
+/// Whether any argument is one of the options, alone (`--flag`) or with its
+/// value attached (`--flag=value`).
+#[must_use]
+pub fn passes_option(arguments: &[String], names: &[&str]) -> bool {
+    arguments.iter().any(|argument| {
+        names.iter().any(|name| {
+            argument == name
+                || argument
+                    .strip_prefix(name)
+                    .is_some_and(|rest| rest.starts_with('='))
+        })
+    })
+}
+
 #[cfg(test)]
 #[path = "command_line.tests.rs"]
 mod tests;

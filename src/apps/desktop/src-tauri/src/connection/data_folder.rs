@@ -6,14 +6,10 @@ use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 use thiserror::Error;
-use wire::SERVER_FILE_NAME;
+use wire::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER, SERVER_FILE_NAME};
 
 use super::server_file::ServerFile;
 
-// The same names as the server uses to pick its default data folder.
-const QUALIFIER: &str = "dev";
-const ORGANIZATION: &str = "office-harness";
-const APPLICATION: &str = "office-harness";
 const TOKEN_FILE_NAME: &str = "token";
 const PRIVATE_FOLDER_NAME: &str = "private";
 const LEGACY_LAYOUT: &str = "legacy";
@@ -43,7 +39,7 @@ pub struct DataFolder {
 
 impl DataFolder {
     pub fn locate() -> Result<Self, DataFolderError> {
-        ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
+        ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_APPLICATION)
             .map(|directories| Self {
                 path: directories.data_local_dir().to_path_buf(),
             })

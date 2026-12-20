@@ -19,7 +19,9 @@ use tokio::task::JoinHandle;
 /// A server that listens in this test's runtime, on its own data folder.
 pub struct RunningOffice {
     pub config: Config,
-    pub services: Services,
+    /// Boxed: the services are large enough to push every test future past
+    /// the clippy size limit.
+    pub services: Box<Services>,
     pub log: ServerLog,
     pub port: u16,
     pub server: Option<Server>,
@@ -62,7 +64,7 @@ pub async fn bind_office_with(
     RunningOffice {
         port: server.port(),
         config,
-        services,
+        services: Box::new(services),
         log,
         server: Some(server),
         _folder: folder,
@@ -134,7 +136,7 @@ pub async fn serve_again_with(
     serve_bound(RunningOffice {
         port: server.port(),
         config,
-        services,
+        services: Box::new(services),
         log,
         server: Some(server),
         _folder: folder,
@@ -210,7 +212,7 @@ impl CrashImage {
         serve_bound(RunningOffice {
             port: server.port(),
             config,
-            services,
+            services: Box::new(services),
             log,
             server: Some(server),
             _folder: folder,

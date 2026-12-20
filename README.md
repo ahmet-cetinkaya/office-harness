@@ -60,7 +60,7 @@
 
 ## Install
 
-Download the installer for your OS from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases). Until a release is published there, run the `release` workflow in the Actions tab and download the installers from its artifacts.
+There is no release yet. To get an installer for your OS, run the `release` workflow in the Actions tab and download the installers from its artifacts, or build them from source as [Install](docs/install.md) shows.
 
 | OS      | Installer               | Install                                             |
 | ------- | ----------------------- | --------------------------------------------------- |
