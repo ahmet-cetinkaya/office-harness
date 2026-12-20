@@ -28,6 +28,7 @@ fn every_setting_round_trips_through_its_stored_text() {
         last_view: Some(r#"{"project": "p1", "agent": "a1", "terminal_open": true}"#.to_owned()),
         app_shortcuts: r#"{"jump": "", "switcher": "Ctrl+Shift+P"}"#.to_owned(),
         terminal_appearance: r#"{"font_size": 14, "line_height": 1.2}"#.to_owned(),
+        setup_state: r#"{"state": "done", "step": "done"}"#.to_owned(),
         ..Settings::default()
     };
 

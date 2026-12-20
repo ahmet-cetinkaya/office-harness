@@ -48,6 +48,10 @@ impl SettingsRepository {
                     Err(
                         AgentError::InvalidTerminalAppearance { .. } | AgentError::TooLarge { .. },
                     ) if key == SettingKey::TerminalAppearance => {}
+                    // A setup record that this version cannot read reads as
+                    // not started (0078).
+                    Err(AgentError::InvalidSetupState { .. } | AgentError::TooLarge { .. })
+                        if key == SettingKey::SetupState => {}
                     stored => stored?,
                 }
             }

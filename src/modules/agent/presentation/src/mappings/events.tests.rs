@@ -120,3 +120,17 @@ fn a_briefing_changed_event_names_the_agent_and_carries_no_text() {
     assert_eq!(event["agent_id"], agent_id.to_string());
     assert_eq!(event.as_object().expect("object").len(), 2);
 }
+
+#[test]
+fn a_setup_event_names_the_state_and_the_step() {
+    let started = frame(&setup_changed_event(
+        r#"{"state": "in_progress", "step": "ceo"}"#,
+    ));
+    let never_written = frame(&setup_changed_event(""));
+
+    assert_eq!(started["type"], "setup.changed");
+    assert_eq!(started["state"], "in_progress");
+    assert_eq!(started["step"], "ceo");
+    assert_eq!(never_written["state"], "not_started");
+    assert_eq!(never_written["step"], Value::Null);
+}

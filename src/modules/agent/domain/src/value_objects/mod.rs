@@ -13,6 +13,7 @@ mod office_additions;
 mod persona;
 mod session_name;
 mod settings;
+mod setup_state;
 mod task_text;
 mod temp_mark;
 
@@ -37,5 +38,6 @@ pub use office_additions::OfficeAdditions;
 pub use persona::{PERSONA_MAX_CHARS, Persona};
 pub use session_name::{SESSION_NAME_MAX_CHARS, SessionName};
 pub use settings::{SettingKey, Settings};
+pub use setup_state::setup_position;
 pub use task_text::{TASK_TEXT_MAX_CHARS, TaskSource, TaskText};
 pub use temp_mark::{TempMark, creator_text, parse_creator};

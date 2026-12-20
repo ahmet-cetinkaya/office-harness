@@ -282,7 +282,7 @@ impl SettingsStore for FakeSettings {
     }
 
     fn save(&self, _settings: &Settings) -> Result<(), PortError> {
-        never_called()
+        Ok(())
     }
 }
 
@@ -1168,6 +1168,32 @@ fn a_second_bridge_attach_is_refused_and_the_first_stays_in_place() {
     assert!(matches!(handled.response, Response::Success { .. }));
     assert_eq!(*locked(&first.deleted), [deleted_agent]);
     assert_eq!(*locked(&second.deleted), []);
+}
+
+#[test]
+fn setting_the_setup_state_publishes_one_setup_event_and_no_other_setting_does() {
+    let (_agents, handlers) = single_agent_office();
+    let state = r#"{"state": "in_progress", "step": "cli"}"#;
+
+    let setup = handlers.handle(&request(
+        "settings.set",
+        &json!({ "key": "setup_state", "value": state }),
+    ));
+    let other = handlers.handle(&request(
+        "settings.set",
+        &json!({ "key": "quiet_period_ms", "value": "6000" }),
+    ));
+
+    let Response::Success { result, .. } = &setup.response else {
+        panic!("expected success, got {:?}", setup.response);
+    };
+    assert_eq!(result["value"], state);
+    let events = event_jsons(&setup);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "setup.changed");
+    assert_eq!(events[0]["state"], "in_progress");
+    assert_eq!(events[0]["step"], "cli");
+    assert_eq!(other.events, []);
 }
 
 #[test]

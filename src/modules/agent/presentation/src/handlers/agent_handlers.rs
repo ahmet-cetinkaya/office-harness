@@ -59,8 +59,8 @@ use crate::mappings::{
     agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
     briefing_view_json, changes_json, commit_json, comparison_json, content_json,
     definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
-    project_json, session_json, session_line_json, setting_json, worktree_info_json,
-    worktree_outcome_json, worktree_status_json,
+    project_json, session_json, session_line_json, setting_json, setup_changed_event,
+    worktree_info_json, worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -684,10 +684,14 @@ impl AgentHandlers {
         let settings = self.use_cases.set_setting.handle(&body.key, &body.value)?;
         let key = SettingKey::parse(&body.key)
             .map_err(|error| HandlerError::invalid(error.to_string()))?;
-        Ok(Success::result(setting_json(
-            key.as_str(),
-            &settings.value_of(key),
-        )))
+        let stored = settings.value_of(key);
+        let success = Success::result(setting_json(key.as_str(), &stored));
+        // Only the setup state tells the other windows (0078 D2).
+        Ok(if key == SettingKey::SetupState {
+            success.with_event(setup_changed_event(&stored))
+        } else {
+            success
+        })
     }
 }
 
