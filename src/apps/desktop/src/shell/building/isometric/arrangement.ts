@@ -11,15 +11,17 @@ import { FIT_TABLE, FIT_TABLE_MAX_DESKS } from "./fit-table";
 import { hashText, seededPicker } from "./prop-identity";
 
 /*
- * The arrangement of the room props of a floor (0064/D2). An arrangement is a
- * list of `{ kind, slot }`. A slot is a name tied to the desk grid, not to the
- * width, so a resize that keeps the columns moves nothing. The list is a pure
- * function of the floor key, the columns, and the desk count: no name, floor
- * number, time, or chance is read.
+ * The arrangement of the room props of a floor (0064/D2, 0089). An
+ * arrangement is a list of `{ kind, slot }`. A slot is a named place against
+ * a wall, so every prop backs onto a wall as it would in a real office, and
+ * no prop stands in the middle of the floor or between the desks (0089). The
+ * list is a pure function of the floor key, the columns, and the desk count:
+ * no name, floor number, time, or chance is read.
  *
- * A slot name is `<family>:<place>`, with `/<index>` added when the slot has
- * several sub-positions (a slot deeper than twice its widest kind). The wall
- * board has no slot (research R1), so no arrangement places it.
+ * Each slot holds at most one prop. The slots of the open floor stand in a
+ * line along each side wall, from the back wall forward, and a prop there
+ * turns to face into the room. The wall board has no slot (research
+ * R1), so no arrangement places it.
  */
 
 export interface ArrangementInput {
@@ -36,7 +38,11 @@ export interface ArrangedProp {
 
 export type Arrangement = readonly ArrangedProp[];
 
-/** A point on the floor, in world units from the left wall and the back wall. */
+/**
+ * A point on the floor, in world units from the left wall and the back wall.
+ * For a slot against a side wall, `x` is where the back of its prop meets
+ * the wall.
+ */
 export interface SlotCentre {
   x: number;
   z: number;
@@ -45,9 +51,15 @@ export interface SlotCentre {
 /** The slot centre of a placed prop, by the slot name it stands in. */
 export type CentreOf = (slot: string) => SlotCentre;
 
+/**
+ * Where the front of a prop looks: toward the viewer, or into the room from
+ * a side wall (`left` from the right wall, `right` from the left wall).
+ */
+export type Facing = "front" | "left" | "right";
+
 export interface Slot {
   name: string;
-  /** The kinds whose footprint cap fits at every sub-position (capacity, OD-18). */
+  /** The kinds whose footprint cap fits the slot (capacity, OD-18). */
   kinds: readonly RoomKind[];
 }
 
@@ -69,49 +81,35 @@ const MINIMUM_KINDS: Record<FloorKind, number> = {
   "no-team": 3,
 };
 
-/** Chance, after the minimum is met, that a free slot takes a kind (lever a). */
-const REPEAT_ODDS = 0.5;
+/** Chance, after the minimum is met, that a kind not yet on the floor takes a free slot. */
+const EXTRA_KIND_ODDS = 0.5;
 
-/** The slot centre table of research R1, in world units. */
-const COLUMN_WIDTH = 192;
-const ROOM_PADDING = 12;
-/** Lanes beside the last column, from the right edge of the desk grid. */
-const LANE_OFFSETS: Record<string, number> = {
-  "margin-end": 50,
-  "side-wall": 116,
-};
-/** Sub-positions of the first lane slot, 88 units apart: more than the widest kind. */
-const DEEP_ROW_ZONE = [140, 228, 316, 404] as const;
-const LAST_ROW_ZONE = [472] as const;
-/** The depth of a cell zone behind the desks of row 1; a cell of a later last row lies one row pitch deeper per row. */
-const CELL_ZONE = [308, 396] as const;
-const CELL_ZONE_ROW = 1;
-/** From one row of desks to the next, in world units: `ROW_DEPTH` of the layout. */
-const ROW_PITCH = 352;
+/** The gap between the back of a prop and the wall it backs onto. */
+export const WALL_GAP = 6;
+/** The slot families along the side walls, and where a prop in each looks. */
+const SIDE_WALL_FACING = {
+  "left-wall": "right",
+  "side-wall": "left",
+} as const satisfies Record<string, Facing>;
+type SideWallFamily = keyof typeof SIDE_WALL_FACING;
+const SIDE_WALL_FAMILIES = Object.keys(SIDE_WALL_FACING) as SideWallFamily[];
+/** Each side wall holds at most this many slots. */
+const SIDE_WALL_SLOT_COUNT = 5;
 /**
- * How many sub-positions of a lane slot lie inside a floor of one row: the
- * room is 252 units deep on a team floor and 180 on the No team floor.
+ * On a team floor, the first slots of the left wall lie inside the lead room
+ * in the back left corner; the lead room has slots of its own.
  */
-const ONE_ROW_LANE_POSITIONS: Record<FloorKind, number> = {
-  team: 2,
-  ceo: 1,
-  "no-team": 1,
-};
+export const LEFT_WALL_SLOTS_IN_LEAD_ROOM = 2;
+/** From the back wall to the first wall slot, clear of the shelf and the plant in the back corner. */
+const SIDE_WALL_FIRST_Z = 84;
+/** From one wall slot to the next: more than the longest kind, so two props never touch. */
+const SIDE_WALL_PITCH = 88;
 /** The lead room slots of research R5, from the outer face of its left wall and the back wall. */
 const LEAD_CENTRE: SlotCentre = { x: 14, z: 28 };
 const LEAD_MIDDLE_CENTRE: SlotCentre = { x: 18, z: 66 };
-/** From the left edge of the desk grid, and from the CEO desk, to the two CEO office slots (R1). */
-const CEO_LEFT_OFFSET = 14;
-const CEO_RIGHT_OFFSET = 216;
+/** The left slot of the CEO office, from the left wall, and the depth of both CEO office slots (R1). */
+const CEO_LEFT_X = 26;
 const CEO_SLOT_Z = 100;
-/** The CEO desk stands in the middle of the room, at every width of the CEO floor. */
-function ceoDeskX(roomWidth: number): number {
-  return roomWidth / 2;
-}
-/** The room of `columns` columns at its widest, which the slot table of research R1 is measured at. */
-function widestRoomWidthOf(columns: number): number {
-  return 2 * ROOM_PADDING + columns * COLUMN_WIDTH;
-}
 
 const LEAD_SLOT_NAME = "lead:back-left";
 const LEAD_MIDDLE_SLOT: Slot = {
@@ -119,22 +117,13 @@ const LEAD_MIDDLE_SLOT: Slot = {
   // A lamp here would stand in front of the lamp of the first slot and hide it (OD-22).
   kinds: ["water-point"],
 };
-/**
- * Slots whose capacity leaves out a kind that fits but would not show: the
- * seating of `side-wall:1` hides behind a plant of the 0051 set (OD-23).
- */
-const KINDS_OF_SLOT: Readonly<Record<string, readonly RoomKind[]>> = {
-  "side-wall:1": PLACEABLE_ROOM_KINDS.filter((kind) => kind !== "seating"),
-};
-const LANE_FAMILIES = ["margin-end", "side-wall"] as const;
-const FIRST_ROW_NAME = "0";
-const LAST_ROW_NAME = "1";
-const MIN_ROWS_FOR_LAST_ROW_LANE = 2;
+const CEO_LEFT_SLOT_NAME = "ceo-office:left";
+const CEO_RIGHT_SLOT_NAME = "ceo-office:right";
 
 const CEO_SLOTS: readonly Slot[] = [
-  { name: "ceo-office:left", kinds: ["water-point", "floor-lamp"] },
+  { name: CEO_LEFT_SLOT_NAME, kinds: ["water-point", "floor-lamp"] },
   {
-    name: "ceo-office:right",
+    name: CEO_RIGHT_SLOT_NAME,
     kinds: ["cabinet", "seating", "water-point"],
   },
 ];
@@ -149,100 +138,100 @@ export function minimumKindsOf(floorKey: string): number {
   return MINIMUM_KINDS[floorTypeOf(floorKey)];
 }
 
-function slotOf(name: string): Slot {
-  return { name, kinds: KINDS_OF_SLOT[name] ?? PLACEABLE_ROOM_KINDS };
+/**
+ * Slots whose capacity leaves out a kind that fits but would not show: along
+ * the right wall a nearer prop can hide more than half of a thin or low prop
+ * behind it (0064/OD-23).
+ */
+const KINDS_HIDDEN_AT: Readonly<Record<string, readonly RoomKind[]>> = {
+  "side-wall:1": ["water-point", "floor-lamp"],
+  "side-wall:4": ["seating"],
+};
+
+function sideWallSlotOf(name: string): Slot {
+  const hidden = KINDS_HIDDEN_AT[name] ?? [];
+  return {
+    name,
+    kinds: PLACEABLE_ROOM_KINDS.filter((kind) => !hidden.includes(kind)),
+  };
 }
 
-function laneSlotsOf(rows: number): Slot[] {
-  const rowNames =
-    rows >= MIN_ROWS_FOR_LAST_ROW_LANE
-      ? [FIRST_ROW_NAME, LAST_ROW_NAME]
-      : [FIRST_ROW_NAME];
-  return rowNames.flatMap((row) =>
-    LANE_FAMILIES.map((family) => slotOf(`${family}:${row}`)),
-  );
+function sideWallSlots(hasLeadRoom: boolean): Slot[] {
+  return SIDE_WALL_FAMILIES.flatMap((family) => {
+    const first =
+      hasLeadRoom && family === "left-wall" ? LEFT_WALL_SLOTS_IN_LEAD_ROOM : 0;
+    return Array.from({ length: SIDE_WALL_SLOT_COUNT - first }, (_, offset) =>
+      sideWallSlotOf(`${family}:${first + offset}`),
+    );
+  });
 }
 
-function cellSlotsOf(columns: number, deskCount: number): Slot[] {
-  const filledInLastRow = deskCount % columns;
-  if (filledInLastRow === 0) return [];
-  const lastRow = Math.ceil(deskCount / columns) - 1;
-  // A floor of one row is too shallow for a cell behind its desks.
-  if (lastRow < CELL_ZONE_ROW) return [];
-  const emptyColumns = Array.from(
-    { length: columns - filledInLastRow },
-    (_, offset) => filledInLastRow + offset,
-  );
-  return emptyColumns.map((column) => slotOf(`cell:${lastRow}:${column}`));
-}
-
-/** The slots that exist for a floor: they depend only on its type, columns, and desks. */
+/** The slots that exist for a floor: they depend only on its type. */
 export function slotsOf(input: ArrangementInput): FloorSlots {
   const type = floorTypeOf(input.floorKey);
   if (type === "ceo") {
     return { leadSlot: null, floorSlots: CEO_SLOTS, leadMiddleSlot: null };
   }
-  const columns = Math.max(1, input.columns);
-  const rows = Math.max(1, Math.ceil(input.deskCount / columns));
-  const floorSlots = [
-    ...laneSlotsOf(rows),
-    ...cellSlotsOf(columns, input.deskCount),
-  ];
   const isTeam = type === "team";
   const leadSlot = isTeam
     ? { name: LEAD_SLOT_NAME, kinds: ["floor-lamp" as const] }
     : null;
   return {
     leadSlot,
-    floorSlots,
+    floorSlots: sideWallSlots(isTeam),
     leadMiddleSlot: isTeam ? LEAD_MIDDLE_SLOT : null,
   };
 }
 
-/** The sub-position centres of a slot (without the `/<index>` suffix). */
-function positionsOf(
-  columns: number,
-  baseName: string,
-  roomWidth: number = widestRoomWidthOf(columns),
-): SlotCentre[] {
-  const [family, ...place] = baseName.split(":");
-  const gridRight = ROOM_PADDING + columns * COLUMN_WIDTH;
-  if (Object.hasOwn(LANE_OFFSETS, family)) {
-    const zone = place[0] === FIRST_ROW_NAME ? DEEP_ROW_ZONE : LAST_ROW_ZONE;
-    return zone.map((z) => ({ x: gridRight + LANE_OFFSETS[family], z }));
-  }
-  if (family === "cell") {
-    const column = Number(place[1]);
-    const x = ROOM_PADDING + COLUMN_WIDTH * (column + 0.5);
-    const shift = (Number(place[0]) - CELL_ZONE_ROW) * ROW_PITCH;
-    return CELL_ZONE.map((z) => ({ x, z: z + shift }));
-  }
-  if (baseName === LEAD_SLOT_NAME) return [LEAD_CENTRE];
-  if (baseName === LEAD_MIDDLE_SLOT.name) return [LEAD_MIDDLE_CENTRE];
-  if (baseName === CEO_SLOTS[0].name) {
-    return [{ x: ROOM_PADDING + CEO_LEFT_OFFSET, z: CEO_SLOT_Z }];
-  }
-  if (baseName === CEO_SLOTS[1].name) {
-    return [{ x: ceoDeskX(roomWidth) + CEO_RIGHT_OFFSET, z: CEO_SLOT_Z }];
-  }
-  throw new Error(`Unknown prop slot: ${baseName}`);
+interface SideWallSpot {
+  family: SideWallFamily;
+  index: number;
 }
 
-/** How many sub-positions the slot of this base name has at `columns`. */
-export function subPositionCount(columns: number, baseName: string): number {
-  return positionsOf(columns, baseName).length;
+function sideWallSpotOf(slot: string): SideWallSpot | null {
+  const [family, index, ...rest] = slot.split(":");
+  const isSideWall =
+    rest.length === 0 && SIDE_WALL_FAMILIES.some((name) => name === family);
+  if (!isSideWall || !/^\d+$/.test(index ?? "")) return null;
+  return { family: family as SideWallFamily, index: Number(index) };
+}
+
+/** Where the prop of `slot` looks: a prop against a side wall faces into the room. */
+export function facingOf(slot: string): Facing {
+  if (slot === CEO_RIGHT_SLOT_NAME) return "left";
+  const spot = sideWallSpotOf(slot);
+  return spot === null ? "front" : SIDE_WALL_FACING[spot.family];
+}
+
+/** The width (`x`) and depth (`z`) that `kind` takes on the floor, turned with its facing. */
+export function floorFootprintOf(
+  kind: RoomKind,
+  facing: Facing,
+): { x: number; z: number } {
+  const { width, depth } = ROOM_FOOTPRINTS[kind];
+  return facing === "front" ? { x: width, z: depth } : { x: depth, z: width };
 }
 
 /**
- * The centre of each slot, in world units from the left wall: at the widest
- * width of its column count unless `roomWidth` says otherwise. Only the right
- * slot of the CEO office reads the width, since it keeps its place from the
- * CEO desk, which stands in the middle of the room (0064/FR-002).
+ * The centre of each slot, in world units from the left wall, for a room
+ * `roomWidth` wide. A slot against the right wall follows that wall, so its
+ * prop keeps its back to the wall at every width (0089).
  */
-export function slotCentreOf(columns: number, roomWidth?: number): CentreOf {
+export function slotCentreOf(roomWidth: number): CentreOf {
+  const rightWall = roomWidth - WALL_GAP;
   return (slot) => {
-    const [baseName, index = "0"] = slot.split("/");
-    return positionsOf(columns, baseName, roomWidth)[Number(index)];
+    const spot = sideWallSpotOf(slot);
+    if (spot !== null) {
+      return {
+        x: spot.family === "side-wall" ? rightWall : WALL_GAP,
+        z: SIDE_WALL_FIRST_Z + spot.index * SIDE_WALL_PITCH,
+      };
+    }
+    if (slot === LEAD_SLOT_NAME) return LEAD_CENTRE;
+    if (slot === LEAD_MIDDLE_SLOT.name) return LEAD_MIDDLE_CENTRE;
+    if (slot === CEO_LEFT_SLOT_NAME) return { x: CEO_LEFT_X, z: CEO_SLOT_Z };
+    if (slot === CEO_RIGHT_SLOT_NAME) return { x: rightWall, z: CEO_SLOT_Z };
+    throw new Error(`Unknown prop slot: ${slot}`);
   };
 }
 
@@ -265,60 +254,96 @@ function shuffled<Item>(items: readonly Item[], next: () => number): Item[] {
   return copy;
 }
 
-/** The name of one sub-position of a slot: only a slot with several carries an index. */
-function spotName(slotName: string, index: number, count: number): string {
-  return count > 1 ? `${slotName}/${index}` : slotName;
-}
-
 /**
- * The key of a spot in the fit table: the floor type, the columns, the rows
- * (at most as many as the table was measured with), and the spot. A cell is
- * named by its column only, because the rows are in the key (0064/T12a).
+ * The key of a slot in the fit table: the floor type, the columns, the rows
+ * (at most as many as the table was measured with), and the slot (0064/T12a).
  */
-export function fitKeyOf(input: ArrangementInput, spot: string): string {
+export function fitKeyOf(input: ArrangementInput, slot: string): string {
   const { floorKey, columns, deskCount } = input;
   const rows = Math.min(
     Math.ceil(deskCount / columns),
     Math.ceil(FIT_TABLE_MAX_DESKS / columns),
   );
-  const cell = /^cell:\d+:/.exec(spot);
-  const place = cell === null ? spot : `cell:${spot.slice(cell[0].length)}`;
-  return [floorTypeOf(floorKey), columns, rows, place].join("|");
+  return [floorTypeOf(floorKey), columns, rows, slot].join("|");
 }
 
 /**
- * Whether `kind` was measured to be placed, not left out, at `spot` of the
- * floor at the widest width of its columns (0064/T12a, OD-18). A spot that the
+ * Whether `kind` was measured to be placed, not left out, at `slot` of the
+ * floor at the widest width of its columns (0064/T12a, OD-18). A slot that the
  * table does not list holds no kind.
  */
 export function fitsAt(
   input: ArrangementInput,
-  spot: string,
+  slot: string,
   kind: RoomKind,
 ): boolean {
-  return FIT_TABLE[fitKeyOf(input, spot)]?.includes(kind) ?? false;
+  return FIT_TABLE[fitKeyOf(input, slot)]?.includes(kind) ?? false;
 }
 
-/** The sub-positions of `slot` where the draw may put `kind`. */
-export function fittingPositions(
+/** Whether the draw may put `kind` in `slot`: the slot can hold it and it was measured to fit. */
+export function canHold(
   input: ArrangementInput,
   slot: Slot,
   kind: RoomKind,
-): number[] {
-  if (!slot.kinds.includes(kind)) return [];
-  const count = usableSubPositionCount(input, slot.name);
-  return Array.from({ length: count }, (_, index) => index).filter((index) =>
-    fitsAt(input, spotName(slot.name, index, count), kind),
+): boolean {
+  return slot.kinds.includes(kind) && fitsAt(input, slot.name, kind);
+}
+
+/** Puts `kind` in `slot` where it fits; leaves it out where it does not. */
+function placeKind(draft: Draft, slot: Slot, kind: RoomKind): void {
+  if (!canHold(draft.input, slot, kind)) return;
+  draft.props.push({ kind, slot: slot.name });
+}
+
+function hasKind(draft: Draft, kind: RoomKind): boolean {
+  return draft.props.some((prop) => prop.kind === kind);
+}
+
+/** Whether `kind` already stands on the open floor, outside the lead room (0089/FR-003). */
+function isOnOpenFloor(draft: Draft, kind: RoomKind): boolean {
+  return draft.props.some(
+    (prop) => prop.kind === kind && prop.slot !== LEAD_SLOT_NAME,
   );
 }
 
-/** Puts `kind` in `slot` at a seeded sub-position where it fits (lever b); leaves it out where none does. */
-function placeKind(draft: Draft, slot: Slot, kind: RoomKind): void {
-  const positions = fittingPositions(draft.input, slot, kind);
-  if (positions.length === 0) return;
-  const index = positions[Math.floor(draft.next() * positions.length)];
-  const count = usableSubPositionCount(draft.input, slot.name);
-  draft.props.push({ kind, slot: spotName(slot.name, index, count) });
+/** Takes the first free slot that can hold `kind` out of `free` and puts the kind there. */
+function placeInFreeSlot(draft: Draft, free: Slot[], kind: RoomKind): void {
+  const at = free.findIndex((slot) => canHold(draft.input, slot, kind));
+  if (at < 0) return;
+  placeKind(draft, free.splice(at, 1)[0], kind);
+}
+
+interface Placing {
+  kind: RoomKind;
+  slot: Slot;
+}
+
+/**
+ * The first placings, in the seeded order of `kinds` and `free`, that put
+ * `needed` kinds in different free slots, or the most kinds that fit when no
+ * placing reaches `needed`. A search, so that an early kind never takes the
+ * only slot that a later kind fits.
+ */
+function placingsOf(
+  input: ArrangementInput,
+  kinds: readonly RoomKind[],
+  free: readonly Slot[],
+  needed: number,
+): Placing[] {
+  if (needed <= 0 || kinds.length === 0) return [];
+  const [kind, ...rest] = kinds;
+  let best = placingsOf(input, rest, free, needed);
+  for (const slot of free) {
+    if (best.length >= needed) break;
+    if (!canHold(input, slot, kind)) continue;
+    const others = free.filter((other) => other !== slot);
+    const withKind = [
+      { kind, slot },
+      ...placingsOf(input, rest, others, needed - 1),
+    ];
+    if (withKind.length > best.length) best = withKind;
+  }
+  return best;
 }
 
 /** Puts each kind still missing in a seeded free slot that can hold it, up to the minimum. */
@@ -328,41 +353,28 @@ function fillMinimum(
   minimum: number,
 ): Slot[] {
   const free = shuffled(slots, draft.next);
-  for (const kind of shuffled(PLACEABLE_ROOM_KINDS, draft.next)) {
-    if (distinctKindCount(draft.props) >= minimum) break;
-    if (draft.props.some((prop) => prop.kind === kind)) continue;
-    const at = free.findIndex(
-      (slot) => fittingPositions(draft.input, slot, kind).length > 0,
-    );
-    if (at < 0) continue;
-    placeKind(draft, free.splice(at, 1)[0], kind);
+  const missing = shuffled(PLACEABLE_ROOM_KINDS, draft.next).filter(
+    (kind) => !hasKind(draft, kind),
+  );
+  const needed = minimum - distinctKindCount(draft.props);
+  for (const { kind, slot } of placingsOf(draft.input, missing, free, needed)) {
+    placeKind(draft, slot, kind);
+    free.splice(free.indexOf(slot), 1);
   }
   return free;
 }
 
-/** Lever a: once the minimum is met, a free slot may take a kind that fits it again. */
-function repeatKinds(draft: Draft, freeSlots: readonly Slot[]): void {
-  for (const slot of freeSlots) {
-    if (draft.next() >= REPEAT_ODDS) continue;
-    const kinds = slot.kinds.filter(
-      (kind) => fittingPositions(draft.input, slot, kind).length > 0,
-    );
-    if (kinds.length === 0) continue;
-    placeKind(draft, slot, kinds[Math.floor(draft.next() * kinds.length)]);
+/**
+ * Once the minimum is met, a kind not yet on the open floor may take a free
+ * slot too. No kind stands twice on the open floor, so the room never reads
+ * as scattered copies of one piece (0089/FR-003).
+ */
+function addOtherKinds(draft: Draft, freeSlots: Slot[]): void {
+  for (const kind of shuffled(PLACEABLE_ROOM_KINDS, draft.next)) {
+    if (draft.next() >= EXTRA_KIND_ODDS) continue;
+    if (isOnOpenFloor(draft, kind)) continue;
+    placeInFreeSlot(draft, freeSlots, kind);
   }
-}
-
-/** How many sub-positions of a slot the draw may use on this floor: a floor of one row is shallow. */
-export function usableSubPositionCount(
-  input: ArrangementInput,
-  baseName: string,
-): number {
-  const { floorKey, columns, deskCount } = input;
-  const isOneRow = deskCount <= Math.max(1, columns);
-  const limit = isOneRow
-    ? ONE_ROW_LANE_POSITIONS[floorTypeOf(floorKey)]
-    : Number.POSITIVE_INFINITY;
-  return Math.min(subPositionCount(columns, baseName), limit);
 }
 
 export function arrangementOf(input: ArrangementInput): Arrangement {
@@ -377,7 +389,7 @@ export function arrangementOf(input: ArrangementInput): Arrangement {
   const minimum = minimumKindsOf(floorKey);
   const freeSlots = fillMinimum(draft, floorSlots, minimum);
   if (distinctKindCount(draft.props) >= minimum) {
-    repeatKinds(draft, freeSlots);
+    addOtherKinds(draft, freeSlots);
   }
   if (leadMiddleSlot !== null) {
     placeKind(draft, leadMiddleSlot, leadMiddleSlot.kinds[0]);
