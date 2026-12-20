@@ -20,7 +20,7 @@ use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
 use hierarchy_application::queries::tree::RowPlace;
-use hierarchy_domain::Hold;
+use hierarchy_domain::{Hold, Role};
 use hierarchy_presentation::{
     CAUSE_AGENT_PLACED, CAUSE_AGENT_UNPLACED, CAUSE_SUBTREE_DELETED, CAUSE_SUBTREE_STOPPED,
     tree_event,
@@ -107,6 +107,10 @@ const START_REQUEST: &str = "agent.start";
 const CANCEL_PENDING_REQUEST: &str = "agent.cancel_pending_change";
 const ARCHIVED_PENDING_REASON: &str = "the agent was archived";
 const CANCELLED_PENDING_REASON: &str = "the person cancelled the change";
+
+/// The person's request for the keep-awake switch of a CEO (0088 FR-001).
+const KEEP_AWAKE_REQUEST: &str = "agent.keep_awake.set";
+const NOT_A_CEO_REFUSAL: &str = "only a CEO has the keep-awake switch";
 
 const NO_TEMPS: &str = "temps are not available";
 
@@ -698,6 +702,11 @@ impl AgentGateway {
             self.raise(disk_failure.as_deref());
             return response.into();
         }
+        if request.kind == KEEP_AWAKE_REQUEST
+            && let Some(refusal) = self.keep_awake_refusal(request)
+        {
+            return refusal.into();
+        }
         // Held to the end of the request, which includes the start of a new
         // temp, so the watcher never judges the temp before its start.
         let _creating = self
@@ -803,6 +812,28 @@ impl AgentGateway {
             changed,
             is_persona_changed,
         }
+    }
+
+    /// The refusal of a keep-awake switch for an agent that is no CEO of the
+    /// tree. The agent store has no role, so the role check sits here. An id
+    /// that is missing or not valid goes on to the handler, which names it.
+    fn keep_awake_refusal(&self, request: &Request) -> Option<Response> {
+        let agent = AgentId::from_uuid_text(request.fields.get("agent_id")?.as_str()?)?;
+        let rows = match self.hierarchy.store_snapshot() {
+            Ok(rows) => rows,
+            Err(error) => {
+                self.raise(Some(&error.to_string()));
+                return Some(Response::failure(
+                    request.id,
+                    ErrorCode::Internal,
+                    error.to_string(),
+                ));
+            }
+        };
+        let is_ceo = rows
+            .iter()
+            .any(|row| row.agent_id == agent && matches!(row.role, Some(Role::Ceo)));
+        (!is_ceo).then(|| Response::failure(request.id, ErrorCode::Invalid, NOT_A_CEO_REFUSAL))
     }
 
     /// A temp create of the person that fails makes no agent, so the refusal

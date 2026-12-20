@@ -43,6 +43,10 @@ pub struct Agent {
     /// How the person wants the agent to work, given in its briefing (0068).
     /// Not a definition field: a change takes no lock and no version.
     pub persona: Option<Persona>,
+    /// Whether the office keeps this agent awake while it is a CEO of the
+    /// tree (0088). The agent store has no role, so the switch counts only
+    /// where the hierarchy gives the agent that role. Not a definition field.
+    pub keep_awake: bool,
 }
 
 impl Agent {
@@ -112,6 +116,7 @@ impl Agent {
             definition_version: FIRST_DEFINITION_VERSION,
             archive: None,
             persona: None,
+            keep_awake: true,
         })
     }
 

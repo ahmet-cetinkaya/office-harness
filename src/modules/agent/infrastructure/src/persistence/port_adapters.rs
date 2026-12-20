@@ -17,7 +17,7 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
-    FinishedTempId, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
+    FinishedTempId, KeepAwakeRow, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
     TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
@@ -144,6 +144,18 @@ impl AgentStore for AgentRepository {
 
     fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
         Ok(Self::write_persona(self, id, persona)?)
+    }
+
+    fn write_keep_awake(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        Ok(Self::write_keep_awake(self, id, is_on)?)
+    }
+
+    fn keep_awake_row(&self, id: AgentId) -> Result<Option<KeepAwakeRow>, PortError> {
+        Ok(Self::keep_awake_row(self, id)?)
+    }
+
+    fn save_keep_awake_row(&self, id: AgentId, row: &KeepAwakeRow) -> Result<(), PortError> {
+        Ok(Self::save_keep_awake_row(self, id, row)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

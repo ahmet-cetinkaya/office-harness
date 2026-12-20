@@ -9,6 +9,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -815,6 +816,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.clock),
             journal.clone(),
         ),
+        set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),

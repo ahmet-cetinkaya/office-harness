@@ -16,6 +16,7 @@ use agent_application::commands::rename_project::{
     RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
 };
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
+use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -49,10 +50,10 @@ use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
     DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
-    FilesHistoryRequest, FilesListRequest, FilesReadRequest, PersonaRequest, ProjectIdRequest,
-    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
-    SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    FilesHistoryRequest, FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest,
+    ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest,
+    SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest,
+    WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
@@ -84,6 +85,7 @@ pub struct AgentUseCases {
     pub sleep_agent: SleepAgentHandler,
     pub set_office_additions: SetOfficeAdditionsHandler,
     pub set_task_text: SetTaskTextHandler,
+    pub set_keep_awake: SetKeepAwakeHandler,
     pub set_persona: SetPersonaHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
@@ -261,6 +263,7 @@ impl AgentHandlers {
             "agent.briefing.get" => self.get_briefing(request),
             "agent.task.set" => self.set_task_text(request),
             "agent.persona.set" => self.set_persona(request),
+            "agent.keep_awake.set" => self.set_keep_awake(request),
             "agent.update" => self.update_definition(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
@@ -592,6 +595,20 @@ impl AgentHandlers {
             is_persona_changed: true,
             ..success.with_event(definition_changed_event(&saved.agent, task.as_ref()))
         })
+    }
+
+    /// `agent.keep_awake.set` (0088). A change sends
+    /// `agent.definition.changed`, so every client shows the switch.
+    fn set_keep_awake(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = KeepAwakeRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let saved = self.use_cases.set_keep_awake.handle(agent_id, body.is_on)?;
+        let task = self.use_cases.current_task.handle(agent_id)?;
+        let success = Success::result(agent_json_with_task(&saved.agent, task.as_ref()));
+        if !saved.is_changed {
+            return Ok(success);
+        }
+        Ok(success.with_event(definition_changed_event(&saved.agent, task.as_ref())))
     }
 
     fn update_definition(&self, request: &Request) -> Result<Success, HandlerError> {

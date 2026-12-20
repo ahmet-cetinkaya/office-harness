@@ -79,6 +79,8 @@ pub enum AgentAction {
     BriefingUpdateGiven,
     /// The person or an agent changed the persona (0068 D13).
     PersonaChange,
+    /// The person switched the keep-awake switch of a CEO (0088).
+    KeepAwakeChange,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

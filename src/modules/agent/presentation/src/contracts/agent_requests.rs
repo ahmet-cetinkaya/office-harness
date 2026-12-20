@@ -548,6 +548,28 @@ impl PersonaRequest {
     }
 }
 
+/// `agent.keep_awake.set` (0088): `on` is true or false.
+#[derive(Debug)]
+pub struct KeepAwakeRequest {
+    pub agent_id: String,
+    pub is_on: bool,
+}
+
+impl KeepAwakeRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.keep_awake.set", &["agent_id", "on"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            is_on: fields
+                .optional_bool("on")?
+                .ok_or_else(|| "on is required".to_owned())?,
+        })
+    }
+}
+
 /// `session.continue`.
 #[derive(Debug)]
 pub struct SessionIdRequest {

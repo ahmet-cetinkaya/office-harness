@@ -43,6 +43,7 @@ pub fn agent_json_with_task(agent: &Agent, task: Option<&TaskSessionLine>) -> Va
         "worktree": agent.worktree.as_ref().map_or(Value::Null, worktree_json),
         "temp": agent.temp.as_ref().map_or(Value::Null, temp_json),
         "persona": agent.persona.as_ref().map(Persona::as_str),
+        "keep_awake": agent.keep_awake,
     })
 }
 

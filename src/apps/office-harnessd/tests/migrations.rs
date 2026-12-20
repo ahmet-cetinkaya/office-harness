@@ -638,3 +638,66 @@ fn an_office_from_before_the_briefing_keeps_every_agent_with_no_persona() {
         .expect("briefings");
     assert_eq!(briefings, 0, "the briefing goes with its agent");
 }
+
+#[test]
+fn an_office_from_before_keep_awake_keeps_every_agent_with_the_switch_on() {
+    const KEEP_AWAKE_VERSION: usize = 18;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..KEEP_AWAKE_VERSION - 1],
+        &[],
+    )
+    .expect("version 17");
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = ON;
+             INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, definition_version)
+             VALUES ('a1', 'Ana', 'ana', 'claude', '/work', 'm1', 'stopped', 1, 3),
+                    ('a2', 'Bo', 'bo', 'claude', '/work', 'm1', 'working', 2, 1);",
+        )
+        .expect("data at version 17");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, SCRIPTS.len() - (KEEP_AWAKE_VERSION - 1));
+    assert_eq!(ledger_versions(&connection), all_versions());
+    let (agents, switched_on, versions): (i64, i64, i64) = connection
+        .query_row(
+            "SELECT COUNT(*), SUM(keep_awake = 1), SUM(definition_version) FROM agent_agents",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("agents");
+    assert_eq!((agents, switched_on, versions), (2, 2, 4));
+    let not_a_switch =
+        connection.execute("UPDATE agent_agents SET keep_awake = 2 WHERE id = 'a1'", []);
+    assert!(not_a_switch.is_err(), "the switch is 0 or 1");
+    connection
+        .execute("INSERT INTO agent_keep_awake (agent_id) VALUES ('a1')", [])
+        .expect("a state row");
+    let (short_runs, last_start_at, gave_up): (i64, Option<i64>, i64) = connection
+        .query_row(
+            "SELECT short_runs, last_start_at, gave_up FROM agent_keep_awake",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("defaults");
+    assert_eq!((short_runs, last_start_at, gave_up), (0, None, 0));
+    let too_many = connection.execute(
+        "INSERT INTO agent_keep_awake (agent_id, short_runs) VALUES ('a2', 4)",
+        [],
+    );
+    assert!(too_many.is_err(), "short runs stop at 3");
+    connection
+        .execute("DELETE FROM agent_agents WHERE id = 'a1'", [])
+        .expect("delete");
+    let rows: i64 = connection
+        .query_row("SELECT COUNT(*) FROM agent_keep_awake", [], |row| {
+            row.get(0)
+        })
+        .expect("rows");
+    assert_eq!(rows, 0, "the state goes with its agent");
+}

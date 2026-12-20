@@ -100,10 +100,13 @@ pub enum ActionKind {
     /// The person or an agent changed the persona of an agent; the detail
     /// holds the old and the new persona in visible form (0068 D13).
     PersonaChange,
+    /// The person switched the keep-awake switch of a CEO; the detail is `on`
+    /// or `off` (0088).
+    KeepAwakeChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -151,6 +154,7 @@ impl ActionKind {
         Self::BriefingGiven,
         Self::BriefingUpdateGiven,
         Self::PersonaChange,
+        Self::KeepAwakeChange,
     ];
 
     /// The stored and wire name.
@@ -204,6 +208,7 @@ impl ActionKind {
             Self::BriefingGiven => "briefing_given",
             Self::BriefingUpdateGiven => "briefing_update_given",
             Self::PersonaChange => "persona_change",
+            Self::KeepAwakeChange => "keep_awake_change",
         }
     }
 }
