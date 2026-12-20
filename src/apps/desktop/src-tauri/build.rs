@@ -19,6 +19,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "export_templates_file",
     "import_templates_file",
     "open_repository_link",
+    "open_body_link",
     "open_in_editor",
     "pick_folder",
     "set_app_icon",
