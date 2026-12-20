@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0080-agent-private-files/SPEC.md
+status: completed
+spec: specs/changes/archive/0080-agent-private-files/SPEC.md
 commits: per-task
 approved_by: independent review on the owner's behalf (plan gate PASS at e93e01d)
 approved_at: 2026-12-18
