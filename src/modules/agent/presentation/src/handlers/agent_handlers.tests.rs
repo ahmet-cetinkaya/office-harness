@@ -467,6 +467,10 @@ impl SessionProcessStore for FakeProcesses {
         never_called()
     }
 
+    fn replace_cli(&self, _id: i64, _process: &SessionProcess) -> Result<(), PortError> {
+        never_called()
+    }
+
     fn drop_helper(&self, _id: i64) -> Result<(), PortError> {
         never_called()
     }

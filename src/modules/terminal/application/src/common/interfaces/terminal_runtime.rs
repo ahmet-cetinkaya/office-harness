@@ -78,6 +78,12 @@ pub trait TerminalRuntime: Send + Sync {
     /// `NotRunning`, or `StopFailed` when the child is still alive.
     fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalRuntimeError>;
 
+    /// Sends the end request of a stop to the child alone, not to its whole
+    /// group: the child relays it to the program, which would otherwise get
+    /// it twice (0080 D7). The forced end still ends the whole group. A
+    /// runtime without a child process of its own ignores it.
+    fn ask_child_alone_to_end(&self, _agent_id: AgentId) {}
+
     fn is_running(&self, agent_id: AgentId) -> bool;
 
     /// The OS process id of the running child, or `None` when it does not

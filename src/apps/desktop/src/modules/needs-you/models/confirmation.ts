@@ -199,6 +199,21 @@ export function confirmationStateText(
   return reason === null ? base : `${base}: ${visibleText(reason)}`;
 }
 
+/**
+ * The outcome of a decision as one line: who asked what, and how it ended.
+ * The decided row has left the list, so the line is the person's only sign.
+ */
+export function decisionText(
+  row: Pick<ConfirmationRow, "askerName" | "actionText">,
+  decision: ConfirmationDecision,
+): string {
+  const state = confirmationStateText(
+    decision.state as ConfirmationState,
+    decision.reason,
+  );
+  return `${row.askerName} ${row.actionText}: ${state}`;
+}
+
 /** What the person is asked: "asks to archive agent Bo". */
 export function confirmationActionText(entry: ConfirmationEntry): string {
   if (entry.action === OWN_CHANGE_ACTION) return OWN_CHANGE_TEXT;

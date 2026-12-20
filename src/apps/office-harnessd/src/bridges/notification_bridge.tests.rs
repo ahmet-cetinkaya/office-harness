@@ -322,9 +322,7 @@ fn bridge_over(
 ) {
     let store: Arc<MemoryNotifications> = Arc::new(MemoryNotifications::default());
     let log_folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: log_folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(log_folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let hub = EventHub::new();
     let alerts = StorageAlerts::new(log.clone());

@@ -20,7 +20,8 @@ use super::event_hub::EventHub;
 use super::hold_requests::{hold_changed_event, without_archived};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    ARCHIVED_REASON, NeedsYouBridge, ScheduleBridge, StatusOrder, take_recorded_events,
+    ARCHIVED_REASON, NeedsYouBridge, ScheduleBridge, StatusOrder, TEAM_DELETED_REASON,
+    take_recorded_events,
 };
 
 /// The request whose `lead` object creates an agent (0002 contract).
@@ -183,6 +184,7 @@ impl HierarchyGateway {
         let _turn = self.archive_turn(request);
         let handled = self.handlers.handle(request);
         self.forget_archived_agents(request, &handled.response);
+        self.stale_team_items(request, &handled.response);
         if request.kind == TEAM_DELETE_REQUEST || !handled.events.is_empty() {
             self.forget_unplaced_makers();
         }
@@ -216,6 +218,22 @@ impl HierarchyGateway {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         )
+    }
+
+    /// After a team delete that worked: the open items that asked to delete
+    /// that team become stale (0074 D14).
+    fn stale_team_items(&self, request: &Request, response: &Response) {
+        let (Some(effects), Response::Success { .. }) = (&self.archive_effects, response) else {
+            return;
+        };
+        if request.kind != TEAM_DELETE_REQUEST {
+            return;
+        }
+        if let Some(team_id) = request.fields.get("team_id").and_then(Value::as_str) {
+            effects
+                .needs_you
+                .stale_confirmations_of_target(team_id, TEAM_DELETED_REASON);
+        }
     }
 
     /// After an archive that worked: the Needs you items of the set go, and

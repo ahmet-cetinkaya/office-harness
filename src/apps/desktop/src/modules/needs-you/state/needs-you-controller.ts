@@ -143,17 +143,26 @@ export function createNeedsYouController(
     }
   }
 
-  /** Makes `next` the list. A count change is announced only when asked. */
-  function replace(next: NeedsYouItem[], isAnnounced: boolean): void {
+  /**
+   * Makes `next` the list, with the confirmations that go with it. A count
+   * change, confirmations included, is announced only when asked.
+   */
+  function replace(
+    next: NeedsYouItem[],
+    isAnnounced: boolean,
+    confirmations: ConfirmationEntry[] = snapshot.confirmations,
+  ): void {
     forgetCleared(next);
     received = next;
     const items = received.filter(isShown);
-    const isCountChanged = items.length !== snapshot.items.length;
+    const before = snapshot.items.length + snapshot.confirmations.length;
+    const count = items.length + confirmations.length;
     publish({
+      confirmations,
       items,
       now: Date.now(),
-      ...(isAnnounced && isCountChanged
-        ? { announcement: countAnnouncement(items.length) }
+      ...(isAnnounced && count !== before
+        ? { announcement: countAnnouncement(count) }
         : {}),
     });
   }
@@ -165,8 +174,7 @@ export function createNeedsYouController(
     isAnnounced: boolean,
   ): void {
     forgetTaken(serverItems);
-    publish({ confirmations });
-    replace(serverItems, isAnnounced);
+    replace(serverItems, isAnnounced, confirmations);
   }
 
   function withoutAgent(agentId: string): NeedsYouItem[] {

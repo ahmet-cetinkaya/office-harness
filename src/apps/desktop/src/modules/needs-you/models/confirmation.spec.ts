@@ -6,6 +6,7 @@ import {
   confirmationActionText,
   confirmationRowOf,
   confirmationStateText,
+  decisionText,
   markText,
   mergeEntries,
   NEVER_APPROVED_TEXT,
@@ -266,5 +267,27 @@ describe("order by wait time", () => {
   test("several confirmations keep their wait order", () => {
     const merged = mergeEntries([], [row("c1", 100), row("c2", 200)]);
     expect(merged.map((each) => each.row.itemId)).toEqual(["c1", "c2"]);
+  });
+});
+
+describe("the outcome of a decision", () => {
+  const decided = confirmationRowOf(entry(), new Map(), NOW);
+
+  test("a refused decision names the asker, the action, and the reason", () => {
+    expect(
+      decisionText(decided, { state: "refused", reason: "the agent is held" }),
+    ).toBe("Ada asks to archive agent Bo: Refused: the agent is held");
+  });
+
+  test("a stale decision says it is stale with its reason", () => {
+    expect(
+      decisionText(decided, { state: "stale", reason: "Cy left the team" }),
+    ).toBe("Ada asks to archive agent Bo: Stale: Cy left the team");
+  });
+
+  test("an accepted decision has no reason", () => {
+    expect(decisionText(decided, { state: "accepted", reason: null })).toBe(
+      "Ada asks to archive agent Bo: Accepted",
+    );
   });
 });

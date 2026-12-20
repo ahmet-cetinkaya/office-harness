@@ -25,6 +25,12 @@ use super::NeedsYouBridge;
 pub const ARCHIVED_REASON: &str = "the agent was archived";
 /// The reason of the items a permanent delete made stale.
 pub const DELETED_REASON: &str = "the agent was deleted";
+/// The reason of the items that a delete of their team made stale.
+pub const TEAM_DELETED_REASON: &str = "the team was deleted";
+/// The reason of the items that a delete of their project made stale.
+pub const PROJECT_DELETED_REASON: &str = "the project was deleted";
+/// The reason of an item that the last run left in `deciding`.
+const INTERRUPTED_REASON: &str = "the office stopped before the request was decided";
 
 impl NeedsYouBridge {
     /// Joins the confirmation items; the first call counts.
@@ -158,6 +164,25 @@ impl NeedsYouBridge {
             .filter(|item| !agent_ids.contains(&item.asker_id))
             .collect();
         self.tell_askers(&still_there, reason);
+    }
+
+    /// The open items whose target is `target_id`, a team or a project that
+    /// the person deleted, become stale with `reason`, and each asker hears
+    /// it.
+    pub fn stale_confirmations_of_target(&self, target_id: &str, reason: &str) {
+        let stale =
+            self.with_stale_items(|service| service.make_stale_of_target(target_id, reason));
+        self.tell_askers(&stale, reason);
+    }
+
+    /// An item that a stop or a crash left in `deciding` never ended, and
+    /// its action may or may not have run, so it becomes stale: the asker
+    /// asks again and the checks of the accept run against the office as it
+    /// is now.
+    pub fn stale_interrupted_confirmations(&self) {
+        let stale =
+            self.with_stale_items(|service| service.make_deciding_stale(INTERRUPTED_REASON));
+        self.tell_askers(&stale, INTERRUPTED_REASON);
     }
 
     /// The open grant items for `target` become stale: its command, folder,

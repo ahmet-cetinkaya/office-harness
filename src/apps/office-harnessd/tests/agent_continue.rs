@@ -30,6 +30,7 @@ const RESULT_WAIT: Duration = Duration::from_secs(60);
 const KEEPS_RUNNING: &str = "echo running; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 const ALREADY_RUNNING: &str = "the agent is already running";
+const NOT_INTERRUPTED: &str = "the agent is no longer interrupted";
 const TASK_SESSION_ID: &str = "0b9d6b0e-6c9a-4d0e-9d3e-2f5a7a1c0001";
 const TERMINAL_TEXT: &str = "terminal-line-0074";
 
@@ -306,6 +307,33 @@ async fn a_continue_of_a_running_descendant_is_refused_as_already_running() {
     fixture.office.serving.stop().await;
 }
 
+/// DV-3: a continue works only on an interrupted descendant; a stopped one is
+/// refused on the agent route with the reason and the refusal is recorded.
+#[tokio::test]
+async fn a_continue_of_a_stopped_descendant_is_refused_as_no_longer_interrupted() {
+    let mut fixture = fixture().await;
+    fixture.office.clis.add("sleeper", "sleep 60\n");
+    let stopped = fixture
+        .client
+        .create_agent(&fixture.office, "Sleeper", "sleeper", None)
+        .await;
+    place(&fixture.office, &stopped, Role::Lead, Some(&fixture.ceo_id));
+
+    let answer = call(&fixture.ceo, "agent.resume", &json!({"agent_id": stopped})).await;
+
+    let (code, message) = error_text(&answer);
+    assert_eq!(code, "refused", "{answer}");
+    assert_eq!(message, NOT_INTERRUPTED);
+    let refusals = fixture.refusals().await;
+    assert!(
+        refusals.iter().any(|entry| entry["result"]
+            .as_str()
+            .is_some_and(|text| text.contains(NOT_INTERRUPTED))),
+        "{refusals:?}"
+    );
+    fixture.office.serving.stop().await;
+}
+
 /// An agent outside the subtree is refused with the subtree reason and the
 /// refusal is recorded, for a continue and for the session list.
 #[tokio::test]
@@ -391,4 +419,35 @@ fn attach_task_session(office: &Office, agent: &str, task_name: &str) {
             params![TASK_SESSION_ID, agent],
         )
         .expect("link");
+}
+
+/// L1 of the security gate: the session list is refused under the office
+/// hold and under a hold on the caller, as the board and schedule reads are.
+#[tokio::test]
+async fn a_session_list_under_the_office_hold_or_a_hold_on_the_caller_is_refused_and_recorded() {
+    let mut fixture = fixture().await;
+    let behavior = Behavior {
+        on_resume: KEEPS_RUNNING,
+        on_new: KEEPS_RUNNING,
+    };
+    let agent = fixture.interrupted_member("Ana", &behavior).await;
+    let ceo_id = fixture.ceo_id.clone();
+
+    for hold in [json!({}), json!({"agent_id": ceo_id})] {
+        let set = fixture.client.ask("hold.set", hold.clone()).await;
+        assert_eq!(set["ok"], true, "{set}");
+        let before = fixture.refusals().await.len();
+
+        let answer = call(&fixture.ceo, "session.list", &json!({"agent_id": agent})).await;
+
+        let (code, message) = error_text(&answer);
+        assert_eq!(code, "refused", "{hold}: {answer}");
+        assert!(message.contains("on hold"), "{hold}: {message}");
+        assert_eq!(fixture.refusals().await.len(), before + 1);
+        let released = fixture.client.ask("hold.release", hold).await;
+        assert_eq!(released["ok"], true, "{released}");
+    }
+    let answer = call(&fixture.ceo, "session.list", &json!({"agent_id": agent})).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    fixture.office.serving.stop().await;
 }

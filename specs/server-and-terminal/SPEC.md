@@ -16,6 +16,7 @@ Archived change specs merged here:
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](../agent-status/SPEC.md))
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](../issue-reporting/SPEC.md), [Office isometric](../office-isometric/SPEC.md), [Office scene](../office-scene/SPEC.md), and [Office furniture](../office-furniture/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 
 ## How to read this file
 
@@ -29,6 +30,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0001/FR-005 | 0072 | Change 0001, Requirements |
+| 0001/FR-009 | 0080 | Change 0001, Requirements |
 | 0001/FR-011 | 0030, 0035, 0037 | Change 0001, Requirements |
 | 0001/FR-012 | 0044 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024, 0050 | Change 0001, Requirements |
@@ -78,7 +80,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-006** (US1): THE SYSTEM SHALL provide the background server and the desktop app on Linux, macOS, and Windows.
 - **0001/FR-007** (US1): THE SYSTEM SHALL let a client read terminals, type into terminals, or control agents only after the client presents a valid office token.
 - **0001/FR-008** (US1): THE SYSTEM SHALL accept client connections only from the same machine.
-- **0001/FR-009** (US1): THE SYSTEM SHALL make the office token and the stored terminal output readable only by the OS user who owns the office.
+- **0001/FR-009** (US1): THE SYSTEM SHALL make the office token, the database, the store key file, and the stored terminal output readable only by the OS user who owns the office, and, WHILE an agent session runs hidden (0080/FR-002), SHALL keep them out of the reach of the processes of that session. (modified by 0080: names the files, and the reach of agent sessions)
 - **0001/FR-010** (US1): WHEN the user regenerates the office token, THE SYSTEM SHALL reject the old token and close every open connection that used it.
 - **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and each definition change with its actor, its target agent, the names of the fields that changed, for a rename the old and the new name, and its time, and no command value, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035, 0037)
 - **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and archive it from the desktop app, and restore and delete permanently an archived agent (0044). (modified by 0044)
@@ -548,4 +550,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](../agent-status/SPEC.md)
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](../scheduled-directives/SPEC.md)
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](../issue-reporting/SPEC.md) and [Office isometric](../office-isometric/SPEC.md)
+- 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

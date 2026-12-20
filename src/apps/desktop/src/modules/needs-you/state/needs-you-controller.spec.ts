@@ -430,6 +430,21 @@ describe("confirmation items", () => {
     expect(state().confirmations).toHaveLength(1);
   });
 
+  test("a new confirmation changes the announced count", async () => {
+    const fake = fakeClient(() => ({ items: [] }));
+    const { controller, state } = observe(fake.client);
+    await controller.load();
+
+    fake.push({
+      type: "needs_you.changed",
+      items: [confirmation],
+    } as ServerEvent);
+    expect(state().announcement).toBe("Needs you: 1 agent");
+
+    fake.push({ type: "needs_you.changed", items: [] } as ServerEvent);
+    expect(state().announcement).toBe("Needs you is empty");
+  });
+
   test("a refusal returns the server's words", async () => {
     const fake = fakeClient((kind) => {
       if (kind === "needs_you.confirm") throw new Error("refused");

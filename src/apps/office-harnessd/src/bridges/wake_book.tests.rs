@@ -26,9 +26,7 @@ impl Fixture {
 
     fn with_settle_wait(settle_wait: Duration) -> Self {
         let folder = tempfile::tempdir().expect("folder");
-        let config = Config {
-            data_folder: folder.path().join("office"),
-        };
+        let config = Config::at(folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let stopping = StoppingFlag::new(AtomicBool::new(false));
         Self {

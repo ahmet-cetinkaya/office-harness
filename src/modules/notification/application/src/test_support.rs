@@ -311,6 +311,30 @@ impl ConfirmationStore for MemoryConfirmations {
         Ok(self.make_open_stale(|item| item.involves_agent(agent_id), reason, at))
     }
 
+    fn make_stale_of_target(
+        &self,
+        target_id: &str,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(self.make_open_stale(|item| item.target_id == target_id, reason, at))
+    }
+
+    fn make_deciding_stale(
+        &self,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter_mut()
+            .filter(|item| item.state == ConfirmationState::Deciding)
+            .map(|item| {
+                make_stale(item, reason, at);
+                item.clone()
+            })
+            .collect())
+    }
+
     fn make_grant_items_stale(
         &self,
         target_agent_id: AgentId,

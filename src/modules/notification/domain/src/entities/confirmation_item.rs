@@ -215,6 +215,15 @@ impl ConfirmationItem {
             && self.target_kind == other.target_kind
             && self.target_id == other.target_id
             && self.secret_name == other.secret_name
+            && self.names_same_field_as(other)
+    }
+
+    /// An own change replaces only an own change of the same field, so a new
+    /// folder never makes an open command item stale (FR-004).
+    fn names_same_field_as(&self, other: &Self) -> bool {
+        self.action != ConfirmationAction::OwnChange
+            || (self.raw_new_command.is_some() && other.raw_new_command.is_some())
+            || (self.raw_new_folder.is_some() && other.raw_new_folder.is_some())
     }
 
     /// Whether the item names the agent as its asker or its agent target.

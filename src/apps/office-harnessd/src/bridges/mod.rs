@@ -60,6 +60,7 @@ mod schedule_maker;
 mod schedule_run_job;
 mod schedule_time;
 mod secret_bridges;
+mod session_confinement;
 mod sign_in_watch;
 mod status_command_bridge;
 mod status_hook_files;
@@ -121,7 +122,9 @@ pub use idle_sleep_gate::{
 };
 pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
-pub use needs_you_confirmations::{ARCHIVED_REASON, DELETED_REASON, outcome_line};
+pub use needs_you_confirmations::{
+    ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,
+};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
@@ -149,6 +152,10 @@ pub use schedule_cap_source::SettingsScheduleCap;
 pub use schedule_links::{ScheduleLabels, ScheduledOutcomeRelay, lasting_agent};
 pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
+pub use session_confinement::{
+    ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
+    SessionConfinement,
+};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};

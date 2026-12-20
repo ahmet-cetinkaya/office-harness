@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0064-office-furniture](../changes/archive/0064-office-furniture/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies entries of 0064 only; its other entries are in [Office isometric](../office-isometric/SPEC.md), [Office scene](../office-scene/SPEC.md), [Server and terminal](../server-and-terminal/SPEC.md), and [Issue reporting](../issue-reporting/SPEC.md))
 - [0075-office-agent-menu](../changes/archive/0075-office-agent-menu/SPEC.md) (modifies entries of 0064 only; its other entries are in [Office menus](../office-menus/SPEC.md))
+- [0089-realistic-furniture-placement](../changes/archive/0089-realistic-furniture-placement/SPEC.md)
 
 ## How to read this file
 
@@ -18,7 +19,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0064/PB-1, PB-3, SC-006, A12, the two Edge cases that named the Flat building, and the User experience row that named it, all modified by 0072 (each entry carries its note); and 0064/PB-6, the Empty office row of the User experience, and the Edge case "The office has no agent.", modified by 0075 (each carries its note). Change 0064 modified 0051/FR-008, whose final text is in [Office isometric](../office-isometric/SPEC.md).
+- Modified requirements: 0064/PB-1, PB-3, SC-006, A12, the two Edge cases that named the Flat building, and the User experience row that named it, all modified by 0072 (each entry carries its note); and 0064/PB-6, the Empty office row of the User experience, and the Edge case "The office has no agent.", modified by 0075 (each carries its note); and 0064/FR-001, FR-002, SC-002, and A11, modified by 0089 (each carries its note). Change 0064 modified 0051/FR-008, whose final text is in [Office isometric](../office-isometric/SPEC.md).
 - "The 0051 Deviations" are the Notes from Deviations of Change 0051 in [Office isometric](../office-isometric/SPEC.md). Since 0072, no Flat building exists: a computer where the scene is Unavailable shows the error of 0051/FR-005 and no building.
 
 Changes of other capabilities that this file names:
@@ -58,8 +59,8 @@ The owner wants the Isometric office to look like a furnished office that people
 
 ### Requirements
 
-- **0064/FR-001** (US1): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show on each floor, the CEO floor, every team floor, and the No team floor alike, visible room props of new kinds WHERE FR-005 leaves room for them; SHALL let room props stand inside the CEO's office beside the CEO's desk and keep that office in its place; and SHALL place room props inside a lead room only as FR-004 says.
-- **0064/FR-002** (US1): THE SYSTEM SHALL decide the arrangement of a floor only from the floor's team (for a team floor) or the floor's kind (for the CEO floor and the No team floor), the number of desk columns of the floor, and the number of desks that show on it; SHALL show the same arrangement for the same inputs after a restart, in every window of the same width, and in both themes; SHALL NOT let the arrangement depend on the time, on chance, on the floor's number or place in the building, on another floor, on the team's name, or on which agents the desks show; WHILE the number of desk columns and of desks stays the same, SHALL change, at a change of width, the kind and the place relative to the desks of no room prop of the arrangement, except a prop that FR-005 leaves out or brings back; and SHALL vary the arrangement with the team, so that floors of different teams show different arrangements at least as often as SC-002 sets.
+- **0064/FR-001** (US1): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show on each floor, the CEO floor, every team floor, and the No team floor alike, visible room props of new kinds WHERE FR-005 leaves room for them; SHALL let room props stand inside the CEO's office beside the CEO's desk or, for the right prop, against the right wall of the office (0089/FR-004), and keep that office in its place; and SHALL place room props inside a lead room only as FR-004 says. (modified by 0089: the right prop of the CEO's office stands against the right wall of the office, not beside the CEO's desk)
+- **0064/FR-002** (US1): THE SYSTEM SHALL decide the arrangement of a floor only from the floor's team (for a team floor) or the floor's kind (for the CEO floor and the No team floor), the number of desk columns of the floor, and the number of desks that show on it; SHALL show the same arrangement for the same inputs after a restart, in every window of the same width, and in both themes; SHALL NOT let the arrangement depend on the time, on chance, on the floor's number or place in the building, on another floor, on the team's name, or on which agents the desks show; WHILE the number of desk columns and of desks stays the same, SHALL change, at a change of width, the kind of no room prop of the arrangement, and the place of none relative to the desks, or for a prop against a side wall relative to that wall (0089/FR-005), except a prop that FR-005 leaves out or brings back; and SHALL vary the arrangement with the team, so that floors of different teams show different arrangements at least as often as SC-002 sets. (modified by 0089: a prop against a side wall keeps its place relative to its wall, not to the desks)
 - **0064/FR-003** (US2): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show on the top of every desk, the desks of the CEO, the leads, the members, the temps, and the agents without a role included, at least one desk prop; SHALL decide the desk prop set only from the agent, so that the same agent shows the same desk prop set after a restart, a rename, and a change of its place in the order, its team, its role, its floor, its command, the project choice, or the search; and SHALL vary the desk prop set with the agent, so that the desks of one floor show different sets at least as often as SC-004 sets.
 - **0064/FR-004** (US3): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show inside the walls of each lead room at least 1 visible room prop that stands on the room's floor, covers no part of the room's window, and covers none of the lead's desk, chair, laptop, mascot, or plate, with the lead room at the size it has without props (0051 Deviations); SHALL keep the door opening free; and SHALL NOT let any prop cover the floor sign.
 - **0064/FR-005** (US1, US2, US3): IF a prop would cross a wall, a window or its sill, the glass wall, the rail, or the door of a lead room, the rail of the CEO's office, the edge of its floor, a desk, the shadow under a desk, a chair, an object of the 0051 set, or another prop, or would cover a plate, a mascot, a laptop, a window, the picture, the open shelf, the floor sign, the floor note, or any other text that the scene shows, or, for a room prop, the top of a desk, THEN THE SYSTEM SHALL leave that prop out; THE SYSTEM SHALL keep every prop clear of the largest place that each of these takes in any state: the Needs you signs, the selected mark, and the sleep sign of every desk, also while they do not show, and, for a desk prop, the focus mark of every desk; the mascot of every kind in every pose; the floor sign with the longest team name that it shows; and the floor note with its longest text; THE SYSTEM SHALL draw the focus mark of a desk over every prop, so that a room prop that stands where the focus mark can show never covers it; and THE SYSTEM SHALL NOT change the size or the place of a floor, a room, a lead room, a desk, a plate, or an object of the 0051 set to make room for a prop, apart from the window strip that the wall board takes the place of (FR-007).
@@ -111,7 +112,7 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 ### Success criteria
 
 - **0064/SC-001:** In a middle region 1200 CSS px wide, a team floor of 8 agents (a lead and 7 members) shows visible room props of at least 4 new kinds, and its lead room at least 1 visible room prop as FR-004 says, on 10 of 10 team floors of that size; the CEO floor with the CEO and no temp shows at least 2 new kinds; and a No team floor of 8 agents shows at least 3 new kinds. Desk props do not count.
-- **0064/SC-002:** In 9 of 10 new offices, each with 10 teams of 8 agents in a middle region 1200 CSS px wide, at most 1 pair of team floors does not show different arrangements.
+- **0064/SC-002:** Over 1,000 new offices, each with 10 teams of 8 agents in a middle region 1200 CSS px wide, at most 10 percent of the pairs of team floors do not show different arrangements. (modified by 0089: was "In 9 of 10 new offices, at most 1 pair of team floors does not show different arrangements"; a room that keeps its furniture against the walls has fewer natural places, so fewer arrangements differ)
 - **0064/SC-003:** In an office of 3 teams, a CEO, and 8 agents without a role, each floor shows the same arrangement and each desk the same desk prop set after 10 of 10 restarts, in 2 windows of the same width open at once, in the light and in the dark theme, and after a team above a floor is deleted and the floor takes a new number; and after a resize of the middle region from 1200 to 1250 CSS px and back, which keeps the number of desk columns, 0 room props of the arrangement change kind or place relative to the desks, apart from props that FR-005 leaves out or brings back.
 - **0064/SC-004:** 10 of 10 agents keep the same desk prop set after a restart, after a rename, after a change of command, and after a move to another team floor; and in 9 of 10 new offices, each with 8 agents on one team floor, the desks show at least 5 different desk prop sets.
 - **0064/SC-005:** Over team sizes 1 to 14, each in middle regions 336, 480, 700, 1200, and 1600 CSS px wide, plus the CEO floor with 0, 1, and 3 temps and the No team floor with 1 to 14 agents at the same widths, with every desk in turn focused, selected, with a Needs you item, and asleep, a check of every floor finds 0 props that cross or cover an object or a place that FR-005 names, 0 props outside their floor, 0 lead rooms without a room prop as FR-004 says, and the height of every floor and of the building equal to the height with the props hidden.
@@ -161,7 +162,7 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 - **0064/A8:** SC-006 is measured as in the 0051 QA report, on the computer and the setups that the 0051 Deviations accept for the reference computer.
 - **0064/A9:** The room kinds and the desk kinds are closed lists of categories, not lists of models. The owner chooses the look, the colors, and the number of each kind from the mockup page. Adding or removing a kind is a spec change.
 - **0064/A10:** A prop shows no readable word, so the scene needs no translation and shows no brand by accident; marks painted on a board or a book are not words.
-- **0064/A11:** Room props may stand inside the CEO's office beside the CEO's desk, because the compact CEO office is wider than its one desk; the office keeps its place and its size.
+- **0064/A11:** Room props may stand inside the CEO's office beside the CEO's desk, because the compact CEO office is wider than its one desk; the right one stands against the right wall of the office (0089/FR-004); the office keeps its place and its size. (modified by 0089: "beside the CEO's desk" no longer sets the place of the right prop)
 - **0064/A12:** The speed check of 0051/FR-006 runs again after each update of the app, and the props add work to it, so a computer near its limit may show the error of 0051/FR-005 after this update. This is accepted within the bound of SC-006. (modified by 0072: "the Flat building" reads "the error of 0051/FR-005")
 - **0064/A13:** The lead room, measured on 2026-12-13 from the 0051 layout in scene units (about one CSS px at the front of a floor): inside its walls it is 196 units wide and about 200 units deep. The lead's desk is 84 units wide and 40 deep, centred, with its front 84 units from the back wall; the chair and the mascot stand behind it, about 16 to 44 units from the back wall, inside the width of the desk; the plate takes the middle of the room in front of the desk, up to 140 CSS px wide. The window spans the back wall from 24 units inside the left wall to 24 units inside the glass wall, from its sill, which starts 11 units above the floor, up to 61 units. The door takes the front 90 units of the glass wall. The free floor is the two back corners beside the desk and its shadow, about 48 to 56 by 84 units, and a front left corner of about 28 by 40 units behind the front glass. Near the back wall, a prop that rises above the sill covers the window unless it stands in the 20 units beside a side wall, and no prop may reach the floor sign above the window or the top of the wall. The left back corner holds such a prop at every width; whether another corner holds one depends on the width and the prop. FR-004 therefore asks for 1 prop; the plan may add a second where it covers nothing that FR-004 and FR-005 name. Measured again on 2026-12-13 on the real layout, with room props allowed where the focus mark can show ([Clarifications](../changes/archive/0064-office-furniture/SPEC.md)): a floor lamp fits at every width and team size both 14 units from the left wall near the back wall and 18 units from it 66 units from the back wall, and a water point fits at the second place on some floors; no other kind fits in the lead room.
 - **0064/A14:** Tests can show the scene with the props hidden, as 0051/A12 lets tests set the scene Available or Unavailable. FR-006, SC-005, SC-006, and SC-008 compare the scene with and without its props this way.
@@ -180,6 +181,70 @@ This change modified 0051/FR-008, for the Isometric style. The final text is in 
 - **The scroll on integrated graphics is a trend value (0064).** With the props, 2 of 6 scroll runs on the integrated graphics of the reference desktop kept fewer than 95 percent of the frames at 17 ms or less (0.9403 and 0.8851), and a run with props hidden did too (0.8794), on a computer that other jobs loaded. It is to be measured again on a quiet computer.
 - **The cost of a rebuild with props is a trend value (0064).** On a browser throttled to a quarter of the speed, a layout build with props took 3.32 ms more than with props hidden (12.24 against 8.92 ms, the median of 408 rebuilds each), over the 2 ms budget of the plan; on the development computer it took 1.04 ms more. The props of each agent and the parts of each desk are kept between builds. It is to be measured again on a quiet computer or a laptop of the A8 class.
 
+## Change 0089: Furniture that stands where it would in a real office
+
+### Intent
+
+In the Isometric Office view, some room props of 0064 look placed at random: a cabinet stands alone in the middle of the floor, a water point stands between two desks, and seating floats in a gap of the last row of desks. The owner asks that the furniture stands where a person would put it in a real office. Each room prop of the open floor now backs onto a side wall and faces into the room, so the floor between the desks stays clear. This modifies the placement rules of Change 0064 above.
+
+The owner also reports that the computer on each desk looks like a tablet: its lid stands at the character's side with its dark screen toward the viewer. The desk laptop now reads as a laptop seen from the front: a keyboard on a base, and a lid open toward the viewer, its screen to the character and its back to the viewer.
+
+### Terms
+
+| Term       | Meaning                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Side wall  | The left wall or the right wall of a floor's room. On a team floor, the part of the left wall inside the lead room belongs to the lead room.             |
+| Open floor | The floor of a room outside a lead room and outside the CEO's office.                                                                                    |
+| Walkway    | The floor between the desks of a room: between two columns of desks, between two rows of desks, and in a gap of a row that has fewer desks than columns. |
+
+### Requirements
+
+- **0089/FR-001**: WHILE the Office view shows the Isometric style, THE SYSTEM SHALL stand each room prop of the open floor with its back against a side wall, at most 6 world units from it, with its long side along the wall, and SHALL NOT stand a room prop of the open floor on a walkway or in the middle of the floor.
+- **0089/FR-002**: WHILE the Office view shows the Isometric style, THE SYSTEM SHALL turn each room prop that backs onto a side wall so that its front, such as the doors of a cabinet or the seat of the seating, faces into the room.
+- **0089/FR-003**: THE SYSTEM SHALL show each kind of room prop at most once on the open floor of a floor; the lead room may show a kind that the open floor also shows.
+- **0089/FR-004**: WHILE the Office view shows the Isometric style, THE SYSTEM SHALL stand the room prop of the right side of the CEO's office with its back against the right wall of the CEO's office, facing into the office.
+- **0089/FR-005**: WHEN the width of the window changes and the number of desk columns stays the same, THE SYSTEM SHALL keep each room prop that backs onto a side wall at the same place along that wall and against it, except a prop that 0064/FR-005 leaves out or brings back.
+
+**The desk laptop**
+
+- **0089/FR-006**: WHILE the Office view shows the Isometric style, THE SYSTEM SHALL draw an open laptop on a desk as a base with a keyboard toward the character and a lid hinged at the front of the base, leaning toward the viewer at about 110 degrees from the keyboard, so that its screen faces the character and its back faces the viewer, with the back of the keyboard in view over the lid.
+- **0089/FR-007**: WHILE an agent works, THE SYSTEM SHALL show the light of its laptop's screen on the back of the lid and over the top edge of the lid; WHILE the laptop is open and the agent does not work, THE SYSTEM SHALL show the lid without that light. This sets where the lit screen of 0032 ("working: the laptop screen is lit") shows on the new lid; it does not change when the screen is lit.
+- **0089/FR-008**: WHILE an agent has exited, THE SYSTEM SHALL draw its laptop closed, with the lid folded flat on the base, lower than an open lid. This sets how the closed laptop of 0032 ("exited: the laptop is closed") looks with the new lid; it does not change when the laptop is closed.
+
+The entries of 0064 that this change modifies, 0064/FR-001, FR-002, SC-002, and A11, carry their final text under Change 0064.
+
+### Preserved behaviors
+
+- **0089/PB-1:** The kinds, forms, sizes, and shades of the room props of 0064 do not change; only their places and the way they face.
+- **0089/PB-2:** The lead room keeps its floor lamp in its back left corner and its water point against its left wall (0064/FR-004, OD-22).
+- **0089/PB-3:** Every rule of 0064/FR-005 holds: no room prop crosses or covers a desk, a chair, a mascot, a plate, a window, a sign, a note, the door of a lead room, or another prop, and a prop that would is left out.
+- **0089/PB-4:** The arrangement stays a pure function of the inputs of 0064/FR-002: the same office shows the same furniture after a reload.
+- **0089/PB-5:** The speed budgets of 0064/SC-006 hold.
+- **0089/PB-6:** The laptop keeps its width and its place on the desk, so the desk props of 0064/FR-003 keep their places beside it, and its open lid stands no higher than the lid it replaces, so it covers no part of a character's face.
+
+### Success criteria
+
+- **0089/SC-001:** Over team sizes 1 to 14, at the widest width of 1 to 5 desk columns, on the CEO floor, every team floor, and the No team floor, a check finds 0 room props of the open floor farther than 6 world units from a side wall, and 0 room props of the open floor nearer to a desk than to a side wall.
+- **0089/SC-002:** On the same floors, a check finds 0 open floors that show a kind of room prop twice.
+- **0089/SC-003:** The counts of 0064/SC-001 hold: a team floor of 8 agents shows at least 4 new kinds, the CEO floor with the CEO alone at least 2, and a No team floor of 8 agents at least 3.
+- **0089/SC-004:** In a still of desks of a working, a waiting, and an exited agent at a middle region 1200 CSS px wide, a person names each open computer a laptop, sees the lit one glow, and sees the exited one closed; no lid covers a character's eyes.
+
+### Edge cases
+
+- A floor of one row is shallow: its side walls hold fewer props, and a prop that does not fit is left out (0064/FR-005).
+- A floor narrow enough that the space between the last desk column and the right wall cannot hold a prop shows no prop there; the props of the left wall still show.
+- A team floor whose lead room fills the back of its left wall uses the left wall only in front of the lead room.
+
+### Assumptions
+
+- **0089/A1:** The owner's report names the cabinet, the side cabinet, and the water point; the rule applies to every room prop of the open floor, so the seating and the floor lamp follow it too. Decided on the owner's behalf, 2026-12-20; the owner may overturn it.
+- **0089/A2:** The back wall is left to the windows, the wall board, and the desks of the back row, and the front of a floor has no wall, so the side walls are the walls that props back onto.
+
+### Out of scope
+
+- New kinds of room props, and a change of their forms.
+- The desk props of 0064/FR-003 and the 0051 set (shelf, plants, picture, rug).
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split from the office isometric spec. 0072 stays for its changes of entries of 0064.
@@ -187,4 +252,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0064-office-furniture - 2026-12-14
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 (modified entries of 0064 only)
 - 0075-office-agent-menu - 2026-12-18 (modified entries of 0064 only)
+- 0089-realistic-furniture-placement - 2026-12-20
 - split - 2026-12-14 - from `specs/office-isometric/SPEC.md` (capability `office-isometric`)

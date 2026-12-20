@@ -36,6 +36,11 @@ pub(super) async fn answer_continue(
         Err(rejection) => return rejected(state, caller, &request, rejection),
     };
     if request.kind == SESSION_LIST {
+        // A read, so the office hold and a hold on the caller refuse it as
+        // they refuse the board and schedule reads.
+        if let Some(reason) = state.hold_service.read_refusal(caller, &rows) {
+            return refuse(state, caller, &request, reason);
+        }
         return answer_session_list(state, caller, &request, target).await;
     }
     if let Err(response) = guard_office_request(state, caller, &request, target, rows).await {

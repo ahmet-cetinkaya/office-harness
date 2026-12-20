@@ -219,9 +219,7 @@ fn journal_of(recorder: &Arc<RecordingRecorder>) -> DirectiveJournalBridge {
 
 fn test_log() -> crate::bootstrap::ServerLog {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     crate::bootstrap::open_log(&config).expect("log")
 }
 

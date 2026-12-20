@@ -40,8 +40,10 @@ CREATE INDEX notification_confirmations_asker
     ON notification_confirmations (asker_id, state);
 
 -- One open item per key; a replacing request makes the old one stale in the
--- same transaction before it inserts.
+-- same transaction before it inserts. An own change is keyed by the fields it
+-- names too, so a new folder never replaces a waiting command.
 CREATE UNIQUE INDEX notification_confirmations_open_key
     ON notification_confirmations
-    (asker_id, action, target_kind, target_id, COALESCE(secret_name, ''))
+    (asker_id, action, target_kind, target_id, COALESCE(secret_name, ''),
+     raw_new_command IS NOT NULL, raw_new_folder IS NOT NULL)
     WHERE state = 'open';

@@ -234,6 +234,27 @@ fn a_target_change_makes_only_its_open_grant_items_stale() {
 }
 
 #[test]
+fn a_deleted_target_and_a_stopped_decision_make_items_stale() {
+    let confirmations = service();
+    let (aimed, _) = opened(confirmations.open(request(1, ConfirmationAction::DeleteTeam, 7)));
+    let (claimed, _) = opened(confirmations.open(request(1, ConfirmationAction::ArchiveAgent, 8)));
+    confirmations.claim(&claimed.id).expect("claim");
+
+    let by_target = confirmations
+        .make_stale_of_target(&aimed.target_id, "the team was deleted")
+        .expect("stale");
+    let interrupted = confirmations
+        .make_deciding_stale("the office stopped")
+        .expect("stale");
+
+    assert_eq!(by_target.len(), 1);
+    assert_eq!(by_target[0].id, aimed.id);
+    assert_eq!(interrupted.len(), 1);
+    assert_eq!(interrupted[0].id, claimed.id);
+    assert_eq!(confirmations.list_open().expect("list").len(), 0);
+}
+
+#[test]
 fn an_asker_lists_its_open_items_and_the_recent_ones() {
     let confirmations = service();
     let (kept, _) = opened(confirmations.open(request(1, ConfirmationAction::ArchiveAgent, 2)));

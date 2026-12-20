@@ -245,6 +245,12 @@ export interface OfficeSeed {
    * opens, as the server sends them in `needs_you.list` (0074). None when
    * left out. */
   confirmations?: ConfirmationSeed[];
+  /** How `needs_you.confirm` ends for an item, by item id, when it does not
+   * end accepted or declined: a refused or stale outcome with its reason. */
+  confirmOutcomes?: Record<
+    string,
+    { state: "refused" | "stale"; reason: string }
+  >;
   /** The accepted own change that waits for an agent to stop, by agent id
    * (0074). None when left out. */
   pendingChanges?: Record<string, PendingChangeSeed>;
@@ -332,6 +338,8 @@ export interface OfficeSeed {
   scheduleChanges?: Record<string, ChangeRecord[]>;
   /** A refusal to answer with, by request type. The tree reads it too. */
   refusals?: Record<string, { code: string; message: string }>;
+  /** The answer of `office.protection`; every session hidden by default. */
+  protection?: { state: string; reason: string | null };
 }
 
 export interface MockCoreOptions {
@@ -881,6 +889,7 @@ export async function installMockCore(
       notifications: structuredClone(mock.office?.notifications ?? []),
       needsYou: structuredClone(mock.office?.needsYou ?? []),
       confirmations: structuredClone(mock.office?.confirmations ?? []),
+      confirmOutcomes: structuredClone(mock.office?.confirmOutcomes ?? {}),
       pendingChanges: structuredClone(mock.office?.pendingChanges ?? {}),
       templates: (mock.office?.templates ?? []).map((seed) => ({
         ...structuredClone(seed),
@@ -3416,6 +3425,13 @@ export async function installMockCore(
       const scripted = mock.office?.refusals?.[kind];
       if (scripted !== undefined) refuse(scripted.code, scripted.message);
       switch (kind) {
+        case "office.protection":
+          return (
+            mock.office?.protection ?? {
+              state: "hidden_file_reads",
+              reason: null,
+            }
+          );
         case "token.regenerate":
           // The server answers, then closes every connection, this one too;
           // the core reconnects with the new token.
@@ -4165,9 +4181,16 @@ export async function installMockCore(
           if (entry.state !== "open") {
             return refuse("conflict", "the item is no longer waiting");
           }
-          entry.state = fields.accept === true ? "accepted" : "declined";
+          // The server lists only open items, so a decided one leaves the list.
+          const outcome = office.confirmOutcomes[entry.item_id] ?? {
+            state: fields.accept === true ? "accepted" : "declined",
+            reason: null,
+          };
+          office.confirmations = office.confirmations.filter(
+            (known) => known !== entry,
+          );
           pushNeedsYouChanged();
-          return { state: entry.state, reason: null };
+          return outcome;
         }
         case "agent.pending_change":
           findAgent(fields.agent_id);

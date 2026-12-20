@@ -368,6 +368,10 @@ impl SessionProcessStore for SessionProcessRepository {
         Ok(Self::update_command(self, id, process)?)
     }
 
+    fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PortError> {
+        Ok(Self::replace_cli(self, id, process)?)
+    }
+
     fn drop_helper(&self, id: i64) -> Result<(), PortError> {
         Ok(Self::drop_helper(self, id)?)
     }

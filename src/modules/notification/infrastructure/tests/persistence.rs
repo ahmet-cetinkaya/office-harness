@@ -838,6 +838,79 @@ fn an_agent_removal_makes_open_items_stale_as_asker_and_as_agent_target() {
 }
 
 #[test]
+fn a_deleted_team_or_project_makes_the_open_items_of_its_id_stale() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let mut team_item = confirmation(asker, ConfirmationAction::DeleteTeam, "team-1");
+    team_item.target_kind = ConfirmationTargetKind::Team;
+    let mut project_item = confirmation(asker, ConfirmationAction::DeleteProject, "project-1");
+    project_item.target_kind = ConfirmationTargetKind::Project;
+    for item in [&team_item, &project_item] {
+        open_item(&repository, item);
+    }
+
+    let stale = repository
+        .make_stale_of_target("team-1", "the team was deleted", NOW)
+        .expect("stale");
+
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].id, team_item.id);
+    assert_eq!(repository.list_open().expect("list").len(), 1);
+}
+
+#[test]
+fn an_item_left_deciding_becomes_stale_and_an_open_one_stays() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let claimed = confirmation(asker, ConfirmationAction::ArchiveAgent, "one");
+    let waiting = confirmation(asker, ConfirmationAction::ArchiveAgent, "two");
+    for item in [&claimed, &waiting] {
+        open_item(&repository, item);
+    }
+    repository.claim(&claimed.id).expect("claim");
+
+    let stale = repository
+        .make_deciding_stale("the office stopped", NOW)
+        .expect("stale");
+
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].id, claimed.id);
+    assert_eq!(
+        repository
+            .get(&claimed.id)
+            .expect("get")
+            .map(|item| item.state),
+        Some(ConfirmationState::Stale)
+    );
+    assert_eq!(repository.list_open().expect("list").len(), 1);
+}
+
+#[test]
+fn an_own_change_replaces_only_an_open_own_change_of_the_same_field() {
+    let repository = confirmations();
+    let asker = AgentId::generate();
+    let own = |command: Option<&str>, folder: Option<&str>| {
+        let mut item = confirmation(asker, ConfirmationAction::OwnChange, &asker.to_string());
+        item.raw_new_command = command.map(str::to_owned);
+        item.raw_new_folder = folder.map(str::to_owned);
+        item
+    };
+    let first_command = own(Some("one"), None);
+    let folder = own(None, Some("/one"));
+    for item in [&first_command, &folder] {
+        open_item(&repository, item);
+    }
+
+    let opened = open_item(&repository, &own(Some("two"), None));
+
+    let StoredOpening::Opened { replaced } = opened else {
+        panic!("the item opens");
+    };
+    assert_eq!(replaced.map(|item| item.id), Some(first_command.id));
+    assert_eq!(repository.list_open().expect("list").len(), 2);
+}
+
+#[test]
 fn a_target_change_makes_only_its_open_grant_items_stale() {
     let repository = confirmations();
     let asker = AgentId::generate();

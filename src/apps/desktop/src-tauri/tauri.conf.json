@@ -48,6 +48,15 @@
     ],
     "resources": {
       "../../../../THIRD_PARTY_LICENSES": "THIRD_PARTY_LICENSES"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/office-harness/apparmor/office-harnessd": "packaging/apparmor/office-harnessd"
+        },
+        "postInstallScript": "packaging/deb/postinst",
+        "postRemoveScript": "packaging/deb/postrm"
+      }
     }
   }
 }

@@ -26,7 +26,14 @@ const SELECT_ITEM: &str = "SELECT id, asker_id, asker_name, action, target_kind,
 
 const OPEN_OF_KEY: &str = "WHERE state = 'open' AND asker_id = ?1 AND action = ?2 \
                            AND target_kind = ?3 AND target_id = ?4 \
-                           AND COALESCE(secret_name, '') = COALESCE(?5, '')";
+                           AND COALESCE(secret_name, '') = COALESCE(?5, '') \
+                           AND (action <> 'own_change' \
+                                OR (?6 AND raw_new_command IS NOT NULL) \
+                                OR (?7 AND raw_new_folder IS NOT NULL))";
+
+const OPEN_OF_TARGET: &str = "WHERE state = 'open' AND target_id = ?1 ORDER BY created_at, id";
+
+const DECIDING_ITEMS: &str = "WHERE state = 'deciding' ORDER BY created_at, id";
 
 const OPEN_OF_AGENT: &str = "WHERE state = 'open' AND (asker_id = ?1 \
                              OR (target_kind = 'agent' AND target_id = ?1)) \
@@ -124,7 +131,8 @@ fn make_stale(
 ) -> rusqlite::Result<Vec<ConfirmationItem>> {
     let mut statement = transaction.prepare(
         "UPDATE notification_confirmations \
-         SET state = 'stale', reason = ?2, decided_at = ?3 WHERE id = ?1 AND state = 'open'",
+         SET state = 'stale', reason = ?2, decided_at = ?3 \
+         WHERE id = ?1 AND state IN ('open', 'deciding')",
     )?;
     open_items
         .into_iter()
@@ -213,13 +221,13 @@ impl ConfirmationRepository {
     fn stale_open_where(
         &self,
         tail: &str,
-        key: &str,
+        values: impl rusqlite::Params,
         reason: &str,
         at: Timestamp,
     ) -> rusqlite::Result<Vec<ConfirmationItem>> {
         let mut connection = self.connection();
         let transaction = connection.transaction()?;
-        let open_items = query_items(&transaction, tail, [key])?;
+        let open_items = query_items(&transaction, tail, values)?;
         let stale = make_stale(&transaction, open_items, reason, at)?;
         transaction.commit()?;
         Ok(stale)
@@ -242,6 +250,8 @@ impl ConfirmationRepository {
                 item.target_kind.as_str(),
                 item.target_id,
                 item.secret_name,
+                item.raw_new_command.is_some(),
+                item.raw_new_folder.is_some(),
             ],
         )?;
         let replaced = make_stale(&transaction, same_key, replaced_reason, item.created_at)?
@@ -332,7 +342,26 @@ impl ConfirmationStore for ConfirmationRepository {
         reason: &str,
         at: Timestamp,
     ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
-        self.stale_open_where(OPEN_OF_AGENT, &agent_id.to_string(), reason, at)
+        self.stale_open_where(OPEN_OF_AGENT, [agent_id.to_string()], reason, at)
+            .map_err(|error| storage_failure(&error))
+    }
+
+    fn make_stale_of_target(
+        &self,
+        target_id: &str,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        self.stale_open_where(OPEN_OF_TARGET, [target_id], reason, at)
+            .map_err(|error| storage_failure(&error))
+    }
+
+    fn make_deciding_stale(
+        &self,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        self.stale_open_where(DECIDING_ITEMS, [], reason, at)
             .map_err(|error| storage_failure(&error))
     }
 
@@ -344,7 +373,7 @@ impl ConfirmationStore for ConfirmationRepository {
     ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
         self.stale_open_where(
             OPEN_GRANTS_OF_TARGET,
-            &target_agent_id.to_string(),
+            [target_agent_id.to_string()],
             reason,
             at,
         )

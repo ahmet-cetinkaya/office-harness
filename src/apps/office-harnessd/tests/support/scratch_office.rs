@@ -21,7 +21,6 @@ use super::guard::{self, RealFileSystem};
 use super::server_process::ServerProcess;
 
 const OFFICE_FOLDER: &str = "office";
-const OFFICE_ID_FILE: &str = "secret-office-id";
 const HOME_FOLDER: &str = "home";
 const ENVIRONMENT_FOLDERS: [(&str, &str); 10] = [
     ("HOME", HOME_FOLDER),
@@ -78,9 +77,7 @@ impl ScratchOffice {
     }
 
     pub fn config(&self) -> Config {
-        Config {
-            data_folder: self.root.join(OFFICE_FOLDER),
-        }
+        Config::at(self.root.join(OFFICE_FOLDER))
     }
 
     /// Starts the server binary with the scratch folder, a home and data
@@ -130,7 +127,7 @@ impl ScratchOffice {
     /// Removes the keyring entry that a server of this folder adds under its
     /// own account. Only the account built from this folder's own id is used.
     fn remove_keyring_entry(&self) {
-        let id_path = self.config().data_folder.join(OFFICE_ID_FILE);
+        let id_path = self.config().secret_office_id_path();
         let Ok(id) = fs::read_to_string(&id_path) else {
             return;
         };

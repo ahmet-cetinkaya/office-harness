@@ -381,7 +381,16 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
     ("secret-office-id", SECRET_FILE),
     ("secrets.key", SECRET_FILE),
     ("output", OFFICE_FILE),
+    (
+        "private",
+        Coverage::NotCarried("holds the database, the token, the keys, the log, and the output"),
+    ),
+    (
+        "MOVED-private-files.txt",
+        Coverage::NotCarried("a note that names the private folder"),
+    ),
     ("hooks", OFFICE_FILE),
+    ("bin", OFFICE_FILE),
     ("worktrees", OFFICE_FILE),
 ];
 

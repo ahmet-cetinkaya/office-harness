@@ -144,7 +144,7 @@ export const AGENTS_EDIT_DEFINITIONS_OFF_TEXT =
 /** The switch that lets a CEO and team lead agents change the office structure (0074, D2). */
 export const AGENTS_CHANGE_STRUCTURE_KEY = "agents_change_structure";
 export const AGENTS_CHANGE_STRUCTURE_HELP_TEXT =
-  "A CEO may make and rename projects and teams, move teams and agents, and change team leads. A team lead may do the same inside its own team. Deletes, archives, grants of secrets, and a change of the agent's own command or folder wait for your Accept. Turning this off stops every one of these requests.";
+  "A CEO may make and rename projects and teams, move teams and agents, and change team leads, and a team lead may make and rename members of its own team. Deletes, archives, grants of secrets, and a change of the agent's own command or folder wait for your Accept. Turning this off stops every one of these requests.";
 export const AGENTS_CHANGE_STRUCTURE_ON_TEXT =
   "On: agents may change the office structure.";
 export const AGENTS_CHANGE_STRUCTURE_OFF_TEXT =

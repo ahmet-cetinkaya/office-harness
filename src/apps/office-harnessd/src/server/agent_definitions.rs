@@ -72,9 +72,6 @@ pub(super) async fn answer_definition_request(
         Ok(checked) => checked,
         Err(response) => return response,
     };
-    if let Some(refusal) = secret_holder_refusal(state, caller_id, &request, checked.target).await {
-        return refusal;
-    }
     run_change(
         state,
         caller_id,
@@ -229,6 +226,12 @@ async fn run_change(
     };
     let kind = request.kind.clone();
     let _definitions = state.definition_turn.lock().await;
+    // The accept of a grant takes the same turn, so no grant can land
+    // between this check and the change.
+    if let Some(refusal) = secret_holder_refusal(state, caller, &request, target).await {
+        state.hold_service.release_definition_change(slot);
+        return refusal;
+    }
     let DefinitionAnswered {
         response, changed, ..
     } = state.agents.handle_as(request, Actor::Agent(caller)).await;
