@@ -36,6 +36,7 @@ import {
   htmlSchema,
   imageSchema,
   linkSchema,
+  paragraphSchema,
   remarkPreserveEmptyLinePlugin,
 } from "@milkdown/kit/preset/commonmark";
 import { $prose } from "@milkdown/kit/utils";
@@ -57,8 +58,10 @@ const BLOCKED_LINK_CLASS = "blocked-link";
 const IMAGE_TEXT_CLASS = "image-text";
 const HIDDEN_CHARACTER_CLASS = "hidden-character";
 const PLACEHOLDER_TEXT = "Write the description";
+const BLOCKED_ADDRESS_CLASS = "blocked-address";
 const SIGNED_CHARACTER_CLASS = "signed-character";
 const HTML_NODE_NAME = "html";
+const LINK_MARK_NAME = "link";
 const TABLE_BLOCK = ".milkdown-table-block";
 // ProseMirror marks the HTML of its own copy with this attribute.
 const OWN_COPY_MARK = "data-pm-slice";
@@ -297,6 +300,27 @@ const visibleHtmlRendering = htmlSchema.extendSchema((previous) => (ctx) => ({
   ],
 }));
 
+// A paragraph with no content is written as an empty text, never as the
+// `<br />` line of the preset. A node with no children would stop the
+// serializer on an empty task list item, and the editor with it.
+const emptyLineAsEmptyText = paragraphSchema.extendSchema(
+  (previous) => (ctx) => {
+    const spec = previous(ctx);
+    return {
+      ...spec,
+      toMarkdown: {
+        ...spec.toMarkdown,
+        runner: (state, node) => {
+          if (node.content.size > 0) return spec.toMarkdown.runner(state, node);
+          state.openNode("paragraph");
+          state.addNode("text", undefined, "");
+          state.closeNode();
+        },
+      },
+    };
+  },
+);
+
 function hiddenCharacterWidget(sign: string): () => HTMLElement {
   return () => {
     const widget = document.createElement("span");
@@ -338,6 +362,55 @@ const hiddenCharacterSigns = $prose(
 );
 
 type MarkdownReport = (markdown: string) => void;
+
+function blockedAddressWidget(address: string): () => HTMLElement {
+  return () => {
+    const widget = document.createElement("span");
+    widget.className = BLOCKED_ADDRESS_CLASS;
+    widget.textContent = ` (${visibleBodyText(address)})`;
+    return widget;
+  };
+}
+
+const blockedLinkOf = (node: ProseNode | null | undefined) =>
+  node?.marks.find(
+    (mark) =>
+      mark.type.name === LINK_MARK_NAME &&
+      allowedAddress(String(mark.attrs.href)) === null,
+  );
+
+// The address of a link that is not made is shown as text after its label,
+// as the page shows it; the kept markdown is not changed (0090/FR-005).
+const blockedLinkAddresses = $prose(
+  () =>
+    new Plugin({
+      key: new PluginKey("BODY_BLOCKED_ADDRESSES"),
+      props: {
+        decorations: ({ doc }) => {
+          const widgets: Decoration[] = [];
+          doc.descendants((parent, parentPosition) => {
+            if (!parent.isTextblock) return;
+            parent.forEach((child, offset, index) => {
+              const mark = blockedLinkOf(child);
+              if (mark === undefined) return;
+              if (mark.isInSet(parent.maybeChild(index + 1)?.marks ?? [])) {
+                return;
+              }
+              widgets.push(
+                Decoration.widget(
+                  parentPosition + 1 + offset + child.nodeSize,
+                  blockedAddressWidget(String(mark.attrs.href)),
+                  { side: 1 },
+                ),
+              );
+            });
+            return false;
+          });
+          return DecorationSet.create(doc, widgets);
+        },
+      },
+    }),
+);
 
 // Called after each update of the view that changed the document, so a save
 // made at once after a keystroke still sees the change.
@@ -397,7 +470,9 @@ function bodyRules(options: MarkdownEditorOptions, report: MarkdownReport) {
       .use(safeLinkRendering)
       .use(textImageRendering)
       .use(visibleHtmlRendering)
+      .use(emptyLineAsEmptyText)
       .use(hiddenCharacterSigns)
+      .use(blockedLinkAddresses)
       .use(documentChanges(report));
   };
 }

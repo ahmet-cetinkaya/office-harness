@@ -241,6 +241,7 @@ for (const address of HOSTILE_ADDRESSES) {
     const target = editor.locator(".blocked-link");
 
     await expect(target).toHaveCount(1);
+    await expect(editor).toContainText(`bad (${address})`);
     await expect(editor.locator("a[href]")).toHaveCount(0);
     await expect(editor.locator("[href]")).toHaveCount(0);
     await target.click();
@@ -688,4 +689,56 @@ test("a table row dragged by its handle moves, and the drop inserts no text (009
     ["a", "b", "head", "other", "rowone", "rowtwo"].sort(),
   );
   await expect(page.locator(".crepe-drop-cursor")).toBeHidden();
+});
+
+for (const marker of ["[ ]", "[x]"]) {
+  test(`typed task items ${marker} keep every item and every letter (0090/FR-004)`, async ({
+    page,
+  }) => {
+    const { card, editor } = await openEditor(page, "");
+
+    await editor.click();
+    await page.keyboard.type(`- ${marker} first task item`);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("second task item");
+    await save(card);
+
+    const kept = await keptNote(page);
+    expect(kept).toMatch(/^[-*] \[[ x]\] first task item$/m);
+    expect(kept).toMatch(/^[-*] (\[[ x]\] )?second task item$/m);
+  });
+}
+
+test("a task item typed after a paragraph keeps the paragraph and both items (0090/FR-004)", async ({
+  page,
+}) => {
+  const { card, editor } = await openEditor(page, "");
+
+  await editor.click();
+  await page.keyboard.type("intro words");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- [ ] one item");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two item");
+  await save(card);
+
+  const kept = await keptNote(page);
+  expect(kept).toContain("intro words");
+  expect(kept).toMatch(/^[-*] \[ \] one item$/m);
+  expect(kept).toMatch(/^[-*] (\[ \] )?two item$/m);
+});
+
+test("an opened task list keeps both items after a one-word edit (0090/FR-004)", async ({
+  page,
+}) => {
+  const { card, editor } = await openEditor(page, "- [ ] first\n- [x] second");
+
+  await editor.getByText("first").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" more");
+  await save(card);
+
+  const kept = await keptNote(page);
+  expect(kept).toMatch(/^[-*] \[ \] first more$/m);
+  expect(kept).toMatch(/^[-*] \[x\] second$/m);
 });

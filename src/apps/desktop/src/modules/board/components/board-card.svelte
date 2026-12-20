@@ -268,12 +268,12 @@
       data-part="meta"
       aria-hidden="true"
       dir="auto"
-      class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mut"
+      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mut"
     >
       {#if assigneeName !== null}
         <span
           data-part="assignee"
-          class="inline-flex items-center gap-1 font-medium text-fg"
+          class="inline-flex max-w-full min-w-0 items-center gap-1 font-medium text-fg"
         >
           {#if assigneeLook !== null}
             <span class="block w-[18px] shrink-0"
@@ -285,25 +285,32 @@
               >{initialsOf(assigneeName)}</span
             >
           {/if}
-          {assigneeName}
+          <span class="min-w-0 [overflow-wrap:anywhere]">{assigneeName}</span>
         </span>
       {/if}
       {#if showProject && projectName !== null}
         <span
           data-part="project"
-          class="inline-flex h-[19px] items-center rounded-[10px] border border-line bg-s1 px-2 text-fg"
+          title={projectName}
+          class="block h-[19px] max-w-full min-w-0 truncate rounded-[10px] border border-line bg-s1 px-2 leading-[17px] text-fg"
           >{projectName}</span
         >
       {/if}
       {#if card.commentCount > 0}
-        <span data-part="count" class="inline-flex items-center gap-1">
+        <span
+          data-part="count"
+          class="inline-flex max-w-full min-w-0 items-center gap-1 [overflow-wrap:anywhere]"
+        >
           <svg viewBox="0 0 16 16" class="size-3.5" fill="currentColor"
             ><path d="M2 2h12v9H8l-3 3v-3H2z" /></svg
           >{countText(card.commentCount, "comment")}
         </span>
       {/if}
       {#if card.attachmentCount > 0}
-        <span data-part="count" class="inline-flex items-center gap-1">
+        <span
+          data-part="count"
+          class="inline-flex max-w-full min-w-0 items-center gap-1 [overflow-wrap:anywhere]"
+        >
           <svg viewBox="0 0 16 16" class="size-3.5" fill="currentColor"
             ><path d="M4 1h6l3 3v11H4z" /></svg
           >{countText(card.attachmentCount, "attachment")}
@@ -311,7 +318,12 @@
       {/if}
     </div>
   {/if}
-  <p data-part="changed" aria-hidden="true" dir="auto" class="text-xs text-mut">
+  <p
+    data-part="changed"
+    aria-hidden="true"
+    dir="auto"
+    class="min-w-0 text-xs [overflow-wrap:anywhere] text-mut"
+  >
     {shortChangerText(card.changer)}{#if changedTime !== null}<span
         >,
         <time datetime={changedTime.iso} title={changedTime.full}

@@ -351,3 +351,46 @@ test("with the keyboard alone the person opens a card, edits its title and body,
     { title: "Fixed by keyboard", note: "A body typed by keyboard." },
   ]);
 });
+
+const NARROW_WITH_PANEL = [
+  { width: 960, height: 540 },
+  { width: 1000, height: 600 },
+  { width: 360, height: 800 },
+  { width: 640, height: 360 },
+];
+const LONG_NAMES = ["Documentation of the whole site", "Docs", "X".repeat(40)];
+
+test("every part of every card stays inside its card at 960 and 1000 px with the agent panel open, at 360 px, and at 200% zoom (0090/SC-002)", async ({
+  page,
+}) => {
+  const projects = LONG_NAMES.map((name, index) => ({
+    id: `project-${index}`,
+    name,
+    folder: `/work/${index}`,
+  }));
+  const cards = Array.from({ length: 32 }, (_, index) => ({
+    title: `A card with a title number ${index}`,
+    note: "A short note that shows as the excerpt of the card",
+    status: STATUSES[index % STATUSES.length],
+    projectId: projects[index % projects.length].id,
+    assigneeId: index % 2 === 0 ? ADA.id : BOB.id,
+    commentCount: index % 3,
+    attachmentCount: index % 2,
+    changedAt: Date.now() - 60_000,
+  }));
+  await openBoard(page, cards, { projects });
+
+  for (const viewport of NARROW_WITH_PANEL) {
+    await page.setViewportSize(viewport);
+    await expect(titleButton(page, cards[0].title)).toBeVisible();
+    const outside = await page.evaluate(() =>
+      [...document.querySelectorAll("li[data-card-id]")].flatMap((card) => {
+        const edge = card.getBoundingClientRect().right;
+        return [...card.querySelectorAll("[data-part], button")]
+          .filter((part) => part.getBoundingClientRect().right > edge + 0.5)
+          .map((part) => part.getAttribute("data-part") ?? part.tagName);
+      }),
+    );
+    expect(outside, `${viewport.width} px`).toEqual([]);
+  }
+});
