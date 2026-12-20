@@ -2,10 +2,12 @@
 
 use std::collections::HashSet;
 
-use board_domain::{Card, CardId, CardPatch, Changer};
+use board_domain::{
+    Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId, CommentText,
+};
 
 use crate::common::errors::BoardApplicationError;
-use crate::common::models::{CardSummary, NewCard};
+use crate::common::models::{CardSummary, NewCard, NewComment};
 
 /// The kept cards of the board.
 pub trait BoardStore: Send + Sync {
@@ -63,6 +65,51 @@ pub trait BoardStore: Send + Sync {
         live_agent_ids: &HashSet<String>,
         live_project_ids: &HashSet<String>,
     ) -> Result<Vec<Card>, BoardApplicationError>;
+
+    /// The comments of a card, oldest first.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn comments(&self, card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError>;
+
+    /// # Errors
+    /// `Storage`.
+    fn comment(&self, id: CommentId) -> Result<Option<Comment>, BoardApplicationError>;
+
+    /// Keeps a comment and the time it was made. It does not change the card:
+    /// its version, revision, changer, and activity stay.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError>;
+
+    /// Keeps the new text and the time of the edit. `None` when the comment
+    /// is not there.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn edit_comment(
+        &self,
+        id: CommentId,
+        text: &CommentText,
+    ) -> Result<Option<Comment>, BoardApplicationError>;
+
+    /// Removes the comment and keeps a `comment_removed` entry in the activity
+    /// of its card for the remover; false when it is not there.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn delete_comment(
+        &self,
+        id: CommentId,
+        remover: &Changer,
+    ) -> Result<bool, BoardApplicationError>;
+
+    /// The activity of a card, newest first, at most `ACTIVITY_CAP` entries.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn activity(&self, card_id: CardId) -> Result<CardActivity, BoardApplicationError>;
 
     /// # Errors
     /// `Storage`.

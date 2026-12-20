@@ -185,9 +185,17 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_session_processes.command_display", "store"),
     ("audit_actions.detail", "net"),
     ("audit_actions.result", "net"),
+    // A comment and an activity value hold the text of a card change or of a
+    // comment, which the frame replaced; the names are copied from stored
+    // names (derived).
+    ("board_activity.actor_name", "derived"),
+    ("board_activity.new_value", "frame"),
+    ("board_activity.old_value", "frame"),
     ("board_cards.changed_by_name", "derived"),
     ("board_cards.note", "frame"),
     ("board_cards.title", "frame"),
+    ("board_comments.author_name", "derived"),
+    ("board_comments.text", "frame"),
     ("notification_notifications.agent_name", "derived"),
     ("notification_notifications.detail", "derived"),
     ("notification_needs_you.report_text", "derived"),
@@ -400,6 +408,18 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_cards.project_id",
     "board_cards.request_key",
     "board_cards.status",
+    // The card of an entry or a comment, the kind and the actor kind (one of
+    // a few constants), the author kind, the id of the author agent (checked
+    // against the office), and the ids that a comment mentions (kept only
+    // when they name an agent of the office).
+    "board_activity.actor",
+    "board_activity.card_id",
+    "board_activity.kind",
+    "board_comments.author",
+    "board_comments.author_agent_id",
+    "board_comments.card_id",
+    "board_comments.id",
+    "board_comments.mention_ids",
     "hierarchy_kept_entries.delivery_id",
     "hierarchy_kept_entries.entry_id",
     "hierarchy_kept_entries.target_id",

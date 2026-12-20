@@ -5,9 +5,10 @@
 //! cap: the file checks and the import rules own that.
 
 use board_application::common::errors::BoardApplicationError;
-use board_domain::{CardId, CardStatus};
+use board_domain::{ActivityKind, CardId, CardStatus, Changer};
 use rusqlite::{Connection, Transaction, params};
 
+use super::activity_rows::{self, FieldChange};
 use super::board_repository::{corrupt, storage_failure};
 
 const KIND_CARDS: &str = "cards";
@@ -132,6 +133,15 @@ pub fn write(
                 ],
             )
             .map_err(|error| storage_failure(&error))?;
+        // A backup carries no activity, so the history of an imported card
+        // starts as that of a card made before the board kept it.
+        activity_rows::record(
+            transaction,
+            &card.id,
+            &[FieldChange::of(ActivityKind::HistoryNotKept)],
+            &Changer::Office,
+        )
+        .map_err(|error| storage_failure(&error))?;
     }
     Ok(())
 }

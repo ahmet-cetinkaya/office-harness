@@ -19,6 +19,12 @@ pub enum BoardApplicationError {
     Conflict { current: Box<CardSummary> },
     #[error("the card is gone")]
     NotFound,
+    #[error("the card already has {cap} comments, the comment cap")]
+    CommentCapReached { cap: u32 },
+    #[error("the comment is gone")]
+    CommentGone,
+    #[error("only the person's own comment can be edited")]
+    NotOwnComment,
     #[error("storage failure: {message}")]
     Storage {
         message: String,

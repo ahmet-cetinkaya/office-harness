@@ -6,9 +6,9 @@ use board_application::common::errors::BoardApplicationError;
 use std::collections::HashSet;
 
 use board_application::common::interfaces::{BoardStore, OfficeDirectory};
-use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard};
+use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard, NewComment};
 use board_application::services::BoardLock;
-use board_domain::{Card, CardPatch, Changer};
+use board_domain::{Card, CardActivity, CardPatch, Changer, Comment, CommentId, CommentText};
 use serde_json::{Map, Value, json};
 use wire::ErrorCode;
 
@@ -89,6 +89,7 @@ impl BoardStore for MemoryCards {
             revision: 1,
             created_at: Some(STORED_AT),
             changed_at: Some(STORED_AT),
+            comment_count: 0,
         };
         self.rows()
             .push((card.clone(), new_card.request_key.clone()));
@@ -161,6 +162,39 @@ impl BoardStore for MemoryCards {
             }
         }
         Ok(cleared)
+    }
+
+    // The requests for comments come with the presentation of comments.
+    fn comments(&self, _card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError> {
+        Ok(Vec::new())
+    }
+
+    fn comment(&self, _id: CommentId) -> Result<Option<Comment>, BoardApplicationError> {
+        Ok(None)
+    }
+
+    fn add_comment(&self, _comment: &NewComment) -> Result<Comment, BoardApplicationError> {
+        unreachable!("no handler adds a comment yet")
+    }
+
+    fn edit_comment(
+        &self,
+        _id: CommentId,
+        _text: &CommentText,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        Ok(None)
+    }
+
+    fn delete_comment(
+        &self,
+        _id: CommentId,
+        _remover: &Changer,
+    ) -> Result<bool, BoardApplicationError> {
+        Ok(false)
+    }
+
+    fn activity(&self, _card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
+        Ok(CardActivity::default())
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {

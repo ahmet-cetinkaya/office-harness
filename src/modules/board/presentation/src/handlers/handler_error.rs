@@ -57,10 +57,13 @@ impl HandlerError {
                     .join("; "),
                 ..Self::plain(ErrorCode::Invalid, "")
             },
-            BoardApplicationError::CapReached { cap } => Self {
+            BoardApplicationError::CapReached { cap }
+            | BoardApplicationError::CommentCapReached { cap } => Self {
                 fields: Some(json!([{ "cap": cap }])),
                 ..Self::plain(ErrorCode::Invalid, message)
             },
+            BoardApplicationError::NotOwnComment => Self::plain(ErrorCode::Refused, message),
+            BoardApplicationError::CommentGone => Self::not_found(message),
             BoardApplicationError::Conflict { current } => Self {
                 fields: Some(json!({ "current": card_summary_json(&current) })),
                 ..Self::plain(ErrorCode::Conflict, requester.conflict_message())
