@@ -105,9 +105,26 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
 
+      # The session shim tests need unprivileged user namespaces. Ubuntu 24.04
+      # restricts them with AppArmor; the key is absent on other runners.
+      - name: Allow user namespaces
+        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      # On Linux a test that cannot make the namespaces fails instead of
+      # skipping (0080 D10).
       - name: Rust tests
         if: steps.changes.outputs.rust == 'true'
+        env:
+          OFFICE_REQUIRE_CONFINE_TESTS: ${{ runner.os == 'Linux' && '1' || '' }}
         run: cargo test --workspace
+
+      # The unhidden start needs the fault hook, which is off by default.
+      - name: Session shim fallback
+        if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
+        env:
+          OFFICE_REQUIRE_CONFINE_TESTS: '1'
+        run: cargo test -p office-harnessd --features confine-fault --test confine_fallback
 
       # Records which way the pseudo terminal of each OS goes for the status
       # reports of pi (0053 D8); the line is in the test output.
