@@ -306,15 +306,32 @@ async fn archived_target_item(
             } else {
                 ConfirmationAction::RestoreAgent
             };
-            Ok(new_item(
+            let mut item = new_item(
                 caller,
                 action,
                 ConfirmationTargetKind::Agent,
                 target.to_string(),
                 text_of(&entry, "name"),
-            ))
+            );
+            if is_delete {
+                item.expected_agent_ids = archived_below(state, target).await?;
+            }
+            Ok(item)
         }
     }
+}
+
+/// The ids of the archived agents that a permanent delete of `target` takes
+/// with it, as the item shows them and the accept confirms them.
+async fn archived_below(state: &ServerState, target: AgentId) -> Result<Vec<String>, Rejection> {
+    let guard = state.archive_guard.clone();
+    let below = spawn_blocking(move || guard.archived_below(target))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(Rejection::Unreadable)?;
+    let mut ids: Vec<String> = below.iter().map(ToString::to_string).collect();
+    ids.sort();
+    Ok(ids)
 }
 
 async fn team_delete_item(

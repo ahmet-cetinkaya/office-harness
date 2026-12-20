@@ -33,6 +33,12 @@ const TARGET_OUTSIDE: &str = "the target is no longer in the subtree of the aski
 const TARGET_GONE: &str = "the target no longer exists";
 const VALUES_CHANGED: &str = "the command, the folder, or the project of the agent changed";
 
+/// A target or an asker that went, or a set that changed, since the request:
+/// the item shows stale (FR-005).
+fn stale(reason: &str) -> Outcome {
+    Outcome::ended(ConfirmationState::Stale, reason)
+}
+
 /// Whether the user connection routes `kind` here, ahead of the
 /// notification gateway that answers the rest of `needs_you.`.
 pub(super) fn is_confirm_request(kind: &str) -> bool {
@@ -127,10 +133,10 @@ async fn accepted(state: &ServerState, item: &ConfirmationItem) -> Outcome {
     match response {
         Response::Success { .. } => approve_granted_values(state, item).await,
         Response::Failure {
-            code: ErrorCode::Conflict,
+            code: ErrorCode::Conflict | ErrorCode::NotFound,
             message,
             ..
-        } => Outcome::ended(ConfirmationState::Stale, message),
+        } => stale(&message),
         Response::Failure { message, .. } => Outcome::ended(ConfirmationState::Refused, message),
     }
 }
@@ -150,7 +156,7 @@ async fn checked_again(state: &ServerState, item: &ConfirmationItem) -> Result<(
         .map_err(|error| refused(&error.to_string()))?;
     let asker = item.asker_id;
     let Some(asker_row) = rows.iter().find(|row| row.agent_id == asker) else {
-        return Err(refused(ASKER_GONE));
+        return Err(stale(ASKER_GONE));
     };
     if !has_role_for(asker_row.role, item.action) {
         return Err(refused(ASKER_ROLE_LOST));
@@ -194,12 +200,12 @@ async fn target_in_subtree(
     let asker = item.asker_id;
     match item.action {
         ConfirmationAction::ArchiveAgent | ConfirmationAction::GrantSecret => {
-            let target = agent_target(item).ok_or_else(|| refused(TARGET_GONE))?;
-            check_descendant(rows, asker, target).map_err(|_| refused(TARGET_OUTSIDE))?;
+            let target = agent_target(item).ok_or_else(|| stale(TARGET_GONE))?;
+            check_descendant(rows, asker, target).map_err(|_| stale(TARGET_OUTSIDE))?;
             Ok(Some(target))
         }
         ConfirmationAction::RestoreAgent | ConfirmationAction::DeleteAgent => {
-            let target = agent_target(item).ok_or_else(|| refused(TARGET_GONE))?;
+            let target = agent_target(item).ok_or_else(|| stale(TARGET_GONE))?;
             let guard = state.archive_guard.clone();
             let in_subtree = spawn_blocking(move || guard.is_archived_in_subtree(asker, target))
                 .await
@@ -208,7 +214,7 @@ async fn target_in_subtree(
             if in_subtree {
                 Ok(None)
             } else {
-                Err(refused(TARGET_OUTSIDE))
+                Err(stale(TARGET_OUTSIDE))
             }
         }
         ConfirmationAction::DeleteTeam => {
@@ -216,8 +222,8 @@ async fn target_in_subtree(
             let lead = rows
                 .iter()
                 .find(|row| team.is_some() && row.team_id == team && row.role == Some(Role::Lead))
-                .ok_or_else(|| refused(TARGET_GONE))?;
-            check_descendant(rows, asker, lead.agent_id).map_err(|_| refused(TARGET_OUTSIDE))?;
+                .ok_or_else(|| stale(TARGET_GONE))?;
+            check_descendant(rows, asker, lead.agent_id).map_err(|_| stale(TARGET_OUTSIDE))?;
             Ok(Some(lead.agent_id))
         }
         ConfirmationAction::OwnChange => Ok(Some(asker)),
@@ -296,7 +302,7 @@ async fn check_fingerprint(
     target: Option<AgentId>,
 ) -> Result<(), Outcome> {
     let Some(target) = target else {
-        return Err(Outcome::ended(ConfirmationState::Refused, TARGET_GONE));
+        return Err(stale(TARGET_GONE));
     };
     let reader = state.clone();
     let current = spawn_blocking(move || current_fingerprint(&reader, target))
@@ -306,7 +312,7 @@ async fn check_fingerprint(
     if current.is_some() && current == item.target_fingerprint {
         Ok(())
     } else {
-        Err(Outcome::ended(ConfirmationState::Stale, VALUES_CHANGED))
+        Err(stale(VALUES_CHANGED))
     }
 }
 
@@ -354,7 +360,14 @@ fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>)
                 "expected_team_id": item.expected_team_id,
             }),
         ),
-        ConfirmationAction::DeleteAgent => ("agent.delete", json!({ "agent_id": target })),
+        ConfirmationAction::DeleteAgent => (
+            "agent.delete",
+            json!({
+                "agent_id": target,
+                "include_descendants": true,
+                "descendant_count": item.expected_agent_ids.len(),
+            }),
+        ),
         ConfirmationAction::DeleteTeam => (
             "team.delete",
             json!({

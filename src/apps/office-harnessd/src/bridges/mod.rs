@@ -121,7 +121,9 @@ pub use idle_sleep_gate::{
 };
 pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
-pub use needs_you_confirmations::{ARCHIVED_REASON, DELETED_REASON, outcome_line};
+pub use needs_you_confirmations::{
+    ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,
+};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,

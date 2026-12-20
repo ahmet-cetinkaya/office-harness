@@ -72,6 +72,13 @@ const PERSONA_SET: &str = "agent.persona.set";
 const BOARD_PREFIX: &str = "board.";
 const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the person only; an agent may read, save, switch, and delete schedules";
 
+/// The reason of a request that only the person makes (0074/FR-008).
+pub(super) const PERSON_ONLY: &str = "only the person does this";
+
+/// The requests that FR-008 keeps to the person: settings, holds, the answer
+/// to a confirmation item, and every write of a secret.
+const PERSON_ONLY_PREFIXES: [&str; 4] = ["settings.", "hold.", "needs_you.", "secret."];
+
 /// What the connection of an agent says about a request it will not run.
 pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";
 
@@ -109,6 +116,8 @@ enum Refusal {
     NotAllowed,
     /// The type is allowed but not served yet.
     NotYet,
+    /// A type that only the person sends (0074/FR-008).
+    PersonOnly,
     /// A schedule request that stays the person's: Run now, or a type the
     /// agent route does not answer (0025/FR-014 as modified by 0035).
     ScheduleRequest,
@@ -189,6 +198,11 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
         Refusal::ScheduleRequest
+    } else if PERSON_ONLY_PREFIXES
+        .iter()
+        .any(|prefix| request.kind.starts_with(prefix))
+    {
+        Refusal::PersonOnly
     } else {
         // `{:?}` quotes and escapes, so an embedded newline cannot fake a log
         // line of its own.
@@ -385,6 +399,7 @@ pub(super) fn smuggled_field(fields: &serde_json::Map<String, Value>) -> Option<
 fn refusal_reason(refusal: &Refusal, kind: &str) -> String {
     match refusal {
         Refusal::NotAllowed => NOT_ALLOWED.to_owned(),
+        Refusal::PersonOnly => PERSON_ONLY.to_owned(),
         Refusal::ScheduleRequest => PERSON_ONLY_SCHEDULE_REQUEST.to_owned(),
         Refusal::NotYet => format!(
             "{} is not available to agents yet",

@@ -16,7 +16,9 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, PendingValue, SessionId, SettingKey,
 };
-use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event};
+use agent_presentation::{
+    AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event, definition_changed_event,
+};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
 use hierarchy_application::queries::tree::RowPlace;
@@ -44,10 +46,10 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge, PendingApplyHook,
-    PersonRefusalJournal, RETRY_START_REQUEST, ScheduleBridge, StatusOrder, StoppingFlag,
-    SystemClock, TaskOrder, TempHooks, TempSnapshot, TerminalEvents, take_recorded_events,
-    temp_changed_event,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge,
+    PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal, RETRY_START_REQUEST,
+    ScheduleBridge, StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks, TempSnapshot,
+    TerminalEvents, take_recorded_events, temp_changed_event,
 };
 use crate::sweep::{ServerStopping, SweepGate};
 
@@ -466,10 +468,30 @@ impl AgentGateway {
         change: &DefinitionChange,
     ) -> Result<DefinitionSaved, DefinitionError> {
         let _scope = ActorScope::enter(Actor::User);
-        self.agents
+        let saved = self
+            .agents
             .use_cases()
             .update_definition
-            .handle_approved_if_named(agent, change, None)
+            .handle_approved_if_named(agent, change, None)?;
+        self.publish_definition_changed(&saved);
+        Ok(saved)
+    }
+
+    /// Tells every client of a kept definition change that no request
+    /// carries the answer of, as a change of the person does.
+    fn publish_definition_changed(&self, saved: &DefinitionSaved) {
+        if saved.changed.is_empty() {
+            return;
+        }
+        let task = self
+            .agents
+            .use_cases()
+            .current_task
+            .handle(saved.agent.id)
+            .ok()
+            .flatten();
+        self.events
+            .publish(&definition_changed_event(&saved.agent, task.as_ref()));
     }
 
     /// Keeps an accepted own change of `field` until `agent` stops.
@@ -770,6 +792,9 @@ impl AgentGateway {
                 schedules.switch_off_agent_schedules();
             }
         }
+        if request.kind == PROJECT_DELETE_REQUEST && matches!(response, Response::Success { .. }) {
+            self.stale_project_items(request);
+        }
         if request.kind == DELETE_REQUEST || request.kind == PROJECT_DELETE_REQUEST {
             // The board cards that named the agent, a temp that ended
             // included, or the project lose that link (0029/FR-003). It is
@@ -802,6 +827,14 @@ impl AgentGateway {
             start,
             changed,
             is_persona_changed,
+        }
+    }
+
+    /// The open items that asked to delete the project become stale.
+    fn stale_project_items(&self, request: &Request) {
+        if let Some(project_id) = request.fields.get("project_id").and_then(Value::as_str) {
+            self.needs_you
+                .stale_confirmations_of_target(project_id, PROJECT_DELETED_REASON);
         }
     }
 

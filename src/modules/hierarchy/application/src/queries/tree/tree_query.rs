@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use hierarchy_domain::entities::TeamId;
-use hierarchy_domain::{ArchivedRow, Role, Team, TreeRow};
+use hierarchy_domain::{ArchivedRow, Role, Team, TreeRow, archived_below};
 use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
@@ -100,6 +100,22 @@ impl TreeQuery {
             .into_iter()
             .map(|entry| entry.row)
             .collect())
+    }
+
+    /// The archived agents below `agent_id` by last place that were archived
+    /// in its set, as a permanent delete takes them; empty when the agent is
+    /// not archived.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn archived_below(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Vec<AgentId>, HierarchyApplicationError> {
+        let Some(archive) = &self.archive else {
+            return Ok(Vec::new());
+        };
+        Ok(archived_below(&archive.archived()?.agents, agent_id).unwrap_or_default())
     }
 
     /// # Errors

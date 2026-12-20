@@ -60,6 +60,21 @@ fn the_key_includes_asker_action_target_and_secret_name() {
 }
 
 #[test]
+fn an_own_change_has_the_key_of_an_own_change_of_the_same_field_only() {
+    let mut command = item(1, ConfirmationAction::OwnChange, "t");
+    command.raw_new_command = Some("one".to_owned());
+    let mut folder = item(1, ConfirmationAction::OwnChange, "t");
+    folder.raw_new_folder = Some("/one".to_owned());
+    let mut both = command.clone();
+    both.raw_new_folder = Some("/two".to_owned());
+
+    assert!(command.has_key_of(&command.clone()));
+    assert!(!command.has_key_of(&folder));
+    assert!(both.has_key_of(&command));
+    assert!(both.has_key_of(&folder));
+}
+
+#[test]
 fn an_item_involves_its_asker_and_its_agent_target_only() {
     let target = AgentId::from_u128(9);
     let agent_item = item(1, ConfirmationAction::ArchiveAgent, &target.to_string());

@@ -79,6 +79,29 @@ pub trait ConfirmationStore: Send + Sync {
         at: Timestamp,
     ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError>;
 
+    /// Makes every open item whose target is `target_id`, an agent, a team,
+    /// or a project, stale. The items as they are now.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn make_stale_of_target(
+        &self,
+        target_id: &str,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError>;
+
+    /// Makes every item that a stop left in `deciding` stale: the accept
+    /// that claimed it never ended. The items as they are now.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn make_deciding_stale(
+        &self,
+        reason: &str,
+        at: Timestamp,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError>;
+
     /// Makes every open grant item for the agent target stale. The items as
     /// they are now.
     ///

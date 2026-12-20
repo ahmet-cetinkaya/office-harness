@@ -403,3 +403,87 @@ async fn the_person_reads_the_pending_change_until_it_is_cancelled() {
         "{cleared}"
     );
 }
+
+/// SC-004: a newer own change that follows an accepted one changes nothing
+/// until it is accepted itself.
+#[tokio::test]
+async fn a_second_own_change_waits_for_its_own_accept() {
+    let mut fixture = fixture().await;
+    let first = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    fixture.confirm(&first).await;
+    let second = fixture.opened(json!({"command": "ceo3"})).await;
+
+    let waiting = fixture
+        .client
+        .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
+        .await;
+    assert_eq!(
+        waiting["result"]["pending_command"], NEW_COMMAND,
+        "{waiting}"
+    );
+
+    fixture.confirm(&second).await;
+    let waiting = fixture
+        .client
+        .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
+        .await;
+    assert_eq!(waiting["result"]["pending_command"], "ceo3", "{waiting}");
+}
+
+/// B2: an accepted own change tells every client with
+/// `agent.definition.changed`, as a change of the definition does.
+#[tokio::test]
+async fn an_accepted_own_change_tells_the_clients() {
+    let mut fixture = fixture().await;
+    let mut watcher = fixture.office.client().await;
+    let item_id = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    fixture.stop_ceo().await;
+
+    let accepted = fixture.confirm(&item_id).await;
+
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+    let event = watcher.next_event("agent.definition.changed").await;
+    assert_eq!(event["agent"]["id"], fixture.ceo_id, "{event}");
+    assert_eq!(event["agent"]["command"], NEW_COMMAND, "{event}");
+}
+
+/// B2: a waiting own change that applies at the next start tells the clients
+/// as well.
+#[tokio::test]
+async fn an_applied_waiting_own_change_tells_the_clients() {
+    let mut fixture = fixture().await;
+    let mut watcher = fixture.office.client().await;
+    let item_id = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    fixture.confirm(&item_id).await;
+    fixture.stop_ceo().await;
+
+    fixture.client.start(&fixture.ceo_id).await;
+
+    let event = watcher.next_event("agent.definition.changed").await;
+    assert_eq!(event["agent"]["command"], NEW_COMMAND, "{event}");
+}
+
+/// Q2, FR-004: a folder item and a command item wait side by side, and a
+/// newer command item replaces only the older command item.
+#[tokio::test]
+async fn an_item_replaces_only_an_item_of_the_same_field() {
+    let mut fixture = fixture().await;
+    let folder = fixture.folder("beside");
+    let command_item = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    let folder_item = fixture.opened(json!({"working_folder": folder})).await;
+    assert_eq!(open_items(&mut fixture.client).await.len(), 2);
+
+    let newer = fixture.opened(json!({"command": "ceo3"})).await;
+
+    let open: Vec<String> = open_items(&mut fixture.client)
+        .await
+        .iter()
+        .map(|item| item["item_id"].as_str().expect("id").to_owned())
+        .collect();
+    assert_eq!(open.len(), 2, "{open:?}");
+    assert!(
+        open.contains(&folder_item) && open.contains(&newer),
+        "{open:?}"
+    );
+    assert!(!open.contains(&command_item), "{open:?}");
+}

@@ -22,6 +22,7 @@ use support::secret_agents::{
 };
 
 const SWITCH: &str = "agents_change_structure";
+const PERSON_ONLY_REASON: &str = "only the person does this";
 const SWITCH_OFF_REASON: &str = "the person switched off agent changes of the office structure";
 const SECRET_NAME: &str = "API_KEY";
 const PLACEHOLDER: &str = "[secret API_KEY]";
@@ -255,34 +256,59 @@ async fn a_member_an_agent_with_no_role_an_actor_field_and_a_field_are_refused_a
     }
 }
 
-/// SC-008: what stays the person's is refused for a CEO and recorded.
+/// SC-008, FR-008: what stays the person's is refused for a CEO with the
+/// reason that only the person does it, and recorded.
 #[tokio::test]
 async fn person_only_requests_stay_refused_for_a_ceo_and_are_recorded() {
     let mut fixture = fixture().await;
     let ceo_id = fixture.ceo_id.clone();
     let requests = [
         ("settings.set", json!({"key": SWITCH, "value": "off"})),
-        ("hold.office", json!({"held": true})),
+        ("hold.set", json!({})),
+        ("hold.release", json!({})),
         ("needs_you.confirm", json!({"item_id": "x", "accept": true})),
-        ("secret.get", json!({"name": SECRET_NAME})),
         (
-            "agent.create",
-            json!({"name": "Boss", "command": "ceo", "role": {"kind": "ceo"}}),
+            "secret.set",
+            json!({"name": SECRET_NAME, "value": FIRST_VALUE}),
         ),
+        ("secret.delete", json!({"name": SECRET_NAME})),
     ];
     for (kind, fields) in requests {
-        let before = actions_of(&mut fixture.client, &ceo_id).await.len();
+        let before = refusals(&mut fixture.client, &ceo_id).await;
 
         let answer = call(&fixture.ceo, kind, &fields).await;
 
-        assert_eq!(answer["ok"], false, "{kind}: {answer}");
-        // `secret.get` records its refusal as a secret read (0026).
+        let (code, message) = error_text(&answer);
+        assert_eq!(code, "refused", "{kind}: {answer}");
+        assert_eq!(message, PERSON_ONLY_REASON, "{kind}: {answer}");
         assert_eq!(
-            actions_of(&mut fixture.client, &ceo_id).await.len(),
+            refusals(&mut fixture.client, &ceo_id).await,
             before + 1,
             "{kind}: {answer}"
         );
     }
+}
+
+/// FR-008: an agent that asks to create a CEO is refused and recorded.
+#[tokio::test]
+async fn a_create_of_a_ceo_by_a_ceo_is_refused_and_recorded() {
+    let mut fixture = fixture().await;
+    let ceo_id = fixture.ceo_id.clone();
+    let before = refusals(&mut fixture.client, &ceo_id).await;
+
+    let answer = call(
+        &fixture.ceo,
+        "agent.create",
+        &json!({"name": "Boss", "command": "ceo", "role": {"kind": "ceo"}}),
+    )
+    .await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(
+        refusals(&mut fixture.client, &ceo_id).await,
+        before + 1,
+        "{answer}"
+    );
 }
 
 #[tokio::test]

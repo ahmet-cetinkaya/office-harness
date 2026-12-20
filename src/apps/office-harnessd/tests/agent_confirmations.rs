@@ -13,13 +13,16 @@
 mod support;
 
 use hierarchy_domain::Role;
+use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::archive_office::{ok, place, running_placed};
-use support::office_client::{Client, Office, error_text};
+use support::office_client::{Client, Leave, Office, error_text};
 use support::secret_agents::{Caller, actions_of, call, kind_entries, running_agent, save};
 
 const SECRET_VALUE: &str = "s3cr3t-value-0074";
 const MAX_OPEN_ITEMS: usize = 10;
+const STRUCTURE_SWITCH: &str = "agents_change_structure";
+const SWITCH_OFF_REASON: &str = "the person switched off agent changes of the office structure";
 
 /// A CEO over the team `Web` (running lead `Lead`, stopped members `Ann` and
 /// `Ben`) and the team `Ops` (stopped lead `Olga`).
@@ -31,6 +34,7 @@ struct Fixture {
     lead_id: String,
     lead: Caller,
     ops: String,
+    olga: String,
     ann: String,
     ben: String,
 }
@@ -71,6 +75,7 @@ async fn fixture() -> Fixture {
         lead_id,
         lead,
         ops,
+        olga,
         ann,
         ben,
     }
@@ -444,4 +449,405 @@ async fn a_hold_set_after_the_request_refuses_the_accept_of_an_archived_target()
             .await
             .contains(&ann)
     );
+}
+
+/// A stopped member `name` in the team of `lead`.
+async fn member_under(fixture: &mut Fixture, name: &str, lead: &str) -> String {
+    let member = stopped(&fixture.office, &mut fixture.client, name).await;
+    place(&fixture.office, &member, Role::Member, Some(lead));
+    member
+}
+
+/// The asker's view of one item, with its state and reason.
+async fn listed_item(caller: &Caller, item_id: &str) -> Value {
+    let answer = call(caller, "confirmation.list", &json!({})).await;
+    answer["result"]["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["item_id"] == item_id)
+        .expect("the item is listed")
+        .clone()
+}
+
+/// The open confirmation item `item_id` as the person's Needs you shows it.
+async fn open_item(client: &mut Client, item_id: &str) -> Value {
+    confirmations(client)
+        .await
+        .into_iter()
+        .find(|item| item["item_id"] == item_id)
+        .expect("the item is open")
+}
+
+/// B1: a permanent delete of an archived lead that has an archived set below
+/// it shows that set at the request and runs after the accept.
+#[tokio::test]
+async fn a_permanent_delete_of_an_archived_lead_runs_with_the_set_below_it() {
+    let mut fixture = fixture().await;
+    let olga = fixture.olga.clone();
+    let mia = member_under(&mut fixture, "Mia", &olga).await;
+    let archive = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": olga})).await;
+    let archived = confirm(&mut fixture.client, &archive, true).await;
+    assert_eq!(archived["result"]["state"], "accepted", "{archived}");
+
+    let delete = opened(&fixture.ceo, "agent.delete", &json!({"agent_id": olga})).await;
+
+    assert_eq!(
+        open_item(&mut fixture.client, &delete).await["expected_agent_ids"],
+        json!([mia])
+    );
+    let deleted = confirm(&mut fixture.client, &delete, true).await;
+    assert_eq!(deleted["result"]["state"], "accepted", "{deleted}");
+    assert_eq!(
+        ids_of(&mut fixture.client, "agent.list_archived")
+            .await
+            .len(),
+        0
+    );
+}
+
+/// SC-011: a restore of an archived agent changes nothing before the accept
+/// and brings the agent back after it.
+#[tokio::test]
+async fn a_restore_runs_the_shown_action_after_the_accept() {
+    let mut fixture = fixture().await;
+    let ann = fixture.ann.clone();
+    let archive = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
+    confirm(&mut fixture.client, &archive, true).await;
+    let restore = opened(&fixture.ceo, "agent.restore", &json!({"agent_id": ann})).await;
+    assert!(
+        ids_of(&mut fixture.client, "agent.list_archived")
+            .await
+            .contains(&ann)
+    );
+
+    let accepted = confirm(&mut fixture.client, &restore, true).await;
+
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+    assert!(
+        ids_of(&mut fixture.client, "agent.list")
+            .await
+            .contains(&ann)
+    );
+    assert!(
+        !ids_of(&mut fixture.client, "agent.list_archived")
+            .await
+            .contains(&ann)
+    );
+}
+
+/// SC-004: a team delete and a project delete run after the accept.
+#[tokio::test]
+async fn a_team_delete_and_a_project_delete_run_after_the_accept() {
+    let mut fixture = fixture().await;
+    let ops = fixture.ops.clone();
+    let team = opened(&fixture.ceo, "team.delete", &json!({"team_id": ops})).await;
+    let folder = format!("{}/doomed", fixture.office.work_path());
+    std::fs::create_dir_all(&folder).expect("folder");
+    let project = ok(
+        &mut fixture.client,
+        "project.create",
+        json!({"name": "Doomed", "folder": folder}),
+    )
+    .await;
+    let project_id = project["id"].clone();
+    let doomed = opened(
+        &fixture.ceo,
+        "project.delete",
+        &json!({"project_id": project_id}),
+    )
+    .await;
+
+    let team_answer = confirm(&mut fixture.client, &team, true).await;
+    let project_answer = confirm(&mut fixture.client, &doomed, true).await;
+
+    assert_eq!(team_answer["result"]["state"], "accepted", "{team_answer}");
+    assert_eq!(
+        project_answer["result"]["state"], "accepted",
+        "{project_answer}"
+    );
+    let tree = ok(&mut fixture.client, "hierarchy.tree", json!({})).await;
+    assert!(
+        !tree["teams"]
+            .as_array()
+            .expect("teams")
+            .iter()
+            .any(|entry| entry["id"] == ops)
+    );
+    let projects = ok(&mut fixture.client, "project.list", json!({})).await;
+    assert!(
+        !projects
+            .as_array()
+            .expect("projects")
+            .iter()
+            .any(|entry| entry["id"] == project_id)
+    );
+}
+
+/// SC-004: an agent added below the archive target before the accept makes
+/// the item stale and nothing changes.
+#[tokio::test]
+async fn an_agent_added_below_the_archive_target_makes_the_item_stale() {
+    let mut fixture = fixture().await;
+    let olga = fixture.olga.clone();
+    let item_id = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": olga})).await;
+    member_under(&mut fixture, "Nia", &olga).await;
+
+    let answer = confirm(&mut fixture.client, &item_id, true).await;
+
+    assert_eq!(answer["result"]["state"], "stale", "{answer}");
+    assert!(
+        ids_of(&mut fixture.client, "agent.list")
+            .await
+            .contains(&olga)
+    );
+    assert_eq!(listed_item(&fixture.ceo, &item_id).await["state"], "stale");
+}
+
+/// SC-004: a refusal at the accept is told to the asker with its reason.
+#[tokio::test]
+async fn a_refusal_at_the_accept_is_told_to_the_asker() {
+    let mut fixture = fixture().await;
+    let ann = fixture.ann.clone();
+    let item_id = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
+    fixture.client.set_setting(STRUCTURE_SWITCH, "off").await;
+
+    let answer = confirm(&mut fixture.client, &item_id, true).await;
+
+    assert_eq!(answer["result"]["state"], "refused", "{answer}");
+    assert_eq!(answer["result"]["reason"], SWITCH_OFF_REASON, "{answer}");
+    fixture.client.set_setting(STRUCTURE_SWITCH, "on").await;
+    let listed = listed_item(&fixture.ceo, &item_id).await;
+    assert_eq!(listed["state"], "refused", "{listed}");
+    assert_eq!(listed["reason"], SWITCH_OFF_REASON, "{listed}");
+    assert!(
+        ids_of(&mut fixture.client, "agent.list")
+            .await
+            .contains(&ann)
+    );
+}
+
+/// SC-004: a request that follows an accepted one changes nothing until it is
+/// accepted itself, for an archive, a grant, and a project delete.
+#[tokio::test]
+async fn a_request_after_an_accepted_one_changes_nothing_until_it_is_accepted() {
+    let mut fixture = fixture().await;
+    let (ann, ben, olga) = (
+        fixture.ann.clone(),
+        fixture.ben.clone(),
+        fixture.olga.clone(),
+    );
+
+    let first = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
+    confirm(&mut fixture.client, &first, true).await;
+    let second = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ben})).await;
+    assert!(
+        ids_of(&mut fixture.client, "agent.list")
+            .await
+            .contains(&ben)
+    );
+    confirm(&mut fixture.client, &second, true).await;
+    assert!(
+        ids_of(&mut fixture.client, "agent.list_archived")
+            .await
+            .contains(&ben)
+    );
+
+    save(&mut fixture.client, "KEY_ONE", SECRET_VALUE).await;
+    save(&mut fixture.client, "KEY_TWO", SECRET_VALUE).await;
+    let grant_one = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &json!({"name": "KEY_ONE", "agent_id": olga}),
+    )
+    .await;
+    confirm(&mut fixture.client, &grant_one, true).await;
+    let grant_two = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &json!({"name": "KEY_TWO", "agent_id": olga}),
+    )
+    .await;
+    let grants = ok(&mut fixture.client, "secret.list", json!({})).await;
+    assert_eq!(grants["secrets"][1]["grants"], json!([]), "{grants}");
+    confirm(&mut fixture.client, &grant_two, true).await;
+    let grants = ok(&mut fixture.client, "secret.list", json!({})).await;
+    assert_eq!(grants["secrets"][1]["grants"][0]["agent_id"], olga);
+
+    let items = archived_target_items(&mut fixture, &ann, "after").await;
+    let has_project = |listed: &Value| {
+        listed
+            .as_array()
+            .expect("projects")
+            .iter()
+            .any(|entry| entry["name"] == "after")
+    };
+    let still_listed = ok(&mut fixture.client, "project.list", json!({})).await;
+    assert!(has_project(&still_listed), "{still_listed}");
+    confirm(&mut fixture.client, &items[2], true).await;
+    let gone = ok(&mut fixture.client, "project.list", json!({})).await;
+    assert!(!has_project(&gone), "{gone}");
+}
+
+/// SC-010: the grant item marks what no person approved and what an agent
+/// changed, and shows no mark for a value that the person set.
+#[tokio::test]
+async fn a_grant_item_marks_agent_changes_and_unapproved_values() {
+    let mut fixture = fixture().await;
+    let (ben, lead_id) = (fixture.ben.clone(), fixture.lead_id.clone());
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    let grant = json!({"name": "DEPLOY_KEY", "agent_id": ben});
+
+    let by_person = ok(
+        &mut fixture.client,
+        "agent.update",
+        json!({"agent_id": ben, "command": "ben --person"}),
+    )
+    .await;
+    assert_eq!(by_person["command"], "ben --person");
+    let shown = opened(&fixture.ceo, "secret.grant", &grant).await;
+    let item = open_item(&mut fixture.client, &shown).await;
+    assert_eq!(item["command_mark"], "none", "{item}");
+
+    let changed = call(
+        &fixture.ceo,
+        "agent.update",
+        &json!({"agent_id": ben, "command": "ben --fast"}),
+    )
+    .await;
+    assert_eq!(changed["ok"], true, "{changed}");
+    let shown = opened(&fixture.ceo, "secret.grant", &grant).await;
+    let item = open_item(&mut fixture.client, &shown).await;
+    assert_eq!(item["command_mark"], "changed_by_agent", "{item}");
+    assert!(
+        item["mark_detail"]
+            .as_str()
+            .is_some_and(|detail| detail.starts_with("ceo")),
+        "{item}"
+    );
+
+    let created = call(
+        &fixture.ceo,
+        "agent.create",
+        &json!({"name": "Kit", "command": "ben",
+                "working_folder": fixture.office.work_path(),
+                "role": {"kind": "member", "parent_agent_id": lead_id}}),
+    )
+    .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let kit = created["result"]["id"].as_str().expect("id").to_owned();
+    let shown = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &json!({"name": "DEPLOY_KEY", "agent_id": kit}),
+    )
+    .await;
+    let item = open_item(&mut fixture.client, &shown).await;
+    assert_eq!(item["command_mark"], "never_approved", "{item}");
+    assert_eq!(item["folder_mark"], "never_approved", "{item}");
+}
+
+/// N4: a secret that was deleted between the request and the accept makes the
+/// item stale, not refused.
+#[tokio::test]
+async fn a_secret_deleted_before_the_accept_makes_the_grant_stale() {
+    let mut fixture = fixture().await;
+    let ben = fixture.ben.clone();
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    let item_id = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &json!({"name": "DEPLOY_KEY", "agent_id": ben}),
+    )
+    .await;
+    ok(
+        &mut fixture.client,
+        "secret.delete",
+        json!({"name": "DEPLOY_KEY"}),
+    )
+    .await;
+
+    let answer = confirm(&mut fixture.client, &item_id, true).await;
+
+    assert_eq!(answer["result"]["state"], "stale", "{answer}");
+}
+
+/// N4: a project or a team that the person deletes while its item is open
+/// makes the item stale at once, and the asker hears it.
+#[tokio::test]
+async fn a_project_or_team_deleted_by_the_person_makes_its_open_item_stale() {
+    let mut fixture = fixture().await;
+    let (ops, olga) = (fixture.ops.clone(), fixture.olga.clone());
+    let folder = format!("{}/gone", fixture.office.work_path());
+    std::fs::create_dir_all(&folder).expect("folder");
+    let project = ok(
+        &mut fixture.client,
+        "project.create",
+        json!({"name": "Gone", "folder": folder}),
+    )
+    .await;
+    let project_item = opened(
+        &fixture.ceo,
+        "project.delete",
+        &json!({"project_id": project["id"]}),
+    )
+    .await;
+    let team_item = opened(&fixture.ceo, "team.delete", &json!({"team_id": ops})).await;
+
+    ok(
+        &mut fixture.client,
+        "project.delete",
+        json!({"project_id": project["id"]}),
+    )
+    .await;
+    ok(
+        &mut fixture.client,
+        "team.delete",
+        json!({"team_id": ops, "confirm": true, "expected_agent_ids": [olga]}),
+    )
+    .await;
+
+    for item_id in [project_item, team_item] {
+        assert_eq!(listed_item(&fixture.ceo, &item_id).await["state"], "stale");
+        let late = confirm(&mut fixture.client, &item_id, true).await;
+        assert_eq!(error_text(&late).0, "conflict", "{late}");
+    }
+}
+
+/// N1: an item that a crash left in `deciding` is stale after the next start,
+/// so it neither stays on the screen nor runs a second time.
+#[tokio::test]
+async fn an_item_left_deciding_by_a_crash_is_stale_after_the_start() {
+    let fixture = fixture().await;
+    let ann = fixture.ann.clone();
+    let item_id = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
+    let Fixture { office, client, .. } = fixture;
+    drop(client);
+
+    let office =
+        Box::pin(
+            office.restart_editing(Leave::ByCrash, ServerOptions::default(), |database| {
+                let connection = rusqlite::Connection::open(database).expect("database");
+                connection
+                    .execute(
+                        "UPDATE notification_confirmations SET state = 'deciding' WHERE id = ?1",
+                        [&item_id],
+                    )
+                    .expect("deciding");
+            }),
+        )
+        .await;
+
+    let mut client = office.client().await;
+    assert_eq!(confirmations(&mut client).await.len(), 0);
+    let connection =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    let state: String = connection
+        .query_row(
+            "SELECT state FROM notification_confirmations WHERE id = ?1",
+            [&item_id],
+            |row| row.get(0),
+        )
+        .expect("the item");
+    assert_eq!(state, "stale");
 }

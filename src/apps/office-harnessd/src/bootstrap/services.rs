@@ -241,6 +241,7 @@ pub fn start_with(
     needs_you_bridge.forget_deleted_agents();
     prune_decided_confirmations(&notification.confirmations, log);
     needs_you_bridge.connect_confirmations(notification.confirmations.clone());
+    needs_you_bridge.stale_interrupted_confirmations();
     needs_you_bridge.stale_confirmations_of_deleted_agents();
     let notification_bridge = NotificationBridge::new(
         notification.create.clone(),

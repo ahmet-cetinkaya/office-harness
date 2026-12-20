@@ -30,6 +30,7 @@ const RESULT_WAIT: Duration = Duration::from_secs(60);
 const KEEPS_RUNNING: &str = "echo running; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 const ALREADY_RUNNING: &str = "the agent is already running";
+const NOT_INTERRUPTED: &str = "the agent is no longer interrupted";
 const TASK_SESSION_ID: &str = "0b9d6b0e-6c9a-4d0e-9d3e-2f5a7a1c0001";
 const TERMINAL_TEXT: &str = "terminal-line-0074";
 
@@ -301,6 +302,33 @@ async fn a_continue_of_a_running_descendant_is_refused_as_already_running() {
         refusals.iter().any(|entry| entry["result"]
             .as_str()
             .is_some_and(|text| text.contains(ALREADY_RUNNING))),
+        "{refusals:?}"
+    );
+    fixture.office.serving.stop().await;
+}
+
+/// DV-3: a continue works only on an interrupted descendant; a stopped one is
+/// refused on the agent route with the reason and the refusal is recorded.
+#[tokio::test]
+async fn a_continue_of_a_stopped_descendant_is_refused_as_no_longer_interrupted() {
+    let mut fixture = fixture().await;
+    fixture.office.clis.add("sleeper", "sleep 60\n");
+    let stopped = fixture
+        .client
+        .create_agent(&fixture.office, "Sleeper", "sleeper", None)
+        .await;
+    place(&fixture.office, &stopped, Role::Lead, Some(&fixture.ceo_id));
+
+    let answer = call(&fixture.ceo, "agent.resume", &json!({"agent_id": stopped})).await;
+
+    let (code, message) = error_text(&answer);
+    assert_eq!(code, "refused", "{answer}");
+    assert_eq!(message, NOT_INTERRUPTED);
+    let refusals = fixture.refusals().await;
+    assert!(
+        refusals.iter().any(|entry| entry["result"]
+            .as_str()
+            .is_some_and(|text| text.contains(NOT_INTERRUPTED))),
         "{refusals:?}"
     );
     fixture.office.serving.stop().await;

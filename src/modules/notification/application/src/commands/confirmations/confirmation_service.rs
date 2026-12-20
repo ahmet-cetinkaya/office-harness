@@ -130,6 +130,31 @@ impl ConfirmationService {
         self.store.make_stale_for(agent_id, reason, self.now())
     }
 
+    /// The team or the project was deleted: its open items become stale.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn make_stale_of_target(
+        &self,
+        target_id: &str,
+        reason: &str,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        self.store
+            .make_stale_of_target(target_id, reason, self.now())
+    }
+
+    /// The office started again: an item that the last run left in
+    /// `deciding` never ended, so it becomes stale.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn make_deciding_stale(
+        &self,
+        reason: &str,
+    ) -> Result<Vec<ConfirmationItem>, NotificationApplicationError> {
+        self.store.make_deciding_stale(reason, self.now())
+    }
+
     /// The target's command, folder, or project changed: its open grant items
     /// become stale.
     ///
