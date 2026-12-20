@@ -146,11 +146,13 @@ Why P2: some people find a dark scene at night tiring, and some work at night an
 
 ## Assumptions
 
+A1, A2, A4, A5, A7, and A8 are owner decisions of 2026-12-21 (Clarifications); A3 and A6 are accepted assumptions (Open questions).
+
 - **A1** The local time of the computer that shows the window sets the phase, not the time of the office server or of an agent's computer: the look is for the person who looks at it.
 - **A2** The phases use fixed hours (dawn 06:00 to 07:00, day 07:00 to 18:00, dusk 18:00 to 19:00, night 19:00 to 06:00), the same all year and everywhere. Sunrise and sunset by place would need the person's location, which office-harness does not ask for and does not send anywhere (0005/PB-5).
-- **A3** The look applies on top of the theme (FR-004): the light theme has a light day and a darker night, and the dark theme a dark day and a darker night. The look never changes the theme.
-- **A4** Dawn and dusk last one hour each and change in 60 steps, one per minute, so each step is too small to notice and the scene draws at most one extra frame per minute.
-- **A5** Every lamp is lit at night, whatever the status of the agent at its desk: the status shows on the plate and the laptop, and a lamp that followed the status would add a second meaning to a decoration (0032 Terms, Character).
+- **A3** The look applies on top of the theme (FR-004): the light theme has a light day and a darker night, and the dark theme a dark day and a darker night. The look never changes the theme, and the palette of 0071 and 0083 changes neither look.
+- **A4** Dawn and dusk last one hour each and change in 60 steps, one per minute, each drawn in one frame with no fade, so each step is too small to notice and the scene draws at most one extra frame per minute. The lamps switch once per phase, at 18:30 and at 06:30.
+- **A5** Every lamp is lit at night, whatever the status of the agent at its desk: the status shows on the plate and the laptop, and a lamp that followed the status would add a second meaning to a decoration (0032 Terms, Character). The laptops keep the light of 0089/FR-007, only for working agents.
 - **A6** The sky in a window is a plain color per look and step: light blue by day, warm at dawn and dusk, dark blue at night, with no sun, moon, stars, clouds, or weather.
 - **A7** The default Office light is "Follow the time of day", because the owner asked for it; a person who dislikes it picks "Always day".
 - **A8** The Office light is stored per OS user beside the theme choice and is not office data, as for the theme choice of 0083.
@@ -168,15 +170,16 @@ Why P2: some people find a dark scene at night tiring, and some work at night an
 
 ## Clarifications
 
+- Q (OQ-1): Which clock and which hours set the phase? → A: The local clock of the computer that shows the window, with fixed hours: dawn 06:00 to 07:00, day 07:00 to 18:00, dusk 18:00 to 19:00, and night 19:00 to 06:00 (Terms, Phase; A1, A2; FR-001). Owner decision, 2026-12-21.
+- Q (OQ-3): Smooth or stepped change at dawn and dusk? → A: A gradual change over one hour, in 60 steps of one minute, each step drawn in one frame with no fade; the lamps switch once, on at 18:30 and off at 06:30 (Terms, Step; A4; FR-003). Owner decision, 2026-12-21.
+- Q (OQ-4): Can the person turn it off or pin a look? → A: Yes: an "Office light" card after "Theme" in Appearance, with "Follow the time of day" (default), "Always day", and "Always night", saved per OS user (A7, A8; FR-007, FR-008). Owner decision, 2026-12-21.
+- Q (OQ-5): Do the lamps follow the agent's status at night? → A: No: every floor lamp and desk lamp is lit at night, and the laptops show their light as in 0089/FR-007, only for working agents (A5; FR-002). Owner decision, 2026-12-21.
+
 ## Open questions
 
-The owner proxy decides each; the recommended answer is in force as an assumption until then.
+None open. The owner kept the recommended answer of OQ-2 and OQ-6 as accepted assumptions on 2026-12-21; a later change can still revise them.
 
-- **OQ-1: Which clock and which hours set the phase?** Recommended: the local clock of the computer that shows the window, with fixed hours (A1, A2). Alternatives: sunrise and sunset by the person's location (needs a location, which the app does not ask for), or by the time zone's typical latitude (wrong for wide time zones).
-- **OQ-2: How does the look work with the Light and Dark themes?** Recommended: on top of the theme, each theme with a day and a night look (A3, FR-004). Alternatives: night always shows the dark scene, which makes the scene ignore the person's Light choice at night; or day and night only in one theme.
-- **OQ-3: Smooth or stepped change at dawn and dusk?** Recommended: a gradual change over one hour, in steps of one minute, with the lamps switched once at the half hour (A4, FR-003). Alternative: a single switch at 07:00 and 19:00, which is cheaper still but looks abrupt when the person watches.
-- **OQ-4: Can the person turn it off or pin a look?** Recommended: yes, an "Office light" card with "Follow the time of day" (default), "Always day", and "Always night" (A7, FR-007, FR-008). Alternatives: no setting; or the same card with "Always day" as the default.
-- **OQ-5: Do the lamps follow the agent's status at night?** Recommended: no, every lamp is lit at night (A5). Alternative: a desk lamp is lit only while its agent is not asleep and has not exited, which reads well but gives a decoration a meaning that only some desks can show.
-- **OQ-6: How much detail in the window sky?** Recommended: a plain color per look and step (A6). Alternative: stars and a moon at night, more art to draw and check for contrast, with no added fact.
+- **OQ-2: How does the look work with the Light and Dark themes?** Accepted assumption A3: on top of the theme, each theme with its own day look and night look, and the palette of 0071 and 0083 changes neither (FR-004). Alternatives not taken: night always shows the dark scene, which makes the scene ignore the person's Light choice at night; or day and night only in one theme.
+- **OQ-6: How much detail in the window sky?** Accepted assumption A6: a plain sky color per look and step. Alternative not taken: stars and a moon at night, more art to draw and check for contrast, with no added fact.
 
 ## Deviations

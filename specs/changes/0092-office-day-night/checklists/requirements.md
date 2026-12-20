@@ -1,12 +1,12 @@
 # Requirements checklist: 0092
 
-Checked on 2026-12-20 against `SPEC.md` (status: draft, shape: full).
+Checked on 2026-12-21 against `SPEC.md` (status: draft, shape: full).
 
 ## Content quality
 
 - [x] No implementation detail: the rules name looks, phases, times, contrast, and frames, not code, libraries, or file layout.
 - [x] Focused on what the person sees: the light of the Office view at each local time, and one Settings card.
-- [x] All sections of a full spec are present, with Open questions for the owner proxy.
+- [x] All sections of a full spec are present; Clarifications record the owner decisions of 2026-12-21.
 
 ## Requirement completeness
 
@@ -17,11 +17,11 @@ Checked on 2026-12-20 against `SPEC.md` (status: draft, shape: full).
 - [x] Eight `PRESERVED` statements (PB-1 to PB-8): arrangement, no new fact, motion, light direction, app colors, theme choice, budgets, no new scene data.
 - [x] Edge cases cover daylight saving time, a time zone change, sleep and wake, a hidden window, two windows, reduce motion, forced colors, an invalid or failed save, a floor with no lamp, the Preparing text or error, and an unconnected window.
 - [x] Every visible state of the User experience table is covered by an `FR-###` or a scenario.
-- [x] Assumptions A1 to A9 record each default; the six product choices are Open questions with a recommended answer.
+- [x] Assumptions A1 to A9 record each default; of the six product choices, OQ-1, OQ-3, OQ-4, and OQ-5 are owner decisions in Clarifications, and OQ-2 and OQ-6 are accepted assumptions (A3, A6).
 
 ## Readiness
 
-- [x] No `[NEEDS CLARIFICATION]` marker; the open product choices have recommended answers in force as assumptions.
+- [x] No `[NEEDS CLARIFICATION]` marker and no open question; the requirements match the owner decisions (Terms Phase and Step, FR-001 to FR-003, FR-007, FR-008).
 - [x] Terminology is consistent: "phase", "day look", "night look", "step", "lamp", "Office light", "contrast items".
 - [x] Size: 8 added `FR-###`, within the limit of 10. The Settings card touches a second capability; the split is proposed and declined under Out of scope.
 
