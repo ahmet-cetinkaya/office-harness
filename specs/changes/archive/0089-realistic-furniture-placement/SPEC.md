@@ -1,27 +1,27 @@
 ---
-status: draft
+status: shipped
 shape: small
 capability: office-furniture
 supersedes:
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-20
 ---
 
 # 0089: Furniture that stands where it would in a real office
 
 ## Intent
 
-In the Isometric Office view, some room props of 0064 look placed at random: a cabinet stands alone in the middle of the floor, a water point stands between two desks, and seating floats in a gap of the last row of desks. The owner asks that the furniture stands where a person would put it in a real office. Each room prop of the open floor now backs onto a side wall and faces into the room, so the floor between the desks stays clear. This modifies the placement rules of [Office furniture](../../office-furniture/SPEC.md) (change 0064).
+In the Isometric Office view, some room props of 0064 look placed at random: a cabinet stands alone in the middle of the floor, a water point stands between two desks, and seating floats in a gap of the last row of desks. The owner asks that the furniture stands where a person would put it in a real office. Each room prop of the open floor now backs onto a side wall and faces into the room, so the floor between the desks stays clear. This modifies the placement rules of [Office furniture](../../../office-furniture/SPEC.md) (change 0064).
 
 The owner also reports that the computer on each desk looks like a tablet: its lid stands at the character's side with its dark screen toward the viewer. The desk laptop now reads as a laptop seen from the front: a keyboard on a base, and a lid open toward the viewer, its screen to the character and its back to the viewer.
 
 ## Terms
 
-| Term      | Meaning                                                                                                                                                                       |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Side wall | The left wall or the right wall of a floor's room. On a team floor, the part of the left wall inside the lead room belongs to the lead room.                                   |
-| Open floor | The floor of a room outside a lead room and outside the CEO's office.                                                                                                        |
-| Walkway   | The floor between the desks of a room: between two columns of desks, between two rows of desks, and in a gap of a row that has fewer desks than columns.                       |
+| Term       | Meaning                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Side wall  | The left wall or the right wall of a floor's room. On a team floor, the part of the left wall inside the lead room belongs to the lead room.             |
+| Open floor | The floor of a room outside a lead room and outside the CEO's office.                                                                                    |
+| Walkway    | The floor between the desks of a room: between two columns of desks, between two rows of desks, and in a gap of a row that has fewer desks than columns. |
 
 ## Requirements
 
@@ -36,11 +36,12 @@ The owner also reports that the computer on each desk looks like a tablet: its l
 #### The desk laptop
 
 - **0089/FR-006**: WHILE the Office view shows the Isometric style, THE SYSTEM SHALL draw an open laptop on a desk as a base with a keyboard toward the character and a lid hinged at the front of the base, leaning toward the viewer at about 110 degrees from the keyboard, so that its screen faces the character and its back faces the viewer, with the back of the keyboard in view over the lid.
-- **0089/FR-007**: WHILE an agent works, THE SYSTEM SHALL show the light of its laptop's screen on the back of the lid and over the top edge of the lid; WHILE the laptop is open and the agent does not work, THE SYSTEM SHALL show the lid without that light.
-- **0089/FR-008**: WHILE an agent has exited, THE SYSTEM SHALL draw its laptop closed, with the lid folded flat on the base, lower than an open lid.
+- **0089/FR-007**: WHILE an agent works, THE SYSTEM SHALL show the light of its laptop's screen on the back of the lid and over the top edge of the lid; WHILE the laptop is open and the agent does not work, THE SYSTEM SHALL show the lid without that light. This sets where the lit screen of 0032 ("working: the laptop screen is lit") shows on the new lid; it does not change when the screen is lit.
+- **0089/FR-008**: WHILE an agent has exited, THE SYSTEM SHALL draw its laptop closed, with the lid folded flat on the base, lower than an open lid. This sets how the closed laptop of 0032 ("exited: the laptop is closed") looks with the new lid; it does not change when the laptop is closed.
 
 ### MODIFIED
 
+- **0064/FR-001** (US1): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show on each floor, the CEO floor, every team floor, and the No team floor alike, visible room props of new kinds WHERE FR-005 leaves room for them; SHALL let room props stand inside the CEO's office beside the CEO's desk or, for the right prop, against the right wall of the office (0089/FR-004), and keep that office in its place; and SHALL place room props inside a lead room only as FR-004 says. (modified by 0089: the right prop of the CEO's office stands against the right wall of the office, not beside the CEO's desk)
 - **0064/FR-002** (US1): THE SYSTEM SHALL decide the arrangement of a floor only from the floor's team (for a team floor) or the floor's kind (for the CEO floor and the No team floor), the number of desk columns of the floor, and the number of desks that show on it; SHALL show the same arrangement for the same inputs after a restart, in every window of the same width, and in both themes; SHALL NOT let the arrangement depend on the time, on chance, on the floor's number or place in the building, on another floor, on the team's name, or on which agents the desks show; WHILE the number of desk columns and of desks stays the same, SHALL change, at a change of width, the kind of no room prop of the arrangement, and the place of none relative to the desks, or for a prop against a side wall relative to that wall (0089/FR-005), except a prop that FR-005 leaves out or brings back; and SHALL vary the arrangement with the team, so that floors of different teams show different arrangements at least as often as SC-002 sets. (modified by 0089: a prop against a side wall keeps its place relative to its wall, not to the desks)
 - **0064/SC-002:** Over 1,000 new offices, each with 10 teams of 8 agents in a middle region 1200 CSS px wide, at most 10 percent of the pairs of team floors do not show different arrangements. (modified by 0089: was "In 9 of 10 new offices, at most 1 pair of team floors does not show different arrangements"; a room that keeps its furniture against the walls has fewer natural places, so fewer arrangements differ)
 - **0064/A11:** Room props may stand inside the CEO's office beside the CEO's desk, because the compact CEO office is wider than its one desk; the right one stands against the right wall of the office (0089/FR-004); the office keeps its place and its size. (modified by 0089: "beside the CEO's desk" no longer sets the place of the right prop)
