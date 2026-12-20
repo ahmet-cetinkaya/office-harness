@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-hierarchy
 supersedes:
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-20
 ---
 
 # 0088: The CEO stays awake and wakes its team
@@ -213,4 +213,5 @@ Decided by gate on the owner's behalf, 2026-12-20. No question is open.
 
 ## Deviations
 
-None.
+- **DV-1 (0074/FR-009, 0074 US4 scenario 1, 0074/SC-007, 0002/FR-008), found in planning, 2026-12-20; the plan gate confirms it.** The Context above says that 0074 lets a CEO continue a stopped descendant only. Before it shipped, 0074 was changed to say interrupted (0074 DV-3, the owner's decision of 2026-12-18: a stopped agent is started with `agent.start`), and the agent continue takes only that status. The startup report lists interrupted agents, so 0074 already covers what US4 needs. This change therefore makes no change to 0074/FR-009, to 0074 US4 scenario 1, or to 0074/SC-007, and adds only the sleep and the wake to 0002/FR-008. A CEO does not continue a stopped descendant.
+- **DV-2 (capability), found in planning, 2026-12-20; the plan gate confirms it.** The capability `agent-hierarchy` already holds 31 requirements, so the requirements of this change go to a new living spec, `ceo-keep-awake`. The modified requirements stay in their own living specs.
