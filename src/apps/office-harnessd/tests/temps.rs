@@ -442,8 +442,18 @@ async fn the_person_creates_a_temp_that_starts_in_its_own_worktree_and_gets_its_
         .iter()
         .filter_map(|entry| entry["action"].as_str())
         .collect();
+    let (names, not_hidden) = support::without_not_hidden(names);
     assert_eq!(names, ["create", "start", "directive"], "{actions:?}");
-    assert_eq!(actions[2]["actor"], "user");
+    assert_eq!(
+        not_hidden,
+        support::not_hidden_entries_for(1),
+        "{actions:?}"
+    );
+    let directive = actions
+        .iter()
+        .find(|entry| entry["action"] == "directive")
+        .expect("the directive entry");
+    assert_eq!(directive["actor"], "user");
 
     // A done report that no parent receives ends the temp too.
     let sender = sender_of(&records, "worker").await;

@@ -36,6 +36,39 @@ pub fn config_in(folder: &TempDir) -> Config {
     Config::at(folder.path().join("office"))
 }
 
+/// The entry the office records for a start whose private files are not
+/// hidden (0080/FR-009).
+pub const NOT_HIDDEN_ACTION: &str = "private_files_not_hidden";
+
+/// Whether a session started on this machine is hidden.
+#[cfg(target_os = "linux")]
+pub fn sessions_start_hidden() -> bool {
+    confine_gate::sessions_start_hidden()
+}
+
+/// Only Linux hides the private files of a session for now (0080 A9).
+#[cfg(not(target_os = "linux"))]
+pub const fn sessions_start_hidden() -> bool {
+    false
+}
+
+/// The action names without the not hidden entries, and how many there were.
+/// The office records such an entry as soon as it knows: before the start
+/// entry when the system refuses up front, after it when the shim reports
+/// later. So a test counts them instead of fixing their place.
+pub fn without_not_hidden<'a>(names: impl IntoIterator<Item = &'a str>) -> (Vec<&'a str>, usize) {
+    let (not_hidden, kept): (Vec<&str>, Vec<&str>) = names
+        .into_iter()
+        .partition(|name| *name == NOT_HIDDEN_ACTION);
+    (kept, not_hidden.len())
+}
+
+/// How many not hidden entries the given number of starts and continues
+/// record on this machine.
+pub fn not_hidden_entries_for(starts: usize) -> usize {
+    if sessions_start_hidden() { 0 } else { starts }
+}
+
 /// The arguments of a CLI start without the office settings file that a
 /// `claude` session gets (0024): the last `--settings <file>` pair.
 pub fn without_hook_settings(arguments: &[String]) -> Vec<String> {

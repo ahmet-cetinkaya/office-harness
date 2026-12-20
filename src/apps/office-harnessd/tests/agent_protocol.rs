@@ -21,17 +21,6 @@ use support::fake_cli::FakeClis;
 use support::running_office::{ServingOffice, serve_office_with};
 use support::wire_client::WireClient;
 
-#[cfg(target_os = "linux")]
-fn sessions_start_hidden() -> bool {
-    support::confine_gate::sessions_start_hidden()
-}
-
-/// Only Linux hides the private files of a session for now (0080 A9).
-#[cfg(not(target_os = "linux"))]
-const fn sessions_start_hidden() -> bool {
-    false
-}
-
 const QUIET_PERIOD_MS: u64 = 400;
 /// The quiet period of the status-sequence test: far above the 0.1 s before
 /// the exit and far below the 3 s pause.
@@ -133,6 +122,17 @@ async fn next_event(client: &mut WireClient, kind: &str, agent_id: &str) -> Valu
         let message = client.receive_json().await;
         if message["type"] == kind && event_agent(&message) == agent_id {
             return message;
+        }
+    }
+}
+
+/// The next recorded entry of the agent that is not a not hidden entry, which
+/// may come before or after the start it belongs to.
+async fn next_person_entry(client: &mut WireClient, agent_id: &str) -> Value {
+    loop {
+        let event = next_event(client, "action.recorded", agent_id).await;
+        if event["entry"]["action"] != support::NOT_HIDDEN_ACTION {
+            return event;
         }
     }
 }
@@ -699,17 +699,16 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
         .iter()
         .map(|entry| entry["action"].as_str().expect("action"))
         .collect();
-    let mut expected = vec!["create", "start"];
-    // A start where the private files cannot be hidden is recorded after
-    // the start (0080/FR-009).
-    if !sessions_start_hidden() {
-        expected.push("private_files_not_hidden");
-    }
-    expected.extend(["stop", "archive", "delete"]);
-    assert_eq!(names, expected, "{actions}");
+    let (names, not_hidden) = support::without_not_hidden(names);
+    assert_eq!(
+        names,
+        ["create", "start", "stop", "archive", "delete"],
+        "{actions}"
+    );
+    assert_eq!(not_hidden, support::not_hidden_entries_for(1), "{actions}");
     for entry in entries {
         // The office itself records that a start was not hidden.
-        let actor = if entry["action"] == "private_files_not_hidden" {
+        let actor = if entry["action"] == support::NOT_HIDDEN_ACTION {
             "office"
         } else {
             "user"
@@ -719,7 +718,7 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
         assert_eq!(entry["result"], "ok");
         assert!(entry["at"].as_i64().expect("time") > 0);
     }
-    let started_entry = next_event(&mut observer, "action.recorded", &agent_id).await;
+    let started_entry = next_person_entry(&mut observer, &agent_id).await;
     assert_eq!(started_entry["entry"]["action"], "start");
 
     let bad = call(&mut client, 6, "agent.actions", json!({"agent_id": "nope"})).await;

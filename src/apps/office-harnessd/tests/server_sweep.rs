@@ -256,6 +256,16 @@ impl Scenario {
         Connection::open(self.config.database_path()).expect("database")
     }
 
+    /// The pids of `count` stand-in CLIs and their helpers, once each has
+    /// written its pid and each pid was found.
+    fn stand_in_pids(&self, count: usize) -> Option<Vec<u32>> {
+        let mut pids = self.pids_in("cli-pids");
+        let clis = pids.len();
+        pids.extend(self.pids_in("helper-pids"));
+        let is_complete = clis >= count && pids.len() >= count * 2 && !pids.contains(&0);
+        is_complete.then_some(pids)
+    }
+
     fn pids_in(&self, name: &str) -> Vec<u32> {
         fs::read_to_string(self.records.path().join(name))
             .unwrap_or_default()
@@ -270,25 +280,22 @@ impl Scenario {
     /// their pids and the office stored an open identity for each of those
     /// processes, then remembers them for the cleanup.
     async fn wait_for_stored_processes(&mut self, count: usize) -> Vec<Mark> {
-        let pids = wait_for("the pids of the stand-ins", || {
-            let mut pids = self.pids_in("cli-pids");
-            let clis = pids.len();
-            pids.extend(self.pids_in("helper-pids"));
-            (clis >= count && pids.len() >= count * 2).then_some(pids)
-        })
-        .await;
-        let listed: Vec<String> = pids.iter().map(u32::to_string).collect();
-        let open_rows = format!(
-            "SELECT COUNT(*) FROM agent_session_processes \
-             WHERE state = 'open' AND pid IN ({})",
-            listed.join(", ")
-        );
-        wait_for("the stored identities of the stand-ins", || {
+        // The pids are looked up again on each try: a stand-in in a session
+        // names itself by its pid in its own namespace, and a lookup that
+        // misses once must not hold a wrong pid for the whole wait.
+        let pids = wait_for("the stored identities of the stand-ins", || {
+            let pids = self.stand_in_pids(count)?;
+            let listed: Vec<String> = pids.iter().map(u32::to_string).collect();
+            let open_rows = format!(
+                "SELECT COUNT(*) FROM agent_session_processes \
+                 WHERE state = 'open' AND pid IN ({})",
+                listed.join(", ")
+            );
             let stored: i64 = self
                 .database()
                 .query_row(&open_rows, [], |row| row.get(0))
                 .ok()?;
-            (usize::try_from(stored).ok()? >= pids.len()).then_some(())
+            (usize::try_from(stored).ok()? >= pids.len()).then_some(pids)
         })
         .await;
         let marks: Vec<Mark> = pids

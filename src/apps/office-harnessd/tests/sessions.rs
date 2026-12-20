@@ -108,6 +108,7 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
         .iter()
         .filter_map(|entry| entry["action"].as_str())
         .collect();
+    let (kinds, not_hidden) = support::without_not_hidden(kinds);
     assert_eq!(
         kinds,
         [
@@ -118,6 +119,8 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
             "continue"
         ]
     );
+    // The start and the continue each start a session.
+    assert_eq!(not_hidden, support::not_hidden_entries_for(2), "{actions}");
     office.serving.stop().await;
 }
 
