@@ -51,6 +51,22 @@ impl BriefingService {
         Ok(build_briefing(&facts, &*self.redactor))
     }
 
+    /// The default system prompt of the agent's role now (0079 D4).
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    pub fn default_system_prompt(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<String>, ApplicationError> {
+        let facts = self
+            .facts
+            .facts(agent_id)?
+            .ok_or_else(|| unknown_agent(agent_id))?;
+        Ok(facts.system_prompt.default_text)
+    }
+
     /// The briefing the office would give each listed agent now, built from
     /// one read of the office. An unknown agent is left out; a failed read of
     /// one agent's own facts stays with that agent.
@@ -186,6 +202,10 @@ impl Briefings for BriefingService {
 
     fn record_failure(&self, agent_id: AgentId, reason: String) {
         Self::record_failure(self, agent_id, reason);
+    }
+
+    fn default_system_prompt(&self, agent_id: AgentId) -> Result<Option<String>, ApplicationError> {
+        Self::default_system_prompt(self, agent_id)
     }
 }
 

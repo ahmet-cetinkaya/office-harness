@@ -25,9 +25,12 @@ use crate::commands::continue_session::ContinueSessionHandler;
 use crate::commands::create_agent::CreateAgentHandler;
 use crate::commands::delete_agent::DeleteAgentHandler;
 use crate::commands::end_session::EndSessionHandler;
+use crate::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use crate::commands::resume_agent::ResumeAgentHandler;
+use crate::commands::set_expert_mode::SetExpertModeHandler;
 use crate::commands::set_office_additions::SetOfficeAdditionsHandler;
 use crate::commands::set_persona::SetPersonaHandler;
+use crate::commands::set_system_prompt::SetSystemPromptHandler;
 use crate::commands::set_task_text::SetTaskTextHandler;
 use crate::commands::sleep_agent::SleepAgentHandler;
 use crate::commands::start_agent::StartAgentHandler;
@@ -1399,6 +1402,7 @@ pub enum SessionKeyCall {
 #[derive(Default)]
 pub struct FakeBriefings {
     text: Mutex<Option<String>>,
+    default_system_prompt: Mutex<Option<String>>,
     given: Mutex<HashMap<AgentId, GivenBriefing>>,
     failures: Mutex<Vec<(AgentId, String)>>,
     queued: Mutex<Vec<AgentId>>,
@@ -1408,6 +1412,14 @@ impl FakeBriefings {
     /// The text that every agent's briefing has from now on.
     pub fn say(&self, text: &str) {
         *self.text.lock().expect("text") = Some(text.to_owned());
+    }
+
+    /// The default system prompt that every agent's role has from now on.
+    pub fn default_system_prompt_is(&self, text: &str) {
+        *self
+            .default_system_prompt
+            .lock()
+            .expect("default system prompt") = Some(text.to_owned());
     }
 
     pub fn put_given(&self, given: GivenBriefing) {
@@ -1474,6 +1486,17 @@ impl Briefings for FakeBriefings {
             .lock()
             .expect("failures")
             .push((agent_id, reason));
+    }
+
+    fn default_system_prompt(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<Option<String>, ApplicationError> {
+        Ok(self
+            .default_system_prompt
+            .lock()
+            .expect("default system prompt")
+            .clone())
     }
 }
 
@@ -1704,6 +1727,31 @@ impl Office {
     #[must_use]
     pub fn set_persona(&self) -> SetPersonaHandler {
         SetPersonaHandler::new(self.agents.clone(), self.journal())
+    }
+
+    #[must_use]
+    pub fn set_expert_mode(&self) -> SetExpertModeHandler {
+        SetExpertModeHandler::new(self.agents.clone(), self.journal())
+    }
+
+    #[must_use]
+    pub fn set_system_prompt(&self) -> SetSystemPromptHandler {
+        SetSystemPromptHandler::new(
+            self.agents.clone(),
+            self.briefings.clone(),
+            self.journal(),
+            Arc::new(kernel::NoRedaction),
+        )
+    }
+
+    #[must_use]
+    pub fn restore_system_prompt(&self) -> RestoreSystemPromptHandler {
+        RestoreSystemPromptHandler::new(
+            self.agents.clone(),
+            self.briefings.clone(),
+            self.journal(),
+            Arc::new(kernel::NoRedaction),
+        )
     }
 
     #[must_use]

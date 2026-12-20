@@ -24,4 +24,5 @@ pub mod sign_in_check;
 pub mod sign_in_checker;
 pub mod sign_in_scope;
 pub mod start_checks_scope;
+pub(crate) mod system_prompt_detail;
 pub mod worktree_link;

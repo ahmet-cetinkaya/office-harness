@@ -15,10 +15,13 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::{
     RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
 };
+use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
+use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
+use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::{StartAgentHandler, StartOutcome};
@@ -85,6 +88,9 @@ pub struct AgentUseCases {
     pub set_office_additions: SetOfficeAdditionsHandler,
     pub set_task_text: SetTaskTextHandler,
     pub set_persona: SetPersonaHandler,
+    pub set_expert_mode: SetExpertModeHandler,
+    pub set_system_prompt: SetSystemPromptHandler,
+    pub restore_system_prompt: RestoreSystemPromptHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub get_briefing: GetBriefingHandler,

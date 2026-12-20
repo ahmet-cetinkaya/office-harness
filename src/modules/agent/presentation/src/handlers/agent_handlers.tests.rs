@@ -8,10 +8,13 @@ use agent_application::commands::create_project::CreateProjectHandler;
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
+use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
+use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
@@ -755,6 +758,7 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
 
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
+    let briefings: Arc<dyn Briefings> = Arc::new(ChangedBriefing);
     let ender = SessionEnder::new(
         Arc::clone(&stores.agents_trait),
         Arc::clone(&stores.settings),
@@ -820,6 +824,22 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             journal.clone(),
         ),
         set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
+        set_expert_mode: SetExpertModeHandler::new(
+            Arc::clone(&stores.agents_trait),
+            journal.clone(),
+        ),
+        set_system_prompt: SetSystemPromptHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&briefings),
+            journal.clone(),
+            Arc::new(kernel::NoRedaction),
+        ),
+        restore_system_prompt: RestoreSystemPromptHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&briefings),
+            journal.clone(),
+            Arc::new(kernel::NoRedaction),
+        ),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.projects),

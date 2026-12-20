@@ -11,10 +11,13 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
+use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
+use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
@@ -59,6 +62,7 @@ use audit_application::queries::list_actions::ListActionsHandler;
 use audit_application::queries::list_office_actions::ListOfficeActionsHandler;
 use audit_infrastructure::persistence::ActionRepository;
 use audit_presentation::AuditHandlers;
+use kernel::TextRedactor;
 
 use super::{ServerLog, StorageAlerts, TerminalServices};
 use crate::bridges::{
@@ -159,6 +163,7 @@ struct Wiring {
     briefings: Arc<LateBriefings>,
     briefing_queue: Arc<LateBriefingQueue>,
     status_options: StatusOptionsOffer,
+    redactor: Arc<dyn TextRedactor>,
 }
 
 /// The recorder of the processes of each session; its probe knows the shim
@@ -250,6 +255,7 @@ pub fn build_agent_services(
         briefings: Arc::new(LateBriefings::default()),
         briefing_queue: Arc::new(LateBriefingQueue::default()),
         status_options,
+        redactor: Arc::clone(&terminal.redactor),
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -489,6 +495,19 @@ fn use_cases(
             journal.clone(),
         ),
         set_persona: SetPersonaHandler::new(Arc::clone(&wiring.agents), journal.clone()),
+        set_expert_mode: SetExpertModeHandler::new(Arc::clone(&wiring.agents), journal.clone()),
+        set_system_prompt: SetSystemPromptHandler::new(
+            Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+            journal.clone(),
+            Arc::clone(&wiring.redactor),
+        ),
+        restore_system_prompt: RestoreSystemPromptHandler::new(
+            Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+            journal.clone(),
+            Arc::clone(&wiring.redactor),
+        ),
         update_definition: definition_updater(wiring),
         get_office_additions: GetOfficeAdditionsHandler::new(
             Arc::clone(&wiring.agents),
