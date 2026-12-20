@@ -461,6 +461,16 @@ fn cli_check_of(wiring: &Wiring) -> CliCheck {
     )
 }
 
+fn sessions_lister(wiring: &Wiring) -> ListSessionsHandler {
+    ListSessionsHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.projects),
+        Arc::clone(&wiring.sessions),
+        Arc::clone(&wiring.adapters),
+        Arc::clone(&wiring.tasks),
+    )
+}
+
 fn use_cases(
     wiring: &Wiring,
     launcher: &SessionLauncher,
@@ -533,13 +543,7 @@ fn use_cases(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
         ),
-        list_sessions: ListSessionsHandler::new(
-            Arc::clone(&wiring.agents),
-            Arc::clone(&wiring.projects),
-            Arc::clone(&wiring.sessions),
-            Arc::clone(&wiring.adapters),
-            Arc::clone(&wiring.tasks),
-        ),
+        list_sessions: sessions_lister(wiring),
         current_task: CurrentTaskHandler::new(
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.tasks),

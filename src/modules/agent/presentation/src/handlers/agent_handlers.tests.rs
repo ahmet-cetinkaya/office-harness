@@ -815,6 +815,16 @@ fn cli_check_of(stores: &FakeStores) -> CliCheck {
     )
 }
 
+fn sessions_lister(stores: &FakeStores) -> ListSessionsHandler {
+    ListSessionsHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.projects),
+        Arc::clone(&stores.sessions),
+        Arc::clone(&stores.adapters),
+        Arc::clone(&stores.tasks),
+    )
+}
+
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let ender = SessionEnder::new(
@@ -893,13 +903,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         get_briefing: briefing_handler(stores),
         ceo_guide: guide_service(stores),
-        list_sessions: ListSessionsHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.projects),
-            Arc::clone(&stores.sessions),
-            Arc::clone(&stores.adapters),
-            Arc::clone(&stores.tasks),
-        ),
+        list_sessions: sessions_lister(stores),
         current_task: current_task_handler(stores),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
