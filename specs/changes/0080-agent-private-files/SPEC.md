@@ -194,4 +194,4 @@ The app and the documentation say what is hidden and what is not.
 
 ## Deviations
 
-None.
+- **SC-001, hook settings file (found in T5, awaiting decision):** SC-001 counts an attempt to change a hook settings file in each of the 14 sessions (42 of 42) and a read of the session's own hook settings file in each (14 of 14). Only a `claude` session gets a hook settings file (0024); the other kinds get their status channel without a file (0057 for `codex`, 0053 for `pi`), so 10 of the 14 sessions have no such file. The test makes the attempt and the read in each session that has the file: 30 change attempts (14 on `server.json`, 14 on the login copy, 2 on a hook settings file) and 2 reads. Proposed wording: count the hook settings attempt and read only in the sessions whose kind gets the file.
