@@ -3,6 +3,10 @@
 use agent_domain::value_objects::{
     AgentCommand, ArchiveMark, DisplayName, MachineId, Objective, Persona, TempMark,
 };
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use agent_domain::services::{MEMBER_TEXT, TEAM_LEAD_TEXT};
+use agent_domain::value_objects::SystemPrompt;
 use hierarchy_domain::Team;
 use hierarchy_domain::value_objects::TeamName;
 use kernel::{Actor, ArchiveSetId, Timestamp};
@@ -15,6 +19,7 @@ struct Office {
     rows: Vec<TreeRow>,
     teams: Vec<Team>,
     agents: HashMap<AgentId, Agent>,
+    guide: Option<String>,
 }
 
 impl Office {
@@ -23,6 +28,7 @@ impl Office {
             rows: Vec::new(),
             teams: Vec::new(),
             agents: HashMap::new(),
+            guide: None,
         }
     }
 
@@ -54,6 +60,7 @@ impl Office {
             &snapshot,
             &self.agents,
             PROJECT.to_owned(),
+            self.guide.as_deref(),
         )
     }
 }
@@ -170,4 +177,185 @@ fn a_temp_is_a_temp_and_its_persona_comes_through() {
     assert_eq!(facts.role, BriefingRole::Temp);
     assert_eq!(facts.persona.as_deref(), Some("Careful"));
     assert_eq!(member_names(&office.facts(lead)), vec!["Bo"]);
+}
+
+fn counting_guide(
+    guide: Option<&str>,
+    is_failing: bool,
+) -> (
+    GuideReader,
+    Arc<GuideCalls>,
+    std::path::PathBuf,
+    tempfile::TempDir,
+) {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = crate::config::Config {
+        data_folder: folder.path().join("office"),
+        layout: crate::config::Layout::Private,
+    };
+    let log = crate::bootstrap::open_log(&config).expect("log");
+    let calls = Arc::new(GuideCalls {
+        guide: guide.map(str::to_owned),
+        is_failing: AtomicBool::new(is_failing),
+        count: AtomicUsize::new(0),
+    });
+    let reader = GuideReader {
+        source: Arc::clone(&calls) as Arc<dyn CeoGuideSource>,
+        log,
+        is_failure_logged: AtomicBool::new(false),
+    };
+    (reader, calls, config.log_path(), folder)
+}
+
+struct GuideCalls {
+    guide: Option<String>,
+    is_failing: AtomicBool,
+    count: AtomicUsize,
+}
+
+impl CeoGuideSource for GuideCalls {
+    fn guide(&self) -> Result<Option<String>, PortError> {
+        self.count.fetch_add(1, Ordering::Relaxed);
+        if self.is_failing.load(Ordering::Relaxed) {
+            return Err(PortError::Storage {
+                message: "no guide".to_owned(),
+                is_disk_failure: false,
+            });
+        }
+        Ok(self.guide.clone())
+    }
+}
+
+fn snapshot_of(office: &Office) -> TreeSnapshot {
+    TreeSnapshot {
+        rows: office.rows.clone(),
+        teams: office.teams.clone(),
+    }
+}
+
+const GUIDE: &str = "The CEO guide.";
+
+#[test]
+fn each_role_carries_the_default_text_of_that_role() {
+    let mut office = Office::new();
+    office.guide = Some(GUIDE.to_owned());
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let lead = office.place("Ana", Role::Lead, Some(ceo));
+    let member = office.place("Bo", Role::Member, Some(lead));
+    let temp = office.place("Cy", Role::Member, Some(lead));
+    office.agent(temp).temp = Some(TempMark {
+        objective: Objective::new("Fix the build").expect("objective"),
+        creator: Actor::Agent(lead),
+        creator_label: None,
+        creator_maker: None,
+    });
+    let outside = agent_named("Di");
+    let outside_id = outside.id;
+    office.agents.insert(outside_id, outside);
+
+    let default_of = |agent_id| office.facts(agent_id).system_prompt.default_text;
+
+    assert_eq!(default_of(ceo).as_deref(), Some(GUIDE));
+    assert_eq!(default_of(lead).as_deref(), Some(TEAM_LEAD_TEXT));
+    for agent_id in [member, temp, outside_id] {
+        assert_eq!(default_of(agent_id).as_deref(), Some(MEMBER_TEXT));
+    }
+    assert_eq!(office.facts(member).system_prompt.custom_text, None);
+}
+
+#[test]
+fn a_ceo_with_no_guide_has_no_default_text() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+
+    assert_eq!(office.facts(ceo).system_prompt.in_use(), None);
+}
+
+#[test]
+fn a_custom_text_is_in_use_over_the_default() {
+    let mut office = Office::new();
+    let lead = office.place("Ana", Role::Lead, None);
+    office.agent(lead).system_prompt = Some(SystemPrompt::parse("Be brief.").expect("text"));
+
+    let facts = office.facts(lead);
+
+    assert_eq!(
+        facts.system_prompt.custom_text.as_deref(),
+        Some("Be brief.")
+    );
+    assert_eq!(
+        facts.system_prompt.default_text.as_deref(),
+        Some(TEAM_LEAD_TEXT)
+    );
+    assert_eq!(facts.system_prompt.in_use(), Some("Be brief."));
+}
+
+#[test]
+fn a_move_that_makes_a_member_a_lead_gives_the_new_default_and_changes_nothing_else() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let agent = office.place("Ana", Role::Member, Some(ceo));
+    let before = office.facts(agent);
+
+    office
+        .rows
+        .iter_mut()
+        .find(|row| row.agent_id == agent)
+        .expect("row")
+        .role = Some(Role::Lead);
+    let after = office.facts(agent);
+
+    assert_eq!(before.system_prompt.in_use(), Some(MEMBER_TEXT));
+    assert_eq!(after.system_prompt.in_use(), Some(TEAM_LEAD_TEXT));
+    let mut after_with_old_texts = after;
+    after_with_old_texts.system_prompt = before.system_prompt.clone();
+    after_with_old_texts.role = before.role;
+    assert_eq!(after_with_old_texts, before);
+}
+
+#[test]
+fn the_guide_is_read_once_for_all_agents_and_only_for_a_ceo_without_a_custom_text() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let member = office.place("Bo", Role::Member, Some(ceo));
+    let (reader, calls, _log, _folder) = counting_guide(Some(GUIDE), false);
+    let snapshot = snapshot_of(&office);
+
+    let both = [&office.agents[&ceo], &office.agents[&member]];
+    assert_eq!(
+        guide_for(&reader, both.into_iter(), &snapshot).as_deref(),
+        Some(GUIDE)
+    );
+    assert_eq!(calls.count.load(Ordering::Relaxed), 1);
+
+    let only_member = [&office.agents[&member]];
+    assert_eq!(guide_for(&reader, only_member.into_iter(), &snapshot), None);
+    office.agent(ceo).system_prompt = Some(SystemPrompt::parse("Mine.").expect("text"));
+    let custom_ceo = [&office.agents[&ceo]];
+    assert_eq!(guide_for(&reader, custom_ceo.into_iter(), &snapshot), None);
+    assert_eq!(calls.count.load(Ordering::Relaxed), 1, "no read was needed");
+}
+
+#[test]
+fn a_guide_that_cannot_be_read_gives_none_and_is_logged_once_until_it_works_again() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let (reader, calls, log_path, _folder) = counting_guide(Some(GUIDE), true);
+    let snapshot = snapshot_of(&office);
+    let ask = || guide_for(&reader, std::iter::once(&office.agents[&ceo]), &snapshot);
+    let logged = || {
+        std::fs::read_to_string(&log_path)
+            .expect("log")
+            .matches("cannot read the CEO guide")
+            .count()
+    };
+
+    assert_eq!((ask(), ask(), ask()), (None, None, None));
+    assert_eq!(logged(), 1);
+
+    calls.is_failing.store(false, Ordering::Relaxed);
+    assert_eq!(ask().as_deref(), Some(GUIDE));
+    calls.is_failing.store(true, Ordering::Relaxed);
+    assert_eq!(ask(), None);
+    assert_eq!(logged(), 2);
 }

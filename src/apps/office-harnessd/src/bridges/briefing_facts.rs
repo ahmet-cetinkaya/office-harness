@@ -2,23 +2,65 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
-    AgentStore, BriefingFactsSource, FactsByAgent, ProjectStore,
+    AgentStore, BriefingFactsSource, CeoGuideSource, FactsByAgent, ProjectStore,
 };
 use agent_domain::entities::Agent;
 use agent_domain::services::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts,
+    default_text_of,
 };
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
 use hierarchy_domain::{Role, TreeRow};
 use kernel::AgentId;
 
+use crate::bootstrap::ServerLog;
 use crate::bridges::terminal_host::{AGENT_TOKEN_VARIABLE, CLI_VARIABLE, SERVER_FILE_VARIABLE};
 
 /// What the briefing says for an agent with no project.
 const NO_PROJECT: &str = "no project";
+
+/// The CEO guide until the change that stores it is on: there is none, so a
+/// CEO has no system prompt part unless the person gave it a custom text
+/// (0079 D6).
+pub struct NoCeoGuide;
+
+impl CeoGuideSource for NoCeoGuide {
+    fn guide(&self) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
+}
+
+/// Reads the CEO guide for a build. A guide that cannot be read gives none,
+/// and the failure goes to the log once, again only after a read worked in
+/// between, so a lasting failure does not fill the log at each pass.
+struct GuideReader {
+    source: Arc<dyn CeoGuideSource>,
+    log: ServerLog,
+    is_failure_logged: AtomicBool,
+}
+
+impl GuideReader {
+    fn read(&self) -> Option<String> {
+        match self.source.guide() {
+            Ok(guide) => {
+                self.is_failure_logged.store(false, Ordering::Relaxed);
+                guide
+            }
+            Err(error) => {
+                if !self.is_failure_logged.swap(true, Ordering::Relaxed) {
+                    self.log.error(&format!(
+                        "the briefing facts cannot read the CEO guide: {error}"
+                    ));
+                }
+                None
+            }
+        }
+    }
+}
 
 /// The facts of a briefing from the tree and the agent store, read anew at
 /// each build so the briefing follows every change (0068 D10).
@@ -26,6 +68,7 @@ pub struct BriefingFactsBridge {
     tree: Arc<dyn HierarchyStore>,
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
+    guide: GuideReader,
 }
 
 impl BriefingFactsBridge {
@@ -34,11 +77,18 @@ impl BriefingFactsBridge {
         tree: Arc<dyn HierarchyStore>,
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
+        guide: Arc<dyn CeoGuideSource>,
+        log: ServerLog,
     ) -> Self {
         Self {
             tree,
             agents,
             projects,
+            guide: GuideReader {
+                source: guide,
+                log,
+                is_failure_logged: AtomicBool::new(false),
+            },
         }
     }
 
@@ -77,7 +127,14 @@ impl BriefingFactsSource for BriefingFactsBridge {
         };
         let snapshot = self.snapshot()?;
         let project = self.project_name(agent)?;
-        Ok(Some(facts_of(agent, &snapshot, &agents, project)))
+        let guide = guide_for(&self.guide, std::iter::once(agent), &snapshot);
+        Ok(Some(facts_of(
+            agent,
+            &snapshot,
+            &agents,
+            project,
+            guide.as_deref(),
+        )))
     }
 
     /// One read of the agents and one of the tree for all of `agent_ids`, so
@@ -89,28 +146,49 @@ impl BriefingFactsSource for BriefingFactsBridge {
         }
         let agents = self.all_agents()?;
         let snapshot = self.snapshot()?;
+        let guide = guide_for(
+            &self.guide,
+            agent_ids.iter().filter_map(|agent_id| agents.get(agent_id)),
+            &snapshot,
+        );
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
             .map(|agent| {
                 let facts = self
                     .project_name(agent)
-                    .map(|project| facts_of(agent, &snapshot, &agents, project));
+                    .map(|project| facts_of(agent, &snapshot, &agents, project, guide.as_deref()));
                 (agent.id, facts)
             })
             .collect())
     }
 }
 
+/// The guide, read once for `targets`, and only when one of them is a CEO with
+/// no custom system prompt: a custom text never reads the guide.
+fn guide_for<'a>(
+    reader: &GuideReader,
+    mut targets: impl Iterator<Item = &'a Agent>,
+    snapshot: &TreeSnapshot,
+) -> Option<String> {
+    let is_guide_wanted = targets.any(|agent| {
+        let role = role_of(agent, tree_role(agent.id, &snapshot.rows));
+        agent.system_prompt.is_none() && role == BriefingRole::Ceo
+    });
+    is_guide_wanted.then(|| reader.read()).flatten()
+}
+
 /// The facts of `agent`. An agent outside the tree has no role, no team, the
-/// person as its lead, and no members.
+/// person as its lead, and no members. `ceo_guide` is the default text of a CEO.
 pub(crate) fn facts_of(
     agent: &Agent,
     snapshot: &TreeSnapshot,
     agents: &HashMap<AgentId, Agent>,
     project: String,
+    ceo_guide: Option<&str>,
 ) -> BriefingFacts {
     let row = snapshot.rows.iter().find(|row| row.agent_id == agent.id);
+    let role = role_of(agent, row.and_then(|row| row.role));
     let team = row.and_then(|row| row.team_id).and_then(|team_id| {
         snapshot
             .teams
@@ -121,10 +199,16 @@ pub(crate) fn facts_of(
     let members = direct_members(agent.id, &snapshot.rows, agents);
     BriefingFacts {
         name: agent.name.as_str().to_owned(),
-        role: role_of(agent, row.and_then(|row| row.role)),
+        role,
         team,
         project,
-        system_prompt: SystemPromptFacts::default(),
+        system_prompt: SystemPromptFacts {
+            default_text: default_text_of(role, ceo_guide).map(str::to_owned),
+            custom_text: agent
+                .system_prompt
+                .as_ref()
+                .map(|text| text.as_str().to_owned()),
+        },
         persona: agent
             .persona
             .as_ref()

@@ -42,6 +42,17 @@ pub trait BriefingFactsSource: Send + Sync {
     }
 }
 
+/// The default text of the CEO role: the CEO guide that applies (0079 D6). A
+/// port, so the facts build and test without the change that stores the guide.
+pub trait CeoGuideSource: Send + Sync {
+    /// The guide that a CEO with no custom system prompt gets, or `None` when
+    /// there is none.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn guide(&self) -> Result<Option<String>, PortError>;
+}
+
 /// The facts of several agents, each with the outcome of its own read.
 pub type FactsByAgent = HashMap<AgentId, Result<BriefingFacts, PortError>>;
 

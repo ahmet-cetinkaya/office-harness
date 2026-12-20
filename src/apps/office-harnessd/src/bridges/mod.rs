@@ -100,7 +100,7 @@ pub use answer_wake::{AnswerWake, WakeStages};
 pub use archive_bridges::{ArchiveAgentsBridge, ArchiveJournalBridge};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
-pub use briefing_facts::BriefingFactsBridge;
+pub use briefing_facts::{BriefingFactsBridge, NoCeoGuide};
 pub use briefing_watch::{BriefingQueueBridge, spawn_briefing_watch};
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
