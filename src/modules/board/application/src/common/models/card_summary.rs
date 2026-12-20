@@ -15,6 +15,8 @@ pub struct CardSummary {
     pub seq: i64,
     pub version: i64,
     pub revision: i64,
+    pub created_at: Option<i64>,
+    pub changed_at: Option<i64>,
 }
 
 impl From<Card> for CardSummary {
@@ -29,6 +31,8 @@ impl From<Card> for CardSummary {
             seq: card.seq,
             version: card.version,
             revision: card.revision,
+            created_at: card.created_at,
+            changed_at: card.changed_at,
         }
     }
 }

@@ -16,6 +16,7 @@ use super::*;
 use crate::contracts::refuse_unknown_fields;
 
 const DISK_FULL_TEXT: &str = "database or disk is full";
+const STORED_AT: i64 = 1_700_000_000_000;
 
 #[derive(Default)]
 struct MemoryCards {
@@ -86,6 +87,8 @@ impl BoardStore for MemoryCards {
             seq: self.next_seq(),
             version: 1,
             revision: 1,
+            created_at: Some(STORED_AT),
+            changed_at: Some(STORED_AT),
         };
         self.rows()
             .push((card.clone(), new_card.request_key.clone()));
@@ -277,6 +280,19 @@ fn a_created_card_answers_without_its_note_and_publishes_one_event() {
     let event: Value = serde_json::from_str(&handled.events[0].encode()).expect("json");
     assert_eq!(event["type"], "board.card_changed");
     assert!(event["card"].get("note").is_none());
+}
+
+#[test]
+fn the_answer_and_the_event_carry_both_card_times() {
+    let handlers = handlers_over(MemoryCards::default());
+
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Write", "k1")));
+
+    let event: Value = serde_json::from_str(&handled.events[0].encode()).expect("json");
+    for card in [&answer(&handled)["result"]["card"], &event["card"]] {
+        assert_eq!(card["created_at"], STORED_AT);
+        assert_eq!(card["changed_at"], STORED_AT);
+    }
 }
 
 #[test]

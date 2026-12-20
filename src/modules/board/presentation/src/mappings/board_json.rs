@@ -22,6 +22,8 @@ pub fn card_summary_json(card: &CardSummary) -> Value {
         "seq": card.seq,
         "version": card.version,
         "revision": card.revision,
+        "created_at": card.created_at,
+        "changed_at": card.changed_at,
     })
 }
 
@@ -48,6 +50,8 @@ pub fn card_json(card: &Card) -> Value {
         "seq": card.seq,
         "version": card.version,
         "revision": card.revision,
+        "created_at": card.created_at,
+        "changed_at": card.changed_at,
     })
 }
 

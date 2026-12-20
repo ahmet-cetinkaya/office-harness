@@ -267,6 +267,18 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("changed_by", COUNTER),
             ("changed_by_name", COUNTER),
             ("revision", COUNTER),
+            (
+                "created_at",
+                Coverage::NotCarried(
+                    "an imported card shows its time as not known; a later format version carries it",
+                ),
+            ),
+            (
+                "changed_at",
+                Coverage::NotCarried(
+                    "an imported card shows its time as not known; a later format version carries it",
+                ),
+            ),
         ]),
     ),
     ("secret_secrets", SECRET_TABLE),

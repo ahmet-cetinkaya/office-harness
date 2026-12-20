@@ -15,10 +15,13 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 pub type SharedHandle = Arc<Mutex<Connection>>;
 
 const SELECT_CARD: &str = "SELECT id, title, note, status, project_id, assignee_id, changed_by, \
-     changed_by_name, seq, version, revision FROM board_cards";
+     changed_by_name, seq, version, revision, created_at, changed_at FROM board_cards";
 const SELECT_SUMMARY: &str = "SELECT id, title, status, project_id, assignee_id, changed_by, \
-     changed_by_name, seq, version, revision FROM board_cards";
+     changed_by_name, seq, version, revision, created_at, changed_at FROM board_cards";
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
+// The time of a kept write, taken by the database so that the insert and the
+// changes of one connection agree on it.
+const NOW_MILLIS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const FIRST_VERSION: i64 = 1;
 const FIRST_REVISION: i64 = 1;
 
@@ -58,6 +61,8 @@ struct CardRow {
     seq: i64,
     version: i64,
     revision: i64,
+    created_at: Option<i64>,
+    changed_at: Option<i64>,
 }
 
 impl CardRow {
@@ -74,6 +79,8 @@ impl CardRow {
             seq: row.get(8)?,
             version: row.get(9)?,
             revision: row.get(10)?,
+            created_at: row.get(11)?,
+            changed_at: row.get(12)?,
         })
     }
 
@@ -90,6 +97,8 @@ impl CardRow {
             seq: row.get(7)?,
             version: row.get(8)?,
             revision: row.get(9)?,
+            created_at: row.get(10)?,
+            changed_at: row.get(11)?,
         })
     }
 
@@ -112,6 +121,8 @@ impl CardRow {
             seq: self.seq,
             version: self.version,
             revision: self.revision,
+            created_at: self.created_at,
+            changed_at: self.changed_at,
         })
     }
 
@@ -130,6 +141,8 @@ impl CardRow {
             seq: summary.seq,
             version: summary.version,
             revision: summary.revision,
+            created_at: summary.created_at,
+            changed_at: summary.changed_at,
         })
     }
 }
@@ -177,8 +190,10 @@ fn insert_card(connection: &mut Connection, card: &NewCard) -> rusqlite::Result<
     transaction.execute(
         &format!(
             "INSERT INTO board_cards (id, title, note, status, project_id, assignee_id, \
-             changed_by, changed_by_name, seq, version, revision, request_key) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NEXT_SEQ}, ?9, ?10, ?11)"
+             changed_by, changed_by_name, seq, version, revision, request_key, created_at, \
+             changed_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NEXT_SEQ}, ?9, ?10, ?11, \
+             {NOW_MILLIS}, {NOW_MILLIS})"
         ),
         params![
             id,
@@ -228,9 +243,12 @@ fn change_card(
         |status| status.as_text().to_owned(),
     );
     transaction.execute(
-        "UPDATE board_cards SET title = ?1, note = ?2, status = ?3, project_id = ?4, \
-         assignee_id = ?5, changed_by = ?6, changed_by_name = ?7, seq = ?8, \
-         version = version + 1, revision = revision + 1 WHERE id = ?9",
+        &format!(
+            "UPDATE board_cards SET title = ?1, note = ?2, status = ?3, project_id = ?4, \
+             assignee_id = ?5, changed_by = ?6, changed_by_name = ?7, seq = ?8, \
+             version = version + 1, revision = revision + 1, changed_at = {NOW_MILLIS} \
+             WHERE id = ?9"
+        ),
         params![
             patch
                 .title
@@ -293,8 +311,11 @@ fn clear_links(
             continue;
         }
         transaction.execute(
-            "UPDATE board_cards SET project_id = ?1, assignee_id = ?2, changed_by = 'office', \
-             changed_by_name = NULL, revision = revision + 1 WHERE id = ?3",
+            &format!(
+                "UPDATE board_cards SET project_id = ?1, assignee_id = ?2, \
+                 changed_by = 'office', changed_by_name = NULL, revision = revision + 1, \
+                 changed_at = {NOW_MILLIS} WHERE id = ?3"
+            ),
             params![
                 project_id.filter(|_| !project_gone),
                 assignee_id.filter(|_| !assignee_gone),

@@ -15,6 +15,8 @@ fn card() -> Card {
         seq: 1,
         version: 1,
         revision: 1,
+        created_at: None,
+        changed_at: None,
     }
 }
 
