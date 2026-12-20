@@ -180,8 +180,14 @@ async fn two_connections_moving_one_card_at_once_keep_one_move_and_refuse_the_ot
             .expect("the card");
         assert_eq!(stored["status"], winner.0, "trial {trial}");
         assert_eq!(stored["version"], 2, "trial {trial}");
+        // A refusal shows the card as an answer does, without the start of the note.
+        let mut stored_as_answered = stored.clone();
+        stored_as_answered
+            .as_object_mut()
+            .expect("card")
+            .remove("body_start");
         assert_eq!(
-            &refused[0].1["error"]["fields"]["current"], stored,
+            refused[0].1["error"]["fields"]["current"], stored_as_answered,
             "trial {trial}"
         );
     }

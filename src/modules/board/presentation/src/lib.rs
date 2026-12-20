@@ -13,5 +13,6 @@ pub use handlers::{
     BoardHandlers, BoardUseCases, Cleared, Handled, HandlerError, REQUEST_PREFIX, Requester,
 };
 pub use mappings::{
-    card_changed_event, card_deleted_event, card_json, card_summary_json, changer_json, rules_json,
+    card_changed_event, card_deleted_event, card_json, card_summary_for_window_json,
+    card_summary_json, changer_json, rules_json,
 };

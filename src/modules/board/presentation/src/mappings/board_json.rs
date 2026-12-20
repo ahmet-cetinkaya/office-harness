@@ -27,6 +27,16 @@ pub fn card_summary_json(card: &CardSummary) -> Value {
     })
 }
 
+/// The wire form of a card summary for the person's windows: the same fields
+/// and `body_start`, the start of the note. An agent never gets `body_start`,
+/// so its answers keep their fields.
+#[must_use]
+pub fn card_summary_for_window_json(card: &CardSummary) -> Value {
+    let mut summary = card_summary_json(card);
+    summary["body_start"] = json!(card.body_start);
+    summary
+}
+
 /// Who changed a card last: its kind, and the agent's name for an agent.
 #[must_use]
 pub fn changer_json(changer: &Changer) -> Value {
@@ -83,11 +93,12 @@ pub fn rules_json(rules: &[BoardRule]) -> Value {
     )
 }
 
-/// `board.card_changed`: the card after a kept change, without its note.
+/// `board.card_changed`: the card after a kept change, with the start of its
+/// note and without the note. Only the person's windows get events.
 #[must_use]
 pub fn card_changed_event(card: &CardSummary) -> Event {
     let mut fields = Map::new();
-    fields.insert("card".to_owned(), card_summary_json(card));
+    fields.insert("card".to_owned(), card_summary_for_window_json(card));
     Event::new(CARD_CHANGED_EVENT, fields)
 }
 

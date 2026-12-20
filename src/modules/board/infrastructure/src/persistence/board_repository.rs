@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::interfaces::BoardStore;
-use board_application::common::models::{CardSummary, NewCard};
+use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard, body_start};
 use board_domain::{Card, CardId, CardNote, CardPatch, CardStatus, CardTitle, Changer};
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -15,8 +15,6 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 pub type SharedHandle = Arc<Mutex<Connection>>;
 
 const SELECT_CARD: &str = "SELECT id, title, note, status, project_id, assignee_id, changed_by, \
-     changed_by_name, seq, version, revision, created_at, changed_at FROM board_cards";
-const SELECT_SUMMARY: &str = "SELECT id, title, status, project_id, assignee_id, changed_by, \
      changed_by_name, seq, version, revision, created_at, changed_at FROM board_cards";
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
 // The time of a kept write, taken by the database so that the insert and the
@@ -46,6 +44,14 @@ pub(super) fn storage_failure(error: &rusqlite::Error) -> BoardApplicationError 
         message: error.to_string(),
         is_disk_failure,
     }
+}
+
+/// `SELECT_CARD` with the note cut to its start, so that a list does not read
+/// every whole note. SQLite counts characters in `substr`, and `body_start`
+/// applies the one rule again on what it gets.
+fn select_summary() -> String {
+    let start = format!("substr(note, 1, {BODY_START_CHARACTERS})");
+    format!("{} ORDER BY seq", SELECT_CARD.replacen("note", &start, 1))
 }
 
 /// The columns of one card as stored, before they are checked.
@@ -84,24 +90,6 @@ impl CardRow {
         })
     }
 
-    fn read_summary(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            title: row.get(1)?,
-            note: None,
-            status: row.get(2)?,
-            project_id: row.get(3)?,
-            assignee_id: row.get(4)?,
-            changed_by: row.get(5)?,
-            changed_by_name: row.get(6)?,
-            seq: row.get(7)?,
-            version: row.get(8)?,
-            revision: row.get(9)?,
-            created_at: row.get(10)?,
-            changed_at: row.get(11)?,
-        })
-    }
-
     fn into_summary(self) -> Result<CardSummary, BoardApplicationError> {
         Ok(CardSummary {
             id: self
@@ -123,6 +111,7 @@ impl CardRow {
             revision: self.revision,
             created_at: self.created_at,
             changed_at: self.changed_at,
+            body_start: body_start(self.note.as_deref().unwrap_or_default()),
         })
     }
 
@@ -332,10 +321,10 @@ impl BoardStore for BoardRepository {
     fn list(&self) -> Result<Vec<CardSummary>, BoardApplicationError> {
         let connection = self.connection();
         let mut statement = connection
-            .prepare(&format!("{SELECT_SUMMARY} ORDER BY seq"))
+            .prepare(&select_summary())
             .map_err(|error| storage_failure(&error))?;
         let rows = statement
-            .query_map([], CardRow::read_summary)
+            .query_map([], CardRow::read_card)
             .map_err(|error| storage_failure(&error))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| storage_failure(&error))?;
