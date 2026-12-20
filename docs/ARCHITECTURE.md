@@ -541,6 +541,7 @@ src/apps/desktop/src/
 │   ├── panel/                  # the Needs you and Settings views, which were panel dialogs
 │   ├── needs-you/  hold/  template/  schedule/  secrets/
 │   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/  waiting/
+│   ├── office-light/           # the Office light choice of the Settings view
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
 ├── core/
 │   ├── api/                    # invoke() and channel wrappers, error mapping
