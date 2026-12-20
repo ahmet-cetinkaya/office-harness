@@ -92,6 +92,10 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 **Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
+## Office token and private files
+
+The "Security" group of the "Settings" view has the Office token card. "Regenerate token…" replaces the office token after a confirmation. One line under the summary of the card says the state of the private files: "Private files: hidden from agent file reads" while every running session is hidden, "Private files: no agent session is running" while no session runs, and "Private files: agents on this machine can read them" with the reason while a running session started not hidden or the move of the private files did not finish. When the app cannot read the state, the line says so and the card shows "Retry". The page [Private files and agent sessions](operations.md#private-files-and-agent-sessions) tells what the line covers.
+
 ## App icon color
 
 Open the "Appearance" group of the "Settings" view and pick one of 14 palettes under "App icon color": Teal and navy (the default), six other color pairs, and seven palettes after popular code editor themes. The window icon, the Dock icon on macOS, the app icon in the navigation and the About view, and the accent color of the window (buttons, switches, selections) change at once. "Reset to default" gives Teal and navy back. Signs that something needs you stay amber in every palette.

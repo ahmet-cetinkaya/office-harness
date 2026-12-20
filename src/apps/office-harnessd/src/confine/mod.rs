@@ -7,6 +7,7 @@
 
 pub mod arguments;
 pub mod cause;
+pub mod installed_program;
 pub mod mount_aliases;
 pub mod program_process;
 pub mod seatbelt;

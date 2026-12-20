@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::Path;
 use std::sync::Arc;
 
 use agent_application::common::interfaces::{Clock, SessionPresence};
@@ -51,6 +52,7 @@ use crate::bridges::{
     StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
 };
 use crate::config::Config;
+use crate::confine::installed_program;
 use crate::server::EventHub;
 use crate::sweep::{LeftoverSweep, OrphanSweep, SharedLedger};
 
@@ -204,7 +206,12 @@ pub fn start_with(
     );
     let server_program = std::env::current_exe().map_err(StartupError::ServerPath)?;
     let confinement = Arc::new(SessionConfinement::new(ConfinementParts {
-        server_program: session_shim.unwrap_or_else(|| server_program.clone()),
+        server_program: session_shim.unwrap_or_else(|| {
+            installed_program::shim_program(
+                &server_program,
+                Path::new(installed_program::INSTALLED_PROGRAM),
+            )
+        }),
         data_folder: config.data_folder.clone(),
         hooks_folder: config.hooks_folder_path(),
         layout: config.layout,

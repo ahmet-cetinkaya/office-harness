@@ -22,19 +22,50 @@ The server keeps its state in your local application data folder:
 | macOS   | `~/Library/Application Support/dev.office-harness.office-harness`   |
 | Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`                 |
 
-The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](agent-api.md#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](supported-clis.md#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](organizing-agents.md#git-worktree-isolation)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
+The folder holds `server.json` (the port of the running server), `server.lock`, `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](supported-clis.md#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](organizing-agents.md#git-worktree-isolation)), `bin/` (the login copies), and the folder `private/`.
+
+The folder `private/` holds the private files: `office.db` (the office, with its `-wal` and `-shm` files), `token` (the office token), `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](agent-api.md#secrets-for-agents)), and `secret-office-id` (the name of this office in the keyring). Only your OS user can open `private/`. On the first start of this version, the server moves these files from the data folder into `private/` before it serves a client, and leaves the file `MOVED-private-files.txt`, which names the new place and holds no secret.
+
+## Private files and agent sessions
+
+**First, what stays open on every system:** on a systemd system, an agent session can ask the user service manager, through the user bus, to run a program outside the session, and that program can read the private files. `systemd-run --user` itself does not work in a Linux session, but any other D-Bus client (for example `gdbus`) can ask.
+
+**Linux.** Each agent session starts in its own user, mount, and process namespaces. In the session, `private/` is empty and the rest of the data folder is read-only, except `worktrees/`. The session cannot read a private file by any path, through the entries that the system shows for another process (`/proc`), or from a process that it starts, also a detached one. The session keeps your home folder, your login environment, and the configuration of each CLI as before. The call helper, the status hook files, the agent's worktree, and git work as before. The programs of a session have no capabilities: their permitted, effective, inheritable, and ambient sets are empty, and they cannot gain one (`NoNewPrivs` is 1). Their bounding set shows every capability, as in any new user namespace; it is not a control, because it only limits what a process can gain, and a session process can gain nothing.
+
+**Windows, macOS in this version, and a Linux system that does not allow the namespaces.** Agent sessions start as before and can read the private files. Windows does not offer this yet. On macOS the hiding is switched off in this version. A Linux system that turns off unprivileged user namespaces does not allow it. Ubuntu 23.10 and later restricts them through AppArmor: the `.deb` package installs an AppArmor profile for `/usr/bin/office-harnessd` that allows them; the AppImage and a build of your own do not, and their sessions start not hidden. The Office token card in Settings shows the state, and the action record of each agent that started not hidden has an entry with the reason.
+
+**What stays open.** These reaches stay open on every system. They need a change of the session's environment or of your own files that the office does not make:
+
+1. A login to the same machine with your own keys (for example `ssh localhost`).
+2. A scheduled job (`cron`, `at`, and their equivalents) that runs outside the session. In a Linux session, `crontab` and `at` do not work, because their helpers need privileges that the session does not have.
+3. A user-level service (a service manager, a desktop message bus, a launchd agent) that the session asks to run a program.
+4. A terminal multiplexer, an editor, or a terminal program whose control socket the session can reach.
+5. A container engine, which reads a mounted path outside the session.
+6. Your desktop (its windows and its input).
+7. Your shell startup files and autostart entries, which a session can write.
+8. A rename or a replacement of the data folder or of a folder above it, which a session can do, and a mount of the folder that you make after the session started.
+9. A copy of a private file from before the first hidden start (a backup, a snapshot, a hard link), and a process of an old session that is still running after the update.
+10. Any program that you run.
+
+The Office token card therefore says "hidden from agent file reads" and not "hidden".
+
+**Regenerate the token after the first hidden start.** Copies from before (item 9) still hold the old token. A new token makes them useless; see [Regenerate the token](#regenerate-the-token). This covers the token only: the store key and the secrets in an old copy stay as they were.
+
+**Side effects in a Linux session.** `sudo`, `su`, `pkexec`, `crontab`, `at`, and `fusermount` do not work. Files that belong to root show `nobody` as their owner. The session does not see, and cannot send a signal to, a process outside it. A tool that keeps its process id in a lock file can read the lock of another session as stale. A detached process ends when its session ends.
+
+**Go back to an older version.** An older version reads the private files from the data folder. Before you start it, stop the server and move `office.db`, `office.db-wal`, `office.db-shm`, `token`, `server.log`, `output/`, `secrets.key`, and `secret-office-id` from `private/` back into the data folder, then delete `MOVED-private-files.txt`.
 
 The server accepts `--data-folder <path>` to use another folder. A server started at login always uses the default folder.
 
 ## Regenerate the token
 
-A client needs the office token before the server accepts it. The app reads the token from the `token` file in the data folder. The server writes the file when it first starts. To make a new token, for example after the server rejected the app:
+A client needs the office token before the server accepts it. The app reads the token from the file `token` in the folder `private/` of the data folder. The server writes the file when it first starts. To make a new token, for example after the server rejected the app:
 
 1. Stop the office server program (`office-harnessd`). The app then shows "The office server is not running".
-2. Delete the file `token` in the data folder (the folder that holds `server.json`).
+2. Delete the file `token` in the folder `private/` of the data folder (the folder that holds `server.json`). A data folder from before the private folder keeps it next to `server.json`.
 3. In the app, choose "Start server". The server writes a new token and the app reads it.
 
-A client that is already connected can also send the `token.regenerate` request. The server then rejects the old token and closes every connection that used it. The app has no button for this.
+A client that is already connected can also send the `token.regenerate` request. The server then rejects the old token and closes every connection that used it. In the app, choose "Regenerate token…" in the Office token card of Settings.
 
 ## Troubleshooting
 
