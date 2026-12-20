@@ -584,6 +584,42 @@ fn an_office_from_before_approved_settings_copies_the_current_command_and_folder
 }
 
 #[test]
+fn an_office_from_before_the_system_prompt_keeps_every_agent_on_its_default_text() {
+    let system_prompt_version = SCRIPTS.len();
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..system_prompt_version - 1],
+        &[],
+    )
+    .expect("the version before");
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = ON;
+             INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, machine_id, status, created_at)
+             VALUES ('a1', 'Ana', 'ana', 'claude', 'm1', 'stopped', 1);",
+        )
+        .expect("data before");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, 1);
+    let (without_text, expert_mode): (bool, i64) = connection
+        .query_row(
+            "SELECT system_prompt IS NULL, is_expert_mode FROM agent_agents",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("agent");
+    assert!(without_text);
+    assert_eq!(expert_mode, 0);
+    let refused = connection.execute("UPDATE agent_agents SET is_expert_mode = 2", []);
+    assert!(refused.is_err(), "the flag holds 0 or 1 only");
+}
+
+#[test]
 fn an_office_from_before_the_briefing_keeps_every_agent_with_no_persona() {
     const BRIEFING_VERSION: usize = 16;
     let mut connection = Connection::open_in_memory().expect("database");

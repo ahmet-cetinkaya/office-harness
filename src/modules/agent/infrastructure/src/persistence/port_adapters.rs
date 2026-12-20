@@ -17,7 +17,7 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
-    FinishedTempId, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
+    FinishedTempId, Objective, PendingValue, Persona, ProjectId, SessionId, Settings, SystemPrompt,
     TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
@@ -144,6 +144,18 @@ impl AgentStore for AgentRepository {
 
     fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
         Ok(Self::write_persona(self, id, persona)?)
+    }
+
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&SystemPrompt>,
+    ) -> Result<bool, PortError> {
+        Ok(Self::write_system_prompt(self, id, system_prompt)?)
+    }
+
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        Ok(Self::write_expert_mode(self, id, is_on)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

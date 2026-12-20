@@ -100,13 +100,23 @@ pub enum ActionKind {
     /// The person or an agent changed the persona of an agent; the detail
     /// holds the old and the new persona in visible form (0068 D13).
     PersonaChange,
+    /// The person changed the custom system prompt of an agent; the detail
+    /// holds the text in use before and after, in visible form (0079 D8).
+    SystemPromptChange,
+    /// The person restored the default system prompt of an agent; the detail
+    /// holds the text in use before and after (0079 D8).
+    SystemPromptRestore,
+    /// The person turned Expert mode on for an agent (0079 D8).
+    ExpertModeOn,
+    /// The person turned Expert mode off for an agent (0079 D8).
+    ExpertModeOff,
     /// A session started while agents on this machine can read the private
     /// files; the detail names the cause (0080/FR-009).
     PrivateFilesNotHidden,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 52] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -154,6 +164,10 @@ impl ActionKind {
         Self::BriefingGiven,
         Self::BriefingUpdateGiven,
         Self::PersonaChange,
+        Self::SystemPromptChange,
+        Self::SystemPromptRestore,
+        Self::ExpertModeOn,
+        Self::ExpertModeOff,
         Self::PrivateFilesNotHidden,
     ];
 
@@ -208,6 +222,10 @@ impl ActionKind {
             Self::BriefingGiven => "briefing_given",
             Self::BriefingUpdateGiven => "briefing_update_given",
             Self::PersonaChange => "persona_change",
+            Self::SystemPromptChange => "system_prompt_change",
+            Self::SystemPromptRestore => "system_prompt_restore",
+            Self::ExpertModeOn => "expert_mode_on",
+            Self::ExpertModeOff => "expert_mode_off",
             Self::PrivateFilesNotHidden => "private_files_not_hidden",
         }
     }

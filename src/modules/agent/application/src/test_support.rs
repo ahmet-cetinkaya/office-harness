@@ -191,6 +191,37 @@ impl AgentStore for MemoryAgents {
         Ok(())
     }
 
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&agent_domain::value_objects::SystemPrompt>,
+    ) -> Result<bool, PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        if system_prompt.is_some() && !agent.is_expert_mode {
+            return Ok(false);
+        }
+        agent.system_prompt = system_prompt.cloned();
+        Ok(true)
+    }
+
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        agent.is_expert_mode = is_on;
+        Ok(())
+    }
+
     fn update_temp_objective(
         &self,
         id: AgentId,

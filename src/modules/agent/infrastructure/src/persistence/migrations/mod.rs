@@ -39,6 +39,9 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0016_agent_persona_briefing.sql"),
     // Numbered 0017, after the agent briefing script 0016 that lands first.
     include_str!("0017_agent_approved_settings.sql"),
+    // Numbered 0019: script 0018 belongs to another change that lands first,
+    // so this entry takes its place in the list when that script is added.
+    include_str!("0019_agent_system_prompt.sql"),
 ];
 
 /// The data checks the server runs before it steps a database forward. Each

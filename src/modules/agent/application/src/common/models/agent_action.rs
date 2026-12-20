@@ -79,6 +79,14 @@ pub enum AgentAction {
     BriefingUpdateGiven,
     /// The person or an agent changed the persona (0068 D13).
     PersonaChange,
+    /// The person changed the custom system prompt (0079 D8).
+    SystemPromptChange,
+    /// The person restored the default system prompt (0079 D8).
+    SystemPromptRestore,
+    /// The person turned Expert mode on (0079 D8).
+    ExpertModeOn,
+    /// The person turned Expert mode off (0079 D8).
+    ExpertModeOff,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

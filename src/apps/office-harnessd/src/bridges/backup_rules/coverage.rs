@@ -128,6 +128,18 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
                     "added after format version 1; a later format version carries it",
                 ),
             ),
+            (
+                "system_prompt",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
+            (
+                "is_expert_mode",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
         ]),
     ),
     (

@@ -4,7 +4,7 @@ use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, Objective, PendingValue,
-    Persona, TaskText,
+    Persona, SystemPrompt, TaskText,
 };
 use kernel::AgentId;
 
@@ -175,6 +175,39 @@ pub trait AgentStore: Send + Sync {
         let _ = (id, persona);
         Err(PortError::Storage {
             message: "this store cannot write a persona".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
+    /// Replaces the custom system prompt of an agent; `None` clears it and
+    /// needs no Expert mode (0079 D7). A custom text is written only while
+    /// Expert mode is on, as one statement; the answer is false when it was
+    /// refused for that reason.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&SystemPrompt>,
+    ) -> Result<bool, PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, system_prompt);
+        Err(PortError::Storage {
+            message: "this store cannot write a system prompt".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
+    /// Turns Expert mode on or off for an agent; its custom text stays (0079).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, is_on);
+        Err(PortError::Storage {
+            message: "this store cannot write Expert mode".to_owned(),
             is_disk_failure: false,
         })
     }
