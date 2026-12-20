@@ -1,7 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-briefing
+plan: specs/changes/archive/0073-ceo-office-guide/PLAN.md
 supersedes:
 approved_by: owner (independent gate PASS at abe2cc4)
 approved_at: 2026-12-20

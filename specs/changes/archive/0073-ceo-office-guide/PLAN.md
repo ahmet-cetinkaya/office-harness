@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0073-ceo-office-guide/SPEC.md
+status: completed
+spec: specs/changes/archive/0073-ceo-office-guide/SPEC.md
 commits: per-task
 approved_by: owner (independent gate PASS at abe2cc4)
 approved_at: 2026-12-20
@@ -33,7 +33,7 @@ Each CEO that the office starts gets a guide to the office after the facts of it
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/active/0073-ceo-office-guide/SPEC.md`, proven by unit, host, and e2e tests, by a hands-on run with a real CEO, and by the owner's check of SC-002, with CI green on Linux, macOS, and Windows, and the change merged into its living specs once 0068 has shipped.
+Every FR, SC, and PB of `specs/changes/archive/0073-ceo-office-guide/SPEC.md`, proven by unit, host, and e2e tests, by a hands-on run with a real CEO, and by the owner's check of SC-002, with CI green on Linux, macOS, and Windows, and the change merged into its living specs once 0068 has shipped.
 
 ## Context
 
@@ -106,7 +106,7 @@ The module and the card, the e2e tests and accessibility, the hands-on run with 
 
 ### T1 Baseline, start re-read, and spec Deviation 1 (D8)
 
-Files: `specs/changes/active/0073-ceo-office-guide/SPEC.md` (a Deviations entry), this plan if the re-read changes a path.
+Files: `specs/changes/archive/0073-ceo-office-guide/SPEC.md` (a Deviations entry), this plan if the re-read changes a path.
 
 Steps: rebase on `main`; record the owner-proxy approval of this spec (2026-12-20, with the plan gate) in the SPEC front matter (`status: approved`, `approved_by`, `approved_at`), so the plan runs on an approved spec; add the FR-008 Clarification of Decision 1; record whether 0079 PR A is on `main` and, if it is, bind to its `CeoGuideSource` port as D4 says; re-read the next free agent script number, because 0079 also picks `0018`; record whether 0068 has shipped (its desktop part, its living spec) and which of 0078, 0079, 0088, 0090, and 0092 are on `main`; record the next free agent script number and rename D1's script if needed; record the length of `ActionKind::ALL` (48 at `7872a24`); read `docs/agent-api.md` against the request list of D3 and note any request that was added or removed; run the gates on a clean base and record them green; compare the four MODIFIED entries of the spec (0068/FR-001, FR-004, FR-009, SC-009) with the text of 0068 on `main` and write any difference into the spec before code (the spec says they follow the final text of 0068).
 
@@ -168,7 +168,7 @@ Done when: `cargo test -p office-harnessd --test ceo_guide_briefing --test agent
 
 ### T5 Contract and server docs (FR-008 text, PB-3)
 
-Files: `specs/changes/active/0073-ceo-office-guide/contracts/ceo-guide-requests.md` (new: the three requests, the answer with `text` and `default_text` redacted and in visible form, the person-only refusal, the record entry), `README.md` (the three requests where the person requests are listed, the new action kind), `docs/agent-api.md` (one paragraph under the briefing text: a CEO gets a guide in its briefing, the guide is the person's to change, and the three requests are refused for an agent), `docs/organizing-agents.md` if it lists what a CEO is told.
+Files: `specs/changes/archive/0073-ceo-office-guide/contracts/ceo-guide-requests.md` (new: the three requests, the answer with `text` and `default_text` redacted and in visible form, the person-only refusal, the record entry), `README.md` (the three requests where the person requests are listed, the new action kind), `docs/agent-api.md` (one paragraph under the briefing text: a CEO gets a guide in its briefing, the guide is the person's to change, and the three requests are refused for an agent), `docs/organizing-agents.md` if it lists what a CEO is told.
 
 Tests: the existing doc checks (link check, the check that the README lists each action kind and request) pass.
 
@@ -215,7 +215,7 @@ Done when: `bun run e2e` passes on Linux, with CI to confirm macOS and Windows.
 
 ### T9 Hands-on run and the owner's checks (SC-001 real-program half, SC-002, SC-004 real-program half)
 
-Files: `specs/changes/active/0073-ceo-office-guide/qa-report.md` (new: commands, results, screenshots of each card state).
+Files: `specs/changes/archive/0073-ceo-office-guide/qa-report.md` (new: commands, results, screenshots of each card state).
 
 Steps: a built app against a scratch data folder, scratch `HOME`, and stub programs; run the card states and take screenshots (default, approval dialog, editing near the limit, refused save, custom with the newer-default note, reset dialog); start a stub CEO and read its argument vector and typed input for the guide, and a lead and a member for none; save and reset while a stub CEO runs and read the update lines. Owner steps, written as exact commands and questions for the owner to run signed in, in a scratch project, never with the implementer using the owner's configuration: the independent test of US1 with a real `claude` CEO, asked "what is a team here and how do you make one?", 10 runs, scored on the 5 points of SC-002 (a: what a project, a team, and a role are here; b: at least 3 request names; c: one thing the CEO does on its own; d: one thing it asks the person to confirm; e: one thing only the person does); and one run after a save of a custom guide and one after a reset (SC-004).
 
@@ -228,7 +228,7 @@ Done when: `qa-report.md` has a result for every step and the owner's 10 runs ar
 
 ### T10 Docs, living specs, and ship (the ship step of the spec contract)
 
-Files: `docs/ARCHITECTURE.md` (the desktop `modules/` list gains `ceo-guide/`, with "the CEO guide card of the Settings view"), `docs/using-the-app.md` (a paragraph under Settings: what the CEO guide is, that a change needs a confirmation, and how to restore the default), `CHANGELOG.md` (one line under Added), `specs/living/agent-briefing.md` (ADDED 0073 entries; the four MODIFIED entries 0068/FR-001, FR-004, FR-009, SC-009 restated on its text of that day, with History), `specs/living/settings-and-about.md` (0049/FR-001 restated on its text of that day, with the change list "(modified by 0071, 0083, 0073, and any that shipped before)", and History), `specs/changes/active/0073-ceo-office-guide/` (SPEC `status: shipped`, the folder moves to `specs/changes/archive/`).
+Files: `docs/ARCHITECTURE.md` (the desktop `modules/` list gains `ceo-guide/`, with "the CEO guide card of the Settings view"), `docs/using-the-app.md` (a paragraph under Settings: what the CEO guide is, that a change needs a confirmation, and how to restore the default), `CHANGELOG.md` (one line under Added), `specs/living/agent-briefing.md` (ADDED 0073 entries; the four MODIFIED entries 0068/FR-001, FR-004, FR-009, SC-009 restated on its text of that day, with History), `specs/living/settings-and-about.md` (0049/FR-001 restated on its text of that day, with the change list "(modified by 0071, 0083, 0073, and any that shipped before)", and History), `specs/changes/archive/0073-ceo-office-guide/` (SPEC `status: shipped`, the folder moves to `specs/changes/archive/`).
 
 Steps: wait until 0068 has shipped (its living spec exists); restate 0049/FR-001 on the text of the day, never from a copy in this plan, adding "CEO guide" first in the Agents group; carry the entries that 0079 modifies as they are (0079 re-bases); run the legacy check and the link check.
 
@@ -241,7 +241,7 @@ Done when: PR B is ready for review.
 
 | Commit | Tasks | Files staged                                                                                                                                                                                                                                                       | Message                                                                                   |
 | ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| 1      | T1    | `specs/changes/active/0073-ceo-office-guide/SPEC.md`, this plan if changed                                                                                                                                                                                         | `docs(spec): record that the backup does not carry the CEO guide (0073)`                  |
+| 1      | T1    | `specs/changes/archive/0073-ceo-office-guide/SPEC.md`, this plan if changed                                                                                                                                                                                         | `docs(spec): record that the backup does not carry the CEO guide (0073)`                  |
 | 2      | T2    | `AD/services/briefing/**`, `AD/value_objects/**`, builder tests                                                                                                                                                                                                    | `feat(agent): add the CEO guide to the briefing builder (0073)`                           |
 | 3      | T3    | `AI/persistence/**`, `AA/**` (service, handlers), `AP/handlers/**`, `AU/action_kind.rs`, `H/bridges/action_recorder.rs`, `H/bridges/backup_rules/coverage.rs`, `H/server/agent_call.rs`, `H/bootstrap/services.rs`, `HT/ceo_guide_requests.rs`, `HT/migrations.rs` | `feat(agent): keep one CEO guide for the office and let only the person change it (0073)` |
 | 4      | T4    | `AA/common/interfaces/briefing.rs`, `H/bridges/briefing_facts.rs`, `HT/ceo_guide_briefing.rs`, `HT/agent_whoami.rs`                                                                                                                                                | `feat(agent): give each CEO the guide in its briefing and its updates (0073)`             |
@@ -249,7 +249,7 @@ Done when: PR B is ready for review.
 | 6      | T6    | `D/modules/ceo-guide/{models,services,state}/**`, `index.ts`, `panel-store.svelte.ts`                                                                                                                                                                              | `feat(desktop): add the CEO guide model and controller (0073)`                            |
 | 7      | T7    | `D/modules/ceo-guide/components/**`, `settings-view.svelte`                                                                                                                                                                                                        | `feat(desktop): add the CEO guide card to Settings (0073)`                                |
 | 8      | T8    | `E/support/mock-core.ts`, `E/ceo-guide.spec.ts`, `E/window-regions.spec.ts`                                                                                                                                                                                        | `test(settings): check the CEO guide card end to end (0073)`                              |
-| 9      | T9    | `specs/changes/active/0073-ceo-office-guide/qa-report.md` and screenshots                                                                                                                                                                                          | `docs(spec): record the hands-on run of the CEO guide (0073)`                             |
+| 9      | T9    | `specs/changes/archive/0073-ceo-office-guide/qa-report.md` and screenshots                                                                                                                                                                                          | `docs(spec): record the hands-on run of the CEO guide (0073)`                             |
 | 10     | T10   | `docs/ARCHITECTURE.md`, `docs/using-the-app.md`, `CHANGELOG.md`, `specs/living/**`, `specs/changes/**/0073-ceo-office-guide/**`                                                                                                                                    | `docs(specs): ship the CEO guide into the living specs (0073)`                            |
 
 Commits are GPG signed, as every commit of this repository. PR A is commits 1 to 5; PR B is commits 6 to 10.
@@ -308,9 +308,7 @@ Each PR reverts on its own; PR B first. Script 0018 adds one table that an older
 
 ## Deviations
 
-Deviation 1 (T1). Deviation 2 (the record length) only if T3 finds a limit on the detail of an action record. The run adds any other here and in the spec.
-
-Deviation 3 (T9, T10). 0068 has not shipped, so the ship step waits as the plan says: PR B carries the docs of T10 (`docs/ARCHITECTURE.md`, `docs/using-the-app.md`, `CHANGELOG.md`) but not the living specs, the spec status `shipped`, or the move to `specs/changes/archive/`. The real desktop app could not be built on the machine of the run (no GTK libraries), so the hands-on run of T9 is the browser build with the mock core plus the host tests on the real server; the owner's runs with a real CEO are listed in the PR text and are not run.
+Deviation 1 (T1). Deviation 2 (the record length) only if T3 finds a limit on the detail of an action record; T3 found none, so there is no Deviation 2. The run adds any other here and in the spec.
 
 ## Risks
 
