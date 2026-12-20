@@ -4,12 +4,18 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
+    decisionText,
+    mergeEntries,
+    type ConfirmationRow,
+  } from "../models/confirmation";
+  import {
     EMPTY_TEXT,
     type NeedsYouRow,
     type ShownItemState,
   } from "../models/needs-you";
   import type {
     AnswerOutcome,
+    ConfirmOutcome,
     DismissFailure,
   } from "../state/needs-you-controller";
   import type { Agent } from "../../agent";
@@ -18,6 +24,8 @@
 
   interface Props {
     rows: NeedsYouRow[];
+    /** The confirmation items of agents, each with Accept and Decline (0074). */
+    confirmations: ConfirmationRow[];
     /** The number of items, as text beside the heading (FR-009). */
     count: number;
     /** Why the jump has no keys, while another shortcut holds them. */
@@ -40,10 +48,13 @@
     /** The text an agent's field held when it last closed; empty when none. */
     draftOf: (agentId: string) => string;
     ondraft: (agentId: string, text: string) => void;
+    /** Accepts or declines a confirmation item. */
+    onconfirm: (itemId: string, isAccepted: boolean) => Promise<ConfirmOutcome>;
   }
 
   let {
     rows,
+    confirmations,
     count,
     jumpOffText,
     agents,
@@ -54,6 +65,7 @@
     onanswer,
     draftOf,
     ondraft,
+    onconfirm,
   }: Props = $props();
 
   const HEADING_ID = "needs-you-heading";
@@ -69,6 +81,34 @@
   let answeringAgentIds = $state<string[]>([]);
   // The controller keeps the drafts; this copy makes a change show at once.
   let drafts = $state<Record<string, string>>({});
+
+  const entries = $derived(mergeEntries(rows, confirmations));
+  const entryKey = (entry: (typeof entries)[number]) =>
+    entry.type === "item"
+      ? entry.row.agentId
+      : `confirmation:${entry.row.itemId}`;
+
+  let decidingItemIds = $state<string[]>([]);
+  let confirmFailures = $state<Record<string, string>>({});
+
+  // The server lists only open items, so the decided item leaves the list at
+  // once. Its outcome stays as text in a live region, and focus moves to the
+  // heading, as it does after a dismiss.
+  let decisionNotice = $state<string | null>(null);
+
+  async function decide(row: ConfirmationRow, isAccepted: boolean) {
+    decidingItemIds = [...decidingItemIds, row.itemId];
+    const outcome = await onconfirm(row.itemId, isAccepted);
+    decidingItemIds = decidingItemIds.filter((known) => known !== row.itemId);
+    if (outcome.kind === "refused") {
+      confirmFailures[row.itemId] = outcome.message;
+      return;
+    }
+    delete confirmFailures[row.itemId];
+    decisionNotice = decisionText(row, outcome);
+    await tick();
+    heading?.focus();
+  }
 
   const agentById = $derived(new Map(agents.map((agent) => [agent.id, agent])));
 
@@ -188,113 +228,221 @@
   {#if jumpOffText !== null}
     <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
   {/if}
+  <p
+    role="status"
+    class={decisionNotice === null ? "sr-only" : "px-3 pt-2 text-ui text-fg"}
+  >
+    {decisionNotice}
+  </p>
   {#if failure !== null}
     <FailureMessage lead="The item did not leave." message={failure} />
   {/if}
-  {#if rows.length === 0}
+  {#if entries.length === 0}
     <p class="px-3 pt-2 text-ui text-mut">{EMPTY_TEXT}</p>
   {:else}
     <ul class="flex max-h-72 flex-col overflow-y-auto">
-      {#each rows as row (row.agentId)}
-        {@const agent = agentById.get(row.agentId)}
-        <li class="border-b border-hair last:border-b-0">
-          <div
-            role="group"
-            aria-label={row.label}
-            aria-describedby={row.reportText === null
-              ? undefined
-              : reportId(row.agentId)}
-            class="flex min-h-8 flex-col justify-center px-3 py-0.5 text-ui text-fg hover:bg-s2"
-          >
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              {#if agent !== undefined}
-                <span class="block w-5 shrink-0">
-                  {@render character(agent)}
+      {#each entries as entry (entryKey(entry))}
+        {#if entry.type === "confirmation"}
+          {@const confirmation = entry.row}
+          {@const asker = agentById.get(confirmation.askerId)}
+          <li class="border-b border-hair last:border-b-0">
+            <div
+              role="group"
+              aria-label={confirmation.label}
+              class="flex flex-col gap-1 px-3 py-1 text-ui text-fg hover:bg-s2"
+            >
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {#if asker !== undefined}
+                  <span class="block w-5 shrink-0">
+                    {@render character(asker)}
+                  </span>
+                {/if}
+                <span class="font-mono font-medium">
+                  {confirmation.askerName}
                 </span>
-              {/if}
-              <span class="font-mono font-medium">{row.agentName}</span>
-              <span class="text-acc">{row.event}</span>
-              {#if row.projectName !== null}
-                <span class="text-mut">project {row.projectName}</span>
-              {/if}
-              <span aria-hidden="true" class="ml-auto text-xs text-mut"
-                >{shortWait(row.wait)}</span
-              >
-              {#if agent !== undefined}
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  onclick={(event) => onopen(row.agentId, event.currentTarget)}
+                <span class="text-acc">{confirmation.actionText}</span>
+                <span aria-hidden="true" class="ml-auto text-xs text-mut"
+                  >{shortWait(confirmation.wait)}</span
                 >
-                  <span aria-hidden="true">Open</span>
-                  <span class="sr-only">Open {row.agentName}</span>
-                </Button>
-              {/if}
-              <Button
-                variant="secondary"
-                size="compact"
-                onclick={() => void dismiss(row.agentId)}
-              >
-                <span aria-hidden="true">Dismiss</span>
-                <span class="sr-only">Dismiss {row.agentName}</span>
-              </Button>
-            </div>
-            {#if row.reportText !== null}
-              <span
-                id={reportId(row.agentId)}
-                use:watchClipping={{
-                  agentId: row.agentId,
-                  reportText: row.reportText,
-                }}
-                class={[
-                  "break-words whitespace-pre-line",
-                  !isExpanded(row.agentId) && "line-clamp-3",
-                ]}>{row.reportText}</span
-              >
-              {#if isExpanded(row.agentId) || isClipped(row.agentId)}
-                <button
-                  type="button"
-                  aria-expanded={isExpanded(row.agentId)}
-                  aria-controls={reportId(row.agentId)}
-                  onclick={() => toggleReport(row.agentId)}
-                  class="min-h-6 self-start rounded-md px-2 text-xs font-medium text-pri underline"
-                >
-                  {isExpanded(row.agentId)
-                    ? LESS_REPORT_TEXT
-                    : WHOLE_REPORT_TEXT}
-                </button>
-              {/if}
-            {/if}
-            <NeedsYouAnswerState
-              {row}
-              canPutInField={row.answer.isOffered &&
-                draftOfAgent(row.agentId) !== ""}
-              onputinfield={(text) => putInField(row, text)}
-            />
-            {#if row.answer.isOffered}
-              <div data-answer-action={row.agentId} class="flex flex-col">
-                {#if isAnswering(row.agentId)}
-                  <NeedsYouAnswerField
-                    {row}
-                    draft={draftOfAgent(row.agentId)}
-                    ondraft={(text) => setDraft(row.agentId, text)}
-                    onsend={(text) => send(row, text)}
-                    onclose={() => closeAnswer(row.agentId)}
-                  />
-                {:else}
+                {#if asker !== undefined}
                   <Button
                     variant="secondary"
                     size="compact"
-                    onclick={() => openAnswer(row)}
+                    onclick={(event) =>
+                      onopen(confirmation.askerId, event.currentTarget)}
                   >
-                    <span aria-hidden="true">Answer</span>
-                    <span class="sr-only">Answer {row.agentName}</span>
+                    <span aria-hidden="true">Open</span>
+                    <span class="sr-only">Open {confirmation.askerName}</span>
                   </Button>
                 {/if}
               </div>
-            {/if}
-          </div>
-        </li>
+              {#each confirmation.alsoLines as line (line)}
+                <p class="break-words">{line}</p>
+              {/each}
+              {#if confirmation.secretText !== null}
+                <p class="break-words">{confirmation.secretText}</p>
+              {/if}
+              {#each confirmation.changes as change (change.field)}
+                <p class="break-words">
+                  Change of {change.field}:
+                  <span class="text-mut">now</span>
+                  <span class="font-mono break-all">{change.current}</span>,
+                  <span class="text-mut">new</span>
+                  <span class="font-mono break-all">{change.next}</span>
+                </p>
+              {/each}
+              {#each confirmation.grantValues as value (value.label)}
+                <p class="break-words">
+                  {value.label}:
+                  <span class="font-mono break-all">{value.value}</span>
+                  {#if value.mark !== null}
+                    <span class="font-medium">({value.mark})</span>
+                  {/if}
+                </p>
+              {/each}
+              <p
+                data-confirmation-state={confirmation.itemId}
+                tabindex="-1"
+                class="break-words"
+              >
+                State: {confirmation.stateText}
+              </p>
+              {#if confirmFailures[confirmation.itemId] !== undefined}
+                <FailureMessage
+                  lead="The decision was not made."
+                  message={confirmFailures[confirmation.itemId]}
+                />
+              {/if}
+              {#if confirmation.isOpen}
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    size="compact"
+                    disabled={decidingItemIds.includes(confirmation.itemId)}
+                    onclick={() => void decide(confirmation, true)}
+                  >
+                    <span aria-hidden="true">Accept</span>
+                    <span class="sr-only">
+                      Accept the request of {confirmation.askerName}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    disabled={decidingItemIds.includes(confirmation.itemId)}
+                    onclick={() => void decide(confirmation, false)}
+                  >
+                    <span aria-hidden="true">Decline</span>
+                    <span class="sr-only">
+                      Decline the request of {confirmation.askerName}
+                    </span>
+                  </Button>
+                </div>
+              {/if}
+            </div>
+          </li>
+        {:else}
+          {@const row = entry.row}
+          {@const agent = agentById.get(row.agentId)}
+          <li class="border-b border-hair last:border-b-0">
+            <div
+              role="group"
+              aria-label={row.label}
+              aria-describedby={row.reportText === null
+                ? undefined
+                : reportId(row.agentId)}
+              class="flex min-h-8 flex-col justify-center px-3 py-0.5 text-ui text-fg hover:bg-s2"
+            >
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {#if agent !== undefined}
+                  <span class="block w-5 shrink-0">
+                    {@render character(agent)}
+                  </span>
+                {/if}
+                <span class="font-mono font-medium">{row.agentName}</span>
+                <span class="text-acc">{row.event}</span>
+                {#if row.projectName !== null}
+                  <span class="text-mut">project {row.projectName}</span>
+                {/if}
+                <span aria-hidden="true" class="ml-auto text-xs text-mut"
+                  >{shortWait(row.wait)}</span
+                >
+                {#if agent !== undefined}
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    onclick={(event) =>
+                      onopen(row.agentId, event.currentTarget)}
+                  >
+                    <span aria-hidden="true">Open</span>
+                    <span class="sr-only">Open {row.agentName}</span>
+                  </Button>
+                {/if}
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onclick={() => void dismiss(row.agentId)}
+                >
+                  <span aria-hidden="true">Dismiss</span>
+                  <span class="sr-only">Dismiss {row.agentName}</span>
+                </Button>
+              </div>
+              {#if row.reportText !== null}
+                <span
+                  id={reportId(row.agentId)}
+                  use:watchClipping={{
+                    agentId: row.agentId,
+                    reportText: row.reportText,
+                  }}
+                  class={[
+                    "break-words whitespace-pre-line",
+                    !isExpanded(row.agentId) && "line-clamp-3",
+                  ]}>{row.reportText}</span
+                >
+                {#if isExpanded(row.agentId) || isClipped(row.agentId)}
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded(row.agentId)}
+                    aria-controls={reportId(row.agentId)}
+                    onclick={() => toggleReport(row.agentId)}
+                    class="min-h-6 self-start rounded-md px-2 text-xs font-medium text-pri underline"
+                  >
+                    {isExpanded(row.agentId)
+                      ? LESS_REPORT_TEXT
+                      : WHOLE_REPORT_TEXT}
+                  </button>
+                {/if}
+              {/if}
+              <NeedsYouAnswerState
+                {row}
+                canPutInField={row.answer.isOffered &&
+                  draftOfAgent(row.agentId) !== ""}
+                onputinfield={(text) => putInField(row, text)}
+              />
+              {#if row.answer.isOffered}
+                <div data-answer-action={row.agentId} class="flex flex-col">
+                  {#if isAnswering(row.agentId)}
+                    <NeedsYouAnswerField
+                      {row}
+                      draft={draftOfAgent(row.agentId)}
+                      ondraft={(text) => setDraft(row.agentId, text)}
+                      onsend={(text) => send(row, text)}
+                      onclose={() => closeAnswer(row.agentId)}
+                    />
+                  {:else}
+                    <Button
+                      variant="secondary"
+                      size="compact"
+                      onclick={() => openAnswer(row)}
+                    >
+                      <span aria-hidden="true">Answer</span>
+                      <span class="sr-only">Answer {row.agentName}</span>
+                    </Button>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          </li>
+        {/if}
       {/each}
     </ul>
   {/if}

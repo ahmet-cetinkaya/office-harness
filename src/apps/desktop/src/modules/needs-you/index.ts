@@ -4,10 +4,19 @@ export {
   createNeedsYouController,
   INITIAL_NEEDS_YOU,
   type AnswerOutcome,
+  type ConfirmOutcome,
   type DismissFailure,
   type NeedsYouController,
   type NeedsYouSnapshot,
 } from "./state/needs-you-controller";
+export {
+  confirmationRowOf,
+  mergeEntries,
+  readConfirmations,
+  type ConfirmationEntry,
+  type ConfirmationRow,
+  type NeedsYouEntry,
+} from "./models/confirmation";
 export {
   ANSWER_RULE_HINT,
   EMPTY_TEXT,

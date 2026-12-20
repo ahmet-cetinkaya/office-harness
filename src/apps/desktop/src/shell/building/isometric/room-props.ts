@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { facingOf, type Facing } from "./arrangement";
 import type { RoomKind } from "./furniture-kinds";
 import type { SceneBox, WorldPoint } from "./isometric-layout";
 import type { WorldBox } from "./prop-obstacles";
@@ -16,7 +17,9 @@ import type { SceneTone } from "./scene-colors";
  * `design/furniture.html`: a form stands on x = 0, z = 0 at y = 0, in world
  * units, and a part at (x, y, z) goes to the footprint's centre plus (x, z)
  * and its bottom plus y. The wall board hangs, so its z of -2 to 2 is the
- * footprint's z of 0 to 4 the same way.
+ * footprint's z of 0 to 4 the same way. A prop against a side wall turns a
+ * quarter turn, so its front faces into the room and its back the wall
+ * (0089).
  */
 
 export interface PropParts {
@@ -24,8 +27,12 @@ export interface PropParts {
   shapes: ScenePropPlacement[];
 }
 
-/** Makes the parts of a kind inside `place`, or null when it cannot. */
-export type PropBuilder = (kind: RoomKind, place: WorldBox) => PropParts | null;
+/** Makes the parts of a kind inside `place`, facing `facing`, or null when it cannot. */
+export type PropBuilder = (
+  kind: RoomKind,
+  place: WorldBox,
+  facing: Facing,
+) => PropParts | null;
 
 /** A mark is a thin box on a face, so it shows as a line or a dot. */
 const MARK_DEPTH = 0.5;
@@ -145,11 +152,50 @@ function hasVolume({ size }: WorldBox): boolean {
   return size.x > 0 && size.y > 0 && size.z > 0;
 }
 
+/** For a quarter turn, the sign that takes the front (+z) of a form to the x of its facing. */
+const TURN_SIGN: Record<Exclude<Facing, "front">, number> = {
+  left: -1,
+  right: 1,
+};
+
+/**
+ * A part turned a quarter turn about `origin`, so that what faced the viewer
+ * (+z) faces `facing` and what faced the back faces the wall.
+ */
+function turned(
+  part: SceneBox,
+  origin: Origin,
+  facing: Exclude<Facing, "front">,
+): SceneBox {
+  const { center, size } = part;
+  const sign = TURN_SIGN[facing];
+  return {
+    ...part,
+    center: {
+      x: origin.x + sign * (center.z - origin.z),
+      y: center.y,
+      z: origin.z - sign * (center.x - origin.x),
+    },
+    size: { x: size.z, y: size.y, z: size.x },
+  };
+}
+
 /** The parts of a room prop of `kind` inside `place`, or null for a place with no volume. */
-export function buildProp(kind: RoomKind, place: WorldBox): PropParts | null {
+export function buildProp(
+  kind: RoomKind,
+  place: WorldBox,
+  facing: Facing = "front",
+): PropParts | null {
   if (!hasVolume(place)) return null;
   const { center, size } = place;
-  return FORMS[kind]({ ...center, y: center.y - size.y / 2 });
+  const origin = { ...center, y: center.y - size.y / 2 };
+  const parts = FORMS[kind](origin);
+  if (facing === "front") return parts;
+  // Round parts stand on the origin, so the turn leaves them where they are.
+  return {
+    boxes: parts.boxes.map((part) => turned(part, origin, facing)),
+    shapes: parts.shapes,
+  };
 }
 
 /**
@@ -162,9 +208,9 @@ export function propPartsOf(
   build: PropBuilder = buildProp,
 ): PropParts {
   const parts: PropParts = { boxes: [], shapes: [] };
-  for (const { kind, box } of props) {
+  for (const { kind, slot, box } of props) {
     if (box === null) continue;
-    const built = tryBuild(build, kind, box);
+    const built = tryBuild(build, kind, box, facingOf(slot));
     if (built === null) continue;
     parts.boxes.push(...built.boxes);
     parts.shapes.push(...built.shapes);
@@ -176,9 +222,10 @@ function tryBuild(
   build: PropBuilder,
   kind: RoomKind,
   place: WorldBox,
+  facing: Facing,
 ): PropParts | null {
   try {
-    return build(kind, place);
+    return build(kind, place, facing);
   } catch {
     // The prop is left out on purpose; the room draws without it.
     return null;

@@ -34,10 +34,16 @@ pub enum NotificationEvent {
     DefinitionChanged,
     /// Waiting entries could not be read at a server start (0063/FR-003).
     WaitingEntriesLost,
+    /// An agent changed the office structure: a project, a team, a lead, or
+    /// the place of an agent (0074/FR-007).
+    StructureChanged,
+    /// An agent asked the person to confirm an action that the agent may not
+    /// run on its own word (0074/FR-005).
+    ConfirmationRequested,
 }
 
 impl NotificationEvent {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Exited,
         Self::Failed,
         Self::WaitingForInput,
@@ -51,6 +57,8 @@ impl NotificationEvent {
         Self::Schedule,
         Self::DefinitionChanged,
         Self::WaitingEntriesLost,
+        Self::StructureChanged,
+        Self::ConfirmationRequested,
     ];
 
     /// The stored and wire name.
@@ -70,6 +78,8 @@ impl NotificationEvent {
             Self::Schedule => "schedule",
             Self::DefinitionChanged => "definition_changed",
             Self::WaitingEntriesLost => "waiting_entries_lost",
+            Self::StructureChanged => "structure_changed",
+            Self::ConfirmationRequested => "confirmation_requested",
         }
     }
 }
@@ -88,7 +98,7 @@ impl FromStr for NotificationEvent {
             .into_iter()
             .find(|event| event.as_str() == text)
             .ok_or_else(|| NotificationError(format!(
-                "notification event is not one of exited, failed, waiting_for_input, bell, auto_hold, resume_hold, leftover_kept, report, temp_ended, permission_asked, schedule, definition_changed, waiting_entries_lost: {text}"
+                "notification event is not one of exited, failed, waiting_for_input, bell, auto_hold, resume_hold, leftover_kept, report, temp_ended, permission_asked, schedule, definition_changed, waiting_entries_lost, structure_changed, confirmation_requested: {text}"
             )))
     }
 }

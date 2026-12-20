@@ -68,6 +68,9 @@ pub enum Origin {
     TaskDirective(QueuedTask),
     /// The person's answer to a report from Needs you (0055/FR-002).
     Answer(AnswerEntry),
+    /// The line that tells an agent the outcome of its confirmation request
+    /// (0074 D4); `text` holds ids and fixed words only, never a name.
+    OfficeNotice { text: String },
     /// An update to the agent's briefing (0068/D8).
     BriefingUpdate,
 }
@@ -130,6 +133,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::Answer(_)
+            | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
     }
@@ -151,6 +155,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::Answer(_)
+            | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
     }
@@ -166,6 +171,7 @@ impl Origin {
             | Self::EndNotice { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
+            | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
     }

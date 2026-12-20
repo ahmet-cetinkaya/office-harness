@@ -190,6 +190,7 @@ describe("hold controller", () => {
       temp_idle_minutes: "30",
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
+      limit_structure_changes_per_agent: "20",
     });
   });
 
@@ -210,6 +211,7 @@ describe("hold controller", () => {
       temp_idle_minutes: "30",
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
+      limit_structure_changes_per_agent: "20",
     });
 
     expect(failure).toBe(
@@ -273,6 +275,7 @@ describe("hold controller", () => {
       temp_idle_minutes: "30",
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
+      limit_structure_changes_per_agent: "20",
     });
 
     expect(failure).toBe(
@@ -316,5 +319,24 @@ describe("hold controller", () => {
     expect(await controller.saveAgentsEditDefinitions(false)).toBeNull();
     expect(stored).toEqual({ agents_edit_definitions: "off" });
     expect(await controller.readAgentsEditDefinitions()).toBe(false);
+  });
+});
+
+describe("hold controller, structure switch (0074)", () => {
+  test("the switch reads on by default and saves as on or off", async () => {
+    const stored: Record<string, string> = {};
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "settings.set") {
+        stored[String(fields?.key)] = String(fields?.value);
+        return undefined;
+      }
+      return { key: fields?.key, value: stored[String(fields?.key)] ?? "" };
+    });
+    const { controller } = observe(client);
+
+    expect(await controller.readAgentsChangeStructure()).toBe(true);
+    expect(await controller.saveAgentsChangeStructure(false)).toBeNull();
+    expect(stored).toEqual({ agents_change_structure: "off" });
+    expect(await controller.readAgentsChangeStructure()).toBe(false);
   });
 });

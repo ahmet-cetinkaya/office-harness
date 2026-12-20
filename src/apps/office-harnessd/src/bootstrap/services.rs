@@ -239,6 +239,10 @@ pub fn start_with(
     );
     // Items of agents deleted while the server was down would never clear.
     needs_you_bridge.forget_deleted_agents();
+    prune_decided_confirmations(&notification.confirmations, log);
+    needs_you_bridge.connect_confirmations(notification.confirmations.clone());
+    needs_you_bridge.stale_interrupted_confirmations();
+    needs_you_bridge.stale_confirmations_of_deleted_agents();
     let notification_bridge = NotificationBridge::new(
         notification.create.clone(),
         Arc::clone(&agent_bridge_store),
@@ -388,5 +392,23 @@ fn host_name() -> String {
         FALLBACK_HOST_NAME.to_owned()
     } else {
         name
+    }
+}
+
+/// How long a decided confirmation item stays readable for its asker's
+/// status read (0074 data model).
+const DECIDED_CONFIRMATION_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Deletes the confirmation items decided more than seven days ago. A failed
+/// prune keeps them a little longer, which harms nothing, so it is logged.
+fn prune_decided_confirmations(
+    confirmations: &notification_application::commands::confirmations::ConfirmationService,
+    log: &ServerLog,
+) {
+    let now = Clock::now(&SystemClock).as_unix_millis();
+    if let Err(error) = confirmations.prune(now - DECIDED_CONFIRMATION_KEPT_MS) {
+        log.error(&format!(
+            "the decided confirmation items were kept: {error}"
+        ));
     }
 }

@@ -37,6 +37,9 @@ const EVENT_TEMP_ENDED = "temp_ended";
 export const EVENT_SCHEDULE = "schedule";
 /** An agent changed the definition of another agent (0037, FR-008). */
 const EVENT_DEFINITION_CHANGED = "definition_changed";
+/** An agent changed the office structure, or asks the person to confirm an action (0074, FR-005, FR-007). */
+const EVENT_STRUCTURE_CHANGED = "structure_changed";
+const EVENT_CONFIRMATION_REQUESTED = "confirmation_requested";
 /** Waiting entries that could not be read at the server start (0063, FR-003). */
 const EVENT_WAITING_ENTRIES_LOST = "waiting_entries_lost";
 const WAITING_ENTRIES_LOST_TITLE = "Waiting entries lost at the start";
@@ -85,6 +88,14 @@ export function eventText(event: string, detail: string | null = null): string {
   }
   if (event === EVENT_DEFINITION_CHANGED) {
     const base = "had its definition changed";
+    return detail === null ? base : `${base}: ${detail}`;
+  }
+  if (event === EVENT_STRUCTURE_CHANGED) {
+    const base = "changed the office structure";
+    return detail === null ? base : `${base}: ${detail}`;
+  }
+  if (event === EVENT_CONFIRMATION_REQUESTED) {
+    const base = "asks you to confirm an action";
     return detail === null ? base : `${base}: ${detail}`;
   }
   if (event === EVENT_SCHEDULE || event === EVENT_WAITING_ENTRIES_LOST) {

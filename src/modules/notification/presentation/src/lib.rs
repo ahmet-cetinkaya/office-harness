@@ -20,5 +20,6 @@ pub use handlers::{
     NotificationUseCases, REQUEST_PREFIX,
 };
 pub use mappings::{
-    needs_you_changed_event, needs_you_item_json, notification_created_event, notification_json,
+    confirmation_json, needs_you_changed_event, needs_you_item_json, notification_created_event,
+    notification_json, with_confirmations,
 };

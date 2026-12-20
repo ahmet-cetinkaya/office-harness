@@ -56,7 +56,34 @@ fn the_definition_changed_event_has_its_own_wire_name() {
         "definition_changed".parse::<NotificationEvent>(),
         Ok(NotificationEvent::DefinitionChanged)
     );
-    assert_eq!(NotificationEvent::ALL.len(), 13);
+}
+
+#[test]
+fn the_structure_events_have_their_own_wire_names_and_close_the_list() {
+    assert_eq!(
+        NotificationEvent::StructureChanged.as_str(),
+        "structure_changed"
+    );
+    assert_eq!(
+        NotificationEvent::ConfirmationRequested.as_str(),
+        "confirmation_requested"
+    );
+    assert_eq!(
+        "structure_changed".parse::<NotificationEvent>(),
+        Ok(NotificationEvent::StructureChanged)
+    );
+    assert_eq!(
+        "confirmation_requested".parse::<NotificationEvent>(),
+        Ok(NotificationEvent::ConfirmationRequested)
+    );
+    assert_eq!(NotificationEvent::ALL.len(), 15);
+    assert_eq!(
+        NotificationEvent::ALL[13..],
+        [
+            NotificationEvent::StructureChanged,
+            NotificationEvent::ConfirmationRequested
+        ]
+    );
 }
 
 #[test]

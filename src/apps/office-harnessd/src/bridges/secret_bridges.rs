@@ -68,6 +68,12 @@ impl SecretJournal {
 
     /// Records what a request said to record, with the right actor.
     pub fn write(&self, entry: &JournalEntry) {
+        self.write_changed_by(entry, Actor::User);
+    }
+
+    /// As `write`, with `changer` as the actor of a change: an agent's
+    /// revoke runs the person's request on the agent's word (0074).
+    pub fn write_changed_by(&self, entry: &JournalEntry, changer: Actor) {
         match entry {
             JournalEntry::Read {
                 agent,
@@ -81,7 +87,7 @@ impl SecretJournal {
                 *failed,
             ),
             JournalEntry::Change { target, text } => {
-                self.append(Actor::User, *target, ActionKind::SecretChange, text, false);
+                self.append(changer, *target, ActionKind::SecretChange, text, false);
             }
         }
     }

@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 43);
+    assert_eq!(ActionKind::ALL.len(), 47);
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn the_answer_kind_has_its_wire_name_and_one_more_kind_exists() {
     assert_eq!(ActionKind::Answer.as_str(), "answer");
     assert_eq!("answer".parse::<ActionKind>(), Ok(ActionKind::Answer));
     assert!(ActionKind::ALL.contains(&ActionKind::Answer));
-    assert_eq!(ActionKind::ALL.len(), 43);
+    assert_eq!(ActionKind::ALL.len(), 47);
 }
 
 #[test]
@@ -170,6 +170,19 @@ fn the_archive_and_restore_kinds_have_their_wire_names() {
     assert_eq!(ActionKind::Restore.as_str(), "restore");
     assert_eq!("archive".parse::<ActionKind>(), Ok(ActionKind::Archive));
     assert_eq!("restore".parse::<ActionKind>(), Ok(ActionKind::Restore));
+}
+
+#[test]
+fn the_structure_kinds_have_their_wire_names() {
+    for (kind, name) in [
+        (ActionKind::StructureChange, "structure_change"),
+        (ActionKind::ConfirmationRequested, "confirmation_requested"),
+        (ActionKind::ConfirmationDecided, "confirmation_decided"),
+        (ActionKind::PendingChangeDropped, "pending_change_dropped"),
+    ] {
+        assert_eq!(kind.as_str(), name);
+        assert_eq!(name.parse::<ActionKind>(), Ok(kind));
+    }
 }
 
 #[test]
