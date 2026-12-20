@@ -3,6 +3,7 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
+use agent_application::common::approval_scope::ApprovalScope;
 use agent_presentation::mappings::{agent_changed_event, agent_json};
 use hierarchy_domain::{Team, TeamId};
 use hierarchy_presentation::{CAUSE_AGENT_PLACED, CAUSE_TEAM_CREATED, tree_event};
@@ -68,15 +69,20 @@ impl TemplateGateway {
     pub async fn handle(&self, request: Request) -> Response {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
-            .await
-            .unwrap_or_else(|error| {
-                Response::failure(
-                    id,
-                    ErrorCode::Internal,
-                    format!("the request task failed: {error}"),
-                )
-            })
+        // Only the window reaches this entrance, so the agents that a
+        // template makes start with the person's approved values (0074 D10).
+        spawn_blocking(move || {
+            let _approval = ApprovalScope::enter();
+            gateway.run(&request)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Response::failure(
+                id,
+                ErrorCode::Internal,
+                format!("the request task failed: {error}"),
+            )
+        })
     }
 
     /// The answer of one request on the blocking pool. The events of the

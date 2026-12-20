@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_domain::entities::DefinitionChange;
+use agent_domain::value_objects::AgentChangeMark;
 use agent_presentation::contracts::DefinitionRequest;
 use hierarchy_domain::{Role, TreeRow};
 use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
@@ -499,28 +500,29 @@ fn grant_values(
     );
     item.shown_command = Some(shown(redactor, &text_of(&entry, "command")));
     item.shown_folder = Some(shown(redactor, &text_of(&entry, "working_folder")));
-    item.command_mark = Some(mark(
-        approved.command.is_some(),
-        approved.command_changed_by_agent.is_some(),
-    ));
-    item.folder_mark = Some(mark(
-        approved.folder.is_some(),
-        approved.folder_changed_by_agent.is_some(),
-    ));
-    item.mark_detail = [
+    let command_change = change_since_approval(
+        approved.command.as_deref(),
         approved.command_changed_by_agent,
+        &text_of(&entry, "command"),
+    );
+    let folder_change = change_since_approval(
+        approved.folder.as_deref(),
         approved.folder_changed_by_agent,
-    ]
-    .into_iter()
-    .flatten()
-    .max_by_key(|change| change.at.as_unix_millis())
-    .map(|change| {
-        format!(
-            "{} at {}",
-            name_of(rows, change.agent_id),
-            change.at.as_unix_millis()
-        )
-    });
+        &text_of(&entry, "working_folder"),
+    );
+    item.command_mark = Some(mark(approved.command.is_some(), command_change.is_some()));
+    item.folder_mark = Some(mark(approved.folder.is_some(), folder_change.is_some()));
+    item.mark_detail = [command_change, folder_change]
+        .into_iter()
+        .flatten()
+        .max_by_key(|change| change.at.as_unix_millis())
+        .map(|change| {
+            format!(
+                "{} at {}",
+                name_of(rows, change.agent_id),
+                change.at.as_unix_millis()
+            )
+        });
     item.target_fingerprint = Some(fingerprint_of(&entry));
     Ok(Some(item))
 }
@@ -529,6 +531,17 @@ fn grant_values(
 /// it must be short visible text.
 fn is_plain_secret_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= MAX_SECRET_NAME_CHARS && visible_text(name) == name
+}
+
+/// The mark of an agent's change to a field, or `None` once the field holds
+/// the approved value again: a value that the person approved is not one
+/// that an agent changed.
+fn change_since_approval(
+    approved: Option<&str>,
+    mark: Option<AgentChangeMark>,
+    current: &str,
+) -> Option<AgentChangeMark> {
+    mark.filter(|_| approved != Some(current))
 }
 
 fn mark(is_approved: bool, is_changed_by_agent: bool) -> String {
