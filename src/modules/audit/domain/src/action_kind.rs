@@ -103,10 +103,13 @@ pub enum ActionKind {
     /// A session started while agents on this machine can read the private
     /// files; the detail names the cause (0080/FR-009).
     PrivateFilesNotHidden,
+    /// The person saved or reset the CEO guide of the office; the detail
+    /// holds the old and the new text in visible form (0073/FR-007).
+    GuideChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -155,6 +158,7 @@ impl ActionKind {
         Self::BriefingUpdateGiven,
         Self::PersonaChange,
         Self::PrivateFilesNotHidden,
+        Self::GuideChange,
     ];
 
     /// The stored and wire name.
@@ -209,6 +213,7 @@ impl ActionKind {
             Self::BriefingUpdateGiven => "briefing_update_given",
             Self::PersonaChange => "persona_change",
             Self::PrivateFilesNotHidden => "private_files_not_hidden",
+            Self::GuideChange => "guide_change",
         }
     }
 }

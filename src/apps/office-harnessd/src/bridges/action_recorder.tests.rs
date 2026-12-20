@@ -81,6 +81,7 @@ fn each_structure_action_maps_to_its_kind() {
         (AgentAction::ConfirmationRequested, "confirmation_requested"),
         (AgentAction::ConfirmationDecided, "confirmation_decided"),
         (AgentAction::PendingChangeDropped, "pending_change_dropped"),
+        (AgentAction::GuideChange, "guide_change"),
     ];
     for (action, wire) in mapped {
         assert_eq!(action_kind(action).as_str(), wire);
