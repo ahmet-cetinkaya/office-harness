@@ -21,7 +21,7 @@ import {
 } from "../models/agent";
 import type { ArchivedAgent } from "../models/archive";
 import {
-  BRIEFING_UNREADABLE_TEXT,
+  BRIEFING_BAD_ANSWER_TEXT,
   type BriefingView,
 } from "../models/briefing";
 import type { DefinitionChanges } from "../models/definition";
@@ -236,7 +236,7 @@ export function createOfficeController(
       updateDetails(agentId, {
         briefing:
           view === null
-            ? { phase: "failed", failure: BRIEFING_UNREADABLE_TEXT, view: null }
+            ? { phase: "failed", failure: BRIEFING_BAD_ANSWER_TEXT, view: null }
             : { phase: "ready", failure: null, view },
       });
     } catch (rejection) {

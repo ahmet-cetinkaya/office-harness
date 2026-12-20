@@ -32,6 +32,8 @@ export interface BriefingView {
 
 export const BRIEFING_LOADING_TEXT = "Loading the briefing";
 export const BRIEFING_UNREADABLE_TEXT = "The briefing could not be read";
+export const BRIEFING_BAD_ANSWER_TEXT =
+  "The office answered in a form this app does not know.";
 export const BRIEFING_NEXT_START_TEXT =
   "The agent gets this briefing at its next start";
 export const BRIEFING_CHANGED_TEXT =
