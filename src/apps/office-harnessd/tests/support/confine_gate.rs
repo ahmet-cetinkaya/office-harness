@@ -34,6 +34,12 @@ pub fn can_confine() -> bool {
     false
 }
 
+/// Whether a session started on this machine is hidden, so a test knows
+/// whether the office records a start that is not (0080/FR-009).
+pub fn sessions_start_hidden() -> bool {
+    probe_failure().is_none()
+}
+
 /// The reason the probe of the shim fails on this machine, or `None`.
 fn probe_failure() -> Option<String> {
     let root = tempfile::tempdir().expect("scratch folder");

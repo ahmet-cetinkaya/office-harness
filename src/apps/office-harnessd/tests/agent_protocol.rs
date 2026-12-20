@@ -21,6 +21,17 @@ use support::fake_cli::FakeClis;
 use support::running_office::{ServingOffice, serve_office_with};
 use support::wire_client::WireClient;
 
+#[cfg(target_os = "linux")]
+fn sessions_start_hidden() -> bool {
+    support::confine_gate::sessions_start_hidden()
+}
+
+/// Only Linux hides the private files of a session for now (0080 A9).
+#[cfg(not(target_os = "linux"))]
+const fn sessions_start_hidden() -> bool {
+    false
+}
+
 const QUIET_PERIOD_MS: u64 = 400;
 /// The quiet period of the status-sequence test: far above the 0.1 s before
 /// the exit and far below the 3 s pause.
@@ -688,13 +699,22 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
         .iter()
         .map(|entry| entry["action"].as_str().expect("action"))
         .collect();
-    assert_eq!(
-        names,
-        ["create", "start", "stop", "archive", "delete"],
-        "{actions}"
-    );
+    let mut expected = vec!["create", "start"];
+    // A start where the private files cannot be hidden is recorded after
+    // the start (0080/FR-009).
+    if !sessions_start_hidden() {
+        expected.push("private_files_not_hidden");
+    }
+    expected.extend(["stop", "archive", "delete"]);
+    assert_eq!(names, expected, "{actions}");
     for entry in entries {
-        assert_eq!(entry["actor"], "user");
+        // The office itself records that a start was not hidden.
+        let actor = if entry["action"] == "private_files_not_hidden" {
+            "office"
+        } else {
+            "user"
+        };
+        assert_eq!(entry["actor"], actor);
         assert_eq!(entry["agent_id"], agent_id);
         assert_eq!(entry["result"], "ok");
         assert!(entry["at"].as_i64().expect("time") > 0);

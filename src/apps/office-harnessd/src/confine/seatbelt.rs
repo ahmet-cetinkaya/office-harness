@@ -110,6 +110,7 @@ fn regex_escaped(path: &str) -> String {
     escaped
 }
 
-#[cfg(test)]
+// The profile is for macOS paths, which a Windows path does not form.
+#[cfg(all(test, unix))]
 #[path = "seatbelt.tests.rs"]
 mod tests;
