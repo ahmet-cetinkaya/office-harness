@@ -30,6 +30,7 @@ Archived change specs merged here:
   | 0029/PB-3 | 0030 |
   | 0027/PB-7 | 0031 |
   | 0027/FR-001 | 0031 |
+  | 0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, and the edge cases and Out of scope lines that name markup, the 8,192-character page, the time of the last change, and a visual design | 0090 (phase P1; the entries for comments, activity, and attachments follow with its later phases) |
 - The user stories, the user experience, and the Clarifications of each change are in its archived spec.
 - Since 0031, the terms "the panel", "the agent list", "the office scene", and "the agent whose terminal is open in the focused window" have new meanings, which the Terms of Change 0031 in [Agent panel](agent-panel.md) give. An older entry that keeps its text is to be read with them.
 
@@ -91,9 +92,9 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 
 - **0027/FR-001** (US1): THE SYSTEM SHALL keep one board per office with the four columns To do, Doing, Blocked, and Done in this fixed order, and SHALL show it in one board view of the desktop app that the person opens from the Tasks row of the navigation region or the Tasks view tab, and leaves for any other middle view, with one action each, keyboard included. (modified by 0031)
 - **0027/FR-002** (US1): WHILE the board view waits for the board, THE SYSTEM SHALL say that it loads the board and show no column count; WHEN it has the board, THE SYSTEM SHALL show each column with its name and its number of cards, a column with no cards with the text that it has no cards, and, when the board has no cards, the text that the board has no cards and the offer New card.
-- **0027/FR-003** (US1): THE SYSTEM SHALL show every title and note exactly as kept, as plain text, without applying any control character, terminal escape code, or markup in it, and SHALL keep the direction characters of one text from changing the order of any other text on the screen.
+- **0027/FR-003** (US1): THE SYSTEM SHALL show every title exactly as kept, as plain text, without applying any control character, terminal escape code, or markup in it, SHALL show every note as the rendered body under 0090/FR-005, and SHALL keep the direction characters of one text from changing the order of any other text on the screen. (modified by 0090)
 - **0027/FR-004** (US1): THE SYSTEM SHALL show each card in the column of its status, in the order of its place, with its title, and SHALL wrap a long title and a long word with no space inside the card so that the board view does not scroll sideways at 360 px width or at 200% zoom.
-- **0027/FR-005** (US1): WHEN the person opens a card's details, by Enter on the focused card, by a click, or from the card's action list, THE SYSTEM SHALL show its full title, its full note, and its status as plain text, and, WHEN the person presses Escape or closes the details, SHALL close them and return focus to the card.
+- **0027/FR-005** (US1): WHEN the person opens a card, by Enter on the focused card, by a click anywhere on the card (0090/FR-001), or from the card's action list, THE SYSTEM SHALL show its card page (0090/FR-003), and, WHEN the person presses Escape or closes the page, SHALL close it and return focus to the card. (modified by 0090)
 - **0027/FR-006** (US1): WHEN the person saves a new card with New card in a column, THE SYSTEM SHALL keep it at the last place of the column of its status, which starts as the column where the person pressed New card, or To do, only IF its title meets the text rules of a title, its note meets the text rules of a note, and the board holds fewer cards than the card cap; IF a rule breaks, THEN THE SYSTEM SHALL keep nothing and name each failing field and its rule, or the card cap and its value, and keep the typed text in the form.
 - **0027/FR-007** (US1): WHEN the person moves a card by pointer drop, or with the keyboard to the previous column, to the next column, or to any column from the card's action list, THE SYSTEM SHALL keep the new column as the card's status at the last place of that column, keep the places of the other cards in order, and keep focus on the moved card; IF the target is the card's own column, or a keyboard move would take a card past the first or last column, THEN THE SYSTEM SHALL change nothing and say that the card is already there.
 - **0027/FR-008** (US2): THE SYSTEM SHALL keep the board and every card with its fields, and the place of every card, across server and machine restarts, readable only by the OS user who owns the office, and SHALL let only a client that presents a valid office token (0001/FR-007) read or change the board.
@@ -139,10 +140,10 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 | The note has Windows line ends. | Boundary | Each carriage return with its line feed counts and shows as one line feed (Terms). |
 | A title of exactly 200 characters, or a word of 200 characters with no space. | Boundary | Kept; the full title wraps inside the card with no sideways scrolling (FR-004). |
 | A text holds direction marks or characters from right-to-left scripts. | Boundary | Shown without changing the order of any other text (FR-003). |
-| A text holds characters that look like markup or a link. | Invalid | Shown as plain text; nothing is applied or opened (FR-003). |
+| A text holds characters that look like markup or a link. | Invalid | A title shows as plain text; a note shows as the rendered body under 0090/FR-005, where nothing runs or loads and only an http, https, or mailto link opens, on the person's activation (FR-003). (modified by 0090) |
 | The board holds 200 cards. | Boundary | A new card is refused with the card cap and its value (FR-006). |
 | A keyboard move past the last column, or a move to the card's own column. | Boundary | Nothing changes; the window says that the card is already there (FR-007). |
-| The details of a card with a note of 8,192 characters. | Boundary | The full note shows as plain text and the details scroll only up and down (FR-005). |
+| The card page of a card with a body of 8,192 characters. | Boundary | The full body shows as the rendered body and the page scrolls only up and down (FR-005, 0090/FR-003). (modified by 0090) |
 | The background server stops without a clean stop. | Failure | At the next start, the board shows every kept change and none that was not kept (FR-008). |
 | A client without a valid office token asks for the board. | Unauthorized | Refused; the client gets no card (FR-008, 0001/FR-007). |
 | An agent that is not a board agent asks the office to read or change the board. | Unauthorized | Refused and recorded (PB-4, 0030/FR-002). |
@@ -155,13 +156,13 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 - **0027/A2:** A card has a title, an optional note, and a status that is one of the four columns.
 - **0027/A3:** The four columns are fixed in name, order, and count. A reason for a blocked card goes in the note.
 - **0027/A4:** A card that enters a column goes to the last place, by pointer drop too. The person cannot order cards inside a column in this change, so a move is predictable and two windows never disagree about a place.
-- **0027/A5:** The card shows its title; the note and the status show in the card details, so the board stays short to scan.
+- **0027/A5:** The card shows its title and the parts of 0090/FR-002, an excerpt of the body among them; the full body and the status show in the card page (0090/FR-003). (modified by 0090)
 - **0027/A6:** The card cap of 200 is four times the 50 cards per column that SC-004 measures, and keeps a mistake from filling the board without end. It is fixed, not a setting.
 - **0027/A7:** The title limit of 200 characters keeps a card readable; the note limit of 8,192 characters matches the directive and task text limit (0011/FR-003). Characters are counted as Unicode code points, so one emoji can count as more than one character. A title refuses invisible format characters, so an emoji joined with a zero-width joiner is refused in a title.
 - **0027/A8:** The board view is not part of the last view of 0003/FR-008; the desktop app still opens the panel or the scene. This keeps 0003 unchanged. Since 0031 the app opens the Office view or the Agents view, and the Tasks view is a middle view that is not a last view.
 - **0027/A9:** The board shows every card of the office. A card has no project in this change; 0029 adds the project and makes the project switcher of the panel (0003/FR-005) filter the board.
 - **0027/A10:** The look of the board stays the existing plain style of the desktop app until the owner picks a look from mockups.
-- **0027/A11:** The time of a card's last change is not shown. A fixed or relative time is an addition for a later change.
+- **0027/A11:** The time of a card's last change shows on the card and in the card page as relative text, with the full date and time for assistive technology and on hover (0090/A11). (modified by 0090)
 - **0027/A12:** Board changes add no entry to the action record, which holds the actions on agents (0001/FR-011), except a delete of a card by a board agent (0030/FR-006).
 - **0027/A13:** The platform web view on Linux sends no screen reader event for live-region text, so SC-003 is verified on Linux by the live-region text in an automated test. The residual is stated in the QA report.
 
@@ -440,12 +441,12 @@ Out of scope of 0027:
 - A card that sends a directive, starts an agent, or sets an agent's task line (PB-1).
 - A cost or token view per card, the meeting room (0004), work across machines (0006), and scheduled temps.
 - More than one board per office, columns that the person names, adds, or removes, and limits per column.
-- Ordering cards inside a column, Undo of a delete, field-level merging of two windows' changes, and the time of the last change (A4, A11).
+- Ordering cards inside a column, Undo of a delete, and field-level merging of two windows' changes (A4). (modified by 0090)
 - Labels, due dates, priorities, sub-tasks, checklists, comments, attachments, and links between cards.
 - A card history, an archive of Done cards, and a search of the board.
 - Import, export, and copying of the board.
 - Notifications and Needs you items for board changes (PB-2).
-- A visual design of the board beyond the existing elements of the desktop app (A10).
+- A visual design of the board beyond the existing elements of the desktop app and the card parts of 0090/FR-002 (A10). (modified by 0090)
 - Split: editing, project, assignee, and delete moved to 0029; safe handling of two windows and a lost server moved to 0028; agent access moved to 0030.
 
 Out of scope of 0028:
@@ -459,7 +460,7 @@ Out of scope of 0029:
 - Undo of a delete, and ordering of cards inside a column (0027).
 - Agent access to the board (0030).
 - Labels, due dates, priorities, sub-tasks, comments, and links between cards.
-- A visual design of the form or the board beyond the existing elements.
+- A visual design of the form or the board beyond the existing elements and the card page of 0090. (modified by 0090)
 
 Out of scope of 0030:
 
@@ -485,3 +486,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0028-safe-board-changes - 2026-11-29
 - 0029-card-editing - 2026-11-30
 - 0030-board-agent-access - 2026-11-30
+- 0090-task-page - 2026-12-20 - phase P1 only, change not yet archived: modified the entries named under Modified requirements; its new entries are in [Task page](task-page.md)
