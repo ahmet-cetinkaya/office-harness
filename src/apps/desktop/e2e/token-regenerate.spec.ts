@@ -136,11 +136,33 @@ test("a state that cannot be read says so and offers Retry", async ({
   await expect(section.getByTestId("protection-line")).toHaveText(
     "The protection state could not be read",
   );
-  await expect(section.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(section.getByTestId("protection-line")).toHaveAttribute(
+    "aria-live",
+    "polite",
+  );
+  const retry = section.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
   const report = await new AxeBuilder({ page }).analyze();
   expect(
     report.violations.filter((violation) =>
       SERIOUS_IMPACTS.includes(violation.impact ?? ""),
     ),
   ).toEqual([]);
+});
+
+test("Retry keeps the focus on the card while the state loads again", async ({
+  page,
+}) => {
+  const section = await openSection(page, {
+    refusals: {
+      "office.protection": { code: "internal", message: "no state" },
+    },
+  });
+  const line = section.getByTestId("protection-line");
+  await expect(line).toHaveText("The protection state could not be read");
+
+  await section.getByRole("button", { name: "Retry" }).click();
+
+  await expect(line).toHaveText("The protection state could not be read");
+  await expect(section.getByRole("button", { name: "Retry" })).toBeFocused();
 });

@@ -37,6 +37,8 @@
   let protectionView = $state(INITIAL_PROTECTION);
   let isAsking = $state(false);
   let cancelButton = $state<HTMLButtonElement | null>(null);
+  let protectionLineElement = $state<HTMLParagraphElement | null>(null);
+  let retryButton = $state<HTMLButtonElement | null>(null);
   // The result is set a tick after mount: the reconnect mounts this section
   // again, and a status region mounted with its text is not announced.
   let isStatusRegionMounted = $state(false);
@@ -59,6 +61,15 @@
     };
   });
 
+  // Retry leaves the page while the state loads, so focus waits on the line
+  // and goes back to Retry when the read fails again.
+  async function retryProtection(): Promise<void> {
+    protectionLineElement?.focus();
+    await protection.load();
+    await tick();
+    retryButton?.focus();
+  }
+
   function confirm(): void {
     isAsking = false;
     void controller.regenerate();
@@ -70,13 +81,21 @@
   headingId={HEADING_ID}
   summary={REGENERATE_SUMMARY}
 >
-  <p class="text-ui text-mut" data-testid="protection-line">
+  <p
+    class="text-ui text-mut"
+    data-testid="protection-line"
+    aria-live="polite"
+    tabindex="-1"
+    bind:this={protectionLineElement}
+  >
     {protectionLine(protectionView)}
   </p>
   {#if protectionView.kind === "failed"}
     <div>
-      <Button variant="secondary" onclick={() => void protection.load()}
-        >Retry</Button
+      <Button
+        variant="secondary"
+        bind:element={retryButton}
+        onclick={() => void retryProtection()}>Retry</Button
       >
     </div>
   {/if}

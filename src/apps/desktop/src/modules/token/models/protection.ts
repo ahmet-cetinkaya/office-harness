@@ -29,7 +29,7 @@ const NOT_HIDDEN_TEXT = "Private files: agents on this machine can read them";
 const NO_SESSION_TEXT = "Private files: no agent session is running";
 // Never a plain "hidden": the card claims only what the hiding closes (0080 A7).
 const HIDDEN_FILE_READS_TEXT = "Private files: hidden from agent file reads";
-const LOADING_TEXT = "Private files: reading the state";
+const LOADING_TEXT = "Loading the protection state";
 export const PROTECTION_FAILED_TEXT = "The protection state could not be read";
 
 /** The reason as its own sentence: a capital first letter and a full stop. */

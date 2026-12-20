@@ -35,6 +35,9 @@ describe("protectionLine", () => {
       "Private files: hidden from agent file reads",
     );
     expect(protectionLine({ kind: "failed" })).toBe(PROTECTION_FAILED_TEXT);
+    expect(protectionLine({ kind: "loading" })).toBe(
+      "Loading the protection state",
+    );
   });
 
   // SC-010: no line claims more than the hiding closes (0080 A7).
