@@ -160,6 +160,34 @@ fn a_server_holding_the_lock_refuses_the_start_and_nothing_moves() {
 }
 
 #[test]
+fn a_refused_start_after_a_move_that_did_not_finish_leaves_the_move_for_the_next_start() {
+    let folder = tempfile::tempdir().expect("folder");
+    let old = office_in_the_old_layout(&folder);
+    // What a move that undid itself leaves behind.
+    private_fs::create_private_dir_all(&old.private_folder_path()).expect("private folder");
+    let older_server = office_harnessd::bootstrap::acquire_single_instance(&old).expect("lock");
+
+    let refused = spawn_server(&old)
+        .wait_with_output()
+        .expect("refused server");
+    drop(older_server);
+
+    assert_eq!(
+        refused.status.code(),
+        Some(i32::from(ALREADY_RUNNING_EXIT_CODE))
+    );
+    assert!(!old.private_folder_path().join("server.log").exists());
+    let config = Config::at(old.data_folder.clone());
+    let _server = RunningServer(spawn_server(&config));
+    // The log that the first server wrote moved with the files and holds one line.
+    wait_for_started_lines(&config, 2);
+    assert!(!old.token_path().exists());
+    assert!(config.token_path().is_file());
+    assert!(log_text(&config).contains(ALREADY_RUNNING_LINE));
+    assert!(log_text(&config).contains("the private files moved into the private folder"));
+}
+
+#[test]
 fn after_the_move_a_server_of_an_older_version_is_refused_by_the_same_lock() {
     let folder = tempfile::tempdir().expect("folder");
     let old = office_in_the_old_layout(&folder);

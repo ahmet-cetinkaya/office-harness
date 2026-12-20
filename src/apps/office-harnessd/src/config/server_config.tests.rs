@@ -98,3 +98,17 @@ fn rejects_a_flag_without_a_value() {
         Err(ConfigError::MissingValue("--data-folder"))
     );
 }
+
+#[test]
+fn the_log_goes_where_the_files_are_until_the_move_has_run() {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = Config::at(folder.path().to_path_buf());
+    std::fs::create_dir(config.private_folder_path()).expect("private folder");
+    assert_eq!(config.with_layout_of_unmoved_files(), config);
+
+    std::fs::write(folder.path().join("token"), "t").expect("token");
+
+    let before_the_move = config.with_layout_of_unmoved_files();
+    assert_eq!(before_the_move.layout, Layout::Legacy);
+    assert_eq!(before_the_move.log_path(), folder.path().join("server.log"));
+}

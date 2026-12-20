@@ -115,6 +115,26 @@ impl Config {
         }
     }
 
+    /// The configuration to log with while the move of the private files has
+    /// not run or did not finish: `Legacy` while any private file is still in
+    /// the old place. The log then goes where the files are and nothing is
+    /// created in `private/`, so the move is tried again at the next start
+    /// (0080/FR-004).
+    #[must_use]
+    pub fn with_layout_of_unmoved_files(&self) -> Self {
+        let has_unmoved_files = PRIVATE_ENTRIES
+            .iter()
+            .any(|name| self.data_folder.join(name).symlink_metadata().is_ok());
+        Self {
+            data_folder: self.data_folder.clone(),
+            layout: if has_unmoved_files {
+                Layout::Legacy
+            } else {
+                self.layout
+            },
+        }
+    }
+
     /// The folder of the files that agents must not read.
     #[must_use]
     pub fn private_folder_path(&self) -> PathBuf {

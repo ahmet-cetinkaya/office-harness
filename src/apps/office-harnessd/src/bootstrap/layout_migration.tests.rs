@@ -3,6 +3,7 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use tempfile::TempDir;
@@ -18,8 +19,7 @@ const ROW_TEXT: &str = "a row in the write log";
 /// and a database whose last write is still in its write log.
 fn old_office(root: &TempDir) -> Config {
     let data_folder = root.path().join("office");
-    fs::create_dir(&data_folder).expect("data folder");
-    fs::set_permissions(&data_folder, fs::Permissions::from_mode(0o700)).expect("mode");
+    private_fs::create_private_dir_all(&data_folder).expect("data folder");
     write_database_with_a_write_log(&data_folder.join(DATABASE_FILE));
     for (name, text) in [
         ("token", TOKEN_VALUE),
@@ -62,6 +62,11 @@ fn write_database_with_a_write_log(path: &Path) {
             .len()
             > 0
     );
+}
+
+/// The folder as the office makes it, which an earlier start can have left.
+fn make_private_folder(config: &Config) {
+    private_fs::create_private_dir_all(&private_of(config)).expect("private");
 }
 
 fn private_of(config: &Config) -> PathBuf {
@@ -171,12 +176,11 @@ fn a_stop_after_the_first_file_puts_every_file_back_and_the_next_start_moves_the
     assert_eq!(in_old_place(&config), NONE);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_read_only_data_folder_moves_nothing_and_serves_the_old_layout() {
     let root = tempfile::tempdir().expect("root");
     let config = old_office(&root);
-    fs::create_dir(private_of(&config)).expect("private");
-    fs::set_permissions(private_of(&config), fs::Permissions::from_mode(0o700)).expect("mode");
     fs::set_permissions(&config.data_folder, fs::Permissions::from_mode(0o500)).expect("ro");
 
     let outcome = move_private_files(&config);
@@ -188,14 +192,14 @@ fn a_read_only_data_folder_moves_nothing_and_serves_the_old_layout() {
     );
     assert_eq!(in_old_place(&config), PRIVATE_ENTRIES.to_vec());
     assert_eq!(in_private_folder(&config), NONE);
+    assert!(!private_of(&config).exists());
 }
 
 #[test]
 fn a_move_stopped_by_a_crash_is_finished_at_the_next_start() {
     let root = tempfile::tempdir().expect("root");
     let config = old_office(&root);
-    fs::create_dir(private_of(&config)).expect("private");
-    fs::set_permissions(private_of(&config), fs::Permissions::from_mode(0o700)).expect("mode");
+    make_private_folder(&config);
     fs::rename(
         config.data_folder.join("token"),
         private_of(&config).join("token"),
@@ -207,14 +211,31 @@ fn a_move_stopped_by_a_crash_is_finished_at_the_next_start() {
     assert!(matches!(outcome, MoveOutcome::Moved(names) if !names.contains(&"token")));
     assert_eq!(in_old_place(&config), NONE);
     assert_eq!(in_private_folder(&config), PRIVATE_ENTRIES.to_vec());
+    assert!(config.data_folder.join(MOVE_NOTE_FILE).is_file());
+}
+
+#[test]
+fn a_note_that_cannot_be_written_does_not_undo_or_refuse_the_move() {
+    let root = tempfile::tempdir().expect("root");
+    let config = old_office(&root);
+    fs::create_dir(config.data_folder.join(MOVE_NOTE_FILE)).expect("a folder in the note's place");
+
+    let outcome = move_private_files(&config).expect("served");
+
+    assert!(
+        matches!(&outcome, MoveOutcome::MovedWithoutNote { names, .. } if names.len() == PRIVATE_ENTRIES.len()),
+        "{outcome:?}"
+    );
+    assert_eq!(outcome.layout(), Layout::Private);
+    assert_eq!(in_old_place(&config), NONE);
+    assert_eq!(in_private_folder(&config), PRIVATE_ENTRIES.to_vec());
 }
 
 #[test]
 fn a_stop_after_a_crash_puts_the_files_of_the_earlier_start_back_too() {
     let root = tempfile::tempdir().expect("root");
     let config = old_office(&root);
-    fs::create_dir(private_of(&config)).expect("private");
-    fs::set_permissions(private_of(&config), fs::Permissions::from_mode(0o700)).expect("mode");
+    make_private_folder(&config);
     fs::rename(
         config.data_folder.join("token"),
         private_of(&config).join("token"),
@@ -232,8 +253,7 @@ fn a_stop_after_a_crash_puts_the_files_of_the_earlier_start_back_too() {
 fn a_file_in_both_places_refuses_the_start_and_moves_nothing() {
     let root = tempfile::tempdir().expect("root");
     let config = old_office(&root);
-    fs::create_dir(private_of(&config)).expect("private");
-    fs::set_permissions(private_of(&config), fs::Permissions::from_mode(0o700)).expect("mode");
+    make_private_folder(&config);
     fs::write(private_of(&config).join("token"), "another").expect("second token");
 
     let refusal = move_private_files(&config).expect_err("refused");
@@ -263,6 +283,7 @@ fn an_undo_that_cannot_finish_refuses_the_start_and_names_the_files() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_source_that_is_a_link_stops_the_move_and_moves_nothing() {
     let root = tempfile::tempdir().expect("root");
@@ -280,6 +301,7 @@ fn a_source_that_is_a_link_stops_the_move_and_moves_nothing() {
     assert!(token.file_type().is_symlink());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_private_folder_that_is_a_link_or_holds_other_entries_refuses_the_start() {
     let root = tempfile::tempdir().expect("root");
@@ -290,8 +312,7 @@ fn a_private_folder_that_is_a_link_or_holds_other_entries_refuses_the_start() {
     symlink(&elsewhere, private_of(&linked)).expect("link");
     let other_root = tempfile::tempdir().expect("root");
     let foreign = old_office(&other_root);
-    fs::create_dir(private_of(&foreign)).expect("private");
-    fs::set_permissions(private_of(&foreign), fs::Permissions::from_mode(0o700)).expect("mode");
+    make_private_folder(&foreign);
     fs::write(private_of(&foreign).join("planted"), "x").expect("planted");
 
     assert!(move_private_files(&linked).is_err());
@@ -300,6 +321,7 @@ fn a_private_folder_that_is_a_link_or_holds_other_entries_refuses_the_start() {
     assert_eq!(in_old_place(&foreign), PRIVATE_ENTRIES.to_vec());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_data_folder_named_through_a_link_moves_in_the_real_folder() {
     let root = tempfile::tempdir().expect("root");

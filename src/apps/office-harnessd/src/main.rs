@@ -80,9 +80,13 @@ async fn run() -> Result<(), StartupError> {
         }
     };
     let moved = bootstrap::move_private_files(&config);
-    if let Ok(outcome) = &moved {
-        config.layout = outcome.layout();
-    }
+    config = match &moved {
+        Ok(outcome) => Config {
+            layout: outcome.layout(),
+            ..config
+        },
+        Err(_) => config.with_layout_of_unmoved_files(),
+    };
     let log = bootstrap::open_log(&config)?;
     let outcome = match moved {
         Ok(moved) => {
@@ -103,20 +107,32 @@ fn lock_data_folder(config: &Config) -> Result<bootstrap::InstanceLock, StartupE
 }
 
 /// A refusal before the log of this start opened still goes to the log of
-/// the office, where the person looks for it.
+/// the office, where the person looks for it. The move has not run yet, so
+/// the log is where the files still are: a `server.log` made in `private/`
+/// now would meet the old one at the next move and refuse that start.
 fn log_startup_failure(config: &Config, error: &StartupError) {
-    if let Ok(log) = bootstrap::open_log(config) {
+    if let Ok(log) = bootstrap::open_log(&config.with_layout_of_unmoved_files()) {
         log.error(&error.to_string());
     }
+}
+
+fn log_moved(log: &ServerLog, names: &[&str]) {
+    log.info(&format!(
+        "the private files moved into the private folder: {}",
+        names.join(", ")
+    ));
 }
 
 fn log_move(log: &ServerLog, moved: &MoveOutcome) {
     match moved {
         MoveOutcome::NothingToMove => {}
-        MoveOutcome::Moved(names) => log.info(&format!(
-            "the private files moved into the private folder: {}",
-            names.join(", ")
-        )),
+        MoveOutcome::Moved(names) => log_moved(log, names),
+        MoveOutcome::MovedWithoutNote { names, reason } => {
+            log_moved(log, names);
+            log.error(&format!(
+                "the note file about the move was not written: {reason}"
+            ));
+        }
         MoveOutcome::NotFinished(reason) => log.error(&format!(
             "the private files stay beside server.json, because the move did not finish: {reason}"
         )),

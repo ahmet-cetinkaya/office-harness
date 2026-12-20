@@ -31,6 +31,12 @@ pub enum MoveOutcome {
     NothingToMove,
     /// These entries moved into the private folder.
     Moved(Vec<&'static str>),
+    /// The same, and the note file in the old place could not be written. The
+    /// note only helps the person, so the start goes on.
+    MovedWithoutNote {
+        names: Vec<&'static str>,
+        reason: String,
+    },
     /// Every private file is in the old place again, and the office serves
     /// it from there; the text says why.
     NotFinished(String),
@@ -42,7 +48,7 @@ impl MoveOutcome {
     pub const fn layout(&self) -> Layout {
         match self {
             Self::NotFinished(_) => Layout::Legacy,
-            Self::NothingToMove | Self::Moved(_) => Layout::Private,
+            Self::NothingToMove | Self::Moved(_) | Self::MovedWithoutNote { .. } => Layout::Private,
         }
     }
 }
@@ -77,6 +83,11 @@ fn move_with(config: &Config, faults: &Faults) -> Result<MoveOutcome, StartupErr
         return Ok(MoveOutcome::NothingToMove);
     }
     let private_path = Config::at(data_folder.clone()).private_folder_path();
+    if let Err(error) = create_missing_private_folder(&private_path) {
+        return Ok(MoveOutcome::NotFinished(format!(
+            "the private folder cannot be made: {error}"
+        )));
+    }
     let new = Folder::open_private(&private_path)?;
     refuse_foreign_entries(&private_path)?;
     refuse_entries_in_both(&old, &new, &in_old)?;
@@ -93,8 +104,30 @@ fn move_with(config: &Config, faults: &Faults) -> Result<MoveOutcome, StartupErr
             return roll_back(&old, &new, format!("{name}: {error}"), faults);
         }
     }
-    replace_private_file(&data_folder.join(MOVE_NOTE_FILE), MOVE_NOTE.as_bytes())?;
-    Ok(MoveOutcome::Moved(in_old))
+    // Every entry is in the private folder now, also when an earlier start
+    // moved the first ones and stopped; the note goes in at the end of the
+    // finished move, and a failure to write it does not undo the move.
+    Ok(
+        match replace_private_file(&data_folder.join(MOVE_NOTE_FILE), MOVE_NOTE.as_bytes()) {
+            Ok(()) => MoveOutcome::Moved(in_old),
+            Err(error) => MoveOutcome::MovedWithoutNote {
+                names: in_old,
+                reason: error.to_string(),
+            },
+        },
+    )
+}
+
+/// A data folder that cannot take a new folder is a move that cannot finish,
+/// with nothing moved. A folder that exists is checked by `open_private`,
+/// which refuses an unsafe one.
+fn create_missing_private_folder(private_path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(private_path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            private_fs::create_private_dir_all(private_path)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// A name in both places has two versions, and only the person can tell
@@ -418,6 +451,6 @@ fn rename_no_replace(from: &Folder, to: &Folder, name: &str) -> io::Result<()> {
     fs::rename(from.path.join(name), to.path.join(name))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "layout_migration.tests.rs"]
 mod tests;
