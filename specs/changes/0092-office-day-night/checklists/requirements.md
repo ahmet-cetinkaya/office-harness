@@ -1,12 +1,12 @@
 # Requirements checklist: 0092
 
-Checked on 2026-12-21 against `SPEC.md` (status: draft, shape: full).
+Checked on 2026-12-20 against `SPEC.md` (status: draft, shape: full).
 
 ## Content quality
 
 - [x] No implementation detail: the rules name looks, phases, times, contrast, and frames, not code, libraries, or file layout.
 - [x] Focused on what the person sees: the light of the Office view at each local time, and one Settings card.
-- [x] All sections of a full spec are present; Clarifications record the owner decisions of 2026-12-21.
+- [x] All sections of a full spec are present; Clarifications record the owner decisions of 2026-12-20.
 
 ## Requirement completeness
 
@@ -17,7 +17,7 @@ Checked on 2026-12-21 against `SPEC.md` (status: draft, shape: full).
 - [x] Eight `PRESERVED` statements (PB-1 to PB-8): arrangement, no new fact, motion, light direction, app colors, theme choice, budgets, no new scene data.
 - [x] Edge cases cover daylight saving time, a time zone change, sleep and wake, a hidden window, two windows, reduce motion, forced colors, an invalid or failed save, a floor with no lamp, the Preparing text or error, and an unconnected window.
 - [x] Every visible state of the User experience table is covered by an `FR-###` or a scenario.
-- [x] Assumptions A1 to A9 record each default; of the six product choices, OQ-1, OQ-3, OQ-4, and OQ-5 are owner decisions in Clarifications, and OQ-2 and OQ-6 are accepted assumptions (A3, A6).
+- [x] Assumptions A1 to A9 record each default; of the six product choices, OQ-1, OQ-3, OQ-4, and OQ-5 are owner decisions in Clarifications, and OQ-2 and OQ-6 are accepted assumptions (A3, A6), confirmed by the reviewer as owner proxy on 2026-12-20.
 
 ## Readiness
 
@@ -38,3 +38,10 @@ Checked on 2026-12-21 against `SPEC.md` (status: draft, shape: full).
   - FR-002 keeps every mascot from looking like the faded mascot of 0076; SC-001 checks it.
   - PB-8 keeps 0051/PB-3: the Office light is an app setting, not a stored value of the scene.
   - The 0049/FR-001 note keeps "modified by 0071, 0083".
+- Round 3 (review, 2 blocking and 4 other findings, all fixed):
+  - FR-003 and the dawn and dusk sentence of 0051/SC-009 now hold only while the Office light is "Follow the time of day" and no forced-colors mode is on, so they do not conflict with "Always day", "Always night", or forced colors.
+  - The owner decisions and this check carry the date 2026-12-20.
+  - FR-002 and SC-001 now measure the mascot rule: the night to day luminance ratio of each mascot is at least that of the back wall.
+  - The MODIFIED 0049/FR-001 keeps the living form, with no story tag.
+  - The empty `plan:` field is gone from the frontmatter.
+  - FR-001 and Edge cases now show the look that applies within 1 second when a forced-colors mode turns on or off while the scene shows.
