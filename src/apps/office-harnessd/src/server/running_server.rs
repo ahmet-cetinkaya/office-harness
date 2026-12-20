@@ -28,7 +28,7 @@ use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
 use super::keep_awake_rules::Timing;
-use super::keep_awake_run::KeepAwakeLoop;
+use super::keep_awake_run::{KeepAwakeLoop, now_millis};
 use super::keep_awake_state::KeepAwakeStates;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
@@ -48,6 +48,7 @@ use super::server_error::ServerError;
 use super::server_file::write_server_file;
 use super::server_options::ServerOptions;
 use super::server_state::ServerState;
+use super::startup_report::StartupReporter;
 use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
@@ -208,6 +209,13 @@ fn keep_awake_loop(
         },
         log.clone(),
         states,
+        StartupReporter::new(
+            Arc::clone(&services.hierarchy.send_directive),
+            services.secret.redactor.clone(),
+            Arc::clone(&services.agent.tasks),
+            Arc::clone(&services.hierarchy.tree),
+            kernel::Timestamp::from_unix_millis(now_millis()),
+        ),
     )
 }
 

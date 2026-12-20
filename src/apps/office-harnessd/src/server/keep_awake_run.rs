@@ -26,6 +26,7 @@ use super::keep_awake_rules::{
 use super::keep_awake_state::{KeepAwakeStates, keep_awake_changed_event};
 use super::resume_requests::{LastSessionEnd, ResumeGateway};
 use super::resume_run::ResumeContext;
+use super::startup_report::StartupReporter;
 use crate::bootstrap::ServerLog;
 use crate::bridges::{Claim, NotificationBridge, WakeCause};
 use crate::sweep::SweepGate;
@@ -55,6 +56,8 @@ pub struct KeepAwakeLoop {
     /// The state of each CEO, which the agent gateway reads and which
     /// `keep_awake.changed` follows.
     pub states: KeepAwakeStates,
+    /// Queues the startup report of each CEO (0088/FR-006).
+    pub reporter: StartupReporter,
     seen: Arc<Mutex<Seen>>,
 }
 
@@ -78,6 +81,7 @@ impl KeepAwakeLoop {
         timing: Timing,
         log: ServerLog,
         states: KeepAwakeStates,
+        reporter: StartupReporter,
     ) -> Self {
         Self {
             context,
@@ -89,6 +93,7 @@ impl KeepAwakeLoop {
             timing,
             log,
             states,
+            reporter,
             seen: Arc::default(),
         }
     }
@@ -169,7 +174,23 @@ impl KeepAwakeLoop {
         }
         drop(seen);
         self.publish_changes(states);
+        self.report_startup(&ceos, now);
         Some(decided)
+    }
+
+    /// Queues the startup report of each CEO that is due; a failure is only
+    /// logged, because the report is a courtesy and the next start makes it
+    /// again.
+    fn report_startup(&self, ceos: &[Agent], now: Timestamp) {
+        for ceo in ceos {
+            if let Err(error) = self
+                .reporter
+                .report_if_due(&self.context, &self.resume, ceo, now)
+            {
+                self.log
+                    .error(&format!("the startup report could not be made: {error}"));
+            }
+        }
     }
 
     /// Takes the states of this round and tells the clients of each change.
@@ -376,7 +397,7 @@ fn hold_cover(holds: &HoldsView, agent_id: AgentId) -> Option<HoldCover> {
     })
 }
 
-fn now_millis() -> i64 {
+pub(super) fn now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| {

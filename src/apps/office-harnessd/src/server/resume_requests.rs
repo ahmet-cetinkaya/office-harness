@@ -344,11 +344,7 @@ impl ResumeGateway {
 
     fn plan_entry(&self, agent_id: AgentId, held: bool) -> Result<Value, Refusal> {
         let last_session = self.last_session(agent_id)?;
-        let can_continue = last_session
-            .as_ref()
-            .and_then(|session| session.get("can_continue"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let can_continue = can_continue_of(last_session.as_ref());
         let reason = match &last_session {
             None => Some(NO_EARLIER_SESSION.to_owned()),
             Some(session) => session
@@ -390,6 +386,13 @@ impl ResumeGateway {
             .sweep_summary(session_id)
             .map_err(|error| internal(&error))?;
         Ok(UncleanStop::of(&summary))
+    }
+
+    /// Whether the CLI of the agent can continue its last session; a failed
+    /// read says no.
+    #[must_use]
+    pub fn can_continue_last(&self, agent_id: AgentId) -> bool {
+        can_continue_of(self.last_session(agent_id).ok().flatten().as_ref())
     }
 
     /// The newest `session.list` entry, which carries `can_continue` and the
@@ -448,6 +451,13 @@ impl ResumeGateway {
         );
         Ok(order)
     }
+}
+
+fn can_continue_of(last_session: Option<&Value>) -> bool {
+    last_session
+        .and_then(|session| session.get("can_continue"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 /// A second press joins nothing: while the wake still starts, the status reads

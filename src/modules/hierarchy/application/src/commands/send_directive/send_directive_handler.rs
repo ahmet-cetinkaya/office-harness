@@ -833,6 +833,24 @@ impl SendDirectiveHandler {
         matches!(self.queue.push(notice), DirectivePush::Added { .. })
     }
 
+    /// Queues the startup report of a CEO (0088/FR-006), typed under the
+    /// delivery conditions like a directive. It wakes nobody and passes no
+    /// sender rule, hold, or rate window; the kept store drops it at a
+    /// restart. Says whether it was queued.
+    pub fn push_startup_report(&self, ceo: AgentId, text: &str) -> bool {
+        let report = self.entry(
+            Sender::Office,
+            String::new(),
+            ceo,
+            text,
+            Origin::StartupReport {
+                text: text.to_owned(),
+            },
+            false,
+        );
+        matches!(self.queue.push(report), DirectivePush::Added { .. })
+    }
+
     /// Puts the person's answer at the end of its target's queue, never typed
     /// at once: the delivery loop types it under the delivery conditions
     /// (0055/D5). The caller has checked the text and the item, and records
@@ -2210,6 +2228,7 @@ impl SendDirectiveHandler {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::OfficeNotice { .. }
+            | Origin::StartupReport { .. }
             | Origin::BriefingUpdate => None,
             Origin::Directive | Origin::TaskDirective(_) => {
                 check_descendant(rows, sender, head.target)

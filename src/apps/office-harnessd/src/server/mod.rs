@@ -49,6 +49,7 @@ mod server_error;
 mod server_file;
 mod server_options;
 mod server_state;
+mod startup_report;
 mod subtree_status;
 mod temp_requests;
 mod temp_run;
