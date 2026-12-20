@@ -76,8 +76,16 @@ const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the per
 pub(super) const PERSON_ONLY: &str = "only the person does this";
 
 /// The requests that FR-008 keeps to the person: settings, holds, the answer
-/// to a confirmation item, and every write of a secret.
-const PERSON_ONLY_PREFIXES: [&str; 4] = ["settings.", "hold.", "needs_you.", "secret."];
+/// to a confirmation item, every write of a secret, and the system prompt and
+/// Expert mode of any agent (0079/FR-008).
+const PERSON_ONLY_PREFIXES: [&str; 6] = [
+    "settings.",
+    "hold.",
+    "needs_you.",
+    "secret.",
+    "agent.system_prompt.",
+    "agent.expert_mode.",
+];
 
 /// What the connection of an agent says about a request it will not run.
 pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";

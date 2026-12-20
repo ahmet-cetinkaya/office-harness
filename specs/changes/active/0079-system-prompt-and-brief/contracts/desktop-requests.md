@@ -6,15 +6,15 @@ The requests and the event that the desktop uses for the system prompt field gro
 
 Each of the four requests answers with the same object:
 
-| Field            | Type    | Meaning                                                                                                                     |
-| ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `agent_id`       | text    | The agent.                                                                                                                  |
+| Field            | Type    | Meaning                                                                                                                             |
+| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_id`       | text    | The agent.                                                                                                                          |
 | `text`           | text    | The text in use, with each stored secret value replaced by `[secret NAME]`. Empty for a CEO that has no default and no custom text. |
-| `source`         | word    | `default` when the agent has no custom text, else `custom`.                                                                 |
-| `length`         | number  | The number of characters of `text`.                                                                                         |
-| `max_length`     | number  | The limit of a custom text, 4,000.                                                                                          |
-| `is_expert_mode` | boolean | Whether Expert mode is on for the agent.                                                                                    |
-| `can_restore`    | boolean | True while a custom text exists, whatever Expert mode says.                                                                 |
+| `source`         | word    | `default` when the agent has no custom text, else `custom`.                                                                         |
+| `length`         | number  | The number of characters of `text`.                                                                                                 |
+| `max_length`     | number  | The limit of a custom text, 4,000.                                                                                                  |
+| `is_expert_mode` | boolean | Whether Expert mode is on for the agent.                                                                                            |
+| `can_restore`    | boolean | True while a custom text exists, whatever Expert mode says.                                                                         |
 
 ## `agent.system_prompt.get`
 
