@@ -14,6 +14,7 @@
     type Desk as DeskModel,
     type Floor,
   } from "../building";
+  import { officeLight } from "../../../modules/office-light";
   import type { MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
   import { isMenuKey } from "../desk-focus";
@@ -42,6 +43,14 @@
     type TickClock,
   } from "./motion-tick";
   import { loadOfficeScene } from "./load-office-scene";
+  import { createLookWatch, type LookClock } from "./look-watch";
+  import {
+    lampStateOf,
+    lookKeyOf,
+    lookNameOf,
+    officeLookOf,
+    type OfficeLook,
+  } from "./office-look";
   import { furnitureTextOf } from "./prop-placement";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
@@ -100,6 +109,8 @@
   const CLIP_OUTSET = "-100vmax";
   /** The attribute of the root that the theme choice sets. */
   const THEME_ATTRIBUTE = "data-theme";
+  /** The system's forced-colors (high contrast) mode, which keeps the day look (0092/FR-001). */
+  const FORCED_COLORS_QUERY = "(forced-colors: active)";
   // The icon color tints the main text, which the sleep sign shows in.
   const ICON_COLOR_ATTRIBUTE = "data-icon-color";
 
@@ -185,6 +196,29 @@
     clearTimer: (timer) => window.clearTimeout(timer),
   };
   const motionTick = createMotionTick(pageClock, requestFrame);
+  const lookClock: LookClock = { ...pageClock, localTime: () => new Date() };
+  const lookWatch = createLookWatch(lookClock, drawOnLookChange);
+
+  function currentLook(): OfficeLook {
+    return officeLookOf({
+      time: lookClock.localTime(),
+      officeLight: $officeLight.choice,
+      isForcedColors: window.matchMedia(FORCED_COLORS_QUERY).matches,
+    });
+  }
+
+  /** The look watch wakes each minute; a frame is asked only when the look changed. */
+  function drawOnLookChange(): void {
+    if (lookKeyOf(currentLook()) !== drawnLookKey) requestFrame();
+  }
+
+  // The test attributes of 0092/D9: the drawn look, which no code reads and
+  // which is not in the accessibility tree.
+  function showDrawnLook(look: OfficeLook): void {
+    if (root === null) return;
+    root.dataset.officeLook = lookNameOf(look);
+    root.dataset.officeLamps = lampStateOf(look);
+  }
 
   // A scene that draws no first frame cannot start here, and the view shows
   // the error instead of an empty canvas.
@@ -213,6 +247,7 @@
   }
 
   let drawnContentKey: string | null = null;
+  let drawnLookKey: string | null = null;
   let drawnMotionOff: boolean | null = null;
 
   function drawFrame(nowMs: number): void {
@@ -249,7 +284,11 @@
   function drawScene(view: ViewWindow, nowMs: number): void {
     if (scene === null) return;
     const isOff = isMotionOffNow();
+    const look = currentLook();
     try {
+      // The look at the time of the drawing: a window that shows again
+      // draws the current look, never a missed step (0092/FR-006).
+      if (lookKeyOf(look) !== drawnLookKey) scene.setLook(look);
       scene.draw({
         view,
         pinnedHeight: layout.pinnedHeight,
@@ -265,6 +304,8 @@
     firstFrameWatch.frameDrawn();
     hasDrawnFrame = true;
     drawnMotionOff = isOff;
+    drawnLookKey = lookKeyOf(look);
+    showDrawnLook(look);
     motionTick.update(
       nextMotionAt(nowMs, isOff, movingCharacters, {
         window: view,
@@ -308,6 +349,7 @@
       scene = null;
       hasDrawnFrame = false;
       drawnContentKey = null;
+      drawnLookKey = null;
     };
   });
 
@@ -336,6 +378,22 @@
       attributeFilter: [THEME_ATTRIBUTE, ICON_COLOR_ATTRIBUTE],
     });
     return () => observer.disconnect();
+  });
+
+  // The Office light choice and the system's forced-colors mode change the
+  // look at once; "Follow the time of day" also needs the minute watch, which
+  // runs only while the window shows (0092/FR-001, FR-006, FR-008).
+  $effect(() => {
+    const isFollowing = $officeLight.choice === "follow";
+    requestFrame();
+    if (!isFollowing) return;
+    if (!document.hidden) lookWatch.start();
+    return lookWatch.stop;
+  });
+  $effect(() => {
+    const forcedColors = window.matchMedia(FORCED_COLORS_QUERY);
+    forcedColors.addEventListener("change", requestFrame);
+    return () => forcedColors.removeEventListener("change", requestFrame);
   });
 
   // The size observer does not see a change of the view height or of the
@@ -369,8 +427,10 @@
     const onVisibility = () => {
       if (document.hidden) {
         motionTick.stop();
+        lookWatch.stop();
         return;
       }
+      if ($officeLight.choice === "follow") lookWatch.start();
       requestFrame();
       firstFrameWatch.restart();
     };
