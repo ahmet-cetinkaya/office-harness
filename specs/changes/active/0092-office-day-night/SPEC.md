@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: office-isometric
 supersedes:
+approved_by: owner
+approved_at: 2026-12-20
 ---
 
 # 0092: A day look and a night look for the Office view
