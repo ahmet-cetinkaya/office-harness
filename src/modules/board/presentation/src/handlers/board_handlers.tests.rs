@@ -8,7 +8,9 @@ use std::collections::HashSet;
 use board_application::common::interfaces::{BoardStore, OfficeDirectory};
 use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard, NewComment};
 use board_application::services::BoardLock;
-use board_domain::{Card, CardActivity, CardPatch, Changer, Comment, CommentId, CommentText};
+use board_domain::{
+    Activity, ActivityKind, Card, CardActivity, CardPatch, Changer, Comment, CommentId, CommentText,
+};
 use serde_json::{Map, Value, json};
 use wire::ErrorCode;
 
@@ -17,10 +19,13 @@ use crate::contracts::refuse_unknown_fields;
 
 const DISK_FULL_TEXT: &str = "database or disk is full";
 const STORED_AT: i64 = 1_700_000_000_000;
+const MISSING_CARD: &str = "00000000-0000-4000-8000-000000000001";
 
 #[derive(Default)]
 struct MemoryCards {
     cards: Mutex<Vec<(Card, String)>>,
+    comments: Mutex<Vec<Comment>>,
+    removals: Mutex<Vec<Activity>>,
     disk_is_full: bool,
 }
 
@@ -164,37 +169,92 @@ impl BoardStore for MemoryCards {
         Ok(cleared)
     }
 
-    // The requests for comments come with the presentation of comments.
-    fn comments(&self, _card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError> {
-        Ok(Vec::new())
+    fn comments(&self, card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError> {
+        Ok(self
+            .comments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|comment| comment.card_id == card_id)
+            .cloned()
+            .collect())
     }
 
-    fn comment(&self, _id: CommentId) -> Result<Option<Comment>, BoardApplicationError> {
-        Ok(None)
+    fn comment(&self, id: CommentId) -> Result<Option<Comment>, BoardApplicationError> {
+        Ok(self
+            .comments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|comment| comment.id == id)
+            .cloned())
     }
 
-    fn add_comment(&self, _comment: &NewComment) -> Result<Comment, BoardApplicationError> {
-        unreachable!("no handler adds a comment yet")
+    fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
+        let kept = Comment {
+            id: comment.id,
+            card_id: comment.card_id,
+            text: comment.text.clone(),
+            author: comment.author.clone(),
+            created_at: STORED_AT,
+            edited_at: None,
+            mention_ids: comment.mention_ids.clone(),
+        };
+        self.comments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(kept.clone());
+        Ok(kept)
     }
 
     fn edit_comment(
         &self,
-        _id: CommentId,
-        _text: &CommentText,
+        id: CommentId,
+        text: &CommentText,
     ) -> Result<Option<Comment>, BoardApplicationError> {
-        Ok(None)
+        let mut comments = self.comments.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(comment) = comments.iter_mut().find(|comment| comment.id == id) else {
+            return Ok(None);
+        };
+        comment.text = text.clone();
+        comment.edited_at = Some(STORED_AT);
+        Ok(Some(comment.clone()))
     }
 
     fn delete_comment(
         &self,
-        _id: CommentId,
-        _remover: &Changer,
+        id: CommentId,
+        remover: &Changer,
     ) -> Result<bool, BoardApplicationError> {
-        Ok(false)
+        let mut comments = self.comments.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = comments.len();
+        comments.retain(|comment| comment.id != id);
+        let was_there = comments.len() < before;
+        if was_there {
+            self.removals
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Activity {
+                    id: 1,
+                    kind: ActivityKind::CommentRemoved,
+                    old_value: Some("Lead".to_owned()),
+                    new_value: None,
+                    actor: remover.clone(),
+                    at: STORED_AT,
+                });
+        }
+        Ok(was_there)
     }
 
     fn activity(&self, _card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
-        Ok(CardActivity::default())
+        Ok(CardActivity {
+            entries: self
+                .removals
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+            trimmed: false,
+        })
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {
@@ -259,6 +319,9 @@ fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
         update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
         delete: DeleteCard::new(Arc::clone(&store), lock.clone()),
+        add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
+        edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
+        delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),
         clear: ClearGoneLinks::new(store, directory, lock),
     })
 }
@@ -268,10 +331,14 @@ fn handle_window(handlers: &BoardHandlers, request: &Request) -> Handled {
 }
 
 fn handle_agent(handlers: &BoardHandlers, request: &Request) -> Handled {
-    let lead = Requester::Agent {
+    handlers.handle(request, &lead())
+}
+
+fn lead() -> Requester {
+    Requester::Agent {
+        id: LIVE_AGENT.to_owned(),
         name: "Lead".to_owned(),
-    };
-    handlers.handle(request, &lead)
+    }
 }
 
 fn request(kind: &str, fields: &Value) -> Request {
@@ -800,4 +867,209 @@ fn a_card_id_in_a_non_standard_form_is_refused() {
     assert_eq!(upper["error"]["code"], "invalid");
     assert_eq!(braced["error"]["code"], "invalid");
     assert_eq!(standard["ok"], true);
+}
+
+fn comment_request(card_id: &str, text: &str) -> Request {
+    request(COMMENT_ADD, &json!({"card_id": card_id, "text": text}))
+}
+
+fn posted_comment_id(handlers: &BoardHandlers, card_id: &str, text: &str) -> String {
+    let handled = handle_window(handlers, &comment_request(card_id, text));
+    event_of_kind(&handled, "board.comment_changed")["comment"]["id"]
+        .as_str()
+        .expect("comment id")
+        .to_owned()
+}
+
+fn event_of_kind(handled: &Handled, kind: &str) -> Value {
+    handled
+        .events
+        .iter()
+        .filter_map(|event| serde_json::from_str::<Value>(&event.encode()).ok())
+        .find(|frame| frame["type"] == kind)
+        .unwrap_or_else(|| panic!("no event {kind}"))
+}
+
+#[test]
+fn a_comment_of_the_person_is_kept_and_published_with_its_author() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+
+    let handled = handle_window(&handlers, &comment_request(&card_id, "First note"));
+
+    let answered = answer(&handled);
+    assert_eq!(answered["ok"], true, "{answered}");
+    assert!(handled.kept);
+    let comment = &event_of_kind(&handled, "board.comment_changed")["comment"];
+    assert_eq!(comment["text"], "First note");
+    assert_eq!(comment["author"], json!({"kind": "person"}));
+    assert_eq!(comment["edited_at"], Value::Null);
+    assert_eq!(comment["mention_ids"], json!([]));
+    assert_eq!(answered["result"]["comment"], *comment);
+}
+
+#[test]
+fn a_comment_of_an_agent_carries_the_agent_id_and_name() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+
+    let handled = handle_agent(&handlers, &comment_request(&card_id, "Done"));
+
+    let comment = &event_of_kind(&handled, "board.comment_changed")["comment"];
+    assert_eq!(
+        comment["author"],
+        json!({"kind": "agent", "id": LIVE_AGENT, "name": "Lead"})
+    );
+}
+
+#[test]
+fn a_blank_comment_and_one_of_4001_characters_are_refused_with_the_rule() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+
+    let blank = handle_window(&handlers, &comment_request(&card_id, "   "));
+    let long = handle_window(&handlers, &comment_request(&card_id, &"a".repeat(4001)));
+    let longest = handle_window(&handlers, &comment_request(&card_id, &"a".repeat(4000)));
+
+    assert_eq!(answer(&blank)["error"]["fields"][0]["rule"], "blank");
+    assert_eq!(answer(&blank)["error"]["fields"][0]["field"], "text");
+    assert_eq!(answer(&long)["error"]["fields"][0]["rule"], "too_long");
+    assert!(!blank.kept && !long.kept);
+    assert_eq!(answer(&longest)["ok"], true);
+}
+
+#[test]
+fn a_comment_on_a_missing_card_is_not_found() {
+    let handlers = handlers_over(MemoryCards::default());
+
+    let handled = handle_window(&handlers, &comment_request(MISSING_CARD, "Hello"));
+
+    assert_eq!(answer(&handled)["error"]["code"], "not_found");
+}
+
+#[test]
+fn the_person_edits_a_comment_and_every_window_gets_the_new_text() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+    let comment_id = posted_comment_id(&handlers, &card_id, "Draft");
+
+    let handled = handle_window(
+        &handlers,
+        &request(
+            COMMENT_EDIT,
+            &json!({"comment_id": comment_id, "text": "Final"}),
+        ),
+    );
+
+    let comment = &event_of_kind(&handled, "board.comment_changed")["comment"];
+    assert_eq!(comment["text"], "Final");
+    assert_eq!(comment["edited_at"], STORED_AT);
+}
+
+#[test]
+fn an_agent_cannot_edit_or_delete_a_comment_even_its_own() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+    let handled = handle_agent(&handlers, &comment_request(&card_id, "Mine"));
+    let comment_id = answer(&handled)["result"]["comment"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+
+    let edit = handle_agent(
+        &handlers,
+        &request(
+            COMMENT_EDIT,
+            &json!({"comment_id": comment_id, "text": "Changed"}),
+        ),
+    );
+    let delete = handle_agent(
+        &handlers,
+        &request(COMMENT_DELETE, &json!({"comment_id": comment_id})),
+    );
+
+    assert_eq!(answer(&edit)["error"]["code"], "refused");
+    assert_eq!(answer(&delete)["error"]["code"], "refused");
+    assert!(edit.events.is_empty() && delete.events.is_empty());
+}
+
+#[test]
+fn a_delete_tells_the_windows_the_comment_and_the_activity_entry() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+    let comment_id = posted_comment_id(&handlers, &card_id, "Remove me");
+
+    let handled = handle_window(
+        &handlers,
+        &request(COMMENT_DELETE, &json!({"comment_id": comment_id})),
+    );
+
+    let deleted = event_of_kind(&handled, "board.comment_deleted");
+    assert_eq!(deleted["card_id"], card_id);
+    assert_eq!(deleted["comment_id"], comment_id);
+    let added = event_of_kind(&handled, "board.activity_added");
+    assert_eq!(added["card_id"], card_id);
+    assert_eq!(added["entry"]["kind"], "comment_removed");
+    assert_eq!(added["entry"]["actor"], json!({"kind": "person"}));
+    let again = handle_window(
+        &handlers,
+        &request(COMMENT_DELETE, &json!({"comment_id": comment_id})),
+    );
+    assert_eq!(answer(&again)["error"]["code"], "not_found");
+}
+
+#[test]
+fn a_window_reads_comments_and_activity_and_an_agent_reads_comments_only() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+    posted_comment_id(&handlers, &card_id, "One");
+    let removed = posted_comment_id(&handlers, &card_id, "Two");
+    handle_window(
+        &handlers,
+        &request(COMMENT_DELETE, &json!({"comment_id": removed})),
+    );
+    let get = request(GET, &json!({"card_id": card_id}));
+
+    let window = answer(&handle_window(&handlers, &get));
+    let agent = answer(&handle_agent(&handlers, &get));
+
+    assert_eq!(window["result"]["comments"][0]["text"], "One");
+    assert_eq!(window["result"]["activity"][0]["kind"], "comment_removed");
+    assert_eq!(window["result"]["activity_trimmed"], false);
+    assert_eq!(agent["result"]["comments"][0]["text"], "One");
+    assert!(agent["result"].get("activity").is_none());
+}
+
+#[test]
+fn mine_answers_only_the_cards_of_the_caller_without_notes() {
+    let handlers = handlers_over(MemoryCards::default());
+    let own = created_id(&handlers, "Own");
+    created_id(&handlers, "Other");
+    let assign = update_request(&own, 1, &json!({"assignee_id": LIVE_AGENT}));
+    assert_eq!(answer(&handle_window(&handlers, &assign))["ok"], true);
+
+    let handled = handle_agent(&handlers, &request(MINE, &json!({})));
+
+    let cards = &answer(&handled)["result"]["cards"];
+    assert_eq!(cards.as_array().expect("cards").len(), 1);
+    assert_eq!(cards[0]["id"], own);
+    assert!(cards[0].get("body_start").is_none());
+}
+
+#[test]
+fn the_comment_requests_take_their_own_fields_and_no_others() {
+    let add = request(COMMENT_ADD, &json!({"card_id": "x", "text": "t"}));
+    let bad_add = request(
+        COMMENT_ADD,
+        &json!({"card_id": "x", "text": "t", "author": "a"}),
+    );
+    let edit = request(COMMENT_EDIT, &json!({"comment_id": "x", "text": "t"}));
+    let delete = request(COMMENT_DELETE, &json!({"comment_id": "x", "card_id": "x"}));
+    let mine = request(MINE, &json!({"card_id": "x"}));
+
+    assert_eq!(refuse_unknown_fields(&add), Ok(()));
+    assert!(refuse_unknown_fields(&bad_add).is_err());
+    assert_eq!(refuse_unknown_fields(&edit), Ok(()));
+    assert!(refuse_unknown_fields(&delete).is_err());
+    assert!(refuse_unknown_fields(&mine).is_err());
 }

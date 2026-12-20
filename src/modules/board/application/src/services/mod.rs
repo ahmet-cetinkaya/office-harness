@@ -22,7 +22,7 @@ pub use create_card::{
 pub use delete_card::{DeleteCard, DeleteCardInput};
 pub use delete_comment::{DeleteComment, DeleteCommentInput};
 pub use edit_comment::{EditComment, EditCommentInput};
-pub use get_card::GetCard;
+pub use get_card::{CardPage, GetCard};
 pub use list_board::ListBoard;
 pub use move_card::{MoveCard, MoveCardInput, Moved};
 pub use update_card::{UpdateCard, UpdateCardInput, Updated};

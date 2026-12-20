@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use board_domain::Changer;
+use board_domain::{Changer, CommentAuthor};
 
 const WINDOW_CONFLICT: &str = "the card changed in another window";
 const AGENT_CONFLICT: &str = "the card changed after you read it";
@@ -13,7 +13,7 @@ const AGENT_GONE: &str = "the card was deleted";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Requester {
     Window,
-    Agent { name: String },
+    Agent { id: String, name: String },
 }
 
 impl Requester {
@@ -21,7 +21,19 @@ impl Requester {
     pub fn changer(&self) -> Changer {
         match self {
             Self::Window => Changer::Person,
-            Self::Agent { name } => Changer::Agent { name: name.clone() },
+            Self::Agent { name, .. } => Changer::Agent { name: name.clone() },
+        }
+    }
+
+    /// The author of a comment that this requester posts.
+    #[must_use]
+    pub fn comment_author(&self) -> CommentAuthor {
+        match self {
+            Self::Window => CommentAuthor::Person,
+            Self::Agent { id, name } => CommentAuthor::Agent {
+                agent_id: id.clone(),
+                name: name.clone(),
+            },
         }
     }
 

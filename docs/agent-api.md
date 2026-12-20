@@ -144,7 +144,7 @@ What the office does with a value besides sealing it: it replaces each exact occ
 
 ## The board for agents
 
-An agent whose role is CEO or team lead reads and changes the task board with the helper. A member agent, and an agent with no role, cannot: the answer is `refused`, its message says that the board is for CEO and team lead agents, and the action record keeps the refusal.
+An agent whose role is CEO or team lead reads and changes the task board with the helper. A member agent, and an agent with no role, cannot, except for the cards assigned to it (see Comments below): the answer is `refused`, its message says that the board is for CEO and team lead agents, and the action record keeps the refusal.
 
 ```sh
 office-harnessd agent-call board.list
@@ -153,9 +153,13 @@ office-harnessd agent-call board.create '{"title":"Fix the login test","note":""
 office-harnessd agent-call board.update '{"card_id":"<card id>","expected_version":3,"title":"New title","assignee_id":"<agent id>","project_id":null}'
 office-harnessd agent-call board.move '{"card_id":"<card id>","status":"doing","expected_version":3}'
 office-harnessd agent-call board.delete '{"card_id":"<card id>","expected_version":3}'
+office-harnessd agent-call board.comment.add '{"card_id":"<card id>","text":"Tests pass on my branch."}'
+office-harnessd agent-call board.mine
 ```
 
 `board.list` answers every card with its `version`, its project and assignee, who changed it last, and the times `created_at` and `changed_at`, but without the note; `board.get` answers one card with its note. The two times are milliseconds since the epoch; a card made before the office kept them has `null` for both. The note is markdown: the card page shows headings, lists, task lists, code, tables, and links formatted. It shows raw HTML as text, an image as its text and address, and makes a link only of an `http`, `https`, or `mailto` address. A change names the `version` that the agent read. If anyone changed the card after that, the answer is `conflict` with the card as it is now; if the card was deleted, the answer is `not_found`. `board.update` sends only the fields it changes, and `null` clears the project or the assignee. A new card carries a `request_key`, so a repeated request keeps one card. The assignee and the project must exist in the office.
+
+Comments. A CEO or team lead agent, and the agent that a card is assigned to whatever its role, read that card with `board.get` and add a comment to it with `board.comment.add`. `board.get` then also answers the card's `comments`, oldest first, each with its author (`person`, or `agent` with the agent's id and the name it had), its times, and `mention_ids`, the ids of the agents that the text mentions. The assignee agent lists the cards that are assigned to it with `board.mine`, which answers each card as `board.list` does, but only its own cards. Any other agent that asks for a card, a comment on it, or a list is refused and the action record keeps the refusal. An agent cannot edit or delete a comment, its own included; that request is refused and recorded. A comment holds 1 to 4,000 characters that are not only blank, and a card holds at most 500 comments; a comment that breaks a rule is answered with `invalid` and the rule. A comment does not change the card: its `version` stays, so a change that names the version still succeeds. A comment adds no Needs you item and no notification, types nothing into any terminal, and sends nothing to a mentioned agent. Each kept comment counts as one board change for the limit below. As with every text that an agent sends, a saved secret value that the agent may read is replaced by `[secret NAME]` in a comment, a title, and a note before the office keeps it.
 
 A hold on the agent or on the office refuses every board request. The limit `board changes by one agent` (default 20 per 60 seconds) counts each change that the office keeps; a read, a refused change, and a change that keeps nothing count none. Each card shows its last changer to you as text: you, the agent by the name it had at the change, or the office when it cleared a link to an agent or a project that was deleted. A delete by an agent is in that agent's action record with the card's title, and every open window says once that the agent deleted the card. An agent change types nothing into any terminal.
 

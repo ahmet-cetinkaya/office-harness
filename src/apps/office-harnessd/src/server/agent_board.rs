@@ -18,9 +18,24 @@ use super::board_requests::AfterDelete;
 use super::server_state::ServerState;
 
 /// The requests of the board that a CEO or a team lead agent may send (0030).
-/// `board.list` and `board.get` read; the rest change the board.
-const READS: [&str; 2] = ["board.list", "board.get"];
-const CHANGES: [&str; 4] = ["board.create", "board.update", "board.move", "board.delete"];
+/// `board.list`, `board.get`, and `board.mine` read; the rest change the
+/// board, a comment included.
+const LIST: &str = "board.list";
+const GET: &str = "board.get";
+const MINE: &str = "board.mine";
+const COMMENT_ADD: &str = "board.comment.add";
+const READS: [&str; 3] = [LIST, GET, MINE];
+const CHANGES: [&str; 5] = [
+    "board.create",
+    "board.update",
+    "board.move",
+    "board.delete",
+    COMMENT_ADD,
+];
+/// Requests that no agent may send, which the host refuses and records with
+/// their own reason (0090/FR-008).
+const COMMENT_CHANGES: [&str; 2] = ["board.comment.edit", "board.comment.delete"];
+const COMMENT_CHANGE_REFUSAL: &str = "an agent may not edit or delete a comment";
 
 const MEMBER_REFUSAL: &str = "the board is for CEO and team lead agents; this agent is a member";
 const NO_ROLE_REFUSAL: &str = "the board is for CEO and team lead agents; this agent has no role";
@@ -69,8 +84,9 @@ pub(super) async fn answer_board_request(
     request: Request,
 ) -> Response {
     let caller_id = grant.agent_id;
-    let is_read = READS.contains(&request.kind.as_str());
-    if !is_read && !CHANGES.contains(&request.kind.as_str()) {
+    let kind = request.kind.as_str();
+    let is_read = READS.contains(&kind);
+    if !is_read && !CHANGES.contains(&kind) && !COMMENT_CHANGES.contains(&kind) {
         state.log.refusal(&format!(
             "agent {caller_id} asked for {:?}, which an agent may not",
             truncated(&request.kind, MAX_REFUSAL_TEXT_CHARS)
@@ -91,10 +107,11 @@ pub(super) async fn answer_board_request(
         Err(error) => return unreadable(state, caller_id, &request, &error.to_string()),
     };
     let caller = caller_of(&rows, caller_id);
-    if let Some(reason) = role_refusal(caller.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL) {
-        return refuse(state, caller_id, &request, reason.to_owned());
+    if let Some(reason) = access_refusal(state, caller_id, caller.as_ref(), &request).await {
+        return refuse(state, caller_id, &request, reason);
     }
     let requester = Requester::Agent {
+        id: caller_id.to_string(),
         name: caller.map_or_default(|caller| caller.name),
     };
     if let Some(refusal) = archived_assignee_refusal(state, caller_id, &request).await {
@@ -104,6 +121,37 @@ pub(super) async fn answer_board_request(
         run_read(state, caller_id, request, requester, &rows).await
     } else {
         run_change(state, caller_id, request, requester, &rows).await
+    }
+}
+
+/// The reason an agent may not send this request, or `None`. A CEO or a team
+/// lead may send every request but the edit and the delete of a comment; any
+/// other agent may list its own cards, and read and comment on a card that it
+/// holds as its assignee (0090/FR-008). A card that is not there refuses like
+/// a card of another agent, so a caller learns nothing about it.
+async fn access_refusal(
+    state: &ServerState,
+    caller_id: AgentId,
+    caller: Option<&Caller>,
+    request: &Request,
+) -> Option<String> {
+    let kind = request.kind.as_str();
+    if COMMENT_CHANGES.contains(&kind) {
+        return Some(COMMENT_CHANGE_REFUSAL.to_owned());
+    }
+    // No role reason means a board agent, which the checks below do not bind.
+    let role_reason = role_refusal(caller, MEMBER_REFUSAL, NO_ROLE_REFUSAL)?;
+    if kind == MINE {
+        return None;
+    }
+    if kind != GET && kind != COMMENT_ADD {
+        return Some(role_reason.to_owned());
+    }
+    let card_id = request.fields.get("card_id").and_then(Value::as_str)?;
+    match state.board.assignee_of(card_id.to_owned()).await {
+        Ok(Some(assignee)) if assignee == caller_id.to_string() => None,
+        Ok(_) => Some(role_reason.to_owned()),
+        Err(error) => Some(format!("the request could not be checked: {error}")),
     }
 }
 

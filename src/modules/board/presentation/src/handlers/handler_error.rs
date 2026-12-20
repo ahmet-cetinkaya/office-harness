@@ -31,6 +31,11 @@ impl HandlerError {
         Self::plain(ErrorCode::NotFound, message)
     }
 
+    #[must_use]
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self::plain(ErrorCode::Refused, message)
+    }
+
     fn plain(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
