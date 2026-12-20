@@ -16,6 +16,7 @@
     type Project,
   } from "../models/agent";
   import { DEFAULT_PRESET } from "../models/command-preset";
+  import { hasPersona, personaProblem } from "../models/persona";
   import type {
     WorktreeInfo,
     WorktreeQuery,
@@ -23,6 +24,7 @@
   } from "../models/worktree";
   import type { FailureText } from "../state/office-controller";
   import CommandField from "./command-field.svelte";
+  import PersonaField from "./persona-field.svelte";
   import ProjectCombobox from "./project-combobox.svelte";
   import ProjectFormDialog from "./project-form-dialog.svelte";
   import WorktreeField from "./worktree-field.svelte";
@@ -60,6 +62,9 @@
   let failure = $state<FailureText>(null);
   let isTemp = $state(false);
   let objective = $state("");
+  let persona = $state("");
+  /** Set when the persona is refused here, so its field points at the text. */
+  let hasPersonaProblem = $state(false);
   /** Set when the objective is refused here, so its field points at the text. */
   let hasObjectiveProblem = $state(false);
   let worktree = $state<WorktreeSelection | null>(null);
@@ -77,13 +82,17 @@
       agent.temp = true;
       agent.objective = objective.trim();
     }
+    if (hasPersona(persona)) agent.persona = persona;
     return { ...agent, ...worktree };
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const problem = isTemp ? objectiveProblem(objective) : null;
-    hasObjectiveProblem = problem !== null;
+    const objectiveFailure = isTemp ? objectiveProblem(objective) : null;
+    const personaFailure = personaProblem(persona);
+    hasObjectiveProblem = objectiveFailure !== null;
+    hasPersonaProblem = objectiveFailure === null && personaFailure !== null;
+    const problem = objectiveFailure ?? personaFailure;
     if (problem !== null) {
       failure = problem;
       return;
@@ -146,11 +155,15 @@
         bind:value={objective}
       />
     {/if}
+    <PersonaField
+      bind:value={persona}
+      errorId={hasPersonaProblem ? ERROR_ID : undefined}
+    />
     {#if failure !== null}
       <FailureMessage
         id={ERROR_ID}
         lead="The agent was not created."
-        isReportable={!hasObjectiveProblem}
+        isReportable={!hasObjectiveProblem && !hasPersonaProblem}
         message={failure}
       />
     {/if}

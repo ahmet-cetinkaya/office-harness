@@ -3,6 +3,7 @@
 use std::sync::Mutex;
 
 use agent_domain::enums::AgentStatus;
+use agent_domain::value_objects::AgentCommand;
 use tempfile::TempDir;
 
 use super::*;
@@ -18,7 +19,12 @@ struct AskedViews {
 }
 
 impl Briefings for AskedViews {
-    fn view(&self, agent_id: AgentId, is_running: bool) -> Result<BriefingView, ApplicationError> {
+    fn view(
+        &self,
+        agent_id: AgentId,
+        is_running: bool,
+        _command: &AgentCommand,
+    ) -> Result<BriefingView, ApplicationError> {
         self.asked
             .lock()
             .expect("asked")

@@ -45,6 +45,16 @@ Select an agent and open the "Settings" tab of the agent region. The "Agent defi
 
 The shapes of the request and the event are in [the definition protocol](../specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
 
+## Persona and briefing
+
+Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, or `agy`), it gives the agent a short briefing: its name, role, team, and project, its persona, its lead, its direct members, and how to use the office channel. A command of another kind gets no briefing.
+
+- **Persona.** A persona is text that you write for one agent: who it is, how it works, its tone. Write it in the "Persona" field of the new agent form, or change it in the "Persona" block of the Settings tab, in any status of the agent. The field shows a count, for example "300 of 2,000 characters". A persona has at most 2,000 characters, with line breaks and no other control character. A save that breaks a rule names the rule and keeps the old persona. An empty persona is no persona. "Save persona" does not touch the agent definition form.
+- **Briefing section.** The Details tab has a "Briefing" section under the waiting list. It shows the way that the briefing reached the agent and the time, then the text, which you can copy with "Copy briefing". For an agent that never ran, it shows the briefing that the agent gets at its next start. When the tree or a persona changes after the agent got its briefing, the section says so and says when the agent gets the new one: with the next briefing update, or at its next start. For a briefing that was shortened, it names the cut parts. For an agent that gets none, it says "This agent gets no briefing" and why.
+- **Secrets.** A saved secret value in a persona or a name shows as `[secret NAME]` in the briefing. The stored persona does not change.
+
+The shapes of the request and the event are in [the desktop requests](../specs/changes/archive/0068-agent-briefing/contracts/desktop-requests.md).
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in Settings, under Shortcuts, which lists every shortcut. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.

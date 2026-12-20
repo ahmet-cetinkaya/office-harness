@@ -1,6 +1,6 @@
 # Requirements checklist: 0068-agent-briefing
 
-Spec: `specs/changes/active/0068-agent-briefing/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass. Revised after the spec gate (M1 to M4, L1 to L6); the open decisions are recorded in Clarifications.
+Spec: `specs/changes/archive/0068-agent-briefing/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass. Revised after the spec gate (M1 to M4, L1 to L6); the open decisions are recorded in Clarifications.
 
 ## Checklist
 
