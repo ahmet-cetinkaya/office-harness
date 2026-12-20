@@ -112,7 +112,7 @@ The app and the documentation say what is hidden and what is not.
 
 ## User experience
 
-- **Flow:** the Office token card of the Settings view (0049/FR-001, Security group) keeps its title, its text, and its "Regenerate token…" button (0049/PB-2), and gains one line of text under its summary: the protection state of FR-005. No new control and no new dialog.
+- **Flow:** the Office token card of the Settings view (0049/FR-001, Security group) keeps its title, its text, and its "Regenerate token…" button (0049/PB-2), and gains one line of text under its summary: the protection state of FR-005. No new control and no new dialog, except a Retry button that appears only while the protection state cannot be read (contract `protection.md`).
 - **States:**
   - Hidden: "Private files: hidden from agent file reads", while every running session is hidden (FR-005; US3 scenarios 1 and 3).
   - No session: "Private files: no agent session is running" (FR-005; US3 scenario 3).
@@ -195,3 +195,4 @@ The app and the documentation say what is hidden and what is not.
 ## Deviations
 
 - **SC-001, hook settings file (found in T5; amended on the owner's decision, 2026-12-20):** SC-001 counted an attempt to change a hook settings file and a read of it in each of the 14 sessions (42 of 42, 14 of 14). Only a session whose kind gets that file has one: today `claude` (0024); `codex` (0057) and `pi` (0053) get their status channel without a file. SC-001 now counts the change of `server.json` and of the login copy in each session (28 of 28), and the change and the read of the hook settings file in each session whose kind gets it; the test takes that set from the office's rule for each kind, so a new kind that gets the file is counted without a change to the test.
+- **User experience, Retry (found in T6; decided by the owner, 2026-12-20):** the Flow said the card gains no new control, while the contract and the plan show "The protection state could not be read" with Retry. The card shows Retry only while the state cannot be read, and the Flow now says so.
