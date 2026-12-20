@@ -15,7 +15,7 @@ use std::io::{ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::thread::sleep;
+use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use nix::sys::signal::{Signal, kill};
@@ -34,6 +34,7 @@ const HOOK_TEXT: &str = "settings of this session";
 const STARTED: &str = "started";
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
+const CLAIM_HEAD_START: Duration = Duration::from_millis(100);
 
 /// A data folder with a private file, a session's hook file, and a worktree,
 /// and the channel on which its shim tells how a session started.
@@ -56,8 +57,7 @@ impl Office {
         fs::write(data_folder.join("private/token"), TOKEN_VALUE).expect("token");
         fs::write(data_folder.join("server.json"), "{}").expect("server file");
         fs::write(self_hook(&data_folder), HOOK_TEXT).expect("hook file");
-        let status =
-            StatusListener::bind(&data_folder.join("private"), "session").expect("status channel");
+        let status = StatusListener::bind().expect("status channel");
         Self {
             root,
             data_folder,
@@ -93,21 +93,22 @@ impl Office {
     }
 
     /// The status that the shim `shim` sent; a status of another process
-    /// is not taken.
+    /// is not taken. The shim waits until it is read, as the server reads it
+    /// while the session starts.
     fn status_of(&self, shim: u32) -> String {
         self.status.receive(shim, WAIT_LIMIT)
     }
-}
 
-/// Runs a shim to its end: its output and its pid.
-fn run_to_end(command: &mut Command) -> (Output, u32) {
-    let child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("session");
-    let pid = child.id();
-    (child.wait_with_output().expect("session end"), pid)
+    /// Runs a shim to its end: its output and the status it sent.
+    fn run_to_end(&self, command: &mut Command) -> (Output, String) {
+        let child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("session");
+        let status = self.status_of(child.id());
+        (child.wait_with_output().expect("session end"), status)
+    }
 }
 
 fn self_hook(data_folder: &Path) -> PathBuf {
@@ -134,10 +135,10 @@ fn verdicts(output: &Output) -> BTreeMap<String, String> {
 }
 
 /// Runs this test binary inside a session to run the checks there.
-fn run_checks_inside(office: &Office, private_paths: &[PathBuf]) -> (Output, u32) {
+fn run_checks_inside(office: &Office, private_paths: &[PathBuf]) -> (Output, String) {
     let this_test = env::current_exe().expect("test binary");
     let paths = env::join_paths(private_paths).expect("paths");
-    run_to_end(
+    office.run_to_end(
         office
             .shim(&[
                 this_test.to_str().expect("utf-8 path"),
@@ -185,11 +186,11 @@ fn a_session_reads_nothing_of_the_private_folder_and_keeps_its_worktree() {
     }
     let office = Office::new();
 
-    let (output, shim) = run_checks_inside(&office, &[office.data_folder.join("private")]);
+    let (output, status) = run_checks_inside(&office, &[office.data_folder.join("private")]);
 
     assert!(output.status.success(), "{}", text_of(&output));
     assert_every_check_passed(&output, &CHECKS);
-    assert_eq!(office.status_of(shim), STARTED);
+    assert_eq!(status, STARTED);
 }
 
 #[test]
@@ -235,10 +236,10 @@ fn the_shim_ends_as_the_program_did_and_writes_its_files() {
     }
     let office = Office::new();
 
-    let (output, shim) = run_to_end(&mut office.shim(&["sh", "-c", "exit 7"]));
+    let (output, status) = office.run_to_end(&mut office.shim(&["sh", "-c", "exit 7"]));
 
     assert_eq!(output.status.code(), Some(7), "{}", text_of(&output));
-    assert_eq!(office.status_of(shim), STARTED);
+    assert_eq!(status, STARTED);
     let pid = fs::read_to_string(office.session_file("pid")).expect("pid file");
     assert!(pid.trim().parse::<u32>().is_ok(), "{pid}");
 }
@@ -252,16 +253,21 @@ fn a_session_that_cannot_be_hidden_still_starts_and_names_the_cause() {
     fs::remove_file(office.data_folder.join("private/token")).expect("token");
     fs::remove_dir(office.data_folder.join("private")).expect("no private folder");
 
-    // Another process of the user claims the start first; it is not the
-    // shim, so its claim is not taken (0080/FR-005).
-    status_channel::send(office.status.address(), STARTED);
+    // Another process of the user claims the start; it is not the shim, so
+    // its claim is not taken (0080/FR-005).
+    let address = office.status.address().to_owned();
+    let claim = thread::spawn(move || status_channel::send(&address, STARTED));
+    // The claim connects long before the shim is up, so it is the first
+    // connection that the office sees.
+    sleep(CLAIM_HEAD_START);
 
-    let (output, shim) =
-        run_to_end(&mut office.shim(&["sh", "-c", "touch started-unhidden; exit 7"]));
+    let (output, status) =
+        office.run_to_end(&mut office.shim(&["sh", "-c", "touch started-unhidden; exit 7"]));
 
     assert_eq!(output.status.code(), Some(7), "{}", text_of(&output));
     assert!(office.worktree().join("started-unhidden").exists());
-    assert_eq!(office.status_of(shim), "folder-not-found");
+    assert_eq!(status, "folder-not-found");
+    claim.join().expect("claim");
 }
 
 #[test]
@@ -271,10 +277,7 @@ fn the_program_gets_no_descriptor_of_the_shim() {
     }
     let office = Office::new();
 
-    let output = office
-        .shim(&["sh", "-c", "exec ls /proc/self/fd"])
-        .output()
-        .expect("session");
+    let (output, _) = office.run_to_end(&mut office.shim(&["sh", "-c", "exec ls /proc/self/fd"]));
 
     let descriptors: Vec<String> = String::from_utf8_lossy(&output.stdout)
         .split_whitespace()
@@ -294,10 +297,7 @@ fn common_tools_work_in_a_session() {
                   { ! command -v bwrap >/dev/null || bwrap --unshare-all --dev-bind / / true; } && \
                   ssh -V 2>/dev/null; echo tools-ok";
 
-    let output = office
-        .shim(&["sh", "-c", script])
-        .output()
-        .expect("session");
+    let (output, _) = office.run_to_end(&mut office.shim(&["sh", "-c", script]));
 
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("tools-ok"),
@@ -316,6 +316,7 @@ fn a_stop_from_a_process_reaches_the_program_once() {
     let script = "trap 'echo term >> stops; exit 0' TERM; echo ready > ready; \
                   while :; do sleep 0.1; done";
     let mut shim = office.shim(&["sh", "-c", script]).spawn().expect("session");
+    assert_eq!(office.status_of(shim.id()), STARTED);
     wait_for(|| office.worktree().join("ready").exists());
 
     kill(pid_of(shim.id()), Signal::SIGTERM).expect("stop");

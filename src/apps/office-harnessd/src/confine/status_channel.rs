@@ -8,8 +8,8 @@
 //! make a session read as hidden.
 
 use std::io::{self, ErrorKind, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,30 +17,47 @@ const POLL: Duration = Duration::from_millis(20);
 /// A status is one short word; more is not a status.
 const LONGEST_STATUS: u64 = 64;
 const BIND_ATTEMPTS: u32 = 3;
+/// How long a sender waits for the server to read its status; the server
+/// waits as long for it.
+const SERVER_READ_WAIT: Duration = Duration::from_secs(5);
+
+/// The start of the folder of a socket file, made new for each start with
+/// mode 0700; a folder that is already there is refused, not reused. It is
+/// short, as a socket path must fit in 104 bytes on macOS, which a path in
+/// the data folder does not (L4).
+#[cfg(not(target_os = "linux"))]
+const SOCKET_FOLDER_PREFIX: &str = "/tmp/office-";
+#[cfg(not(target_os = "linux"))]
+const SOCKET_FILE: &str = "s";
+#[cfg(not(target_os = "linux"))]
+const OWNER_ONLY_FOLDER: u32 = 0o700;
+#[cfg(not(target_os = "linux"))]
+const OWNER_ONLY_FILE: u32 = 0o600;
 
 /// The listening end of one session start. On Linux it has a name in the
 /// abstract socket space, so it has no file and no path length limit; on
-/// other systems it is a socket file in the private folder, which a hidden
-/// session cannot reach.
+/// other systems it is a socket file of mode 0600 in a folder of its own.
+/// The peer check holds on both: a process that reaches the socket is not
+/// taken unless it is the session's first process.
 #[derive(Debug)]
 pub struct StatusListener {
     listener: UnixListener,
     address: String,
     #[cfg(not(target_os = "linux"))]
-    path: std::path::PathBuf,
+    folder: std::path::PathBuf,
 }
 
 impl StatusListener {
-    /// Binds a listener under a name that no earlier start used. The name
-    /// need not be secret: the peer check is what holds.
+    /// Binds a listener under a short name that no earlier start used. The
+    /// name need not be secret: the peer check is what holds.
     ///
     /// # Errors
     /// The error of the last bind when no name could be bound.
-    pub fn bind(private_folder: &Path, session_id: &str) -> io::Result<Self> {
+    pub fn bind() -> io::Result<Self> {
         let mut last_error = io::Error::from(ErrorKind::AddrInUse);
         for attempt in 0..BIND_ATTEMPTS {
-            let name = format!("c-{session_id}-{}-{attempt}", unique_number());
-            match Self::bind_named(private_folder, &name) {
+            let name = format!("c-{:x}-{attempt}", unique_number());
+            match Self::bind_named(&name) {
                 Ok(listener) => return Ok(listener),
                 Err(error) => last_error = error,
             }
@@ -49,7 +66,7 @@ impl StatusListener {
     }
 
     #[cfg(target_os = "linux")]
-    fn bind_named(_private_folder: &Path, name: &str) -> io::Result<Self> {
+    fn bind_named(name: &str) -> io::Result<Self> {
         use std::os::linux::net::SocketAddrExt;
         use std::os::unix::net::SocketAddr;
 
@@ -63,15 +80,30 @@ impl StatusListener {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn bind_named(private_folder: &Path, name: &str) -> io::Result<Self> {
-        let path = private_folder.join(format!("{name}.sock"));
-        let listener = UnixListener::bind(&path)?;
-        listener.set_nonblocking(true)?;
-        Ok(Self {
-            listener,
-            address: path.to_string_lossy().into_owned(),
-            path,
-        })
+    fn bind_named(name: &str) -> io::Result<Self> {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+        let folder = std::path::PathBuf::from(format!("{SOCKET_FOLDER_PREFIX}{name}"));
+        std::fs::DirBuilder::new()
+            .mode(OWNER_ONLY_FOLDER)
+            .create(&folder)?;
+        let path = folder.join(SOCKET_FILE);
+        let bound = UnixListener::bind(&path).and_then(|listener| {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(OWNER_ONLY_FILE))?;
+            listener.set_nonblocking(true)?;
+            Ok(listener)
+        });
+        match bound {
+            Ok(listener) => Ok(Self {
+                listener,
+                address: path.to_string_lossy().into_owned(),
+                folder,
+            }),
+            Err(error) => {
+                remove_socket_folder(&folder);
+                Err(error)
+            }
+        }
     }
 
     /// The address that the shim gets on its command line.
@@ -101,8 +133,14 @@ impl StatusListener {
 #[cfg(not(target_os = "linux"))]
 impl Drop for StatusListener {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        remove_socket_folder(&self.folder);
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn remove_socket_folder(folder: &std::path::Path) {
+    let _ = std::fs::remove_file(folder.join(SOCKET_FILE));
+    let _ = std::fs::remove_dir(folder);
 }
 
 /// Sends the status to the server at the address of the shim's command
@@ -116,10 +154,19 @@ pub fn tell(address: Option<&std::ffi::OsString>, status: &str) {
 
 /// Sends the status to the server; the session starts anyway when the
 /// server cannot be told (A2), and the server then reads no status.
+///
+/// The sender keeps its end open until the server closes the connection:
+/// macOS names the peer process of a connection only while the peer is
+/// still connected, so a sender that closed at once would never be taken.
 pub fn send(address: &str, status: &str) {
-    if let Ok(mut stream) = connect(address) {
-        let _ = writeln!(stream, "{status}");
+    let Ok(mut stream) = connect(address) else {
+        return;
+    };
+    if writeln!(stream, "{status}").is_err() || stream.shutdown(Shutdown::Write).is_err() {
+        return;
     }
+    let _ = stream.set_read_timeout(Some(SERVER_READ_WAIT));
+    let _ = stream.read(&mut [0_u8; 1]);
 }
 
 #[cfg(target_os = "linux")]

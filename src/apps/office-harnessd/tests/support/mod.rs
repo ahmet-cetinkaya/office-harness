@@ -4,6 +4,7 @@
 
 pub mod archive_office;
 pub mod backup_transfer;
+#[cfg(target_os = "linux")]
 pub mod confine_gate;
 pub mod fake_cli;
 pub mod git_repo;

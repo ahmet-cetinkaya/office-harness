@@ -177,7 +177,6 @@ pub struct SessionConfinement {
     is_moved: bool,
     server_program: PathBuf,
     data_folder: PathBuf,
-    private_folder: PathBuf,
     hooks_folder: PathBuf,
     runtime: Arc<dyn TerminalRuntime>,
     record: RecordActionHandler,
@@ -191,7 +190,6 @@ pub struct SessionConfinement {
 pub struct ConfinementParts {
     pub server_program: PathBuf,
     pub data_folder: PathBuf,
-    pub private_folder: PathBuf,
     pub hooks_folder: PathBuf,
     pub layout: Layout,
     pub runtime: Arc<dyn TerminalRuntime>,
@@ -228,7 +226,6 @@ impl SessionConfinement {
             is_moved,
             server_program: parts.server_program,
             data_folder: parts.data_folder,
-            private_folder: parts.private_folder,
             hooks_folder: parts.hooks_folder,
             runtime: parts.runtime,
             record: parts.record,
@@ -274,7 +271,7 @@ impl SessionConfinement {
                 .error("the session shim program is gone; the session starts not hidden");
             return None;
         };
-        let listener = match StatusListener::bind(&self.private_folder, session_id) {
+        let listener = match StatusListener::bind() {
             Ok(listener) => listener,
             Err(error) => {
                 self.log.error(&format!(
@@ -311,6 +308,10 @@ impl SessionConfinement {
     /// The program that starts the shim now: the one of the server start
     /// while its file is there; on Linux the running program by its process
     /// entry once the file is gone (B3).
+    #[cfg_attr(
+        not(unix),
+        allow(dead_code, reason = "only a Unix system starts the shim")
+    )]
     #[cfg_attr(
         target_os = "linux",
         allow(
@@ -540,6 +541,10 @@ impl SessionConfinement {
         }
     }
 
+    #[cfg_attr(
+        not(unix),
+        allow(dead_code, reason = "only a Unix system starts the shim")
+    )]
     fn session_file(&self, session_id: &str, suffix: &str) -> PathBuf {
         self.hooks_folder.join(format!("{session_id}.{suffix}"))
     }
@@ -647,6 +652,10 @@ fn without_shim(program: &str, arguments: Vec<String>, reason: NotHiddenReason) 
 /// What a started session got: the status that its first process sent, or
 /// the reason it started without the shim. The pid file is removed once the
 /// status is in; a shim that writes it later leaves it to the next sweep.
+#[cfg_attr(
+    not(unix),
+    allow(unused_variables, reason = "only a Unix shim reports")
+)]
 fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> Protection {
     match outcome {
         #[cfg(unix)]
@@ -659,6 +668,10 @@ fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> Protection {
     }
 }
 
+#[cfg_attr(
+    not(unix),
+    allow(dead_code, reason = "only a Unix system starts the shim")
+)]
 fn protection_from(status: &str) -> Protection {
     if status == STARTED {
         return Protection::Hidden;
@@ -670,6 +683,10 @@ fn protection_from(status: &str) -> Protection {
     Protection::NotHidden(NotHiddenReason::SystemRefuses(cause))
 }
 
+#[cfg_attr(
+    not(unix),
+    allow(dead_code, reason = "only a Unix system starts the shim")
+)]
 fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
