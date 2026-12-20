@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use board_domain::{CardId, CardStatus, CommentAuthor};
+use board_domain::{ActivityKind, CardId, CardStatus, CommentAuthor};
 
 use super::*;
 use crate::services::{AddComment, AddCommentInput, CreateCard, CreateCardInput};
@@ -40,6 +40,7 @@ fn removes_the_comment_and_returns_it_as_it_was() {
             text: "remove me".to_owned(),
             author: CommentAuthor::Person,
             mention_ids: Vec::new(),
+            required_assignee: None,
         })
         .expect("add");
     let removed = delete
@@ -48,7 +49,9 @@ fn removes_the_comment_and_returns_it_as_it_was() {
             remover: Changer::Person,
         })
         .expect("delete");
-    assert_eq!(removed, added);
+    assert_eq!(removed.comment, added);
+    assert_eq!(removed.activity.kind, ActivityKind::CommentRemoved);
+    assert_eq!(removed.activity.actor, Changer::Person);
     assert_eq!(store.comment(added.id), Ok(None));
 }
 
@@ -61,6 +64,7 @@ fn a_second_delete_answers_comment_gone() {
             text: "remove me".to_owned(),
             author: CommentAuthor::Person,
             mention_ids: Vec::new(),
+            required_assignee: None,
         })
         .expect("add");
     let input = DeleteCommentInput {

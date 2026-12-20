@@ -13,7 +13,12 @@ const AGENT_GONE: &str = "the card was deleted";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Requester {
     Window,
-    Agent { id: String, name: String },
+    Agent {
+        id: String,
+        name: String,
+        /// True for an agent that may touch only the cards assigned to it.
+        is_assignee_only: bool,
+    },
 }
 
 impl Requester {
@@ -25,12 +30,25 @@ impl Requester {
         }
     }
 
+    /// The agent that must hold a card for this requester to comment on it.
+    #[must_use]
+    pub fn required_assignee(&self) -> Option<String> {
+        match self {
+            Self::Agent {
+                id,
+                is_assignee_only: true,
+                ..
+            } => Some(id.clone()),
+            _ => None,
+        }
+    }
+
     /// The author of a comment that this requester posts.
     #[must_use]
     pub fn comment_author(&self) -> CommentAuthor {
         match self {
             Self::Window => CommentAuthor::Person,
-            Self::Agent { id, name } => CommentAuthor::Agent {
+            Self::Agent { id, name, .. } => CommentAuthor::Agent {
                 agent_id: id.clone(),
                 name: name.clone(),
             },

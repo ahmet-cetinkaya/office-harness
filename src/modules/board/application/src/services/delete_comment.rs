@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use board_domain::{Changer, Comment, CommentId};
+use board_domain::{Activity, Changer, Comment, CommentId};
 
 use super::BoardLock;
 use crate::common::errors::BoardApplicationError;
@@ -13,6 +13,13 @@ use crate::common::interfaces::BoardStore;
 pub struct DeleteCommentInput {
     pub id: CommentId,
     pub remover: Changer,
+}
+
+/// The comment as it was, and the activity entry that its removal kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovedComment {
+    pub comment: Comment,
+    pub activity: Activity,
 }
 
 /// Removes a comment.
@@ -28,21 +35,22 @@ impl DeleteComment {
         Self { store, lock }
     }
 
-    /// Removes the comment, whoever wrote it, and returns it as it was, for
-    /// the event that tells every window.
+    /// Removes the comment, whoever wrote it, and returns it as it was with
+    /// the entry that its removal kept, for the events that tell every window.
     ///
     /// # Errors
     /// `CommentGone`, `Storage`.
-    pub fn run(&self, input: &DeleteCommentInput) -> Result<Comment, BoardApplicationError> {
+    pub fn run(&self, input: &DeleteCommentInput) -> Result<RemovedComment, BoardApplicationError> {
         let _guard = self.lock.acquire();
         let comment = self
             .store
             .comment(input.id)?
             .ok_or(BoardApplicationError::CommentGone)?;
-        if !self.store.delete_comment(input.id, &input.remover)? {
-            return Err(BoardApplicationError::CommentGone);
-        }
-        Ok(comment)
+        let activity = self
+            .store
+            .delete_comment(input.id, &input.remover)?
+            .ok_or(BoardApplicationError::CommentGone)?;
+        Ok(RemovedComment { comment, activity })
     }
 }
 

@@ -20,7 +20,7 @@ pub use create_card::{
     CreateCard, CreateCardInput, Created, REQUEST_KEY_FIELD, REQUEST_KEY_MAX_CHARS,
 };
 pub use delete_card::{DeleteCard, DeleteCardInput};
-pub use delete_comment::{DeleteComment, DeleteCommentInput};
+pub use delete_comment::{DeleteComment, DeleteCommentInput, RemovedComment};
 pub use edit_comment::{EditComment, EditCommentInput};
 pub use get_card::{CardPage, GetCard};
 pub use list_board::ListBoard;

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use board_domain::{
-    Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId, CommentText,
+    Activity, Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId, CommentText,
 };
 
 use crate::common::errors::BoardApplicationError;
@@ -95,7 +95,8 @@ pub trait BoardStore: Send + Sync {
     ) -> Result<Option<Comment>, BoardApplicationError>;
 
     /// Removes the comment and keeps a `comment_removed` entry in the activity
-    /// of its card for the remover; false when it is not there.
+    /// of its card for the remover, and returns that entry; `None` when the
+    /// comment is not there.
     ///
     /// # Errors
     /// `Storage`.
@@ -103,7 +104,7 @@ pub trait BoardStore: Send + Sync {
         &self,
         id: CommentId,
         remover: &Changer,
-    ) -> Result<bool, BoardApplicationError>;
+    ) -> Result<Option<Activity>, BoardApplicationError>;
 
     /// The activity of a card, newest first, at most `ACTIVITY_CAP` entries.
     ///

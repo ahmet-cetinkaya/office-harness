@@ -16,6 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use board_domain::{COMMENT_CAP, COMMENT_MAX_CHARS};
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
 use support::lead::place;
@@ -442,5 +443,64 @@ async fn a_granted_secret_value_in_an_agent_comment_and_in_an_agent_body_is_kept
         .expect("data folder")
         .to_path_buf();
     assert!(!contains(&data_folder_bytes(&folder), FIRST_VALUE));
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_member_request_with_no_valid_card_id_is_refused_and_recorded() {
+    let mut fixture = fixture().await;
+    let requests = [
+        ("board.get", json!({})),
+        ("board.comment.add", json!({"card_id": 1, "text": "x"})),
+    ];
+
+    for (kind, fields) in &requests {
+        let answer = call(&fixture.other, kind, fields).await;
+        assert!(
+            refusal_of(&answer).starts_with("the board is for CEO and team lead agents"),
+            "{answer}"
+        );
+    }
+
+    let other_id = fixture.other_id.clone();
+    assert_eq!(fixture.refusals_of(&other_id).await.len(), requests.len());
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_assignee_comment_that_breaks_a_text_rule_is_refused_with_the_rule_and_recorded() {
+    let mut fixture = fixture().await;
+    let card = fixture.card_of_worker("Task").await;
+    let blank = comment_fields(&card, "   ");
+    let too_long = comment_fields(&card, &"a".repeat(COMMENT_MAX_CHARS + 1));
+
+    for fields in [&blank, &too_long] {
+        let answer = call(&fixture.worker, "board.comment.add", fields).await;
+        let (code, message) = error_text(&answer);
+        assert_eq!(code, "invalid", "{answer}");
+        assert!(message.contains("text"), "{answer}");
+    }
+    for number in 0..COMMENT_CAP {
+        let kept = fixture
+            .client
+            .ask(
+                "board.comment.add",
+                comment_fields(&card, &format!("Comment {number}")),
+            )
+            .await;
+        assert_eq!(kept["ok"], true, "comment {number}: {kept}");
+    }
+    let over = call(
+        &fixture.worker,
+        "board.comment.add",
+        &comment_fields(&card, "501st"),
+    )
+    .await;
+    let (code, message) = error_text(&over);
+    assert_eq!(code, "invalid", "{over}");
+    assert!(message.contains("500 comments"), "{over}");
+
+    let worker_id = fixture.worker_id.clone();
+    assert_eq!(fixture.refusals_of(&worker_id).await.len(), 3);
     fixture.office.serving.stop().await;
 }

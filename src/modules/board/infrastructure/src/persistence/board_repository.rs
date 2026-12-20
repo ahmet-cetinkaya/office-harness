@@ -9,8 +9,8 @@ use board_application::common::models::{
     BODY_START_CHARACTERS, CardSummary, NewCard, NewComment, body_start,
 };
 use board_domain::{
-    ActivityKind, Card, CardActivity, CardId, CardNote, CardPatch, CardStatus, CardTitle, Changer,
-    Comment, CommentId, CommentText,
+    Activity, ActivityKind, Card, CardActivity, CardId, CardNote, CardPatch, CardStatus, CardTitle,
+    Changer, Comment, CommentId, CommentText,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -495,9 +495,8 @@ impl BoardStore for BoardRepository {
         &self,
         id: CommentId,
         remover: &Changer,
-    ) -> Result<bool, BoardApplicationError> {
+    ) -> Result<Option<Activity>, BoardApplicationError> {
         comment_rows::remove(&mut self.connection(), id, remover)
-            .map_err(|error| storage_failure(&error))
     }
 
     fn activity(&self, card_id: CardId) -> Result<CardActivity, BoardApplicationError> {

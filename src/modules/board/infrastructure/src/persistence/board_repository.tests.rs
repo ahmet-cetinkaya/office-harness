@@ -802,13 +802,13 @@ fn removing_a_comment_keeps_a_comment_removed_entry_for_the_remover() {
     let comment = repository
         .add_comment(&new_comment(card.id, "first"))
         .expect("comment");
+    let removal = repository
+        .delete_comment(comment.id, &Changer::Person)
+        .expect("delete")
+        .expect("the comment was there");
     assert_eq!(
         repository.delete_comment(comment.id, &Changer::Person),
-        Ok(true)
-    );
-    assert_eq!(
-        repository.delete_comment(comment.id, &Changer::Person),
-        Ok(false)
+        Ok(None)
     );
     assert_eq!(repository.comment(comment.id), Ok(None));
     let newest = repository
@@ -818,6 +818,7 @@ fn removing_a_comment_keeps_a_comment_removed_entry_for_the_remover() {
         .remove(0);
     assert_eq!(newest.kind, ActivityKind::CommentRemoved);
     assert_eq!(newest.actor, Changer::Person);
+    assert_eq!(newest, removal);
 }
 
 #[test]

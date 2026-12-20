@@ -113,6 +113,22 @@ fn into_activity(stored: StoredEntry) -> Result<Activity, BoardApplicationError>
     })
 }
 
+/// The entry with this id.
+pub(super) fn entry(
+    connection: &Connection,
+    entry_id: i64,
+) -> Result<Activity, BoardApplicationError> {
+    let stored = connection
+        .query_row(
+            "SELECT id, kind, old_value, new_value, actor, actor_name, at \
+             FROM board_activity WHERE id = ?1",
+            params![entry_id],
+            read_entry,
+        )
+        .map_err(|error| storage_failure(&error))?;
+    into_activity(stored)
+}
+
 /// The entries of a card, newest first. The oldest kept entry is a start of
 /// the history only while nothing was removed.
 pub(super) fn read(

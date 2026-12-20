@@ -38,6 +38,7 @@ fn person_comment(card_id: CardId, text: &str) -> AddCommentInput {
         text: text.to_owned(),
         author: CommentAuthor::Person,
         mention_ids: Vec::new(),
+        required_assignee: None,
     }
 }
 
@@ -113,5 +114,53 @@ fn a_gone_card_answers_not_found() {
         add.run(&person_comment(CardId::from_u128(9), "hello"))
             .expect_err("gone"),
         BoardApplicationError::NotFound
+    );
+}
+
+#[test]
+fn keeps_the_comment_only_while_the_required_agent_holds_the_card() {
+    let store = MemoryStore::shared();
+    let directory = MemoryDirectory::shared();
+    directory.add_agent("agent-1");
+    let lock = BoardLock::default();
+    let create = CreateCard::new(store.clone(), directory, lock.clone());
+    let add = AddComment::new(store.clone(), lock);
+    let card = create
+        .run(&CreateCardInput {
+            title: "card".to_owned(),
+            note: String::new(),
+            status: CardStatus::Todo,
+            project_id: None,
+            assignee_id: Some("agent-1".to_owned()),
+            changer: Changer::Person,
+            request_key: "key".to_owned(),
+        })
+        .expect("create")
+        .card;
+    let bound_to = |agent: &str| AddCommentInput {
+        required_assignee: Some(agent.to_owned()),
+        ..person_comment(card.id, "hello")
+    };
+
+    assert_eq!(
+        add.run(&bound_to("agent-2")).expect_err("not the assignee"),
+        BoardApplicationError::NotAssignee
+    );
+    assert_eq!(store.comments(card.id), Ok(Vec::new()));
+    add.run(&bound_to("agent-1")).expect("the assignee");
+    assert_eq!(store.comments(card.id).expect("comments").len(), 1);
+}
+
+#[test]
+fn a_card_with_no_assignee_refuses_a_required_agent() {
+    let (add, create, _store) = board();
+    let id = card_id(&create);
+    let input = AddCommentInput {
+        required_assignee: Some("agent-1".to_owned()),
+        ..person_comment(id, "hello")
+    };
+    assert_eq!(
+        add.run(&input).expect_err("no assignee"),
+        BoardApplicationError::NotAssignee
     );
 }

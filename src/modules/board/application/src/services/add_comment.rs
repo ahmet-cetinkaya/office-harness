@@ -19,6 +19,9 @@ pub struct AddCommentInput {
     pub text: String,
     pub author: CommentAuthor,
     pub mention_ids: Vec<String>,
+    /// The agent that must hold the card as its assignee when the comment is
+    /// kept, checked under the board lock; `None` binds no one.
+    pub required_assignee: Option<String>,
 }
 
 /// Adds a comment to a card. A comment is not a change of the card, so it
@@ -39,7 +42,7 @@ impl AddComment {
     /// fewer than `COMMENT_CAP` comments.
     ///
     /// # Errors
-    /// `Invalid`, `NotFound`, `CommentCapReached`, `Storage`.
+    /// `Invalid`, `NotFound`, `NotAssignee`, `CommentCapReached`, `Storage`.
     pub fn run(&self, input: &AddCommentInput) -> Result<Comment, BoardApplicationError> {
         let text = parse_comment_text(&input.text)?;
         let _guard = self.lock.acquire();
@@ -47,6 +50,13 @@ impl AddComment {
             .store
             .get(input.card_id)?
             .ok_or(BoardApplicationError::NotFound)?;
+        if input
+            .required_assignee
+            .as_ref()
+            .is_some_and(|required| card.assignee_id.as_ref() != Some(required))
+        {
+            return Err(BoardApplicationError::NotAssignee);
+        }
         if card.comment_count >= COMMENT_CAP {
             return Err(BoardApplicationError::CommentCapReached { cap: COMMENT_CAP });
         }

@@ -225,25 +225,26 @@ impl BoardStore for MemoryCards {
         &self,
         id: CommentId,
         remover: &Changer,
-    ) -> Result<bool, BoardApplicationError> {
+    ) -> Result<Option<Activity>, BoardApplicationError> {
         let mut comments = self.comments.lock().unwrap_or_else(PoisonError::into_inner);
         let before = comments.len();
         comments.retain(|comment| comment.id != id);
-        let was_there = comments.len() < before;
-        if was_there {
-            self.removals
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Activity {
-                    id: 1,
-                    kind: ActivityKind::CommentRemoved,
-                    old_value: Some("Lead".to_owned()),
-                    new_value: None,
-                    actor: remover.clone(),
-                    at: STORED_AT,
-                });
+        if comments.len() == before {
+            return Ok(None);
         }
-        Ok(was_there)
+        let entry = Activity {
+            id: 1,
+            kind: ActivityKind::CommentRemoved,
+            old_value: Some("Lead".to_owned()),
+            new_value: None,
+            actor: remover.clone(),
+            at: STORED_AT,
+        };
+        self.removals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(entry.clone());
+        Ok(Some(entry))
     }
 
     fn activity(&self, _card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
@@ -338,6 +339,7 @@ fn lead() -> Requester {
     Requester::Agent {
         id: LIVE_AGENT.to_owned(),
         name: "Lead".to_owned(),
+        is_assignee_only: false,
     }
 }
 

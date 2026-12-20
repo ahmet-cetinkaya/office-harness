@@ -4,7 +4,9 @@
 
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::models::NewComment;
-use board_domain::{ActivityKind, CardId, Changer, Comment, CommentAuthor, CommentId, CommentText};
+use board_domain::{
+    Activity, ActivityKind, CardId, Changer, Comment, CommentAuthor, CommentId, CommentText,
+};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use super::activity_rows::{self, FieldChange};
@@ -146,15 +148,30 @@ pub(super) fn edit(
     get(connection, id)
 }
 
-/// Removes the comment and keeps the entry that says so, in one step.
+/// Removes the comment and keeps the entry that says so, in one step, and
+/// returns that entry; `None` when the comment is not there.
 pub(super) fn remove(
     connection: &mut Connection,
     id: CommentId,
     remover: &Changer,
-) -> rusqlite::Result<bool> {
+) -> Result<Option<Activity>, BoardApplicationError> {
+    let entry_id =
+        remove_with_entry(connection, id, remover).map_err(|error| storage_failure(&error))?;
+    entry_id
+        .map(|entry_id| activity_rows::entry(connection, entry_id))
+        .transpose()
+}
+
+/// The id of the entry that the removal kept, or `None` when the comment is
+/// not there.
+fn remove_with_entry(
+    connection: &mut Connection,
+    id: CommentId,
+    remover: &Changer,
+) -> rusqlite::Result<Option<i64>> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let Some(comment) = find(&transaction, &id.to_string())? else {
-        return Ok(false);
+        return Ok(None);
     };
     transaction.execute(
         "DELETE FROM board_comments WHERE id = ?1",
@@ -166,6 +183,7 @@ pub(super) fn remove(
         None,
     );
     activity_rows::record(&transaction, &comment.card_id, &[removal], remover)?;
+    let entry_id = transaction.last_insert_rowid();
     transaction.commit()?;
-    Ok(true)
+    Ok(Some(entry_id))
 }

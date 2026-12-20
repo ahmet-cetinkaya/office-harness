@@ -67,7 +67,9 @@ impl HandlerError {
                 fields: Some(json!([{ "cap": cap }])),
                 ..Self::plain(ErrorCode::Invalid, message)
             },
-            BoardApplicationError::NotOwnComment => Self::plain(ErrorCode::Refused, message),
+            BoardApplicationError::NotOwnComment | BoardApplicationError::NotAssignee => {
+                Self::plain(ErrorCode::Refused, message)
+            }
             BoardApplicationError::CommentGone => Self::not_found(message),
             BoardApplicationError::Conflict { current } => Self {
                 fields: Some(json!({ "current": card_summary_json(&current) })),

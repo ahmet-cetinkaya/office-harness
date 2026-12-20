@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_domain::{
-    Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId, CommentText,
+    Activity, ActivityKind, Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId,
+    CommentText,
 };
 
 use crate::common::errors::BoardApplicationError;
@@ -231,12 +232,19 @@ impl BoardStore for MemoryStore {
     fn delete_comment(
         &self,
         id: CommentId,
-        _remover: &Changer,
-    ) -> Result<bool, BoardApplicationError> {
+        remover: &Changer,
+    ) -> Result<Option<Activity>, BoardApplicationError> {
         let mut rows = self.rows();
         let before = rows.comments.len();
         rows.comments.retain(|comment| comment.id != id);
-        Ok(rows.comments.len() < before)
+        Ok((rows.comments.len() < before).then(|| Activity {
+            id: 1,
+            kind: ActivityKind::CommentRemoved,
+            old_value: None,
+            new_value: None,
+            actor: remover.clone(),
+            at: 0,
+        }))
     }
 
     /// The fake keeps no activity: the repository owns it, and its tests

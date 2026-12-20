@@ -6,7 +6,7 @@ use board_application::services::{
     DeleteCardInput, DeleteComment, DeleteCommentInput, EditComment, EditCommentInput, GetCard,
     ListBoard, MoveCard, MoveCardInput, UpdateCard, UpdateCardInput,
 };
-use board_domain::{ActivityKind, CardId, CardStatus, Comment, CommentId};
+use board_domain::{CardId, CardStatus, CommentId};
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
@@ -346,6 +346,7 @@ impl BoardHandlers {
                 text: fields.text,
                 author: requester.comment_author(),
                 mention_ids: Vec::new(),
+                required_assignee: requester.required_assignee(),
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
         Ok(Success::changed(
@@ -390,25 +391,15 @@ impl BoardHandlers {
                 remover: requester.changer(),
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        let mut events = vec![comment_deleted_event(removed.card_id, removed.id)];
-        events.extend(self.removal_entry_event(&removed));
+        let comment = &removed.comment;
         Ok(Success {
-            result: json!({"comment_id": removed.id.to_string()}),
-            events,
+            result: json!({"comment_id": comment.id.to_string()}),
+            events: vec![
+                comment_deleted_event(comment.card_id, comment.id),
+                activity_added_event(comment.card_id, &removed.activity),
+            ],
             deleted_title: None,
         })
-    }
-
-    /// The activity entry that the delete of `removed` kept, for the windows.
-    /// The delete is already kept, so a failed read of the entry only leaves
-    /// the event out: the next read of the card shows the entry.
-    fn removal_entry_event(&self, removed: &Comment) -> Option<Event> {
-        let activity = self.cases.get.activity(removed.card_id).ok()?;
-        activity
-            .entries
-            .iter()
-            .find(|entry| entry.kind == ActivityKind::CommentRemoved)
-            .map(|entry| activity_added_event(removed.card_id, entry))
     }
 }
 

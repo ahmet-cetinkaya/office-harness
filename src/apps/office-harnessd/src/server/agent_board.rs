@@ -110,9 +110,11 @@ pub(super) async fn answer_board_request(
     if let Some(reason) = access_refusal(state, caller_id, caller.as_ref(), &request).await {
         return refuse(state, caller_id, &request, reason);
     }
+    let is_assignee_only = role_refusal(caller.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL).is_some();
     let requester = Requester::Agent {
         id: caller_id.to_string(),
         name: caller.map_or_default(|caller| caller.name),
+        is_assignee_only,
     };
     if let Some(refusal) = archived_assignee_refusal(state, caller_id, &request).await {
         return refusal;
@@ -147,7 +149,9 @@ async fn access_refusal(
     if kind != GET && kind != COMMENT_ADD {
         return Some(role_reason.to_owned());
     }
-    let card_id = request.fields.get("card_id").and_then(Value::as_str)?;
+    let Some(card_id) = request.fields.get("card_id").and_then(Value::as_str) else {
+        return Some(role_reason.to_owned());
+    };
     match state.board.assignee_of(card_id.to_owned()).await {
         Ok(Some(assignee)) if assignee == caller_id.to_string() => None,
         Ok(_) => Some(role_reason.to_owned()),
@@ -208,6 +212,7 @@ async fn run_change(
     };
     // The record of a delete is written on the thread that deletes, so a
     // dropped connection cannot separate the two.
+    let kind = request.kind.clone();
     let journal = Arc::clone(&state.board_journal);
     let record: AfterDelete = Box::new(move |title| journal.card_deleted(caller, title));
     let answered = state
@@ -216,6 +221,15 @@ async fn run_change(
         .await;
     if !answered.kept {
         state.hold_service.release_board_change(slot);
+    }
+    // A conflict or a gone card is not a refusal; a rule or a role is.
+    if let Response::Failure {
+        code: ErrorCode::Refused | ErrorCode::Invalid,
+        message,
+        ..
+    } = &answered.response
+    {
+        record_refused_change(state, caller, &kind, message);
     }
     answered.response
 }
