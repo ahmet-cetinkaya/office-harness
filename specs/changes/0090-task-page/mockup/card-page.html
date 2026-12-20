@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Card page mockup</title>
+    <style>
+      /* Tokens copied from src/apps/desktop/src/styles/tokens.css (0083), default palette. */
+      :root {
+        color-scheme: dark light;
+        --bg: #141414;
+        --s1: #1a1a1a;
+        --s2: #262626;
+        --card: #181818;
+        --line: #6b6b6b;
+        --hair: #2b2b2b;
+        --fg: #e6e6e6;
+        --mut: #9a9a9a;
+        --acc: #f2b441;
+        --acc-ink: #1a1a1a;
+        --pri: #22aaa3;
+        --pri-ink: #0b0b0b;
+        --foc: #e6e6e6;
+        --ok: #5fbf7f;
+        --ok-bg: #12261a;
+        --bad: #f08a8a;
+        --bad-ink: #2a0a0a;
+        --bad-bg: #2a1515;
+        --scroll: #3a3a3a;
+        --input: #141414;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f3f3f2;
+        --s1: #ebebea;
+        --s2: #dcdcda;
+        --card: #ffffff;
+        --line: #7a7a7a;
+        --hair: #d6d6d4;
+        --fg: #1c1c1c;
+        --mut: #5c5c5c;
+        --acc: #8a5300;
+        --acc-ink: #ffffff;
+        --pri: #156a66;
+        --pri-ink: #ffffff;
+        --foc: #1c1c1c;
+        --ok: #25783f;
+        --ok-bg: #e6f4ea;
+        --bad: #9b2323;
+        --bad-ink: #ffffff;
+        --bad-bg: #fbeaea;
+        --scroll: #c4c4c2;
+        --input: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scrollbar-color: var(--scroll) var(--bg);
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foc);
+        outline-offset: 2px;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .mut {
+        color: var(--mut);
+      }
+      svg {
+        flex: none;
+      }
+
+      /* Controls of the mockup */
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
+        margin-bottom: 16px;
+      }
+      .group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        border: 0;
+        margin: 0;
+        padding: 0;
+      }
+      .group legend {
+        float: left;
+        padding: 0;
+        margin-right: 6px;
+        color: var(--mut);
+      }
+      .btn {
+        background: var(--s2);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 4px 12px;
+        cursor: pointer;
+      }
+      .btn {
+        white-space: nowrap;
+      }
+      .page-top .btn {
+        flex: none;
+      }
+      .btn:hover {
+        background: var(--s1);
+      }
+      .btn[aria-pressed="true"] {
+        background: var(--pri);
+        border-color: var(--pri);
+        color: var(--pri-ink);
+      }
+      .btn.primary {
+        background: var(--pri);
+        border-color: var(--pri);
+        color: var(--pri-ink);
+      }
+      .btn.danger {
+        background: var(--bad-bg);
+        border-color: var(--bad);
+        color: var(--bad);
+      }
+      .intro {
+        margin-bottom: 16px;
+        color: var(--mut);
+      }
+
+      /* Stage: the board and the page share one grid cell */
+      .stage {
+        display: grid;
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .stage {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .stage > * {
+        grid-area: 1 / 1;
+        min-width: 0;
+      }
+      .stage[data-place="side"] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+      }
+      .stage[data-place="side"] > .board {
+        grid-area: 1 / 1;
+      }
+      .stage[data-place="side"] > .page {
+        grid-area: 1 / 2;
+      }
+      .stage[data-place="full"] > .board {
+        display: none;
+      }
+      .stage[data-closed] > .page,
+      .stage[data-closed] > .backdrop {
+        display: none;
+      }
+      .backdrop {
+        display: none;
+        background: rgba(0, 0, 0, 0.55);
+        z-index: 1;
+      }
+      .stage[data-place="middle"] > .backdrop {
+        display: block;
+      }
+
+      /* Board */
+      .board {
+        padding: 16px;
+      }
+      .board-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .board-head h2 {
+        font-size: 18px;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 12px;
+      }
+      .column {
+        background: var(--s1);
+        border-radius: 8px;
+        padding: 10px;
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .column h3 {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--mut);
+        display: flex;
+        justify-content: space-between;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        display: grid;
+        gap: 6px;
+        cursor: pointer;
+      }
+      .card:hover,
+      .card.is-hover {
+        background: var(--s2);
+        border-color: var(--fg);
+      }
+      .card:focus-within,
+      .card.is-focus {
+        outline: 2px solid var(--foc);
+        outline-offset: 2px;
+      }
+      .card-title {
+        all: unset;
+        font-weight: 600;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      .card-title:focus-visible {
+        outline: none;
+      }
+      .excerpt {
+        color: var(--mut);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        color: var(--mut);
+        font-size: 12.5px;
+      }
+      .who {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--fg);
+      }
+      .chip {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0 8px;
+        color: var(--fg);
+        background: var(--s1);
+        font-size: 12.5px;
+      }
+      .count {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .avatar {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--pri);
+        color: var(--pri-ink);
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+      }
+      .avatar.alt {
+        background: var(--acc);
+        color: var(--acc-ink);
+      }
+      .initials {
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      /* Page */
+      .page {
+        background: var(--card);
+        color: var(--fg);
+        padding: 16px;
+        display: grid;
+        gap: 20px;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        min-width: 0;
+      }
+      .page > * {
+        min-width: 0;
+      }
+      .stage[data-place="middle"] > .page {
+        z-index: 2;
+        justify-self: center;
+        align-self: start;
+        width: min(680px, calc(100% - 24px));
+        margin: 12px 0;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+      }
+      .stage[data-place="side"] > .page {
+        border-left: 1px solid var(--line);
+      }
+      .stage[data-place="full"] > .page {
+        width: 100%;
+      }
+      .stage[data-place="side"] > .board {
+        min-width: 0;
+      }
+      @media (max-width: 760px) {
+        .stage[data-place="side"] {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .stage[data-place="side"] > .board,
+        .stage[data-place="side"] > .page {
+          grid-area: 1 / 1;
+        }
+        .stage[data-place="side"] > .page {
+          z-index: 2;
+        }
+      }
+      .page-top {
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+        align-items: start;
+      }
+      .page-top h1 {
+        font-size: 24px;
+        line-height: 1.25;
+      }
+      .props {
+        display: grid;
+        grid-template-columns: minmax(90px, 30%) 1fr;
+        margin: 0;
+        border-top: 1px solid var(--hair);
+      }
+      .props dt,
+      .props dd {
+        margin: 0;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--hair);
+      }
+      .props dt {
+        color: var(--mut);
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        background: var(--acc);
+        flex: none;
+      }
+      .section h2 {
+        font-size: 16px;
+        margin-bottom: 8px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .body h3 {
+        font-size: 17px;
+        margin: 4px 0 6px;
+      }
+      .body p,
+      .body ul,
+      .body pre,
+      .scroll-box {
+        margin: 0 0 10px;
+      }
+      .body ul {
+        padding-left: 22px;
+      }
+      .body ul.tasks {
+        list-style: none;
+        padding-left: 0;
+      }
+      .body ul.tasks li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .body code {
+        background: var(--s2);
+        border-radius: 4px;
+        padding: 0 4px;
+        font-family: ui-monospace, monospace;
+      }
+      .body pre {
+        background: var(--s1);
+        border: 1px solid var(--hair);
+        border-radius: 6px;
+        padding: 8px 10px;
+        overflow: auto;
+      }
+      .body pre code {
+        background: none;
+        padding: 0;
+      }
+      .scroll-box {
+        overflow: auto;
+        border: 1px solid var(--hair);
+        border-radius: 6px;
+      }
+      table {
+        border-collapse: collapse;
+        min-width: 420px;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--hair);
+      }
+      th {
+        background: var(--s1);
+      }
+      a {
+        color: var(--pri);
+        text-decoration: underline;
+      }
+      .list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+      .list li {
+        background: var(--s1);
+        border-radius: 6px;
+        padding: 8px 10px;
+        display: grid;
+        gap: 2px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        align-items: center;
+      }
+      .activity li {
+        background: none;
+        border-left: 2px solid var(--line);
+        border-radius: 0;
+        padding: 0 0 0 10px;
+      }
+      .field {
+        display: grid;
+        gap: 4px;
+      }
+      .field input,
+      .field textarea {
+        background: var(--input);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 6px 8px;
+        width: 100%;
+      }
+      .page[data-fill="empty"] .filled,
+      .page[data-fill="filled"] .empty-text {
+        display: none;
+      }
+
+      /* States strip */
+      .states {
+        margin-top: 24px;
+      }
+      .states h2 {
+        font-size: 16px;
+        margin-bottom: 8px;
+      }
+      .state-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        gap: 12px;
+      }
+      .state {
+        background: var(--card);
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        padding: 12px;
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .state h3 {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--mut);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .alert {
+        border: 1px solid var(--bad);
+        background: var(--bad-bg);
+        color: var(--bad);
+        border-radius: 6px;
+        padding: 6px 10px;
+      }
+      .note {
+        border: 1px solid var(--ok);
+        background: var(--ok-bg);
+        color: var(--ok);
+        border-radius: 6px;
+        padding: 6px 10px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .spinner {
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--line);
+        border-top-color: var(--pri);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg
+      width="0"
+      height="0"
+      style="position: absolute"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <symbol id="i-comment" viewBox="0 0 16 16">
+          <path
+            d="M2 3h12v8H7l-3 3v-3H2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-clip" viewBox="0 0 16 16">
+          <path
+            d="M10.5 4.5v6a2.5 2.5 0 0 1-5 0v-6a1.6 1.6 0 0 1 3.2 0v6a.8.8 0 0 1-1.6 0V5.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-mascot" viewBox="0 0 24 24">
+          <path
+            d="M12 3v3"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+          <rect x="5" y="7" width="14" height="12" rx="4" fill="currentColor" />
+          <circle cx="9.5" cy="12.5" r="1.7" fill="var(--avatar-eye, #fff)" />
+          <circle cx="14.5" cy="12.5" r="1.7" fill="var(--avatar-eye, #fff)" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="wrap">
+      <h1>Card page mockup</h1>
+      <p class="intro">
+        Three places for the card page. The build uses the middle option until
+        the owner picks another. Use the controls to switch the place, the
+        theme, and the filled or empty sections. Click a card title to open the
+        page; Close hides it.
+      </p>
+
+      <div class="controls">
+        <fieldset class="group" id="place-group">
+          <legend>Place</legend>
+          <button
+            type="button"
+            class="btn"
+            data-place="middle"
+            aria-pressed="true"
+          >
+            1. Middle of the window (default)
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-place="side"
+            aria-pressed="false"
+          >
+            2. At the side
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-place="full"
+            aria-pressed="false"
+          >
+            3. Full view
+          </button>
+        </fieldset>
+        <fieldset class="group" id="theme-group">
+          <legend>Theme</legend>
+          <button
+            type="button"
+            class="btn"
+            data-theme-value="light"
+            aria-pressed="false"
+          >
+            Light
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-theme-value="dark"
+            aria-pressed="true"
+          >
+            Dark
+          </button>
+        </fieldset>
+        <fieldset class="group" id="fill-group">
+          <legend>Sections</legend>
+          <button
+            type="button"
+            class="btn"
+            data-fill-value="filled"
+            aria-pressed="true"
+          >
+            Filled
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-fill-value="empty"
+            aria-pressed="false"
+          >
+            Empty
+          </button>
+        </fieldset>
+      </div>
+
+      <div class="stage" id="stage" data-place="middle">
+        <section class="board" aria-label="Tasks board">
+          <div class="board-head">
+            <h2>Tasks</h2>
+            <span class="chip">All projects</span>
+          </div>
+          <p class="mut" style="margin-bottom: 10px">
+            Cards shown: hover, focus ring, plain, and title only.
+          </p>
+          <div class="columns">
+            <div class="column">
+              <h3><span>Doing</span> <span aria-label="3 cards">3</span></h3>
+
+              <article class="card is-hover">
+                <button type="button" class="card-title open-page">
+                  Plan the release notes
+                </button>
+                <p class="excerpt">
+                  Collect the changes of the month, group them by area, and
+                  write one short sentence for each change so that a reader can
+                  scan the list in a minute.
+                </p>
+                <div class="meta">
+                  <span class="who">
+                    <span class="avatar" aria-hidden="true">
+                      <svg width="16" height="16"><use href="#i-mascot" /></svg>
+                    </span>
+                    Planner
+                  </span>
+                  <span class="chip">Docs</span>
+                  <span class="count">
+                    <svg width="14" height="14" aria-hidden="true">
+                      <use href="#i-comment" />
+                    </svg>
+                    2 comments
+                  </span>
+                  <span class="count">
+                    <svg width="14" height="14" aria-hidden="true">
+                      <use href="#i-clip" />
+                    </svg>
+                    1 attachment
+                  </span>
+                </div>
+                <div class="meta">
+                  <span>Changed by Planner</span>
+                  <time
+                    datetime="2026-12-20T09:55:00Z"
+                    title="20 Dec 2026, 09:55"
+                  >
+                    5 minutes ago
+                  </time>
+                </div>
+              </article>
+
+              <article class="card is-focus">
+                <button type="button" class="card-title open-page">
+                  Fix the sync delay
+                </button>
+                <p class="excerpt">
+                  The board takes two seconds to show a change.
+                </p>
+                <div class="meta">
+                  <span class="who">
+                    <span class="avatar alt" aria-hidden="true"
+                      ><span class="initials">BL</span></span
+                    >
+                    Builder
+                  </span>
+                  <span class="chip">Core</span>
+                  <span class="count">
+                    <svg width="14" height="14" aria-hidden="true">
+                      <use href="#i-comment" />
+                    </svg>
+                    1 comment
+                  </span>
+                </div>
+                <div class="meta">
+                  <span>Changed by You</span>
+                  <time
+                    datetime="2026-12-20T08:00:00Z"
+                    title="20 Dec 2026, 08:00"
+                  >
+                    2 hours ago
+                  </time>
+                </div>
+              </article>
+
+              <article class="card">
+                <button type="button" class="card-title open-page">
+                  Tidy the backlog
+                </button>
+                <div class="meta">
+                  <span>Changed by You</span>
+                  <time
+                    datetime="2026-12-18T10:00:00Z"
+                    title="18 Dec 2026, 10:00"
+                  >
+                    2 days ago
+                  </time>
+                </div>
+              </article>
+            </div>
+
+            <div class="column">
+              <h3><span>To do</span> <span aria-label="1 card">1</span></h3>
+              <article class="card">
+                <button type="button" class="card-title open-page">
+                  Review the page layout
+                </button>
+                <p class="excerpt">
+                  Look at the three places for the card page and pick one. Write
+                  down why.
+                </p>
+                <div class="meta">
+                  <span class="who">
+                    <span class="avatar" aria-hidden="true">
+                      <svg width="16" height="16"><use href="#i-mascot" /></svg>
+                    </span>
+                    Planner
+                  </span>
+                  <span class="chip">Design</span>
+                  <span class="count">
+                    <svg width="14" height="14" aria-hidden="true">
+                      <use href="#i-clip" />
+                    </svg>
+                    3 attachments
+                  </span>
+                </div>
+                <div class="meta">
+                  <span>Changed by Planner</span>
+                  <time
+                    datetime="2026-12-19T10:00:00Z"
+                    title="19 Dec 2026, 10:00"
+                  >
+                    yesterday
+                  </time>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <div class="backdrop" aria-hidden="true"></div>
+
+        <section
+          class="page"
+          id="page"
+          data-fill="filled"
+          role="dialog"
+          aria-labelledby="page-title"
+        >
+          <div class="page-top">
+            <h1 id="page-title" tabindex="-1">Plan the release notes</h1>
+            <button type="button" class="btn" id="close-page">Close</button>
+          </div>
+
+          <dl class="props">
+            <dt>Status</dt>
+            <dd>
+              <span class="status"
+                ><span class="dot" aria-hidden="true"></span>Doing</span
+              >
+            </dd>
+            <dt>Assignee</dt>
+            <dd>
+              <span class="who">
+                <span class="avatar" aria-hidden="true">
+                  <svg width="16" height="16"><use href="#i-mascot" /></svg>
+                </span>
+                Planner
+              </span>
+            </dd>
+            <dt>Project</dt>
+            <dd><span class="chip">Docs</span></dd>
+            <dt>Last changed</dt>
+            <dd>
+              Planner,
+              <time datetime="2026-12-20T09:55:00Z" title="20 Dec 2026, 09:55"
+                >5 minutes ago</time
+              >
+            </dd>
+            <dt>Created</dt>
+            <dd>
+              <time datetime="2026-12-15T09:00:00Z" title="15 Dec 2026, 09:00"
+                >5 days ago</time
+              >
+            </dd>
+          </dl>
+
+          <div class="section body" aria-label="Description">
+            <h3>Scope</h3>
+            <p>
+              Write the notes for the <strong>December</strong> release. Read
+              the
+              <a href="#opens-outside">style guide (opens outside the app)</a>
+              first.
+            </p>
+            <ul>
+              <li>Group the changes by area</li>
+              <li>One sentence for each change</li>
+            </ul>
+            <ul class="tasks">
+              <li>
+                <input type="checkbox" checked disabled id="t1" /><label
+                  for="t1"
+                  >Collect the changes</label
+                >
+              </li>
+              <li>
+                <input type="checkbox" disabled id="t2" /><label for="t2"
+                  >Write the draft</label
+                >
+              </li>
+            </ul>
+            <p>
+              Run <code>git log --oneline</code> for the list, or use the script
+              below.
+            </p>
+            <pre
+              tabindex="0"
+              aria-label="Code sample"
+            ><code>git log --since="30 days ago" --pretty="- %s" > changes.txt</code></pre>
+            <div
+              class="scroll-box"
+              tabindex="0"
+              role="region"
+              aria-label="Table sample"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Area</th>
+                    <th>Changes</th>
+                    <th>Owner</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Board</td>
+                    <td>12</td>
+                    <td>Builder</td>
+                  </tr>
+                  <tr>
+                    <td>Office</td>
+                    <td>7</td>
+                    <td>Planner</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="section" aria-labelledby="h-att">
+            <h2 id="h-att">Attachments</h2>
+            <p class="empty-text mut">No files</p>
+            <ul class="list filled">
+              <li>
+                <span class="row">
+                  <svg width="14" height="14" aria-hidden="true">
+                    <use href="#i-clip" />
+                  </svg>
+                  <strong>release-outline.pdf</strong>
+                </span>
+                <span class="mut">PDF, 182 KB, added by You, 3 days ago</span>
+              </li>
+            </ul>
+            <div class="actions" style="margin-top: 8px">
+              <button type="button" class="btn">Add file</button>
+            </div>
+          </div>
+
+          <div class="section" aria-labelledby="h-com">
+            <h2 id="h-com">Comments</h2>
+            <p class="empty-text mut">No comments yet</p>
+            <ul class="list filled">
+              <li>
+                <span class="row">
+                  <strong>Builder</strong>
+                  <time
+                    class="mut"
+                    datetime="2026-12-20T09:30:00Z"
+                    title="20 Dec 2026, 09:30"
+                  >
+                    30 minutes ago
+                  </time>
+                </span>
+                <span>The Board area has the most changes. Start there.</span>
+              </li>
+              <li>
+                <span class="row">
+                  <strong>You</strong>
+                  <time
+                    class="mut"
+                    datetime="2026-12-20T09:40:00Z"
+                    title="20 Dec 2026, 09:40"
+                  >
+                    20 minutes ago
+                  </time>
+                </span>
+                <span>Agreed. I will review the draft after lunch.</span>
+              </li>
+            </ul>
+            <div class="field" style="margin-top: 8px">
+              <label for="comment-box">Add a comment</label>
+              <textarea id="comment-box" rows="3"></textarea>
+              <div class="actions">
+                <button type="button" class="btn primary">Post comment</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section" aria-labelledby="h-act">
+            <h2 id="h-act">Activity</h2>
+            <ul class="list activity">
+              <li class="filled">
+                <span>Planner moved the card from To do to Doing</span>
+                <time
+                  class="mut"
+                  datetime="2026-12-20T09:55:00Z"
+                  title="20 Dec 2026, 09:55"
+                >
+                  5 minutes ago
+                </time>
+              </li>
+              <li class="filled">
+                <span>You changed the description</span>
+                <time
+                  class="mut"
+                  datetime="2026-12-19T09:00:00Z"
+                  title="19 Dec 2026, 09:00"
+                >
+                  yesterday
+                </time>
+              </li>
+              <li class="filled">
+                <span>You made the card</span>
+                <time
+                  class="mut"
+                  datetime="2026-12-15T09:00:00Z"
+                  title="15 Dec 2026, 09:00"
+                >
+                  5 days ago
+                </time>
+              </li>
+              <li class="empty-text">
+                <span>Earlier history was not kept</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <section class="states" aria-labelledby="states-title">
+        <h2 id="states-title">States of the page</h2>
+        <div class="state-grid">
+          <div class="state">
+            <h3>Page loading</h3>
+            <p class="row" role="status">
+              <span class="spinner" aria-hidden="true"></span>Loading the task
+            </p>
+          </div>
+          <div class="state">
+            <h3>Page failed</h3>
+            <p class="alert" role="alert">The task could not be read</p>
+            <div class="actions">
+              <button type="button" class="btn">Retry</button>
+            </div>
+          </div>
+          <div class="state">
+            <h3>Body empty</h3>
+            <p>No description. <a href="#add-description">Add one</a></p>
+          </div>
+          <div class="state">
+            <h3>Edit mode</h3>
+            <div class="field">
+              <label for="edit-title">Title</label>
+              <input id="edit-title" value="Plan the release notes" />
+            </div>
+            <div class="field">
+              <label for="edit-body">Description</label>
+              <textarea id="edit-body" rows="3">
+Write the notes for the December release.</textarea>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn primary">Save</button>
+              <button type="button" class="btn">Cancel</button>
+            </div>
+          </div>
+          <div class="state">
+            <h3>Refused text</h3>
+            <div class="field">
+              <label for="refused-title">Title</label>
+              <input
+                id="refused-title"
+                value=""
+                aria-invalid="true"
+                aria-describedby="refused-msg"
+              />
+            </div>
+            <p class="alert" id="refused-msg" role="alert">
+              Title: it must not be empty. Your text is kept.
+            </p>
+          </div>
+          <div class="state">
+            <h3>Discard question</h3>
+            <p><strong>Discard your changes?</strong></p>
+            <p class="mut">You have an edit that is not saved.</p>
+            <div class="actions">
+              <button type="button" class="btn danger">Discard</button>
+              <button type="button" class="btn">Keep editing</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var stage = document.getElementById("stage");
+        var page = document.getElementById("page");
+
+        function pick(groupId, attribute, apply) {
+          var buttons = document.querySelectorAll("#" + groupId + " .btn");
+          buttons.forEach(function (button) {
+            button.addEventListener("click", function () {
+              buttons.forEach(function (other) {
+                other.setAttribute("aria-pressed", String(other === button));
+              });
+              apply(button.getAttribute(attribute));
+            });
+          });
+        }
+
+        pick("place-group", "data-place", function (place) {
+          stage.setAttribute("data-place", place);
+          stage.removeAttribute("data-closed");
+        });
+        pick("theme-group", "data-theme-value", function (theme) {
+          root.setAttribute("data-theme", theme);
+        });
+        pick("fill-group", "data-fill-value", function (fill) {
+          page.setAttribute("data-fill", fill);
+        });
+
+        document
+          .getElementById("close-page")
+          .addEventListener("click", function () {
+            stage.setAttribute("data-closed", "");
+          });
+        document.querySelectorAll(".open-page").forEach(function (title) {
+          title.addEventListener("click", function () {
+            stage.removeAttribute("data-closed");
+            document.getElementById("page-title").focus();
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
