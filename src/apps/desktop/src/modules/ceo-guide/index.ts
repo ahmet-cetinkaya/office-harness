@@ -4,3 +4,4 @@ export {
   createCeoGuideController,
   type CeoGuideController,
 } from "./state/ceo-guide-controller";
+export { default as CeoGuideSection } from "./components/ceo-guide-section.svelte";
