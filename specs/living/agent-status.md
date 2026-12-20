@@ -12,7 +12,7 @@ Archived change specs merged here:
 - [0050-idle-repaint-not-work](../changes/archive/0050-idle-repaint-not-work/SPEC.md) (modifies 0024/FR-014 only; its other modified entries are in [Server and terminal](server-and-terminal.md), [Needs-you queue](needs-you-queue.md), and [Idle sleep](idle-sleep.md))
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](server-and-terminal.md))
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0024/FR-021, 0024/FR-023, and 0024/SC-008; its change to 0001/FR-020 is in [Server and terminal](server-and-terminal.md))
-- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (updates A3 only; its entries are in [Private files out of the agents' reach](agent-confinement.md))
 
 ## How to read this file
 

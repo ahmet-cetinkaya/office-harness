@@ -16,7 +16,7 @@ Archived change specs merged here:
 - [0057-codex-hook-status](../changes/archive/0057-codex-hook-status/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Exact agent status from CLI hooks](agent-status.md))
 - [0061-office-backup-restore](../changes/archive/0061-office-backup-restore/SPEC.md)
 - [0072-flat-view-removal-and-error-reports](../changes/archive/0072-flat-view-removal-and-error-reports/SPEC.md) (modifies 0001/FR-005, 0053/FR-001, and 0053/SC-007 only; its other entries are in [Issue reporting](issue-reporting.md), [Office isometric](office-isometric.md), [Office scene](office-scene.md), and [Office furniture](office-furniture.md))
-- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](agent-confinement.md))
 
 ## How to read this file
 
@@ -550,5 +550,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0057-codex-hook-status - 2026-12-17 - modified 0001/FR-020; the change itself is folded into [Exact agent status from CLI hooks](agent-status.md)
 - 0061-office-backup-restore - 2026-12-17 - modified 0025/FR-013 and 0035/FR-003, whose final text is in [Scheduled directives](scheduled-directives.md)
 - 0072-flat-view-removal-and-error-reports - 2026-12-17 - modified 0001/FR-005, 0053/FR-001, and 0053/SC-007; the change itself is folded into [Issue reporting](issue-reporting.md) and [Office isometric](office-isometric.md)
-- 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
+- 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009; the change itself is folded into [Private files out of the agents' reach](agent-confinement.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

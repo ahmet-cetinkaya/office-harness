@@ -8,7 +8,7 @@ The office keeps its token, its database, its store key file, and the stored out
 
 Archived change specs merged here:
 
-- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009, whose final text is in [Office server and terminal](../server-and-terminal/SPEC.md))
+- [0080-agent-private-files](../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009, whose final text is in [Office server and terminal](server-and-terminal.md))
 
 ## How to read this file
 
@@ -20,9 +20,9 @@ Archived change specs merged here:
 
 Changes of other capabilities that this file names:
 
-- 0001: [Office server and terminal](../server-and-terminal/SPEC.md)
-- 0024: [Exact agent status from CLI hooks](../agent-status/SPEC.md)
-- 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
+- 0001: [Office server and terminal](server-and-terminal.md)
+- 0024: [Exact agent status from CLI hooks](agent-status.md)
+- 0026: [Secrets that reach running agents](agent-secrets.md)
 
 ## Change 0080: The office's private files stay out of the agents' reach
 
@@ -42,7 +42,7 @@ The office keeps its token, its database, its secret store key file, and the sto
 - **0080/FR-008** (US3): THE SYSTEM SHALL state in the documentation shipped with the app and in the not-authorized text of the app (0001/FR-027) where the token file is, and SHALL state in the documentation what the private folder holds, that an agent session on Linux, and on macOS while its switch is on (A9), cannot read it, that an agent session on Windows and on a system that does not allow the hiding can read it, and the reaches that stay open on every system (A7), each by name, with the advice to regenerate the token after the first hidden start because earlier copies still hold the old one (the advice covers the token, not the store key or the secrets of an old copy).
 - **0080/FR-009** (US3, US1): IF the office cannot hide the private folder for a session, THEN THE SYSTEM SHALL start the session not hidden, SHALL add one entry to the action record of that agent, once for each start, with the office as actor and the reason in words, and SHALL show the not-hidden line of FR-005 while that session runs.
 
-0080 also modifies 0001/FR-009; its final text is under Change 0001 in [Office server and terminal](../server-and-terminal/SPEC.md).
+0080 also modifies 0001/FR-009; its final text is under Change 0001 in [Office server and terminal](server-and-terminal.md).
 
 ### Preserved behaviors
 
@@ -127,4 +127,4 @@ The office keeps its token, its database, its secret store key file, and the sto
 
 Each line is a change that was folded into this file, with the date its spec was archived.
 
-- 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009, whose final text is in [Office server and terminal](../server-and-terminal/SPEC.md)
+- 0080-agent-private-files - 2026-12-20 - modified 0001/FR-009, whose final text is in [Office server and terminal](server-and-terminal.md)
