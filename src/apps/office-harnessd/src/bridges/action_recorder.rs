@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 
 use agent_application::common::errors::PortError;
-use agent_application::common::interfaces::ActionRecorder;
-use agent_application::common::models::{AgentAction, AgentActionEntry};
+use agent_application::common::interfaces::{ActionRecorder, OfficeActionRecorder};
+use agent_application::common::models::{AgentAction, AgentActionEntry, OfficeActionEntry};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_domain::{ActionKind, ActionRecord, ActionResult};
 use audit_presentation::action_recorded_event;
@@ -41,9 +41,24 @@ impl ActionRecorderBridge {
     }
 }
 
+impl ActionRecorderBridge {
+    /// Stores the record, publishes its event, and keeps a failed write from
+    /// failing the change that it describes.
+    fn store(&self, record: &ActionRecord) {
+        match self.record.handle(record) {
+            Ok(stored) => RECORDED.with(|recorded| {
+                recorded.borrow_mut().push(action_recorded_event(&stored));
+            }),
+            Err(error) => self
+                .alerts
+                .report_disk_failure(&format!("the action record failed: {error}")),
+        }
+    }
+}
+
 impl ActionRecorder for ActionRecorderBridge {
     fn record(&self, entry: &AgentActionEntry) -> Result<(), PortError> {
-        let stored = self.record.handle(&ActionRecord {
+        self.store(&ActionRecord {
             actor: entry.actor,
             target_agent_id: Some(entry.agent_id),
             action: action_kind(entry.action),
@@ -58,14 +73,21 @@ impl ActionRecorder for ActionRecorderBridge {
             actor_label: entry.actor_label.clone(),
             at: entry.at,
         });
-        match stored {
-            Ok(stored) => RECORDED.with(|recorded| {
-                recorded.borrow_mut().push(action_recorded_event(&stored));
-            }),
-            Err(error) => self
-                .alerts
-                .report_disk_failure(&format!("the action record failed: {error}")),
-        }
+        Ok(())
+    }
+}
+
+impl OfficeActionRecorder for ActionRecorderBridge {
+    fn record(&self, entry: &OfficeActionEntry) -> Result<(), PortError> {
+        self.store(&ActionRecord {
+            actor: entry.actor,
+            target_agent_id: None,
+            action: action_kind(entry.action),
+            result: ActionResult::Ok,
+            detail: entry.detail.clone(),
+            actor_label: None,
+            at: entry.at,
+        });
         Ok(())
     }
 }
@@ -98,6 +120,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::BriefingGiven => ActionKind::BriefingGiven,
         AgentAction::BriefingUpdateGiven => ActionKind::BriefingUpdateGiven,
         AgentAction::PersonaChange => ActionKind::PersonaChange,
+        AgentAction::GuideChange => ActionKind::GuideChange,
         AgentAction::TaskSessionOpened => ActionKind::TaskSessionOpened,
         AgentAction::TaskSessionNamed => ActionKind::TaskSessionNamed,
         AgentAction::TaskNameInOffice => ActionKind::TaskNameInOffice,

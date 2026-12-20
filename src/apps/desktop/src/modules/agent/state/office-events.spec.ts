@@ -84,11 +84,21 @@ describe("withDefinition (0037, PB-5)", () => {
       working_folder: null,
       project_id: "p1",
       worktree: WORKTREE,
+      persona: null,
     });
     expect(patched[0]?.status).toBe("working");
     expect(patched[0]?.task).toBe(TASK);
     expect(patched[0]?.last_line).toBe("building");
     expect(patched[1]).toBe(agents[1]);
+  });
+
+  test("takes the persona of the change, and no persona clears it (0068)", () => {
+    const agents = [{ ...agent("a"), persona: "Old" }];
+
+    const patched = withDefinition(agents, { ...agent("a"), persona: "New" });
+    expect(patched[0]?.persona).toBe("New");
+
+    expect(withDefinition(patched, agent("a"))[0]?.persona).toBeNull();
   });
 
   test("an unknown agent changes nothing", () => {

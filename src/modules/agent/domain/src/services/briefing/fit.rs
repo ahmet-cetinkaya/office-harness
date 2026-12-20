@@ -17,6 +17,7 @@ pub enum CutPart {
     MemberNames,
     RequestExamples,
     Persona,
+    Guide,
 }
 
 impl CutPart {
@@ -26,6 +27,7 @@ impl CutPart {
             Self::MemberNames => "member names",
             Self::RequestExamples => "request examples",
             Self::Persona => "persona",
+            Self::Guide => "guide",
         }
     }
 
@@ -36,6 +38,7 @@ impl CutPart {
             Self::MemberNames => "member_names",
             Self::RequestExamples => "request_examples",
             Self::Persona => "persona",
+            Self::Guide => "guide",
         }
     }
 
@@ -43,9 +46,14 @@ impl CutPart {
     /// does not know.
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        [Self::MemberNames, Self::RequestExamples, Self::Persona]
-            .into_iter()
-            .find(|part| part.as_str() == word)
+        [
+            Self::MemberNames,
+            Self::RequestExamples,
+            Self::Persona,
+            Self::Guide,
+        ]
+        .into_iter()
+        .find(|part| part.as_str() == word)
     }
 }
 
@@ -84,6 +92,8 @@ pub(super) struct BriefingParts {
     /// the call helper with its variable names.
     pub rules: Vec<String>,
     pub requests: Vec<RequestPart>,
+    /// The CEO guide (0073), the last part before the shortened note.
+    pub guide: Option<String>,
 }
 
 /// What a rendering keeps of the parts that can be cut.
@@ -92,12 +102,14 @@ struct Kept {
     names: usize,
     examples: usize,
     persona_chars: usize,
+    guide_chars: usize,
 }
 
 /// Cuts parts in the order of 0068/FR-009 until the briefing, with its note,
 /// is at most `BRIEFING_MAX_CHARS` long: member names from the end, one at a
 /// time; then the example of each request, from the last; then the end of the
-/// persona, never inside a secret placeholder, down to no persona. When even
+/// persona, then the end of the guide, each never inside a secret placeholder
+/// and down to nothing. When even
 /// the parts that are never cut pass the limit, the shortest briefing comes
 /// back.
 pub(super) fn fit(parts: &BriefingParts) -> Briefing {
@@ -107,8 +119,20 @@ pub(super) fn fit(parts: &BriefingParts) -> Briefing {
         .chain(example_cuts(full))
         .map(|kept| render(parts, kept))
         .find(is_within_limit)
-        .or_else(|| largest_fitting_persona(parts, full))
-        .unwrap_or_else(|| render(parts, Kept::without_cuttable(0)))
+        .or_else(|| {
+            largest_fitting_text(full.persona_chars, |persona_chars| {
+                render(
+                    parts,
+                    Kept::without_cuttable(persona_chars, full.guide_chars),
+                )
+            })
+        })
+        .or_else(|| {
+            largest_fitting_text(full.guide_chars, |guide_chars| {
+                render(parts, Kept::without_cuttable(0, guide_chars))
+            })
+        })
+        .unwrap_or_else(|| render(parts, Kept::without_cuttable(0, 0)))
 }
 
 impl Kept {
@@ -120,16 +144,18 @@ impl Kept {
                 .persona
                 .as_ref()
                 .map_or(0, |text| text.chars().count()),
+            guide_chars: parts.guide.as_ref().map_or(0, |text| text.chars().count()),
         }
     }
 
-    /// Nothing of the member names and the examples, and `persona_chars` of
-    /// the persona.
-    fn without_cuttable(persona_chars: usize) -> Self {
+    /// Nothing of the member names and the examples, and the given number of
+    /// characters of the persona and of the guide.
+    fn without_cuttable(persona_chars: usize, guide_chars: usize) -> Self {
         Self {
             names: 0,
             examples: 0,
             persona_chars,
+            guide_chars,
         }
     }
 }
@@ -148,14 +174,19 @@ fn example_cuts(full: Kept) -> impl Iterator<Item = Kept> {
     })
 }
 
-/// The persona cut, by binary search: a longer kept persona never gives a
-/// shorter briefing, so the longest one that fits is the one to keep.
-fn largest_fitting_persona(parts: &BriefingParts, full: Kept) -> Option<Briefing> {
+/// A text cut, by binary search: a longer kept text never gives a shorter
+/// briefing, so the longest one that fits is the one to keep. `render_with`
+/// renders the briefing that keeps the given number of characters of the text
+/// (fewer than `full_chars`: the whole text was tried before).
+fn largest_fitting_text(
+    full_chars: usize,
+    render_with: impl Fn(usize) -> Briefing,
+) -> Option<Briefing> {
     let mut best = None;
-    let (mut low, mut high) = (0, full.persona_chars);
+    let (mut low, mut high) = (0, full_chars);
     while low < high {
         let middle = low + (high - low) / 2;
-        let candidate = render(parts, Kept::without_cuttable(middle));
+        let candidate = render_with(middle);
         if is_within_limit(&candidate) {
             best = Some(candidate);
             low = middle + 1;
@@ -179,9 +210,13 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     if kept.examples < full.examples {
         cut_parts.push(CutPart::RequestExamples);
     }
-    let persona = kept_persona(parts, kept.persona_chars);
+    let persona = kept_prefix(parts.persona.as_deref(), kept.persona_chars);
     if persona.chars().count() < full.persona_chars {
         cut_parts.push(CutPart::Persona);
+    }
+    let guide = kept_prefix(parts.guide.as_deref(), kept.guide_chars);
+    if guide.chars().count() < full.guide_chars {
+        cut_parts.push(CutPart::Guide);
     }
 
     let mut lines = vec![parts.identity.clone()];
@@ -194,6 +229,9 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     for (index, request) in parts.requests.iter().enumerate() {
         lines.push(request_line(request, index < kept.examples));
     }
+    if !guide.is_empty() {
+        lines.push(guide);
+    }
     if !cut_parts.is_empty() {
         lines.push(shortened_note(&cut_parts));
     }
@@ -203,13 +241,14 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     }
 }
 
-/// The first `wanted` characters of the persona, fewer when the cut would
-/// fall inside a `[secret NAME]` placeholder: the placeholder goes whole.
-fn kept_persona(parts: &BriefingParts, wanted: usize) -> String {
-    let Some(persona) = &parts.persona else {
+/// The first `wanted` characters of a text, fewer when the cut would fall
+/// inside a `[secret NAME]` placeholder: the placeholder goes whole. No text
+/// keeps nothing.
+fn kept_prefix(text: Option<&str>, wanted: usize) -> String {
+    let Some(text) = text else {
         return String::new();
     };
-    let characters: Vec<char> = persona.chars().collect();
+    let characters: Vec<char> = text.chars().collect();
     let end = placeholder_spans(&characters)
         .into_iter()
         .find(|&(start, last)| start < wanted && wanted <= last)

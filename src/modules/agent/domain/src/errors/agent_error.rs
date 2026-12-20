@@ -64,6 +64,12 @@ pub enum AgentError {
     PersonaControlCharacter,
     #[error("A persona has at most 2,000 characters")]
     PersonaTooLong,
+    #[error("A guide holds line breaks and no other control character")]
+    GuideControlCharacter,
+    #[error("A guide has at most 4,000 characters")]
+    GuideTooLong,
+    #[error("A guide cannot be blank")]
+    GuideBlank,
     #[error("unknown task source: {0}")]
     UnknownTaskSource(String),
     #[error("unknown agent status: {0}")]

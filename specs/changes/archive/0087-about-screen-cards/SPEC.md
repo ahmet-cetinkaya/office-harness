@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: small
 capability: settings-and-about
 supersedes:

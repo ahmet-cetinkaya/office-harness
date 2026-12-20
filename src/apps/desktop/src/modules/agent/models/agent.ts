@@ -91,6 +91,8 @@ export interface Agent {
   worktree?: AgentWorktree | null;
   /** Null, or absent, for an agent that is not a temp. */
   temp?: AgentTemp | null;
+  /** The person's text for the agent's briefing; null, or absent, for none (0068). */
+  persona?: string | null;
   /** Null, or absent, for an agent with no running session. */
   hook?: AgentHook | null;
 }
@@ -151,6 +153,8 @@ export interface NewAgent {
   /** A temporary agent needs an objective (0020). */
   temp?: boolean;
   objective?: string;
+  /** Left out for no persona (0068). */
+  persona?: string;
 }
 
 export const OBJECTIVE_MAX_CHARACTERS = 8192;

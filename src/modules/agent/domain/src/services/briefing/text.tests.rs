@@ -35,6 +35,7 @@ fn lead_agent() -> BriefingFacts {
         team: Some("Platform".to_owned()),
         project: "Office".to_owned(),
         persona: None,
+        ceo_guide: None,
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
             name: "Boss".to_owned(),
@@ -262,6 +263,7 @@ fn longest_names(name_character: char) -> BriefingFacts {
         team: Some(name('t')),
         project: name('p'),
         persona: Some("x".repeat(2_000)),
+        ceo_guide: None,
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
             name: name('l'),
@@ -322,5 +324,77 @@ fn a_persona_of_2000_characters_and_the_longest_names_are_cut_to_the_limit() {
         briefing
             .text
             .ends_with("Ask the office who you are for the rest.")
+    );
+}
+
+fn ceo_with_guide(guide: &str) -> BriefingFacts {
+    BriefingFacts {
+        role: BriefingRole::Ceo,
+        ceo_guide: Some(guide.to_owned()),
+        lead: BriefingLead::Person,
+        ..lead_agent()
+    }
+}
+
+#[test]
+fn the_guide_comes_after_the_request_lines_and_before_nothing_else() {
+    let text = build(&ceo_with_guide("Guide title\nSecond line"));
+
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(&lines[lines.len() - 2..], ["Guide title", "Second line"]);
+    assert!(lines[lines.len() - 3].starts_with("- report.send"));
+}
+
+#[test]
+fn a_briefing_with_no_guide_has_no_guide_line() {
+    let with_none = build(&lead_agent());
+
+    assert!(with_none.ends_with("Example: \"$OFFICE_HARNESS_CLI\" agent-call report.send '{\"kind\":\"done\",\"text\":\"<text>\"}'"));
+    assert_eq!(
+        build(&ceo_with_guide("   \n ")),
+        build(&BriefingFacts {
+            role: BriefingRole::Ceo,
+            lead: BriefingLead::Person,
+            ..lead_agent()
+        })
+    );
+}
+
+#[test]
+fn a_secret_value_in_the_guide_shows_as_a_placeholder() {
+    let redactor = ReplacingRedactor(vec![("hunter2hunter2", "TOKEN")]);
+
+    let text = build_briefing(&ceo_with_guide("Use hunter2hunter2 here."), &redactor).text;
+
+    assert!(text.ends_with("Use [secret TOKEN] here."));
+    assert!(!text.contains("hunter2"));
+}
+
+#[test]
+fn the_guide_shows_control_characters_in_visible_form_and_keeps_line_feeds() {
+    let text = build(&ceo_with_guide("one\u{202e}\ntwo\u{85}"));
+
+    assert!(text.ends_with("one\\u202E\ntwo\\u0085"), "{text}");
+}
+
+#[test]
+fn a_guide_of_4000_characters_with_the_longest_names_is_cut_to_the_limit() {
+    let facts = BriefingFacts {
+        persona: None,
+        // A character that grows to 6 in visible form, so 4,000 of them pass the limit.
+        ceo_guide: Some("\u{202e}".repeat(4_000)),
+        ..longest_names('\u{202e}')
+    };
+
+    let briefing = build_briefing(&facts, &NoRedaction);
+
+    assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
+    assert!(briefing.cut_parts.contains(&CutPart::Guide));
+    assert!(briefing.text.contains("OFFICE_HARNESS_SERVER_FILE"));
+    assert!(briefing.text.contains("report.send"));
+    assert!(
+        briefing
+            .text
+            .contains("guide). Ask the office who you are for the rest.")
     );
 }
