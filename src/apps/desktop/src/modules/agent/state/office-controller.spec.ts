@@ -1164,6 +1164,28 @@ describe("archive services (0044)", () => {
       expect(state().details?.briefing.view?.text).toBe("new");
     });
 
+    test("a definition change of the open agent reads the briefing again", async () => {
+      const { client, push } = fakeClient(
+        briefingHandler([
+          BRIEFED,
+          { ...BRIEFED, text: "with the new persona" },
+        ]),
+      );
+      const { controller, state } = observe(client);
+      await controller.watch();
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      push({
+        type: "agent.definition.changed",
+        agent: { ...agent("a"), persona: "New" },
+      });
+      await settle();
+
+      expect(state().details?.briefing.view?.text).toBe("with the new persona");
+    });
+
     test("an event for another agent reads nothing", async () => {
       const { client, push, requests } = fakeClient(briefingHandler([BRIEFED]));
       const { controller } = observe(client);

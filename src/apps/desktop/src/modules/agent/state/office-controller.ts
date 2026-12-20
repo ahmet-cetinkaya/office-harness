@@ -444,6 +444,17 @@ export function createOfficeController(
     if (lost) onNotificationsLost();
   }
 
+  /**
+   * The server tells the briefing section only about an agent that was given
+   * a briefing, so a persona or a name that changes for an agent that never
+   * ran reads the section again here (0068/FR-005).
+   */
+  function handleDefinitionChanged(event: ServerEvent): void {
+    const changed = readDefinitionChanged(event);
+    update({ agents: withDefinition(snapshot.agents, changed) });
+    if (snapshot.details?.agentId === changed.id) void loadBriefing(changed.id);
+  }
+
   function handleEvent(event: ServerEvent): void {
     switch (event.type) {
       case EVENT_AGENT_STATUS:
@@ -453,9 +464,7 @@ export function createOfficeController(
           agents: upsertAgent(snapshot.agents, readAgentChanged(event)),
         });
       case EVENT_DEFINITION_CHANGED:
-        return update({
-          agents: withDefinition(snapshot.agents, readDefinitionChanged(event)),
-        });
+        return handleDefinitionChanged(event);
       case EVENT_AGENT_LINE: {
         const agentId = event.agent_id as string;
         return update({

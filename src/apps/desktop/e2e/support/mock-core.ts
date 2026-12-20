@@ -4186,7 +4186,6 @@ export async function installMockCore(
             type: "agent.definition.changed",
             agent: definitionOf(agent),
           });
-          pushEvent({ type: "agent.briefing.changed", agent_id: agent.id });
           record(
             agent.id,
             "persona_change",

@@ -5,7 +5,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
     BRIEFING_LOADING_TEXT,
-    BRIEFING_UNREADABLE_TEXT,
+    BRIEFING_UNREADABLE_LEAD,
     briefingSectionText,
   } from "../models/briefing";
   import type { BriefingRead } from "../state/office-controller";
@@ -45,7 +45,7 @@
     <p role="status" class="text-ui text-mut">{BRIEFING_LOADING_TEXT}</p>
   {:else if briefing.phase === "failed"}
     <FailureMessage
-      lead={`${BRIEFING_UNREADABLE_TEXT}.`}
+      lead={BRIEFING_UNREADABLE_LEAD}
       message={briefing.failure ?? ""}
     />
     <div>
