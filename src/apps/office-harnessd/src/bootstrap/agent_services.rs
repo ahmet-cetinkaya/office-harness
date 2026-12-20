@@ -44,6 +44,7 @@ use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
+use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
@@ -516,6 +517,11 @@ fn use_cases(
         get_briefing: GetBriefingHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+        ),
+        get_system_prompt: GetSystemPromptHandler::new(
+            Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
+            Arc::clone(&wiring.redactor),
         ),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&wiring.agents),

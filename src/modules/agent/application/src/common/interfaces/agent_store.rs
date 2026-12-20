@@ -10,6 +10,18 @@ use kernel::AgentId;
 
 use crate::common::errors::PortError;
 
+/// What a write of the custom system prompt did (0079 D7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SystemPromptWrite {
+    /// The write took effect; `previous` is the custom text that it replaced
+    /// or cleared.
+    Written { previous: Option<SystemPrompt> },
+    /// A custom text was refused because Expert mode is off.
+    ExpertModeOff,
+    /// A clear found no custom text to drop.
+    NothingToClear,
+}
+
 /// The stored agents.
 pub trait AgentStore: Send + Sync {
     /// # Errors
@@ -180,9 +192,9 @@ pub trait AgentStore: Send + Sync {
     }
 
     /// Replaces the custom system prompt of an agent; `None` clears it and
-    /// needs no Expert mode (0079 D7). A custom text is written only while
-    /// Expert mode is on, as one statement; the answer is false when it was
-    /// refused for that reason.
+    /// needs no Expert mode (0079 D7). The custom text that it replaces is
+    /// read in the same step, so a record of the change names the text that
+    /// was really replaced.
     ///
     /// # Errors
     /// `NotFound` when the agent does not exist.
@@ -190,7 +202,7 @@ pub trait AgentStore: Send + Sync {
         &self,
         id: AgentId,
         system_prompt: Option<&SystemPrompt>,
-    ) -> Result<bool, PortError> {
+    ) -> Result<SystemPromptWrite, PortError> {
         // Optional capability, as `update_definition` is.
         let _ = (id, system_prompt);
         Err(PortError::Storage {

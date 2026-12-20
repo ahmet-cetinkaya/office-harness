@@ -5,7 +5,7 @@
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
-    SessionProcessStore, SessionStore, SettingsStore, TaskStore,
+    SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite, TaskStore,
 };
 use agent_application::common::models::{
     GivenBriefing, ProcessKind, SessionProcess, StoredProcess,
@@ -150,7 +150,7 @@ impl AgentStore for AgentRepository {
         &self,
         id: AgentId,
         system_prompt: Option<&SystemPrompt>,
-    ) -> Result<bool, PortError> {
+    ) -> Result<SystemPromptWrite, PortError> {
         Ok(Self::write_system_prompt(self, id, system_prompt)?)
     }
 

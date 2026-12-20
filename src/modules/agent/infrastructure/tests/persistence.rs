@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use agent_application::common::interfaces::SystemPromptWrite;
 use agent_application::common::models::{ProcessKind, SessionProcess, SweepOutcome, SweepSummary};
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionField, DefinitionOutcome, FinishedReport, FinishedTemp,
@@ -167,19 +168,21 @@ fn a_system_prompt_needs_expert_mode_and_survives_a_restart_and_an_archive() {
     let text = SystemPrompt::parse("Be brief.\nAsk first.").expect("text");
 
     assert!(!agent.is_expert_mode);
-    assert!(
-        !first
-            .agents
-            .write_system_prompt(agent.id, Some(&text))
-            .expect("write while off"),
-        "a text is refused while Expert mode is off"
-    );
-    first.agents.write_expert_mode(agent.id, true).expect("on");
-    assert!(
+    assert_eq!(
         first
             .agents
             .write_system_prompt(agent.id, Some(&text))
-            .expect("write while on")
+            .expect("write while off"),
+        SystemPromptWrite::ExpertModeOff,
+        "a text is refused while Expert mode is off"
+    );
+    first.agents.write_expert_mode(agent.id, true).expect("on");
+    assert_eq!(
+        first
+            .agents
+            .write_system_prompt(agent.id, Some(&text))
+            .expect("write while on"),
+        SystemPromptWrite::Written { previous: None }
     );
     first
         .agents
@@ -190,15 +193,25 @@ fn a_system_prompt_needs_expert_mode_and_survives_a_restart_and_an_archive() {
 
     let second = open_office(&database);
     let stored = second.agents.find(agent.id).expect("find").expect("agent");
-    assert_eq!(stored.system_prompt, Some(text));
+    assert_eq!(stored.system_prompt.as_ref(), Some(&text));
     assert!(!stored.is_expert_mode);
     assert!(stored.is_archived());
     assert_eq!(stored.definition_version, agent.definition_version);
-    assert!(
+    assert_eq!(
         second
             .agents
             .write_system_prompt(agent.id, None)
-            .expect("clear needs no Expert mode")
+            .expect("clear needs no Expert mode"),
+        SystemPromptWrite::Written {
+            previous: Some(text)
+        }
+    );
+    assert_eq!(
+        second
+            .agents
+            .write_system_prompt(agent.id, None)
+            .expect("a second clear"),
+        SystemPromptWrite::NothingToClear
     );
     let cleared = second.agents.find(agent.id).expect("find").expect("agent");
     assert_eq!(cleared.system_prompt, None);

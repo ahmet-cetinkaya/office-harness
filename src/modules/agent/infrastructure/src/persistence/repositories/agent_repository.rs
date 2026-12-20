@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use agent_application::common::interfaces::SystemPromptWrite;
 use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
@@ -389,10 +390,10 @@ impl AgentRepository {
     /// Replaces the custom system prompt of an agent; `None` clears it, which
     /// needs no Expert mode. A custom text is written only while Expert mode
     /// is on, and the check and the write are one statement, so a switch
-    /// turned off in another window refuses the save exactly (0079 D7). A
-    /// system prompt is not a definition field, so the definition version
-    /// stays. Returns false when the text was refused because Expert mode is
-    /// off.
+    /// turned off in another window refuses the save exactly (0079 D7). The
+    /// custom text that was replaced is read in the same step, so the record
+    /// of the change names it. A system prompt is not a definition field, so
+    /// the definition version stays.
     ///
     /// # Errors
     /// `NotFound` when no agent has the id.
@@ -400,27 +401,33 @@ impl AgentRepository {
         &self,
         id: AgentId,
         system_prompt: Option<&SystemPrompt>,
-    ) -> Result<bool, PersistenceError> {
+    ) -> Result<SystemPromptWrite, PersistenceError> {
         self.connection.with(|connection| {
-            let changed = match system_prompt {
-                Some(text) => connection.execute(
-                    "UPDATE agent_agents SET system_prompt = ?2 \
-                     WHERE id = ?1 AND is_expert_mode = 1",
-                    params![id.to_string(), text.as_str()],
-                )?,
-                None => connection.execute(
+            let previous = read_agent(connection, id)?
+                .ok_or_else(|| PersistenceError::NotFound {
+                    what: format!("agent {id}"),
+                })?
+                .system_prompt;
+            let Some(text) = system_prompt else {
+                if previous.is_none() {
+                    return Ok(SystemPromptWrite::NothingToClear);
+                }
+                connection.execute(
                     "UPDATE agent_agents SET system_prompt = NULL WHERE id = ?1",
                     params![id.to_string()],
-                )?,
+                )?;
+                return Ok(SystemPromptWrite::Written { previous });
             };
-            if changed == 1 {
-                return Ok(true);
-            }
-            // Zero rows: either no such agent, or Expert mode is off.
-            read_agent(connection, id)?.ok_or_else(|| PersistenceError::NotFound {
-                what: format!("agent {id}"),
-            })?;
-            Ok(false)
+            let changed = connection.execute(
+                "UPDATE agent_agents SET system_prompt = ?2 \
+                 WHERE id = ?1 AND is_expert_mode = 1",
+                params![id.to_string(), text.as_str()],
+            )?;
+            Ok(if changed == 0 {
+                SystemPromptWrite::ExpertModeOff
+            } else {
+                SystemPromptWrite::Written { previous }
+            })
         })
     }
 

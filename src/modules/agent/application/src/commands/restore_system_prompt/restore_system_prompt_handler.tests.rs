@@ -90,6 +90,25 @@ fn an_agent_with_no_custom_text_writes_and_records_nothing() {
 }
 
 #[test]
+fn a_second_restore_after_the_first_changes_nothing_and_records_nothing() {
+    let office = Office::new();
+    let agent = with_custom_text(&office, "Ana", "Mine.");
+    office
+        .restore_system_prompt()
+        .handle(agent.id)
+        .expect("restored");
+    let before = office.recorder.entries().len();
+
+    let again = office
+        .restore_system_prompt()
+        .handle(agent.id)
+        .expect("restored again");
+
+    assert!(!again.is_changed);
+    assert_eq!(office.recorder.entries().len(), before);
+}
+
+#[test]
 fn a_ceo_with_no_guide_shows_no_new_text_in_the_record() {
     let office = Office::new();
     let agent = with_custom_text(&office, "Ana", "Mine.");

@@ -45,8 +45,8 @@ use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters,
     Clock, CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
     SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
-    StatusCommandRunner, TerminalHost, WorktreeCreate, WorktreeError, WorktreeInfo,
-    WorktreeManager, WorktreeStatus,
+    StatusCommandRunner, SystemPromptWrite, TerminalHost, WorktreeCreate, WorktreeError,
+    WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
     AgentActionEntry, BriefingView, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
@@ -198,7 +198,7 @@ impl AgentStore for MemoryAgents {
         &self,
         id: AgentId,
         system_prompt: Option<&agent_domain::value_objects::SystemPrompt>,
-    ) -> Result<bool, PortError> {
+    ) -> Result<SystemPromptWrite, PortError> {
         let mut agents = locked(&self.0);
         let agent = agents
             .iter_mut()
@@ -207,10 +207,13 @@ impl AgentStore for MemoryAgents {
                 what: format!("agent {id}"),
             })?;
         if system_prompt.is_some() && !agent.is_expert_mode {
-            return Ok(false);
+            return Ok(SystemPromptWrite::ExpertModeOff);
         }
-        agent.system_prompt = system_prompt.cloned();
-        Ok(true)
+        if system_prompt.is_none() && agent.system_prompt.is_none() {
+            return Ok(SystemPromptWrite::NothingToClear);
+        }
+        let previous = std::mem::replace(&mut agent.system_prompt, system_prompt.cloned());
+        Ok(SystemPromptWrite::Written { previous })
     }
 
     fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {

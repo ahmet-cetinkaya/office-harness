@@ -93,6 +93,16 @@ pub fn briefing_changed_event(agent_id: AgentId) -> Event {
     Event::new("agent.briefing.changed", fields)
 }
 
+/// `agent.system_prompt.changed`: the system prompt, its source, or the Expert
+/// mode of the agent changed, so each window reads the section again (0079
+/// D9). It carries no text.
+#[must_use]
+pub fn system_prompt_changed_event(agent_id: AgentId) -> Event {
+    let mut fields = Map::new();
+    fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
+    Event::new("agent.system_prompt.changed", fields)
+}
+
 #[cfg(test)]
 #[path = "events.tests.rs"]
 mod tests;

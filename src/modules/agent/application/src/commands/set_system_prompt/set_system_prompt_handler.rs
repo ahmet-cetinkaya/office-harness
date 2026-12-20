@@ -3,13 +3,12 @@
 use std::sync::Arc;
 
 use agent_domain::entities::Agent;
-use agent_domain::services::SystemPromptFacts;
 use agent_domain::value_objects::SystemPrompt;
 use kernel::{AgentId, TextRedactor};
 
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, Briefings};
+use crate::common::interfaces::{AgentStore, Briefings, SystemPromptWrite};
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::system_prompt_detail::change_detail;
@@ -64,20 +63,25 @@ impl SetSystemPromptHandler {
         let mut agent = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&agent)?;
         let system_prompt = SystemPrompt::parse(text)?;
-        let before = self.in_use(&agent)?;
+        // Read before the write: once the custom text is stored, the default
+        // of a CEO is no longer read from the guide.
+        let default_text = self.briefings.default_system_prompt(agent_id)?;
         // The flag is checked by the write itself, in one statement, so a
         // switch turned off after the load still refuses this save.
-        if !self
+        let previous = match self
             .agents
             .write_system_prompt(agent_id, Some(&system_prompt))?
         {
-            return Err(ApplicationError::Refused(EXPERT_MODE_OFF.to_owned()));
-        }
-        let detail = change_detail(
-            before.as_deref(),
-            Some(system_prompt.as_str()),
-            &*self.redactor,
-        );
+            SystemPromptWrite::Written { previous } => previous,
+            SystemPromptWrite::ExpertModeOff | SystemPromptWrite::NothingToClear => {
+                return Err(ApplicationError::Refused(EXPERT_MODE_OFF.to_owned()));
+            }
+        };
+        let before = previous
+            .as_ref()
+            .map(SystemPrompt::as_str)
+            .or(default_text.as_deref());
+        let detail = change_detail(before, Some(system_prompt.as_str()), &*self.redactor);
         agent.system_prompt = Some(system_prompt);
         self.journal.record_detailed(
             agent_id,
@@ -86,17 +90,6 @@ impl SetSystemPromptHandler {
             Some(&detail),
         )?;
         Ok(SystemPromptSaved { agent })
-    }
-
-    fn in_use(&self, agent: &Agent) -> Result<Option<String>, ApplicationError> {
-        let facts = SystemPromptFacts {
-            default_text: self.briefings.default_system_prompt(agent.id)?,
-            custom_text: agent
-                .system_prompt
-                .as_ref()
-                .map(|text| text.as_str().to_owned()),
-        };
-        Ok(facts.in_use().map(str::to_owned))
     }
 }
 
