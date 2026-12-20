@@ -108,6 +108,7 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
         .iter()
         .filter_map(|entry| entry["action"].as_str())
         .collect();
+    let (kinds, not_hidden) = support::without_not_hidden(kinds);
     assert_eq!(
         kinds,
         [
@@ -118,6 +119,8 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
             "continue"
         ]
     );
+    // The start and the continue each start a session.
+    assert_eq!(not_hidden, support::not_hidden_entries_for(2), "{actions}");
     office.serving.stop().await;
 }
 
@@ -183,7 +186,7 @@ async fn a_stopped_agent_attaches_to_the_output_of_its_last_session() {
 fn fake_codex_body(office: &Office) -> String {
     let records = office.records_path().display();
     format!(
-        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' $$)\"\nstty raw -echo\necho ready\n\
+        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' \"$unique\")\"\nstty raw -echo\necho ready\n\
          until [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\nday=\"$HOME/.codex/sessions/2026/11/15\"\nmkdir -p \"$day\"\n\
          printf '{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"%s\",\"cwd\":\"%s\"}}}}\\n' \"$id\" \"$PWD\" > \"$day/rollout-$id.jsonl\"\n\
          printf '%s' \"$id\" > {records}/own-$tag\nsleep 30"
@@ -350,7 +353,7 @@ fn fake_agy_body(office: &Office) -> String {
     // `-i <text>` (the briefing) submits at the start, so the conversation is
     // made then; without it, at the first line.
     format!(
-        "printf '%s\\n' \"$@\" > {records}/agy-args-$$\nid=\"$(printf '00000000-0000-4000-8000-%012d' $$)\"\nfor argument; do [ \"$previous\" = --conversation ] && id=\"$argument\"; [ \"$argument\" = -i ] && submitted=1; previous=\"$argument\"; done\n\
+        "printf '%s\\n' \"$@\" > {records}/agy-args-$unique\nid=\"$(printf '00000000-0000-4000-8000-%012d' \"$unique\")\"\nfor argument; do [ \"$previous\" = --conversation ] && id=\"$argument\"; [ \"$argument\" = -i ] && submitted=1; previous=\"$argument\"; done\n\
          make() {{ d=\"$HOME/.gemini/antigravity-cli/conversations\"; mkdir -p \"$d\"; : > \"$d/$id.db\"; printf '%s' \"$id\" > {records}/own-agy; }}\n\
          [ -n \"$submitted\" ] && make\nstty raw -echo\necho ready\nuntil [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\n\
          [ -n \"$submitted\" ] || make\nsleep 30"

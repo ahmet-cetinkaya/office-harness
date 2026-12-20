@@ -120,6 +120,7 @@ impl SessionProcessRecorder {
         let Some(root) = self.probe.cli_process_id(session.agent_id) else {
             return Ok(());
         };
+        self.move_cli_row_to_program(&stored, root, &mut known)?;
         for pid in self.probe.descendants(root) {
             if known.pids.contains(&pid) {
                 continue;
@@ -138,6 +139,40 @@ impl SessionProcessRecorder {
                 known.open_helpers += 1;
             }
         }
+        Ok(())
+    }
+
+    /// A session that starts through the shim stores the shim as its CLI when
+    /// its program was not up yet at the start. Once the program runs below
+    /// the stored CLI, the CLI row takes the program, and a helper row that
+    /// a scan stored for the program meanwhile is dropped, so the program is
+    /// stored once and as the CLI, as for a session whose program was up.
+    fn move_cli_row_to_program(
+        &self,
+        stored: &[StoredProcess],
+        program: u32,
+        known: &mut KnownProcesses,
+    ) -> Result<(), PortError> {
+        let Some(cli) = stored.iter().find(|row| row.kind == ProcessKind::Cli) else {
+            return Ok(());
+        };
+        if cli.process.pid == program || !self.probe.descendants(cli.process.pid).contains(&program)
+        {
+            return Ok(());
+        }
+        let Ok(process) = self.probe.read(program) else {
+            return Ok(());
+        };
+        for helper in stored
+            .iter()
+            .filter(|row| row.kind == ProcessKind::Helper && row.process.pid == program)
+        {
+            self.store.drop_helper(helper.id)?;
+            known.open_helpers = known.open_helpers.saturating_sub(1);
+        }
+        self.store.replace_cli(cli.id, &process)?;
+        known.pids.remove(&cli.process.pid);
+        known.pids.insert(program);
         Ok(())
     }
 

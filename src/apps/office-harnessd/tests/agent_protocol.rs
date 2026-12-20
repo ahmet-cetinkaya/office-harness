@@ -126,6 +126,17 @@ async fn next_event(client: &mut WireClient, kind: &str, agent_id: &str) -> Valu
     }
 }
 
+/// The next recorded entry of the agent that is not a not hidden entry, which
+/// may come before or after the start it belongs to.
+async fn next_person_entry(client: &mut WireClient, agent_id: &str) -> Value {
+    loop {
+        let event = next_event(client, "action.recorded", agent_id).await;
+        if event["entry"]["action"] != support::NOT_HIDDEN_ACTION {
+            return event;
+        }
+    }
+}
+
 /// The statuses of each agent, in order, until every agent in `finals` has
 /// reached its last status.
 async fn statuses_until(
@@ -688,18 +699,26 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
         .iter()
         .map(|entry| entry["action"].as_str().expect("action"))
         .collect();
+    let (names, not_hidden) = support::without_not_hidden(names);
     assert_eq!(
         names,
         ["create", "start", "stop", "archive", "delete"],
         "{actions}"
     );
+    assert_eq!(not_hidden, support::not_hidden_entries_for(1), "{actions}");
     for entry in entries {
-        assert_eq!(entry["actor"], "user");
+        // The office itself records that a start was not hidden.
+        let actor = if entry["action"] == support::NOT_HIDDEN_ACTION {
+            "office"
+        } else {
+            "user"
+        };
+        assert_eq!(entry["actor"], actor);
         assert_eq!(entry["agent_id"], agent_id);
         assert_eq!(entry["result"], "ok");
         assert!(entry["at"].as_i64().expect("time") > 0);
     }
-    let started_entry = next_event(&mut observer, "action.recorded", &agent_id).await;
+    let started_entry = next_person_entry(&mut observer, &agent_id).await;
     assert_eq!(started_entry["entry"]["action"], "start");
 
     let bad = call(&mut client, 6, "agent.actions", json!({"agent_id": "nope"})).await;

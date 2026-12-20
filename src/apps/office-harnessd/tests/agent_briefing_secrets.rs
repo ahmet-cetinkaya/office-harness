@@ -56,8 +56,8 @@ const KEEP_ALIVE: &str = "sleep 60";
 fn recording_body(records: &Path, name: &str) -> String {
     let folder = records.display();
     format!(
-        "env > {folder}/envpart-$$ && mv {folder}/envpart-$$ {folder}/env-{name}-$$\n\
-         printf '%s\\0' \"$@\" > {folder}/partial-$$ && mv {folder}/partial-$$ {folder}/argv-{name}-$$\n\
+        "env > {folder}/envpart-$unique && mv {folder}/envpart-$unique {folder}/env-{name}-$unique\n\
+         printf '%s\\0' \"$@\" > {folder}/partial-$unique && mv {folder}/partial-$unique {folder}/argv-{name}-$unique\n\
          {KEEP_ALIVE}"
     )
 }

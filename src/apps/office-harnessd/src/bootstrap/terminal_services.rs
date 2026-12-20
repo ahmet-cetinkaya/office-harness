@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -74,6 +75,10 @@ pub struct LoginSetup {
     /// one for this system. A test gives one that a Windows run can take
     /// (0057 D8).
     pub status_options: Option<StatusOptionsOffer>,
+    /// The program that runs the session shim (0080); `None` is this
+    /// server's own program. A test that runs the server inside its own
+    /// program gives the server's.
+    pub session_shim: Option<PathBuf>,
 }
 
 impl LoginSetup {
@@ -88,6 +93,7 @@ impl LoginSetup {
             sign_in_watch: SignInWatchTiming::default(),
             session_presence: None,
             status_options: None,
+            session_shim: None,
         }
     }
 }

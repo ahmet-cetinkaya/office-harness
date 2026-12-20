@@ -1216,6 +1216,16 @@ impl SessionProcessStore for MemoryProcessStore {
         Ok(())
     }
 
+    fn replace_cli(&self, id: i64, process: &SessionProcess) -> Result<(), PortError> {
+        for row in locked(&self.rows)
+            .iter_mut()
+            .filter(|row| row.id == id && row.kind == ProcessKind::Cli)
+        {
+            row.process = process.clone();
+        }
+        Ok(())
+    }
+
     fn drop_helper(&self, id: i64) -> Result<(), PortError> {
         locked(&self.rows).retain(|row| !(row.id == id && row.kind == ProcessKind::Helper));
         Ok(())

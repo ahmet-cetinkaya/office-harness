@@ -144,9 +144,7 @@ struct Fixture {
 
 fn fixture(behaviors: Vec<(u32, Behavior)>) -> Fixture {
     let folder = tempfile::tempdir().expect("folder");
-    let config = crate::config::Config {
-        data_folder: folder.path().join("office"),
-    };
+    let config = crate::config::Config::at(folder.path().join("office"));
     let log = crate::bootstrap::open_log(&config).expect("log");
     let ledger = Arc::new(RecordingLedger::default());
     let notifier = Arc::new(RecordingNotifier::default());

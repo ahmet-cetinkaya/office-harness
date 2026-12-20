@@ -24,6 +24,7 @@ use super::person_input::PersonInput;
 use super::program_status_plan::{
     PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
 };
+use super::session_confinement::SessionConfinement;
 use super::sign_in_watch::SignInWatch;
 use super::status_hook_launch::{NOTE_FIRST_REPORT, StatusHookLaunch};
 use super::terminal_events::AgentTerminalEvent;
@@ -60,6 +61,7 @@ pub struct TerminalHostBridge {
     /// Makes the secret, and for `claude` the settings file, of each session
     /// with status hooks, and takes them back at its end (0024, 0057).
     hook_launch: StatusHookLaunch,
+    confinement: Arc<SessionConfinement>,
     /// The runs with the status options, the stop marks, and the starts
     /// that wait for their retry without the options (0057 D11).
     pending_retries: PendingRetries,
@@ -72,6 +74,8 @@ pub struct AgentCalls {
     pub helper: CallHelper,
     /// The secrets and settings files of the status hooks (0024, 0057).
     pub hook_launch: StatusHookLaunch,
+    /// The shim that hides the private files from a session (0080).
+    pub confinement: Arc<SessionConfinement>,
 }
 
 /// How an agent finds the office again from inside its session.
@@ -106,6 +110,7 @@ impl TerminalHostBridge {
             sign_in_watch: None,
             hook_sessions: HookSessions::default(),
             hook_launch: agent_calls.hook_launch,
+            confinement: agent_calls.confinement,
             pending_retries: PendingRetries::default(),
         }
     }
@@ -231,11 +236,16 @@ impl TerminalHost for TerminalHostBridge {
             self.hook_launch.end(request.agent_id);
             return Err(error);
         }
+        let launch = self.confinement.launch(
+            &request.session_id.to_string(),
+            &request.program,
+            hooks.arguments,
+        );
         self.launcher
             .spawn_prepared(SpawnRequest {
                 agent_id: request.agent_id,
-                program: request.program.clone(),
-                arguments: hooks.arguments,
+                program: launch.program.clone(),
+                arguments: launch.arguments.clone(),
                 working_folder: request.working_folder.clone(),
                 environment: hooks.environment,
                 size,
@@ -254,6 +264,7 @@ impl TerminalHost for TerminalHostBridge {
                 other => failed(&other),
             })?;
         let spawned_at = Instant::now();
+        self.confinement.started(request.agent_id, launch);
         if let Some(watch) = &self.sign_in_watch {
             watch.start(
                 request.agent_id,

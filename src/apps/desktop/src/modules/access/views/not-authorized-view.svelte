@@ -25,7 +25,8 @@
   <ol class="list-decimal space-y-2 pl-6 text-fg">
     <li>
       In the office data folder, the one that holds the file server.json, delete
-      the file named token.
+      the file named token. It is in the folder named private. A data folder
+      from before the private folder keeps it next to server.json.
     </li>
     <li>
       Stop the office server program. This screen then changes to the not

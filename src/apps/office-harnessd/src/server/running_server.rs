@@ -32,6 +32,7 @@ use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
 use super::pending_own_change::apply_pending_own_change;
 use super::process_scan::spawn_process_scan;
+use super::protection_requests::ProtectionGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::resume_run::ResumeContext;
@@ -118,6 +119,9 @@ fn spawn_terminal_bridges(
         }),
     }
     .spawn(services.terminal.events.subscribe());
+    services
+        .confinement
+        .follow_session_ends(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
         .spawn(services.terminal.events.subscribe_lines());
     services.notification_bridge.clone().spawn(
@@ -549,8 +553,13 @@ impl Server {
             .next_nonce()
             .map_err(ServerError::StartNonce)?;
         let announcement_path = config.server_file_path();
-        write_server_file(&announcement_path, port, start_nonce.as_str())
-            .map_err(ServerError::ServerFile)?;
+        write_server_file(
+            &announcement_path,
+            port,
+            start_nonce.as_str(),
+            config.layout,
+        )
+        .map_err(ServerError::ServerFile)?;
 
         Ok(Self::assemble(
             listener,
@@ -687,6 +696,7 @@ impl Server {
                 Arc::clone(&services.backup.handlers),
                 services.storage_alerts.clone(),
             ),
+            protection: ProtectionGateway::new(Arc::clone(&services.confinement)),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),

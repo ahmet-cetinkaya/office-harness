@@ -24,7 +24,7 @@ use office_harnessd::config::Config;
 use rusqlite::{Connection, params};
 use serde_json::json;
 use support::config_in;
-use support::fake_cli::FakeClis;
+use support::fake_cli::{FakeClis, host_pid};
 use support::office_client::{Client, wait_for};
 use support::server_process::{ServerProcess, connect, spawn_server, wait_until_started};
 
@@ -363,7 +363,7 @@ async fn ten_replaced_command_lines_leave_no_old_marker_after_the_next_start() {
         .start_sessions(&mut client, "sc008", &markers, |_, command, marker| {
             helper_cli_body(
                 &format!(
-                    "printf \"%s\" \"$$\" > {}/pid-{command}; : {marker}; sleep {EXEC_DELAY_SECONDS}; exec sleep {SLOW_SECONDS}",
+                    "printf \"%s %s\" \"$$\" \"$(readlink /proc/$$/ns/pid)\" > {}/pid-{command}; : {marker}; sleep {EXEC_DELAY_SECONDS}; exec sleep {SLOW_SECONDS}",
                     records.display()
                 ),
                 "wait",
@@ -374,11 +374,8 @@ async fn ten_replaced_command_lines_leave_no_old_marker_after_the_next_start() {
 
     for (index, session) in sessions.iter().enumerate() {
         let pid_file = records.join(format!("pid-sc008-cli-{index:02}"));
-        let pid: i64 = fs::read_to_string(pid_file)
-            .expect("the pid of the replacing process")
-            .trim()
-            .parse()
-            .expect("a pid");
+        let named = fs::read_to_string(pid_file).expect("the pid of the replacing process");
+        let pid = i64::from(host_pid(&named).expect("a running process"));
         wait_for("the replaced command line", || {
             let stored: Option<String> = fixture
                 .database()
