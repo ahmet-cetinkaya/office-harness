@@ -82,7 +82,7 @@ fn assert_every_field(who: &Value, agent_id: &str) {
     }
     assert_eq!(who["agent_id"], agent_id, "{who}");
     let briefing = who["briefing"].as_str().expect("briefing");
-    assert!(briefing.starts_with("You are "), "{briefing}");
+    assert!(briefing.contains("\n\nYou are "), "{briefing}");
 }
 
 fn member_ids(who: &Value) -> Vec<String> {
