@@ -121,6 +121,8 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
         system_prompt: facts
             .system_prompt
             .in_use()
+            // The line break that ends a text file would add a blank line.
+            .map(|text| text.trim_end_matches('\n'))
             .and_then(|text| visible_lines(text, redactor)),
         identity: identity_line(facts, &shown),
         persona: facts

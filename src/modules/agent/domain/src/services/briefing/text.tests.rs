@@ -474,3 +474,16 @@ fn a_system_prompt_stays_whole_while_cutting_the_persona_is_enough() {
     );
     assert!(briefing.text.contains("OFFICE_HARNESS_SERVER_FILE"));
 }
+
+#[test]
+fn a_shipped_text_that_ends_with_a_line_break_leaves_one_blank_line_before_the_facts() {
+    for default_text in [TEAM_LEAD_TEXT, MEMBER_TEXT] {
+        let mut facts = lead_agent();
+        facts.system_prompt.default_text = Some(default_text.to_owned());
+
+        let text = build(&facts);
+
+        assert!(text.contains("\n\nYou are Ana,"));
+        assert!(!text.contains("\n\n\nYou are Ana,"));
+    }
+}
