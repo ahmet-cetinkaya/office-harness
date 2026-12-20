@@ -404,7 +404,15 @@ describe("the perspective of a floor (0051/A2, as changed)", () => {
 });
 
 describe("the desks of the scene (0051/D16)", () => {
-  function deskTopsOf(status: string): SceneBox[] {
+  /** No part of a laptop is wider than the laptop, and every part stands on the desk top. */
+  const LAPTOP_WIDTH = 30;
+  const LAPTOP_TONES = ["chair", "laptop", "screen-lit"];
+
+  function topOf({ center, size }: SceneBox): number {
+    return center.y + size.y / 2;
+  }
+
+  function laptopOf(status: string): SceneBox[] {
     const building = buildBuilding({
       agents: [agent("ceo", { status })],
       tree: { ceo: { id: "ceo", role: "ceo" }, teams: [], unassigned: [] },
@@ -412,33 +420,114 @@ describe("the desks of the scene (0051/D16)", () => {
       search: "",
       needsYou: [],
     });
-    // The marks of the room props are laptop-toned too, so the desks stand alone.
-    return layoutOf(building, WIDE, SHORT_AREA, false).boxes.filter(
-      ({ tone }) => ["laptop", "screen-lit"].includes(tone),
+    // Props hidden: the marks of the room props are laptop-toned too.
+    const { boxes } = layoutOf(building, WIDE, SHORT_AREA, false);
+    const deskTop = Math.max(
+      ...boxes.filter(({ tone }) => tone === "desk").map(topOf),
+    );
+    return boxes.filter(
+      (part) =>
+        LAPTOP_TONES.includes(part.tone) &&
+        part.size.x <= LAPTOP_WIDTH &&
+        part.center.y - part.size.y / 2 >= deskTop - 1e-9,
     );
   }
 
-  function topOf({ center, size }: SceneBox): number {
-    return center.y + size.y / 2;
-  }
+  const tonesOf = (parts: SceneBox[]) => parts.map(({ tone }) => tone);
 
   test("a working agent's laptop is open and glows; a waiting one's is open and dark", () => {
-    expect(deskTopsOf("working").map(({ tone }) => tone)).toEqual([
-      "laptop",
-      "laptop",
-      "screen-lit",
-    ]);
-    expect(deskTopsOf("waiting_for_input").map(({ tone }) => tone)).toEqual([
-      "laptop",
-      "laptop",
-    ]);
+    const working = tonesOf(laptopOf("working"));
+    const waiting = tonesOf(laptopOf("waiting_for_input"));
+    expect(working.filter((tone) => tone === "laptop")).toHaveLength(1);
+    expect(working.filter((tone) => tone === "screen-lit")).toHaveLength(2);
+    expect(waiting).toEqual(working.filter((tone) => tone !== "screen-lit"));
   });
 
-  test("an exited agent's laptop is one closed slab, lower than an open lid", () => {
-    const closed = deskTopsOf("exited");
-    const open = deskTopsOf("waiting_for_input");
-    expect(closed).toHaveLength(1);
-    expect(topOf(closed[0])).toBeLessThan(Math.max(...open.map(topOf)));
+  test("an exited agent's laptop is closed: its lid lies flat, lower than an open lid, and hides the keys", () => {
+    const closed = laptopOf("exited");
+    const open = laptopOf("waiting_for_input");
+    expect(tonesOf(closed)).toEqual(["chair", "chair"]);
+    expect(Math.max(...closed.map(topOf))).toBeLessThan(
+      Math.max(...open.map(topOf)),
+    );
+  });
+});
+
+describe("the laptop on a desk (0089)", () => {
+  const DESK_BOX = {
+    center: { x: 100, y: 12, z: 80 },
+    size: { x: 84, y: 24, z: 40 },
+  };
+  const DESK_TOP = DESK_BOX.center.y + DESK_BOX.size.y / 2;
+  /** The top of the open lid of the laptop before this change, which never hid a face. */
+  const EARLIER_LID_TOP = DESK_TOP + 12;
+  const span = ({ center, size }: SceneBox) => ({
+    back: center.z - size.z / 2,
+    front: center.z + size.z / 2,
+    bottom: center.y - size.y / 2,
+    top: center.y + size.y / 2,
+  });
+
+  function partsOf(laptop: "lit" | "dim") {
+    const parts = deskFurniture(DESK_BOX, laptop).filter(
+      ({ tone }) => tone !== "desk",
+    );
+    const [base, keyboard, ...rest] = parts;
+    const lid = rest.filter(({ tone }) => tone === "chair");
+    const glow = rest.filter(({ tone }) => tone === "screen-lit");
+    return { base, lid, keyboard, glow };
+  }
+
+  test("the keyboard lies on the base, and the lid rises from the front of the base, toward the viewer", () => {
+    const { base, lid, keyboard } = partsOf("dim");
+    expect(base.tone).toBe("chair");
+    expect(keyboard.tone).toBe("laptop");
+    expect(span(keyboard).bottom).toBeCloseTo(span(base).top, 9);
+    expect(lid.length).toBeGreaterThan(1);
+    expect(span(lid[0]).bottom).toBeCloseTo(span(base).top, 9);
+    expect(span(lid[0]).front).toBeGreaterThan(span(base).front);
+    expect(span(lid[0]).back).toBeLessThan(span(base).front);
+  });
+
+  test("the lid leans toward the viewer as it rises, so its screen faces the character", () => {
+    const { lid } = partsOf("dim");
+    lid.slice(1).forEach((step, index) => {
+      expect(span(step).bottom).toBeCloseTo(span(lid[index]).top, 6);
+      expect(span(step).front).toBeGreaterThan(span(lid[index]).front);
+    });
+  });
+
+  test("the open lid stays lower than the lid that never hid a face", () => {
+    const { lid, glow } = partsOf("lit");
+    for (const part of [...lid, ...glow]) {
+      expect(span(part).top).toBeLessThanOrEqual(EARLIER_LID_TOP);
+    }
+  });
+
+  test("a working laptop glows on the back of its lid and over its top edge, where the viewer sees it", () => {
+    const { lid, glow } = partsOf("lit");
+    const lidTop = Math.max(...lid.map((step) => span(step).top));
+    const [logo, edge] = glow;
+    const isOnLidBack = lid.some(
+      (step) => Math.abs(span(logo).back - span(step).front) < 1e-9,
+    );
+    expect(isOnLidBack).toBe(true);
+    expect(span(edge).bottom).toBeCloseTo(lidTop, 9);
+    expect(partsOf("dim").glow).toEqual([]);
+  });
+
+  test("the laptop keeps the width and the depth that desk props stand beside", () => {
+    const parts = deskFurniture(DESK_BOX, "lit").filter(
+      ({ tone }) => tone !== "desk",
+    );
+    const left = Math.min(...parts.map((p) => p.center.x - p.size.x / 2));
+    const right = Math.max(...parts.map((p) => p.center.x + p.size.x / 2));
+    expect(right - left).toBe(30);
+    for (const part of parts) {
+      expect(span(part).front).toBeLessThanOrEqual(
+        DESK_BOX.center.z + DESK_BOX.size.z / 2,
+      );
+    }
   });
 });
 

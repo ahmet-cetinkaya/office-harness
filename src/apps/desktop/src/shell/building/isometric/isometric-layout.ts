@@ -1274,12 +1274,10 @@ function deskCountOf(plan: FloorPlan): number {
 /** Where the room props of a floor stand and show; exported for the sweeps of 0064/T5. */
 export function placementFrameOf(
   room: RoomFrame,
-  columns: number,
   view: FloorView,
 ): PlacementFrame {
   return {
     room,
-    columns,
     screenBoxOf: ({ center, size }) =>
       screenBoundsOf(view, boxCorners(center, size)),
     depthOf: ({ center }) => viewDepth(center),
@@ -1303,6 +1301,8 @@ export function propObstaclesOf(
     ],
     screen: [
       ...roomPropPlacesOf(floor.reservedPlaces),
+      // A prop beside a desk at a side wall keeps clear of its whole art (0089).
+      ...floor.desks.map(({ artBox }) => artBox),
       ...boxes
         .filter((part) => isWallPiece(part) || DESK_TONES.has(part.tone))
         .map(frame.screenBoxOf),
@@ -1410,7 +1410,7 @@ function furnishFloor(
   secondStrip: SecondStrip | null,
   key: string,
 ): Furnishing {
-  const frame = placementFrameOf(room, plan.columns, floor.view);
+  const frame = placementFrameOf(room, floor.view);
   const placed = furnitureFor(key, () => {
     const roomProps = roomPropsOf(
       floor,

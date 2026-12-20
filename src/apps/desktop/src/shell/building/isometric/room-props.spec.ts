@@ -77,6 +77,7 @@ function isInside(part: WorldBox, place: WorldBox): boolean {
 }
 
 function placedAt(kind: RoomKind, box: WorldBox | null): PlacedRoomProp {
+  // A slot of no wall, so the prop faces the viewer.
   return { kind, slot: `slot:${kind}`, box, isVisible: box !== null };
 }
 
@@ -89,6 +90,44 @@ describe("buildProp (0064/D5)", () => {
       for (const part of [...parts.boxes, ...parts.shapes.map(shapeBoxOf)]) {
         expect(isInside(part, place)).toBe(true);
       }
+    }
+  });
+
+  test("a prop turned to face into the room from a side wall keeps its parts inside its turned footprint (0089)", () => {
+    for (const facing of ["left", "right"] as const) {
+      for (const kind of STANDING_KINDS) {
+        const front = placeOf(kind);
+        const turned: WorldBox = {
+          center: front.center,
+          size: { x: front.size.z, y: front.size.y, z: front.size.x },
+        };
+        const parts = buildProp(kind, turned, facing)!;
+        for (const part of [...parts.boxes, ...parts.shapes.map(shapeBoxOf)]) {
+          expect(isInside(part, turned)).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("a turned cabinet shows its doors on the face toward the room, its back toward the wall (0089)", () => {
+    const front = placeOf("cabinet");
+    const turned: WorldBox = {
+      center: front.center,
+      size: { x: front.size.z, y: front.size.y, z: front.size.x },
+    };
+    const [body, ...doorMarks] = buildProp("cabinet", turned, "left")!.boxes;
+    for (const mark of doorMarks) {
+      expect(mark.center.x).toBeLessThan(body.center.x - body.size.x / 2 + 1);
+    }
+    const [rightBody, ...rightMarks] = buildProp(
+      "cabinet",
+      turned,
+      "right",
+    )!.boxes;
+    for (const mark of rightMarks) {
+      expect(mark.center.x).toBeGreaterThan(
+        rightBody.center.x + rightBody.size.x / 2 - 1,
+      );
     }
   });
 
