@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { NO_CHANGES_TEXT, NOT_REPOSITORY_TEXT } from "../models/file-view";
+  import type { ReferenceDraft } from "../models/reference-draft";
   import type { FileViewState } from "../state/file-view.svelte";
   import ChangeChoice from "./change-choice.svelte";
   import ChangeRow from "./change-row.svelte";
@@ -10,9 +11,10 @@
 
   interface Props {
     fileView: FileViewState;
+    onaddreferences: (drafts: ReferenceDraft[]) => void;
   }
 
-  let { fileView }: Props = $props();
+  let { fileView, onaddreferences }: Props = $props();
 
   const changes = $derived(fileView.view.changes);
   const isAgainstBase = $derived(fileView.view.choice === "against_base");
@@ -26,7 +28,7 @@
     />
   {/if}
   {#if isAgainstBase}
-    <ComparisonView {fileView} />
+    <ComparisonView {fileView} {onaddreferences} />
   {:else if changes.phase === "ready"}
     <div
       class="grid min-h-0 flex-1 grid-rows-[minmax(8rem,40%)_minmax(0,1fr)] gap-4 md:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] md:grid-rows-1"
@@ -53,6 +55,7 @@
         idleText="Choose a changed file to see its diff."
         onreveal={fileView.revealDiff}
         canSelectLines
+        {onaddreferences}
         onselectionchange={fileView.setLivePaused}
       />
     </div>

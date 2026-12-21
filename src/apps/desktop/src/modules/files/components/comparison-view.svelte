@@ -5,6 +5,7 @@
     NO_CONTENT_CHANGE_TEXT,
     stoppedText,
   } from "../models/branch-compare";
+  import type { ReferenceDraft } from "../models/reference-draft";
   import type { FileViewState } from "../state/file-view.svelte";
   import ChangeRow from "./change-row.svelte";
   import ComparisonHeader from "./comparison-header.svelte";
@@ -13,9 +14,10 @@
 
   interface Props {
     fileView: FileViewState;
+    onaddreferences: (drafts: ReferenceDraft[]) => void;
   }
 
-  let { fileView }: Props = $props();
+  let { fileView, onaddreferences }: Props = $props();
 
   const comparison = $derived(fileView.view.comparison);
   const answer = $derived(comparison.answer);
@@ -64,6 +66,9 @@
           noChangeText={NO_CONTENT_CHANGE_TEXT}
           onreveal={fileView.revealDiff}
           canSelectLines
+          source="against_base"
+          commit={answer.merge_base}
+          {onaddreferences}
           onselectionchange={fileView.setLivePaused}
         />
       </div>

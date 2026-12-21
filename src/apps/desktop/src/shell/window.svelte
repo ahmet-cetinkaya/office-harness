@@ -11,11 +11,13 @@
     visibleFileName,
     type FilePreviewState,
     type FileViewState,
+    type ReferenceDraft,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
   import type { Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
+  import { createTrays } from "../modules/references";
   import type { MenuAnchor } from "../modules/organization";
   import {
     INITIAL_NOTIFICATIONS,
@@ -109,6 +111,8 @@
   const MACHINE_NAME_FALLBACK = "This computer";
   const NO_PROJECT_TEXT = "no project";
   const NEEDS_YOU_ITEM = "needs-you-item";
+  const TRAYS_REMOVED_TEXT =
+    "The reference tray of a deleted or archived agent was removed.";
 
   let {
     store,
@@ -313,6 +317,28 @@
   function agentNameOf(agentId: string): string {
     return office.agents.find((agent) => agent.id === agentId)?.name ?? "";
   }
+
+  // One store for every agent, so a tray stays while another agent is
+  // selected and goes with the window (0091/D9).
+  const trays = createTrays();
+
+  // The lines go to the tray of the agent whose tab shows them, which is not
+  // always the selected agent.
+  function addReferences(agentId: string, drafts: ReferenceDraft[]): void {
+    onannounce(trays.add(agentId, agentNameOf(agentId), drafts));
+  }
+
+  // The trays of a deleted or archived agent go with it, with one announcement.
+  $effect(() => {
+    if (office.phase !== "ready") return;
+    const agentIds = office.agents.map((agent) => agent.id);
+    const archivedAgentIds = office.archivedAgents.map((agent) => agent.id);
+    untrack(() => {
+      if (trays.forgetMissingAgent(agentIds, archivedAgentIds)) {
+        onannounce(TRAYS_REMOVED_TEXT);
+      }
+    });
+  });
 
   function fileTabItemOf(tab: FileTab): FileTabItem {
     if (tab.kind === "workspace") return workspaceTabItemOf(tab);
@@ -527,6 +553,8 @@
               filePreview={filePreviewOf(fileTab)}
               agentName={agentNameOf(fileTab.agentId)}
               path={fileTab.path}
+              onaddreferences={(drafts) =>
+                addReferences(fileTab.agentId, drafts)}
             />
           {/key}
         {:else if shownFileItem !== null}
@@ -541,6 +569,8 @@
                 fileView={workspaceViewOf(workspaceTab, agent)}
                 projectFolder={projectFolderOf(agent)}
                 launchEditor={openInEditor}
+                onaddreferences={(drafts) =>
+                  addReferences(workspaceTab.agentId, drafts)}
               />
             {/key}
           {/if}
@@ -598,6 +628,7 @@
           {hierarchy}
           {windowStore}
           {actions}
+          {trays}
           {focusMiddleHeading}
           {onannounce}
         />

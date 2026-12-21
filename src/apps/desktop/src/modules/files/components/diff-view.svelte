@@ -13,6 +13,11 @@
   } from "../models/file-view";
   import type { LineReference } from "../models/line-selection";
   import {
+    diffDrafts,
+    type ReferenceDraft,
+    type ReferenceSource,
+  } from "../models/reference-draft";
+  import {
     keyedLines,
     nearestKeptKey,
     type KeyedLine,
@@ -29,8 +34,12 @@
     onreveal: () => void;
     /** Whether lines can be selected; the diff of a commit offers none. */
     canSelectLines?: boolean;
+    /** Which diff this is, for the references it offers. */
+    source?: ReferenceSource;
+    /** The full id of the commit that the old side counts in, or null. */
+    commit?: string | null;
     /** Takes the references of a selection or a hunk; the tray wires it. */
-    onaddreferences?: (references: LineReference[]) => void;
+    onaddreferences?: (drafts: ReferenceDraft[]) => void;
     /** Told when a line selection starts and ends, to pause the live reload. */
     onselectionchange?: (hasSelection: boolean) => void;
   }
@@ -41,6 +50,8 @@
     noChangeText = NO_DIFF_TEXT,
     onreveal,
     canSelectLines = false,
+    source = "since_last_commit",
+    commit = null,
     onaddreferences = () => {},
     onselectionchange = () => {},
   }: Props = $props();
@@ -57,6 +68,17 @@
   let topAnchor: TopAnchor | null = null;
   let shownRows: KeyedLine[] = [];
   const rows = $derived(keyedLines(viewed?.lines ?? []));
+
+  function addReferences(references: LineReference[]): void {
+    if (viewed === null) return;
+    const origin = {
+      path: viewed.target.path,
+      source,
+      commit,
+      isSecret: viewed.revealed,
+    };
+    onaddreferences(diffDrafts(origin, viewed.lines, references));
+  }
 
   function diffIdOf(diff: ViewedDiff | null): string {
     return diff === null
@@ -174,7 +196,7 @@
           layout="diff"
           isSelectable={canSelectLines}
           bind:region={diffRegion}
-          onadd={onaddreferences}
+          onadd={addReferences}
           {onselectionchange}
         />
       {/key}

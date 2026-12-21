@@ -23,6 +23,7 @@
     type PanelStore,
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
+  import { TrayBar, TrayList, type TrayStore } from "../../modules/references";
   import { getContext, untrack } from "svelte";
   import AgentHeader from "./agent-header.svelte";
   import AgentTabs, {
@@ -56,6 +57,8 @@
     needsYouRow: NeedsYouRow | null;
     /** Opens the workspace tab of this agent in the window (0091). */
     onopenworkspace: () => void;
+    /** The trays of the window; this agent's tray shows while it holds a reference (0091/FR-006). */
+    trays: TrayStore;
     /** Says whether the Settings tab has changes that are not saved. The
      * window state drops them when a team, a project, or a deletion takes
      * this agent's place, so leaving says nothing here. */
@@ -76,6 +79,7 @@
     hasDescendants,
     needsYouRow,
     onopenworkspace,
+    trays,
     onunsavedsettings,
     onannounce,
   }: Props = $props();
@@ -85,6 +89,10 @@
     const isDirty = isSettingsDirty;
     untrack(() => onunsavedsettings(isDirty));
   });
+
+  const TRAY_LIST_ID = "reference-tray-list";
+  let isTrayOpen = $state(false);
+  const referenceCount = $derived(trays.trayOf(agent.id).length);
 
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
@@ -220,6 +228,24 @@
   {/if}
   {#if needsYouRow !== null}
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
+  {/if}
+  {#if referenceCount > 0}
+    <TrayBar
+      count={referenceCount}
+      isOpen={isTrayOpen}
+      listId={TRAY_LIST_ID}
+      refusal={trays.refusalOf(agent.id)}
+      ontoggle={() => (isTrayOpen = !isTrayOpen)}
+    />
+    {#if isTrayOpen}
+      <TrayList
+        id={TRAY_LIST_ID}
+        agentId={agent.id}
+        agentName={agent.name}
+        {trays}
+        {onannounce}
+      />
+    {/if}
   {/if}
 
   {#if tabsHost?.isInTopBar !== true}

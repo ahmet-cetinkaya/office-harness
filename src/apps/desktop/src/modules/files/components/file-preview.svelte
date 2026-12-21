@@ -22,6 +22,7 @@
     fileRows,
     type LineReference,
   } from "../models/line-selection";
+  import { fileDrafts, type ReferenceDraft } from "../models/reference-draft";
   import {
     BINARY_FILE_TEXT,
     contentLines,
@@ -41,7 +42,7 @@
     agentName: string;
     path: string;
     /** Takes the references of a line selection; the tray wires it. */
-    onaddreferences?: (references: LineReference[]) => void;
+    onaddreferences?: (drafts: ReferenceDraft[]) => void;
   }
 
   let {
@@ -79,6 +80,16 @@
   const hasViewChoice = $derived(
     isText && preview.text !== "" && hasPreviewChoice(kind),
   );
+
+  function addReferences(references: LineReference[]): void {
+    const origin = {
+      path,
+      source: "file" as const,
+      commit: null,
+      isSecret: preview.revealed,
+    };
+    onaddreferences(fileDrafts(origin, lines, references));
+  }
 
   // Left and Right move and select, as the choice of the Changes part does.
   function moveView(event: KeyboardEvent): void {
@@ -200,7 +211,7 @@
       label="File content"
       layout="file"
       isSelectable={canSelectLines}
-      onadd={onaddreferences}
+      onadd={addReferences}
     />
   {/if}
 </section>

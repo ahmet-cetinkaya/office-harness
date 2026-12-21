@@ -12,6 +12,7 @@ export {
   fileTypeOfName,
   visibleLine as visibleFileName,
 } from "./models/file-view";
+export type { ReferenceDraft, ReferenceSource } from "./models/reference-draft";
 export {
   createFileTabPreview,
   type FilePreviewState,
