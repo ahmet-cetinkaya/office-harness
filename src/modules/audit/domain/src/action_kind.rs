@@ -103,13 +103,16 @@ pub enum ActionKind {
     /// A session started while agents on this machine can read the private
     /// files; the detail names the cause (0080/FR-009).
     PrivateFilesNotHidden,
+    /// The person switched the keep-awake switch of a CEO; the detail is `on`
+    /// or `off` (0088).
+    KeepAwakeChange,
     /// The person saved or reset the CEO guide of the office; the detail
     /// holds the old and the new text in visible form (0073/FR-007).
     GuideChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -158,6 +161,7 @@ impl ActionKind {
         Self::BriefingUpdateGiven,
         Self::PersonaChange,
         Self::PrivateFilesNotHidden,
+        Self::KeepAwakeChange,
         Self::GuideChange,
     ];
 
@@ -213,6 +217,7 @@ impl ActionKind {
             Self::BriefingUpdateGiven => "briefing_update_given",
             Self::PersonaChange => "persona_change",
             Self::PrivateFilesNotHidden => "private_files_not_hidden",
+            Self::KeepAwakeChange => "keep_awake_change",
             Self::GuideChange => "guide_change",
         }
     }

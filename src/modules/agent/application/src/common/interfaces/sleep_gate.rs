@@ -9,6 +9,11 @@ pub trait SleepGate: Send + Sync {
     /// Why the agent must stay awake, or `None` when nothing blocks the sleep.
     fn blocking_reason(&self, agent_id: AgentId) -> Option<String>;
 
+    /// As `blocking_reason`, without the idle time: for a sleep that an agent
+    /// asked for (0088/FR-007). Every other condition holds, a kept-awake CEO
+    /// included.
+    fn blocking_reason_except_idle(&self, agent_id: AgentId) -> Option<String>;
+
     /// The agent is going to sleep: the host refuses directives and reports to
     /// it from now on.
     fn begin(&self, agent_id: AgentId);

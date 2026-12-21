@@ -42,7 +42,7 @@ impl LimitKind {
             Self::Directive => "directives sent by one agent",
             Self::DirectiveTarget => "directives sent to one target agent",
             Self::Create => "agents created by one agent",
-            Self::Lifecycle => "starts, stops, and new tasks by one agent",
+            Self::Lifecycle => "starts, stops, new tasks, sleeps, and wakes by one agent",
             Self::Report => "reports sent by one agent",
             Self::SecretRead => "reads of secrets by one agent",
             Self::BoardChange => "board changes by one agent",
@@ -116,3 +116,7 @@ impl fmt::Display for LimitRefusal {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "rate_limits.tests.rs"]
+mod tests;

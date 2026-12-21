@@ -2,7 +2,7 @@
 
 ## Resume interrupted agents
 
-When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The "Organization" view then offers **Resume interrupted (N)** beside "New agent".
+When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start. The office starts none of them by itself, except a CEO that is kept awake (see [Keep a CEO awake](#keep-a-ceo-awake)). The "Organization" view then offers **Resume interrupted (N)** beside "New agent".
 
 - The dialog lists the interrupted agents in start order: members first, then leads, then the CEO, so a resumed lead finds its members running. Each row says what will happen: continue the session that started at a given time, or start a new session, with the reason (for example, the CLI cannot continue a session, or the session started under another command or folder than the agent has now). Agents on hold are listed unchecked.
 - After an unclean stop (for example a SIGKILL of the server, a crash, or a power loss), the agents whose last session was still open are marked. A warning says that their CLI processes from before may still run, and Confirm waits until you tick that you understand that a second copy may start. The session list shows such a session as `lost`. Before this warning, the server ends the leftover processes that it can prove are its own (see below).
@@ -30,10 +30,10 @@ Idle sleep is off by default. When you turn it on, the office puts an agent to s
 Open the "Idle sleep" section of the "Settings" view. Turn the switch on and set the idle time in minutes, a whole number from 5 to 1440. The field shows 30 when you first turn it on. A change applies at once, and the count starts again from that moment, so no agent that was idle for hours sleeps before the idle time has passed. The background server keeps the setting and applies it while the desktop app is closed.
 
 - An agent is idle when its status is `waiting for input` without a break. The idle time counts from the latest of three moments: the agent changed to `waiting for input`, your last key reached its terminal, and you last turned idle sleep on or changed the idle time.
-- An idle agent stays awake when it has an item in Needs you, when a hold covers it, when a directive or a report waits in its queue, when pending office text or unsent text of yours waits at its input line, or when one of its children runs. The office checks these again right before it ends the CLI.
+- An idle agent stays awake when it has an item in Needs you, when a hold covers it, when a directive or a report waits in its queue, when pending office text or unsent text of yours waits at its input line, when one of its children runs, or when it is a CEO with the keep-awake switch on. The office checks these again right before it ends the CLI.
 - A sleep ends the CLI as your stop does. The agent shows `asleep`. The terminal view keeps the last output, with the lines that the CLI printed while it ended. The office keeps the session so that a wake can continue it. The action record gets one `sleep` entry with the office as actor and the reason "idle for N minutes". A sleep sends no notification and adds no Needs you item.
 - **Warning:** a sleep also ends every program that the CLI started and that still runs, such as a background task or a development server. The office does not detect these programs, and their work is lost.
-- An asleep agent stays asleep when the server restarts and when you turn idle sleep off. It is not listed in **Resume interrupted**. Nothing starts it except your action.
+- An asleep agent stays asleep when the server restarts and when you turn idle sleep off. It is not listed in **Resume interrupted**. Only you, its CEO or team lead, or, for a CEO that is kept awake, the office starts it.
 
 To wake an agent, give its terminal view keyboard focus and press Enter, or press **Wake** in the terminal view or in the agent's Details tab. No other key reaches the CLI while the agent is asleep. The office continues the last session. When the CLI cannot continue it, the office starts one new session with the reason. When a continued session ends within 20 seconds, the office starts one new session. When that session also ends within 20 seconds, the office puts the agent on hold with the reason and notifies you once, as it does for a resume. The result shows as text in the details and in the terminal view. A hold does not stop a wake, and the hold stays. The wake is in the action record with you as actor.
 
@@ -41,9 +41,32 @@ A directive or a report to an agent that is asleep, or is going to sleep, is ref
 
 The shapes of the requests are in [the sleep protocol](../specs/changes/archive/0018-idle-sleep/contracts/sleep-protocol.md).
 
+## Keep a CEO awake
+
+Each CEO has the switch "Keep this CEO awake" in the "Settings" tab of its agent region. The switch is on for each CEO that you create and for each CEO of an office that you upgrade. Only a CEO has it, and only you change it: a request of an agent to change it is refused and recorded. A change applies at once and stays after a restart.
+
+While the switch is on, the office starts the CEO by itself in these cases.
+
+- **The server starts.** After the sweep of leftover processes ends, the office continues the last session of a CEO that is `interrupted`, `exited`, or `failed`, as **Resume interrupted** does, and wakes a CEO that is `asleep`. The action record gets an entry with the office as actor and the reason "kept awake: server start". The office starts only this CEO. Every other interrupted agent stays `interrupted` until you resume it, or its CEO or team lead continues it.
+- **The CLI ends by itself.** The office starts the CEO again after 10 seconds. A start that ends within 10 minutes is a short run. After one short run the wait is 60 seconds, and after two short runs in a row it is 5 minutes. A start that runs longer than 10 minutes sets the count of short runs to zero. The reason in the action record is "kept awake: the CLI ended by itself".
+- **The third short run in a row.** The office stops trying, puts the CEO on hold with the reason "kept awake: stopped trying after 3 short runs", and notifies you once. Release the hold or start the CEO yourself to begin again.
+
+The office does not start the CEO in these cases.
+
+- You stopped the CEO. It stays `stopped` across restarts until you start it, continue it, wake it, or give it a new task.
+- The office hold or a hold on the CEO is on. The office starts the CEO within 10 seconds after the last such hold is released.
+- The CEO is archived.
+- The sweep cannot rule out that a process of the last session still runs. You get a notification.
+
+Idle sleep never puts a kept-awake CEO to sleep, and no agent can put it to sleep.
+
+The CEO's Details tab and its row in the "Organization" view show the state as text, without a reload: "awake", "starting", "starting again in N seconds (short run K of 3)", "stopped by you", "waiting: office on hold" or "waiting: on hold" with the reason of the hold, "stopped trying after 3 short runs", or "waiting for you: a process of the last session may still run".
+
+When the first session of a CEO after a server start runs and 20 seconds have passed, the CEO gets one startup report in its queue. The report lists, at most 50 agents of its own subtree that are `interrupted` or `asleep`. For each agent it gives the name, the role, the status, the last task, the start of the last session, whether that session can continue, whether a hold covers the agent, and the number of waiting directives and reports. The report holds no terminal text. The CEO then decides which agents to continue with `agent.resume`, or to wake with `agent.wake`. The office starts none of them by itself.
+
 ## Start at login
 
-The server runs only while you are logged in. Agents end when you log out or shut the machine down. After the next login the server starts again, and the agents that were running show `interrupted`. No agent starts without your action.
+The server runs only while you are logged in. Agents end when you log out or shut the machine down. After the next login the server starts again, and the agents that were running show `interrupted`. No agent starts without your action, except a CEO that is kept awake (see [Keep a CEO awake](#keep-a-ceo-awake)).
 
 The app registers the server for login on its first start and on the first start after an upgrade, so you do not need to do it yourself. After you run `office-harnessd unregister`, the app does not register it again; the button below or `office-harnessd register` turns login start on again. The app also shows a "Server at login" section with the button "Start the server at login".
 

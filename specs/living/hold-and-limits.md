@@ -9,6 +9,7 @@ A hold switch stops agents from acting, and rate limits and action records keep 
 Archived change specs merged here:
 
 - [0007-hold-and-limits](../changes/archive/0007-hold-and-limits/SPEC.md)
+- [0088-ceo-always-awake](../changes/archive/0088-ceo-always-awake/SPEC.md), folded in as the modified row of the rate limit table only; its own requirements are in [CEO keep-awake](ceo-keep-awake.md)
 
 ## How to read this file
 
@@ -24,10 +25,12 @@ Modified requirements:
 | 0007/FR-007 | 0026, 0030, 0035, 0037, 0074 | Change 0007, Requirements |
 | 0007/FR-009 | 0026, 0030, 0035, 0037, 0074 | Change 0007, Requirements |
 | 0007/FR-010 | 0025 | Change 0007, Requirements |
+| 0007/A3, row "Starts, stops, and new tasks by one agent" | 0088 | Rate limits, below |
 
 Changes of other capabilities that this file names:
 
 - 0002: [Agent hierarchy and directives](agent-hierarchy.md)
+- 0088: [CEO keep-awake](ceo-keep-awake.md)
 - 0074: [Agent hierarchy and directives](agent-hierarchy.md)
 - 0003: [Agent panel](agent-panel.md)
 - 0015: [Agent state and reports in the hierarchy](agent-reports.md)
@@ -96,7 +99,7 @@ The rate limits and their defaults, each counted over a rolling 60 seconds:
 | Directives sent by one agent | 10 | A lead that briefs 8 members in one burst fits; a loop does not. |
 | Directives sent to one target agent | 3 | One terminal is one input stream; more is flooding. |
 | Agents created by one agent | 5 | A lead that creates a 5-member team fits. |
-| Starts, stops, and new tasks by one agent | 10 | One restart round of a 5-member team fits twice. |
+| Starts, stops, new tasks, sleeps, and wakes by one agent (sleeps and wakes added by 0088) | 10 | One restart round of a 5-member team fits twice, and a CEO that puts 5 idle members to sleep and wakes them fits. |
 | Reports sent by one agent (added by 0015) | 5 | An agent reports each step of a short task, and a loop stops. |
 | Reads of secrets by one agent (added by 0026) | 20 | An agent reads each secret once per task, and a loop stops. |
 | Board changes by one agent (added by 0030) | 20 | A lead that sets up the cards of a 5-member plan fits, and a loop stops. |
@@ -110,4 +113,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0007-hold-and-limits - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
 - 0074-ceo-office-control - 2026-12-18
+- 0088-ceo-always-awake - 2026-12-21 - modified the rate limit row "Starts, stops, and new tasks by one agent" of 0007/A3 (sleeps and wakes added); its own requirements are in [CEO keep-awake](ceo-keep-awake.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

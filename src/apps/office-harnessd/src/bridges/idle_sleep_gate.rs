@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use agent_application::common::interfaces::{AgentStore, SleepGate};
 use hierarchy_application::{HoldService, SendDirectiveHandler, TreeQuery};
-use hierarchy_domain::{Hold, TreeRow, hold_refusal};
+use hierarchy_domain::{Hold, Role, TreeRow, hold_refusal};
 use kernel::AgentId;
 use notification_domain::NeedsYouItem;
 use notification_presentation::NeedsYouUseCases;
@@ -29,6 +29,7 @@ const QUEUE_NOT_EMPTY: &str = "a directive, a report, or an answer waits in its 
 const TEXT_WAITS: &str = "text waits at its input line";
 const CHILD_RUNS: &str = "one of its children runs";
 const PERMISSION_ASK_OPEN: &str = "it asks for permission";
+const KEPT_AWAKE_CEO: &str = "it is a CEO with the keep-awake switch on";
 
 /// How often a wake that waits for an agent to fall asleep looks at it, as the
 /// delivery loop looks at its queue.
@@ -166,16 +167,26 @@ impl IdleSleepGate {
                 rule.idle_time.as_secs()
             ));
         }
-        inputs.check_attention_for_sleep(agent_id)?;
-        inputs.check_permission_ask(agent_id)?;
-        inputs.check_input_line(agent_id)?;
-        inputs.check_tree(agent_id)
+        inputs.check_conditions(agent_id)
+    }
+
+    /// As `check` without the idle time, which also leaves the idle sleep
+    /// setting out: an agent's request does not wait for it (0088/FR-007).
+    fn check_except_idle(&self, agent_id: AgentId) -> Result<(), String> {
+        self.inputs
+            .get()
+            .ok_or(NOT_CONNECTED)?
+            .check_conditions(agent_id)
     }
 }
 
 impl SleepGate for IdleSleepGate {
     fn blocking_reason(&self, agent_id: AgentId) -> Option<String> {
         self.check(agent_id).err()
+    }
+
+    fn blocking_reason_except_idle(&self, agent_id: AgentId) -> Option<String> {
+        self.check_except_idle(agent_id).err()
     }
 
     fn begin(&self, agent_id: AgentId) {
@@ -188,6 +199,15 @@ impl SleepGate for IdleSleepGate {
 }
 
 impl GateInputs {
+    /// The conditions of FR-002 that do not depend on the idle time.
+    fn check_conditions(&self, agent_id: AgentId) -> Result<(), String> {
+        self.check_attention_for_sleep(agent_id)?;
+        self.check_permission_ask(agent_id)?;
+        self.check_input_line(agent_id)?;
+        self.check_tree(agent_id)?;
+        self.check_keep_awake(agent_id)
+    }
+
     /// The shorter of the time since the agent's last prompted wait and the
     /// time since the last person input (Terms: Idle since). A redrawing CLI
     /// writes output without being active, so output does not count.
@@ -277,6 +297,29 @@ impl GateInputs {
         }
         if self.has_running_child(&rows, agent_id)? {
             return Err(CHILD_RUNS.to_owned());
+        }
+        Ok(())
+    }
+
+    /// FR-002 h (0088/FR-004): a CEO of the tree whose keep-awake switch is
+    /// on. The switch of any other agent does not count.
+    fn check_keep_awake(&self, agent_id: AgentId) -> Result<(), String> {
+        let rows = self
+            .tree
+            .store_snapshot()
+            .map_err(|error| error.to_string())?;
+        let is_ceo = rows
+            .iter()
+            .any(|row| row.agent_id == agent_id && row.role == Some(Role::Ceo));
+        if !is_ceo {
+            return Ok(());
+        }
+        let agent = self
+            .agents
+            .find(agent_id)
+            .map_err(|error| error.to_string())?;
+        if agent.is_some_and(|agent| agent.keep_awake) {
+            return Err(KEPT_AWAKE_CEO.to_owned());
         }
         Ok(())
     }

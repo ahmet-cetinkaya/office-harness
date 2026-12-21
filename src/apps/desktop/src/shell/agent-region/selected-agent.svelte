@@ -18,6 +18,7 @@
   } from "../../modules/hierarchy";
   import {
     hierarchyText,
+    offersKeepAwakeSwitch,
     projectNameOf,
     type AgentHierarchy,
     type PanelStore,
@@ -265,7 +266,12 @@
     {:else if tab === "settings"}
       <!-- Keyed so a switch to another agent starts the tab's state afresh. -->
       {#key agent.id}
-        <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
+        <SettingsTab
+          {store}
+          {agent}
+          hasKeepAwakeSwitch={offersKeepAwakeSwitch(hierarchy)}
+          bind:isDirty={isSettingsDirty}
+        />
       {/key}
     {/if}
   </div>

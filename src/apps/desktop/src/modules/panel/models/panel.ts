@@ -79,6 +79,11 @@ export function hierarchyText(hierarchy: AgentHierarchy): string {
   return parts.join(", ");
 }
 
+/** The keep-awake switch is offered for a CEO only (0088, FR-001). */
+export function offersKeepAwakeSwitch(hierarchy: AgentHierarchy): boolean {
+  return hierarchy.role === "ceo";
+}
+
 /** One agent's role and team from the hierarchy tree (FR-003, D10). */
 export function agentHierarchy(
   tree: HierarchyTree,

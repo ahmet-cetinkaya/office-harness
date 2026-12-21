@@ -7,8 +7,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark,
-    DefinitionApproval, DefinitionWrite, DisplayName, Objective, PendingValue, Persona, TaskSource,
-    TaskText, TempMark, creator_text, parse_creator,
+    DefinitionApproval, DefinitionWrite, DisplayName, KeepAwakeRow, Objective, PendingValue,
+    Persona, TaskSource, TaskText, TempMark, creator_text, parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
@@ -21,7 +21,7 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
                             temp_creator_label, temp_creator_maker, definition_version, \
-                            archived_at, archived_by, archive_set_id, persona FROM agent_agents";
+                            archived_at, archived_by, archive_set_id, persona, keep_awake FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -42,6 +42,7 @@ struct AgentRow {
     definition_version: u32,
     archive: StoredArchive,
     persona: Option<String>,
+    keep_awake: bool,
 }
 
 /// The three archive columns as stored; they are all set or all NULL.
@@ -175,6 +176,7 @@ impl AgentRow {
                 set_id: row.get(22)?,
             },
             persona: row.get(23)?,
+            keep_awake: row.get(24)?,
         })
     }
 
@@ -199,6 +201,7 @@ impl AgentRow {
         agent.persona = self
             .persona
             .and_then(|text| Persona::parse(&text).ok().flatten());
+        agent.keep_awake = self.keep_awake;
         Ok(agent)
     }
 }
@@ -219,9 +222,9 @@ impl AgentRepository {
                     "INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
                      project_id, machine_id, status, created_at, worktree_repository, \
                      worktree_base, worktree_branch, worktree_folder, temp_objective, \
-                     temp_creator, temp_creator_label, temp_creator_maker, persona) \
+                     temp_creator, temp_creator_label, temp_creator_maker, persona, keep_awake) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, \
-                     ?16, ?17, ?18)",
+                     ?16, ?17, ?18, ?19)",
                     params![
                         agent.id.to_string(),
                         agent.name.as_str(),
@@ -250,6 +253,7 @@ impl AgentRepository {
                             .as_ref()
                             .and_then(|temp| temp.creator_maker.as_deref()),
                         agent.persona.as_ref().map(Persona::as_str),
+                        agent.keep_awake,
                     ],
                 )
                 .map_err(|error| {
@@ -372,6 +376,82 @@ impl AgentRepository {
                 params![id.to_string(), persona.map(Persona::as_str)],
             )?;
             require_one_row(changed, id)
+        })
+    }
+
+    /// Replaces the keep-awake switch of an agent. Like the persona, it is not
+    /// a definition field, so the definition version stays (0088).
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn write_keep_awake(&self, id: AgentId, is_on: bool) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET keep_awake = ?2 WHERE id = ?1",
+                params![id.to_string(), is_on],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// The keep-awake state of a CEO; `None` when it has no row.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn keep_awake_row(&self, id: AgentId) -> Result<Option<KeepAwakeRow>, PersistenceError> {
+        self.connection.with(|connection| {
+            Ok(connection
+                .query_row(
+                    "SELECT short_runs, last_start_at, gave_up, in_flight FROM agent_keep_awake \
+                     WHERE agent_id = ?1",
+                    params![id.to_string()],
+                    |row| {
+                        Ok(KeepAwakeRow {
+                            short_runs: row.get(0)?,
+                            last_start_at: row
+                                .get::<_, Option<i64>>(1)?
+                                .map(Timestamp::from_unix_millis),
+                            gave_up: row.get(2)?,
+                            is_in_flight: row.get(3)?,
+                        })
+                    },
+                )
+                .optional()?)
+        })
+    }
+
+    /// Stores the keep-awake state of a CEO, replacing an earlier one.
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn save_keep_awake_row(
+        &self,
+        id: AgentId,
+        row: &KeepAwakeRow,
+    ) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO agent_keep_awake (agent_id, short_runs, last_start_at, gave_up, \
+                     in_flight) VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(agent_id) DO UPDATE SET short_runs = excluded.short_runs, \
+                     last_start_at = excluded.last_start_at, gave_up = excluded.gave_up, \
+                     in_flight = excluded.in_flight",
+                    params![
+                        id.to_string(),
+                        row.short_runs,
+                        row.last_start_at.map(Timestamp::as_unix_millis),
+                        row.gave_up,
+                        row.is_in_flight
+                    ],
+                )
+                .map_err(|error| match constraint_of(&error) {
+                    Some(SQLITE_CONSTRAINT_FOREIGNKEY) => PersistenceError::NotFound {
+                        what: format!("agent {id}"),
+                    },
+                    _ => error.into(),
+                })?;
+            Ok(())
         })
     }
 

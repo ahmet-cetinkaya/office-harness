@@ -11,6 +11,7 @@ export {
   ALL_PROJECTS,
   effectiveChoice,
   hierarchyText,
+  offersKeepAwakeSwitch,
   needsYouRowsOf,
   projectNameOf,
   visibleAgents,

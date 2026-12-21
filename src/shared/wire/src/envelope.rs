@@ -134,6 +134,17 @@ impl Event {
         }
     }
 
+    /// The event type, such as `agent.changed`.
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    /// A field of the event, for the server to complete before it sends it.
+    pub fn field_mut(&mut self, name: &str) -> Option<&mut Value> {
+        self.fields.get_mut(name)
+    }
+
     /// The JSON text frame: the fields plus `type`.
     #[must_use]
     pub fn encode(&self) -> String {

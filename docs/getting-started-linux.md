@@ -121,7 +121,7 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 - **Needs you.** When an agent waits for input, fails, or exits, the "Needs you" number goes up. Press `Ctrl+Shift+J` to open the terminal of the next agent that needs you.
 - **Notifications.** The Notifications view lists each event.
 - **Close the app.** The agents keep running. When you open the app again, each terminal shows its output.
-- **After a reboot or a server stop.** The server starts at login. The agents that ran show `interrupted`. No agent starts without you. In the Organization view, choose "Resume interrupted", check the list, and choose "Confirm". After about 20 seconds, each row shows "Continued" or "New session" with the reason.
+- **After a reboot or a server stop.** The server starts at login. The agents that ran show `interrupted`. The office starts only a CEO by itself, because "Keep this CEO awake" is on by default; no other agent starts without you. In the Organization view, choose "Resume interrupted", check the list, and choose "Confirm". After about 20 seconds, each row shows "Continued" or "New session" with the reason.
 - **Archive.** Open the menu of an agent row and choose "Archive". The agent stops and moves to the Archived group. You can restore it.
 - **Settings.** The Settings view holds the office hold, the limits for agents, the shortcuts, the secrets, and the token. A saved change stays after you close the app.
 

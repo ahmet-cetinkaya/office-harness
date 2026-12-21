@@ -144,6 +144,7 @@ describe("kind labels and senders", () => {
     expect(kindLabel(entry({ kind: "scheduled_directive" }))).toBe(
       "scheduled directive",
     );
+    expect(kindLabel(entry({ kind: "startup_report" }))).toBe("startup report");
   });
 
   test("an unknown kind shows raw and is not editable", () => {
