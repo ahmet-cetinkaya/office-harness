@@ -25,6 +25,7 @@ const MISSING_CARD: &str = "00000000-0000-4000-8000-000000000001";
 struct MemoryCards {
     cards: Mutex<Vec<(Card, String)>>,
     comments: Mutex<Vec<Comment>>,
+    comment_keys: Mutex<Vec<(CardId, String, CommentId)>>,
     removals: Mutex<Vec<Activity>>,
     disk_is_full: bool,
 }
@@ -190,7 +191,28 @@ impl BoardStore for MemoryCards {
             .cloned())
     }
 
+    fn find_comment_by_key(
+        &self,
+        card_id: CardId,
+        request_key: &str,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        let keys = self
+            .comment_keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let found = keys
+            .iter()
+            .find(|(card, key, _)| *card == card_id && key == request_key);
+        Ok(found.and_then(|(_, _, id)| self.comment(*id).ok().flatten()))
+    }
+
     fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
+        if let Some(key) = &comment.request_key {
+            self.comment_keys
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((comment.card_id, key.clone(), comment.id));
+        }
         let kept = Comment {
             id: comment.id,
             card_id: comment.card_id,
@@ -938,6 +960,49 @@ fn a_blank_comment_and_one_of_4001_characters_are_refused_with_the_rule() {
     assert_eq!(answer(&long)["error"]["fields"][0]["rule"], "too_long");
     assert!(!blank.kept && !long.kept);
     assert_eq!(answer(&longest)["ok"], true);
+}
+
+fn keyed_comment_request(card_id: &str, text: &str, key: &str) -> Request {
+    request(
+        COMMENT_ADD,
+        &json!({"card_id": card_id, "text": text, "request_key": key}),
+    )
+}
+
+#[test]
+fn a_repeated_comment_key_answers_the_earlier_comment_and_publishes_nothing() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+
+    let first = handle_window(&handlers, &keyed_comment_request(&card_id, "Hi", "k1"));
+    let again = handle_agent(&handlers, &keyed_comment_request(&card_id, "Hi", "k1"));
+
+    assert_eq!(
+        answer(&again)["result"]["comment"],
+        answer(&first)["result"]["comment"]
+    );
+    assert_eq!(answer(&again)["result"]["repeated"], true);
+    assert_eq!(answer(&first)["result"]["repeated"], false);
+    assert!(first.kept);
+    assert!(!again.kept && again.events.is_empty());
+}
+
+#[test]
+fn a_comment_key_that_is_not_text_is_refused_naming_the_field() {
+    let handlers = handlers_over(MemoryCards::default());
+    let card_id = created_id(&handlers, "Write");
+    let fields = json!({"card_id": card_id, "text": "Hi", "request_key": 7});
+
+    let handled = handle_window(&handlers, &request(COMMENT_ADD, &fields));
+
+    assert_eq!(answer(&handled)["error"]["code"], "invalid");
+    assert!(
+        answer(&handled)["error"]["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("request_key")),
+        "{}",
+        answer(&handled)
+    );
 }
 
 #[test]

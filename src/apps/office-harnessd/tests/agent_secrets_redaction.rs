@@ -420,6 +420,7 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_comments.card_id",
     "board_comments.id",
     "board_comments.mention_ids",
+    "board_comments.request_key",
     "hierarchy_kept_entries.delivery_id",
     "hierarchy_kept_entries.entry_id",
     "hierarchy_kept_entries.target_id",

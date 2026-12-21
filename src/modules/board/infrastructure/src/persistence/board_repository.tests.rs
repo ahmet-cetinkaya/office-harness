@@ -10,6 +10,9 @@ use board_domain::{
 use super::*;
 use crate::persistence::{LEDGER_TABLE, SCRIPTS};
 
+/// Script four, `0004_card_comments_activity.sql`, starts the history.
+const HISTORY_SCRIPT_INDEX: usize = 3;
+
 fn open(path: &Path) -> Connection {
     let connection = Connection::open(path).expect("open");
     let has_table: bool = connection
@@ -60,9 +63,9 @@ fn memory_repository() -> BoardRepository {
 }
 
 #[test]
-fn the_ledger_has_its_own_name_and_four_scripts() {
+fn the_ledger_has_its_own_name_and_five_scripts() {
     assert_eq!(LEDGER_TABLE, "board_schema_version");
-    assert_eq!(SCRIPTS.len(), 4);
+    assert_eq!(SCRIPTS.len(), 5);
 }
 
 #[test]
@@ -468,6 +471,14 @@ fn new_comment(card_id: CardId, text: &str) -> NewComment {
         text: CommentText::parse(text).expect("text"),
         author: CommentAuthor::Person,
         mention_ids: Vec::new(),
+        request_key: None,
+    }
+}
+
+fn keyed_comment(card_id: CardId, text: &str, key: &str) -> NewComment {
+    NewComment {
+        request_key: Some(key.to_owned()),
+        ..new_comment(card_id, text)
     }
 }
 
@@ -650,7 +661,8 @@ fn the_activity_is_newest_first() {
 #[test]
 fn a_card_made_before_the_script_starts_with_one_history_not_kept_entry() {
     let connection = Connection::open_in_memory().expect("open");
-    let (before, last) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    // The scripts before the one that starts the history, then that one.
+    let (before, from_history) = SCRIPTS.split_at(HISTORY_SCRIPT_INDEX);
     for script in before {
         connection.execute_batch(script).expect("migrate");
     }
@@ -661,7 +673,9 @@ fn a_card_made_before_the_script_starts_with_one_history_not_kept_entry() {
             params![CardId::from_u128(9).to_string()],
         )
         .expect("old row");
-    connection.execute_batch(last[0]).expect("last script");
+    connection
+        .execute_batch(from_history[0])
+        .expect("history script");
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let activity = repository.activity(CardId::from_u128(9)).expect("activity");
     assert_eq!(activity.entries.len(), 1);
@@ -866,4 +880,61 @@ fn the_list_and_the_card_carry_the_number_of_comments() {
     assert_eq!(counts, [(busy.id, 3), (quiet.id, 0)]);
     let card = repository.get(busy.id).expect("get").expect("card");
     assert_eq!(card.comment_count, 3);
+}
+
+#[test]
+fn a_comment_is_found_by_its_key_on_its_card_only() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other card");
+    let kept = repository
+        .add_comment(&keyed_comment(card.id, "first", "k1"))
+        .expect("comment");
+
+    assert_eq!(
+        repository.find_comment_by_key(card.id, "k1"),
+        Ok(Some(kept))
+    );
+    assert_eq!(repository.find_comment_by_key(other.id, "k1"), Ok(None));
+    assert_eq!(repository.find_comment_by_key(card.id, "k2"), Ok(None));
+}
+
+#[test]
+fn the_table_refuses_a_second_comment_with_one_key_on_a_card_but_not_on_another() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other card");
+    repository
+        .add_comment(&keyed_comment(card.id, "first", "k1"))
+        .expect("first");
+
+    let repeat = repository.add_comment(&keyed_comment(card.id, "again", "k1"));
+
+    assert!(matches!(repeat, Err(BoardApplicationError::Storage { .. })));
+    repository
+        .add_comment(&keyed_comment(other.id, "own", "k1"))
+        .expect("the other card keeps its own");
+    assert_eq!(repository.comments(card.id).expect("comments").len(), 1);
+}
+
+#[test]
+fn comments_without_a_key_do_not_collide() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    for text in ["one", "two"] {
+        repository
+            .add_comment(&new_comment(card.id, text))
+            .expect("comment");
+    }
+    assert_eq!(repository.comments(card.id).expect("comments").len(), 2);
 }

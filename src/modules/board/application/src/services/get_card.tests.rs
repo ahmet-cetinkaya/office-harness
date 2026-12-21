@@ -69,6 +69,7 @@ fn the_page_holds_the_card_and_its_comments_oldest_first() {
             author: CommentAuthor::Person,
             mention_ids: Vec::new(),
             required_assignee: None,
+            request_key: None,
         })
         .expect("comment");
     }

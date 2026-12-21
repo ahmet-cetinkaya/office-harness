@@ -40,7 +40,7 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
         ],
         MOVE => &["card_id", "status", "expected_version"],
         DELETE => &["card_id", "expected_version"],
-        COMMENT_ADD => &["card_id", "text"],
+        COMMENT_ADD => &["card_id", "text", "request_key"],
         COMMENT_EDIT => &["comment_id", "text"],
         COMMENT_DELETE => &["comment_id"],
         _ => &[],
@@ -182,6 +182,7 @@ impl DeleteFields {
 pub struct CommentAddFields {
     pub card_id: String,
     pub text: String,
+    pub request_key: Option<String>,
 }
 
 impl CommentAddFields {
@@ -192,6 +193,7 @@ impl CommentAddFields {
         Ok(Self {
             card_id: fields.required_text("card_id")?,
             text: fields.required_text("text")?,
+            request_key: fields.optional_text("request_key")?,
         })
     }
 }

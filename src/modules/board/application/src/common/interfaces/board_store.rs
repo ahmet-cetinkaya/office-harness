@@ -76,6 +76,16 @@ pub trait BoardStore: Send + Sync {
     /// `Storage`.
     fn comment(&self, id: CommentId) -> Result<Option<Comment>, BoardApplicationError>;
 
+    /// The comment of the card kept under the request key, if any.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn find_comment_by_key(
+        &self,
+        card_id: CardId,
+        request_key: &str,
+    ) -> Result<Option<Comment>, BoardApplicationError>;
+
     /// Keeps a comment and the time it was made. It does not change the card:
     /// its version, revision, changer, and activity stay.
     ///

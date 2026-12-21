@@ -479,6 +479,14 @@ impl BoardStore for BoardRepository {
         comment_rows::get(&self.connection(), id)
     }
 
+    fn find_comment_by_key(
+        &self,
+        card_id: CardId,
+        request_key: &str,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        comment_rows::find_by_key(&self.connection(), card_id, request_key)
+    }
+
     fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
         comment_rows::insert(&self.connection(), comment)
     }

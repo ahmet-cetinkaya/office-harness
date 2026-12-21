@@ -338,7 +338,7 @@ impl BoardHandlers {
         requester: &Requester,
     ) -> Result<Success, HandlerError> {
         let fields = CommentAddFields::read(&request.fields).map_err(HandlerError::invalid)?;
-        let comment = self
+        let added = self
             .cases
             .add_comment
             .run(&AddCommentInput {
@@ -347,11 +347,16 @@ impl BoardHandlers {
                 author: requester.comment_author(),
                 mention_ids: Vec::new(),
                 required_assignee: requester.required_assignee(),
+                request_key: fields.request_key,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
+        let event = (!added.repeated).then(|| comment_changed_event(&added.comment));
         Ok(Success::changed(
-            json!({"comment": comment_json(&comment)}),
-            Some(comment_changed_event(&comment)),
+            json!({
+                "comment": comment_json(&added.comment),
+                "repeated": added.repeated,
+            }),
+            event,
         ))
     }
 

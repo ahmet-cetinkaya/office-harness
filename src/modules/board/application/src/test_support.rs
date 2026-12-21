@@ -20,6 +20,7 @@ struct Rows {
     cards: Vec<Card>,
     request_keys: Vec<(String, CardId)>,
     comments: Vec<Comment>,
+    comment_keys: Vec<(CardId, String, CommentId)>,
 }
 
 #[derive(Default)]
@@ -200,8 +201,25 @@ impl BoardStore for MemoryStore {
             .cloned())
     }
 
+    fn find_comment_by_key(
+        &self,
+        card_id: CardId,
+        request_key: &str,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        let rows = self.rows();
+        let found = rows
+            .comment_keys
+            .iter()
+            .find(|(card, key, _)| *card == card_id && key == request_key);
+        Ok(found.and_then(|(_, _, id)| rows.comments.iter().find(|c| c.id == *id).cloned()))
+    }
+
     fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
         let mut rows = self.rows();
+        if let Some(key) = &comment.request_key {
+            rows.comment_keys
+                .push((comment.card_id, key.clone(), comment.id));
+        }
         let kept = Comment {
             id: comment.id,
             card_id: comment.card_id,

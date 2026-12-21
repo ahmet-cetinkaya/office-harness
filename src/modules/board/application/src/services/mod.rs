@@ -13,7 +13,7 @@ mod list_board;
 mod move_card;
 mod update_card;
 
-pub use add_comment::{AddComment, AddCommentInput};
+pub use add_comment::{AddComment, AddCommentInput, Added};
 pub use board_lock::BoardLock;
 pub use clear_gone_links::ClearGoneLinks;
 pub use create_card::{
