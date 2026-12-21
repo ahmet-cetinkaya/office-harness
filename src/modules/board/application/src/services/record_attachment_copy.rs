@@ -16,6 +16,9 @@ pub struct AttachmentCopyInput {
     pub copier: Changer,
     /// The file name of the copy, as it was made.
     pub copy_name: String,
+    /// The agent that must hold the card as its assignee, checked under the
+    /// board lock; `None` binds no one.
+    pub required_assignee: Option<String>,
 }
 
 /// Keeps the entry that says an attachment was copied. The copy is a file
@@ -32,14 +35,52 @@ impl RecordAttachmentCopy {
         Self { store, lock }
     }
 
+    /// Checks, before any byte is copied, that the attachment is there and
+    /// that the required agent still holds its card.
+    ///
+    /// # Errors
+    /// `AttachmentGone`, `NotAssignee`, `Storage`.
+    pub fn check(
+        &self,
+        id: AttachmentId,
+        required_assignee: Option<&str>,
+    ) -> Result<(), BoardApplicationError> {
+        let _guard = self.lock.acquire();
+        self.ensure_assignee(id, required_assignee)
+    }
+
+    fn ensure_assignee(
+        &self,
+        id: AttachmentId,
+        required_assignee: Option<&str>,
+    ) -> Result<(), BoardApplicationError> {
+        let attachment = self
+            .store
+            .attachment(id)?
+            .ok_or(BoardApplicationError::AttachmentGone)?;
+        let Some(required) = required_assignee else {
+            return Ok(());
+        };
+        let card = self
+            .store
+            .get(attachment.card_id)?
+            .ok_or(BoardApplicationError::NotFound)?;
+        if card.assignee_id.as_deref() == Some(required) {
+            Ok(())
+        } else {
+            Err(BoardApplicationError::NotAssignee)
+        }
+    }
+
     /// # Errors
     /// `AttachmentGone` when the attachment was removed after the copy was
-    /// made, `Storage`.
+    /// made, `NotAssignee` when the card was reassigned meanwhile, `Storage`.
     pub fn run(
         &self,
         input: &AttachmentCopyInput,
     ) -> Result<AttachmentChange, BoardApplicationError> {
         let _guard = self.lock.acquire();
+        self.ensure_assignee(input.id, input.required_assignee.as_deref())?;
         self.store
             .record_attachment_copy(input.id, &input.copier, &input.copy_name)?
             .ok_or(BoardApplicationError::AttachmentGone)

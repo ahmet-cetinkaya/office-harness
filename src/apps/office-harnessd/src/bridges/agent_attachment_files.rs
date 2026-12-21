@@ -4,10 +4,13 @@
 //! agent names a path in its working folder, and the office reads or writes
 //! only inside that folder:
 //!
-//! - `open_agent_file` reads the file that a path names. It refuses a path
-//!   that leaves the working folder, a file that is not a regular file (a
-//!   named pipe answers at once, with no open), and a file that was swapped
-//!   between the check and the open.
+//! - `open_agent_file` reads the file that a path names. The path is resolved
+//!   once, to find the parts of it under the working folder. Then the working
+//!   folder is opened as a handle and every part is opened relative to the
+//!   one before it, never following a link, so no path name is looked up
+//!   again after the working folder handle is open. It refuses a path that
+//!   leaves the working folder, a file that is not a regular file (a named
+//!   pipe answers at once, with no open), and a file that was swapped.
 //! - `WorkingFolder` makes the copy of an attachment in the folder
 //!   `.office-attachments` of the working folder, never over a file that is
 //!   there, and never through a link.
@@ -45,43 +48,72 @@ pub fn open_agent_file(
     path: &str,
     clean_name: &dyn Fn(&str) -> String,
 ) -> Result<AgentFile, String> {
-    open_agent_file_between(working_folder, path, clean_name, &|| {})
+    let steps = OpenSteps {
+        after_check: &|| {},
+        after_stat: &|| {},
+    };
+    open_agent_file_between(working_folder, path, clean_name, &steps)
 }
 
-/// `open_agent_file` with a step between the check and the open, which the
-/// tests use to swap the file.
+/// The steps that the tests put into the open: one right after the path was
+/// resolved, and one after the last part was checked and before it is opened.
+struct OpenSteps<'a> {
+    after_check: &'a dyn Fn(),
+    after_stat: &'a dyn Fn(),
+}
+
+/// `open_agent_file` with steps where the tests swap a part of the path.
 fn open_agent_file_between(
     working_folder: &Path,
     path: &str,
     clean_name: &dyn Fn(&str) -> String,
-    between_check_and_open: &dyn Fn(),
+    steps: &OpenSteps,
 ) -> Result<AgentFile, String> {
-    let (canonical, last_part) = checked_path(working_folder, path)?;
-    let (file, size) = platform::open_regular_file(&canonical, between_check_and_open)?;
+    let checked = checked_path(working_folder, path)?;
+    (steps.after_check)();
+    let (file, size) = platform::open_regular_file(&checked.working, &checked.relative, steps)?;
     Ok(AgentFile {
-        name: clean_name(&last_part),
+        name: clean_name(&checked.last_part),
         size,
         reader: Box::new(file),
     })
 }
 
-/// The canonical path of the file and the last part of the path as the agent
-/// wrote it. A path that does not exist and a path outside the folder get the
-/// same refusal, so the answer says nothing about files outside.
-fn checked_path(working_folder: &Path, path: &str) -> Result<(PathBuf, String), String> {
+/// A path that was resolved once: the canonical working folder, the parts of
+/// the file under it (no link and no `..` at the time of the check), and the
+/// last part of the path as the agent wrote it.
+struct CheckedPath {
+    working: PathBuf,
+    relative: PathBuf,
+    last_part: String,
+}
+
+/// A path that does not exist and a path outside the folder get the same
+/// refusal, so the answer says nothing about files outside.
+fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String> {
     let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
     let requested = Path::new(path);
-    let canonical = fs::canonicalize(working.join(requested))
-        .ok()
-        .filter(|canonical| canonical.starts_with(&working))
-        .ok_or_else(|| NOT_IN_WORKING_FOLDER.to_owned())?;
-    let last_part = requested
+    let canonical =
+        fs::canonicalize(working.join(requested)).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
+    let relative = canonical
+        .strip_prefix(&working)
+        .map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?
+        .to_path_buf();
+    let last_part = relative
         .file_name()
-        .or_else(|| canonical.file_name())
-        .ok_or_else(|| NOT_REGULAR_FILE.to_owned())?
-        .to_string_lossy()
-        .into_owned();
-    Ok((canonical, last_part))
+        .map(|name| {
+            requested
+                .file_name()
+                .unwrap_or(name)
+                .to_string_lossy()
+                .into_owned()
+        })
+        .ok_or_else(|| NOT_REGULAR_FILE.to_owned())?;
+    Ok(CheckedPath {
+        working,
+        relative,
+        last_part,
+    })
 }
 
 /// The working folder of an agent, where copies are made.
@@ -176,13 +208,14 @@ mod platform {
     use std::path::Path;
 
     use nix::errno::Errno;
-    use nix::fcntl::{OFlag, openat};
-    use nix::sys::stat::{Mode, mkdirat};
+    use nix::fcntl::{AtFlags, OFlag, openat};
+    use nix::sys::stat::{Mode, SFlag, fstat, fstatat, mkdirat};
     use nix::unistd::{UnlinkatFlags, close, unlinkat};
 
     use super::{
         COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NOT_MADE, FILE_CHANGED,
-        FILE_NOT_OPENED, MadeCopy, NOT_IN_WORKING_FOLDER, NOT_REGULAR_FILE, WORKING_FOLDER_UNSAFE,
+        FILE_NOT_OPENED, MadeCopy, NOT_IN_WORKING_FOLDER, NOT_REGULAR_FILE, OpenSteps,
+        WORKING_FOLDER_UNSAFE,
     };
 
     const COPY_FOLDER_MODE: u32 = 0o700;
@@ -219,29 +252,80 @@ mod platform {
         }
     }
 
-    /// The file is a regular file by its `metadata` before it is opened, so a
-    /// named pipe or a device is refused with no open. The open does not wait
-    /// and does not follow a link, and the open handle must be the same file
-    /// as the one checked.
+    /// Opens the working folder, then each part of `relative` against the
+    /// folder before it with `O_NOFOLLOW`, so a link put in the place of a
+    /// part after the check is refused and no step looks a path name up
+    /// again. The last part is checked as a regular file by `fstatat`
+    /// without following a link, so a named pipe or a device is refused with
+    /// no open. The open does not wait, and the open file must be the file
+    /// that was checked.
     pub(super) fn open_regular_file(
-        canonical: &Path,
-        between_check_and_open: &dyn Fn(),
+        working: &Path,
+        relative: &Path,
+        steps: &OpenSteps,
     ) -> Result<(File, u64), String> {
-        let checked = fs::metadata(canonical).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
-        if !checked.is_file() {
+        let working_folder = open_working_folder(working)?;
+        let mut parts: Vec<&std::ffi::OsStr> = relative.iter().collect();
+        let last = parts.pop().ok_or_else(|| NOT_REGULAR_FILE.to_owned())?;
+        // Each folder handle stays open until the file is open.
+        let mut held: Vec<FolderHandle> = Vec::new();
+        let mut folder_fd = working_folder.as_raw_fd();
+        for part in parts {
+            let next = FolderHandle(
+                openat(
+                    Some(folder_fd),
+                    part,
+                    OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+                    Mode::empty(),
+                )
+                .map_err(|_| FILE_NOT_OPENED.to_owned())?,
+            );
+            folder_fd = next.0;
+            held.push(next);
+        }
+        let checked = fstatat(Some(folder_fd), last, AtFlags::AT_SYMLINK_NOFOLLOW)
+            .map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
+        if !is_regular(checked.st_mode) {
             return Err(NOT_REGULAR_FILE.to_owned());
         }
-        between_check_and_open();
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW)
-            .open(canonical)
-            .map_err(|_| FILE_NOT_OPENED.to_owned())?;
-        let opened = file.metadata().map_err(|_| FILE_NOT_OPENED.to_owned())?;
-        if !opened.is_file() || opened.dev() != checked.dev() || opened.ino() != checked.ino() {
+        (steps.after_stat)();
+        let opened_fd = FolderHandle(
+            openat(
+                Some(folder_fd),
+                last,
+                OFlag::O_RDONLY | OFlag::O_NONBLOCK | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|_| FILE_NOT_OPENED.to_owned())?,
+        );
+        let opened = fstat(opened_fd.0).map_err(|_| FILE_NOT_OPENED.to_owned())?;
+        if !is_regular(opened.st_mode)
+            || opened.st_dev != checked.st_dev
+            || opened.st_ino != checked.st_ino
+        {
             return Err(FILE_CHANGED.to_owned());
         }
-        Ok((file, opened.len()))
+        let file =
+            reopen_by_number(opened_fd.0, false).ok_or_else(|| FILE_NOT_OPENED.to_owned())?;
+        let size = file
+            .metadata()
+            .map_err(|_| FILE_NOT_OPENED.to_owned())?
+            .len();
+        Ok((file, size))
+    }
+
+    fn is_regular(mode: nix::libc::mode_t) -> bool {
+        SFlag::from_bits_truncate(mode & SFlag::S_IFMT.bits()) == SFlag::S_IFREG
+    }
+
+    /// A `File` for an open descriptor, made without unsafe code by opening
+    /// the descriptor's own entry in the process folder; it is the same file.
+    fn reopen_by_number(descriptor: RawFd, is_write: bool) -> Option<File> {
+        OpenOptions::new()
+            .read(!is_write)
+            .write(is_write)
+            .open(format!("{OPEN_FILE_FOLDER}/{descriptor}"))
+            .ok()
     }
 
     pub(super) fn create_in_copy_folder(
@@ -317,11 +401,7 @@ mod platform {
                 _ => COPY_NOT_MADE.to_owned(),
             })?,
         );
-        let reached_by_number = format!("{OPEN_FILE_FOLDER}/{}", made.0);
-        let file = OpenOptions::new()
-            .write(true)
-            .open(reached_by_number)
-            .map_err(|_| COPY_NOT_MADE.to_owned());
+        let file = reopen_by_number(made.0, true).ok_or_else(|| COPY_NOT_MADE.to_owned());
         if file.is_err() {
             let _ = unlinkat(Some(copy_folder.0), file_name, UnlinkatFlags::NoRemoveDir);
         }
@@ -346,7 +426,8 @@ mod platform {
 
     use super::{
         COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NAME_UNSAFE, COPY_NOT_MADE,
-        FILE_CHANGED, FILE_NOT_OPENED, MadeCopy, NOT_REGULAR_FILE, WORKING_FOLDER_UNSAFE,
+        FILE_CHANGED, FILE_NOT_OPENED, MadeCopy, NOT_REGULAR_FILE, OpenSteps,
+        WORKING_FOLDER_UNSAFE,
     };
 
     /// The open working folder and copy folder.
@@ -361,19 +442,34 @@ mod platform {
         }
     }
 
-    /// The handle must be a regular file that is no reparse point. The share
-    /// mode lets others read and nothing else, so the file cannot be changed
-    /// or removed while it is read.
+    /// The working folder and each part of `relative` are opened in turn with
+    /// `open_folder` (no reparse point, a share mode without delete), and
+    /// every handle stays open until the file is open, so no part can be
+    /// renamed, removed, or replaced by a link on the way. The last part must
+    /// be a regular file that is no reparse point, opened with a share mode
+    /// that lets others read and nothing else. Windows has no `openat`, so a
+    /// part is still opened by its path name; the held handles are what keep
+    /// the names from changing.
     pub(super) fn open_regular_file(
-        canonical: &Path,
-        between_check_and_open: &dyn Fn(),
+        working: &Path,
+        relative: &Path,
+        steps: &OpenSteps,
     ) -> Result<(File, u64), String> {
-        between_check_and_open();
+        let mut held = vec![open_folder(working, WORKING_FOLDER_UNSAFE)?];
+        let mut path = working.to_path_buf();
+        let mut parts: Vec<&std::ffi::OsStr> = relative.iter().collect();
+        let last = parts.pop().ok_or_else(|| NOT_REGULAR_FILE.to_owned())?;
+        for part in parts {
+            path.push(part);
+            held.push(open_folder(&path, FILE_NOT_OPENED)?);
+        }
+        path.push(last);
+        (steps.after_stat)();
         let file = OpenOptions::new()
             .read(true)
             .share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(canonical)
+            .open(&path)
             .map_err(|_| FILE_NOT_OPENED.to_owned())?;
         let opened = file.metadata().map_err(|_| FILE_NOT_OPENED.to_owned())?;
         let attributes = opened.file_attributes();
@@ -383,6 +479,7 @@ mod platform {
         if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 || !opened.is_file() {
             return Err(NOT_REGULAR_FILE.to_owned());
         }
+        drop(held);
         Ok((file, opened.len()))
     }
 

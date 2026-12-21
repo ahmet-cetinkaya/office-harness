@@ -12,6 +12,7 @@ fn copy_of(id: AttachmentId) -> AttachmentCopyInput {
             name: "Worker".to_owned(),
         },
         copy_name: format!("{id}-a.png"),
+        required_assignee: None,
     }
 }
 
@@ -43,4 +44,26 @@ fn an_attachment_that_is_gone_is_gone() {
         .expect_err("unknown");
 
     assert_eq!(error, BoardApplicationError::AttachmentGone);
+}
+
+#[test]
+fn a_card_that_the_required_agent_no_longer_holds_refuses_the_check_and_the_record() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    let kept = board
+        .upload(card, "a.png", PNG_START)
+        .expect("kept")
+        .attachment;
+    let record = RecordAttachmentCopy::new(board.store.clone(), BoardLock::default());
+    let bound = AttachmentCopyInput {
+        required_assignee: Some("agent-1".to_owned()),
+        ..copy_of(kept.id)
+    };
+
+    assert_eq!(
+        record.check(kept.id, Some("agent-1")),
+        Err(BoardApplicationError::NotAssignee)
+    );
+    assert_eq!(record.run(&bound), Err(BoardApplicationError::NotAssignee));
+    assert_eq!(record.check(kept.id, None), Ok(()));
 }

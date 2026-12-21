@@ -63,3 +63,17 @@ fn a_copy_name_has_no_separator_and_no_leading_dot() {
         assert_eq!(copy, format!("{id}-{expected}"), "{name}");
     }
 }
+
+#[test]
+fn a_long_copy_name_is_cut_in_the_stem_to_fit_255_bytes_and_keeps_its_extension() {
+    let id = AttachmentId::from_u128(7);
+    for stem in ["a".repeat(250), "\u{00e9}".repeat(120)] {
+        let name = AttachmentName::parse(&format!("{stem}.json")).expect("name");
+
+        let copy = name.copy_file_name(id);
+
+        assert!(copy.len() <= 255, "{}", copy.len());
+        assert!(copy.starts_with(&format!("{id}-")));
+        assert_eq!(&copy[copy.len() - 5..], ".json");
+    }
+}

@@ -187,6 +187,10 @@ impl BoardHandlers {
             .map_err(|error| HandlerError::from_application(error, requester))?
             .ok_or_else(gone)?;
         let copy_name = attachment.name.copy_file_name(id);
+        self.cases
+            .record_copy
+            .check(id, requester.required_assignee().as_deref())
+            .map_err(|error| HandlerError::from_application(error, requester))?;
         let mut copy = folder
             .create_copy(&copy_name)
             .map_err(HandlerError::refused)?;
@@ -198,6 +202,7 @@ impl BoardHandlers {
             id,
             copier: requester.changer(),
             copy_name,
+            required_assignee: requester.required_assignee(),
         });
         match recorded {
             Ok(change) => Ok(Success {
