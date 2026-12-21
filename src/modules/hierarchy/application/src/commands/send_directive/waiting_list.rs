@@ -22,6 +22,7 @@ pub enum EntryKind {
     EndNotice,
     ScheduledDirective,
     Answer,
+    References,
     OfficeNotice,
     BriefingUpdate,
 }
@@ -38,6 +39,7 @@ impl EntryKind {
             } => Self::TempObjective,
             Origin::EndNotice { .. } => Self::EndNotice,
             Origin::Answer(_) => Self::Answer,
+            Origin::References => Self::References,
             Origin::OfficeNotice { .. } => Self::OfficeNotice,
             Origin::BriefingUpdate => Self::BriefingUpdate,
             Origin::Scheduled {
@@ -57,6 +59,7 @@ impl EntryKind {
             Self::EndNotice => "end_notice",
             Self::ScheduledDirective => "scheduled_directive",
             Self::Answer => "answer",
+            Self::References => "references",
             Self::OfficeNotice => "office_notice",
             Self::BriefingUpdate => "briefing_update",
         }
@@ -222,6 +225,7 @@ fn listed(
         is_being_typed,
         is_editable: entry.is_editable() && !is_being_typed,
         reason,
-        waits_for_wake: target_waits_for_wake && entry.origin.answer().is_some(),
+        waits_for_wake: target_waits_for_wake
+            && (entry.origin.answer().is_some() || entry.origin.is_references()),
     }
 }

@@ -78,6 +78,7 @@ const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_F
 const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
 
 const ANSWER_LABEL: &str = "answer";
+const REFERENCES_LABEL: &str = "references";
 
 /// How many characters of a schedule's id its short form in a detail keeps,
 /// as the desktop shows it.
@@ -849,6 +850,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::EndNotice { .. }
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
+            | Origin::References
             | Origin::OfficeNotice { .. }
             | Origin::BriefingUpdate,
             _,
@@ -938,6 +940,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::OfficeNotice { .. } => "office notice".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
+        Origin::References => REFERENCES_LABEL.to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
     }
 }

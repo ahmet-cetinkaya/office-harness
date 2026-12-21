@@ -196,6 +196,7 @@ fn every_origin() -> Vec<Origin> {
         }),
         Origin::Answer(answer_entry(true)),
         Origin::Answer(answer_entry(false)),
+        Origin::References,
     ]
 }
 
@@ -232,7 +233,7 @@ fn every_origin_kind_and_every_field_round_trips() {
         let mut waiting = entry(FIRST_TARGET, 100 + index as u128, origin);
         waiting.text = format!("line {index}: ünïcode \"quoted\" {{braces}}");
         waiting.sender = match (&waiting.origin, index % 2) {
-            (Origin::Answer(_), _) => Sender::Person,
+            (Origin::Answer(_) | Origin::References, _) => Sender::Person,
             (_, 0) => Sender::Agent(agent(SENDER)),
             _ => Sender::Schedule(ScheduleId::from_u128(6)),
         };
@@ -968,6 +969,37 @@ fn a_person_sender_on_any_other_origin_is_unreadable() {
         assert_eq!(loaded.readable.len(), 0, "{origin}");
         assert_eq!(loaded.unreadable.len(), 1, "{origin}");
     }
+}
+
+#[test]
+fn a_references_row_is_kept_with_a_person_sender_and_reads_back() {
+    let fixture = Fixture::new();
+    let mut waiting = entry(FIRST_TARGET, 1, Origin::References);
+    waiting.sender = Sender::Person;
+    waiting.sender_name = String::new();
+    fixture.repository.insert(&waiting).expect("insert");
+
+    let body: serde_json::Value = serde_json::from_str(&fixture.body_of(1)).expect("json");
+    let loaded = load(&fixture);
+
+    assert_eq!(body["origin"], serde_json::json!({ "kind": "references" }));
+    assert_eq!(body["sender"], serde_json::json!({ "kind": "person" }));
+    assert_eq!(loaded.unreadable.len(), 0);
+    assert_eq!(loaded.readable[0].entry, waiting);
+}
+
+#[test]
+fn a_references_row_from_an_agent_is_unreadable() {
+    let fixture = Fixture::new();
+    fixture.insert_raw(&RawRow {
+        body: good_body(r#"{"kind":"references"}"#),
+        ..good_raw(1)
+    });
+
+    let loaded = load(&fixture);
+
+    assert_eq!(loaded.readable.len(), 0);
+    assert_eq!(loaded.unreadable.len(), 1);
 }
 
 #[test]

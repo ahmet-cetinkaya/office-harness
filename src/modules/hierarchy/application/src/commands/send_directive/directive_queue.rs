@@ -39,7 +39,8 @@ const TOO_LONG_RULE: &str = "the text is longer than 8,192 characters";
 pub enum Sender {
     Agent(AgentId),
     Schedule(ScheduleId),
-    /// The person, who sends an answer from Needs you (0055/D5).
+    /// The person, who sends an answer from Needs you (0055/D5) or a
+    /// references message (0091/D12).
     Person,
     /// The office, which updates an agent's briefing (0068/D8).
     Office,
@@ -68,6 +69,9 @@ pub enum Origin {
     TaskDirective(QueuedTask),
     /// The person's answer to a report from Needs you (0055/FR-002).
     Answer(AnswerEntry),
+    /// The message that sends the person's line references to an agent
+    /// (0091/D12); the `text` of the entry is the whole message.
+    References,
     /// The line that tells an agent the outcome of its confirmation request
     /// (0074 D4); `text` holds ids and fixed words only, never a name.
     OfficeNotice { text: String },
@@ -133,6 +137,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::Answer(_)
+            | Self::References
             | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
@@ -155,6 +160,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::Answer(_)
+            | Self::References
             | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
@@ -171,9 +177,16 @@ impl Origin {
             | Self::EndNotice { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
+            | Self::References
             | Self::OfficeNotice { .. }
             | Self::BriefingUpdate => None,
         }
+    }
+
+    /// Whether this is the person's references message (0091/D12).
+    #[must_use]
+    pub const fn is_references(&self) -> bool {
+        matches!(self, Self::References)
     }
 
     /// The task of a task directive.
@@ -244,9 +257,13 @@ impl WaitingDirective {
     }
 
     /// A report and an end notice share the report share and the one place
-    /// per sender, so the person can only withdraw them (0058/D8).
+    /// per sender, so the person can only withdraw them (0058/D8). A
+    /// references message is built from the tray, so it is not edited either
+    /// (0091/D12).
     pub(super) fn is_editable(&self) -> bool {
-        self.origin.report_text().is_none() && !self.origin.is_briefing_update()
+        self.origin.report_text().is_none()
+            && !self.origin.is_briefing_update()
+            && !self.origin.is_references()
     }
 
     fn is_report_of(&self, sender: Sender) -> bool {
