@@ -3,6 +3,7 @@
   import type { ComponentProps } from "svelte";
   import {
     AgentDetails,
+    BriefingSection,
     creatorText,
     WorktreeDeleteDialog,
     type Agent,
@@ -110,6 +111,12 @@
 {#key agent.id}
   <WaitingListView controller={store.waiting} agentId={agent.id} />
 {/key}
+{#if office.details !== null}
+  <BriefingSection
+    briefing={office.details.briefing}
+    onretry={controller.retryBriefing}
+  />
+{/if}
 {#if isSavingTemplate}
   <SaveAsTemplateDialog
     controller={store.templates}

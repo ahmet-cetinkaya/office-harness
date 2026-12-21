@@ -27,6 +27,7 @@ use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
@@ -48,17 +49,18 @@ use super::handler_error::HandlerError;
 use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
-    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
-    DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
-    FilesHistoryRequest, FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest,
-    ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest,
-    SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest,
-    WorktreeInfoRequest, WorktreeStatusRequest,
+    AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CreateAgentRequest,
+    CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, Fields, FilesCommitRequest,
+    FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest, FilesListRequest,
+    FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody,
+    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
+    SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
+    WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
     agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
-    briefing_view_json, changes_json, commit_json, comparison_json, content_json,
+    briefing_view_json, ceo_guide_json, changes_json, commit_json, comparison_json, content_json,
     definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
     project_json, session_json, session_line_json, setting_json, worktree_info_json,
     worktree_outcome_json, worktree_status_json,
@@ -70,7 +72,17 @@ const PROJECT_RENAMED: &str = "renamed";
 
 /// The host sends every request whose type starts with one of these to
 /// `AgentHandlers`, except `agent.actions`.
-pub const REQUEST_PREFIXES: [&str; 4] = ["agent.", "project.", "session.", "settings."];
+pub const REQUEST_PREFIXES: [&str; 5] = [
+    "agent.",
+    "project.",
+    "session.",
+    "settings.",
+    CEO_GUIDE_PREFIX,
+];
+
+/// The requests of the CEO guide card (0073). The person makes them; the
+/// agent connection refuses the whole family.
+pub const CEO_GUIDE_PREFIX: &str = "ceo_guide.";
 
 /// The use cases that the handlers call.
 #[derive(Clone)]
@@ -90,6 +102,7 @@ pub struct AgentUseCases {
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub get_briefing: GetBriefingHandler,
+    pub ceo_guide: CeoGuideService,
     pub list_sessions: ListSessionsHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
     pub current_task: CurrentTaskHandler,
@@ -267,6 +280,9 @@ impl AgentHandlers {
             "agent.update" => self.update_definition(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
+            "ceo_guide.get" => self.get_ceo_guide(request),
+            "ceo_guide.save" => self.save_ceo_guide(request),
+            "ceo_guide.reset" => self.reset_ceo_guide(request),
             "settings.get" => self.get_setting(request),
             "settings.set" => self.set_setting(request),
             other => Err(HandlerError::not_found(format!(
@@ -662,6 +678,24 @@ impl AgentHandlers {
         Ok(Success::result(briefing_view_json(&view)))
     }
 
+    fn get_ceo_guide(&self, request: &Request) -> Result<Success, HandlerError> {
+        refuse_fields(request)?;
+        let view = self.use_cases.ceo_guide.view()?;
+        Ok(Success::result(ceo_guide_json(&view)))
+    }
+
+    fn save_ceo_guide(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = CeoGuideSaveRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let view = self.use_cases.ceo_guide.save(&body.text)?;
+        Ok(Success::result(ceo_guide_json(&view)))
+    }
+
+    fn reset_ceo_guide(&self, request: &Request) -> Result<Success, HandlerError> {
+        refuse_fields(request)?;
+        let view = self.use_cases.ceo_guide.reset()?;
+        Ok(Success::result(ceo_guide_json(&view)))
+    }
+
     fn set_additions(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = AdditionsRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
@@ -808,6 +842,13 @@ fn new_temp(body: &CreateAgentRequest) -> Option<NewTemp> {
         creator_maker: None,
         name_base: None,
     })
+}
+
+/// A request with no fields refuses any field that it gets.
+fn refuse_fields(request: &Request) -> Result<(), HandlerError> {
+    Fields(&request.fields)
+        .refuse_other_than(&request.kind, &[])
+        .map_err(HandlerError::invalid)
 }
 
 fn parse_id<T: std::str::FromStr>(field: &str, text: &str) -> Result<T, HandlerError> {

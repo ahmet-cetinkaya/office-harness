@@ -25,6 +25,7 @@ export const EVENT_AGENT_ARCHIVED = "agent.archived";
 export const EVENT_AGENT_RESTORED = "agent.restored";
 export const EVENT_PROJECT_CHANGED = "project.changed";
 export const EVENT_ADDITIONS_CHANGED = "agent.additions.changed";
+export const EVENT_BRIEFING_CHANGED = "agent.briefing.changed";
 export const EVENT_ACTION_RECORDED = "action.recorded";
 export const EVENT_STORAGE_ERROR = "storage.error";
 /**
@@ -130,6 +131,7 @@ export function withDefinition(agents: Agent[], changed: Agent): Agent[] {
           project_id: changed.project_id,
           worktree: changed.worktree,
           keep_awake: changed.keep_awake,
+          persona: changed.persona ?? null,
         }
       : agent,
   );
@@ -252,6 +254,11 @@ export function readAdditionsChanged(event: ServerEvent) {
     agentId: event.agent_id as string,
     additions: event.additions as AdditionsView,
   };
+}
+
+/** The agent whose briefing was given or changed; the event carries no text (0068 D14). */
+export function readBriefingChanged(event: ServerEvent): string {
+  return event.agent_id as string;
 }
 
 export function readActionRecorded(event: ServerEvent): ActionEntry {

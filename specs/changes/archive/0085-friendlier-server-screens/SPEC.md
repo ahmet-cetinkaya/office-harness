@@ -1,5 +1,5 @@
 ---
-status: draft
+status: shipped
 shape: small
 capability: server-and-terminal
 supersedes:

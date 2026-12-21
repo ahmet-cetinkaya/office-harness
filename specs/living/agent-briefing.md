@@ -1,0 +1,307 @@
+# Agent briefing
+
+## Intent
+
+Each agent that the office starts gets a short briefing about itself and the office channel, so that it knows its name, role, team, project, persona, lead, and direct members, and uses the office channel and not the CLI's own messaging to reach other agents. The person writes a persona for each agent and reads in the Details tab what the agent was told. A definition agent shapes the personas of its own subtree. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+
+## Sources
+
+Archived change specs merged here:
+
+- [0068-agent-briefing](../changes/archive/0068-agent-briefing/SPEC.md)
+- [0073-ceo-office-guide](../changes/archive/0073-ceo-office-guide/SPEC.md)
+
+## How to read this file
+
+- An id such as `0068/FR-004` names the requirement `FR-004` of change 0068.
+- A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
+- Requirements removed by a later change: none.
+- The contracts of the requests and events of this capability are in the archived change: [the agent channel](../changes/archive/0068-agent-briefing/contracts/agent-channel.md) and [the desktop requests and the event](../changes/archive/0068-agent-briefing/contracts/desktop-requests.md). The requests of the CEO guide are in [the CEO guide requests](../changes/archive/0073-ceo-office-guide/contracts/ceo-guide-requests.md).
+
+Requirements of other capabilities that a change here modified, with their final text there:
+
+| Requirement | Modified by | Final text is under |
+|---|---|---|
+| 0031/FR-005 | 0068 | [Agent panel](agent-panel.md), Change 0031, Requirements |
+| 0049/FR-001 | 0073 | [Settings and about](settings-and-about.md), Change 0049, Requirements |
+
+Changes of other capabilities that this file names:
+
+- 0001, 0061: [Server and terminal](server-and-terminal.md)
+- 0002, 0074: [Agent hierarchy and directives](agent-hierarchy.md)
+- 0012, 0058: [Directive delivery](directive-delivery.md)
+- 0015: [Agent reports](agent-reports.md)
+- 0018: [Idle sleep](idle-sleep.md)
+- 0020: [Temporary agents](temporary-agents.md)
+- 0026: [Secrets that reach running agents](agent-secrets.md)
+- 0031: [Agent panel](agent-panel.md)
+- 0035: [Scheduled directives](scheduled-directives.md)
+- 0037: [Agent definition](agent-definition.md)
+- 0040: [Organization view](organization-view.md)
+- 0044: [Agent archive](agent-archive.md)
+- 0045: [Window accessibility](window-accessibility.md)
+- 0049: [Settings and about](settings-and-about.md)
+
+## Change 0068: Agent briefing and the office channel
+
+### Intent
+
+An agent that the office starts does not know where it stands. Nothing tells its session its own name and role, who its lead is, who its members are, or that the office channel exists. In an owner test, a CEO agent that runs `claude` was asked to send a hello to its team lead. It used the CLI's own messaging between sessions instead of the office channel; the other session held the message because of a different permission mode, and the message never arrived. The office channel works (0002/FR-008, delivered through the queue of 0012); the agent did not know about it. This change gives each agent a short briefing at each session start, keeps the CLI's own messaging between sessions out of the way, keeps the briefing current when the tree changes, lets the person read the briefing that an agent got, and adds a persona that the person writes for each agent and that the briefing carries.
+
+### Terms
+
+| Term                                                                   | Meaning                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent, background server, CLI, action record, status, office additions | As defined in 0001.                                                                                                                                                                                                   |
+| CEO, team lead, member, parent agent, directive, descendant            | As defined in 0002.                                                                                                                                                                                                   |
+| Agent channel                                                          | The connection from inside an agent's session to the office, with the call credential (0002/FR-008).                                                                                                                  |
+| Report                                                                 | As defined in 0015.                                                                                                                                                                                                   |
+| Temp, objective                                                        | As defined in 0020.                                                                                                                                                                                                   |
+| Definition agent, own subtree, agent switch                            | As defined in 0037: a CEO or team lead; its descendants; the office setting "Agents may edit agent definitions" (0037/FR-010).                                                                                        |
+| Session start                                                          | Each time the office starts an agent's CLI: a new session, a continued session (0001/FR-025), a resume (0013), and a wake (0018).                                                                                     |
+| Lead                                                                   | The parent agent of an agent; for an agent with no parent, the person. It is not the role "team lead": a member's lead is its team lead, a team lead's lead is the CEO or the person, and a CEO's lead is the person. |
+| Direct member                                                          | An agent whose parent is the agent, not archived (0044).                                                                                                                                                              |
+| Persona                                                                | Text that the person writes for one agent: who it is, how it works, its tone.                                                                                                                                         |
+| Briefing                                                               | The text of FR-001 that the office gives an agent about itself and the office channel.                                                                                                                                |
+| Agent without a role                                                   | An agent with no role of 0002/FR-001 and no team; the Organization view shows it in the No team group of its project (0040/FR-001).                                                                                   |
+| Known kind                                                             | A program that the office knows as a CLI for the briefing: `claude`, `codex`, `gemini`, `opencode`, and `agy`.                                                                                                        |
+| Briefing way                                                           | How the briefing reaches the agent (FR-002): `start instructions`, `first prompt`, `typed`, or `none`.                                                                                                                |
+| Briefing update                                                        | A waiting entry kind (0058) that holds a briefing for a running agent after a change (FR-004).                                                                                                                        |
+| Given briefing                                                         | The last briefing text that reached an agent, with its time and its way.                                                                                                                                              |
+| Shortened briefing                                                     | A briefing from which FR-009 cut parts to keep it within 8,192 characters.                                                                                                                                            |
+
+### Requirements
+
+- **0068/FR-001** (US1): WHEN the office gives an agent a briefing, THE SYSTEM SHALL build it from the current tree and definition and include, in this order: the agent's name, role (CEO, team lead, member, "temp" for a temp, and "no role" for an agent without a role), team ("no team" when it has none) and project; its persona when it has one; its lead's name and role, or that its lead is the person; the names and roles of its direct members, at most 20, and "and <k> more" after them, or that it has no members and cannot send directives; that the office channel is the only path to other agents of the office; the call helper and the request names, with one example each, to ask who it is and who it can reach (FR-008), to read the state of its subtree, to send a directive to a descendant, and to send a report to its lead or to the person; and the names of the environment variables that the call helper reads, never their values; and, for an agent whose role is CEO, after these parts the CEO guide of 0073; SHALL show each name of an agent, team, and project and the persona in visible form (0015/FR-003); THE SYSTEM SHALL NOT put a call credential, a hook secret, or the value of an environment variable of the office additions into a briefing, SHALL replace each stored secret value in it as 0026/FR-012 does, and SHALL keep a briefing at most 8,192 characters long under FR-009, with the CEO guide counted in. (modified by 0073)
+- **0068/FR-002** (US1): WHEN the office starts a session of an agent, THE SYSTEM SHALL give the current briefing in the first briefing way, in this order, that the agent's CLI kind takes: `start instructions` WHERE the CLI is a known kind that takes, at its start, added instructions that add to and do not replace its own instructions and the project's instruction files, and that need no file in the CLI's configuration; `first prompt` WHERE the CLI is a known kind that takes a first prompt at its start and then waits for input in the same session, by passing the briefing in visible form (0015/FR-003) as that prompt, as one argument of the CLI's start and never through a shell, before a temp's objective; `typed` WHERE the CLI is a known kind that takes neither, by putting the briefing in visible form into the agent's queue as its first entry, before a temp's objective, typed under the rules of 0012; and `none` WHERE the program is not a known kind, with nothing added to the session at its start, while directives and other office text in its queue still reach it under 0012; IF the agent's command or office additions already pass the option that the office would use for a way, THEN THE SYSTEM SHALL use the next way in this order and say why in the briefing section; and for the way `first prompt` or `typed` at the start of a continued session, THE SYSTEM SHALL skip the briefing WHEN the given briefing equals the current one. (modified by Deviations 1 and 2)
+- **0068/FR-003** (US2): WHERE an agent's CLI has its own messaging between its sessions and a start option turns it off, THE SYSTEM SHALL start each session of that agent with that messaging off, in every session that the office starts and with no per-agent setting; WHERE no start option turns it off, THE SYSTEM SHALL say in the briefing to use the office channel and not the CLI's own messaging; and THE SYSTEM SHALL change nothing in a session of the CLI that the office did not start. (modified by Deviation 3: no start option is used for `claude`, so its briefing says not to use the CLI's own messaging)
+- **0068/FR-004** (US3): WHEN, while an agent runs with a briefing way other than `none`, a change makes its current briefing differ from its given briefing (its name, role, team, project, or persona; for a CEO, the CEO guide of 0073 that applies; its lead, or its lead's name or role; a direct member added, moved out, archived, restored, deleted, or renamed, or a direct member's role), THE SYSTEM SHALL put one briefing update into its queue within 2 seconds, or keep the one that waits there, so that at most one briefing update waits per agent; SHALL type as its text the briefing in visible form as it is when the typing begins; SHALL type no briefing update when that text equals the given briefing; SHALL put no briefing update into the queue of an agent that does not run, is asleep, or has the way `none`; and SHALL treat a change of a member's status as no change. (modified by 0073)
+- **0068/FR-005** (US4): WHILE an agent is selected and its Details tab shows (0031/FR-005), THE SYSTEM SHALL show a briefing section with the given briefing in full, the time it reached the agent, and its way; WHILE the agent has no given briefing, the text that it gets at its next start; WHILE the given briefing is a shortened briefing, that it was shortened and the cut parts; WHILE the current briefing differs from the given one, the words "The briefing changed after the agent got it" and when the agent gets the new one ("with the next briefing update" or "at its next start"); and for the way `none`, "This agent gets no briefing" with the reason; THE SYSTEM SHALL keep the given briefing across restarts of the background server, and SHALL add one action record entry, with the office as actor, for each briefing and briefing update that reaches the agent, with its way.
+- **0068/FR-006** (US5): THE SYSTEM SHALL let the person give an optional persona in the new agent form and change it in the agent's Settings tab in any status; SHALL accept a persona of at most 2,000 characters with line breaks and no other control character (C0, DEL, or C1); IF a persona breaks a rule, THEN THE SYSTEM SHALL refuse the save, name the rule, and keep the old persona; SHALL keep a blank persona as no persona; SHALL apply a kept change to the agent's briefing (FR-004); and SHALL record the old and the new persona with the person as actor. (modified by Deviation 4: the office backup does not carry the persona)
+- **0068/FR-007** (US6): WHILE the agent switch is on, THE SYSTEM SHALL let a definition agent, on its own connection, give a persona when it creates an agent and change the persona of an agent in its own subtree under FR-006 and the rules of 0037/FR-008 (hold, limit, record with the agent as actor, and, for a change of the persona of an existing agent, one notification for the person with no persona text; the creation of an agent is itself the visible event and sends no extra notification for its persona), and SHALL replace each secret value in the persona that the agent sends as 0026/FR-012 does before it stores it; IF the switch is off, or the target is not in the caller's own subtree, THEN THE SYSTEM SHALL refuse the request and record the refusal (0002/FR-009).
+- **0068/FR-008** (US1): WHEN a running agent asks the office who it is, THE SYSTEM SHALL answer with its id, name, role, team, project, persona, its lead (id, name, and role, or the person), its direct members (id, name, role, and status of each, all of them), whether it may send directives, and its current briefing, and SHALL answer nothing about agents outside its lead, itself, and its own subtree; this answer replaces the answer of 0002 that holds the id alone (A6).
+- **0068/FR-009** (US1): WHEN the briefing that FR-001 builds, after the replacement of secret values, passes 8,192 characters, THE SYSTEM SHALL cut parts in this order and stop as soon as the briefing, with the note of this requirement, fits: first the listed names of direct members, one at a time from the end of the list, each counted in "and <k> more"; then the example of each request, keeping the request names; then the end of the persona, down to no persona; then, for a CEO, the end of the CEO guide of 0073, down to no guide; THE SYSTEM SHALL never cut the agent's name, role, team, or project, its lead, the number of its direct members, whether it may send directives, the office channel rule, the rule about the CLI's own messaging, the call helper, the request names, or the names of the environment variables; and SHALL end a shortened briefing with the note "This briefing was shortened (<cut parts>). Ask the office who you are for the rest.", where the cut parts are "member names", "request examples", "persona", and "guide" as they apply. (modified by 0073)
+
+### Preserved behaviors
+
+- **0068/PB-1:** The office writes nothing in a CLI's configuration files or folders (0001/FR-021), and no office data leaves the machine (0001/FR-005). The briefing and the switch of FR-003 add to a session; they change no instruction file of the project or of the person.
+- **0068/PB-2:** The queue rules of 0012 and 0058 stay as they are: one queue per target, accept order, the delivery conditions, the cap of 20 entries, and the person's withdraw. A briefing update is not editable (0058/FR-004); its withdraw is recorded in the agent's own action record (0058/FR-003). A briefing update wakes no agent (0018 A10).
+- **0068/PB-3:** The rules of the agent channel stay as they are (0002/FR-008, 0002/FR-009): the briefing only tells the agent what it may do; the office still checks each request.
+- **0068/PB-4:** The agent's connection gets no events and no terminals (0015/PB-7). A briefing update is office text in the queue, not an event.
+- **0068/PB-5:** The office settings file of a `claude` session keeps the rules of 0024/FR-001 to 0024/FR-004.
+- **0068/PB-6:** The definition rules of 0037 stay as they are for the name, the command, the working folder, and the project. The persona is an attribute of the agent beside its definition, not a field of it: FR-006 and FR-007 hold all its rules, so 0001/FR-012, 0037/FR-002, and 0037/FR-008 keep their text.
+- **0068/PB-7:** How `agy` starts, continues its sessions, and shows stays as 0066 says; only its briefing way (FR-002) and FR-003 apply to it.
+
+### User experience
+
+- **Flow:** the new agent form gets a multi-line Persona field below the existing fields, optional, with a count "n of 2,000". The Settings tab gets the same field. The Details tab gets a Briefing section under the details of 0031/FR-005 and the waiting list of 0058: a heading, one line with the way and the time, and the briefing text, read-only, with a Copy action.
+- **States:**
+  - No persona: the field is empty and the briefing has no persona part (FR-006; US5 scenario 1).
+  - Persona refused: the field keeps the person's text, names the rule, and the agent keeps its old persona (FR-006; US5 scenario 2).
+  - Never briefed: "The agent gets this briefing at its next start" and the text (FR-005; US4 scenario 1).
+  - Briefed: the way, the time, and the text (FR-005; US4 independent test).
+  - Changed: "The briefing changed after the agent got it" and when it gets the new one (FR-005; US4 scenario 2).
+  - No briefing: "This agent gets no briefing" and the reason (FR-005; US4 scenario 3).
+  - Shortened: "The briefing was shortened" and the cut parts (FR-005, FR-009; US4 scenario 4).
+  - Loading and error: "Loading the briefing", and "The briefing could not be read" with Retry.
+- **No design link:** the change adds one field and one read-only section to existing views. The plan adds a fixed design if it needs one.
+- **Accessibility:** every value shows as text (0001/FR-028). The Persona field, its count, and the Briefing section work with the keyboard alone. A screen reader reads the way and the time before the text, and the count of the Persona field when it passes 1,900. A bidirectional format character shows as a visible sign in the field and in the section.
+
+### Key entities
+
+| Entity                                           | Represents                                                                      | Key attributes                                                                                                                                                           | Identity and relationships                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Agent (extends 0001)                             | An agent of the office.                                                         | adds: persona (optional text, at most 2,000 characters)                                                                                                                  | The persona belongs to one agent and goes with it through a move, an archive, and a restore.                    |
+| Briefing                                         | The text that the office builds for one agent from the tree and the definition. | text, built at                                                                                                                                                           | Built anew for each session start and each briefing update; never stored except as a given briefing.            |
+| Given briefing                                   | The last briefing that reached an agent.                                        | text, time, way (`start instructions`, `first prompt`, `typed`, `none`), reason for `none` or for a later way than the first that the kind has, cut parts when shortened | One per agent; replaced by each later briefing or briefing update that reaches it; kept across server restarts. |
+| Briefing update (extends the 0058 Waiting entry) | A waiting entry kind for a running agent.                                       | entry id, version, target; sender "the office"; text built when the typing begins                                                                                        | At most one per agent's queue.                                                                                  |
+| Action record entry (extends 0002)               | One recorded action.                                                            | adds: briefing given (way), briefing update given, persona changed (old and new)                                                                                         | Shows in the agent's details.                                                                                   |
+
+### Success criteria
+
+- **0068/SC-001:** Of 6 agents, one each with the commands `claude`, `codex`, `gemini`, `opencode`, `agy`, and a script, started 2 times each, 10 of 10 starts of the 5 known kinds give a briefing in the way that A1 names, and 2 of 2 starts of the script give none with the reason shown, while 1 of 1 directive to the script agent is still typed into it; a search of the 12 sessions' input, start arguments, instructions, and briefing sections for the call credential, the hook secret, and 3 stored secret values finds 0 matches.
+- **0068/SC-002:** In 10 runs of the owner test (US2 independent test), 10 of 10 hellos show in the team lead's action record as directives from the CEO, and 0 messages go through the CLI's own messaging.
+- **0068/SC-003:** For a running team lead, each of 7 changes (member added, moved out, archived, restored, renamed, lead's persona edited, lead renamed) gives 1 briefing update in its queue within 2 seconds (7 of 7); 5 changes within 10 seconds while it works give 1 typed briefing update that holds all 5 changes (1 of 1); 10 member status changes give 0 briefing updates.
+- **0068/SC-004:** For 10 agents across the 4 known kinds, the briefing section shows a text equal, character for character, to the briefing that reached the CLI (10 of 10), with the right way and a time within 2 seconds of the start.
+- **0068/SC-005:** A persona of 2,000 characters is kept (1 of 1); personas of 2,001 characters, with a C0 character, with DEL, and with a C1 character are refused with the rule named (4 of 4) and change nothing.
+- **0068/SC-006:** Of 10 agent requests to set or change a persona, 5 inside the caller's own subtree with the switch on are kept and recorded with the agent as actor (5 of 5), and 5 outside it, with the switch off, or on the caller itself are refused and recorded (5 of 5).
+- **0068/SC-007:** The request "who am I" answers all fields of FR-008 for a CEO, a team lead, a member, a temp, and an agent without a role (5 of 5), and names 0 agents outside the caller's lead, itself, and its own subtree.
+- **0068/SC-008:** With the keyboard alone, the person writes a persona in the new agent form, edits it in the Settings tab, and reads and copies the briefing of 3 agents with 0 pointer actions; a screen reader reads the way and the time of 3 of 3 sections.
+- **0068/SC-009:** Of 6 briefings built with parts that pass 8,192 characters, one for each stop of FR-009 (after member names, after request examples, inside the persona, at no persona, inside the CEO guide, at no guide), 6 of 6 are at most 8,192 characters, hold every part that FR-009 never cuts, cut only in the order of FR-009, and end with the note that names the cut parts; 1 of 1 briefing under the limit has nothing cut and no note. (modified by 0073)
+
+### Edge cases
+
+| Case                                                                                         | Kind         | Required behavior                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An agent with no persona.                                                                    | Empty        | The briefing has no persona part (FR-001).                                                                                                                                                                   |
+| An agent with no lead agent (a CEO, or a lead with no CEO).                                  | Empty        | The briefing names the person as the lead and says that reports go to the person (FR-001).                                                                                                                   |
+| A team lead with 50 direct members.                                                          | Boundary     | The briefing names 20 and says "and 30 more"; "who am I" answers all 50 (FR-001, FR-008).                                                                                                                    |
+| An agent without a role (No team group).                                                     | Empty        | The briefing gives "no role" and "no team", names the person as its lead, and says that it cannot send directives when it has no direct members (FR-001).                                                    |
+| A persona of exactly 2,000 characters, and the longest names.                                | Boundary     | The persona is kept; FR-009 cuts member names, then request examples, then the end of the persona until the briefing is at most 8,192 characters, and the note names the cut parts (FR-001, FR-006, FR-009). |
+| A persona with a control character other than a line break.                                  | Invalid      | Refused, the rule is named, the old persona stays (FR-006).                                                                                                                                                  |
+| A persona that holds a stored secret value.                                                  | Invalid      | The briefing shows `[secret NAME]`; the stored persona is unchanged (FR-001).                                                                                                                                |
+| The command already passes the option for added instructions, or the one for a first prompt. | Boundary     | The briefing goes the next way in the order of FR-002, and the section says why (FR-002).                                                                                                                    |
+| A command whose program is not a known kind, for example a shell or a script.                | Invalid      | Nothing is added at its start, the section says why, and directives in its queue still reach it under 0012 (FR-002).                                                                                         |
+| The tree changes while a briefing update is being typed.                                     | Concurrent   | The typed update keeps its text; a new update goes into the queue after it (FR-004).                                                                                                                         |
+| The person withdraws a waiting briefing update.                                              | Boundary     | Recorded in the agent's own action record; the next change puts a new one into the queue (PB-2, FR-004).                                                                                                     |
+| The queue holds 20 entries when a change comes.                                              | Boundary     | The update waits for room under 0012; the section says that the agent gets the new briefing with the next briefing update (FR-004, FR-005, PB-2).                                                            |
+| The person and a lead agent change the same persona.                                         | Concurrent   | Each save changes only the persona as 0037/FR-009 does; the later save wins and both are recorded (FR-006, FR-007).                                                                                          |
+| An agent asks to change its own persona or one outside its own subtree.                      | Unauthorized | Refused and recorded (FR-007).                                                                                                                                                                               |
+| An agent asks "who am I" about another agent.                                                | Unauthorized | The request takes no target; it answers only about the caller (FR-008).                                                                                                                                      |
+| The briefing cannot be built (the tree cannot be read).                                      | Failure      | The session starts without it, the section says "The briefing could not be given" with the reason, and the next session start or change tries again.                                                         |
+| The briefing section cannot be read.                                                         | Failure      | "The briefing could not be read" with Retry.                                                                                                                                                                 |
+
+### Assumptions
+
+- **0068/A1:** The briefing way of each CLI kind, which the plan checks against each real program, signed in, as 0066 A1 did for `agy`:
+
+  | Program             | Briefing way                                                                                                           | Its own messaging between sessions                                              |
+  | ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+  | `claude`            | `start instructions`                                                                                                   | Has it; a start option turns it off (FR-003).                                   |
+  | `codex`             | The first way of FR-002 that the plan finds the program takes: `start instructions`, else `first prompt`, else `typed` | The plan checks; if it has it and no option turns it off, the briefing says so. |
+  | `gemini`            | as `codex`                                                                                                             | as `codex`                                                                      |
+  | `opencode`          | as `codex`                                                                                                             | as `codex`                                                                      |
+  | `agy`               | as `codex`                                                                                                             | as `codex`                                                                      |
+  | `pi`                | Not in this change; the change that adds its kind names its way under FR-002.                                          | Not in this change.                                                             |
+  | Every other program | `none` (not a known kind)                                                                                              | Not touched.                                                                    |
+
+- **0068/A2:** If the plan finds that the briefing or the switch of FR-003 must go into the office settings file of 0024, which today holds only status hooks (0024/FR-002), the plan raises a MODIFIED 0024/FR-002 before it builds that, instead of passing it silently.
+- **0068/A3:** The CLI decides how long added instructions stay in the session; this change gives them again only at each session start and with each briefing update (owner rule: no compaction handling). The ways `first prompt` and `typed` cost one model turn at each new session and at each continued session whose briefing changed, and each briefing update costs one turn; the way `start instructions` costs none. The briefing section shows the way, so the person sees the cost.
+- **0068/A4:** The persona that the person types is not agent-supplied text, so it is stored as typed (0058 A5); only the briefing replaces secret values (FR-001).
+- **0068/A5:** A temp gets a briefing as every agent does; its objective follows the briefing (FR-002).
+- **0068/A6:** FR-008 changes the answer of the existing request "who am I" of the 0002 hierarchy protocol, which today holds the id alone. The plan updates that protocol contract; the old answer is not kept beside the new one, and the id stays in the answer.
+- **0068/A7:** The parts that FR-009 never cuts fit within 8,192 characters at the longest names that 0001 and 0002 allow; the plan checks this with names at their limits.
+- **0068/A8:** A briefing passed as a first prompt can show in the process list of the person's own machine. It holds no call credential, no hook secret, and no secret value (FR-001), so nothing secret shows there.
+- **0068/A9 (dependency):** Change 0069 (flat mascots, not yet on main) also modifies 0031/FR-005: it adds the small mascot of the agent (0069/FR-003) at the head of the header. This change adds to 0031/FR-005 only the briefing section in the Details tab and the persona in the Settings tab. The change that ships second restates 0031/FR-005 on the text of the other and keeps both: the 0069 text with these clauses added, and "(modified by 0068 and 0069)".
+
+### Out of scope
+
+- Usage, limits, compaction, and any other thing that the CLIs do themselves.
+- A server kind for `pi`; the change that adds it names its briefing way. How `agy` starts and continues its sessions (PB-7).
+- A briefing for a program that is not a known kind, and telling a CLI from a shell in such a command.
+- A per-agent setting for the CLI's own messaging between sessions.
+- A persona in templates (0009) or in the Organization view (Clarifications).
+- A history of all briefings an agent got; the action record keeps one entry per briefing, and the section shows the last.
+- Waking an asleep agent for a briefing update (0018 A10).
+- A request for an agent to read the briefing or persona of another agent.
+
+### Deviations
+
+- Deviation 2 (FR-002): on Windows, when a CLI starts through a batch file, an npm `.cmd` shim included, the office uses the way `typed`, because a multi-line argument cannot pass the command interpreter unchanged and FR-002 forbids a shell. The briefing section names this reason. Accepted with the approval of the plan.
+- Deviation 1 (FR-002, D3): at a continued `claude` session the office puts one briefing update into the queue, because the CLI keeps the instructions of the first start. Taken without the resume probe of T2: decided on the owner's behalf on 2026-12-17, because the owner could not run the probes on the release day. The queue route works whether or not the resumed session reads a new start text; revisit after the release with the probe.
+- Deviation 3 (FR-003): the briefing says not to use the CLI's own messaging of `claude`, and nothing turns it off. Taken without the messaging probe of T2: decided on the owner's behalf on 2026-12-17, for the same reason; SC-002 then depends on the model following the briefing. Revisit after the release with the probe.
+- Deviation 4 (FR-006): the office backup of 0061 does not carry the persona, and no backup carries a given briefing. Backup file format 1 was fixed before this change, and a new field needs a new format version, which is out of the scope of this change. A restored office has its agents without personas; the next session start gives each agent a new briefing. Decided on the owner's behalf on 2026-12-17; a later format version carries the persona.
+- Deviation 5 (A1, SC-001, SC-002, SC-004): the A1 rows of `codex`, `gemini`, `opencode`, and `agy`, SC-002 (10 runs of the owner test), and the real-program halves of SC-001 and SC-004 did not run before the ship, because they need the signed-in programs and the owner's accounts. The stub-program halves pass in the host tests, and the way of each kind rests on the offline option checks of D2. Decided on the owner's behalf on 2026-12-20; revisit with an owner card that holds the exact commands.
+- **Gap: the owner checks with the real programs are open.** The A1 rows of `codex`, `gemini`, `opencode`, and `agy`, SC-002 (10 runs of the owner test), and the real-program halves of SC-001 and SC-004 did not run before the ship (Deviation 5). They were waived as a merge blocker on the owner's behalf on 2026-12-20; an owner card holds the exact commands.
+
+## Change 0073: CEO office guide
+
+### Intent
+
+A CEO agent that the office starts knows the office only as far as the briefing of 0068 tells it: its own name, role, lead, members, and the office channel. It does not know what a project, a team, a temp, the board, or a schedule is, which requests a CEO may send, what stays with the person, or how holds and limits refuse it. The person who wants to build and run the whole organization through the CEO (projects, teams, leads, members, moves, renames, and the CLI settings of agents) has to teach the office to each new CEO by hand. This change gives every CEO a default guide to the office as part of its briefing, lets the person change that guide only after a deliberate approval step, and lets the person restore the default at any time.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| CEO, team lead, member, project, team, temp, directive, report | As defined in 0002 and 0020. |
+| Briefing, briefing update, session start | As defined in 0068. |
+| CEO guide | The text that the office adds to the briefing of each CEO agent after the facts of 0068/FR-001. It teaches the office and how a CEO works in it. |
+| Default guide | The CEO guide text that comes with the app version. |
+| Custom guide | A CEO guide text that the person saved in place of the default guide. |
+| Approval step | The deliberate confirmation that the person gives before the office lets the person change the guide (FR-004). |
+
+### Requirements
+
+- **0073/FR-001** (US1): WHEN the office builds the briefing of an agent with the role CEO, THE SYSTEM SHALL add the CEO guide after the facts of 0068/FR-001, and, WHERE a request depends on an office switch (0035, 0037, 0074), the default guide SHALL say that the office may refuse it while the switch is off, and SHALL name the structure switch "Agents may change the office structure" (0074/FR-006) for the requests of 0074; the default guide SHALL name: what the office is and how its parts relate (project, team, role, agent, temp, directive, report, board, schedule); the requests that a CEO may send, each with one example, and only those that the running office answers, which for the whole organization are: to read the structure; to create and rename projects and teams; to create team leads and members; to move teams, change a team's lead, and move agents between teams; to change the name, command, working folder, and project of any agent of its subtree, except that the command, working folder, and project of an agent that holds a secret grant stay with the person (0037/FR-008); to start, stop, and continue agents, read their earlier sessions, and give them tasks and directives; and to read the board and the schedules; what the CEO does on its own (all of these) and what it asks the person to confirm (a delete or an archive of a project, a team, or an agent, a restore or a permanent delete of an archived agent, a grant of a secret, and a change of its own command or working folder, each as a request that waits for the person in Needs you), and what only the person does (settings, creating a CEO, holds, accepting an item); how a hold, a limit, and a refusal show; and how a CEO asks the person for a decision.
+- **0073/FR-002** (US1): THE SYSTEM SHALL add no CEO guide to the briefing of an agent that is not a CEO (a temp never has the role CEO, 0020), and SHALL give a change of the guide to a running CEO as the briefing update of 0068/FR-004 (FR-007 says when).
+- **0073/FR-003** (US2): THE SYSTEM SHALL show the guide in a "CEO guide" card, the first card of the Agents group of Settings (MODIFIED 0049/FR-001), with its source ("Default" or "Custom") and its length, read-only until the approval step is given.
+- **0073/FR-004** (US2): WHEN the person asks to edit the guide, THE SYSTEM SHALL show what the guide does and what a wrong edit causes, and SHALL make the text editable only after the person confirms; WHILE the person has not confirmed, THE SYSTEM SHALL keep the text read-only and keep the guide unchanged.
+- **0073/FR-005** (US2): THE SYSTEM SHALL accept a custom guide of at most 4,000 characters with line breaks and no other control character (C0, DEL, or C1); IF a custom guide breaks a rule or is blank, THEN THE SYSTEM SHALL refuse the save, name the rule, and keep the earlier guide.
+- **0073/FR-006** (US3): THE SYSTEM SHALL offer "Reset to default" while the guide is custom, SHALL ask for a confirmation that names the effect on every CEO, and SHALL restore the default guide only after the confirmation.
+- **0073/FR-007** (US2, US3): WHEN the person saves a custom guide or resets it, THE SYSTEM SHALL record the old and the new text, with stored secret values replaced (0026/FR-012) and in visible form (0015/FR-003), with the person as actor, and SHALL show the new guide to each running CEO.
+- **0073/FR-008** (US2): THE SYSTEM SHALL let only the person change the guide: IF an agent asks to read or change the guide through the agent channel, THEN THE SYSTEM SHALL refuse the request and record the refusal (0002/FR-009).
+- **0073/FR-009** (US1): THE SYSTEM SHALL keep the briefing at most 8,192 characters under 0068/FR-009 with the guide counted in, and SHALL cut the guide only after the persona and from its end, so that the briefing never loses the office channel rule or the request names of 0068/FR-001; a cut guide SHALL name itself in the note of 0068/FR-009 as "guide".
+- **0073/FR-010** (US1, US2): THE SYSTEM SHALL replace each stored secret value in the guide as 0026/FR-012 does and SHALL show the guide in visible form (0015/FR-003) in the briefing and in Settings; WHILE the guide is the default guide and the app has a newer default, THE SYSTEM SHALL use the newer one, and WHILE the guide is custom, THE SYSTEM SHALL keep it and show "A newer default guide exists" with a way to read it.
+
+This change modified 0068/FR-001, 0068/FR-004, 0068/FR-009, and 0068/SC-009 of Change 0068 above, which hold the final text with the tag "(modified by 0073)". It also modified 0049/FR-001; the final text is under [Change 0049](settings-and-about.md), Requirements.
+
+### Preserved behaviors
+
+- **0073/PB-1:** The briefing of 0068/FR-001 keeps its parts and its order; the guide only follows them.
+- **0073/PB-2:** The office writes nothing in a CLI's configuration files or folders (0001/FR-021); the guide reaches the CLI only in the briefing way of 0068/FR-002.
+- **0073/PB-3:** The rules of the agent channel stay as they are (0002/FR-008, 0002/FR-009): the guide only tells the CEO what it may do, and the office still checks each request.
+- **0073/PB-4:** The Safety group keeps its content (0049/FR-011, as 0074 modifies it); the CEO guide is a card of the Agents group, not of the Safety group.
+
+### User experience
+
+- **Flow:** Settings gets a "CEO guide" card as the first card of the Agents group: a heading, a line with the source and the length, the guide text, and the actions "Edit" and "Reset to default". "Edit" opens the approval step as a dialog (the pattern of 0045) with the risk text and the actions Cancel and "I understand, edit". After the approval the text is a multi-line field with a count "n of 4,000" and the actions Save and Cancel. The approval holds only until the person saves or cancels.
+- **States:**
+  - Default: source "Default", read-only text, "Reset to default" off with the reason "The guide is already the default" (US3 scenario 3).
+  - Custom: source "Custom", "Reset to default" on, and the note "A newer default guide exists" when FR-010 says so.
+  - Editing: the field with the count; Save is on only with a valid text.
+  - Refused save: the field keeps the text, names the rule (FR-005).
+  - Reset confirm: a dialog that names the effect and offers Cancel and Reset.
+  - Failed save or reset: an error text that names the reason; nothing changed.
+- **Accessibility:** every state shows as text (0001/FR-028). The approval dialog, the field, its count, and the reset dialog work with the keyboard alone. The dialog focuses its safe action (Cancel) first. A screen reader reads the source before the text and the count when it passes 3,800.
+
+### Key entities
+
+- **CEO guide:** one office-wide text with a source (default or custom), a length, and a record of its changes. Identity: the one guide of the office. Relation: part of the briefing of each CEO (0068).
+
+### Success criteria
+
+- **0073/SC-001:** For a new CEO in an office with no custom guide, 1 of 1 briefing holds the default guide after the facts, and for a team lead, a member, and a temp, 0 of 3 briefings hold a guide.
+- **0073/SC-002:** A read of the default guide text finds each of the 5 topics of FR-001 (the parts of the office, the requests with an example each, what the CEO does on its own and what it asks the person to confirm, how refusals show, how to ask the person) under its own heading or paragraph (5 of 5), finds each of the 7 groups of organization tools of FR-001 (read the structure; projects and teams; leads and members; moves and leads; settings of agents; start, stop, continue, tasks, directives; board and schedules) named by at least one request name (7 of 7), and finds the structure switch and each of the 6 confirmed actions of FR-001 named (7 of 7). The independent test of US1 is run once with a real CEO by the person, and passes when the answer names (a) what a project, a team, and a role are here, (b) at least 3 request names, (c) one thing the CEO does on its own, (d) one thing it asks the person to confirm, and (e) one thing only the person does (5 of 5 points).
+- **0073/SC-003:** The text becomes editable in 0 cases without the approval step, and becomes editable in 1 of 1 case after it.
+- **0073/SC-004:** After a reset and its confirmation, 1 of 1 next CEO briefing holds exactly the default guide; after a cancel, 1 of 1 holds the custom guide.
+- **0073/SC-005:** Of 5 refused saves (4,001 characters, a C0 character, DEL, a C1 character, a blank text), 5 of 5 name the rule and keep the earlier guide.
+- **0073/SC-006:** A request of an agent for the guide is refused and recorded in 1 of 1 attempts.
+- **0073/SC-007:** For a guide that makes the briefing pass 8,192 characters, 1 of 1 briefing is at most 8,192 characters, holds the office channel rule and the request names, and ends with a note that names "guide".
+- **0073/SC-008:** A save and a reset each add one action record entry with the person as actor and the texts with secrets replaced (2 of 2), and each reaches 1 of 1 running CEO as a briefing update; the guide shows its source and length in 1 of 1 states of FR-003; a newer default shows the note of FR-010 for a custom guide (1 of 1).
+
+### Edge cases
+
+| Case | Kind | Required behavior |
+|---|---|---|
+| The office has no CEO. | Empty | The guide still shows and edits in Settings; no briefing carries it (FR-003). |
+| The person edits the guide while a CEO runs. | Concurrent | The CEO gets one briefing update with the new text (FR-007, 0068/FR-004). |
+| The person saves while the previous save is still being kept. | Concurrent | The later save wins and both are recorded (FR-007). |
+| The custom guide holds a stored secret value. | Invalid | The briefing shows `[secret NAME]`; the stored guide is unchanged (FR-010). |
+| The person closes the dialog or the window during the approval step. | Boundary | Nothing changes; the next edit asks for the approval again (FR-004). |
+| A new app version brings a new default and the guide is custom. | Boundary | The custom guide stays and the note "A newer default guide exists" shows (FR-010). |
+| The guide and the persona together pass the briefing limit. | Boundary | The persona is cut first, then the end of the guide (FR-009). |
+| An agent asks to change the guide. | Unauthorized | Refused and recorded (FR-008). |
+
+### Assumptions
+
+- **0073/A1 (expert approval):** The product has no "expert" role. The default is that the person gives the approval in a dialog that names the risk (FR-004); no second person and no password are needed. Decided on the owner's behalf (2026-12-17; the owner may overturn): "expert approval" is this confirmation dialog that explains the risk before a changed guide is saved, and there is no separate expert mode for the guide. The Expert mode of 0079 is a different switch: it belongs to one agent and opens only that agent's own system prompt, not the guide.
+- **0073/A2:** One guide serves the whole office. A guide per project or per CEO is not part of this change.
+- **0073/A3:** The limit of 4,000 characters leaves room in the briefing limit of 8,192 for the facts, the persona, and the request lines of 0068.
+- **0073/A4:** The default guide text is written in plain English and is part of the app. Its exact words are a plan decision; FR-001 fixes what it must cover.
+- **0073/A5:** The guide goes to the CEO in the way that its CLI takes the briefing (0068/FR-002); an agent whose briefing way is `none` gets no guide, for the reason that 0068/FR-005 shows.
+
+### Out of scope
+
+- Briefing text for team leads and members beyond what 0068 gives them.
+- A guide per agent or per project, and a library of guide versions (0079 adds a system prompt for one agent, which takes the place of the guide for that agent only).
+- A second approver or a password for the edit.
+- New requests that a CEO may send, and the rules that decide which of them wait for the person (0074); this change only teaches them.
+
+### Clarifications
+
+- Q: Which Settings group holds the CEO guide? Answer: the Agents group, as its first card; the Safety group keeps the switches of 0035, 0037, and 0074 (FR-003, PB-4). Review of 2026-12-18.
+- Q: What does "expert approval" for a changed CEO briefing mean? Answer: a confirmation dialog that explains the risk before the changed guide is saved; there is no separate expert mode for the guide (FR-004, A1); the Expert mode of 0079 is a switch of one agent for its own system prompt. Decided on the owner's behalf, owner may overturn.
+- Q: What does "read" mean in FR-008, given that a CEO carries the guide in its own briefing? Answer: "read" means a `ceo_guide.*` request. The CEO's own briefing and `agent.whoami` carry the guide (FR-001), and no answer to a team lead, a member, a temp, or an agent with no role carries it; a request of an agent to read or change the guide alone is refused and recorded. Decided on the owner's behalf, owner may overturn.
+
+### Deviations
+
+Deviation 1 (FR-007, FR-010): the office backup of 0061 does not carry the CEO guide. Backup file format 1 was fixed before this change, and a new line needs a new format version, which is out of the scope of this change. A restored office has the default guide until the person saves a custom guide again. Decided on the owner's behalf; a later format version carries it.
+- **Gap: the owner checks with a real CEO are open.** SC-002 (10 runs of the independent test of US1 with a signed-in `claude` CEO, scored on 5 points) and the real-program halves of SC-001 and SC-004 did not run before the ship, because they need the owner's signed-in CLI. The default guide is proven by the text tests (5 of 5 topics, 7 of 7 groups, 7 of 7 switch and confirmed actions) and by the host tests, which send each request name of the guide as a CEO. A failed point of the owner's runs revises the wording of the default guide and raises `DEFAULT_CEO_GUIDE_VERSION`.
+
+## History
+
+Each line is a change that was folded into this file, with the date its spec was archived.
+
+- 0068-agent-briefing - 2026-12-20 - new capability; modified 0031/FR-005
+- 0073-ceo-office-guide - 2026-12-21 - modified 0068/FR-001, 0068/FR-004, 0068/FR-009, 0068/SC-009, and 0049/FR-001

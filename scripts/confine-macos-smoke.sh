@@ -9,8 +9,10 @@
 # It makes a scratch data folder, runs each command under the profile that a
 # session gets, and prints one line per check. Every line must say "ok"
 # before the switch of the macOS hiding is turned on; a failing `ps` or
-# `git` means `process-info*` leaves the profile (D4).
+# `git` means `process-info*` leaves the profile (D4). The script exits 1
+# when any check fails, else 0.
 set -u
+failed=0
 
 program="${1:?usage: $0 <path to office-harnessd>}"
 scratch="$(mktemp -d)"
@@ -28,6 +30,7 @@ check() {
     echo "$name: ok"
   else
     echo "$name: FAILED"
+    failed=1
   fi
 }
 
@@ -36,6 +39,7 @@ refused() {
   shift
   if (cd "$data_folder/worktrees/agent" && sandbox-exec -p "$profile" "$@") >/dev/null 2>&1; then
     echo "$name: FAILED (allowed)"
+    failed=1
   else
     echo "$name: ok (refused)"
   fi
@@ -50,3 +54,5 @@ refused "read the token" cat "$data_folder/private/token"
 refused "list the private folder" ls "$data_folder/private"
 refused "write server.json" sh -c "echo x >> '$data_folder/server.json'"
 refused "rename the data folder" mv "$data_folder" "$scratch/moved"
+
+exit "$failed"

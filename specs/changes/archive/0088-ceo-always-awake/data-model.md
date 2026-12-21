@@ -1,6 +1,6 @@
 # Data model: the CEO stays awake (0088)
 
-The agent store gets one new column and one new table, in the agent migration `0018_agent_keep_awake.sql`, listed after `0017_agent_approved_settings.sql` in `SCRIPTS`. No other module stores anything new. The startup report is not stored (D7 of the plan).
+The agent store gets one new column and one new table, in the agent migration `0019_agent_keep_awake.sql`, listed after `0018_agent_ceo_guide.sql` in `SCRIPTS`. No other module stores anything new. The startup report is not stored (D7 of the plan).
 
 ## Keep-awake switch (FR-001)
 

@@ -21,6 +21,10 @@ import {
   type Session,
 } from "../models/agent";
 import type { ArchivedAgent } from "../models/archive";
+import {
+  BRIEFING_BAD_ANSWER_TEXT,
+  type BriefingView,
+} from "../models/briefing";
 import type { DefinitionChanges } from "../models/definition";
 import type { PendingChange } from "../models/pending-change";
 import {
@@ -45,6 +49,7 @@ import {
   EVENT_AGENT_RESTORED,
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
+  EVENT_BRIEFING_CHANGED,
   EVENT_CLIENT_RESYNC,
   EVENT_DEFINITION_CHANGED,
   EVENT_HOOK_CHANGED,
@@ -57,6 +62,7 @@ import {
   readAgentChanged,
   readAgentDeleted,
   readAgentRestored,
+  readBriefingChanged,
   readDefinitionChanged,
   readHookEvent,
   readKeepAwakeEvent,
@@ -85,6 +91,13 @@ export interface Notice {
   isNote?: boolean;
 }
 
+/** The Briefing section's own read: its failure never fails the details (0068/FR-005). */
+export interface BriefingRead {
+  phase: "loading" | "ready" | "failed";
+  failure: string | null;
+  view: BriefingView | null;
+}
+
 export interface AgentDetails {
   agentId: string;
   phase: "loading" | "ready" | "failed";
@@ -92,6 +105,7 @@ export interface AgentDetails {
   additions: AdditionsView | null;
   sessions: Session[];
   actions: ActionEntry[];
+  briefing: BriefingRead;
 }
 
 export interface OfficeSnapshot {
@@ -134,6 +148,12 @@ export const INITIAL_OFFICE: OfficeSnapshot = {
   details: null,
   notice: null,
   isBusy: false,
+};
+
+const BRIEFING_LOADING: BriefingRead = {
+  phase: "loading",
+  failure: null,
+  view: null,
 };
 
 export const REQUEST_FAILED = "The request failed.";
@@ -202,6 +222,35 @@ export function createOfficeController(
     }
   }
 
+  // An older answer must not land after a newer one, for example when an
+  // event asks for the briefing again while a read is open.
+  let briefingReads = 0;
+
+  /**
+   * Reads the briefing of the agent whose details are open. A read that an
+   * event asks for keeps the shown briefing until the answer comes, so the
+   * section does not flicker (0068 D14).
+   */
+  async function loadBriefing(agentId: string): Promise<void> {
+    const read = ++briefingReads;
+    const isCurrent = () => read === briefingReads;
+    try {
+      const view = await service.briefing(agentId);
+      if (!isCurrent()) return;
+      updateDetails(agentId, {
+        briefing:
+          view === null
+            ? { phase: "failed", failure: BRIEFING_BAD_ANSWER_TEXT, view: null }
+            : { phase: "ready", failure: null, view },
+      });
+    } catch (rejection) {
+      if (!isCurrent()) return;
+      updateDetails(agentId, {
+        briefing: { phase: "failed", failure: describe(rejection), view: null },
+      });
+    }
+  }
+
   function showDetails(agentId: string): void {
     update({
       selectedAgentId: agentId,
@@ -212,9 +261,11 @@ export function createOfficeController(
         additions: null,
         sessions: [],
         actions: [],
+        briefing: BRIEFING_LOADING,
       },
     });
     void loadDetails(agentId);
+    void loadBriefing(agentId);
   }
 
   async function refreshSessions(agentId: string): Promise<void> {
@@ -397,6 +448,17 @@ export function createOfficeController(
     if (lost) onNotificationsLost();
   }
 
+  /**
+   * The server tells the briefing section only about an agent that was given
+   * a briefing, so a persona or a name that changes for an agent that never
+   * ran reads the section again here (0068/FR-005).
+   */
+  function handleDefinitionChanged(event: ServerEvent): void {
+    const changed = readDefinitionChanged(event);
+    update({ agents: withDefinition(snapshot.agents, changed) });
+    if (snapshot.details?.agentId === changed.id) void loadBriefing(changed.id);
+  }
+
   function handleEvent(event: ServerEvent): void {
     switch (event.type) {
       case EVENT_AGENT_STATUS:
@@ -406,9 +468,7 @@ export function createOfficeController(
           agents: upsertAgent(snapshot.agents, readAgentChanged(event)),
         });
       case EVENT_DEFINITION_CHANGED:
-        return update({
-          agents: withDefinition(snapshot.agents, readDefinitionChanged(event)),
-        });
+        return handleDefinitionChanged(event);
       case EVENT_AGENT_LINE: {
         const agentId = event.agent_id as string;
         return update({
@@ -450,6 +510,11 @@ export function createOfficeController(
           actions: actionRecord.merge(details.actions, entry),
         });
       }
+      case EVENT_BRIEFING_CHANGED: {
+        const agentId = readBriefingChanged(event);
+        if (snapshot.details?.agentId === agentId) void loadBriefing(agentId);
+        return;
+      }
       case EVENT_PROJECT_CHANGED:
         return void refreshProjects();
       case EVENT_CLIENT_RESYNC:
@@ -480,8 +545,10 @@ export function createOfficeController(
       const isKnown = [...agents, ...archivedAgents].some(
         (agent) => agent.id === selected,
       );
-      if (isKnown) await loadDetails(selected);
-      else update({ selectedAgentId: null, details: null });
+      if (isKnown) {
+        void loadBriefing(selected);
+        await loadDetails(selected);
+      } else update({ selectedAgentId: null, details: null });
     } catch (rejection) {
       update({ phase: "failed", failure: describe(rejection) });
     }
@@ -520,6 +587,14 @@ export function createOfficeController(
     select(agentId: string): void {
       if (snapshot.selectedAgentId === agentId) return;
       showDetails(agentId);
+    },
+
+    /** Reads the briefing again, after the section's own failure (0068/FR-005). */
+    retryBriefing(): void {
+      const agentId = snapshot.selectedAgentId;
+      if (agentId === null) return;
+      updateDetails(agentId, { briefing: BRIEFING_LOADING });
+      void loadBriefing(agentId);
     },
 
     /** Shows one note in the panel, as the failures do; a note has no Report button. */
@@ -725,6 +800,13 @@ export function createOfficeController(
         update({ isBusy: false });
       }
     },
+
+    /** Sets the persona; blank text clears it. A refusal names the rule and the old persona stays (0068/FR-006). */
+    savePersona: (agentId: string, persona: string): Promise<FailureText> =>
+      submit(async () => {
+        const saved = await service.setPersona(agentId, persona);
+        update({ agents: withDefinition(snapshot.agents, saved) });
+      }),
 
     /** The pending own change of an agent; null when the read failed. */
     readPendingChange: async (

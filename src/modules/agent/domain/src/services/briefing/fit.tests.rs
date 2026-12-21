@@ -33,6 +33,7 @@ fn parts(
             .iter()
             .map(|name| request(name, example_chars))
             .collect(),
+        guide: None,
     }
 }
 
@@ -42,10 +43,23 @@ fn length(briefing: &Briefing) -> usize {
 
 /// The shortest text that the parts can give: everything cut.
 fn floor_of(parts: &BriefingParts) -> usize {
-    length(&render(parts, Kept::without_cuttable(0)))
+    length(&render(parts, Kept::without_cuttable(0, 0)))
 }
 
 const ALL_CUT: [CutPart; 3] = [CutPart::MemberNames, CutPart::RequestExamples, CutPart::Persona];
+const ALL_CUT_WITH_GUIDE: [CutPart; 4] = [
+    CutPart::MemberNames,
+    CutPart::RequestExamples,
+    CutPart::Persona,
+    CutPart::Guide,
+];
+
+/// `parts` with a guide of `guide_chars` characters, a letter that no other
+/// part holds.
+fn with_guide(mut parts: BriefingParts, guide_chars: usize) -> BriefingParts {
+    parts.guide = Some("Z".repeat(guide_chars));
+    parts
+}
 
 #[test]
 fn a_briefing_under_the_limit_has_nothing_cut_and_no_note() {
@@ -132,6 +146,80 @@ fn stop_four_cuts_the_whole_persona_when_nothing_of_it_fits() {
 }
 
 #[test]
+fn stop_five_cuts_the_guide_from_its_end_after_the_persona_is_gone() {
+    let floor = floor_of(&with_guide(parts(0, 100, 3, 40, 2_500), 4_000));
+    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor - 400, 100, 3, 40, 2_500), 4_000);
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, ALL_CUT_WITH_GUIDE);
+    assert_eq!(length(&briefing), BRIEFING_MAX_CHARS);
+    assert!(!briefing.text.contains("Your persona:"));
+    assert!(briefing.text.contains(&"Z".repeat(300)));
+    assert!(!briefing.text.contains(&"Z".repeat(400)));
+    assert!(briefing.text.ends_with(
+        "This briefing was shortened (member names, request examples, persona, guide). Ask the office who you are for the rest."
+    ));
+}
+
+#[test]
+fn stop_six_cuts_the_whole_guide_when_nothing_of_it_fits() {
+    let floor = floor_of(&with_guide(parts(0, 100, 3, 40, 2_500), 4_000));
+    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor, 100, 3, 40, 2_500), 4_000);
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, ALL_CUT_WITH_GUIDE);
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+    assert!(!briefing.text.contains('Z'));
+}
+
+#[test]
+fn the_guide_is_cut_only_after_the_persona_is_gone() {
+    let floor = floor_of(&with_guide(parts(0, 1, 3, 40, 2_500), 3_000));
+    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor - 2_000, 1_000, 3, 40, 2_500), 3_000);
+
+    let briefing = fit(&input);
+
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+    assert!(briefing.cut_parts.contains(&CutPart::Persona));
+    assert!(!briefing.cut_parts.contains(&CutPart::Guide));
+    assert!(briefing.text.contains(&"Z".repeat(3_000)));
+}
+
+#[test]
+fn a_guide_that_fits_is_kept_whole_with_no_note() {
+    let briefing = fit(&with_guide(parts(10, 0, 3, 40, 80), 3_000));
+
+    assert_eq!(briefing.cut_parts, []);
+    assert!(briefing.text.ends_with(&"Z".repeat(3_000)));
+}
+
+#[test]
+fn a_guide_cut_never_splits_a_secret_placeholder() {
+    let placeholder = "[secret SOME_LONG_NAME]";
+    let floor = floor_of(&with_guide(parts(0, 0, 0, 0, 80), 400));
+    let mut dropped_whole = false;
+    for slack in 0..60 {
+        let mut input = parts(BRIEFING_MAX_CHARS - floor - 150 - slack, 0, 0, 0, 80);
+        input.guide = Some(format!("{}{placeholder}{}", "a".repeat(40), "b".repeat(300)));
+
+        let briefing = fit(&input);
+
+        assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+        assert_eq!(
+            briefing.text.matches("[secret").count(),
+            briefing.text.matches(placeholder).count(),
+            "a placeholder was split at slack {slack}"
+        );
+        dropped_whole |= briefing.cut_parts.contains(&CutPart::Guide)
+            && !briefing.text.contains("[secret")
+            && briefing.text.contains(&"a".repeat(40));
+    }
+    assert!(dropped_whole, "no slack put the cut inside the placeholder");
+}
+
+#[test]
 fn the_parts_that_are_never_cut_stay_in_every_shortened_briefing() {
     let floor = floor_of(&parts(0, 1, 3, 40, 2_500));
     for input in [
@@ -214,11 +302,17 @@ fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
     assert_eq!(CutPart::MemberNames.label(), "member names");
     assert_eq!(CutPart::RequestExamples.label(), "request examples");
     assert_eq!(CutPart::Persona.label(), "persona");
+    assert_eq!(CutPart::Guide.label(), "guide");
 }
 
 #[test]
 fn a_cut_part_reads_back_from_its_stored_word() {
-    for part in [CutPart::MemberNames, CutPart::RequestExamples, CutPart::Persona] {
+    for part in [
+        CutPart::MemberNames,
+        CutPart::RequestExamples,
+        CutPart::Persona,
+        CutPart::Guide,
+    ] {
         assert_eq!(CutPart::parse(part.as_str()), Some(part));
     }
     assert_eq!(CutPart::parse("member names"), None);

@@ -52,7 +52,7 @@ office-harnessd agent-call agent.whoami
 }
 ```
 
-The request takes no target: it answers only about the agent that asks. `role` is `ceo`, `lead`, `member`, `temp`, or `none`; `team` and `persona` are `null` when the agent has none; `lead` is the word `person` when the person is the lead; `members` lists all direct members that are not archived, with the status of each. Every text in the answer holds `[secret NAME]` in place of a saved secret value and shows a control character as a visible symbol. The answer names no agent outside the lead, the agent itself, and its own subtree. The shapes and the refusals are in `specs/changes/active/0068-agent-briefing/contracts/agent-channel.md`.
+The request takes no target: it answers only about the agent that asks. `role` is `ceo`, `lead`, `member`, `temp`, or `none`; `team` and `persona` are `null` when the agent has none; `lead` is the word `person` when the person is the lead; `members` lists all direct members that are not archived, with the status of each. Every text in the answer holds `[secret NAME]` in place of a saved secret value and shows a control character as a visible symbol. The answer names no agent outside the lead, the agent itself, and its own subtree. The shapes and the refusals are in `specs/changes/archive/0068-agent-briefing/contracts/agent-channel.md`.
 
 The command works the same in every supported CLI, because it is an ordinary program and the credential lives in the session environment, which the CLI and everything that it starts share. An agent runs it as a shell command in its session, in the way that its CLI runs shell commands. Outside a session the environment has no credential, so the command exits with code 2.
 
@@ -109,6 +109,12 @@ A hold or a limit can refuse these requests as well. The answer is `refused`, an
 The agent decides whether to try again. See [Holding the office and limiting agents](organizing-agents.md#holding-the-office-and-limiting-agents).
 
 An agent acts only within its own descendants: the agents under it in the tree. When the actions of that list arrive, a request about an agent that is not the asking agent's descendant will be refused and recorded.
+
+## The CEO guide
+
+An agent whose role is CEO gets a guide to the office as the last part of its briefing, after the facts and the request lines. The guide says what a project, a team, and a role are here, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. It comes with the app. You read it in the "CEO guide" card of the "Agents" group in the "Settings" view, change it only after a confirmation, and restore the default at any time. A team lead, a member, a temp, and an agent with no role get no guide.
+
+The guide is yours to change. The requests `ceo_guide.get`, `ceo_guide.save`, and `ceo_guide.reset` are refused for an agent with "only the person does this", and the refusal is recorded. A CEO reads the guide only as a part of its briefing, in its start instructions, in a briefing update, and in the `briefing` field of the answer of `agent.whoami`. Each secret value in the guide is replaced by `[secret NAME]`. A change adds one `guide_change` entry to the action record, with the old and the new text, and reaches a running CEO as a briefing update within two seconds. The guide counts in the 8,192 characters of the briefing and is cut from its end after the persona.
 
 ## Secrets for agents
 

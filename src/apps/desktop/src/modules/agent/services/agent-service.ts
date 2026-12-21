@@ -16,6 +16,7 @@ import {
   readRestoreResult,
   type ArchiveExpectation,
 } from "../models/archive";
+import { readBriefing } from "../models/briefing";
 import type { DefinitionChanges } from "../models/definition";
 import { readPendingChange } from "../models/pending-change";
 import {
@@ -125,6 +126,15 @@ export function createAgentService(client: CoreClient) {
     /** The keep-awake switch of a CEO (0088, FR-001). */
     setKeepAwake: async (agentId: string, on: boolean) =>
       (await send("agent.keep_awake.set", { agent_id: agentId, on })) as Agent,
+    /** Sets the persona; blank text clears it (0068 D6). The answer is the agent. */
+    setPersona: async (agentId: string, persona: string) =>
+      (await send("agent.persona.set", {
+        agent_id: agentId,
+        persona,
+      })) as Agent,
+    /** The Briefing section of an agent; null for an answer of another shape (0068 D14). */
+    briefing: async (agentId: string) =>
+      readBriefing(await send("agent.briefing.get", { agent_id: agentId })),
     /** The own change that waits for the agent to stop (0074). */
     pendingChange: async (agentId: string) =>
       readPendingChange(

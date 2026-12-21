@@ -22,19 +22,21 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::Briefings;
 use agent_application::common::interfaces::{
-    ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
-    FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
-    SessionKeys, SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate,
-    TaskStore, TerminalHost,
+    ActionRecorder, AdditionsStore, AgentStore, CeoGuideStore, CliAdapter, CliAdapters, Clock,
+    DiffRequest, FailureReporter, FileView, FileViewError, OfficeActionRecorder, Presence,
+    PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence, SessionProcessStore,
+    SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
 };
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, BriefingState, BriefingView, ChangeDelivery, ChangeList,
-    CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, PrepareLaunch, PreparedLaunch,
-    ProbeError, ProcessKind, SessionProcess, StartTerminal, StoredProcess,
+    CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, OfficeActionEntry,
+    PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionProcess, StartTerminal,
+    StoredCeoGuide, StoredProcess,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -56,7 +58,7 @@ use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, Objective,
     ProjectId, SessionId, Settings, TaskDeliveryId, TaskSessionId, TaskSource, TaskText, TempMark,
 };
-use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
+use kernel::{Actor, AgentId, ArchiveSetId, NoRedaction, Timestamp};
 use serde_json::{Value, json};
 use wire::{Request, Response};
 
@@ -754,6 +756,42 @@ fn current_task_handler(stores: &FakeStores) -> CurrentTaskHandler {
     CurrentTaskHandler::new(Arc::clone(&stores.sessions), Arc::clone(&stores.tasks))
 }
 
+#[derive(Default)]
+struct MemoryGuide(Mutex<Option<StoredCeoGuide>>);
+
+impl CeoGuideStore for MemoryGuide {
+    fn find(&self) -> Result<Option<StoredCeoGuide>, PortError> {
+        Ok(locked(&self.0).clone())
+    }
+
+    fn save(&self, guide: &StoredCeoGuide) -> Result<(), PortError> {
+        *locked(&self.0) = Some(guide.clone());
+        Ok(())
+    }
+
+    fn delete(&self) -> Result<(), PortError> {
+        *locked(&self.0) = None;
+        Ok(())
+    }
+}
+
+struct DroppingOfficeRecorder;
+
+impl OfficeActionRecorder for DroppingOfficeRecorder {
+    fn record(&self, _entry: &OfficeActionEntry) -> Result<(), PortError> {
+        Ok(())
+    }
+}
+
+fn guide_service(stores: &FakeStores) -> CeoGuideService {
+    CeoGuideService::new(
+        Arc::new(MemoryGuide::default()),
+        Arc::new(DroppingOfficeRecorder),
+        Arc::clone(&stores.clock),
+        Arc::new(NoRedaction),
+    )
+}
+
 fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
 }
@@ -836,6 +874,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.additions),
         ),
         get_briefing: briefing_handler(stores),
+        ceo_guide: guide_service(stores),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.projects),
@@ -853,12 +892,16 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
         worktree_status: WorktreeStatusHandler::new(Arc::clone(&stores.agents_trait), None),
-        file_view: FileViewHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.projects),
-            Arc::new(FakeFileView),
-        ),
+        file_view: file_view_handler(stores),
     }
+}
+
+fn file_view_handler(stores: &FakeStores) -> FileViewHandler {
+    FileViewHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.projects),
+        Arc::new(FakeFileView),
+    )
 }
 
 /// Lists an empty folder, refuses the path `escape`, and reads nothing else.
@@ -937,6 +980,7 @@ impl Briefings for ChangedBriefing {
         &self,
         _agent_id: AgentId,
         is_running: bool,
+        _command: &AgentCommand,
     ) -> Result<BriefingView, agent_application::common::errors::ApplicationError> {
         Ok(BriefingView {
             state: BriefingState::Changed,
@@ -2073,4 +2117,70 @@ fn a_wake_request_with_a_continue_only_that_is_not_a_boolean_is_invalid() {
     ));
 
     assert_eq!(failure_of(&handled).0, "invalid");
+}
+
+fn result_of(handled: &Handled) -> &Value {
+    let Response::Success { result, .. } = &handled.response else {
+        panic!("expected success, got {:?}", handled.response);
+    };
+    result
+}
+
+#[test]
+fn the_guide_requests_read_save_and_reset_the_guide_of_the_office() {
+    let (_, handlers) = single_agent_office();
+
+    let first = handlers.handle(&request("ceo_guide.get", &json!({})));
+    assert_eq!(result_of(&first)["source"], "default");
+    assert_eq!(result_of(&first)["has_newer_default"], false);
+    assert_eq!(result_of(&first)["saved_at"], Value::Null);
+
+    let saved = handlers.handle(&request(
+        "ceo_guide.save",
+        &json!({ "text": "Mine\r\nOnly" }),
+    ));
+    assert_eq!(result_of(&saved)["source"], "custom");
+    assert_eq!(result_of(&saved)["text"], "Mine\nOnly");
+    assert_eq!(result_of(&saved)["length"], 9);
+    assert_eq!(result_of(&saved)["default_text"], result_of(&first)["text"]);
+
+    let reset = handlers.handle(&request("ceo_guide.reset", &json!({})));
+    assert_eq!(result_of(&reset)["source"], "default");
+    assert_eq!(result_of(&reset)["text"], result_of(&first)["text"]);
+}
+
+#[test]
+fn a_refused_guide_save_names_the_rule_and_keeps_the_guide() {
+    let (_, handlers) = single_agent_office();
+    let saved = handlers.handle(&request("ceo_guide.save", &json!({ "text": "Mine" })));
+    assert!(matches!(saved.response, Response::Success { .. }));
+
+    for text in ["   ", "bell\u{7}"] {
+        let handled = handlers.handle(&request("ceo_guide.save", &json!({ "text": text })));
+        assert_eq!(failure_of(&handled).0, "invalid", "{text:?}");
+    }
+    let (_, message) = failure_of(&handlers.handle(&request(
+        "ceo_guide.save",
+        &json!({ "text": "a".repeat(4_001) }),
+    )));
+    assert_eq!(message, "A guide has at most 4,000 characters");
+
+    let kept = handlers.handle(&request("ceo_guide.get", &json!({})));
+    assert_eq!(result_of(&kept)["text"], "Mine");
+}
+
+#[test]
+fn the_guide_requests_refuse_a_field_they_do_not_take() {
+    let (_, handlers) = single_agent_office();
+
+    for (kind, fields) in [
+        ("ceo_guide.get", json!({ "text": "x" })),
+        ("ceo_guide.reset", json!({ "force": true })),
+        ("ceo_guide.save", json!({ "text": "x", "force": true })),
+        ("ceo_guide.save", json!({})),
+    ] {
+        let handled = handlers.handle(&request(kind, &fields));
+
+        assert_eq!(failure_of(&handled).0, "invalid", "{kind}");
+    }
 }

@@ -4,11 +4,13 @@
 //! channel (0068): which way reaches the CLI, the text, and its cut to the
 //! length limit. Pure: the facts come in, the text goes out.
 
+mod ceo_guide;
 mod fit;
 mod kind;
 mod text;
 mod who_am_i;
 
+pub use ceo_guide::{DEFAULT_CEO_GUIDE, DEFAULT_CEO_GUIDE_VERSION};
 pub use fit::{BRIEFING_MAX_CHARS, Briefing, CutPart};
 pub use kind::{
     BriefingKind, BriefingWay, WayChoice, briefing_arguments, briefing_kind, choose_way,

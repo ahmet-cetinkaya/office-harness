@@ -110,7 +110,10 @@ test.describe("Palette color scheme", () => {
     await expect
       .poll(() => tokensOf(page), { timeout: SCHEME_UPDATE_BUDGET_MS })
       .toEqual(SCHEMES.nord.light);
-    await page.getByRole("button", { name: "Reset to default" }).click();
+    await page
+      .getByRole("region", { name: "App icon color" })
+      .getByRole("button", { name: "Reset to default" })
+      .click();
     await expect
       .poll(() => tokensOf(page), { timeout: SCHEME_UPDATE_BUDGET_MS })
       .toEqual(SCHEMES["teal-navy"].light);

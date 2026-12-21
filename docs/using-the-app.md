@@ -51,6 +51,16 @@ Select a CEO and open the "Settings" tab of the agent region. The switch "Keep t
 
 The Details tab of the CEO and its row in the "Organization" view show the state, for example "awake", "starting again in 30 seconds (short run 1 of 3)", "stopped by you", "waiting: on hold", or "stopped trying after 3 short runs". The text changes without a reload. See [Keep a CEO awake](agent-lifecycle.md#keep-a-ceo-awake) for the rules.
 
+## Persona and briefing
+
+Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, or `agy`), it gives the agent a short briefing: its name, role, team, and project, its persona, its lead, its direct members, and how to use the office channel. A command of another kind gets no briefing.
+
+- **Persona.** A persona is text that you write for one agent: who it is, how it works, its tone. Write it in the "Persona" field of the new agent form, or change it in the "Persona" block of the Settings tab, in any status of the agent. The field shows a count, for example "300 of 2,000 characters". A persona has at most 2,000 characters, with line breaks and no other control character. A save that breaks a rule names the rule and keeps the old persona. An empty persona is no persona. "Save persona" does not touch the agent definition form.
+- **Briefing section.** The Details tab has a "Briefing" section under the waiting list. It shows the way that the briefing reached the agent and the time, then the text, which you can copy with "Copy briefing". For an agent that never ran, it shows the briefing that the agent gets at its next start. When the tree or a persona changes after the agent got its briefing, the section says so and says when the agent gets the new one: with the next briefing update, or at its next start. For a briefing that was shortened, it names the cut parts. For an agent that gets none, it says "This agent gets no briefing" and why.
+- **Secrets.** A saved secret value in a persona or a name shows as `[secret NAME]` in the briefing. The stored persona does not change.
+
+The shapes of the request and the event are in [the desktop requests](../specs/changes/archive/0068-agent-briefing/contracts/desktop-requests.md).
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in Settings, under Shortcuts, which lists every shortcut. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
@@ -97,6 +107,14 @@ The server stores the changes as the setting `app_shortcuts`: a JSON object from
 A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
 
 **Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+
+## CEO guide
+
+The "CEO guide" card is the first card of the "Agents" group of the "Settings" view. The guide is the text that the office tells each CEO agent after the facts of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A team lead, a member, and a temporary agent get no guide. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
+
+To change the guide, choose "Edit". A dialog says that a wrong edit can make every CEO misread the office. The text becomes editable only after "I understand, edit", and the approval ends when you save or cancel, so the next edit asks again. A custom guide has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. "Save" is off while the text breaks a rule, and the card names the rule. The office hides a stored secret value in the guide as `[secret NAME]`.
+
+A saved or reset guide reaches each running CEO within seconds and each new CEO at its start. "Reset to default" asks for a confirmation and is off while the guide is the default. When a new version of the app brings a newer default guide, a custom guide stays and the card says "A newer default guide exists", with "Read it" to show the new text. The backup of the office does not carry a custom guide: a restored office has the default guide until you save yours again.
 
 ## Office token and private files
 

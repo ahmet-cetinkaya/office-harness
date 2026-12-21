@@ -1057,6 +1057,187 @@ describe("archive services (0044)", () => {
     expect(result.restored[0]?.reason?.code).toBe("lead_not_active");
     expect(result.teamId).toBeNull();
   });
+  test("saving a persona stores what the server answers on that agent only", async () => {
+    const { client, requests } = fakeClient((kind, fields) =>
+      kind === "agent.persona.set"
+        ? { ...agent("a"), persona: "Be brief." }
+        : officeHandler([agent("a"), agent("b")])(kind, fields),
+    );
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    const failure = await controller.savePersona("a", "Be brief.");
+
+    expect(failure).toBeNull();
+    expect(state().agents[0]?.persona).toBe("Be brief.");
+    expect(state().agents[1]?.persona).toBeUndefined();
+    expect(
+      requests.find((request) => request.kind === "agent.persona.set")?.fields,
+    ).toEqual({ agent_id: "a", persona: "Be brief." });
+  });
+
+  test("a refused persona gives the rule and keeps the old persona", async () => {
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "agent.persona.set") {
+        throw new CoreRequestError(
+          "invalid",
+          "A persona has at most 2,000 characters",
+        );
+      }
+      return officeHandler([{ ...agent("a"), persona: "Old" }])(kind, fields);
+    });
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    const failure = await controller.savePersona("a", "x");
+
+    expect(failure).toBe("A persona has at most 2,000 characters");
+    expect(state().agents[0]?.persona).toBe("Old");
+  });
+
+  test("a definition event carries the persona, and a missing one clears it", async () => {
+    const { client, push } = fakeClient(
+      officeHandler([{ ...agent("a"), persona: "Old" }]),
+    );
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+
+    push({
+      type: "agent.definition.changed",
+      agent: { ...agent("a"), persona: "New" },
+    });
+    expect(state().agents[0]?.persona).toBe("New");
+    push({ type: "agent.definition.changed", agent: agent("a") });
+    expect(state().agents[0]?.persona).toBeNull();
+  });
+
+  describe("the briefing of the open agent", () => {
+    const BRIEFED = {
+      state: "briefed",
+      text: "You are Agent a.",
+      way: "typed",
+      given_at: 5,
+      reason: null,
+      cut_parts: [],
+      current_text: null,
+      delivery: null,
+    };
+
+    function briefingHandler(answers: unknown[]): Handler {
+      return (kind, fields) =>
+        kind === "agent.briefing.get"
+          ? answers.shift()
+          : officeHandler([agent("a")])(kind, fields);
+    }
+
+    test("selecting an agent loads its briefing", async () => {
+      const { client, requests } = fakeClient(briefingHandler([BRIEFED]));
+      const { controller, state } = observe(client);
+      await controller.load();
+      controller.select("a");
+      expect(state().details?.briefing.phase).toBe("loading");
+      await settle();
+
+      expect(state().details?.briefing.phase).toBe("ready");
+      expect(state().details?.briefing.view?.text).toBe("You are Agent a.");
+      expect(
+        requests.find((request) => request.kind === "agent.briefing.get")
+          ?.fields,
+      ).toEqual({ agent_id: "a" });
+    });
+
+    test("a briefing event reads it again and keeps the shown one meanwhile", async () => {
+      const { client, push } = fakeClient(
+        briefingHandler([BRIEFED, { ...BRIEFED, text: "new" }]),
+      );
+      const { controller, state } = observe(client);
+      await controller.watch();
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      push({ type: "agent.briefing.changed", agent_id: "a" });
+      expect(state().details?.briefing.view?.text).toBe("You are Agent a.");
+      await settle();
+
+      expect(state().details?.briefing.view?.text).toBe("new");
+    });
+
+    test("a definition change of the open agent reads the briefing again", async () => {
+      const { client, push } = fakeClient(
+        briefingHandler([
+          BRIEFED,
+          { ...BRIEFED, text: "with the new persona" },
+        ]),
+      );
+      const { controller, state } = observe(client);
+      await controller.watch();
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      push({
+        type: "agent.definition.changed",
+        agent: { ...agent("a"), persona: "New" },
+      });
+      await settle();
+
+      expect(state().details?.briefing.view?.text).toBe("with the new persona");
+    });
+
+    test("an event for another agent reads nothing", async () => {
+      const { client, push, requests } = fakeClient(briefingHandler([BRIEFED]));
+      const { controller } = observe(client);
+      await controller.watch();
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      push({ type: "agent.briefing.changed", agent_id: "b" });
+      await settle();
+
+      expect(
+        requests.filter((request) => request.kind === "agent.briefing.get"),
+      ).toHaveLength(1);
+    });
+
+    test("a failed read shows the failure, and Retry reads it again", async () => {
+      const failing: Handler = (kind, fields) => {
+        if (kind === "agent.briefing.get" && !hasRetried) {
+          throw new CoreRequestError("failed", "the office is busy");
+        }
+        return briefingHandler([BRIEFED])(kind, fields);
+      };
+      let hasRetried = false;
+      const { client } = fakeClient(failing);
+      const { controller, state } = observe(client);
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      expect(state().details?.briefing.phase).toBe("failed");
+      expect(state().details?.briefing.failure).toBe("the office is busy");
+      expect(state().details?.phase).toBe("ready");
+
+      hasRetried = true;
+      controller.retryBriefing();
+      expect(state().details?.briefing.phase).toBe("loading");
+      await settle();
+
+      expect(state().details?.briefing.phase).toBe("ready");
+    });
+
+    test("an answer of another shape is a failed read", async () => {
+      const { client } = fakeClient(briefingHandler([{ state: "other" }]));
+      const { controller, state } = observe(client);
+      await controller.load();
+      controller.select("a");
+      await settle();
+
+      expect(state().details?.briefing.phase).toBe("failed");
+    });
+  });
 });
 
 describe("office controller keep awake (0088)", () => {

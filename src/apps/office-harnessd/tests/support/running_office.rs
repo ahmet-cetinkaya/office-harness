@@ -143,16 +143,16 @@ pub async fn serve_again_with(
     })
 }
 
+/// The mode of the private folder, which the server checks.
+#[cfg(unix)]
+const PRIVATE_FOLDER_MODE: u32 = 0o700;
+
 /// The data of a live office at one instant, as a kill of the server process
 /// leaves it: every committed row, and no step of a stop. A kill cannot be
 /// made inside the test process, and a server that is only dropped would go
 /// on typing and writing rows in the shared file, so the test copies the
 /// database through SQLite (one consistent read) and starts the next server
 /// on the copy without the process identities of the live agents. What the
-/// The mode of the private folder, which the server checks.
-#[cfg(unix)]
-const PRIVATE_FOLDER_MODE: u32 = 0o700;
-
 /// live office does after the copy reaches the old folder alone.
 pub struct CrashImage {
     pub config: Config,

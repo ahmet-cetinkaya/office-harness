@@ -169,7 +169,7 @@ Done when:
 ### T1 Switch storage and person request (D1; FR-001)
 
 Files:
-- `M/agent/infrastructure/src/persistence/migrations/0018_agent_keep_awake.sql` and `SCRIPTS`.
+- `M/agent/infrastructure/src/persistence/migrations/0019_agent_keep_awake.sql` and `SCRIPTS`.
 - The entity field, the repository read and write, `write_keep_awake`, and the state-table port and repository methods `keep_awake_row`, `save_keep_awake_row`.
 - The use case `SetKeepAwake`, the contract `KeepAwakeRequest` (refuses other fields), the handler route `agent.keep_awake.set`, the JSON `keep_awake`.
 - `H/bridges/backup_rules/coverage.rs`: `keep_awake` not carried, with the reason "backup format v1 stays unchanged; a restored CEO gets the default on"; the table is runtime state. `carried-v1.txt` is not changed.

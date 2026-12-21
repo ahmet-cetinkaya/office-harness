@@ -4,6 +4,7 @@ mod agent_command;
 mod agent_worktree;
 mod approved_settings;
 mod archive_mark;
+mod ceo_guide_text;
 mod display_name;
 mod entity_ids;
 mod env_entry;
@@ -16,6 +17,7 @@ mod session_name;
 mod settings;
 mod task_text;
 mod temp_mark;
+mod text_rules;
 
 pub use agent_command::AgentCommand;
 pub use agent_worktree::{
@@ -27,6 +29,7 @@ pub use approved_settings::{
     PendingValue,
 };
 pub use archive_mark::ArchiveMark;
+pub use ceo_guide_text::{CEO_GUIDE_MAX_CHARS, CeoGuideText};
 pub use display_name::DisplayName;
 pub use entity_ids::{FinishedTempId, MachineId, SessionId, TaskDeliveryId, TaskSessionId};
 pub use env_entry::{EnvEntry, RESERVED_ENV_PREFIX};

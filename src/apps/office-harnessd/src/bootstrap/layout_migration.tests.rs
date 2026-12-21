@@ -11,6 +11,10 @@ use tempfile::TempDir;
 use super::*;
 
 const TOKEN_VALUE: &str = "token-value-for-the-test";
+const KEY_VALUE: &str = "key-value-for-the-test";
+const OFFICE_ID_VALUE: &str = "office-id-value-for-the-test";
+const LOG_VALUE: &str = "log-value-for-the-test";
+const OUTPUT_VALUE: &str = "output-value-for-the-test";
 const OUTPUT_FILE: &str = "session.out";
 const NONE: [&str; 0] = [];
 const ROW_TEXT: &str = "a row in the write log";
@@ -23,15 +27,19 @@ fn old_office(root: &TempDir) -> Config {
     write_database_with_a_write_log(&data_folder.join(DATABASE_FILE));
     for (name, text) in [
         ("token", TOKEN_VALUE),
-        ("secrets.key", "key"),
-        ("secret-office-id", "id"),
-        ("server.log", "log"),
+        ("secrets.key", KEY_VALUE),
+        ("secret-office-id", OFFICE_ID_VALUE),
+        ("server.log", LOG_VALUE),
         ("server.json", "{}"),
     ] {
         fs::write(data_folder.join(name), text).expect("file");
     }
     fs::create_dir(data_folder.join(OUTPUT_FOLDER)).expect("output");
-    fs::write(data_folder.join(OUTPUT_FOLDER).join(OUTPUT_FILE), "out").expect("output file");
+    fs::write(
+        data_folder.join(OUTPUT_FOLDER).join(OUTPUT_FILE),
+        OUTPUT_VALUE,
+    )
+    .expect("output file");
     Config {
         data_folder,
         layout: Layout::Legacy,
@@ -113,7 +121,16 @@ fn every_private_file_moves_and_the_note_holds_no_value() {
     assert!(private.join(OUTPUT_FOLDER).join(OUTPUT_FILE).is_file());
     let note = fs::read_to_string(config.data_folder.join(MOVE_NOTE_FILE)).expect("note");
     assert!(note.contains("private"));
-    assert!(!note.contains(TOKEN_VALUE));
+    for value in [
+        TOKEN_VALUE,
+        KEY_VALUE,
+        OFFICE_ID_VALUE,
+        LOG_VALUE,
+        OUTPUT_VALUE,
+        ROW_TEXT,
+    ] {
+        assert!(!note.contains(value), "the note holds {value}");
+    }
     assert!(config.data_folder.join("server.json").is_file());
 }
 

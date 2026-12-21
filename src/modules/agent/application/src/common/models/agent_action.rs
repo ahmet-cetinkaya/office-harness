@@ -81,6 +81,9 @@ pub enum AgentAction {
     PersonaChange,
     /// The person switched the keep-awake switch of a CEO (0088).
     KeepAwakeChange,
+    /// The person saved or reset the CEO guide of the office; the detail
+    /// holds the old and the new text in visible form (0073/FR-007).
+    GuideChange,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use access_application::commands::authenticate_agent_call::AgentGrant;
 use agent_application::common::actor_scope::ActorScope;
 use agent_domain::entities::FinishedReport;
+use agent_presentation::CEO_GUIDE_PREFIX;
 use axum::extract::ws::{Message, WebSocket};
 use hierarchy_application::commands::send_directive::{
     DirectiveOutcome, SendDirectiveHandler, TaskRequest,
@@ -82,8 +83,14 @@ const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the per
 pub(super) const PERSON_ONLY: &str = "only the person does this";
 
 /// The requests that FR-008 keeps to the person: settings, holds, the answer
-/// to a confirmation item, and every write of a secret.
-const PERSON_ONLY_PREFIXES: [&str; 4] = ["settings.", "hold.", "needs_you.", "secret."];
+/// to a confirmation item, every write of a secret, and the CEO guide (0073).
+const PERSON_ONLY_PREFIXES: [&str; 5] = [
+    "settings.",
+    "hold.",
+    "needs_you.",
+    "secret.",
+    CEO_GUIDE_PREFIX,
+];
 
 /// What the connection of an agent says about a request it will not run.
 pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";

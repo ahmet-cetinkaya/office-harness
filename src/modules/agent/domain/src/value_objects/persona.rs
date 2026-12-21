@@ -2,11 +2,11 @@
 
 use crate::errors::AgentError;
 
+use super::text_rules::typed_text;
+
 /// The most characters a persona holds, counted as Unicode scalar values
 /// after CRLF became LF.
 pub const PERSONA_MAX_CHARS: usize = 2000;
-
-const LINE_FEED: char = '\n';
 
 /// What the person wrote about how an agent works (0068 D6). It goes into the
 /// agent's briefing, so a control character other than a line break could
@@ -23,13 +23,7 @@ impl Persona {
     /// `PersonaControlCharacter` for a lone CR, any other C0, DEL, or C1
     /// character, and `PersonaTooLong` past `PERSONA_MAX_CHARS` characters.
     pub fn parse(text: &str) -> Result<Option<Self>, AgentError> {
-        let text = text.replace("\r\n", "\n");
-        if text
-            .chars()
-            .any(|character| character.is_control() && character != LINE_FEED)
-        {
-            return Err(AgentError::PersonaControlCharacter);
-        }
+        let text = typed_text(text).ok_or(AgentError::PersonaControlCharacter)?;
         if text.chars().count() > PERSONA_MAX_CHARS {
             return Err(AgentError::PersonaTooLong);
         }
