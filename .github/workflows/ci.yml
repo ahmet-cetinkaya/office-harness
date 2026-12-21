@@ -90,7 +90,9 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The Linux job takes about 50 minutes on main (Playwright alone is 19 to 26),
+    # so 60 left no room for a change that adds tests.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
