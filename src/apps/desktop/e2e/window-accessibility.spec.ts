@@ -9,10 +9,11 @@
 // every view.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationRow, openView } from "./support/navigation";
+import { navigationRow, openFilesAction, openView } from "./support/navigation";
 import {
   agent,
   agentRegion,
+  agentTreeRow,
   expectNoViolations,
   item,
   ITEM_UPDATE_BUDGET_MS,
@@ -432,3 +433,42 @@ test("SC-006: the window follows the system setting from dark to light and back 
       .toBe(expected);
   }
 });
+
+for (const scheme of SCHEMES) {
+  test(`0091/SC-010: a workspace tab with a line selection and an open tray shows no serious violation in the ${scheme} colour scheme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Ada").click();
+    await openFilesAction(page);
+    await page
+      .getByRole("tablist", { name: "File view parts" })
+      .getByRole("tab", { name: "Changes", exact: true })
+      .click();
+    await page
+      .getByRole("list", { name: "Changed files" })
+      .getByRole("button", { name: /main\.txt/ })
+      .click();
+    const diff = page.getByRole("region", { name: "Diff" });
+    await diff.locator("tr[data-row-index='2'] [data-number]").first().click();
+    await diff
+      .locator("tr[data-row-index='3'] [data-number]")
+      .first()
+      .click({ modifiers: ["Shift"] });
+    await page.getByRole("button", { name: "Add reference" }).click();
+    await diff.locator("tr[data-row-index='1'] [data-number]").first().click();
+    await expect(
+      page.getByRole("button", { name: "Add reference" }),
+    ).toBeVisible();
+    await agentRegion(page)
+      .getByRole("button", { name: "Show", exact: true })
+      .click();
+    await expect(
+      agentRegion(page).getByRole("list", { name: "References of Ada" }),
+    ).toBeVisible();
+
+    await expectNoViolations(page);
+  });
+}

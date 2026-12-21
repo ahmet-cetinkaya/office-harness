@@ -55,6 +55,7 @@
         idleText="Choose a changed file to see its diff."
         onreveal={fileView.revealDiff}
         canSelectLines
+        commit={changes.head}
         {onaddreferences}
         onselectionchange={fileView.setLivePaused}
       />

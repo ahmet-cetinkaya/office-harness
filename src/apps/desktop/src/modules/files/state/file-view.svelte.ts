@@ -84,6 +84,8 @@ interface ChangesPart {
   repository: boolean;
   files: ChangedFile[];
   more: number;
+  /** The full id of the last commit, which the old side of the open diff counts in. */
+  head: string | null;
   selectedPath: string | null;
   viewedDiff: ViewedDiff | null;
   readAt: number | null;
@@ -137,6 +139,7 @@ function emptyChangesPart(): ChangesPart {
     repository: true,
     files: [],
     more: 0,
+    head: null,
     selectedPath: null,
     viewedDiff: null,
     readAt: null,
@@ -255,6 +258,7 @@ export function createFileViewState(
         repository: set.repository,
         files: set.files,
         more: set.more,
+        head: set.head,
         readAt: set.read_at,
       };
     } catch (rejection) {
@@ -590,6 +594,7 @@ export function createFileViewState(
     part.failure = null;
     part.repository = set.repository;
     part.more = set.more;
+    part.head = set.head;
     part.readAt = set.read_at;
     await reloadOpenDiff(part, false);
   }

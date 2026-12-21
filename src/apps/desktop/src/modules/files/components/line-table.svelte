@@ -75,9 +75,6 @@
   const announcement = $derived(
     selection === null ? "" : selectionText(rows, selection),
   );
-  const cursorRowId = $derived(
-    current.cursor === null ? undefined : rowId(current.cursor),
-  );
 
   function rowId(index: number): string {
     return `${tableId}-row-${index}`;
@@ -182,13 +179,14 @@
   <p role="status" class="sr-only">{announcement}</p>
   <!-- Focusable, so the keyboard can scroll it and move the line cursor. -->
   <!-- The region role stays, so that the region keeps its name for assistive
-       technology and for the tests; the cursor row is the active descendant. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_role_supports_aria_props -->
+       technology and for the tests. A region takes no aria-activedescendant
+       (axe: aria-allowed-attr), so the status line above says what the cursor
+       selected. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     bind:this={region}
     role="region"
     aria-label={label}
-    aria-activedescendant={cursorRowId}
     tabindex="0"
     class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
     onkeydown={onKeydown}
