@@ -8,12 +8,6 @@
     type Agent,
   } from "../../modules/agent";
   import { ArchiveDialog } from "../../modules/organization";
-  import { openInEditor } from "../../core/api";
-  import {
-    createFileViewService,
-    createFileViewState,
-    FileBrowser,
-  } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
   import { AGENT_TABS, type AgentTab } from "../../modules/notification";
@@ -60,8 +54,8 @@
     hasDescendants: boolean;
     /** The agent's Needs you item as a row, or null. */
     needsYouRow: NeedsYouRow | null;
-    /** Opens a file of this agent in a tab of the window (0039). */
-    onopenfile: (path: string) => void;
+    /** Opens the workspace tab of this agent in the window (0091). */
+    onopenworkspace: () => void;
     /** Says whether the Settings tab has changes that are not saved. The
      * window state drops them when a team, a project, or a deletion takes
      * this agent's place, so leaving says nothing here. */
@@ -81,7 +75,7 @@
     hierarchyController,
     hasDescendants,
     needsYouRow,
-    onopenfile,
+    onopenworkspace,
     onunsavedsettings,
     onannounce,
   }: Props = $props();
@@ -214,6 +208,7 @@
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
     asksStopElsewhere={hasDescendants}
     onstop={() => void stopAgent()}
+    onopenfiles={onopenworkspace}
   />
   {#if subtreeFailure !== null}
     <div class="px-3 pt-2">
@@ -272,21 +267,6 @@
       {#key agent.id}
         <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
       {/key}
-    {:else}
-      <!-- Until the Files agent tab goes (0091/T4), the browser gets a fresh state. -->
-      <FileBrowser
-        client={store.office.client}
-        fileView={createFileViewState(
-          createFileViewService(store.office.client),
-          agent.id,
-          onopenfile,
-          agent.worktree != null,
-        )}
-        projectFolder={office.projects.find(
-          (project) => project.id === agent.project_id,
-        )?.folder ?? null}
-        launchEditor={openInEditor}
-      />
     {/if}
   </div>
 </div>

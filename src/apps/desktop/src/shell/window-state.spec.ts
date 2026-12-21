@@ -104,7 +104,7 @@ describe("window state agents", () => {
   const base = openView(initialWindowState(), "tasks");
 
   test("openAgent selects, shows the Terminal tab, and keeps the view", () => {
-    const state = showAgentTab(base, "files");
+    const state = showAgentTab(base, "settings");
     const origin = { kind: "desk", id: "agent-ada" };
     const opened = openAgent(state, "agent-ada", origin);
     expect(opened.selectedAgentId).toBe("agent-ada");
@@ -179,7 +179,7 @@ describe("window state and the last view", () => {
     agent: "agent-ada",
     terminal_open: true,
     view: "organization" as const,
-    agent_tab: "files" as const,
+    agent_tab: "details" as const,
     scene_check: {
       result: "unavailable" as const,
       reason: "too_slow" as const,
@@ -193,7 +193,7 @@ describe("window state and the last view", () => {
     expect(state.middleView).toBe("organization");
     expect(state.openTabs).toEqual(["office", "organization"]);
     expect(state.lastBrowseView).toBe("organization");
-    expect(state.agentTab).toBe("files");
+    expect(state.agentTab).toBe("details");
     expect(state.selectedAgentId).toBe("agent-ada");
   });
 

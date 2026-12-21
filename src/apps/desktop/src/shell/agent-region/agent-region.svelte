@@ -123,11 +123,15 @@
   });
 
   // In the one-region layout the agent region hides, so focus goes to the tab.
-  async function openFile(agentId: string, path: string): Promise<void> {
-    windowStore.openFileTab({ kind: "file", agentId, path });
+  async function showMiddleView(): Promise<void> {
     if (windowStore.state.layoutMode !== "one") return;
     await tick();
     focusMiddleHeading();
+  }
+
+  function openWorkspace(agentId: string): void {
+    windowStore.openWorkspaceTab(agentId);
+    void showMiddleView();
   }
 
   const needsYouRows = $derived(
@@ -168,7 +172,7 @@
         hasDescendants={descendantIdsOf(treeSnapshot.tree, agent.id).length > 0}
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
-        onopenfile={(path) => void openFile(agent.id, path)}
+        onopenworkspace={() => openWorkspace(agent.id)}
         onunsavedsettings={windowStore.setUnsavedSettings}
         {onannounce}
       />
