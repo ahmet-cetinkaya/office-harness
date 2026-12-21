@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use board_domain::BoardRule;
+use board_domain::{AttachmentRule, BoardRule};
 use thiserror::Error;
 
 use crate::common::models::CardSummary;
@@ -23,6 +23,11 @@ pub enum BoardApplicationError {
     CommentCapReached { cap: u32 },
     #[error("the board is for CEO and team lead agents; this agent is a member")]
     NotAssignee,
+    /// The file broke a rule; nothing of it was kept.
+    #[error("the file cannot be kept: {0}")]
+    AttachmentRefused(AttachmentRule),
+    #[error("the attachment is gone")]
+    AttachmentGone,
     #[error("the comment is gone")]
     CommentGone,
     #[error("only the person's own comment can be edited")]

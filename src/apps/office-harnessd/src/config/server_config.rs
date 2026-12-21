@@ -18,6 +18,7 @@ const SECRET_OFFICE_ID_FILE: &str = "secret-office-id";
 pub const OUTPUT_FOLDER: &str = "output";
 const WORKTREES_FOLDER: &str = "worktrees";
 const HOOKS_FOLDER: &str = "hooks";
+const ATTACHMENTS_FOLDER: &str = "attachments";
 const BIN_FOLDER: &str = "bin";
 const PRIVATE_FOLDER: &str = "private";
 
@@ -199,6 +200,13 @@ impl Config {
     #[must_use]
     pub fn hooks_folder_path(&self) -> PathBuf {
         self.data_folder.join(HOOKS_FOLDER)
+    }
+
+    /// The files that are attached to cards live here, each under its id, in
+    /// a folder that only the owner can read (0090/FR-011).
+    #[must_use]
+    pub fn attachments_folder_path(&self) -> PathBuf {
+        self.data_folder.join(ATTACHMENTS_FOLDER)
     }
 
     /// The copies of the program that the login item runs live here; a

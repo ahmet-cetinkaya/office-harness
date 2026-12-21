@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use crate::{AttachmentKind, AttachmentRule};
+
+pub const NAME_MAX_CHARS: usize = 255;
+
+/// The name that a file had when it was added. It is a label for the person
+/// to read and is kept as sent: it may hold path parts or control characters,
+/// so it never becomes part of a path (the file is kept under its id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachmentName(String);
+
+impl AttachmentName {
+    /// # Errors
+    /// `NameBlank` or `NameTooLong`.
+    pub fn parse(text: &str) -> Result<Self, AttachmentRule> {
+        if text.trim().is_empty() {
+            return Err(AttachmentRule::NameBlank);
+        }
+        if text.chars().count() > NAME_MAX_CHARS {
+            return Err(AttachmentRule::NameTooLong {
+                max: NAME_MAX_CHARS,
+            });
+        }
+        Ok(Self(text.to_owned()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The kind that the extension of the last path part allows, with `/` and
+    /// `\` both read as separators; `None` when the part has no extension
+    /// after a name, or the extension is not allowed.
+    #[must_use]
+    pub fn kind(&self) -> Option<AttachmentKind> {
+        let last_part = self.0.rsplit(['/', '\\']).next().unwrap_or_default();
+        let (stem, extension) = last_part.rsplit_once('.')?;
+        if stem.is_empty() {
+            return None;
+        }
+        AttachmentKind::from_extension(extension)
+    }
+}
+
+#[cfg(test)]
+#[path = "attachment_name.tests.rs"]
+mod tests;

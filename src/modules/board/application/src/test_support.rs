@@ -3,17 +3,17 @@
 //! In-memory fakes of the store and the office directory, for the use case
 //! tests.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_domain::{
-    Activity, ActivityKind, Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId,
-    CommentText,
+    Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardId, CardPatch,
+    Changer, Comment, CommentId, CommentText,
 };
 
 use crate::common::errors::BoardApplicationError;
-use crate::common::interfaces::{BoardStore, OfficeDirectory};
-use crate::common::models::{CardSummary, NewCard, NewComment};
+use crate::common::interfaces::{AttachmentFiles, BoardStore, OfficeDirectory};
+use crate::common::models::{AttachmentChange, CardSummary, NewAttachment, NewCard, NewComment};
 
 #[derive(Default)]
 struct Rows {
@@ -21,6 +21,7 @@ struct Rows {
     request_keys: Vec<(String, CardId)>,
     comments: Vec<Comment>,
     comment_keys: Vec<(CardId, String, CommentId)>,
+    attachments: Vec<Attachment>,
 }
 
 #[derive(Default)]
@@ -51,6 +52,17 @@ impl Rows {
             comment_count: self.comment_count(card.id),
             ..card.clone()
         }
+    }
+}
+
+fn entry_of(kind: ActivityKind, actor: Changer) -> Activity {
+    Activity {
+        id: 1,
+        kind,
+        old_value: None,
+        new_value: None,
+        actor,
+        at: 0,
     }
 }
 
@@ -150,6 +162,8 @@ impl BoardStore for MemoryStore {
         let before = rows.cards.len();
         rows.cards.retain(|card| card.id != id);
         rows.comments.retain(|comment| comment.card_id != id);
+        rows.attachments
+            .retain(|attachment| attachment.card_id != id);
         Ok(rows.cards.len() < before)
     }
 
@@ -265,6 +279,58 @@ impl BoardStore for MemoryStore {
         }))
     }
 
+    fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
+        let attachments = self.rows().attachments.clone();
+        Ok(attachments
+            .into_iter()
+            .filter(|attachment| attachment.card_id == card_id)
+            .collect())
+    }
+
+    fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {
+        Ok(self.rows().attachments.iter().map(|a| a.id).collect())
+    }
+
+    fn attachment_bytes(&self) -> Result<u64, BoardApplicationError> {
+        Ok(self.rows().attachments.iter().map(|a| a.size).sum())
+    }
+
+    fn add_attachment(
+        &self,
+        attachment: &NewAttachment,
+    ) -> Result<AttachmentChange, BoardApplicationError> {
+        let kept = Attachment {
+            id: attachment.id,
+            card_id: attachment.card_id,
+            name: attachment.name.clone(),
+            kind: attachment.kind,
+            size: attachment.size,
+            author: attachment.author.clone(),
+            created_at: 1,
+        };
+        self.rows().attachments.push(kept.clone());
+        Ok(AttachmentChange {
+            attachment: kept,
+            entry: entry_of(ActivityKind::AttachmentAdded, Changer::Person),
+        })
+    }
+
+    fn delete_attachment(
+        &self,
+        id: AttachmentId,
+        remover: &Changer,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        let mut rows = self.rows();
+        let Some(position) = rows.attachments.iter().position(|a| a.id == id) else {
+            return Ok(None);
+        };
+        let attachment = rows.attachments.remove(position);
+        Ok(Some(AttachmentChange {
+            attachment,
+            entry: entry_of(ActivityKind::AttachmentRemoved, remover.clone()),
+        }))
+    }
+
     /// The fake keeps no activity: the repository owns it, and its tests
     /// cover it.
     fn activity(&self, _card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
@@ -273,6 +339,145 @@ impl BoardStore for MemoryStore {
 
     fn count(&self) -> Result<u32, BoardApplicationError> {
         Ok(u32::try_from(self.rows().cards.len()).unwrap_or(u32::MAX))
+    }
+}
+
+#[derive(Default)]
+struct Disk {
+    parts: HashMap<AttachmentId, Vec<u8>>,
+    kept: HashMap<AttachmentId, Vec<u8>>,
+    appends: usize,
+    failing_append: Option<usize>,
+}
+
+/// In-memory attachment files that a test can make fail.
+#[derive(Default)]
+pub struct MemoryFiles(Mutex<Disk>);
+
+impl MemoryFiles {
+    pub fn shared() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    fn disk(&self) -> MutexGuard<'_, Disk> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Makes the nth append of the fake, counted from 1, fail as a full disk.
+    pub fn fail_append_number(&self, number: usize) {
+        self.disk().failing_append = Some(number);
+    }
+
+    pub fn kept_ids(&self) -> Vec<AttachmentId> {
+        self.disk().kept.keys().copied().collect()
+    }
+
+    pub fn part_ids(&self) -> Vec<AttachmentId> {
+        self.disk().parts.keys().copied().collect()
+    }
+
+    /// The number of kept files and part files.
+    pub fn file_count(&self) -> usize {
+        let disk = self.disk();
+        disk.kept.len() + disk.parts.len()
+    }
+
+    pub fn total_bytes(&self) -> usize {
+        let disk = self.disk();
+        disk.kept
+            .values()
+            .chain(disk.parts.values())
+            .map(Vec::len)
+            .sum()
+    }
+}
+
+fn storage_failure(message: &str, is_disk_failure: bool) -> BoardApplicationError {
+    BoardApplicationError::Storage {
+        message: message.to_owned(),
+        is_disk_failure,
+    }
+}
+
+impl AttachmentFiles for MemoryFiles {
+    fn start(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        self.disk().parts.insert(id, Vec::new());
+        Ok(())
+    }
+
+    fn append(&self, id: AttachmentId, bytes: &[u8]) -> Result<u64, BoardApplicationError> {
+        let mut disk = self.disk();
+        disk.appends += 1;
+        if disk.failing_append == Some(disk.appends) {
+            return Err(storage_failure("the disk is full", true));
+        }
+        let part = disk
+            .parts
+            .get_mut(&id)
+            .ok_or_else(|| storage_failure("no part file", false))?;
+        part.extend_from_slice(bytes);
+        Ok(u64::try_from(part.len()).unwrap_or(u64::MAX))
+    }
+
+    fn part_size(&self, id: AttachmentId) -> Result<u64, BoardApplicationError> {
+        let disk = self.disk();
+        let part = disk
+            .parts
+            .get(&id)
+            .ok_or_else(|| storage_failure("no part file", false))?;
+        Ok(u64::try_from(part.len()).unwrap_or(u64::MAX))
+    }
+
+    fn part_start(
+        &self,
+        id: AttachmentId,
+        length: usize,
+    ) -> Result<Vec<u8>, BoardApplicationError> {
+        let disk = self.disk();
+        let part = disk
+            .parts
+            .get(&id)
+            .ok_or_else(|| storage_failure("no part file", false))?;
+        Ok(part.iter().copied().take(length).collect())
+    }
+
+    fn commit(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        let mut disk = self.disk();
+        let part = disk
+            .parts
+            .remove(&id)
+            .ok_or_else(|| storage_failure("no part file", false))?;
+        disk.kept.insert(id, part);
+        Ok(())
+    }
+
+    fn read(
+        &self,
+        id: AttachmentId,
+        offset: u64,
+        length: usize,
+    ) -> Result<Option<Vec<u8>>, BoardApplicationError> {
+        let disk = self.disk();
+        let skipped = usize::try_from(offset).unwrap_or(usize::MAX);
+        Ok(disk
+            .kept
+            .get(&id)
+            .map(|bytes| bytes.iter().copied().skip(skipped).take(length).collect()))
+    }
+
+    fn remove(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        let mut disk = self.disk();
+        disk.parts.remove(&id);
+        disk.kept.remove(&id);
+        Ok(())
+    }
+
+    fn sweep(&self, kept: &HashSet<AttachmentId>) -> Result<usize, BoardApplicationError> {
+        let mut disk = self.disk();
+        let before = disk.parts.len() + disk.kept.len();
+        disk.parts.retain(|id, _| kept.contains(id));
+        disk.kept.retain(|id, _| kept.contains(id));
+        Ok(before - disk.parts.len() - disk.kept.len())
     }
 }
 

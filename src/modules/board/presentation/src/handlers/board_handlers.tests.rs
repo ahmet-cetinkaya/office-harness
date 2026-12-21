@@ -5,11 +5,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use board_application::common::errors::BoardApplicationError;
 use std::collections::HashSet;
 
-use board_application::common::interfaces::{BoardStore, OfficeDirectory};
-use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard, NewComment};
+use board_application::common::interfaces::{AttachmentFiles, BoardStore, OfficeDirectory};
+use board_application::common::models::{
+    AttachmentChange, BODY_START_CHARACTERS, CardSummary, NewAttachment, NewCard, NewComment,
+};
 use board_application::services::BoardLock;
 use board_domain::{
-    Activity, ActivityKind, Card, CardActivity, CardPatch, Changer, Comment, CommentId, CommentText,
+    Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardPatch, Changer,
+    Comment, CommentId, CommentText,
 };
 use serde_json::{Map, Value, json};
 use wire::ErrorCode;
@@ -20,6 +23,53 @@ use crate::contracts::refuse_unknown_fields;
 const DISK_FULL_TEXT: &str = "database or disk is full";
 const STORED_AT: i64 = 1_700_000_000_000;
 const MISSING_CARD: &str = "00000000-0000-4000-8000-000000000001";
+
+/// The handlers of this module do not move attachment bytes yet, so the files
+/// of a card delete are an empty folder.
+struct NoFiles;
+
+impl AttachmentFiles for NoFiles {
+    fn start(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+        Ok(())
+    }
+
+    fn append(&self, _id: AttachmentId, bytes: &[u8]) -> Result<u64, BoardApplicationError> {
+        Ok(bytes.len() as u64)
+    }
+
+    fn part_size(&self, _id: AttachmentId) -> Result<u64, BoardApplicationError> {
+        Ok(0)
+    }
+
+    fn part_start(
+        &self,
+        _id: AttachmentId,
+        _length: usize,
+    ) -> Result<Vec<u8>, BoardApplicationError> {
+        Ok(Vec::new())
+    }
+
+    fn commit(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+        Ok(())
+    }
+
+    fn read(
+        &self,
+        _id: AttachmentId,
+        _offset: u64,
+        _length: usize,
+    ) -> Result<Option<Vec<u8>>, BoardApplicationError> {
+        Ok(None)
+    }
+
+    fn remove(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+        Ok(())
+    }
+
+    fn sweep(&self, _kept: &HashSet<AttachmentId>) -> Result<usize, BoardApplicationError> {
+        Ok(0)
+    }
+}
 
 #[derive(Default)]
 struct MemoryCards {
@@ -243,6 +293,33 @@ impl BoardStore for MemoryCards {
         Ok(Some(comment.clone()))
     }
 
+    fn attachments(&self, _card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
+        Ok(Vec::new())
+    }
+
+    fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {
+        Ok(HashSet::new())
+    }
+
+    fn attachment_bytes(&self) -> Result<u64, BoardApplicationError> {
+        Ok(0)
+    }
+
+    fn add_attachment(
+        &self,
+        _attachment: &NewAttachment,
+    ) -> Result<AttachmentChange, BoardApplicationError> {
+        Err(BoardApplicationError::AttachmentGone)
+    }
+
+    fn delete_attachment(
+        &self,
+        _id: AttachmentId,
+        _remover: &Changer,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        Ok(None)
+    }
+
     fn delete_comment(
         &self,
         id: CommentId,
@@ -341,7 +418,7 @@ fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
         create: CreateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
-        delete: DeleteCard::new(Arc::clone(&store), lock.clone()),
+        delete: DeleteCard::new(Arc::clone(&store), Arc::new(NoFiles), lock.clone()),
         add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
         edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
         delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),

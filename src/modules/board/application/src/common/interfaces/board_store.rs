@@ -3,11 +3,12 @@
 use std::collections::HashSet;
 
 use board_domain::{
-    Activity, Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId, CommentText,
+    Activity, Attachment, AttachmentId, Card, CardActivity, CardId, CardPatch, Changer, Comment,
+    CommentId, CommentText,
 };
 
 use crate::common::errors::BoardApplicationError;
-use crate::common::models::{CardSummary, NewCard, NewComment};
+use crate::common::models::{AttachmentChange, CardSummary, NewAttachment, NewCard, NewComment};
 
 /// The kept cards of the board.
 pub trait BoardStore: Send + Sync {
@@ -115,6 +116,47 @@ pub trait BoardStore: Send + Sync {
         id: CommentId,
         remover: &Changer,
     ) -> Result<Option<Activity>, BoardApplicationError>;
+
+    /// The attachments of a card, oldest first.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError>;
+
+    /// The ids of every kept attachment of the office.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError>;
+
+    /// The total size in bytes of every kept attachment of the office.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn attachment_bytes(&self) -> Result<u64, BoardApplicationError>;
+
+    /// Keeps the attachment, its time, and an `attachment_added` entry in the
+    /// activity of its card for its author, in one step. It does not change
+    /// the card: its version, revision, and changer stay.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn add_attachment(
+        &self,
+        attachment: &NewAttachment,
+    ) -> Result<AttachmentChange, BoardApplicationError>;
+
+    /// Removes the attachment and keeps an `attachment_removed` entry in the
+    /// activity of its card for the remover, in one step; `None` when the
+    /// attachment is not there. The file is not touched.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn delete_attachment(
+        &self,
+        id: AttachmentId,
+        remover: &Changer,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError>;
 
     /// The activity of a card, newest first, at most `ACTIVITY_CAP` entries.
     ///

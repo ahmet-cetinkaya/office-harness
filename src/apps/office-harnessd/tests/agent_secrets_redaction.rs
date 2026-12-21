@@ -188,6 +188,10 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     // A comment and an activity value hold the text of a card change or of a
     // comment, which the frame replaced; the names are copied from stored
     // names (derived).
+    ("board_attachments.author_name", "derived"),
+    // The name of an attachment that an agent adds is cleaned at the frame
+    // from the last part of its path (0090/FR-012).
+    ("board_attachments.name", "frame"),
     ("board_activity.actor_name", "derived"),
     ("board_activity.new_value", "frame"),
     ("board_activity.old_value", "frame"),
@@ -415,6 +419,13 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_activity.actor",
     "board_activity.card_id",
     "board_activity.kind",
+    // The card and the id of the author agent (checked against the office), the
+    // kind of file (one of a few constants), and the author kind.
+    "board_attachments.author",
+    "board_attachments.author_agent_id",
+    "board_attachments.card_id",
+    "board_attachments.id",
+    "board_attachments.kind",
     "board_comments.author",
     "board_comments.author_agent_id",
     "board_comments.card_id",

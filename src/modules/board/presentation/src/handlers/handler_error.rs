@@ -70,7 +70,10 @@ impl HandlerError {
             BoardApplicationError::NotOwnComment | BoardApplicationError::NotAssignee => {
                 Self::plain(ErrorCode::Refused, message)
             }
-            BoardApplicationError::CommentGone => Self::not_found(message),
+            BoardApplicationError::AttachmentRefused(_) => Self::plain(ErrorCode::Invalid, message),
+            BoardApplicationError::CommentGone | BoardApplicationError::AttachmentGone => {
+                Self::not_found(message)
+            }
             BoardApplicationError::Conflict { current } => Self {
                 fields: Some(json!({ "current": card_summary_json(&current) })),
                 ..Self::plain(ErrorCode::Conflict, requester.conflict_message())

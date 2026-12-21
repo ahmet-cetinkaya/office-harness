@@ -6,17 +6,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::interfaces::BoardStore;
 use board_application::common::models::{
-    BODY_START_CHARACTERS, CardSummary, NewCard, NewComment, body_start,
+    AttachmentChange, BODY_START_CHARACTERS, CardSummary, NewAttachment, NewCard, NewComment,
+    body_start,
 };
 use board_domain::{
-    Activity, ActivityKind, Card, CardActivity, CardId, CardNote, CardPatch, CardStatus, CardTitle,
-    Changer, Comment, CommentId, CommentText,
+    Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardId, CardNote,
+    CardPatch, CardStatus, CardTitle, Changer, Comment, CommentId, CommentText,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use super::activity_rows::{self, FieldChange};
-use super::comment_rows;
+use super::{attachment_rows, comment_rows};
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
@@ -505,6 +506,33 @@ impl BoardStore for BoardRepository {
         remover: &Changer,
     ) -> Result<Option<Activity>, BoardApplicationError> {
         comment_rows::remove(&mut self.connection(), id, remover)
+    }
+
+    fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
+        attachment_rows::list(&self.connection(), card_id)
+    }
+
+    fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {
+        attachment_rows::ids(&self.connection())
+    }
+
+    fn attachment_bytes(&self) -> Result<u64, BoardApplicationError> {
+        attachment_rows::total_bytes(&self.connection())
+    }
+
+    fn add_attachment(
+        &self,
+        attachment: &NewAttachment,
+    ) -> Result<AttachmentChange, BoardApplicationError> {
+        attachment_rows::insert(&mut self.connection(), attachment)
+    }
+
+    fn delete_attachment(
+        &self,
+        id: AttachmentId,
+        remover: &Changer,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        attachment_rows::remove(&mut self.connection(), id, remover)
     }
 
     fn activity(&self, card_id: CardId) -> Result<CardActivity, BoardApplicationError> {

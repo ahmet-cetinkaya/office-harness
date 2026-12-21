@@ -396,8 +396,13 @@ async fn serve_with_a_full_disk() -> ServingOffice {
     connection
         .execute_batch(&format!("PRAGMA max_page_count = {pages}"))
         .expect("cap");
-    office.services.board =
-        build_board_services(Arc::new(Mutex::new(connection)), Arc::new(EmptyOffice));
+    office.services.board = build_board_services(
+        Arc::new(Mutex::new(connection)),
+        Arc::new(EmptyOffice),
+        office.config.attachments_folder_path(),
+        &office.log,
+    )
+    .expect("board services");
     drop(office.server.take());
     let server = Server::bind(
         &office.config,

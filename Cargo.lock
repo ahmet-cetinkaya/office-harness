@@ -639,6 +639,7 @@ version = "0.1.0"
 dependencies = [
  "board-application",
  "board-domain",
+ "private-fs",
  "rusqlite",
  "serde_json",
  "tempfile",
