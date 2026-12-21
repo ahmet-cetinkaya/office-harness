@@ -277,17 +277,20 @@
     const created = createFileViewState(
       createFileViewService(store.office.client),
       tab.agentId,
-      (path) => openFileOfAgent(tab.agentId, path),
+      (path) => void openFileOfAgent(tab.agentId, path),
       agent.worktree !== null && agent.worktree !== undefined,
     );
     workspaceViews.set(key, created);
     return created;
   }
 
-  // Focus stays on the tree row, so the opening is announced (0039 A5).
-  function openFileOfAgent(agentId: string, path: string): void {
+  // The file tab takes the place of the workspace tab, whose tree row held the
+  // focus, so the focus goes to the heading of the file tab (0039 A5).
+  async function openFileOfAgent(agentId: string, path: string): Promise<void> {
     windowStore.openFileTab({ kind: "file", agentId, path });
     onannounce(`${visibleFileName(path)} opened in a tab.`);
+    await tick();
+    focusMiddleHeading();
   }
 
   function projectFolderOf(agent: Agent): string | null {
@@ -513,7 +516,9 @@
         data-region="middle"
         tabindex="-1"
         aria-label={shownFileItem?.label ?? VIEW_NAMES[shownView]}
-        class="min-w-0 flex-1"
+        class="min-w-0 flex-1 {shownFileItem?.tab.kind === 'workspace'
+          ? 'flex min-h-0 flex-col p-4'
+          : ''}"
       >
         {#if shownFileItem !== null && shownFileItem.tab.kind === "file"}
           {@const fileTab = shownFileItem.tab}

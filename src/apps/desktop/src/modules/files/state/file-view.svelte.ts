@@ -244,6 +244,7 @@ export function createFileViewState(
 
   async function loadChanges(): Promise<void> {
     const request = ++changesRequest;
+    const startedAt = Date.now();
     view.changes = emptyChangesPart();
     try {
       const set = await service.changes(agentId);
@@ -261,10 +262,12 @@ export function createFileViewState(
       view.changes.phase = "failed";
       view.changes.failure = describe(rejection);
     }
+    live.noteLoadEnded(Date.now() - startedAt);
   }
 
   async function loadComparison(): Promise<void> {
     const request = ++comparisonRequest;
+    const startedAt = Date.now();
     view.comparison = emptyComparisonPart();
     try {
       const answer = await service.compare(agentId);
@@ -280,6 +283,7 @@ export function createFileViewState(
       view.comparison.phase = "failed";
       view.comparison.failure = describe(rejection);
     }
+    live.noteLoadEnded(Date.now() - startedAt);
   }
 
   async function loadHistory(): Promise<void> {

@@ -130,6 +130,17 @@ describe("the live loop", () => {
     }
   });
 
+  test("a load of another start counts: the next live load waits 16 s after an 8 second one ended", async () => {
+    const { clock, loop, loadStarts } = loopWith([0]);
+    loop.start();
+    clock.spend(8000);
+    loop.noteLoadEnded(8000);
+    await clock.advanceTo(8000 + 15_999);
+    expect(loadStarts).toHaveLength(0);
+    await clock.advanceTo(8000 + 16_000);
+    expect(loadStarts).toEqual([24_000]);
+  });
+
   test("loads nothing before it starts and after it stops", async () => {
     const { clock, loop, loadStarts } = loopWith([0]);
     await clock.advanceTo(60_000);

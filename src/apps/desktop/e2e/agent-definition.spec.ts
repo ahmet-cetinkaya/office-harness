@@ -566,15 +566,15 @@ test("the Settings tab asks before it discards unsaved definition changes (PB-4)
   await openDefinition(page);
   await commandField(page).fill("changed-cli");
 
-  await openAgentTab(page, "Files");
+  await openAgentTab(page, "Details");
   const dialog = page.getByRole("dialog", { name: "Discard changes?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(commandField(page)).toHaveValue("changed-cli");
 
-  await openAgentTab(page, "Files");
+  await openAgentTab(page, "Details");
   await dialog.getByRole("button", { name: "Discard changes" }).click();
-  await expect(agentRegion(page).locator("#agent-tab-files")).toHaveAttribute(
+  await expect(agentRegion(page).locator("#agent-tab-details")).toHaveAttribute(
     "aria-selected",
     "true",
   );

@@ -114,7 +114,17 @@ export function createLiveLoop(options: LiveLoopOptions) {
     void run();
   }
 
-  return { start, stop, resume };
+  /**
+   * A load that the loop did not start (the part's own first load or a
+   * Refresh) ended: the next load waits from this end by the rule of its
+   * duration (FR-003).
+   */
+  function noteLoadEnded(durationMs: number): void {
+    lastDurationMs = durationMs;
+    if (isActive && !isLoading && !isHeld) schedule();
+  }
+
+  return { start, stop, resume, noteLoadEnded };
 }
 
 function isSameChangedFile(left: ChangedFile, right: ChangedFile): boolean {
