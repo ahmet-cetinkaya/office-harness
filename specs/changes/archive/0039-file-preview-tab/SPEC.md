@@ -15,7 +15,7 @@ The owner reads the agents' files in the Files agent tab, where the content shar
 
 ## Context
 
-- This change alters the file view of 0016 (living spec: `specs/file-browser/SPEC.md`) and places file tabs among the view tabs of 0031 (`specs/agent-panel/SPEC.md`, 0031/FR-003) with the keyboard rules of 0033 (0033/FR-003).
+- This change alters the file view of 0016 (living spec: `specs/living/file-browser.md`) and places file tabs among the view tabs of 0031 (`specs/living/agent-panel.md`, 0031/FR-003) with the keyboard rules of 0033 (0033/FR-003).
 - Today the file view is the Files agent tab of the agent region (0031/FR-005). The tree, the Changes part, and the History part stay there; only the content of a file moves to a file tab.
 - 0016/A3 (no live view) and the 0016 out-of-scope line "rendered Markdown or other rendered previews" stop applying to a file tab. They still apply to the tree, the Changes part, and the History part.
 - Every file a tab shows was written by an agent, so it is untrusted data, as in 0016.
