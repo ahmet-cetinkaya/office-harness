@@ -80,8 +80,10 @@ export interface MarkdownEditorOptions {
   /** What the empty editor says; the description's own words when left out. */
   placeholder?: string;
   /**
-   * The editor of a comment: the same text rules, with no table and no
-   * block menu, which are too large for a box under a list.
+   * The editor of a comment: the same text rules, with no table button and
+   * no block menu, which are too large for a box under a list. The markdown
+   * schema is the same, so a table that is typed or pasted still reads, saves,
+   * and renders as a table.
    */
   isCompact?: boolean;
   /**
@@ -99,6 +101,10 @@ export interface MarkdownEditorOptions {
 export interface MarkdownEditor {
   /** Names the message that refuses the text, or none. */
   setErrorId: (errorId: string | undefined) => void;
+  /** Moves the caret into the editor. */
+  focus: () => void;
+  /** False makes the text read-only, as while a comment is sent. */
+  setEditable: (isEditable: boolean) => void;
   destroy: () => Promise<void>;
 }
 
@@ -558,6 +564,11 @@ export async function createMarkdownEditor(
     guardDrops(options.root, ctx.get(editorViewCtx), ctx, options.onPicture),
   );
   return {
+    focus: () => builder.editor.action((ctx) => ctx.get(editorViewCtx).focus()),
+    setEditable: (isEditable) =>
+      builder.editor.action((ctx) =>
+        ctx.get(editorViewCtx).setProps({ editable: () => isEditable }),
+      ),
     setErrorId: (errorId) =>
       builder.editor.action((ctx) =>
         ctx.get(editorViewCtx).setProps({

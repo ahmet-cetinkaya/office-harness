@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
@@ -23,6 +24,12 @@
      * the box empties after a kept post. */
     onCancel?: () => void;
     onOpenLink: (address: string) => void;
+    /** True turns Post off, with the reason shown by the caller. */
+    isPostingOff?: boolean;
+    /** True moves the caret into the box when it opens. */
+    isFocusedOnOpen?: boolean;
+    /** Tells whether this box holds typed text that a close would lose. */
+    onDraftChange?: (boxId: string, hasDraft: boolean) => void;
   }
 
   let {
@@ -33,6 +40,9 @@
     onSubmit,
     onCancel,
     onOpenLink,
+    isPostingOff = false,
+    isFocusedOnOpen = false,
+    onDraftChange,
   }: Props = $props();
 
   const uid = $props.id();
@@ -45,6 +55,21 @@
   let isSending = $state(false);
   // A new key mounts a fresh editor, which is how a kept post empties the box.
   let editorKey = $state(0);
+
+  // A new comment is a draft once it holds more than blanks; an edit is one
+  // once it differs from the comment that it opened with.
+  const hasDraft = $derived(
+    onCancel === undefined
+      ? typedText.trim() !== ""
+      : typedText !== initialText,
+  );
+  // The report runs untracked: the caller keeps its list in state, which this
+  // effect must not depend on.
+  $effect(() => {
+    const isDraft = hasDraft;
+    untrack(() => onDraftChange?.(uid, isDraft));
+    return () => untrack(() => onDraftChange?.(uid, false));
+  });
 
   function type(markdown: string | null): void {
     typedText = markdown ?? initialText;
@@ -61,6 +86,8 @@
 
   async function send(): Promise<void> {
     if (isSending) return;
+    // An edit that changed nothing is not sent, so it is not marked edited.
+    if (onCancel !== undefined && typedText === initialText) return onCancel();
     isSending = true;
     failure = null;
     const outcome = await onSubmit(typedText);
@@ -84,6 +111,8 @@
       errorId={failure === null ? undefined : failureId}
       placeholder="Write a comment"
       isCompact
+      {isFocusedOnOpen}
+      isReadOnly={isSending}
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
       onChange={type}
       {onOpenLink}
@@ -93,7 +122,7 @@
     <FailureMessage lead={failureLead} message={failure} id={failureId} />
   {/if}
   <div class="flex gap-2">
-    <Button disabled={isSending} onclick={() => void send()}>
+    <Button disabled={isSending || isPostingOff} onclick={() => void send()}>
       {submitLabel}
     </Button>
     {#if onCancel !== undefined}

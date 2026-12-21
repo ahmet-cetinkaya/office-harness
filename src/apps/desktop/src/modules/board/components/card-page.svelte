@@ -54,6 +54,8 @@
     startsInEdit: boolean;
     projects: Named[];
     agents: Named[];
+    /** The archived agents, which a card and its activity still name. */
+    archivedAgents: Named[];
     /** The current names of the card's project and assignee, as text. */
     projectName: string | null;
     assigneeName: string | null;
@@ -70,6 +72,7 @@
     startsInEdit,
     projects,
     agents,
+    archivedAgents,
     projectName,
     assigneeName,
     announcer,
@@ -91,7 +94,13 @@
   }
 
   /** What the person was doing when the discard question came up. */
-  type DiscardTarget = "close" | "cancel";
+  type DiscardTarget = "close" | "cancel" | "edit";
+
+  /** One change to the comments or the activity that arrived or was kept. */
+  type PageChange =
+    | { kind: "kept"; comment: Comment }
+    | { kind: "removed"; commentId: string }
+    | { kind: "entry"; entry: ActivityEntry };
 
   // The links of the edit form name what the person types; the texts keep the
   // server's own field names for the rest.
@@ -120,6 +129,9 @@
   let activity = $state<ActivityEntry[]>([]);
   let isActivityTrimmed = $state(false);
   let latestRead = 0;
+  // Invoke answers and events have no order between them, so each read keeps
+  // the changes that arrive until its answer is applied.
+  let changesDuringRead: PageChange[] = [];
   // The revision that the last read of the body was for, so a change that
   // another window or an agent keeps is read once and not again.
   // svelte-ignore state_referenced_locally
@@ -142,6 +154,7 @@
   // changed elsewhere. A late answer of an earlier read is dropped.
   async function read(): Promise<void> {
     const round = ++latestRead;
+    changesDuringRead = [];
     const outcome = await controller.loadDetails(cardId);
     if (round !== latestRead) return;
     if ("failure" in outcome) {
@@ -152,8 +165,14 @@
     }
     readRevision = Math.max(readRevision, outcome.card.revision);
     reading = { kind: "ready", details: outcome.card };
-    comments = outcome.comments;
-    activity = outcome.activity;
+    // The answer may be older than what arrived while it was on its way, so
+    // those changes are applied to it in the order they came.
+    const lists = changesDuringRead.reduce(applyChange, {
+      comments: outcome.comments,
+      activity: outcome.activity,
+    });
+    comments = lists.comments;
+    activity = lists.activity;
     isActivityTrimmed = outcome.isActivityTrimmed;
     if (isEditWanted) {
       isEditWanted = false;
@@ -173,20 +192,54 @@
   // A comment that the person or an agent keeps shows within 2 seconds. An
   // activity entry arrives for a removed comment only; the entries of the
   // other changes come with the read that the card change starts below.
+  interface Lists {
+    comments: Comment[];
+    activity: ActivityEntry[];
+  }
+
+  function applyChange(lists: Lists, change: PageChange): Lists {
+    if (change.kind === "kept") {
+      return {
+        ...lists,
+        comments: withComment(lists.comments, change.comment),
+      };
+    }
+    if (change.kind === "removed") {
+      return {
+        ...lists,
+        comments: withoutComment(lists.comments, change.commentId),
+      };
+    }
+    return {
+      ...lists,
+      activity: withActivityEntry(lists.activity, change.entry),
+    };
+  }
+
+  function show(change: PageChange): void {
+    changesDuringRead.push(change);
+    ({ comments, activity } = applyChange({ comments, activity }, change));
+  }
+
   function hearComments(event: CommentEvent): void {
     if (event.kind === "resync") return void read();
     if (event.cardId !== cardId) return;
     if (event.kind === "changed")
-      comments = withComment(comments, event.comment);
+      show({ kind: "kept", comment: event.comment });
     else if (event.kind === "deleted") {
-      comments = withoutComment(comments, event.commentId);
-    } else activity = withActivityEntry(activity, event.entry);
+      show({ kind: "removed", commentId: event.commentId });
+    } else show({ kind: "entry", entry: event.entry });
   }
   $effect(() => controller.subscribeCommentEvents(hearComments));
 
   const activityNames: ActivityNames = {
     project: (id) => projects.find((item) => item.id === id)?.name ?? null,
-    assignee: (id) => agents.find((item) => item.id === id)?.name ?? null,
+    assignee: (id) => {
+      const active = agents.find((item) => item.id === id);
+      if (active !== undefined) return active.name;
+      const archived = archivedAgents.find((item) => item.id === id);
+      return archived === undefined ? null : `${archived.name} (archived)`;
+    },
   };
   $effect(() => {
     if (card === null || reading.kind !== "ready") return;
@@ -217,6 +270,16 @@
   // True only after the person changed the document of the editor, so a body
   // that was not touched is never sent and stays byte for byte (0090/FR-004).
   let isBodyChanged = $state(false);
+  // The boxes of the comment section that hold typed text. They unmount with
+  // the read view, so none is left once the edit form opens.
+  let draftBoxIds = $state<string[]>([]);
+  const hasCommentDraft = $derived(draftBoxIds.length > 0);
+
+  function changeCommentDraft(boxId: string, hasDraft: boolean): void {
+    const others = draftBoxIds.filter((known) => known !== boxId);
+    draftBoxIds = hasDraft ? [...others, boxId] : others;
+  }
+
   const hasUnsavedEdit = $derived(
     edit !== null &&
       Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged)).length >
@@ -298,6 +361,10 @@
     const target = discardTarget;
     discardTarget = null;
     if (target === "close") return onclose();
+    if (target === "edit") {
+      if (reading.kind === "ready") void beginEdit(reading.details);
+      return;
+    }
     endEdit();
   }
 
@@ -305,7 +372,7 @@
   // the question keeps the edit.
   function requestClose(): void {
     if (discardTarget !== null) return keepEditing();
-    if (hasUnsavedEdit) return void askToDiscard("close");
+    if (hasUnsavedEdit || hasCommentDraft) return void askToDiscard("close");
     onclose();
   }
 
@@ -321,6 +388,13 @@
   function requestCancel(): void {
     if (hasUnsavedEdit) return void askToDiscard("cancel");
     endEdit();
+  }
+
+  // Opening the edit form drops the comment boxes, so a typed comment asks
+  // the same question as a close.
+  function requestEdit(details: CardDetails): void {
+    if (hasCommentDraft) return void askToDiscard("edit");
+    void beginEdit(details);
   }
 
   function textToCopy(): string {
@@ -419,7 +493,7 @@
         <button
           type="button"
           class="text-acc underline"
-          onclick={() => void beginEdit(details)}>Add one</button
+          onclick={() => requestEdit(details)}>Add one</button
         >
       </p>
     {:else}
@@ -434,9 +508,10 @@
       {controller}
       {cardId}
       {comments}
-      onKept={(comment) => (comments = withComment(comments, comment))}
-      onRemoved={(id) => (comments = withoutComment(comments, id))}
+      onKept={(comment) => show({ kind: "kept", comment })}
+      onRemoved={(commentId) => show({ kind: "removed", commentId })}
       onOpenLink={openBodyLink}
+      onDraftChange={changeCommentDraft}
     />
     <ActivityList
       entries={activity}
@@ -445,17 +520,30 @@
     />
   {/if}
   <DialogFooter>
-    <Button
-      bind:element={editButton}
-      disabled={reading.kind !== "ready"}
-      onclick={() =>
-        reading.kind === "ready" && void beginEdit(reading.details)}
-    >
-      Edit
-    </Button>
-    <Button variant="danger" onclick={ondelete}>Delete</Button>
-    <Button variant="secondary" onclick={requestClose}>Close</Button>
+    {#if discardTarget === null}
+      <Button
+        bind:element={editButton}
+        disabled={reading.kind !== "ready"}
+        onclick={() => reading.kind === "ready" && requestEdit(reading.details)}
+      >
+        Edit
+      </Button>
+      <Button variant="danger" onclick={ondelete}>Delete</Button>
+      <Button variant="secondary" onclick={requestClose}>Close</Button>
+    {:else}
+      {@render discardQuestion()}
+    {/if}
   </DialogFooter>
+{/snippet}
+
+{#snippet discardQuestion()}
+  <p role="alert" class="w-full text-ui font-semibold text-fg">
+    Discard your changes?
+  </p>
+  <Button variant="danger" onclick={discard}>Discard</Button>
+  <Button bind:element={keepButton} variant="secondary" onclick={keepEditing}>
+    Keep editing
+  </Button>
 {/snippet}
 
 {#snippet editView(current: Card, open: Edit)}
@@ -512,17 +600,7 @@
         <Button type="submit" disabled={isSaving}>Save</Button>
         <Button variant="secondary" onclick={requestCancel}>Cancel</Button>
       {:else}
-        <p role="alert" class="w-full text-ui font-semibold text-fg">
-          Discard your changes?
-        </p>
-        <Button variant="danger" onclick={discard}>Discard</Button>
-        <Button
-          bind:element={keepButton}
-          variant="secondary"
-          onclick={keepEditing}
-        >
-          Keep editing
-        </Button>
+        {@render discardQuestion()}
       {/if}
     </DialogFooter>
   </form>

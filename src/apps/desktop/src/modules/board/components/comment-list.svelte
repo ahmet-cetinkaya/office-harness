@@ -16,9 +16,19 @@
     onEdit: (comment: Comment, text: string) => Promise<CommentOutcome>;
     onDelete: (comment: Comment) => Promise<CommentDeleteOutcome>;
     onOpenLink: (address: string) => void;
+    onDraftChange: (boxId: string, hasDraft: boolean) => void;
+    /** Moves focus to the box that adds a comment. */
+    focusBox: () => void;
   }
 
-  let { comments, onEdit, onDelete, onOpenLink }: Props = $props();
+  let {
+    comments,
+    onEdit,
+    onDelete,
+    onOpenLink,
+    onDraftChange,
+    focusBox,
+  }: Props = $props();
 
   const NO_COMMENTS_TEXT = "No comments yet";
   const PERSON_NAME = "You";
@@ -27,6 +37,34 @@
   let confirmingId = $state<string | null>(null);
   let deleteFailure = $state<{ id: string; message: string } | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
+  let listElement = $state<HTMLElement | null>(null);
+
+  // The buttons of a comment are its Edit (own comments only) and its Delete,
+  // in this order, so the first one is Edit when there is one.
+  const FIRST_BUTTON = "button:first-of-type";
+  const LAST_BUTTON = "button:last-of-type";
+
+  async function focusButton(
+    commentId: string,
+    selector: string,
+  ): Promise<boolean> {
+    await tick();
+    const item = listElement?.querySelector(
+      `[data-comment-id="${CSS.escape(commentId)}"]`,
+    );
+    const button = item?.querySelector<HTMLElement>(
+      `[data-part="comment-actions"] ${selector}`,
+    );
+    button?.focus();
+    return button !== undefined && button !== null;
+  }
+
+  // After a delete the focus goes to the next comment, else the previous one,
+  // else the box that adds a comment, so it never falls to the page.
+  function neighbourOf(comment: Comment): Comment | undefined {
+    const index = comments.findIndex((known) => known.id === comment.id);
+    return comments[index + 1] ?? comments[index - 1];
+  }
 
   // The author is a field of the office, never a part of the text, so a text
   // that reads like an author line shows as text under the real author.
@@ -44,15 +82,29 @@
 
   async function remove(comment: Comment): Promise<void> {
     confirmingId = null;
+    const neighbour = neighbourOf(comment);
     const outcome = await onDelete(comment);
     if (!outcome.deleted) {
       deleteFailure = { id: comment.id, message: outcome.message };
+      return void focusButton(comment.id, LAST_BUTTON);
     }
+    if (neighbour === undefined) return focusBox();
+    void focusButton(neighbour.id, FIRST_BUTTON);
+  }
+
+  function keepComment(comment: Comment): void {
+    confirmingId = null;
+    void focusButton(comment.id, LAST_BUTTON);
+  }
+
+  function leaveEdit(comment: Comment): void {
+    editingId = null;
+    void focusButton(comment.id, FIRST_BUTTON);
   }
 
   async function save(comment: Comment, text: string): Promise<CommentOutcome> {
     const outcome = await onEdit(comment, text);
-    if (outcome.saved) editingId = null;
+    if (outcome.saved) leaveEdit(comment);
     return outcome;
   }
 </script>
@@ -60,13 +112,14 @@
 {#if comments.length === 0}
   <p class="text-ui text-mut">{NO_COMMENTS_TEXT}</p>
 {:else}
-  <ul class="flex flex-col gap-3">
+  <ul class="flex flex-col gap-3" bind:this={listElement}>
     {#each comments as comment (comment.id)}
       {@const name = authorName(comment.author)}
       {@const created = timeLook(comment.createdAt, Date.now())}
       <li
         class="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
         data-part="comment"
+        data-comment-id={comment.id}
       >
         <p
           class="flex flex-wrap items-baseline gap-x-2 text-ui"
@@ -88,7 +141,9 @@
             failureLead="The comment was not saved."
             initialText={comment.text}
             onSubmit={(text) => save(comment, text)}
-            onCancel={() => (editingId = null)}
+            onCancel={() => leaveEdit(comment)}
+            isFocusedOnOpen
+            {onDraftChange}
             {onOpenLink}
           />
         {:else}
@@ -112,11 +167,11 @@
               <Button
                 bind:element={keepButton}
                 variant="secondary"
-                onclick={() => (confirmingId = null)}>Keep</Button
+                onclick={() => keepComment(comment)}>Keep</Button
               >
             </div>
           {:else}
-            <div class="flex gap-2">
+            <div class="flex gap-2" data-part="comment-actions">
               {#if isOwn(comment)}
                 <Button
                   size="compact"

@@ -17,14 +17,28 @@
     onKept: (comment: Comment) => void;
     onRemoved: (commentId: string) => void;
     onOpenLink: (address: string) => void;
+    onDraftChange: (boxId: string, hasDraft: boolean) => void;
   }
 
-  let { controller, cardId, comments, onKept, onRemoved, onOpenLink }: Props =
-    $props();
+  let {
+    controller,
+    cardId,
+    comments,
+    onKept,
+    onRemoved,
+    onOpenLink,
+    onDraftChange,
+  }: Props = $props();
 
   const uid = $props.id();
   const CAP_TEXT = `This task holds ${COMMENT_CAP} comments, the most that it can hold. Posting is off.`;
   const isCapReached = $derived(comments.length >= COMMENT_CAP);
+
+  let boxArea = $state<HTMLElement | null>(null);
+
+  function focusBox(): void {
+    boxArea?.querySelector<HTMLElement>("[contenteditable]")?.focus();
+  }
 
   async function post(text: string): Promise<CommentOutcome> {
     const outcome = await controller.postComment(cardId, text);
@@ -47,16 +61,28 @@
 
 <section class="flex flex-col gap-3" aria-labelledby="{uid}-heading">
   <h3 id="{uid}-heading" class="text-base font-semibold text-fg">Comments</h3>
-  <CommentList {comments} onEdit={edit} onDelete={remove} {onOpenLink} />
+  <CommentList
+    {comments}
+    onEdit={edit}
+    onDelete={remove}
+    {onOpenLink}
+    {onDraftChange}
+    {focusBox}
+  />
   {#if isCapReached}
     <p role="status" class="text-ui text-mut">{CAP_TEXT}</p>
-  {:else}
+  {/if}
+  <!-- The box stays when a live comment reaches the cap, so a typed draft is
+       not lost; only Post turns off. -->
+  <div bind:this={boxArea}>
     <CommentBox
       label="Add a comment"
       submitLabel="Post comment"
       failureLead="The comment was not posted."
       onSubmit={post}
+      isPostingOff={isCapReached}
+      {onDraftChange}
       {onOpenLink}
     />
-  {/if}
+  </div>
 </section>

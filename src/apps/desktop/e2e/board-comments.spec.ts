@@ -17,6 +17,7 @@ import {
   sentFields,
   titleButton,
 } from "./support/board-page";
+import { agent } from "./support/window-fixtures";
 
 const TITLE = "Plan the notes";
 const HOSTILE_FLAG = "__hostileRan";
@@ -341,9 +342,9 @@ test("a card with 500 comments turns posting off and says why (0090/FR-007)", as
   await expect(
     card.getByRole("status").filter({ hasText: "Posting is off" }),
   ).toContainText(`${COMMENT_CAP} comments`);
-  await expect(card.getByRole("button", { name: "Post comment" })).toHaveCount(
-    0,
-  );
+  await expect(
+    card.getByRole("button", { name: "Post comment" }),
+  ).toBeDisabled();
 });
 
 test("the delete question of a card names its comments (0090/FR-007, 0029/FR-004)", async ({
@@ -440,3 +441,198 @@ for (const [index, text] of hostileTexts.entries()) {
     expect(outside).toEqual([]);
   });
 }
+
+const DISCARD_QUESTION = "Discard your changes?";
+const DELAY_MS = 600;
+const ARCHIVED_ARLO = {
+  ...agent("agent-arlo", "Arlo", "stopped", { command: "codex" }),
+  archive: {
+    at: Date.UTC(2026, 11, 12),
+    by: "user",
+    set_id: "set-arlo",
+    last_place: {
+      role: null,
+      parent_id: null,
+      parent_name: null,
+      team_id: null,
+      team_name: null,
+      project_id: null,
+    },
+  },
+};
+
+test("a typed comment is not lost on Escape, Close, or Edit without the discard question (review 1)", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await typeIn(boxOf(card), "Half written");
+
+  // The editor keeps the Escape key for itself, so the key is pressed with
+  // the focus on the title.
+  await card.getByRole("heading", { level: 2 }).focus();
+  await page.keyboard.press("Escape");
+  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
+  await card.getByRole("button", { name: "Keep editing" }).click();
+  await expect(card.getByText(DISCARD_QUESTION)).toHaveCount(0);
+  await expect(boxOf(card)).toContainText("Half written");
+
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
+  await card.getByRole("button", { name: "Keep editing" }).click();
+
+  await card.getByRole("button", { name: "Close" }).first().click();
+  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
+  await card.getByRole("button", { name: "Discard" }).click();
+  await expect(pageOf(page)).toHaveCount(0);
+});
+
+test("the discard question after Edit opens the editor, and an empty or untouched box asks nothing (review 1)", async ({
+  page,
+}) => {
+  const card = await openCard(page, [OWN_FIRST]);
+  await card.getByRole("button", { name: "Edit comment by You" }).click();
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+  await page.keyboard.type(" more");
+  await card.getByRole("button", { name: "Close" }).first().click();
+  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
+  await card.getByRole("button", { name: "Discard" }).click();
+  await expect(pageOf(page)).toHaveCount(0);
+
+  await titleButton(page, TITLE).click();
+  const reopened = pageOf(page);
+  await expect(itemsOf(reopened)).toHaveCount(1);
+  await reopened.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(reopened.getByRole("textbox", { name: "Title" })).toBeVisible();
+});
+
+test("a page read that is slower than a comment event keeps the comment (review 2)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const cardId = await cardIdOf(page, TITLE);
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayGetNext(ms),
+    DELAY_MS,
+  );
+  await titleButton(page, TITLE).click();
+  const card = pageOf(page);
+  await page.evaluate(
+    (id) => window.__mockCore.board.commentAsAgent(id, "Ada", "Arrived early"),
+    cardId,
+  );
+  await expect(
+    card.getByRole("button", { name: "Edit", exact: true }),
+  ).toBeEnabled();
+  await expect(itemsOf(card)).toHaveCount(1);
+  await expect(itemsOf(card).first()).toContainText("Arrived early");
+});
+
+test("focus moves to a sensible control after each comment action (review 3)", async ({
+  page,
+}) => {
+  const card = await openCard(page, [
+    { text: "first" },
+    { text: "second", authorName: "Ada" },
+    { text: "third" },
+  ]);
+  const edit = card.getByRole("button", { name: "Edit comment by You" });
+
+  await edit.first().click();
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit.first()).toBeFocused();
+
+  await edit.first().click();
+  await page.keyboard.type("!");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit.first()).toBeFocused();
+
+  await card.getByRole("button", { name: "Delete comment by Ada" }).click();
+  await card.getByRole("button", { name: "Keep" }).click();
+  await expect(
+    card.getByRole("button", { name: "Delete comment by Ada" }),
+  ).toBeFocused();
+
+  await card.getByRole("button", { name: "Delete comment by Ada" }).click();
+  await card.getByRole("group").getByRole("button", { name: "Delete" }).click();
+  await expect(itemsOf(card)).toHaveCount(2);
+  await expect(edit.last()).toBeFocused();
+
+  await card
+    .getByRole("button", { name: "Delete comment by You" })
+    .last()
+    .click();
+  await expect(edit.first()).toBeFocused();
+  await card.getByRole("button", { name: "Delete comment by You" }).click();
+  await expect(boxOf(card)).toBeFocused();
+});
+
+test("a live comment that reaches the cap keeps the typed draft and turns only Post off (review 4)", async ({
+  page,
+}) => {
+  const comments = Array.from({ length: COMMENT_CAP - 1 }, () => ({
+    text: "n",
+  }));
+  const card = await openCard(page, comments);
+  await typeIn(boxOf(card), "Still here");
+  await page.evaluate(
+    (id) => window.__mockCore.board.commentElsewhere(id, "the last one"),
+    await cardIdOf(page, TITLE),
+  );
+  await expect(itemsOf(card)).toHaveCount(COMMENT_CAP);
+  await expect(boxOf(card)).toContainText("Still here");
+  await expect(
+    card.getByRole("button", { name: "Post comment" }),
+  ).toBeDisabled();
+  await expect(card.getByText("Posting is off")).toBeVisible();
+});
+
+test("the editor is read-only while a post is sent, so typed text is not dropped (review 5)", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await page.evaluate(() => window.__mockCore.board.delayNext(800));
+  await post(card, "Sent text");
+  await expect(boxOf(card)).toHaveAttribute("contenteditable", "false");
+  await expect(itemsOf(card)).toHaveCount(1);
+  await expect(boxOf(card)).toHaveAttribute("contenteditable", "true");
+  await expect(boxOf(card)).toHaveText("");
+});
+
+test("saving an unchanged edit sends nothing and does not mark the comment edited (review 6)", async ({
+  page,
+}) => {
+  const card = await openCard(page, [OWN_FIRST]);
+  await card.getByRole("button", { name: "Edit comment by You" }).click();
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toHaveCount(0);
+  await expect(itemsOf(card).first()).not.toContainText("(edited)");
+  expect(await sentFields(page, "board.comment.edit")).toEqual([]);
+});
+
+test("Activity names an archived assignee as the Assignee row does (review 8)", async ({
+  page,
+}) => {
+  await openBoard(
+    page,
+    [
+      {
+        title: TITLE,
+        status: "todo",
+        assigneeId: "agent-arlo",
+        activity: [{ kind: "assignee", newValue: "agent-arlo" }],
+      },
+    ],
+    { archivedAgents: [ARCHIVED_ARLO] },
+  );
+  await titleButton(page, TITLE).click();
+  await expect(
+    pageOf(page).getByText("from No assignee to Arlo (archived)"),
+  ).toBeVisible();
+});

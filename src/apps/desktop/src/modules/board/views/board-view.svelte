@@ -397,6 +397,7 @@
     startsInEdit={page.startsInEdit}
     {projects}
     {agents}
+    {archivedAgents}
     projectName={pageCard === null ? null : projectNameOf(pageCard)}
     assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
     {announcer}

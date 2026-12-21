@@ -639,6 +639,9 @@ declare global {
         loseAnswerAndEventNext(): void;
         /** The next create or move answers after this many milliseconds. */
         delayNext(ms: number): void;
+        /** The next `board.get` is read now and answers after this many
+         * milliseconds, so what arrives meanwhile is not in its answer. */
+        delayGetNext(ms: number): void;
         /** Another window changes the card just before the next move, unseen. */
         conflictNext(): void;
       };
@@ -1054,6 +1057,7 @@ export async function installMockCore(
       isConflictNext: false,
       isBoardEventLost: false,
       isBoardListHungNext: false,
+      boardGetDelayMs: 0,
     };
     (mock.office?.board ?? []).forEach((seed, index) => {
       const cardId = `card-${index + 1}`;
@@ -4706,7 +4710,7 @@ export async function installMockCore(
           return { cards: boardOrdered().map(listedBoardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
-          return {
+          const page = structuredClone({
             card: { ...boardCard(row), note: row.note },
             comments: commentsOf(row.id),
             activity: office.boardActivity
@@ -4714,7 +4718,13 @@ export async function installMockCore(
               .sort((first, second) => second.id - first.id)
               .map(activityOf),
             activity_trimmed: office.activityTrimmedCardIds.includes(row.id),
-          };
+          });
+          const delayMs = office.boardGetDelayMs;
+          office.boardGetDelayMs = 0;
+          if (delayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+          return page;
         }
         case "board.comment.add":
           return runBoardChange(() => addCommentRequest(fields));
@@ -6187,6 +6197,9 @@ export async function installMockCore(
           },
           loseAnswerAndEventNext: () => {
             office.boardOutcomes.push({ kind: "lose_answer_and_event" });
+          },
+          delayGetNext: (ms: number) => {
+            office.boardGetDelayMs = ms;
           },
           delayNext: (ms: number) => {
             office.boardOutcomes.push({ kind: "delay", ms });
