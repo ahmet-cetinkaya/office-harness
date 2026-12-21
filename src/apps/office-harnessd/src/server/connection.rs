@@ -31,6 +31,7 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::{
     ConnectionTerminals, FRAME_BACKLOG, TERMINAL_PREFIX, TerminalAnswer,
 };
+use super::upload_registry::ConnectionUploads;
 use super::waiting_requests::WaitingGateway;
 use crate::bridges::{OFFICE_ONLY_RETRY, RETRY_START_REQUEST};
 
@@ -116,7 +117,17 @@ async fn run_session(socket: WebSocket, state: ServerState, generation: u64) {
         responses,
         responses_sender,
     };
-    session_loop(socket, &state, generation, channels, &mut terminals).await;
+    let uploads = state.board.open_uploads(&state.options);
+    session_loop(
+        socket,
+        &state,
+        generation,
+        channels,
+        &mut terminals,
+        &uploads,
+    )
+    .await;
+    uploads.close().await;
     state.terminals.release(terminals).await;
 }
 
@@ -133,6 +144,7 @@ async fn session_loop(
     generation: u64,
     channels: SessionChannels,
     terminals: &mut ConnectionTerminals,
+    uploads: &ConnectionUploads,
 ) {
     let SessionChannels {
         mut frames,
@@ -175,7 +187,7 @@ async fn session_loop(
                 }
             }
             incoming = socket.recv() => {
-                if handle_incoming(&mut socket, state, terminals, &responses_sender, incoming).await.is_break() {
+                if handle_incoming(&mut socket, state, terminals, &responses_sender, uploads, incoming).await.is_break() {
                     return;
                 }
             }
@@ -211,11 +223,13 @@ async fn handle_incoming(
     state: &ServerState,
     terminals: &mut ConnectionTerminals,
     responses: &mpsc::Sender<String>,
+    uploads: &ConnectionUploads,
     incoming: Option<Result<Message, axum::Error>>,
 ) -> ControlFlow<()> {
     match incoming {
         Some(Ok(Message::Text(text))) => {
-            match answer_request(socket, state, terminals, responses, text.as_str()).await {
+            match answer_request(socket, state, terminals, responses, uploads, text.as_str()).await
+            {
                 Ok(()) => ControlFlow::Continue(()),
                 Err(Disconnected) => ControlFlow::Break(()),
             }
@@ -236,6 +250,7 @@ async fn answer_request(
     state: &ServerState,
     terminals: &mut ConnectionTerminals,
     responses: &mpsc::Sender<String>,
+    uploads: &ConnectionUploads,
     frame: &str,
 ) -> Result<(), Disconnected> {
     let answer = match Request::decode(frame) {
@@ -362,10 +377,10 @@ async fn answer_request(
         }
         Some(request) if BoardGateway::accepts(&request.kind) => {
             let board = state.board.clone();
-            spawn_answer(
-                responses.clone(),
-                async move { board.handle(request).await },
-            );
+            let uploads = uploads.clone();
+            spawn_answer(responses.clone(), async move {
+                board.handle(request, &uploads).await
+            });
             return Ok(());
         }
         Some(request) if WaitingGateway::accepts(&request.kind) => {

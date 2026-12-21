@@ -44,6 +44,15 @@ impl MemoryStore {
 }
 
 impl Rows {
+    fn attachment_count(&self, card_id: CardId) -> u32 {
+        let count = self
+            .attachments
+            .iter()
+            .filter(|attachment| attachment.card_id == card_id)
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
     fn comment_count(&self, card_id: CardId) -> u32 {
         let count = self
             .comments
@@ -56,6 +65,7 @@ impl Rows {
     fn with_count(&self, card: &Card) -> Card {
         Card {
             comment_count: self.comment_count(card.id),
+            attachment_count: self.attachment_count(card.id),
             ..card.clone()
         }
     }
@@ -122,6 +132,7 @@ impl BoardStore for MemoryStore {
             created_at: Some(1),
             changed_at: Some(1),
             comment_count: 0,
+            attachment_count: 0,
         };
         rows.request_keys
             .push((new_card.request_key.clone(), card.id));
@@ -291,6 +302,15 @@ impl BoardStore for MemoryStore {
             .into_iter()
             .filter(|attachment| attachment.card_id == card_id)
             .collect())
+    }
+
+    fn attachment(&self, id: AttachmentId) -> Result<Option<Attachment>, BoardApplicationError> {
+        Ok(self
+            .rows()
+            .attachments
+            .iter()
+            .find(|attachment| attachment.id == id)
+            .cloned())
     }
 
     fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {

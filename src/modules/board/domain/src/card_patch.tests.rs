@@ -18,6 +18,7 @@ fn card() -> Card {
         created_at: None,
         changed_at: None,
         comment_count: 0,
+        attachment_count: 0,
     }
 }
 

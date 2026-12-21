@@ -15,6 +15,16 @@ pub const MINE: &str = "board.mine";
 pub const COMMENT_ADD: &str = "board.comment.add";
 pub const COMMENT_EDIT: &str = "board.comment.edit";
 pub const COMMENT_DELETE: &str = "board.comment.delete";
+pub const ATTACHMENT_BEGIN: &str = "board.attachment.begin";
+pub const ATTACHMENT_PART: &str = "board.attachment.part";
+pub const ATTACHMENT_FINISH: &str = "board.attachment.finish";
+pub const ATTACHMENT_READ: &str = "board.attachment.read";
+pub const ATTACHMENT_DELETE: &str = "board.attachment.delete";
+
+/// The most bytes that one part of an upload or one answer of a read holds.
+/// Its base64 text, with the rest of the frame, stays under `MAX_FRAME_BYTES`
+/// (1 MiB).
+pub const ATTACHMENT_PART_MAX_BYTES: usize = 512 * 1024;
 
 /// The fields each request takes, and no others. A card is named by
 /// `card_id`, because `id` is the request's own.
@@ -43,6 +53,11 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
         COMMENT_ADD => &["card_id", "text", "request_key"],
         COMMENT_EDIT => &["comment_id", "text"],
         COMMENT_DELETE => &["comment_id"],
+        ATTACHMENT_BEGIN => &["card_id", "name", "size"],
+        ATTACHMENT_PART => &["upload_id", "index", "data"],
+        ATTACHMENT_FINISH => &["upload_id"],
+        ATTACHMENT_READ => &["attachment_id", "offset"],
+        ATTACHMENT_DELETE => &["attachment_id"],
         _ => &[],
     }
 }
@@ -229,6 +244,99 @@ impl CommentDeleteFields {
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         Ok(Self {
             comment_id: Fields(body).required_text("comment_id")?,
+        })
+    }
+}
+
+/// `board.attachment.begin`.
+#[derive(Debug)]
+pub struct AttachmentBeginFields {
+    pub card_id: String,
+    pub name: String,
+    pub size: u64,
+}
+
+impl AttachmentBeginFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            card_id: fields.required_text("card_id")?,
+            name: fields.required_text("name")?,
+            size: fields.required_count("size")?,
+        })
+    }
+}
+
+/// `board.attachment.part`.
+#[derive(Debug)]
+pub struct AttachmentPartFields {
+    pub upload_id: String,
+    pub index: u64,
+    pub data: String,
+}
+
+impl AttachmentPartFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            upload_id: fields.required_text("upload_id")?,
+            index: fields.required_count("index")?,
+            data: fields.required_text("data")?,
+        })
+    }
+}
+
+/// `board.attachment.finish`.
+#[derive(Debug)]
+pub struct AttachmentFinishFields {
+    pub upload_id: String,
+}
+
+impl AttachmentFinishFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            upload_id: Fields(body).required_text("upload_id")?,
+        })
+    }
+}
+
+/// `board.attachment.read`.
+#[derive(Debug)]
+pub struct AttachmentReadFields {
+    pub attachment_id: String,
+    pub offset: u64,
+}
+
+impl AttachmentReadFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            attachment_id: fields.required_text("attachment_id")?,
+            offset: fields.required_count("offset")?,
+        })
+    }
+}
+
+/// `board.attachment.delete`.
+#[derive(Debug)]
+pub struct AttachmentDeleteFields {
+    pub attachment_id: String,
+}
+
+impl AttachmentDeleteFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            attachment_id: Fields(body).required_text("attachment_id")?,
         })
     }
 }

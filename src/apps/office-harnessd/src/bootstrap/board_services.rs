@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use board_application::common::interfaces::{AttachmentFiles, BoardStore, OfficeDirectory};
 use board_application::services::{
-    AddComment, BoardLock, ClearGoneLinks, CreateCard, DeleteCard, DeleteComment, EditComment,
-    GetCard, ListBoard, MoveCard, UpdateCard,
+    AddComment, BeginUpload, BoardLock, ClearGoneLinks, CreateCard, DeleteAttachment, DeleteCard,
+    DeleteComment, EditComment, FinishUpload, GetCard, ListBoard, MoveCard, ReadAttachment,
+    UpdateCard, WriteUploadPart,
 };
 use board_infrastructure::attachments::AttachmentFolder;
 use board_infrastructure::persistence::BoardRepository;
@@ -18,6 +19,8 @@ use super::{ServerLog, StartupError};
 /// The board module's handlers over the office database.
 pub struct BoardServices {
     pub handlers: Arc<BoardHandlers>,
+    /// The attachment files, for the upload registry of a connection.
+    pub files: Arc<dyn AttachmentFiles>,
 }
 
 /// Builds the board services over the one database connection. Every use case
@@ -47,12 +50,23 @@ pub fn build_board_services(
             create: CreateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
             update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
             move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
-            delete: DeleteCard::new(Arc::clone(&store), files, lock.clone()),
+            delete: DeleteCard::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
             add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
             edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
             delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),
+            read_attachment: ReadAttachment::new(Arc::clone(&store), Arc::clone(&files)),
+            begin_upload: BeginUpload::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
+            write_upload_part: WriteUploadPart::new(Arc::clone(&files), lock.clone()),
+            finish_upload: FinishUpload::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
+            delete_attachment: DeleteAttachment::new(
+                Arc::clone(&store),
+                Arc::clone(&files),
+                lock.clone(),
+            ),
+            files: Arc::clone(&files),
             clear: ClearGoneLinks::new(store, directory, lock),
         })),
+        files,
     })
 }
 

@@ -26,6 +26,8 @@ pub type SharedHandle = Arc<Mutex<Connection>>;
 // The number of comments is counted on every read, so it never goes stale.
 const COMMENT_COUNT: &str = "(SELECT COUNT(*) FROM board_comments \
      WHERE board_comments.card_id = board_cards.id)";
+const ATTACHMENT_COUNT: &str = "(SELECT COUNT(*) FROM board_attachments \
+     WHERE board_attachments.card_id = board_cards.id)";
 const SELECT_CARD: &str = "SELECT id, title, note, status, project_id, assignee_id, changed_by, \
      changed_by_name, seq, version, revision, created_at, changed_at, ";
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
@@ -65,7 +67,7 @@ fn select_summary() -> String {
     format!(
         "SELECT id, title, substr(note, 1, {BODY_START_CHARACTERS}), status, project_id, \
          assignee_id, changed_by, changed_by_name, seq, version, revision, created_at, \
-         changed_at, {COMMENT_COUNT} FROM board_cards ORDER BY seq"
+         changed_at, {COMMENT_COUNT}, {ATTACHMENT_COUNT} FROM board_cards ORDER BY seq"
     )
 }
 
@@ -85,6 +87,7 @@ struct CardRow {
     created_at: Option<i64>,
     changed_at: Option<i64>,
     comment_count: i64,
+    attachment_count: i64,
 }
 
 impl CardRow {
@@ -104,6 +107,7 @@ impl CardRow {
             created_at: row.get(11)?,
             changed_at: row.get(12)?,
             comment_count: row.get(13)?,
+            attachment_count: row.get(14)?,
         })
     }
 
@@ -130,6 +134,8 @@ impl CardRow {
             changed_at: self.changed_at,
             comment_count: u32::try_from(self.comment_count)
                 .map_err(|_| corrupt("comment count", &self.comment_count.to_string()))?,
+            attachment_count: u32::try_from(self.attachment_count)
+                .map_err(|_| corrupt("attachment count", &self.attachment_count.to_string()))?,
             body_start: body_start(self.note.as_deref().unwrap_or_default()),
         })
     }
@@ -152,6 +158,7 @@ impl CardRow {
             created_at: summary.created_at,
             changed_at: summary.changed_at,
             comment_count: summary.comment_count,
+            attachment_count: summary.attachment_count,
         })
     }
 }
@@ -184,7 +191,7 @@ fn find_card(
 ) -> rusqlite::Result<Option<CardRow>> {
     connection
         .query_row(
-            &format!("{SELECT_CARD}{COMMENT_COUNT} FROM board_cards WHERE {condition} = ?1"),
+            &format!("{SELECT_CARD}{COMMENT_COUNT}, {ATTACHMENT_COUNT} FROM board_cards WHERE {condition} = ?1"),
             params![value],
             CardRow::read_card,
         )
@@ -510,6 +517,10 @@ impl BoardStore for BoardRepository {
 
     fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
         attachment_rows::list(&self.connection(), card_id)
+    }
+
+    fn attachment(&self, id: AttachmentId) -> Result<Option<Attachment>, BoardApplicationError> {
+        attachment_rows::get(&self.connection(), id)
     }
 
     fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {

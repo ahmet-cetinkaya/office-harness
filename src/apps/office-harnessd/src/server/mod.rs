@@ -52,6 +52,7 @@ mod template_requests;
 mod terminal_requests;
 mod unclean_stop;
 mod upgrade_check;
+mod upload_registry;
 mod waiting_requests;
 
 pub use agent_call::recorded_and_published;

@@ -86,6 +86,16 @@ fn find(connection: &Connection, id: &str) -> rusqlite::Result<Option<Attachment
         .optional()
 }
 
+pub(super) fn get(
+    connection: &Connection,
+    id: AttachmentId,
+) -> Result<Option<Attachment>, BoardApplicationError> {
+    find(connection, &id.to_string())
+        .map_err(|error| storage_failure(&error))?
+        .map(AttachmentRow::into_attachment)
+        .transpose()
+}
+
 pub(super) fn list(
     connection: &Connection,
     card_id: CardId,

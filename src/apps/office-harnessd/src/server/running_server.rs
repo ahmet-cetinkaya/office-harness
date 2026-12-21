@@ -523,6 +523,7 @@ fn template_gateway(services: &Services) -> TemplateGateway {
 fn board_gateway(services: &Services, log: &ServerLog) -> BoardGateway {
     let gateway = BoardGateway::new(
         Arc::clone(&services.board.handlers),
+        Arc::clone(&services.board.files),
         services.events.clone(),
         services.storage_alerts.clone(),
         log.clone(),

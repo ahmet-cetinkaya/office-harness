@@ -123,6 +123,12 @@ pub trait BoardStore: Send + Sync {
     /// `Storage`.
     fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError>;
 
+    /// One attachment by its id; `None` when it is not there.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn attachment(&self, id: AttachmentId) -> Result<Option<Attachment>, BoardApplicationError>;
+
     /// The ids of every kept attachment of the office.
     ///
     /// # Errors

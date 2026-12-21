@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use board_application::common::errors::BoardApplicationError;
 use std::collections::HashSet;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use board_application::common::interfaces::{AttachmentFiles, BoardStore, OfficeDirectory};
 use board_application::common::models::{
     AttachmentChange, BODY_START_CHARACTERS, CardSummary, NewAttachment, NewCard, NewComment,
@@ -14,11 +16,17 @@ use board_domain::{
     Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardPatch, Changer,
     Comment, CommentId, CommentText,
 };
+use board_infrastructure::attachments::AttachmentFolder;
 use serde_json::{Map, Value, json};
+use tempfile::TempDir;
 use wire::ErrorCode;
 
+use super::super::open_uploads::{OpenUpload, OpenUploads, UploadsFull};
 use super::*;
-use crate::contracts::refuse_unknown_fields;
+use crate::contracts::{
+    ATTACHMENT_BEGIN, ATTACHMENT_DELETE, ATTACHMENT_FINISH, ATTACHMENT_PART,
+    ATTACHMENT_PART_MAX_BYTES, ATTACHMENT_READ, refuse_unknown_fields,
+};
 
 const DISK_FULL_TEXT: &str = "database or disk is full";
 const STORED_AT: i64 = 1_700_000_000_000;
@@ -81,6 +89,7 @@ struct MemoryCards {
     comments: Mutex<Vec<Comment>>,
     comment_keys: Mutex<Vec<(CardId, String, CommentId)>>,
     removals: Mutex<Vec<Activity>>,
+    attachments: Mutex<Vec<Attachment>>,
     disk_is_full: bool,
 }
 
@@ -98,6 +107,12 @@ impl MemoryCards {
             + 1
     }
 
+    fn attachment_rows(&self) -> MutexGuard<'_, Vec<Attachment>> {
+        self.attachments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn disk_check(&self) -> Result<(), BoardApplicationError> {
         if self.disk_is_full {
             return Err(BoardApplicationError::Storage {
@@ -106,6 +121,17 @@ impl MemoryCards {
             });
         }
         Ok(())
+    }
+}
+
+fn attachment_entry(kind: ActivityKind, attachment: &Attachment, actor: Changer) -> Activity {
+    Activity {
+        id: 1,
+        kind,
+        old_value: None,
+        new_value: Some(attachment.name.as_str().to_owned()),
+        actor,
+        at: STORED_AT,
     }
 }
 
@@ -150,6 +176,7 @@ impl BoardStore for MemoryCards {
             created_at: Some(STORED_AT),
             changed_at: Some(STORED_AT),
             comment_count: 0,
+            attachment_count: 0,
         };
         self.rows()
             .push((card.clone(), new_card.request_key.clone()));
@@ -297,31 +324,71 @@ impl BoardStore for MemoryCards {
         Ok(Some(comment.clone()))
     }
 
-    fn attachments(&self, _card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
-        Ok(Vec::new())
+    fn attachments(&self, card_id: CardId) -> Result<Vec<Attachment>, BoardApplicationError> {
+        Ok(self
+            .attachment_rows()
+            .iter()
+            .filter(|attachment| attachment.card_id == card_id)
+            .cloned()
+            .collect())
+    }
+
+    fn attachment(&self, id: AttachmentId) -> Result<Option<Attachment>, BoardApplicationError> {
+        Ok(self
+            .attachment_rows()
+            .iter()
+            .find(|attachment| attachment.id == id)
+            .cloned())
     }
 
     fn attachment_ids(&self) -> Result<HashSet<AttachmentId>, BoardApplicationError> {
-        Ok(HashSet::new())
+        Ok(self.attachment_rows().iter().map(|a| a.id).collect())
     }
 
     fn attachment_bytes(&self) -> Result<u64, BoardApplicationError> {
-        Ok(0)
+        Ok(self.attachment_rows().iter().map(|a| a.size).sum())
     }
 
     fn add_attachment(
         &self,
-        _attachment: &NewAttachment,
+        attachment: &NewAttachment,
     ) -> Result<AttachmentChange, BoardApplicationError> {
-        Err(BoardApplicationError::AttachmentGone)
+        let kept = Attachment {
+            id: attachment.id,
+            card_id: attachment.card_id,
+            name: attachment.name.clone(),
+            kind: attachment.kind,
+            size: attachment.size,
+            author: attachment.author.clone(),
+            created_at: STORED_AT,
+        };
+        self.attachment_rows().push(kept.clone());
+        let entry = attachment_entry(
+            ActivityKind::AttachmentAdded,
+            &kept,
+            Changer::from(&kept.author),
+        );
+        Ok(AttachmentChange {
+            attachment: kept,
+            entry,
+        })
     }
 
     fn delete_attachment(
         &self,
-        _id: AttachmentId,
-        _remover: &Changer,
+        id: AttachmentId,
+        remover: &Changer,
     ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
-        Ok(None)
+        let mut rows = self.attachment_rows();
+        let Some(position) = rows.iter().position(|attachment| attachment.id == id) else {
+            return Ok(None);
+        };
+        let gone = rows.remove(position);
+        let entry = attachment_entry(ActivityKind::AttachmentRemoved, &gone, remover.clone());
+        Ok(Some(AttachmentChange {
+            attachment: gone,
+            entry,
+        }))
     }
 
     fn delete_comment(
@@ -413,6 +480,14 @@ fn handlers_over(store: MemoryCards) -> BoardHandlers {
 }
 
 fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
+    handlers_with_files(store, office, Arc::new(NoFiles))
+}
+
+fn handlers_with_files(
+    store: MemoryCards,
+    office: Arc<Office>,
+    files: Arc<dyn AttachmentFiles>,
+) -> BoardHandlers {
     let store: Arc<dyn BoardStore> = Arc::new(store);
     let directory: Arc<dyn OfficeDirectory> = office;
     let lock = BoardLock::default();
@@ -422,20 +497,67 @@ fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
         create: CreateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
-        delete: DeleteCard::new(Arc::clone(&store), Arc::new(NoFiles), lock.clone()),
+        delete: DeleteCard::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
         add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
         edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
         delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),
+        read_attachment: ReadAttachment::new(Arc::clone(&store), Arc::clone(&files)),
+        begin_upload: BeginUpload::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
+        write_upload_part: WriteUploadPart::new(Arc::clone(&files), lock.clone()),
+        finish_upload: FinishUpload::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
+        delete_attachment: DeleteAttachment::new(
+            Arc::clone(&store),
+            Arc::clone(&files),
+            lock.clone(),
+        ),
+        files,
         clear: ClearGoneLinks::new(store, directory, lock),
     })
 }
 
+/// The uploads of one test connection, capped like the host's.
+#[derive(Default)]
+struct TestUploads(Mutex<Vec<OpenUpload>>);
+
+const TEST_UPLOAD_CAP: usize = 2;
+
+impl TestUploads {
+    fn open(&self) -> MutexGuard<'_, Vec<OpenUpload>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl OpenUploads for TestUploads {
+    fn register(&self, upload: OpenUpload) -> Result<(), UploadsFull> {
+        let mut open = self.open();
+        if open.len() >= TEST_UPLOAD_CAP {
+            return Err(UploadsFull {
+                max: TEST_UPLOAD_CAP,
+            });
+        }
+        open.push(upload);
+        Ok(())
+    }
+
+    fn take(&self, id: AttachmentId) -> Option<OpenUpload> {
+        let mut open = self.open();
+        let position = open.iter().position(|upload| upload.pending.id == id)?;
+        Some(open.remove(position))
+    }
+
+    fn put_back(&self, upload: OpenUpload) {
+        self.open().push(upload);
+    }
+
+    fn forget(&self, _id: AttachmentId) {}
+}
+
 fn handle_window(handlers: &BoardHandlers, request: &Request) -> Handled {
-    handlers.handle(request, &Requester::Window)
+    handlers.handle(request, &Requester::Window, &TestUploads::default())
 }
 
 fn handle_agent(handlers: &BoardHandlers, request: &Request) -> Handled {
-    handlers.handle(request, &lead())
+    handlers.handle(request, &lead(), &TestUploads::default())
 }
 
 fn lead() -> Requester {
@@ -1220,4 +1342,356 @@ fn the_comment_requests_take_their_own_fields_and_no_others() {
     assert_eq!(refuse_unknown_fields(&edit), Ok(()));
     assert!(refuse_unknown_fields(&delete).is_err());
     assert!(refuse_unknown_fields(&mine).is_err());
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// A board over real attachment files in a temporary folder, with the
+/// uploads of one connection.
+struct Desk {
+    handlers: BoardHandlers,
+    uploads: TestUploads,
+    folder: TempDir,
+    card_id: String,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().expect("folder");
+        let files = AttachmentFolder::open(folder.path().join("attachments")).expect("files");
+        let handlers = handlers_with_files(
+            MemoryCards::default(),
+            Arc::new(Office::default()),
+            Arc::new(files),
+        );
+        let card_id = created_id(&handlers, "Card");
+        Self {
+            handlers,
+            uploads: TestUploads::default(),
+            folder,
+            card_id,
+        }
+    }
+
+    fn handled(&self, kind: &str, fields: &Value) -> Handled {
+        self.handlers
+            .handle(&request(kind, fields), &Requester::Window, &self.uploads)
+    }
+
+    fn ask(&self, kind: &str, fields: &Value) -> Value {
+        answer(&self.handled(kind, fields))
+    }
+
+    fn file_count(&self) -> usize {
+        std::fs::read_dir(self.folder.path().join("attachments"))
+            .expect("folder")
+            .count()
+    }
+
+    fn begin(&self, name: &str, size: usize) -> Value {
+        self.ask(
+            ATTACHMENT_BEGIN,
+            &json!({"card_id": self.card_id, "name": name, "size": size}),
+        )
+    }
+
+    fn part(&self, upload_id: &Value, index: u64, bytes: &[u8]) -> Value {
+        self.ask(
+            ATTACHMENT_PART,
+            &json!({"upload_id": upload_id, "index": index, "data": STANDARD.encode(bytes)}),
+        )
+    }
+
+    /// A whole file in as many parts as it needs.
+    fn upload(&self, name: &str, bytes: &[u8]) -> Value {
+        let begun = self.begin(name, bytes.len());
+        let upload_id = begun["result"]["upload_id"].clone();
+        for (index, part) in bytes.chunks(ATTACHMENT_PART_MAX_BYTES).enumerate() {
+            let kept = self.part(&upload_id, index as u64, part);
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        self.ask(ATTACHMENT_FINISH, &json!({"upload_id": upload_id}))
+    }
+}
+
+fn png_of(length: usize) -> Vec<u8> {
+    let mut bytes = PNG_SIGNATURE.to_vec();
+    bytes.resize(length, 7);
+    bytes
+}
+
+#[test]
+fn an_upload_in_parts_keeps_the_file_and_publishes_the_attachment_and_its_entry() {
+    let desk = Desk::new();
+    let bytes = png_of(ATTACHMENT_PART_MAX_BYTES + 10);
+
+    let begun = desk.begin("shot.png", bytes.len());
+    let upload_id = begun["result"]["upload_id"].clone();
+    let first = desk.part(&upload_id, 0, &bytes[..ATTACHMENT_PART_MAX_BYTES]);
+    let second = desk.part(&upload_id, 1, &bytes[ATTACHMENT_PART_MAX_BYTES..]);
+    let finished = desk.handled(ATTACHMENT_FINISH, &json!({"upload_id": upload_id}));
+
+    assert_eq!(first["result"]["received"], ATTACHMENT_PART_MAX_BYTES);
+    assert_eq!(second["result"]["received"], bytes.len());
+    let body = answer(&finished);
+    let attachment = &body["result"]["attachment"];
+    assert_eq!(attachment["id"], upload_id);
+    assert_eq!(attachment["name"], "shot.png");
+    assert_eq!(attachment["kind"], "png");
+    assert_eq!(attachment["size"], bytes.len());
+    assert_eq!(attachment["author"], json!({"kind": "person"}));
+    assert_eq!(attachment["missing"], false);
+    assert!(attachment["created_at"].is_i64());
+    let events: Vec<Value> = finished
+        .events
+        .iter()
+        .map(|event| serde_json::from_str(&event.encode()).expect("json"))
+        .collect();
+    assert_eq!(events[0]["type"], "board.attachment_changed");
+    assert_eq!(events[0]["card_id"], desk.card_id);
+    assert_eq!(events[0]["attachment"]["id"], upload_id);
+    assert_eq!(events[1]["type"], "board.activity_added");
+    assert_eq!(events[1]["entry"]["kind"], "attachment_added");
+    assert_eq!(desk.file_count(), 1);
+}
+
+#[test]
+fn the_card_answer_lists_its_attachments_for_a_window_only() {
+    let desk = Desk::new();
+    desk.upload("a.png", &png_of(40));
+
+    let get = request(GET, &json!({"card_id": desk.card_id}));
+    let window = answer(
+        &desk
+            .handlers
+            .handle(&get, &Requester::Window, &desk.uploads),
+    );
+    let agent = answer(&desk.handlers.handle(&get, &lead(), &desk.uploads));
+
+    let listed = &window["result"]["attachments"];
+    assert_eq!(listed.as_array().expect("list").len(), 1);
+    assert_eq!(listed[0]["name"], "a.png");
+    assert_eq!(listed[0]["missing"], false);
+    assert!(agent["result"].get("attachments").is_none());
+    assert_eq!(window["result"]["card"]["version"], 1);
+}
+
+#[test]
+fn a_part_out_of_order_is_refused_and_the_upload_goes_on() {
+    let desk = Desk::new();
+    let bytes = png_of(40);
+    let upload_id = desk.begin("a.png", bytes.len())["result"]["upload_id"].clone();
+
+    let skipped = desk.part(&upload_id, 1, &bytes);
+    let in_order = desk.part(&upload_id, 0, &bytes);
+    let finished = desk.ask(ATTACHMENT_FINISH, &json!({"upload_id": upload_id}));
+
+    assert_eq!(skipped["error"]["code"], "invalid");
+    assert_eq!(in_order["ok"], true);
+    assert_eq!(finished["ok"], true);
+}
+
+#[test]
+fn a_part_or_a_finish_for_an_unknown_upload_is_refused() {
+    let desk = Desk::new();
+    let unknown = json!(AttachmentId::from_u128(5).to_string());
+
+    let part = desk.part(&unknown, 0, b"x");
+    let finish = desk.ask(ATTACHMENT_FINISH, &json!({"upload_id": unknown}));
+
+    assert_eq!(part["error"]["code"], "not_found");
+    assert_eq!(finish["error"]["code"], "not_found");
+}
+
+#[test]
+fn a_part_that_is_too_large_or_not_base64_is_refused_and_the_upload_goes_on() {
+    let desk = Desk::new();
+    let upload_id = desk.begin("a.png", 40)["result"]["upload_id"].clone();
+
+    let too_large = desk.part(&upload_id, 0, &vec![0; ATTACHMENT_PART_MAX_BYTES + 1]);
+    let not_base64 = desk.ask(
+        ATTACHMENT_PART,
+        &json!({"upload_id": upload_id, "index": 0, "data": "not base64!"}),
+    );
+    let kept = desk.part(&upload_id, 0, &png_of(40));
+
+    assert_eq!(too_large["error"]["code"], "invalid");
+    assert_eq!(not_base64["error"]["code"], "invalid");
+    assert_eq!(kept["ok"], true);
+}
+
+#[test]
+fn a_file_that_breaks_a_rule_is_refused_before_any_byte_and_leaves_no_file() {
+    let desk = Desk::new();
+
+    let script = desk.begin("run.sh", 10);
+    let too_large = desk.begin("big.png", 11 * 1024 * 1024);
+    let unknown_card = desk.ask(
+        ATTACHMENT_BEGIN,
+        &json!({"card_id": MISSING_CARD, "name": "a.png", "size": 10}),
+    );
+
+    assert_eq!(script["error"]["code"], "invalid");
+    assert_eq!(too_large["error"]["code"], "invalid");
+    assert_eq!(unknown_card["error"]["code"], "not_found");
+    assert_eq!(desk.file_count(), 0);
+}
+
+#[test]
+fn a_wrong_signature_is_refused_at_the_finish_and_leaves_no_file() {
+    let desk = Desk::new();
+
+    let finished = desk.upload("fake.png", b"<script>alert(1)</script>");
+
+    assert_eq!(finished["error"]["code"], "invalid");
+    assert_eq!(desk.file_count(), 0);
+}
+
+#[test]
+fn a_connection_that_holds_its_most_uploads_may_not_begin_another() {
+    let desk = Desk::new();
+    desk.begin("a.png", 40);
+    desk.begin("b.png", 40);
+
+    let refused = desk.begin("c.png", 40);
+
+    assert_eq!(refused["error"]["code"], "refused");
+    assert_eq!(desk.file_count(), 2);
+}
+
+#[test]
+fn a_file_reads_back_in_parts_of_at_most_512_kib() {
+    let desk = Desk::new();
+    let bytes = png_of(ATTACHMENT_PART_MAX_BYTES + 100);
+    let id = desk.upload("a.png", &bytes)["result"]["attachment"]["id"].clone();
+
+    let first = desk.ask(ATTACHMENT_READ, &json!({"attachment_id": id, "offset": 0}));
+    let second = desk.ask(
+        ATTACHMENT_READ,
+        &json!({"attachment_id": id, "offset": ATTACHMENT_PART_MAX_BYTES}),
+    );
+
+    let decode = |body: &Value| STANDARD.decode(body["result"]["data"].as_str().expect("data"));
+    assert_eq!(
+        decode(&first).expect("first"),
+        bytes[..ATTACHMENT_PART_MAX_BYTES]
+    );
+    assert_eq!(
+        decode(&second).expect("second"),
+        bytes[ATTACHMENT_PART_MAX_BYTES..]
+    );
+    assert_eq!(first["result"]["size"], bytes.len());
+    assert_eq!(first["result"]["end"], false);
+    assert_eq!(second["result"]["end"], true);
+    assert_eq!(first["result"]["missing"], false);
+}
+
+#[test]
+fn a_missing_file_answers_missing_in_a_read_and_in_the_card_answer() {
+    let desk = Desk::new();
+    let id = desk.upload("a.png", &png_of(40))["result"]["attachment"]["id"].clone();
+    let kept = id.as_str().expect("id");
+    std::fs::remove_file(desk.folder.path().join("attachments").join(kept)).expect("remove");
+
+    let read = desk.ask(ATTACHMENT_READ, &json!({"attachment_id": id, "offset": 0}));
+    let card = desk.ask(GET, &json!({"card_id": desk.card_id}));
+
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["result"]["missing"], true);
+    assert_eq!(read["result"]["end"], true);
+    assert_eq!(read["result"]["data"], "");
+    assert_eq!(card["result"]["attachments"][0]["missing"], true);
+}
+
+#[test]
+fn a_delete_removes_the_row_and_the_file_and_publishes_two_events() {
+    let desk = Desk::new();
+    let id = desk.upload("a.png", &png_of(40))["result"]["attachment"]["id"].clone();
+
+    let handled = desk.handled(ATTACHMENT_DELETE, &json!({"attachment_id": id}));
+    let again = desk.ask(ATTACHMENT_DELETE, &json!({"attachment_id": id}));
+
+    assert_eq!(answer(&handled)["result"]["attachment_id"], id);
+    let events: Vec<Value> = handled
+        .events
+        .iter()
+        .map(|event| serde_json::from_str(&event.encode()).expect("json"))
+        .collect();
+    assert_eq!(events[0]["type"], "board.attachment_removed");
+    assert_eq!(events[0]["attachment_id"], id);
+    assert_eq!(events[0]["card_id"], desk.card_id);
+    assert_eq!(events[1]["entry"]["kind"], "attachment_removed");
+    assert_eq!(handled.warnings, Vec::<String>::new());
+    assert_eq!(desk.file_count(), 0);
+    assert_eq!(again["error"]["code"], "not_found");
+}
+
+#[test]
+fn an_agent_is_refused_every_attachment_request() {
+    let desk = Desk::new();
+    let id = AttachmentId::from_u128(5).to_string();
+    let bodies = [
+        (
+            ATTACHMENT_BEGIN,
+            json!({"card_id": desk.card_id, "name": "a.png", "size": 1}),
+        ),
+        (
+            ATTACHMENT_PART,
+            json!({"upload_id": id, "index": 0, "data": ""}),
+        ),
+        (ATTACHMENT_FINISH, json!({"upload_id": id})),
+        (ATTACHMENT_READ, json!({"attachment_id": id, "offset": 0})),
+        (ATTACHMENT_DELETE, json!({"attachment_id": id})),
+    ];
+
+    for (kind, fields) in bodies {
+        let handled = desk
+            .handlers
+            .handle(&request(kind, &fields), &lead(), &desk.uploads);
+
+        assert_eq!(answer(&handled)["error"]["code"], "refused", "{kind}");
+    }
+    assert_eq!(desk.file_count(), 0);
+}
+
+#[test]
+fn the_attachment_requests_take_their_own_fields_and_no_others() {
+    let begin = request(
+        ATTACHMENT_BEGIN,
+        &json!({"card_id": "x", "name": "n", "size": 1}),
+    );
+    let bad_begin = request(
+        ATTACHMENT_BEGIN,
+        &json!({"card_id": "x", "name": "n", "size": 1, "path": "/etc"}),
+    );
+    let part = request(
+        ATTACHMENT_PART,
+        &json!({"upload_id": "x", "index": 0, "data": ""}),
+    );
+    let bad_read = request(
+        ATTACHMENT_READ,
+        &json!({"attachment_id": "x", "offset": 0, "length": 5}),
+    );
+
+    assert_eq!(refuse_unknown_fields(&begin), Ok(()));
+    assert!(refuse_unknown_fields(&bad_begin).is_err());
+    assert_eq!(refuse_unknown_fields(&part), Ok(()));
+    assert!(refuse_unknown_fields(&bad_read).is_err());
+}
+
+#[test]
+fn a_negative_size_or_index_is_invalid() {
+    let desk = Desk::new();
+
+    let size = desk.ask(
+        ATTACHMENT_BEGIN,
+        &json!({"card_id": desk.card_id, "name": "a.png", "size": -1}),
+    );
+    let index = desk.ask(
+        ATTACHMENT_PART,
+        &json!({"upload_id": AttachmentId::from_u128(5).to_string(), "index": -1, "data": ""}),
+    );
+
+    assert_eq!(size["error"]["code"], "invalid");
+    assert_eq!(index["error"]["code"], "invalid");
 }

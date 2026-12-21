@@ -339,7 +339,9 @@ fn a_database_at_script_one_upgrades_with_the_person_as_changer() {
         .expect("old card");
     connection.execute_batch(SCRIPTS[1]).expect("script two");
     connection.execute_batch(SCRIPTS[2]).expect("script three");
-    connection.execute_batch(SCRIPTS[3]).expect("script four");
+    for script in &SCRIPTS[3..] {
+        connection.execute_batch(script).expect("later script");
+    }
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let card = repository
         .get(CardId::from_u128(1))
@@ -984,6 +986,45 @@ fn an_attachment_is_kept_with_an_added_entry_and_leaves_the_card_as_it_was() {
         (after.version, after.revision, after.changer),
         (card.version, card.revision, card.changer)
     );
+}
+
+#[test]
+fn the_list_and_the_card_count_their_attachments_and_one_is_found_by_its_id() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other");
+    repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 7))
+        .expect("first");
+    repository
+        .add_attachment(&new_attachment(card.id, 2, "b.png", 7))
+        .expect("second");
+
+    let counts: Vec<(CardId, u32)> = repository
+        .list()
+        .expect("list")
+        .iter()
+        .map(|summary| (summary.id, summary.attachment_count))
+        .collect();
+    let found = repository
+        .attachment(AttachmentId::from_u128(2))
+        .expect("find");
+
+    assert_eq!(counts, vec![(card.id, 2), (other.id, 0)]);
+    assert_eq!(
+        repository
+            .get(card.id)
+            .expect("get")
+            .expect("card")
+            .attachment_count,
+        2
+    );
+    assert_eq!(found.expect("kept").name.as_str(), "b.png");
+    assert_eq!(repository.attachment(AttachmentId::from_u128(9)), Ok(None));
 }
 
 #[test]

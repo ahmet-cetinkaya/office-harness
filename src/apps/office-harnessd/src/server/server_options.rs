@@ -28,6 +28,13 @@ pub const TEMP_MINUTE: Duration = Duration::from_secs(60);
 /// a run within 60 seconds after its due time (0025/FR-005).
 pub const SCHEDULE_TICK: Duration = Duration::from_secs(5);
 
+/// How long an upload of an attachment may wait for its next part before the
+/// office drops it and removes its part file (0090 D12).
+pub const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many uploads of attachments one connection may have open at once.
+pub const MAX_OPEN_UPLOADS: usize = 4;
+
 /// Server settings that tests change; the defaults follow the contract.
 #[derive(Debug, Clone, Copy)]
 pub struct ServerOptions {
@@ -62,6 +69,10 @@ pub struct ServerOptions {
     /// before its first report gives up its channel (0053 D8). On for
     /// Windows; tests turn it on elsewhere.
     pub silent_status_channel_gives_up: bool,
+    /// How long an open upload waits for its next part; tests shorten it.
+    pub upload_idle_timeout: Duration,
+    /// How many uploads one connection may have open.
+    pub max_open_uploads: usize,
 }
 
 impl Default for ServerOptions {
@@ -79,6 +90,8 @@ impl Default for ServerOptions {
             schedule_tick: SCHEDULE_TICK,
             schedule_time: None,
             silent_status_channel_gives_up: cfg!(windows),
+            upload_idle_timeout: UPLOAD_IDLE_TIMEOUT,
+            max_open_uploads: MAX_OPEN_UPLOADS,
         }
     }
 }

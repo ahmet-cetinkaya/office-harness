@@ -9,8 +9,13 @@ publish.workspace = true
 [dependencies]
 board-application = { path = "../application" }
 board-domain = { path = "../domain" }
+base64.workspace = true
 serde_json.workspace = true
 wire = { path = "../../../shared/wire" }
+
+[dev-dependencies]
+board-infrastructure = { path = "../infrastructure" }
+tempfile.workspace = true
 
 [lints]
 workspace = true
