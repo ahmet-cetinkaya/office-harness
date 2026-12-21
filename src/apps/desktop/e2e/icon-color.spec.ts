@@ -22,6 +22,9 @@ const SAVE_FAILED_TEXT =
 const INSTALLED_ICON_TEXT =
   "The installed app keeps the teal icon in your launcher, file manager, pinned shortcuts, and installer.";
 const ICON_UPDATE_BUDGET_MS = 1000;
+// A first draw and PNG encode can take many seconds on a loaded machine; this
+// only bounds the wait, the 1 second budget above is checked on a drawn icon.
+const ICON_DRAW_WAIT_MS = 20_000;
 const LAUNCH_ICON_BUDGET_MS = 2000;
 // A point inside the front wall and one inside the tile, in the 512 px icon.
 const FRONT_WALL_POINT = { x: 160, y: 343 };
@@ -263,7 +266,9 @@ test.describe("App icon color card", () => {
     page,
   }) => {
     const card = await openSettings(page);
-    await expect.poll(() => iconCallCount(page)).toBe(1);
+    await expect
+      .poll(() => iconCallCount(page), { timeout: ICON_DRAW_WAIT_MS })
+      .toBe(1);
     expect(await accentOf(page)).toBe(ACCENTS["teal-navy"].dark);
 
     await option(card, "Nord").click();
@@ -271,7 +276,9 @@ test.describe("App icon color card", () => {
     await expect
       .poll(() => accentOf(page), { timeout: ICON_UPDATE_BUDGET_MS })
       .toBe(ACCENTS.nord.dark);
-    await expect.poll(() => iconCallCount(page)).toBe(2);
+    await expect
+      .poll(() => iconCallCount(page), { timeout: ICON_DRAW_WAIT_MS })
+      .toBe(2);
     expect(await lastIconColors(page)).toEqual({
       frontWall: "#88c0d0",
       tile: "#2e3440",
@@ -279,10 +286,14 @@ test.describe("App icon color card", () => {
     // The app draws each icon once; the time budget is for a drawn icon,
     // since a busy test machine can take a second to encode a PNG.
     await option(card, "Teal and navy (default)").click();
-    await expect.poll(() => iconCallCount(page)).toBe(3);
+    await expect
+      .poll(() => iconCallCount(page), { timeout: ICON_DRAW_WAIT_MS })
+      .toBe(3);
     await stampIconTimes(page);
     await option(card, "Nord").click();
-    await expect.poll(() => iconCallCount(page)).toBe(4);
+    await expect
+      .poll(() => iconCallCount(page), { timeout: ICON_DRAW_WAIT_MS })
+      .toBe(4);
     expect(await clickToIconMs(page)).toBeLessThan(ICON_UPDATE_BUDGET_MS);
     expect(await savedText(page)).toBe('{"palette":"nord"}');
   });
