@@ -9,7 +9,7 @@ use kernel::{Actor, AgentId};
 use serde_json::{Map, Value};
 use wire::Event;
 
-use super::directive_bridges::{DirectiveJournalBridge, capped_at, escape_control_characters};
+use super::directive_bridges::{DirectiveJournalBridge, bounded_reason};
 use crate::server::EventHub;
 
 /// The event that tells every window how a references message ended; the
@@ -25,10 +25,6 @@ const CUT_OFF: &str = "cut_off";
 const CUT_OFF_REASON: &str = "cut off, it may have reached the agent";
 /// The words that end a message, so a record with one of them settled it.
 const SETTLING_WORDS: [&str; 4] = [SUBMITTED, NOT_SUBMITTED, WITHDRAWN, CUT_OFF];
-
-/// The most characters of a reason in a record or an event; a reason may
-/// carry an outside error message.
-const REASON_MAX_CHARS: usize = 256;
 
 /// Writes the action record of every event of a references message and
 /// publishes how it ended (0091/FR-008): the person is the actor and the
@@ -138,10 +134,6 @@ impl ReferenceOutcomes for ReferenceOutcomesBridge {
     fn cut_off(&self, entry: &WaitingDirective) {
         self.settle(entry, CUT_OFF, Some(CUT_OFF_REASON));
     }
-}
-
-fn bounded_reason(reason: &str) -> String {
-    capped_at(&escape_control_characters(reason), REASON_MAX_CHARS)
 }
 
 fn settled_event(entry: &WaitingDirective, outcome: &str, reason: Option<&str>) -> Event {

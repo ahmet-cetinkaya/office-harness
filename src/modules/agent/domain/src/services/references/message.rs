@@ -15,6 +15,7 @@ const REFERENCE_SEPARATOR: &str = "; ";
 const NOTE_PREFIX: &str = " note: ";
 const SHORT_COMMIT_CHARS: usize = 7;
 const AT_FORM_PROGRAM: &str = "claude";
+const MODE_SWITCH_CHARACTERS: [char; 3] = ['!', '/', '#'];
 const QUOTE: char = '"';
 const ESCAPE: char = '\\';
 
@@ -74,6 +75,8 @@ pub enum MessageRefusal {
     TooLong { over: usize },
     #[error("The message holds a control character.")]
     MessageHasControl,
+    #[error("The message cannot start with !, / or #.")]
+    MessageStartsWithModeSwitch,
     #[error("The tray holds no reference.")]
     NoReferences,
     #[error("The path of reference {} holds a control character.", .index + 1)]
@@ -94,7 +97,7 @@ fn too_long_text(over: usize) -> String {
 ///
 /// # Errors
 /// A [`MessageRefusal`] when the tray is empty, a text holds a control
-/// character, a reference cannot be named, or the line passes
+/// character, the message starts with `!`, `/` or `#`, a reference cannot be named, or the line passes
 /// [`MESSAGE_MAX_CHARS`].
 pub fn references_message(
     form: ReferenceForm,
@@ -112,10 +115,22 @@ pub fn references_message(
     let list = format!("{LEAD_IN} {}", parts.join(REFERENCE_SEPARATOR));
     let line = match present_text(message) {
         Some(text) if has_control(text) => return Err(MessageRefusal::MessageHasControl),
-        Some(text) => format!("{} {list}", visible_text(text)),
+        Some(text) => {
+            let shown = visible_text(text);
+            if starts_with_mode_switch(&shown) {
+                return Err(MessageRefusal::MessageStartsWithModeSwitch);
+            }
+            format!("{shown} {list}")
+        }
         None => list,
     };
     check_length(line)
+}
+
+/// The typed line begins with the message, and a CLI reads `!`, `/` or `#`
+/// there as a shell command, a slash command or a memory note.
+fn starts_with_mode_switch(text: &str) -> bool {
+    text.trim_start().starts_with(MODE_SWITCH_CHARACTERS)
 }
 
 fn check_length(line: String) -> Result<String, MessageRefusal> {

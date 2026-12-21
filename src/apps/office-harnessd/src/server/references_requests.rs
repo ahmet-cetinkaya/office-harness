@@ -15,6 +15,9 @@ const REFERENCES_REQUEST: &str = "agent.references.send";
 const AGENT_ID_FIELD: &str = "agent_id";
 const MESSAGE_FIELD: &str = "message";
 const REFERENCES_FIELD: &str = "references";
+/// The most references that one send carries; the tray of the desktop holds
+/// the same number.
+const REFERENCES_LIMIT: usize = 50;
 
 /// Runs the person's `agent.references.send` request (0091/D10, D13). The
 /// kind is not in `ALLOWED_REQUESTS`, so the agent connection never reaches
@@ -79,15 +82,19 @@ fn send_of(request: &Request) -> Result<ReferencesRequest, String> {
         .and_then(Value::as_str)
         .and_then(AgentId::from_uuid_text)
         .ok_or_else(|| format!("{AGENT_ID_FIELD} is not an agent id"))?;
-    let references = request
+    let listed = request
         .fields
         .get(REFERENCES_FIELD)
         .and_then(Value::as_array)
-        .ok_or_else(|| format!("{REFERENCES_FIELD} must be a list"))?
+        .ok_or_else(|| format!("{REFERENCES_FIELD} must be a list"))?;
+    if listed.len() > REFERENCES_LIMIT {
+        return Err(format!("The tray holds {REFERENCES_LIMIT} references"));
+    }
+    let references = listed
         .iter()
         .enumerate()
         .map(|(index, reference)| {
-            reference_of(reference).map_err(|problem| format!("reference {}: {problem}", index + 1))
+            reference_of(reference).map_err(|problem| format!("Reference {}: {problem}", index + 1))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(ReferencesRequest {

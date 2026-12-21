@@ -36,6 +36,7 @@ const CLAUDE_LINE: &str = "please look References: @src/a.rs#L3-9 note: the loop
 const GENERIC_LINE: &str = "please look References: src/a.rs:3-9 note: the loop; src/b.rs:5; src/c.rs:2-4 (old side, last commit 0123456)";
 const MESSAGE_LIMIT: usize = 8_192;
 const QUEUE_LIMIT: usize = 20;
+const REFERENCES_LIMIT: usize = 50;
 const NOT_SHOWN_REASON: &str = "the text did not show at the input line";
 const WITHDRAWN_REASON: &str = "withdrawn by the person";
 const QUEUE_FULL_REASON: &str = "the queue of Member is full: 20 directives wait";
@@ -444,6 +445,10 @@ async fn a_refused_send_reaches_the_stub_with_no_byte_and_is_recorded() {
     let mut old_without_commit = reference("src/a.rs", 1, 2);
     old_without_commit["side"] = json!("old");
     old_without_commit["source"] = json!("since_last_commit");
+    let mut old_against_base = reference("src/a.rs", 1, 2);
+    old_against_base["side"] = json!("old");
+    old_against_base["source"] = json!("against_base");
+    old_against_base["commit"] = json!(FULL_COMMIT);
 
     let cases = [
         (
@@ -478,11 +483,57 @@ async fn a_refused_send_reaches_the_stub_with_no_byte_and_is_recorded() {
             "full id of a commit",
         ),
         (send(None, &[]), "invalid", "no reference"),
+        (
+            send(Some("!rm -rf x"), &[reference("src/a.rs", 1, 2)]),
+            "invalid",
+            "cannot start with !, / or #",
+        ),
+        (
+            send(Some("/clear"), &[reference("src/a.rs", 1, 2)]),
+            "invalid",
+            "cannot start with !, / or #",
+        ),
+        (
+            send(Some("#note"), &[reference("src/a.rs", 1, 2)]),
+            "invalid",
+            "cannot start with !, / or #",
+        ),
+        (
+            send(None, &[old_against_base]),
+            "invalid",
+            "Reference 1 has no lines or no commit to name.",
+        ),
     ];
     for (fields, code, needle) in cases {
         assert_refused(&mut world, fields, code, needle).await;
     }
 
+    assert_nothing(&world.waiting_entries().await);
+    world.release();
+    tokio::time::sleep(NOTHING_MORE_WAIT).await;
+    assert_eq!(world.typed(), "", "0 bytes reached the stub");
+    world.stop().await;
+}
+
+// The tray holds 50 references: the 51st is refused before the bridge, so
+// no record is left, and no byte reaches the CLI.
+#[tokio::test]
+async fn a_send_of_more_than_fifty_references_is_refused_with_no_byte() {
+    let mut world = Box::pin(World::open("member-cli", WORKS_THEN_TAKES_THE_LINE)).await;
+    world.client.wait_for_status(&world.agent, "working").await;
+    let before = world.details().await.len();
+    let tray = vec![reference("src/a.rs", 1, 2); REFERENCES_LIMIT + 1];
+
+    let answer = world
+        .client
+        .ask(SEND, send_fields(&world.agent, None, &tray))
+        .await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    let (code, text) = error_text(&answer);
+    assert_eq!(code, "invalid", "{answer}");
+    assert_eq!(text, "The tray holds 50 references");
+    assert_eq!(world.details().await.len(), before, "no record");
     assert_nothing(&world.waiting_entries().await);
     world.release();
     tokio::time::sleep(NOTHING_MORE_WAIT).await;

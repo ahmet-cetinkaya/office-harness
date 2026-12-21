@@ -48,6 +48,22 @@ fn a_new_side_reference_and_an_old_side_with_a_full_commit_pass() {
 }
 
 #[test]
+fn an_old_side_against_the_base_needs_a_base_to_name() {
+    let mut against_base = reference(ReferenceSide::Old, Some(FULL_COMMIT));
+    against_base.source = ReferenceSource::AgainstBase;
+
+    assert_eq!(
+        check_diff_source(2, &against_base, ""),
+        Err(ReferencesFailure::Invalid(
+            "Reference 3 has no lines or no commit to name.".to_owned()
+        ))
+    );
+    assert_eq!(check_diff_source(2, &against_base, "main"), Ok(()));
+    let since_commit = reference(ReferenceSide::Old, Some(FULL_COMMIT));
+    assert_eq!(check_diff_source(0, &since_commit, ""), Ok(()));
+}
+
+#[test]
 fn a_path_failure_names_its_reference_and_keeps_its_kind() {
     let invalid = path_failure(1, ApplicationError::Invalid("bad".to_owned()));
     let refused = path_failure(2, ApplicationError::Refused("outside".to_owned()));

@@ -40,18 +40,20 @@ The reference holds no line text (A11).
 
 ## 3. Refusals
 
-Nothing is queued after a refusal, and each refusal leaves one record (section 5). The text is shown as given.
+Nothing is queued after a refusal, and each refusal that the bridge gives leaves one record (section 6). A refusal of the shape of the request (the first two rows below: a wrong field, more than 50 references) is given before the bridge and leaves no record. The text is shown as given. The path check is advisory: a link that leaves the working folder and dangles passes as "does not exist", an entry can wait up to 10 minutes (24 hours when kept across a restart) before it is typed, and the CLI reads the files with its own rights.
 
 | Code | Text | When |
 |---|---|---|
-| `invalid` | `<field> ...` | A field has the wrong type or value (for example `side`). |
+| `invalid` | `<field> ...` or `Reference <n>: <field> ...` | A field has the wrong type or value (for example `side`). No record. |
+| `invalid` | `The tray holds 50 references` | `references` has more than 50 items. No record. |
 | `invalid` | `The tray holds no reference.` | `references` is empty. |
 | `invalid` | `Reference <n>: <reason>` | The path of reference `n` is not a relative path of the file view (empty, absolute, `..`, NUL). |
 | `invalid` | `The path of reference <n> holds a control character.` | A line feed or another control character is in the path. |
 | `invalid` | `The note of reference <n> holds a control character.` | |
 | `invalid` | `The message holds a control character.` | |
+| `invalid` | `The message cannot start with !, / or #.` | The first character of the message that is not blank (after the visible form) is `!`, `/` or `#`. The typed line begins with the message, and a CLI reads these as a shell command, a slash command or a memory note. The same character inside the message is fine. |
 | `invalid` | `Reference <n> needs the full id of a commit.` | `side` is `"old"` and `commit` is not a full commit id. |
-| `invalid` | `Reference <n> has no lines or no commit to name.` | `first` is 0, `last` is under `first`, or an old side has no diff source. |
+| `invalid` | `Reference <n> has no lines or no commit to name.` | `first` is 0, `last` is under `first`, or an old side has no diff source (`against_base` for an agent that has no worktree, so no base). |
 | `invalid` | `The message is <n> characters too long.` | The line is over 8,192 characters (`DIRECTIVE_MAX_CHARS`). |
 | `refused` | `Reference <n>: the path is outside the agent's working folder` | The path, with its links resolved, leaves the working folder, or holds a part named `.git`. A path that does not exist passes, so an old-side reference to a deleted file can be sent. |
 | `refused` | `The agent does not run.` | The status is not running or asleep. An agent that is going to sleep runs, so it takes the message. |
@@ -72,6 +74,7 @@ The form of each reference follows the CLI of the agent (A5, `research.md`). The
 - It is typed only under 0012/FR-002 (no question shows, no half-typed line of the person) and submitted only under 0012/FR-003 (the text shows at the input line). A hold does not stop it (A7).
 - An asleep agent, or one that is going to sleep, is woken as for an answer (0055/FR-003). The wake of the entry is the person's wake.
 - The entry waits at most 10 minutes of counted time while the agent runs (0012/FR-005). An entry that the server kept across a restart is also kept at most 24 hours without a run of the agent (0063/D5). A kept entry of an asleep agent waits for the wake like any kept entry; the start does not withdraw it.
+- After a wake, a references entry is typed into the new session. It is not withdrawn.
 
 ## 6. Record
 
@@ -80,7 +83,7 @@ Every event writes one entry of kind `references` in the action record of the ag
 | Detail | When |
 |---|---|
 | `accepted <entry id>` | The queue took the message. |
-| `refused: <reason>` | A refusal of section 3 for an agent that exists. It has no entry id. |
+| `refused: <reason>` | A refusal of section 3 that the bridge gives, for an agent that exists. It has no entry id. A refusal of the shape of the request leaves none. |
 | `submitted <entry id>` | The text showed at the input line and Enter followed. |
 | `not_submitted <entry id>: <reason>` | The text was typed and no Enter followed. The reason is `the text did not show at the input line`. |
 | `withdrawn <entry id>: <reason>` | The message left the queue untyped, for example `withdrawn by the person`. |

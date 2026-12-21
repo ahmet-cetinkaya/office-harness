@@ -8,7 +8,7 @@ use agent_application::queries::file_view::FileViewHandler;
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::{
-    FileReference, ReferenceForm, ReferenceSide, references_message, split_command,
+    FileReference, ReferenceForm, ReferenceSide, ReferenceSource, references_message, split_command,
 };
 use agent_domain::value_objects::is_commit_id;
 use hierarchy_application::commands::send_directive::{QueuedAnswer, SendDirectiveHandler};
@@ -220,6 +220,9 @@ fn message_of(agent: &Agent, request: &ReferencesRequest) -> Result<String, Refe
         .worktree
         .as_ref()
         .map_or_default(|worktree| worktree.base.as_str());
+    for (index, reference) in request.references.iter().enumerate() {
+        check_diff_source(index, reference, base)?;
+    }
     references_message(
         ReferenceForm::for_program(&program),
         request.message.as_deref(),
@@ -236,6 +239,24 @@ fn check_commit(index: usize, reference: &FileReference) -> Result<(), Reference
     if reference.side == ReferenceSide::Old && !is_named {
         return Err(ReferencesFailure::Invalid(format!(
             "Reference {} needs the full id of a commit.",
+            index + 1
+        )));
+    }
+    Ok(())
+}
+
+/// An old side against the base names the merge base of the agent's
+/// worktree; an agent without one has no diff source to name.
+fn check_diff_source(
+    index: usize,
+    reference: &FileReference,
+    base: &str,
+) -> Result<(), ReferencesFailure> {
+    let needs_base =
+        reference.side == ReferenceSide::Old && reference.source == ReferenceSource::AgainstBase;
+    if needs_base && base.is_empty() {
+        return Err(ReferencesFailure::Invalid(format!(
+            "Reference {} has no lines or no commit to name.",
             index + 1
         )));
     }

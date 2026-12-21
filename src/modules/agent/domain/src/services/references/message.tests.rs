@@ -230,6 +230,34 @@ fn a_path_or_a_message_with_a_control_character_is_refused() {
     );
 }
 
+fn with_message(message: &str) -> Result<String, MessageRefusal> {
+    references_message(
+        ReferenceForm::At,
+        Some(message),
+        &[file_reference("a.rs", 1, 1)],
+        "main",
+    )
+}
+
+#[test]
+fn a_message_that_starts_with_a_mode_switch_character_is_refused() {
+    for message in ["!ls", "/clear", "#note", "  \t!ls"] {
+        let refusal = with_message(message).expect_err(message);
+        assert_eq!(refusal, MessageRefusal::MessageStartsWithModeSwitch);
+        assert_eq!(
+            refusal.to_string(),
+            "The message cannot start with !, / or #."
+        );
+    }
+}
+
+#[test]
+fn a_mode_switch_character_inside_the_message_is_fine() {
+    for message in ["hello !ls", "see a/b", "issue #4", "wow!"] {
+        assert!(with_message(message).is_ok(), "{message}");
+    }
+}
+
 #[test]
 fn a_reference_that_cannot_be_named_is_refused_with_its_index() {
     let mut no_commit = old_reference(ReferenceSource::SinceLastCommit);

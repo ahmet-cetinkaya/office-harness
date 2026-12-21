@@ -1141,6 +1141,16 @@ pub(super) fn capped_at(escaped: &str, max_chars: usize) -> String {
     capped
 }
 
+/// The most characters of a reason in a detail or an event; a reason may
+/// carry an outside error message, and the cut of a long one must never reach
+/// the text after it (0055/D10).
+pub(super) const REASON_MAX_CHARS: usize = 256;
+
+/// A reason as the records and events of answers and references carry it.
+pub(super) fn bounded_reason(reason: &str) -> String {
+    capped_at(&escape_control_characters(reason), REASON_MAX_CHARS)
+}
+
 /// Control characters cannot travel the record as themselves, so each
 /// becomes its `\u00xx` escape; `escape_debug` would also quote and shorten,
 /// which the record must not show.
