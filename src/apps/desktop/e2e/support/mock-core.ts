@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Page } from "@playwright/test";
+import type { ChangedFile } from "../../src/modules/files/models/file-view";
 import type { ConnectionState, ServerEvent } from "../../src/core/api";
 import type {
   AdditionsView,
@@ -25,6 +26,7 @@ import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import type { BriefingView } from "../../src/modules/agent/models/briefing";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
+import type { KeepAwakeState } from "../../src/modules/agent/models/agent";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
   ItemAnswer,
@@ -573,6 +575,11 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /**
+       * From now on `agent.files.changes` answers these files, as the agent's
+       * writes would change them; `diffs` sets the text of a diff by path.
+       */
+      setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -753,6 +760,11 @@ declare global {
       ): void;
       /** The office puts an agent on hold by itself, as a limit does (0007). */
       autoHold(agentId: string, limitName: string): void;
+      /** The office changes the keep-awake state of a CEO and sends `keep_awake.changed` (0088). */
+      pushKeepAwakeState(
+        agentId: string,
+        keepAwakeState: KeepAwakeState | null,
+      ): void;
       /** Sets the sweep state and sends `office.sweep`, as the server does (0017). */
       setSweep(state: "running" | "done"): void;
       /** The office sets the status of an agent, as a start or a wake does: its status event is sent. */
@@ -5034,6 +5046,26 @@ export async function installMockCore(
             ? { removed }
             : { removed, note: office.secretsResetNote };
         }
+        case "agent.keep_awake.set": {
+          const agent = findAgent(fields.agent_id);
+          if (roleOfAgent(agent.id) !== "ceo") {
+            refuse("invalid", "only a CEO has the keep-awake switch");
+          }
+          agent.keep_awake = fields.on === true;
+          agent.keep_awake_state = agent.keep_awake
+            ? {
+                state: "awake",
+                short_runs: 0,
+                next_start_at: null,
+                hold_reason: null,
+              }
+            : null;
+          pushEvent({
+            type: "agent.definition.changed",
+            agent: definitionOf(agent),
+          });
+          return definitionOf(agent);
+        }
         case "hold.list":
           return structuredClone(visibleHolds());
         case "hold.set": {
@@ -5973,6 +6005,20 @@ export async function installMockCore(
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
+        setChanges: (
+          files: ChangedFile[],
+          diffs: Record<string, string> = {},
+        ) => {
+          mock.files.changes = files;
+          for (const [path, text] of Object.entries(diffs)) {
+            const bytes = new TextEncoder().encode(text);
+            mock.files.diffs[path] = {
+              state: "text",
+              size: bytes.length,
+              content_base64: btoa(String.fromCharCode(...bytes)),
+            };
+          }
+        },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
           const schedule = findSchedule(scheduleId);
@@ -6416,6 +6462,17 @@ export async function installMockCore(
           pushHoldChanged();
           createNotification(agent, "auto_hold", limitName);
         },
+        pushKeepAwakeState: (
+          agentId: string,
+          keepAwakeState: KeepAwakeState | null,
+        ) => {
+          findAgent(agentId).keep_awake_state = keepAwakeState;
+          pushEvent({
+            type: "keep_awake.changed",
+            agent_id: agentId,
+            keep_awake_state: keepAwakeState,
+          });
+        },
         setSweep: (state: "running" | "done") => {
           office.sweep = state;
           pushEvent({ type: "office.sweep", state });
@@ -6448,6 +6505,18 @@ export async function installMockCore(
     });
   }, seeded);
 }
+
+/** How many requests of this kind the mock core received so far. */
+export async function countRequests(page: Page, kind: string): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter(
+    (call) => call.command === "send_request" && call.args.kind === kind,
+  ).length;
+}
+
+/** How many `terminal.attach` requests the mock core received so far. */
+export const attachRequests = (page: Page): Promise<number> =>
+  countRequests(page, "terminal.attach");
 
 /** The text of each `terminal.input` request that the mock core received. */
 export async function sentTerminalInputs(page: Page): Promise<string[]> {

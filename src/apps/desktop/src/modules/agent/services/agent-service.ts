@@ -123,6 +123,9 @@ export function createAgentService(client: CoreClient) {
       (await send("agent.task.set", { agent_id: agentId, text })) as Agent,
     updateDefinition: async (agentId: string, changes: DefinitionChanges) =>
       (await send("agent.update", { agent_id: agentId, ...changes })) as Agent,
+    /** The keep-awake switch of a CEO (0088, FR-001). */
+    setKeepAwake: async (agentId: string, on: boolean) =>
+      (await send("agent.keep_awake.set", { agent_id: agentId, on })) as Agent,
     /** Sets the persona; blank text clears it (0068 D6). The answer is the agent. */
     setPersona: async (agentId: string, persona: string) =>
       (await send("agent.persona.set", {

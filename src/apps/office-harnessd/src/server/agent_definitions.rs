@@ -14,8 +14,9 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
 use super::agent_call::{
-    DEFINITION_UPDATE, MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target,
-    refuse_outside_subtree, smuggled_field, target_of, truncated,
+    DEFINITION_UPDATE, KEEP_AWAKE_FIELD, KEEP_AWAKE_PERSON_ONLY, MAX_REFUSAL_TEXT_CHARS,
+    journal_refusal, refuse_archived_target, refuse_outside_subtree, smuggled_field, target_of,
+    truncated,
 };
 use super::agent_confirmations::{own_change_named, request_own_change};
 use super::agent_requests::DefinitionAnswered;
@@ -117,6 +118,16 @@ async fn check_caller(
     caller_id: AgentId,
     request: &Request,
 ) -> Result<Checked, Response> {
+    // Before the switch of the definitions and before any field is read: the
+    // keep-awake switch is the person's whatever else the agent may change.
+    if request.fields.contains_key(KEEP_AWAKE_FIELD) {
+        return Err(refuse(
+            state,
+            caller_id,
+            request,
+            KEEP_AWAKE_PERSON_ONLY.to_owned(),
+        ));
+    }
     if !state.definition_agent_settings.agents_edit_definitions() {
         return Err(refuse(
             state,

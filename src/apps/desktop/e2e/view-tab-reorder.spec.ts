@@ -2,7 +2,7 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openFilesAction, openView } from "./support/navigation";
 import {
   agent,
   agentTreeRow,
@@ -514,25 +514,27 @@ test("SC-001: a file tab moves among the file tabs only (0082/FR-008)", async ({
   await page.goto("/");
   await openView(page, "Organization");
   await agentTreeRow(page, "Ada").click();
-  await page
-    .getByRole("tablist", { name: "Agent parts" })
-    .getByRole("tab", { name: "Files" })
-    .click();
+  await openFilesAction(page);
   const files = page.getByRole("region", { name: "Files" });
   for (const path of ["big.log", "image.bin"]) {
+    // A file tab takes the place of the workspace tab, so show it again.
+    await page
+      .getByRole("button", { name: "Ada files, no project", exact: true })
+      .click();
     await files.locator(`[role="treeitem"][data-path="${path}"]`).focus();
     await page.keyboard.press("Enter");
   }
   const fileTabs = strip(page).locator('li[data-tab-group="file"]');
-  await expect(fileTabs).toHaveCount(2);
+  // The workspace tab leads the group, before the two file tabs.
+  await expect(fileTabs).toHaveCount(3);
   const fileNames = () => fileTabs.locator("[data-file-tab]").allInnerTexts();
   const viewNames = await viewTabNames(page);
 
-  await dragTab(page, fileTabs.nth(1), fileTabs.nth(0), "before");
-  expect(await fileNames()).toEqual(["image.bin", "big.log"]);
+  await dragTab(page, fileTabs.nth(2), fileTabs.nth(1), "before");
+  expect(await fileNames()).toEqual(["Ada files", "image.bin", "big.log"]);
 
   // A file tab aimed at the view tabs lands at the start of its own group.
-  await dragTab(page, fileTabs.nth(1), viewTab(page, "Office"), "before");
-  expect(await fileNames()).toEqual(["big.log", "image.bin"]);
+  await dragTab(page, fileTabs.nth(2), viewTab(page, "Office"), "before");
+  expect(await fileNames()).toEqual(["big.log", "Ada files", "image.bin"]);
   expect(await viewTabNames(page)).toEqual(viewNames);
 });

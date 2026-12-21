@@ -8,6 +8,7 @@ import {
   agentHierarchy,
   hierarchyText,
   isEmptyProject,
+  offersKeepAwakeSwitch,
   needsYouConfirmationRowsOf,
   needsYouRowsOf,
   projectNameOf,
@@ -122,6 +123,17 @@ describe("panel list", () => {
       "team lead, Backend",
     );
     expect(hierarchyText({ role: null, teamName: null })).toBe("");
+  });
+
+  test("the keep-awake switch is offered for a CEO only (0088, FR-001)", () => {
+    expect(offersKeepAwakeSwitch({ role: "ceo", teamName: null })).toBe(true);
+    expect(offersKeepAwakeSwitch({ role: "lead", teamName: "Backend" })).toBe(
+      false,
+    );
+    expect(offersKeepAwakeSwitch({ role: "member", teamName: "Backend" })).toBe(
+      false,
+    );
+    expect(offersKeepAwakeSwitch({ role: null, teamName: null })).toBe(false);
   });
 
   test("a Needs you item shows a row with its agent's name and project, and the item of a deleted agent shows none", () => {

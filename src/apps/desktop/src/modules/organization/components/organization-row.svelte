@@ -177,6 +177,11 @@
             ? listStatusText(row.agent, extras.isStopping)
             : ARCHIVED_STATUS_TEXT}</span
         >
+        {#if extras.keepAwakeText != null}
+          <span class="shrink-0 whitespace-nowrap text-mut"
+            >{extras.keepAwakeText}</span
+          >
+        {/if}
         {#if extras.archived?.placeText != null}
           <span class="truncate text-mut">{extras.archived.placeText}</span>
         {/if}

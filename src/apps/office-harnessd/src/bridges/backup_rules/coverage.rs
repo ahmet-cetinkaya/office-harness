@@ -128,6 +128,12 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
                     "added after format version 1; a later format version carries it",
                 ),
             ),
+            (
+                "keep_awake",
+                Coverage::NotCarried(
+                    "backup format v1 stays unchanged; a restored CEO gets the default on",
+                ),
+            ),
         ]),
     ),
     (
@@ -178,6 +184,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("agent_finished_temps", RUNTIME_TABLE),
     ("agent_maintenance", RUNTIME_TABLE),
     ("agent_task_deliveries", RUNTIME_TABLE),
+    ("agent_keep_awake", RUNTIME_TABLE),
     (
         "agent_given_briefings",
         TableCoverage::NotCarried("the briefing of a session; the next start gives a new one"),

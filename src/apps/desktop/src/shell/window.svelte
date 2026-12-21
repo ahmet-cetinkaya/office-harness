@@ -1,14 +1,19 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { setContext, tick, untrack, type Snippet } from "svelte";
-  import { readMachineName } from "../core/api";
+  import { openInEditor, readMachineName } from "../core/api";
   import {
     createFileTabPreview,
+    createFileViewService,
+    createFileViewState,
+    FileBrowser,
     FilePreview,
     visibleFileName,
     type FilePreviewState,
+    type FileViewState,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
+  import type { Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { MenuAnchor } from "../modules/organization";
@@ -20,6 +25,7 @@
   import {
     effectiveChoice,
     needsYouRowsOf,
+    projectNameOf,
     visibleAgents,
     type PanelStore,
   } from "../modules/panel";
@@ -69,8 +75,10 @@
     fileTabKey,
     isSameFileTab,
     originOf,
+    type FileOfAgentTab,
     type FileTab,
     type MiddleView,
+    type WorkspaceTab,
   } from "./window-state";
 
   interface Props {
@@ -99,6 +107,7 @@
 
   // The name shows until the core answers, and when it cannot.
   const MACHINE_NAME_FALLBACK = "This computer";
+  const NO_PROJECT_TEXT = "no project";
   const NEEDS_YOU_ITEM = "needs-you-item";
 
   let {
@@ -243,7 +252,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const filePreviews = new Map<string, FilePreviewState>();
 
-  function filePreviewOf(tab: FileTab): FilePreviewState {
+  function filePreviewOf(tab: FileOfAgentTab): FilePreviewState {
     const key = fileTabKey(tab);
     const existing = filePreviews.get(key);
     if (existing !== undefined) return existing;
@@ -256,11 +265,48 @@
     return created;
   }
 
-  // A closed tab ends its reveal (0039/FR-004).
+  // One file view per open workspace tab, so its parts last while the tab
+  // does not show (0091/D3). A plain cache, like the previews.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const workspaceViews = new Map<string, FileViewState>();
+
+  function workspaceViewOf(tab: WorkspaceTab, agent: Agent): FileViewState {
+    const key = fileTabKey(tab);
+    const existing = workspaceViews.get(key);
+    if (existing !== undefined) return existing;
+    const created = createFileViewState(
+      createFileViewService(store.office.client),
+      tab.agentId,
+      (path) => void openFileOfAgent(tab.agentId, path),
+      agent.worktree !== null && agent.worktree !== undefined,
+    );
+    workspaceViews.set(key, created);
+    return created;
+  }
+
+  // The file tab takes the place of the workspace tab, whose tree row held the
+  // focus, so the focus goes to the heading of the file tab (0039 A5).
+  async function openFileOfAgent(agentId: string, path: string): Promise<void> {
+    windowStore.openFileTab({ kind: "file", agentId, path });
+    onannounce(`${visibleFileName(path)} opened in a tab.`);
+    await tick();
+    focusMiddleHeading();
+  }
+
+  function projectFolderOf(agent: Agent): string | null {
+    return (
+      office.projects.find((project) => project.id === agent.project_id)
+        ?.folder ?? null
+    );
+  }
+
+  // A closed tab ends its reveal (0039/FR-004) and drops its file view.
   $effect(() => {
     const openKeys = new Set(windowStore.state.fileTabs.map(fileTabKey));
-    for (const key of filePreviews.keys()) {
-      if (!openKeys.has(key)) filePreviews.delete(key);
+    for (const cache of [filePreviews, workspaceViews]) {
+      for (const key of cache.keys()) {
+        if (!openKeys.has(key)) cache.delete(key);
+      }
     }
   });
 
@@ -269,11 +315,25 @@
   }
 
   function fileTabItemOf(tab: FileTab): FileTabItem {
+    if (tab.kind === "workspace") return workspaceTabItemOf(tab);
     const name = visibleFileName(tab.path.slice(tab.path.lastIndexOf("/") + 1));
     return {
       tab,
       name,
       label: `${visibleFileName(tab.path)} of ${agentNameOf(tab.agentId)}`,
+      isShown: shownFileTab !== null && isSameFileTab(shownFileTab, tab),
+    };
+  }
+
+  function workspaceTabItemOf(tab: WorkspaceTab): FileTabItem {
+    const agent = office.agents.find((known) => known.id === tab.agentId);
+    const projectName =
+      agent === undefined ? null : projectNameOf(agent, office.projects);
+    const name = `${agent?.name ?? ""} files`;
+    return {
+      tab,
+      name,
+      label: `${name}, ${projectName ?? NO_PROJECT_TEXT}`,
       isShown: shownFileTab !== null && isSameFileTab(shownFileTab, tab),
     };
   }
@@ -456,16 +516,34 @@
         data-region="middle"
         tabindex="-1"
         aria-label={shownFileItem?.label ?? VIEW_NAMES[shownView]}
-        class="min-w-0 flex-1"
+        class="min-w-0 flex-1 {shownFileItem?.tab.kind === 'workspace'
+          ? 'flex min-h-0 flex-col p-4'
+          : ''}"
       >
-        {#if shownFileItem !== null}
-          {#key fileTabKey(shownFileItem.tab)}
+        {#if shownFileItem !== null && shownFileItem.tab.kind === "file"}
+          {@const fileTab = shownFileItem.tab}
+          {#key fileTabKey(fileTab)}
             <FilePreview
-              filePreview={filePreviewOf(shownFileItem.tab)}
-              agentName={agentNameOf(shownFileItem.tab.agentId)}
-              path={shownFileItem.tab.path}
+              filePreview={filePreviewOf(fileTab)}
+              agentName={agentNameOf(fileTab.agentId)}
+              path={fileTab.path}
             />
           {/key}
+        {:else if shownFileItem !== null}
+          {@const workspaceTab = shownFileItem.tab}
+          {@const agent = office.agents.find(
+            (known) => known.id === workspaceTab.agentId,
+          )}
+          {#if agent !== undefined && workspaceTab.kind === "workspace"}
+            {#key fileTabKey(workspaceTab)}
+              <FileBrowser
+                client={store.office.client}
+                fileView={workspaceViewOf(workspaceTab, agent)}
+                projectFolder={projectFolderOf(agent)}
+                launchEditor={openInEditor}
+              />
+            {/key}
+          {/if}
         {:else}
           {@render middle(building)}
         {/if}

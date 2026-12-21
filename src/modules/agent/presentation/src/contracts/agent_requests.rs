@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use agent_application::commands::create_agent::OwnWorktree;
 use agent_application::commands::delete_agent::DeleteWorktrees;
+use agent_application::commands::sleep_agent::SleepReason;
 use agent_application::common::additions_input::AdditionsInput;
 use agent_domain::entities::DefinitionChange;
 use agent_domain::value_objects::ProjectId;
@@ -259,12 +260,13 @@ impl WakeAgentRequest {
     }
 }
 
-/// `agent.sleep`: the agent and the idle time that the record keeps as the
-/// reason. Only the office sends it.
+/// `agent.sleep`: the agent and why it sleeps, either the idle time that the
+/// record keeps as the reason or the name of the agent that asked (0088/FR-007).
+/// Only the office sends it.
 #[derive(Debug)]
 pub struct SleepAgentRequest {
     pub agent_id: String,
-    pub idle_minutes: u32,
+    pub reason: SleepReason,
 }
 
 impl SleepAgentRequest {
@@ -272,12 +274,21 @@ impl SleepAgentRequest {
     /// The text names the field at fault.
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         let fields = Fields(body);
-        fields.refuse_other_than("agent.sleep", &["agent_id", "idle_minutes"])?;
+        fields.refuse_other_than("agent.sleep", &["agent_id", "idle_minutes", "asked_by"])?;
+        let reason = match (
+            fields.optional_u32("idle_minutes")?,
+            fields.optional_text("asked_by")?,
+        ) {
+            (Some(minutes), None) => SleepReason::Idle { minutes },
+            (None, Some(name)) => SleepReason::AskedBy { name },
+            (None, None) => return Err("idle_minutes is required".to_owned()),
+            (Some(_), Some(_)) => {
+                return Err("idle_minutes and asked_by do not go together".to_owned());
+            }
+        };
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
-            idle_minutes: fields
-                .optional_u32("idle_minutes")?
-                .ok_or_else(|| "idle_minutes is required".to_owned())?,
+            reason,
         })
     }
 }
@@ -560,6 +571,28 @@ impl PersonaRequest {
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
             persona: fields.optional_text("persona")?,
+        })
+    }
+}
+
+/// `agent.keep_awake.set` (0088): `on` is true or false.
+#[derive(Debug)]
+pub struct KeepAwakeRequest {
+    pub agent_id: String,
+    pub is_on: bool,
+}
+
+impl KeepAwakeRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.keep_awake.set", &["agent_id", "on"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            is_on: fields
+                .optional_bool("on")?
+                .ok_or_else(|| "on is required".to_owned())?,
         })
     }
 }

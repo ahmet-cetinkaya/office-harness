@@ -117,6 +117,24 @@ fn an_office_notice_is_queued_for_the_asker_and_typed_once() {
     assert!(emptied.is_empty(), "{emptied:?}");
 }
 
+/// 0088 D7: the startup report is typed like a directive, and wakes nobody.
+#[test]
+fn a_startup_report_is_queued_without_a_wake_and_typed_once() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Ready);
+    let line = "[office] startup report: the server started";
+
+    let queued = harness.handler.push_startup_report(family.member, line);
+
+    assert!(queued);
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].wants_wake());
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), [line]);
+}
+
 /// Counts the journal at each `remove`, to show the row stays until the
 /// outcome of the typing is recorded.
 struct JournalWatchingStore {

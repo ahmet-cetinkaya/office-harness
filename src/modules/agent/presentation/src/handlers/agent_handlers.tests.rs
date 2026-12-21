@@ -9,6 +9,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -566,6 +567,10 @@ impl SleepGate for OpenSleepGate {
         None
     }
 
+    fn blocking_reason_except_idle(&self, _agent_id: AgentId) -> Option<String> {
+        None
+    }
+
     fn begin(&self, _agent_id: AgentId) {}
 
     fn end(&self, _agent_id: AgentId) {}
@@ -891,6 +896,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.clock),
             journal.clone(),
         ),
+        set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),
@@ -915,12 +921,16 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
         worktree_status: WorktreeStatusHandler::new(Arc::clone(&stores.agents_trait), None),
-        file_view: FileViewHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.projects),
-            Arc::new(FakeFileView),
-        ),
+        file_view: file_view_handler(stores),
     }
+}
+
+fn file_view_handler(stores: &FakeStores) -> FileViewHandler {
+    FileViewHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.projects),
+        Arc::new(FakeFileView),
+    )
 }
 
 /// Lists an empty folder, refuses the path `escape`, and reads nothing else.

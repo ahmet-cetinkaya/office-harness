@@ -133,6 +133,7 @@ test("0044/US2 scenario 3: an archived agent opens with a header that offers no 
     "Start agent",
     "Wake",
     "Start new task",
+    "Files of this agent",
   ]) {
     await expect(region.getByRole("button", { name })).toHaveCount(0);
   }

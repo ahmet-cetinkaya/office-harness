@@ -8,7 +8,7 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::SessionId;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::HoldScope;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -16,7 +16,7 @@ use wire::{ErrorCode, Request, Response};
 use super::agent_requests::STOPPING_MESSAGE;
 use super::resume_order::start_order;
 use super::resume_run::{
-    ALREADY_BEING_WOKEN_REASON, NO_LONGER_ASLEEP_REASON, ResumeContext, run_resume,
+    ALREADY_BEING_WOKEN_REASON, NO_LONGER_ASLEEP_REASON, ResumeContext, WakeResult, run_resume,
 };
 use super::unclean_stop::UncleanStop;
 use crate::bridges::{Claim, WakeCause, WakeStage, WakeTicket};
@@ -33,12 +33,20 @@ const AGENT_IDS_FIELD: &str = "agent_ids";
 const AGENT_ID_FIELD: &str = "agent_id";
 const MAX_AGENT_IDS: usize = 1000;
 const SESSION_LIST: &str = "session.list";
+const NOT_ASLEEP_REASON: &str = "the agent is not asleep";
 const LOST_EXIT_RESULT: &str = "lost";
 const ALREADY_RUNNING_REASON: &str = "the agent is already running";
 const NOT_INTERRUPTED_REASON: &str = "the agent is no longer interrupted";
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
 
 type Refusal = (ErrorCode, String);
+
+/// What the start pass of 0088 needs of the last session.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LastSessionEnd {
+    pub ended_at: Option<Timestamp>,
+    pub may_still_run: bool,
+}
 
 /// Runs `resume.plan` and `resume.start` (0013 D2) for the user's
 /// connections only: the agent connection answers neither (A10). The
@@ -133,6 +141,117 @@ impl ResumeGateway {
         Ok(json!({ "order": [agent_id.to_string()] }))
     }
 
+    /// Whether a wake of the agent runs or waits, from its claim to its end.
+    #[must_use]
+    pub fn is_being_woken(&self, agent_id: AgentId) -> bool {
+        self.context.book.stage(agent_id).is_some()
+    }
+
+    /// Wakes one asleep agent for `caller` as the person's wake does (0088/FR-008):
+    /// the fallback, the resume hold, and the sign-in check apply. It answers
+    /// when the wake ended.
+    ///
+    /// # Errors
+    /// `Stopping` while the server stops, `NotFound` for an unknown agent,
+    /// `Refused` for an agent that is not asleep, one that a wake already
+    /// runs for, or one whose first start is refused.
+    pub async fn wake_for(
+        &self,
+        agent_id: AgentId,
+        caller: AgentId,
+    ) -> Result<WakeResult, Refusal> {
+        if self.sweep_gate.wait_until_done().await.is_err() {
+            return Err((ErrorCode::Stopping, STOPPING_MESSAGE.to_owned()));
+        }
+        let store = Arc::clone(&self.context.store);
+        let found = spawn_blocking(move || store.find(agent_id))
+            .await
+            .map_err(|error| internal(&error))?
+            .map_err(|error| internal(&error))?;
+        let agent =
+            found.ok_or_else(|| (ErrorCode::NotFound, "the agent does not exist".to_owned()))?;
+        if agent.status != AgentStatus::Asleep {
+            return Err((ErrorCode::Refused, NOT_ASLEEP_REASON.to_owned()));
+        }
+        let claim = self
+            .context
+            .book
+            .claim(agent_id, WakeCause::Agent(caller))
+            .await;
+        let Claim::Started(ticket) = claim else {
+            return Err((ErrorCode::Refused, ALREADY_BEING_WOKEN_REASON.to_owned()));
+        };
+        match self
+            .context
+            .wake_with_result(agent_id, Actor::Agent(caller), ticket)
+            .await
+        {
+            Ok(receiver) => Ok(receiver.await.unwrap_or(WakeResult::Unfinished)),
+            Err(refused) => {
+                let code = refused.code;
+                let refusal = self.context.end_refused_wake(refused).await;
+                Err((code, refusal.reason))
+            }
+        }
+    }
+
+    /// Continues a kept-awake CEO as the office (0088/FR-002, FR-003) through
+    /// the person's resume path, which also takes an `exited` or `failed` CEO
+    /// whose CLI ended by itself, when the office asks.
+    ///
+    /// # Errors
+    /// As `resume_for`, and `Refused` for a status that no keep-awake start
+    /// continues.
+    pub async fn keep_awake_continue(&self, agent_id: AgentId) -> Result<(), Refusal> {
+        if self.sweep_gate.wait_until_done().await.is_err() {
+            return Err((ErrorCode::Stopping, STOPPING_MESSAGE.to_owned()));
+        }
+        let store = Arc::clone(&self.context.store);
+        let found = spawn_blocking(move || store.find(agent_id))
+            .await
+            .map_err(|error| internal(&error))?
+            .map_err(|error| internal(&error))?;
+        let agent =
+            found.ok_or_else(|| (ErrorCode::NotFound, "the agent does not exist".to_owned()))?;
+        if agent.status.is_running() {
+            return Err((ErrorCode::Refused, ALREADY_RUNNING_REASON.to_owned()));
+        }
+        if !matches!(
+            agent.status,
+            AgentStatus::Interrupted | AgentStatus::Exited | AgentStatus::Failed
+        ) {
+            return Err((ErrorCode::Refused, NOT_INTERRUPTED_REASON.to_owned()));
+        }
+        tokio::spawn(run_resume(
+            self.context.clone(),
+            vec![agent_id],
+            Actor::Office,
+        ));
+        Ok(())
+    }
+
+    /// The end time of the agent's last session and whether a process of it
+    /// may still run (0013/FR-008), for the start pass of 0088.
+    ///
+    /// # Errors
+    /// A failed read of the sessions or of the sweep summary.
+    pub fn last_session_end(&self, agent_id: AgentId) -> Result<LastSessionEnd, Refusal> {
+        let last_session = self.last_session(agent_id)?;
+        let ended_at = last_session
+            .as_ref()
+            .and_then(|session| session.get("ended_at"))
+            .and_then(Value::as_i64)
+            .map(Timestamp::from_unix_millis);
+        let may_still_run = self
+            .unclean_stop(last_session.as_ref())?
+            .as_ref()
+            .is_some_and(UncleanStop::warns);
+        Ok(LastSessionEnd {
+            ended_at,
+            may_still_run,
+        })
+    }
+
     /// The answer and, for `resume.start`, the agents to start in order.
     async fn wake(&self, request: &Request) -> Result<Value, Refusal> {
         refuse_unknown_fields(request)?;
@@ -225,11 +344,7 @@ impl ResumeGateway {
 
     fn plan_entry(&self, agent_id: AgentId, held: bool) -> Result<Value, Refusal> {
         let last_session = self.last_session(agent_id)?;
-        let can_continue = last_session
-            .as_ref()
-            .and_then(|session| session.get("can_continue"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let can_continue = can_continue_of(last_session.as_ref());
         let reason = match &last_session {
             None => Some(NO_EARLIER_SESSION.to_owned()),
             Some(session) => session
@@ -271,6 +386,13 @@ impl ResumeGateway {
             .sweep_summary(session_id)
             .map_err(|error| internal(&error))?;
         Ok(UncleanStop::of(&summary))
+    }
+
+    /// Whether the CLI of the agent can continue its last session; a failed
+    /// read says no.
+    #[must_use]
+    pub fn can_continue_last(&self, agent_id: AgentId) -> bool {
+        can_continue_of(self.last_session(agent_id).ok().flatten().as_ref())
     }
 
     /// The newest `session.list` entry, which carries `can_continue` and the
@@ -329,6 +451,13 @@ impl ResumeGateway {
         );
         Ok(order)
     }
+}
+
+fn can_continue_of(last_session: Option<&Value>) -> bool {
+    last_session
+        .and_then(|session| session.get("can_continue"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 /// A second press joins nothing: while the wake still starts, the status reads
