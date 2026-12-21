@@ -4,7 +4,7 @@
 //! typed, what a hold and a full queue do to it, and the one outcome of every
 //! way it ends.
 
-use hierarchy_domain::HoldScope;
+use hierarchy_domain::{DIRECTIVE_MAX_CHARS, HoldScope};
 
 use super::hold_guard::guarded;
 use super::wake_accept::sleeping_harness;
@@ -270,4 +270,21 @@ fn a_cut_off_references_message_goes_to_the_outcome_port_only() {
 
     assert_eq!(log.outcomes(), [Outcome::CutOff]);
     assert_no_directive_record(&harness);
+}
+
+#[test]
+fn a_references_text_that_breaks_the_directive_rules_is_refused_before_it_waits() {
+    let family = family();
+    let harness = ready_harness(&family);
+    let too_long = "a".repeat(DIRECTIVE_MAX_CHARS + 1);
+
+    for text in ["", "two\nlines", too_long.as_str()] {
+        let refused = harness.handler.queue_references(family.member, text);
+
+        assert!(
+            matches!(refused, Err(HierarchyApplicationError::Invalid(_))),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
 }

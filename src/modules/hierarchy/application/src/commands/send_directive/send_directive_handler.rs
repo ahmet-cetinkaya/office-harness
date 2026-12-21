@@ -179,8 +179,9 @@ pub struct ScheduledDirective {
     pub run_id: i64,
 }
 
-/// An answer that the queue took: the entry as queued, with its id for the
-/// item and its text for the record, and its place counted from 1.
+/// A message of the person that the queue took, an answer (0055) or a
+/// references message (0091): the entry as queued, with its id for the item
+/// or the event and its text for the record, and its place counted from 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueuedAnswer {
     pub entry: WaitingDirective,
@@ -884,13 +885,15 @@ impl SendDirectiveHandler {
     /// and no rate window stops it (0091/A7).
     ///
     /// # Errors
-    /// `Refused` when the queue is full or a server stop has begun;
-    /// `Storage` when the store could not keep the entry.
+    /// `Invalid` when the text breaks the directive rules; `Refused` when
+    /// the queue is full or a server stop has begun; `Storage` when the
+    /// store could not keep the entry.
     pub fn queue_references(
         &self,
         target: AgentId,
         text: &str,
     ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        validate_directive_text(text)?;
         let entry = self.entry(
             Sender::Person,
             String::new(),
@@ -2218,10 +2221,7 @@ impl SendDirectiveHandler {
         {
             return Recheck::Refused(reason);
         }
-        if matches!(
-            head.origin,
-            Origin::Objective { by: Actor::User } | Origin::Answer(_) | Origin::References
-        ) {
+        if head.is_person_entry() {
             return Recheck::Allowed;
         }
         let hold_reason = self
