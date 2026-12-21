@@ -17,6 +17,7 @@ mod link_check;
 mod list_board;
 mod move_card;
 mod read_attachment;
+mod record_attachment_copy;
 mod update_card;
 mod write_upload_part;
 
@@ -36,5 +37,6 @@ pub use get_card::{CardPage, GetCard};
 pub use list_board::ListBoard;
 pub use move_card::{MoveCard, MoveCardInput, Moved};
 pub use read_attachment::{AttachmentPart, ReadAttachment, StoredAttachment};
+pub use record_attachment_copy::{AttachmentCopyInput, RecordAttachmentCopy};
 pub use update_card::{UpdateCard, UpdateCardInput, Updated};
 pub use write_upload_part::WriteUploadPart;

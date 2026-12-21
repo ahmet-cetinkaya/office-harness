@@ -20,6 +20,9 @@ pub const ATTACHMENT_PART: &str = "board.attachment.part";
 pub const ATTACHMENT_FINISH: &str = "board.attachment.finish";
 pub const ATTACHMENT_READ: &str = "board.attachment.read";
 pub const ATTACHMENT_DELETE: &str = "board.attachment.delete";
+pub const ATTACHMENT_LIST: &str = "board.attachment.list";
+pub const ATTACHMENT_ADD: &str = "board.attachment.add";
+pub const ATTACHMENT_GET: &str = "board.attachment.get";
 
 /// The most bytes that one part of an upload or one answer of a read holds.
 /// Its base64 text, with the rest of the frame, stays under `MAX_FRAME_BYTES`
@@ -30,7 +33,7 @@ pub const ATTACHMENT_PART_MAX_BYTES: usize = 512 * 1024;
 /// `card_id`, because `id` is the request's own.
 fn known_fields(kind: &str) -> &'static [&'static str] {
     match kind {
-        GET => &["card_id"],
+        GET | ATTACHMENT_LIST => &["card_id"],
         CREATE => &[
             "title",
             "note",
@@ -57,7 +60,8 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
         ATTACHMENT_PART => &["upload_id", "index", "data"],
         ATTACHMENT_FINISH => &["upload_id"],
         ATTACHMENT_READ => &["attachment_id", "offset"],
-        ATTACHMENT_DELETE => &["attachment_id"],
+        ATTACHMENT_DELETE | ATTACHMENT_GET => &["attachment_id"],
+        ATTACHMENT_ADD => &["card_id", "path"],
         _ => &[],
     }
 }
@@ -332,6 +336,58 @@ pub struct AttachmentDeleteFields {
 }
 
 impl AttachmentDeleteFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            attachment_id: Fields(body).required_text("attachment_id")?,
+        })
+    }
+}
+
+/// `board.attachment.list`.
+#[derive(Debug)]
+pub struct AttachmentListFields {
+    pub card_id: String,
+}
+
+impl AttachmentListFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            card_id: Fields(body).required_text("card_id")?,
+        })
+    }
+}
+
+/// `board.attachment.add` of an agent: the path is relative to its working
+/// folder, or absolute inside it.
+#[derive(Debug)]
+pub struct AttachmentAddFields {
+    pub card_id: String,
+    pub path: String,
+}
+
+impl AttachmentAddFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            card_id: fields.required_text("card_id")?,
+            path: fields.required_text("path")?,
+        })
+    }
+}
+
+/// `board.attachment.get` of an agent.
+#[derive(Debug)]
+pub struct AttachmentGetFields {
+    pub attachment_id: String,
+}
+
+impl AttachmentGetFields {
     /// # Errors
     /// The text names the field at fault.
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {

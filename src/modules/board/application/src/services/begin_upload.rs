@@ -18,6 +18,9 @@ pub struct BeginUploadInput {
     pub name: String,
     pub size: u64,
     pub author: AttachmentAuthor,
+    /// The agent that must hold the card as its assignee when the upload
+    /// begins, checked under the board lock; `None` binds no one.
+    pub required_assignee: Option<String>,
 }
 
 /// An upload that passed the checks before the bytes: the id under which its
@@ -54,16 +57,24 @@ impl BeginUpload {
     /// and the counts of the card and the office all allow the file.
     ///
     /// # Errors
-    /// `AttachmentRefused` with the rule, `NotFound`, `Storage`.
+    /// `AttachmentRefused` with the rule, `NotFound`, `NotAssignee`, `Storage`.
     pub fn run(&self, input: &BeginUploadInput) -> Result<PendingUpload, BoardApplicationError> {
         let name = AttachmentName::parse(&input.name).map_err(refused)?;
         let kind = name
             .kind()
             .ok_or_else(|| refused(AttachmentRule::TypeNotAllowed))?;
         let _guard = self.lock.acquire();
-        self.store
+        let card = self
+            .store
             .get(input.card_id)?
             .ok_or(BoardApplicationError::NotFound)?;
+        if input
+            .required_assignee
+            .as_ref()
+            .is_some_and(|required| card.assignee_id.as_ref() != Some(required))
+        {
+            return Err(BoardApplicationError::NotAssignee);
+        }
         ensure_room(&*self.store, input.card_id, input.size)?;
         let id = AttachmentId::generate();
         self.files.start(id)?;

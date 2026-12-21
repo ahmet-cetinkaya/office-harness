@@ -5,6 +5,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use board_application::common::models::AttachmentChange;
 use board_application::services::{BeginUploadInput, DeleteAttachmentInput};
 use board_domain::AttachmentId;
 use serde_json::json;
@@ -15,7 +16,7 @@ use super::handler_error::HandlerError;
 use super::open_uploads::{OpenUpload, OpenUploads};
 use super::requester::Requester;
 use crate::contracts::{
-    ATTACHMENT_BEGIN, ATTACHMENT_DELETE, ATTACHMENT_FINISH, ATTACHMENT_PART,
+    ATTACHMENT_BEGIN, ATTACHMENT_DELETE, ATTACHMENT_FINISH, ATTACHMENT_LIST, ATTACHMENT_PART,
     ATTACHMENT_PART_MAX_BYTES, ATTACHMENT_READ, AttachmentBeginFields, AttachmentDeleteFields,
     AttachmentFinishFields, AttachmentPartFields, AttachmentReadFields,
 };
@@ -32,7 +33,8 @@ const BASE64_GROUP_CHARACTERS: usize = 4;
 pub(super) fn is_attachment_request(kind: &str) -> bool {
     matches!(
         kind,
-        ATTACHMENT_BEGIN
+        ATTACHMENT_LIST
+            | ATTACHMENT_BEGIN
             | ATTACHMENT_PART
             | ATTACHMENT_FINISH
             | ATTACHMENT_READ
@@ -47,6 +49,9 @@ impl BoardHandlers {
         requester: &Requester,
         uploads: &dyn OpenUploads,
     ) -> Result<Success, HandlerError> {
+        if request.kind == ATTACHMENT_LIST {
+            return self.list_attachments(request, requester);
+        }
         if matches!(requester, Requester::Agent { .. }) {
             return Err(HandlerError::refused(AGENT_ATTACHMENT_REFUSAL));
         }
@@ -74,6 +79,7 @@ impl BoardHandlers {
                 name: fields.name,
                 size: fields.size,
                 author: requester.comment_author(),
+                required_assignee: None,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
         let id = pending.id;
@@ -142,16 +148,7 @@ impl BoardHandlers {
             .finish_upload
             .run(open.pending)
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        let attachment = &change.attachment;
-        Ok(Success {
-            result: json!({"attachment": attachment_json(attachment, false)}),
-            events: vec![
-                attachment_changed_event(attachment),
-                activity_added_event(attachment.card_id, &change.entry),
-            ],
-            deleted_title: None,
-            warnings: Vec::new(),
-        })
+        Ok(kept_attachment(&change))
     }
 
     fn read_attachment(
@@ -208,13 +205,28 @@ impl BoardHandlers {
     }
 }
 
+/// The answer and the events of an attachment that was kept, whoever added
+/// it.
+pub(super) fn kept_attachment(change: &AttachmentChange) -> Success {
+    let attachment = &change.attachment;
+    Success {
+        result: json!({"attachment": attachment_json(attachment, false)}),
+        events: vec![
+            attachment_changed_event(attachment),
+            activity_added_event(attachment.card_id, &change.entry),
+        ],
+        deleted_title: None,
+        warnings: Vec::new(),
+    }
+}
+
 fn upload_not_open() -> HandlerError {
     HandlerError::not_found(UPLOAD_NOT_OPEN)
 }
 
 /// Reads an id in its standard text only, so an id has one spelling on the
 /// wire.
-fn parse_attachment_id(field: &str, text: &str) -> Result<AttachmentId, HandlerError> {
+pub(super) fn parse_attachment_id(field: &str, text: &str) -> Result<AttachmentId, HandlerError> {
     text.parse::<AttachmentId>()
         .ok()
         .filter(|id| id.to_string() == text)

@@ -538,6 +538,15 @@ impl BoardStore for BoardRepository {
         attachment_rows::insert(&mut self.connection(), attachment)
     }
 
+    fn record_attachment_copy(
+        &self,
+        id: AttachmentId,
+        copier: &Changer,
+        copy_name: &str,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        attachment_rows::record_copy(&mut self.connection(), id, copier, copy_name)
+    }
+
     fn delete_attachment(
         &self,
         id: AttachmentId,

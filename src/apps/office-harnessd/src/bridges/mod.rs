@@ -4,6 +4,7 @@
 //! host joins them here.
 
 mod action_recorder;
+mod agent_attachment_files;
 mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
@@ -89,6 +90,7 @@ mod waiting_list_watch;
 mod wake_book;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
+pub use agent_attachment_files::{COPY_FOLDER_NAME, WorkingFolder, open_agent_file};
 pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};

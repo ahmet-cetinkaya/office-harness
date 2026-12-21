@@ -71,6 +71,7 @@ impl AttachmentBoard {
             name: name.to_owned(),
             size,
             author: AttachmentAuthor::Person,
+            required_assignee: None,
         }
     }
 

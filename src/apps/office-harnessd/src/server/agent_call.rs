@@ -68,6 +68,10 @@ pub(super) const DEFINITION_UPDATE: &str = "agent.update";
 /// with its own answer (0068 D6). It is not in `ALLOWED_REQUESTS` either.
 const PERSONA_SET: &str = "agent.persona.set";
 
+/// The request that names a file by its path, and the field that holds it.
+const ATTACHMENT_ADD: &str = "board.attachment.add";
+const ATTACHMENT_PATH_FIELD: &str = "path";
+
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
 const BOARD_PREFIX: &str = "board.";
@@ -322,7 +326,14 @@ pub(super) async fn refuse_archived_target(
 /// prompt, the name or objective of a new agent or temp (0026/FR-012). The
 /// agent keeps what it knows; the office keeps the placeholder.
 fn redacted(state: &ServerState, mut request: Request) -> Request {
-    for value in request.fields.values_mut() {
+    let is_file_request = request.kind == ATTACHMENT_ADD;
+    for (field, value) in &mut request.fields {
+        // The path names a file on disk, which a secret value in it would
+        // make unreadable. The board path cleans the name that it takes from
+        // the path before it keeps it (0090/D13).
+        if is_file_request && field == ATTACHMENT_PATH_FIELD {
+            continue;
+        }
         redact_value(&*state.redactor, value);
     }
     request

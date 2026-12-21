@@ -164,6 +164,19 @@ pub trait BoardStore: Send + Sync {
         remover: &Changer,
     ) -> Result<Option<AttachmentChange>, BoardApplicationError>;
 
+    /// Keeps an `attachment_copied` entry in the activity of the attachment's
+    /// card for the copier, with the name of the copy as its new value;
+    /// `None` when the attachment is not there. The row does not change.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn record_attachment_copy(
+        &self,
+        id: AttachmentId,
+        copier: &Changer,
+        copy_name: &str,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError>;
+
     /// The activity of a card, newest first, at most `ACTIVITY_CAP` entries.
     ///
     /// # Errors

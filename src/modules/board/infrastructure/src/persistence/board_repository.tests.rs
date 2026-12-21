@@ -1091,6 +1091,36 @@ fn removing_an_attachment_keeps_a_removed_entry_for_the_remover() {
 }
 
 #[test]
+fn a_copy_of_an_attachment_keeps_a_copied_entry_for_the_copier_and_the_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let kept = repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 10))
+        .expect("keep")
+        .attachment;
+    let worker = Changer::Agent {
+        name: "Worker".to_owned(),
+    };
+
+    let copied = repository
+        .record_attachment_copy(kept.id, &worker, "copy-a.png")
+        .expect("record")
+        .expect("it was there");
+
+    assert_eq!(copied.attachment, kept);
+    assert_eq!(copied.entry.kind, ActivityKind::AttachmentCopied);
+    assert_eq!(copied.entry.new_value.as_deref(), Some("copy-a.png"));
+    assert_eq!(copied.entry.actor, worker);
+    assert_eq!(repository.attachments(card.id), Ok(vec![kept.clone()]));
+    assert_eq!(
+        repository.record_attachment_copy(AttachmentId::from_u128(9), &worker, "x"),
+        Ok(None)
+    );
+}
+
+#[test]
 fn deleting_a_card_removes_its_attachment_rows_only() {
     let repository = memory_repository();
     let doomed = repository

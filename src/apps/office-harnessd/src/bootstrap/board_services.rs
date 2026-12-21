@@ -7,7 +7,7 @@ use board_application::common::interfaces::{AttachmentFiles, BoardStore, OfficeD
 use board_application::services::{
     AddComment, BeginUpload, BoardLock, ClearGoneLinks, CreateCard, DeleteAttachment, DeleteCard,
     DeleteComment, EditComment, FinishUpload, GetCard, ListBoard, MoveCard, ReadAttachment,
-    UpdateCard, WriteUploadPart,
+    RecordAttachmentCopy, UpdateCard, WriteUploadPart,
 };
 use board_infrastructure::attachments::AttachmentFolder;
 use board_infrastructure::persistence::BoardRepository;
@@ -63,6 +63,7 @@ pub fn build_board_services(
                 Arc::clone(&files),
                 lock.clone(),
             ),
+            record_copy: RecordAttachmentCopy::new(Arc::clone(&store), lock.clone()),
             files: Arc::clone(&files),
             clear: ClearGoneLinks::new(store, directory, lock),
         })),

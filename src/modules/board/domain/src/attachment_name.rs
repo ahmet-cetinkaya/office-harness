@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::{AttachmentKind, AttachmentRule};
+use crate::{AttachmentId, AttachmentKind, AttachmentRule};
 
 pub const NAME_MAX_CHARS: usize = 255;
 
@@ -41,6 +41,26 @@ impl AttachmentName {
             return None;
         }
         AttachmentKind::from_extension(extension)
+    }
+
+    /// The name of a copy that an agent gets in its working folder: the id,
+    /// a dash, and this name with every `/`, `\`, and leading `.` replaced by
+    /// `_`, so the copy is one file name with no folder part and no hidden
+    /// start, whatever the name held.
+    #[must_use]
+    pub fn copy_file_name(&self, id: AttachmentId) -> String {
+        let mut is_leading = true;
+        let visible: String = self
+            .0
+            .chars()
+            .map(|character| {
+                let is_dot = character == '.';
+                let is_replaced = matches!(character, '/' | '\\') || (is_leading && is_dot);
+                is_leading &= is_dot;
+                if is_replaced { '_' } else { character }
+            })
+            .collect();
+        format!("{id}-{visible}")
     }
 }
 

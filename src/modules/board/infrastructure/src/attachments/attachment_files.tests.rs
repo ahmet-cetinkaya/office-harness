@@ -226,6 +226,7 @@ fn a_name_with_path_parts_is_kept_under_its_id_and_a_card_delete_leaves_no_file(
             name: "../../x.png".to_owned(),
             size: PNG_BYTES.len() as u64,
             author: AttachmentAuthor::Person,
+            required_assignee: None,
         })
         .expect("begin");
     write.run(&pending, PNG_BYTES).expect("part");

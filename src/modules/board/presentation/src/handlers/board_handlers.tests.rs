@@ -11,7 +11,7 @@ use board_application::common::interfaces::{AttachmentFiles, BoardStore, OfficeD
 use board_application::common::models::{
     AttachmentChange, BODY_START_CHARACTERS, CardSummary, NewAttachment, NewCard, NewComment,
 };
-use board_application::services::BoardLock;
+use board_application::services::{BoardLock, RecordAttachmentCopy};
 use board_domain::{
     Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardPatch, Changer,
     Comment, CommentId, CommentText,
@@ -21,11 +21,13 @@ use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use wire::ErrorCode;
 
+use super::super::agent_attachment_handlers::{AgentFile, CopyFile, CopyFolder};
 use super::super::open_uploads::{OpenUpload, OpenUploads, UploadsFull};
 use super::*;
 use crate::contracts::{
-    ATTACHMENT_BEGIN, ATTACHMENT_DELETE, ATTACHMENT_FINISH, ATTACHMENT_PART,
-    ATTACHMENT_PART_MAX_BYTES, ATTACHMENT_READ, refuse_unknown_fields,
+    ATTACHMENT_ADD, ATTACHMENT_BEGIN, ATTACHMENT_DELETE, ATTACHMENT_FINISH, ATTACHMENT_GET,
+    ATTACHMENT_LIST, ATTACHMENT_PART, ATTACHMENT_PART_MAX_BYTES, ATTACHMENT_READ,
+    refuse_unknown_fields,
 };
 
 const DISK_FULL_TEXT: &str = "database or disk is full";
@@ -374,6 +376,25 @@ impl BoardStore for MemoryCards {
         })
     }
 
+    fn record_attachment_copy(
+        &self,
+        id: AttachmentId,
+        copier: &Changer,
+        copy_name: &str,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        let rows = self.attachment_rows();
+        Ok(rows
+            .iter()
+            .find(|attachment| attachment.id == id)
+            .map(|attachment| AttachmentChange {
+                attachment: attachment.clone(),
+                entry: Activity {
+                    new_value: Some(copy_name.to_owned()),
+                    ..attachment_entry(ActivityKind::AttachmentCopied, attachment, copier.clone())
+                },
+            }))
+    }
+
     fn delete_attachment(
         &self,
         id: AttachmentId,
@@ -510,6 +531,7 @@ fn handlers_with_files(
             Arc::clone(&files),
             lock.clone(),
         ),
+        record_copy: RecordAttachmentCopy::new(Arc::clone(&store), lock.clone()),
         files,
         clear: ClearGoneLinks::new(store, directory, lock),
     })
@@ -1694,4 +1716,186 @@ fn a_negative_size_or_index_is_invalid() {
 
     assert_eq!(size["error"]["code"], "invalid");
     assert_eq!(index["error"]["code"], "invalid");
+}
+
+/// A copy target in memory.
+#[derive(Default)]
+struct MemoryCopy(Vec<u8>, Arc<Mutex<Vec<String>>>);
+
+impl std::io::Write for MemoryCopy {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl CopyFile for MemoryCopy {
+    fn path(&self) -> String {
+        "/work/copy".to_owned()
+    }
+
+    fn discard(self: Box<Self>) {
+        self.1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push("discarded".to_owned());
+    }
+}
+
+/// A folder that hands out in-memory copies and remembers their names.
+#[derive(Default)]
+struct MemoryFolder {
+    names: Mutex<Vec<String>>,
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl CopyFolder for MemoryFolder {
+    fn create_copy(&self, file_name: &str) -> Result<Box<dyn CopyFile>, String> {
+        self.names
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(file_name.to_owned());
+        Ok(Box::new(MemoryCopy(Vec::new(), Arc::clone(&self.events))))
+    }
+}
+
+fn agent_file(name: &str, size: u64, bytes: Vec<u8>) -> AgentFile {
+    AgentFile {
+        name: name.to_owned(),
+        size,
+        reader: Box::new(std::io::Cursor::new(bytes)),
+    }
+}
+
+#[test]
+fn an_agent_lists_the_attachments_of_a_card_and_an_unknown_card_is_not_found() {
+    let desk = Desk::new();
+    desk.upload("a.png", &png_of(40));
+
+    let listed = answer(&desk.handlers.handle(
+        &request(ATTACHMENT_LIST, &json!({"card_id": desk.card_id})),
+        &lead(),
+        &desk.uploads,
+    ));
+    let unknown = answer(&desk.handlers.handle(
+        &request(ATTACHMENT_LIST, &json!({"card_id": MISSING_CARD})),
+        &lead(),
+        &desk.uploads,
+    ));
+
+    assert_eq!(listed["result"]["attachments"][0]["name"], "a.png");
+    assert_eq!(unknown["error"]["code"], "not_found");
+}
+
+#[test]
+fn a_file_of_an_agent_is_kept_in_one_upload_with_the_agent_as_author() {
+    let desk = Desk::new();
+    let bytes = png_of(ATTACHMENT_PART_MAX_BYTES + 10);
+
+    let handled = desk.handlers.add_agent_file(
+        &request(
+            ATTACHMENT_ADD,
+            &json!({"card_id": desk.card_id, "path": "a.png"}),
+        ),
+        &lead(),
+        agent_file("a.png", bytes.len() as u64, bytes.clone()),
+    );
+
+    let body = answer(&handled);
+    assert_eq!(body["result"]["attachment"]["size"], bytes.len());
+    assert_eq!(
+        body["result"]["attachment"]["author"],
+        json!({"kind": "agent", "id": LIVE_AGENT, "name": "Lead"})
+    );
+    assert!(handled.kept);
+    assert_eq!(desk.file_count(), 1);
+}
+
+#[test]
+fn a_file_of_an_agent_that_breaks_a_rule_or_ends_early_leaves_no_file() {
+    let desk = Desk::new();
+    let add = request(
+        ATTACHMENT_ADD,
+        &json!({"card_id": desk.card_id, "path": "p"}),
+    );
+
+    let not_png = desk.handlers.add_agent_file(
+        &add,
+        &lead(),
+        agent_file("a.png", 20, b"not an image at all".to_vec()),
+    );
+    let ends_early =
+        desk.handlers
+            .add_agent_file(&add, &lead(), agent_file("b.png", 100, png_of(40)));
+    let not_allowed = desk
+        .handlers
+        .add_agent_file(&add, &lead(), agent_file("run.sh", 1, vec![0]));
+
+    for handled in [not_png, ends_early, not_allowed] {
+        assert_eq!(answer(&handled)["error"]["code"], "invalid");
+        assert!(!handled.kept);
+    }
+    assert_eq!(desk.file_count(), 0);
+}
+
+#[test]
+fn a_copy_writes_the_bytes_names_the_copy_with_the_id_and_keeps_one_entry() {
+    let desk = Desk::new();
+    let bytes = png_of(ATTACHMENT_PART_MAX_BYTES + 10);
+    let id = desk.upload("../a.png", &bytes)["result"]["attachment"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let folder = MemoryFolder::default();
+
+    let handled = desk.handlers.copy_agent_attachment(
+        &request(ATTACHMENT_GET, &json!({"attachment_id": id})),
+        &lead(),
+        &folder,
+    );
+
+    let body = answer(&handled);
+    assert_eq!(body["result"]["path"], "/work/copy");
+    assert_eq!(
+        *folder.names.lock().expect("names"),
+        [format!("{id}-___a.png")]
+    );
+    assert_eq!(handled.events.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(&handled.events[0].encode()).expect("json")["entry"]["kind"],
+        "attachment_copied"
+    );
+}
+
+#[test]
+fn a_copy_of_a_gone_attachment_or_of_a_file_that_is_missing_is_refused_and_discarded() {
+    let desk = Desk::new();
+    let folder = MemoryFolder::default();
+    let gone = desk.handlers.copy_agent_attachment(
+        &request(
+            ATTACHMENT_GET,
+            &json!({"attachment_id": AttachmentId::from_u128(5).to_string()}),
+        ),
+        &lead(),
+        &folder,
+    );
+    let id = desk.upload("a.png", &png_of(40))["result"]["attachment"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    std::fs::remove_file(desk.folder.path().join("attachments").join(&id)).expect("remove");
+
+    let missing = desk.handlers.copy_agent_attachment(
+        &request(ATTACHMENT_GET, &json!({"attachment_id": id})),
+        &lead(),
+        &folder,
+    );
+
+    assert_eq!(answer(&gone)["error"]["code"], "not_found");
+    assert_eq!(answer(&missing)["error"]["code"], "not_found");
+    assert_eq!(*folder.events.lock().expect("events"), ["discarded"]);
 }

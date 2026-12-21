@@ -46,3 +46,20 @@ fn a_name_with_no_stem_or_no_allowed_extension_has_no_kind() {
         assert_eq!(kind_of(name), None, "{name:?}");
     }
 }
+
+#[test]
+fn a_copy_name_has_no_separator_and_no_leading_dot() {
+    let id = AttachmentId::from_u128(7);
+    for (name, expected) in [
+        ("../x", "___x"),
+        (".git/hooks/pre-commit", "_git_hooks_pre-commit"),
+        (".claude/settings.json", "_claude_settings.json"),
+        ("a\\b.txt", "a_b.txt"),
+        ("notes.v2.txt", "notes.v2.txt"),
+    ] {
+        let copy = AttachmentName::parse(name)
+            .expect("name")
+            .copy_file_name(id);
+        assert_eq!(copy, format!("{id}-{expected}"), "{name}");
+    }
+}

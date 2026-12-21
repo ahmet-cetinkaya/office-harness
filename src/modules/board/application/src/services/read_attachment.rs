@@ -56,6 +56,14 @@ impl ReadAttachment {
             .collect()
     }
 
+    /// The row of an attachment; `None` when it is not there.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn find(&self, id: AttachmentId) -> Result<Option<Attachment>, BoardApplicationError> {
+        self.store.attachment(id)
+    }
+
     /// Up to `max_bytes` bytes of the file from `offset`.
     ///
     /// # Errors

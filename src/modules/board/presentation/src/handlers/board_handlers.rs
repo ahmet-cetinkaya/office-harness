@@ -8,7 +8,7 @@ use board_application::services::{
     AddComment, AddCommentInput, BeginUpload, ClearGoneLinks, CreateCard, CreateCardInput,
     DeleteAttachment, DeleteCard, DeleteCardInput, DeleteComment, DeleteCommentInput, EditComment,
     EditCommentInput, FinishUpload, GetCard, ListBoard, MoveCard, MoveCardInput, ReadAttachment,
-    UpdateCard, UpdateCardInput, WriteUploadPart,
+    RecordAttachmentCopy, UpdateCard, UpdateCardInput, WriteUploadPart,
 };
 use board_domain::{CardId, CardStatus, CommentId};
 use serde_json::{Value, json};
@@ -61,6 +61,28 @@ pub struct Cleared {
     pub failure: Option<String>,
 }
 
+/// The answer of a request that ran: the success or the failure as `Handled`.
+pub(super) fn into_handled(id: u32, outcome: Result<Success, HandlerError>) -> Handled {
+    match outcome {
+        Ok(success) => Handled {
+            response: Response::success(id, success.result),
+            kept: !success.events.is_empty(),
+            events: success.events,
+            disk_failure: None,
+            deleted_title: success.deleted_title,
+            warnings: success.warnings,
+        },
+        Err(error) => Handled {
+            response: Response::failure_with_fields(id, error.code, error.message, error.fields),
+            events: Vec::new(),
+            disk_failure: error.disk_failure,
+            kept: false,
+            deleted_title: None,
+            warnings: Vec::new(),
+        },
+    }
+}
+
 pub(super) struct Success {
     pub(super) result: Value,
     pub(super) events: Vec<Event>,
@@ -105,6 +127,7 @@ pub struct BoardUseCases {
     pub write_upload_part: WriteUploadPart,
     pub finish_upload: FinishUpload,
     pub delete_attachment: DeleteAttachment,
+    pub record_copy: RecordAttachmentCopy,
     /// The files, for the part file of an upload that the connection cannot
     /// hold.
     pub files: Arc<dyn AttachmentFiles>,
@@ -131,30 +154,7 @@ impl BoardHandlers {
         requester: &Requester,
         uploads: &dyn OpenUploads,
     ) -> Handled {
-        let id = request.id;
-        match self.route(request, requester, uploads) {
-            Ok(success) => Handled {
-                response: Response::success(id, success.result),
-                kept: !success.events.is_empty(),
-                events: success.events,
-                disk_failure: None,
-                deleted_title: success.deleted_title,
-                warnings: success.warnings,
-            },
-            Err(error) => Handled {
-                response: Response::failure_with_fields(
-                    id,
-                    error.code,
-                    error.message,
-                    error.fields,
-                ),
-                events: Vec::new(),
-                disk_failure: error.disk_failure,
-                kept: false,
-                deleted_title: None,
-                warnings: Vec::new(),
-            },
-        }
+        into_handled(request.id, self.route(request, requester, uploads))
     }
 
     /// Clears the links to an agent or a project that the office no longer

@@ -87,6 +87,11 @@ nix = { workspace = true, features = [
     "user",
 ] }
 
+# The agent file steps open every path part as itself, never through a link
+# (0090 D13); the constants come from the version that private-fs uses.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 access-domain = { path = "../../modules/access/domain" }
 base64.workspace = true

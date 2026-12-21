@@ -161,3 +161,18 @@ fn a_gone_card_answers_not_found_with_no_file() {
     assert_eq!(error, BoardApplicationError::NotFound);
     assert_eq!(board.files.file_count(), 0);
 }
+
+#[test]
+fn a_required_assignee_that_does_not_hold_the_card_is_refused_with_no_file() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    let bound = BeginUploadInput {
+        required_assignee: Some("agent-1".to_owned()),
+        ..AttachmentBoard::begin_input(card, "a.png", 10)
+    };
+
+    let error = board.begin.run(&bound).expect_err("not the assignee");
+
+    assert_eq!(error, BoardApplicationError::NotAssignee);
+    assert_eq!(board.files.part_ids(), Vec::<AttachmentId>::new());
+}

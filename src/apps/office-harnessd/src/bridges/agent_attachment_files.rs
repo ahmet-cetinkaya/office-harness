@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The file steps of the attachment requests of an agent (0090/D13). The
+//! agent names a path in its working folder, and the office reads or writes
+//! only inside that folder:
+//!
+//! - `open_agent_file` reads the file that a path names. It refuses a path
+//!   that leaves the working folder, a file that is not a regular file (a
+//!   named pipe answers at once, with no open), and a file that was swapped
+//!   between the check and the open.
+//! - `WorkingFolder` makes the copy of an attachment in the folder
+//!   `.office-attachments` of the working folder, never over a file that is
+//!   there, and never through a link.
+//!
+//! Every refusal reason is fixed text. It never holds the path, which may
+//! hold a secret value that the office must not keep.
+
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use board_presentation::{AgentFile, CopyFile, CopyFolder};
+
+/// The one folder of the working folder where the office writes.
+pub const COPY_FOLDER_NAME: &str = ".office-attachments";
+
+const NOT_IN_WORKING_FOLDER: &str = "the path is not a file in the working folder";
+const NOT_REGULAR_FILE: &str = "the path is not a regular file";
+const FILE_CHANGED: &str = "the file changed while it was opened";
+const FILE_NOT_OPENED: &str = "the file could not be opened safely";
+const WORKING_FOLDER_UNSAFE: &str = "the working folder could not be opened safely";
+const COPY_FOLDER_UNSAFE: &str = "the copy folder is not a plain folder";
+const COPY_EXISTS: &str = "a file of that name is already in the copy folder";
+const COPY_NOT_MADE: &str = "the copy file could not be made";
+const COPY_NAME_UNSAFE: &str = "the name of the copy is not one file name";
+
+/// Opens the file that `path` names under `working_folder` and hands it over
+/// as an attachment source. `clean_name` turns the last part of the path into
+/// the name to keep (the host removes secret values there).
+///
+/// # Errors
+/// The reason that the path was refused, in words that hold no path.
+pub fn open_agent_file(
+    working_folder: &Path,
+    path: &str,
+    clean_name: &dyn Fn(&str) -> String,
+) -> Result<AgentFile, String> {
+    open_agent_file_between(working_folder, path, clean_name, &|| {})
+}
+
+/// `open_agent_file` with a step between the check and the open, which the
+/// tests use to swap the file.
+fn open_agent_file_between(
+    working_folder: &Path,
+    path: &str,
+    clean_name: &dyn Fn(&str) -> String,
+    between_check_and_open: &dyn Fn(),
+) -> Result<AgentFile, String> {
+    let (canonical, last_part) = checked_path(working_folder, path)?;
+    let (file, size) = platform::open_regular_file(&canonical, between_check_and_open)?;
+    Ok(AgentFile {
+        name: clean_name(&last_part),
+        size,
+        reader: Box::new(file),
+    })
+}
+
+/// The canonical path of the file and the last part of the path as the agent
+/// wrote it. A path that does not exist and a path outside the folder get the
+/// same refusal, so the answer says nothing about files outside.
+fn checked_path(working_folder: &Path, path: &str) -> Result<(PathBuf, String), String> {
+    let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
+    let requested = Path::new(path);
+    let canonical = fs::canonicalize(working.join(requested))
+        .ok()
+        .filter(|canonical| canonical.starts_with(&working))
+        .ok_or_else(|| NOT_IN_WORKING_FOLDER.to_owned())?;
+    let last_part = requested
+        .file_name()
+        .or_else(|| canonical.file_name())
+        .ok_or_else(|| NOT_REGULAR_FILE.to_owned())?
+        .to_string_lossy()
+        .into_owned();
+    Ok((canonical, last_part))
+}
+
+/// The working folder of an agent, where copies are made.
+pub struct WorkingFolder {
+    path: PathBuf,
+}
+
+impl WorkingFolder {
+    #[must_use]
+    pub fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+}
+
+impl CopyFolder for WorkingFolder {
+    fn create_copy(&self, file_name: &str) -> Result<Box<dyn CopyFile>, String> {
+        create_copy_between(&self.path, file_name, &|| {})
+            .map(|copy| Box::new(copy) as Box<dyn CopyFile>)
+    }
+}
+
+/// `create_copy` with a step after the working folder is open, which the
+/// tests use to swap a part of the path.
+fn create_copy_between(
+    working_folder: &Path,
+    file_name: &str,
+    between_open_and_create: &dyn Fn(),
+) -> Result<FolderCopy, String> {
+    if file_name.contains(['/', '\\', '\0']) {
+        return Err(COPY_NAME_UNSAFE.to_owned());
+    }
+    let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
+    let made = platform::create_in_copy_folder(&working, file_name, between_open_and_create)?;
+    Ok(FolderCopy {
+        file: made.file,
+        path: working.join(COPY_FOLDER_NAME).join(file_name),
+        file_name: file_name.to_owned(),
+        held: made.held,
+    })
+}
+
+/// A copy that is being written, and the handles that keep the folders on its
+/// way in place until the copy is closed.
+struct FolderCopy {
+    file: File,
+    path: PathBuf,
+    file_name: String,
+    held: platform::Held,
+}
+
+impl Write for FolderCopy {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.file.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+impl CopyFile for FolderCopy {
+    fn path(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+
+    fn discard(self: Box<Self>) {
+        let Self {
+            file,
+            path,
+            file_name,
+            held,
+        } = *self;
+        drop(file);
+        held.remove_copy(&file_name, &path);
+    }
+}
+
+/// What a platform made: the open copy and the handles to hold.
+struct MadeCopy {
+    file: File,
+    held: platform::Held,
+}
+
+/// Unix: the paths are checked, then every open is made against a folder
+/// handle with `O_NOFOLLOW`, so a swap of a path part cannot move a write out
+/// of the working folder.
+#[cfg(unix)]
+mod platform {
+    use std::fs::{self, File, OpenOptions};
+    use std::os::fd::{AsRawFd, RawFd};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::path::Path;
+
+    use nix::errno::Errno;
+    use nix::fcntl::{OFlag, openat};
+    use nix::sys::stat::{Mode, mkdirat};
+    use nix::unistd::{UnlinkatFlags, close, unlinkat};
+
+    use super::{
+        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NOT_MADE, FILE_CHANGED,
+        FILE_NOT_OPENED, MadeCopy, NOT_IN_WORKING_FOLDER, NOT_REGULAR_FILE, WORKING_FOLDER_UNSAFE,
+    };
+
+    const COPY_FOLDER_MODE: u32 = 0o700;
+    const COPY_FILE_MODE: u32 = 0o600;
+    /// A handle of an open file reached by its number, which is how a file
+    /// that `openat` made becomes a `File` without unsafe code.
+    #[cfg(target_os = "linux")]
+    const OPEN_FILE_FOLDER: &str = "/proc/self/fd";
+    #[cfg(not(target_os = "linux"))]
+    const OPEN_FILE_FOLDER: &str = "/dev/fd";
+
+    /// A folder handle from `openat`, closed when it goes.
+    struct FolderHandle(RawFd);
+
+    impl Drop for FolderHandle {
+        fn drop(&mut self) {
+            let _ = close(self.0);
+        }
+    }
+
+    /// The handles of the working folder and the copy folder.
+    pub(super) struct Held {
+        _working_folder: File,
+        copy_folder: FolderHandle,
+    }
+
+    impl Held {
+        pub(super) fn remove_copy(&self, file_name: &str, _path: &Path) {
+            let _ = unlinkat(
+                Some(self.copy_folder.0),
+                file_name,
+                UnlinkatFlags::NoRemoveDir,
+            );
+        }
+    }
+
+    /// The file is a regular file by its `metadata` before it is opened, so a
+    /// named pipe or a device is refused with no open. The open does not wait
+    /// and does not follow a link, and the open handle must be the same file
+    /// as the one checked.
+    pub(super) fn open_regular_file(
+        canonical: &Path,
+        between_check_and_open: &dyn Fn(),
+    ) -> Result<(File, u64), String> {
+        let checked = fs::metadata(canonical).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
+        if !checked.is_file() {
+            return Err(NOT_REGULAR_FILE.to_owned());
+        }
+        between_check_and_open();
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW)
+            .open(canonical)
+            .map_err(|_| FILE_NOT_OPENED.to_owned())?;
+        let opened = file.metadata().map_err(|_| FILE_NOT_OPENED.to_owned())?;
+        if !opened.is_file() || opened.dev() != checked.dev() || opened.ino() != checked.ino() {
+            return Err(FILE_CHANGED.to_owned());
+        }
+        Ok((file, opened.len()))
+    }
+
+    pub(super) fn create_in_copy_folder(
+        working: &Path,
+        file_name: &str,
+        between_open_and_create: &dyn Fn(),
+    ) -> Result<MadeCopy, String> {
+        let working_folder = open_working_folder(working)?;
+        between_open_and_create();
+        let working_fd = working_folder.as_raw_fd();
+        match mkdirat(
+            Some(working_fd),
+            COPY_FOLDER_NAME,
+            Mode::from_bits_truncate(COPY_FOLDER_MODE),
+        ) {
+            Ok(()) | Err(Errno::EEXIST) => {}
+            Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
+        }
+        let copy_folder = FolderHandle(
+            openat(
+                Some(working_fd),
+                COPY_FOLDER_NAME,
+                OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|_| COPY_FOLDER_UNSAFE.to_owned())?,
+        );
+        let file = create_file(&copy_folder, file_name)?;
+        Ok(MadeCopy {
+            file,
+            held: Held {
+                _working_folder: working_folder,
+                copy_folder,
+            },
+        })
+    }
+
+    /// The working folder as a handle that is not a link, and is the folder
+    /// that the path named a moment ago.
+    fn open_working_folder(working: &Path) -> Result<File, String> {
+        let checked = fs::metadata(working).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
+        let handle = OpenOptions::new()
+            .read(true)
+            .custom_flags(nix::libc::O_DIRECTORY | nix::libc::O_NOFOLLOW)
+            .open(working)
+            .map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
+        let opened = handle
+            .metadata()
+            .map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
+        if !opened.is_dir() || opened.dev() != checked.dev() || opened.ino() != checked.ino() {
+            return Err(WORKING_FOLDER_UNSAFE.to_owned());
+        }
+        Ok(handle)
+    }
+
+    /// Makes the file with `O_EXCL` against the copy folder handle, so a file
+    /// or a link of that name is refused, and writes through a second open of
+    /// the same file by its handle number.
+    fn create_file(copy_folder: &FolderHandle, file_name: &str) -> Result<File, String> {
+        let made = FolderHandle(
+            openat(
+                Some(copy_folder.0),
+                file_name,
+                OFlag::O_WRONLY
+                    | OFlag::O_CREAT
+                    | OFlag::O_EXCL
+                    | OFlag::O_NOFOLLOW
+                    | OFlag::O_CLOEXEC,
+                Mode::from_bits_truncate(COPY_FILE_MODE),
+            )
+            .map_err(|error| match error {
+                Errno::EEXIST => COPY_EXISTS.to_owned(),
+                _ => COPY_NOT_MADE.to_owned(),
+            })?,
+        );
+        let reached_by_number = format!("{OPEN_FILE_FOLDER}/{}", made.0);
+        let file = OpenOptions::new()
+            .write(true)
+            .open(reached_by_number)
+            .map_err(|_| COPY_NOT_MADE.to_owned());
+        if file.is_err() {
+            let _ = unlinkat(Some(copy_folder.0), file_name, UnlinkatFlags::NoRemoveDir);
+        }
+        file
+    }
+}
+
+/// Windows: std has no device and inode compare and no `openat`, so every
+/// open refuses a reparse point (a link or a junction opens as itself, and its
+/// attributes say so), and the folders on the way of a copy are held open with
+/// a share mode that lets no one rename, remove, or replace them.
+#[cfg(windows)]
+mod platform {
+    use std::fs::{self, File, OpenOptions};
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::path::Path;
+
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    use super::{
+        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NAME_UNSAFE, COPY_NOT_MADE,
+        FILE_CHANGED, FILE_NOT_OPENED, MadeCopy, NOT_REGULAR_FILE, WORKING_FOLDER_UNSAFE,
+    };
+
+    /// The open working folder and copy folder.
+    pub(super) struct Held {
+        _working_folder: File,
+        _copy_folder: File,
+    }
+
+    impl Held {
+        pub(super) fn remove_copy(&self, _file_name: &str, path: &Path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    /// The handle must be a regular file that is no reparse point. The share
+    /// mode lets others read and nothing else, so the file cannot be changed
+    /// or removed while it is read.
+    pub(super) fn open_regular_file(
+        canonical: &Path,
+        between_check_and_open: &dyn Fn(),
+    ) -> Result<(File, u64), String> {
+        between_check_and_open();
+        let file = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(canonical)
+            .map_err(|_| FILE_NOT_OPENED.to_owned())?;
+        let opened = file.metadata().map_err(|_| FILE_NOT_OPENED.to_owned())?;
+        let attributes = opened.file_attributes();
+        if attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(FILE_CHANGED.to_owned());
+        }
+        if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 || !opened.is_file() {
+            return Err(NOT_REGULAR_FILE.to_owned());
+        }
+        Ok((file, opened.len()))
+    }
+
+    pub(super) fn create_in_copy_folder(
+        working: &Path,
+        file_name: &str,
+        between_open_and_create: &dyn Fn(),
+    ) -> Result<MadeCopy, String> {
+        // A colon would name a stream of a file, not a file.
+        if file_name.contains(':') {
+            return Err(COPY_NAME_UNSAFE.to_owned());
+        }
+        let working_folder = open_folder(working, WORKING_FOLDER_UNSAFE)?;
+        between_open_and_create();
+        let copy_path = working.join(COPY_FOLDER_NAME);
+        match fs::create_dir(&copy_path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
+        }
+        let copy_folder = open_folder(&copy_path, COPY_FOLDER_UNSAFE)?;
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(copy_path.join(file_name))
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    COPY_EXISTS.to_owned()
+                } else {
+                    COPY_NOT_MADE.to_owned()
+                }
+            })?;
+        Ok(MadeCopy {
+            file,
+            held: Held {
+                _working_folder: working_folder,
+                _copy_folder: copy_folder,
+            },
+        })
+    }
+
+    /// A folder handle that is no reparse point, held with a share mode
+    /// without delete, so it cannot be renamed or removed while it is open.
+    fn open_folder(path: &Path, refusal: &str) -> Result<File, String> {
+        let handle = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .map_err(|_| refusal.to_owned())?;
+        let attributes = handle
+            .metadata()
+            .map_err(|_| refusal.to_owned())?
+            .file_attributes();
+        if attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            || attributes & FILE_ATTRIBUTE_DIRECTORY == 0
+        {
+            return Err(refusal.to_owned());
+        }
+        Ok(handle)
+    }
+}
+
+#[cfg(test)]
+#[path = "agent_attachment_files.tests.rs"]
+mod tests;

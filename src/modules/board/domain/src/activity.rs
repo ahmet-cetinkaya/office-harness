@@ -23,6 +23,7 @@ pub enum ActivityKind {
     Assignee,
     AttachmentAdded,
     AttachmentRemoved,
+    AttachmentCopied,
     CommentRemoved,
 }
 
@@ -31,7 +32,7 @@ pub enum ActivityKind {
 pub struct ActivityKindError(String);
 
 impl ActivityKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::HistoryNotKept,
         Self::Created,
         Self::Title,
@@ -41,6 +42,7 @@ impl ActivityKind {
         Self::Assignee,
         Self::AttachmentAdded,
         Self::AttachmentRemoved,
+        Self::AttachmentCopied,
         Self::CommentRemoved,
     ];
 
@@ -56,6 +58,7 @@ impl ActivityKind {
             Self::Assignee => "assignee",
             Self::AttachmentAdded => "attachment_added",
             Self::AttachmentRemoved => "attachment_removed",
+            Self::AttachmentCopied => "attachment_copied",
             Self::CommentRemoved => "comment_removed",
         }
     }

@@ -200,6 +200,42 @@ fn insert_with_entry(
     Ok(entry_id)
 }
 
+/// Keeps the entry that says the attachment was copied; `None` when the
+/// attachment is not there. The row stays as it is.
+pub(super) fn record_copy(
+    connection: &mut Connection,
+    id: AttachmentId,
+    copier: &Changer,
+    copy_name: &str,
+) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+    let Some((row, entry_id)) = record_copy_entry(connection, id, copier, copy_name)
+        .map_err(|error| storage_failure(&error))?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(AttachmentChange {
+        attachment: row.into_attachment()?,
+        entry: activity_rows::entry(connection, entry_id)?,
+    }))
+}
+
+fn record_copy_entry(
+    connection: &mut Connection,
+    id: AttachmentId,
+    copier: &Changer,
+    copy_name: &str,
+) -> rusqlite::Result<Option<(AttachmentRow, i64)>> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let Some(row) = find(&transaction, &id.to_string())? else {
+        return Ok(None);
+    };
+    let copy = FieldChange::between(ActivityKind::AttachmentCopied, None, Some(copy_name));
+    activity_rows::record(&transaction, &row.card_id, &[copy], copier)?;
+    let entry_id = transaction.last_insert_rowid();
+    transaction.commit()?;
+    Ok(Some((row, entry_id)))
+}
+
 /// Removes the row and keeps the entry that says so, in one step; `None` when
 /// the attachment is not there.
 pub(super) fn remove(

@@ -344,6 +344,26 @@ impl BoardStore for MemoryStore {
         })
     }
 
+    fn record_attachment_copy(
+        &self,
+        id: AttachmentId,
+        copier: &Changer,
+        copy_name: &str,
+    ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
+        let rows = self.rows();
+        Ok(rows
+            .attachments
+            .iter()
+            .find(|attachment| attachment.id == id)
+            .map(|attachment| AttachmentChange {
+                attachment: attachment.clone(),
+                entry: Activity {
+                    new_value: Some(copy_name.to_owned()),
+                    ..entry_of(ActivityKind::AttachmentCopied, copier.clone())
+                },
+            }))
+    }
+
     fn delete_attachment(
         &self,
         id: AttachmentId,

@@ -8,10 +8,10 @@ pub mod contracts;
 pub mod handlers;
 pub mod mappings;
 
-pub use contracts::refuse_unknown_fields;
+pub use contracts::{AttachmentAddFields, refuse_unknown_fields};
 pub use handlers::{
-    BoardHandlers, BoardUseCases, Cleared, Handled, HandlerError, OpenUpload, OpenUploads,
-    REQUEST_PREFIX, Requester, UploadsFull,
+    AgentFile, BoardHandlers, BoardUseCases, Cleared, CopyFile, CopyFolder, Handled, HandlerError,
+    OpenUpload, OpenUploads, REQUEST_PREFIX, Requester, UploadsFull,
 };
 pub use mappings::{
     activity_added_event, activity_json, attachment_changed_event, attachment_json,
