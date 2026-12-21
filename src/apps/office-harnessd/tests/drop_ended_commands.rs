@@ -25,7 +25,7 @@ use rusqlite::{Connection, params};
 use serde_json::json;
 use support::config_in;
 use support::fake_cli::{FakeClis, host_pid};
-use support::office_client::{Client, wait_for};
+use support::office_client::{Client, finding_matches, wait_for};
 use support::server_process::{ServerProcess, connect, spawn_server, wait_until_started};
 
 const STOPPED_BY_PERSON: usize = 10;
@@ -656,7 +656,10 @@ mod resume_after_the_sweep {
                 .iter()
                 .find(|entry| entry["agent_id"] == *agent)
                 .unwrap_or_else(|| panic!("no entry for {agent}: {plan}"));
-            assert_eq!(entry["unclean_stop"], *finding, "{entry}");
+            assert!(
+                finding_matches(&entry["unclean_stop"], finding),
+                "{finding}: {entry}"
+            );
             assert_eq!(entry["after_unclean_stop"], *warns, "{entry}");
         }
     }
