@@ -188,6 +188,16 @@ impl Fixture {
         self.client.status_of(&self.ceo).await
     }
 
+    /// The status reads `starting` before the command has written its line of
+    /// the run log, so a test that counts runs waits for the count itself.
+    async fn wait_for_runs(&self, wanted: usize) {
+        let deadline = Instant::now() + STATUS_WAIT;
+        while self.runs() < wanted {
+            assert!(Instant::now() < deadline, "the run log never held {wanted}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     async fn wait_running(&mut self) {
         let deadline = Instant::now() + STATUS_WAIT;
         while !RUNNING.contains(&self.status().await.as_str()) {
@@ -720,6 +730,7 @@ async fn an_archived_ceo_is_not_started_and_a_restored_one_waits_for_the_person(
 
     fixture.client.start(&fixture.ceo).await;
     fixture.wait_running().await;
+    fixture.wait_for_runs(2).await;
     assert_eq!(fixture.runs(), 2);
 }
 
@@ -814,6 +825,8 @@ async fn resume_start_skips_a_ceo_that_the_loop_already_continued() {
     .await;
 
     assert!(skipped.is_ok(), "no skipped result");
+    fixture.wait_for_runs(2).await;
+    tokio::time::sleep(QUIET_WINDOW).await;
     assert_eq!(fixture.runs(), 2, "no second start");
 }
 
