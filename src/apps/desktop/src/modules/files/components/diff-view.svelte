@@ -9,15 +9,16 @@
     SECRET_DIFF_TEXT,
     tooLargeText,
     visibleLine,
-    type DiffLineKind,
     type DiffTarget,
   } from "../models/file-view";
+  import type { LineReference } from "../models/line-selection";
   import {
     keyedLines,
     nearestKeptKey,
     type KeyedLine,
   } from "../models/live-load";
   import type { ViewedDiff } from "../state/file-view.svelte";
+  import LineTable from "./line-table.svelte";
 
   interface Props {
     viewed: ViewedDiff | null;
@@ -26,6 +27,12 @@
     /** What shows for a file whose diff holds no line. */
     noChangeText?: string;
     onreveal: () => void;
+    /** Whether lines can be selected; the diff of a commit offers none. */
+    canSelectLines?: boolean;
+    /** Takes the references of a selection or a hunk; the tray wires it. */
+    onaddreferences?: (references: LineReference[]) => void;
+    /** Told when a line selection starts and ends, to pause the live reload. */
+    onselectionchange?: (hasSelection: boolean) => void;
   }
 
   let {
@@ -33,24 +40,10 @@
     idleText,
     noChangeText = NO_DIFF_TEXT,
     onreveal,
+    canSelectLines = false,
+    onaddreferences = () => {},
+    onselectionchange = () => {},
   }: Props = $props();
-
-  // The sign and the words carry the kind; the tint only helps the eye.
-  const LINE_CLASS: Record<DiffLineKind, string> = {
-    hunk: "bg-s2 text-mut",
-    added: "bg-ok-bg text-ok",
-    removed: "bg-bad-bg text-bad",
-    context: "",
-    note: "text-mut",
-  };
-  const SIGN: Partial<Record<DiffLineKind, string>> = {
-    added: "+",
-    removed: "-",
-  };
-  const SIGN_TEXT: Partial<Record<DiffLineKind, string>> = {
-    added: "added",
-    removed: "removed",
-  };
 
   let diffRegion = $state<HTMLDivElement | null>(null);
   // The row at the top of the region before a live read replaced the lines
@@ -173,44 +166,18 @@
     {:else if viewed.diff?.state === "none" || viewed.lines.length === 0}
       <p role="status" class="text-mut">{noChangeText}</p>
     {:else}
-      <!-- Focusable, so the keyboard can scroll it. -->
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div
-        bind:this={diffRegion}
-        role="region"
-        aria-label="Diff"
-        tabindex="0"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
-      >
-        <table class="border-collapse font-mono text-ui text-fg">
-          <tbody>
-            {#each rows as { key, line } (key)}
-              <tr class={LINE_CLASS[line.kind]} data-line-key={key}>
-                {#if line.kind === "hunk"}
-                  <td colspan="4" class="px-3 whitespace-pre">{line.text}</td>
-                {:else}
-                  <th
-                    scope="row"
-                    class="px-2 text-right align-top font-normal text-mut select-none"
-                  >
-                    {line.oldNumber ?? ""}
-                  </th>
-                  <td class="px-2 text-right align-top text-mut select-none">
-                    {line.newNumber ?? ""}
-                  </td>
-                  <td class="w-6 text-center align-top">
-                    {#if SIGN[line.kind]}
-                      <span aria-hidden="true">{SIGN[line.kind]}</span>
-                      <span class="sr-only">{SIGN_TEXT[line.kind]}</span>
-                    {/if}
-                  </td>
-                  <td class="pr-3 whitespace-pre">{line.text}</td>
-                {/if}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+      <!-- A selection belongs to one diff, so another file starts without one. -->
+      {#key diffIdOf(viewed)}
+        <LineTable
+          {rows}
+          label="Diff"
+          layout="diff"
+          isSelectable={canSelectLines}
+          bind:region={diffRegion}
+          onadd={onaddreferences}
+          {onselectionchange}
+        />
+      {/key}
     {/if}
   {/if}
 </div>

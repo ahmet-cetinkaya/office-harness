@@ -52,6 +52,8 @@
         viewed={changes.viewedDiff}
         idleText="Choose a changed file to see its diff."
         onreveal={fileView.revealDiff}
+        canSelectLines
+        onselectionchange={fileView.setLivePaused}
       />
     </div>
   {:else}

@@ -4,11 +4,24 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
     createFrameRedraws,
+    hasPreviewChoice,
     htmlPreviewDocument,
+    INITIAL_PREVIEW_VIEW,
     LIVE_INTERVAL_MS,
     markdownPreviewDocument,
+    nextPreviewView,
     PREVIEW_SANDBOX,
+    PREVIEW_VIEW_GROUP_NAME,
+    PREVIEW_VIEWS,
+    previewViewLabel,
+    showsSourceLines,
+    type PreviewView,
   } from "../models/file-preview";
+  import {
+    allowsLineSelection,
+    fileRows,
+    type LineReference,
+  } from "../models/line-selection";
   import {
     BINARY_FILE_TEXT,
     contentLines,
@@ -20,29 +33,62 @@
     visibleLine,
   } from "../models/file-view";
   import type { FilePreviewState } from "../state/file-preview.svelte";
+  import LineTable from "./line-table.svelte";
 
   interface Props {
     /** Kept by the shell while the tab stays open, so a reveal lasts (0039 A1). */
     filePreview: FilePreviewState;
     agentName: string;
     path: string;
+    /** Takes the references of a line selection; the tray wires it. */
+    onaddreferences?: (references: LineReference[]) => void;
   }
 
-  let { filePreview, agentName, path }: Props = $props();
+  let {
+    filePreview,
+    agentName,
+    path,
+    onaddreferences = () => {},
+  }: Props = $props();
 
   const preview = $derived(filePreview.preview);
   const kind = $derived(previewKindOf(path));
   const name = $derived(path.slice(path.lastIndexOf("/") + 1));
   const isText = $derived(preview.read?.state === "text");
+  // Rendered each time the tab mounts (0091/FR-005, PB-2).
+  let view = $state<PreviewView>(INITIAL_PREVIEW_VIEW);
+  let viewGroup = $state<HTMLElement | null>(null);
+  const showsLines = $derived(showsSourceLines(kind, view));
   const frameDocument = $derived.by(() => {
-    if (!isText || kind === "plain") return null;
+    if (!isText || showsLines) return null;
     return kind === "markdown"
       ? markdownPreviewDocument(preview.text)
       : htmlPreviewDocument(preview.text);
   });
   const lines = $derived(
-    isText && kind === "plain" ? contentLines(preview.text) : [],
+    isText && showsLines ? contentLines(preview.text) : [],
   );
+  const rows = $derived(fileRows(lines));
+  const canSelectLines = $derived(
+    allowsLineSelection({
+      phase: preview.phase,
+      state: preview.read?.state ?? null,
+      hasLines: lines.length > 0,
+    }),
+  );
+  const hasViewChoice = $derived(
+    isText && preview.text !== "" && hasPreviewChoice(kind),
+  );
+
+  // Left and Right move and select, as the choice of the Changes part does.
+  function moveView(event: KeyboardEvent): void {
+    const target = nextPreviewView(view, event.key);
+    if (target === null) return;
+    event.preventDefault();
+    view = target;
+    const radios = viewGroup?.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[PREVIEW_VIEWS.indexOf(target)]?.focus();
+  }
 
   // A link that names its own frame as target leaves the file: the app's
   // policy stops the load, so the frame is drawn again from the file.
@@ -92,6 +138,28 @@
       </p>
     {/if}
   </div>
+  {#if hasViewChoice}
+    <div
+      bind:this={viewGroup}
+      role="radiogroup"
+      aria-label={PREVIEW_VIEW_GROUP_NAME}
+      class="flex gap-1"
+    >
+      {#each PREVIEW_VIEWS as choice (choice)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={view === choice}
+          tabindex={view === choice ? 0 : -1}
+          class="min-h-[26px] rounded-md border border-hair px-3 text-ui text-fg hover:bg-s2 aria-checked:border-pri aria-checked:bg-pri/15 aria-checked:font-medium"
+          onclick={() => (view = choice)}
+          onkeydown={moveView}
+        >
+          {previewViewLabel(choice)}
+        </button>
+      {/each}
+    </div>
+  {/if}
   {#if preview.phase === "loading"}
     <p role="status" class="text-mut">Loading the file.</p>
   {:else if preview.phase === "failed"}
@@ -127,29 +195,12 @@
       ></iframe>
     {/key}
   {:else}
-    <!-- Focusable, so the keyboard can scroll it. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      role="region"
-      aria-label="File content"
-      tabindex="0"
-      class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
-    >
-      <table class="border-collapse font-mono text-ui text-fg">
-        <tbody>
-          {#each lines as line, index (index)}
-            <tr>
-              <th
-                scope="row"
-                class="px-3 text-right align-top font-normal text-mut select-none"
-              >
-                {index + 1}
-              </th>
-              <td class="pr-3 whitespace-pre">{line}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+    <LineTable
+      {rows}
+      label="File content"
+      layout="file"
+      isSelectable={canSelectLines}
+      onadd={onaddreferences}
+    />
   {/if}
 </section>

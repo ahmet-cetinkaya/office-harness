@@ -572,7 +572,7 @@ test.describe("changes and history", () => {
     const added = diff
       .getByRole("row")
       .filter({ hasText: "second line changed" });
-    await expect(added.locator('[aria-hidden="true"]')).toHaveText("+");
+    await expect(added.locator('td [aria-hidden="true"]')).toHaveText("+");
     await expect(added.locator(".sr-only")).toHaveText("added");
     const removed = diff
       .getByRole("row")

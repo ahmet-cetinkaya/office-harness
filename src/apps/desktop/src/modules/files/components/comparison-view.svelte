@@ -63,6 +63,8 @@
           idleText="Choose a changed file to see its diff."
           noChangeText={NO_CONTENT_CHANGE_TEXT}
           onreveal={fileView.revealDiff}
+          canSelectLines
+          onselectionchange={fileView.setLivePaused}
         />
       </div>
     {/if}
