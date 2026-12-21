@@ -33,7 +33,7 @@ const EVENT_RESYNC = "client.resync";
 /** Starts a timer and returns the function that cancels it. */
 export type Schedule = (callback: () => void, delayMs: number) => () => void;
 
-const scheduleWithTimeout: Schedule = (callback, delayMs) => {
+export const scheduleWithTimeout: Schedule = (callback, delayMs) => {
   const timer = setTimeout(callback, delayMs);
   return () => clearTimeout(timer);
 };

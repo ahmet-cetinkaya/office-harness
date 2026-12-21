@@ -9,6 +9,8 @@ export {
   type FileViewState,
 } from "./state/file-view.svelte";
 export {
+  contentLines,
+  decodeContent,
   fileTypeOfName,
   visibleLine as visibleFileName,
 } from "./models/file-view";

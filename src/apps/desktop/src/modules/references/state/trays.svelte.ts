@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { CoreClient } from "../../../core/api";
-import type { ReferenceDraft } from "../../files";
+import { createFileViewService, type ReferenceDraft } from "../../files";
 import type { WaitingController } from "../../waiting";
 import type { Reference } from "../models/reference";
 import {
@@ -24,7 +24,12 @@ import {
   type MoveStep,
   type Trays,
 } from "../models/tray";
+import { staleQuestion } from "../models/stale";
+import { createSendConfirmation } from "./send-confirmation";
 import { createSendController } from "./send-controller";
+import { createStaleCheck, createStaleSources } from "./stale-check";
+
+const NO_STALE_IDS: ReadonlySet<string> = new Set();
 
 const LOCKED_TEXT = "The reference is locked while its message waits";
 
@@ -51,7 +56,12 @@ export function createTrays(deps: TraysDeps) {
   let trays = $state.raw<Trays>({});
   let sends = $state.raw<Readonly<Record<string, SendState>>>({});
   let refusal = $state.raw<Refusal | null>(null);
+  // The references that the last check found changed, and the agents whose
+  // Send waits for an answer, each with the count that it asks about.
+  let staleIds = $state.raw<Readonly<Record<string, ReadonlySet<string>>>>({});
+  let staleCounts = $state.raw<Readonly<Record<string, number>>>({});
   let createdCount = 0;
+  const fileService = createFileViewService(deps.client);
 
   const sending = createSendController({
     ...deps,
@@ -59,6 +69,24 @@ export function createTrays(deps: TraysDeps) {
       setTray(agentId, withoutReferences(trayOf(trays, agentId), referenceIds)),
     onchange: (agentId, state) => {
       sends = { ...sends, [agentId]: state };
+    },
+  });
+
+  const staleCheck = createStaleCheck({
+    sourcesOf: (agentId) => createStaleSources(agentId, fileService),
+    onchange: (agentId, ids) => {
+      staleIds = { ...staleIds, [agentId]: ids };
+    },
+  });
+
+  const confirmation = createSendConfirmation({
+    check: staleCheck.check,
+    send: (agentId) => sending.send(agentId, trayOf(trays, agentId)),
+    onchange: (agentId, count) => {
+      const next = { ...staleCounts };
+      if (count === null) delete next[agentId];
+      else next[agentId] = count;
+      staleCounts = next;
     },
   });
 
@@ -71,7 +99,12 @@ export function createTrays(deps: TraysDeps) {
   function setTray(agentId: string, tray: readonly Reference[]): void {
     trays = withTray(trays, agentId, tray);
     refusal = null;
-    if (tray.length === 0) sending.forget(agentId);
+    if (tray.length === 0) forgetTray(agentId);
+  }
+
+  function forgetTray(agentId: string): void {
+    sending.forget(agentId);
+    confirmation.cancel(agentId);
   }
 
   function sendOf(agentId: string): SendState {
@@ -148,9 +181,37 @@ export function createTrays(deps: TraysDeps) {
     setMessage(agentId: string, message: string): void {
       sending.setMessage(agentId, message);
     },
-    /** Puts the references of the tray in the agent's queue; they stay, locked, until the outcome. */
+    /**
+     * Checks the references and puts them in the agent's queue, or asks first
+     * when one changed; they stay, locked, until the outcome.
+     */
     send(agentId: string): Promise<void> {
-      return sending.send(agentId, trayOf(trays, agentId));
+      const state = sendOf(agentId);
+      if (state.isSending || state.pending?.isLocked) return Promise.resolve();
+      return confirmation.request(agentId, trayOf(trays, agentId));
+    },
+    /** The question that Send asks while references changed, or null. */
+    sendQuestionOf(agentId: string) {
+      const count = staleCounts[agentId];
+      return count === undefined ? null : staleQuestion(count);
+    },
+    confirmSend(agentId: string): Promise<void> {
+      return confirmation.confirm(agentId);
+    },
+    cancelSend(agentId: string): void {
+      confirmation.cancel(agentId);
+    },
+    /** Whether the last check found the reference changed; never for a locked one. */
+    isStale(agentId: string, id: string): boolean {
+      return (
+        !isLocked(agentId, id) && (staleIds[agentId] ?? NO_STALE_IDS).has(id)
+      );
+    },
+    /** Checks the unlocked references now and every 5 seconds; returns the function that stops it. */
+    watchStale(agentId: string): () => void {
+      return staleCheck.watch(agentId, () =>
+        trayOf(trays, agentId).filter(({ id }) => !isLocked(agentId, id)),
+      );
     },
     /** Listens for the outcome events. Call it once. */
     watch: sending.watch,
@@ -162,7 +223,7 @@ export function createTrays(deps: TraysDeps) {
       const kept = keepTraysOfAgents(trays, agentIds, archivedAgentIds);
       if (kept === trays) return false;
       for (const agentId of Object.keys(trays)) {
-        if (!(agentId in kept)) sending.forget(agentId);
+        if (!(agentId in kept)) forgetTray(agentId);
       }
       trays = kept;
       return true;

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -12,6 +12,7 @@
     trayCountText,
     type MoveStep,
   } from "../models/tray";
+  import { STALE_MARK_TEXT } from "../models/stale";
   import type { TrayStore } from "../state/trays.svelte";
 
   interface Props {
@@ -44,6 +45,12 @@
   /** The reference whose note is being edited, with the text in the field. */
   let editing = $state<{ id: string; note: string } | null>(null);
   let noteRefusal = $state<string | null>(null);
+
+  // The list checks its references only while it is mounted, that is, shown.
+  $effect(() => {
+    const currentAgentId = agentId;
+    return untrack(() => trays.watchStale(currentAgentId));
+  });
 
   const noteErrorId = $derived(`${id}-note-error`);
 
@@ -135,6 +142,9 @@
         class="flex flex-col gap-1 rounded-md border border-hair p-2 text-ui"
       >
         <p class="font-mono font-medium break-all text-fg">{summary}</p>
+        {#if trays.isStale(agentId, reference.id)}
+          <p class="font-medium text-fg">{STALE_MARK_TEXT}</p>
+        {/if}
         {#if firstLine !== null}
           <p class="truncate font-mono text-mut">{firstLine}</p>
         {/if}

@@ -245,6 +245,14 @@
       ontoggle={() => (isTrayOpen = !isTrayOpen)}
       onsend={() => void trays.send(agent.id)}
     />
+    {@const sendQuestion = trays.sendQuestionOf(agent.id)}
+    {#if sendQuestion !== null}
+      <ConfirmDialog
+        text={sendQuestion}
+        onconfirm={() => void trays.confirmSend(agent.id)}
+        oncancel={() => trays.cancelSend(agent.id)}
+      />
+    {/if}
     {#if isTrayOpen}
       <TrayList
         id={TRAY_LIST_ID}
