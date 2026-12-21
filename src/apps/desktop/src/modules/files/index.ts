@@ -4,7 +4,12 @@ export { default as FileBrowser } from "./components/file-browser.svelte";
 export { default as FilePreview } from "./components/file-preview.svelte";
 export { default as FileIcon } from "./components/file-icon.svelte";
 export {
+  BINARY_FILE_TEXT,
+  contentLines,
+  EMPTY_FILE_TEXT,
   fileTypeOfName,
+  SIZE_LIMIT_BYTES,
+  tooLargeText,
   visibleLine as visibleFileName,
 } from "./models/file-view";
 export {

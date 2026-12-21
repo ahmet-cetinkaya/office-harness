@@ -1372,3 +1372,200 @@ describe("board controller comments", () => {
     });
   });
 });
+
+const ATTACHMENT_WIRE = {
+  id: "g1",
+  card_id: "c1",
+  name: "plan.png",
+  kind: "png",
+  size: 3,
+  author: { kind: "person" },
+  created_at: 5,
+  missing: false,
+};
+
+/** An office that keeps uploads: begin makes an upload, finish keeps it. */
+function uploadingOffice(refuse: (name: string) => string | null = () => null) {
+  const names = new Map<string, string>();
+  return (kind: string, fields?: Record<string, unknown>) => {
+    if (kind === "board.attachment.begin") {
+      const name = String(fields?.name);
+      const rule = refuse(name);
+      if (rule !== null) throw new CoreRequestError("invalid", rule);
+      names.set(`u-${name}`, name);
+      return { upload_id: `u-${name}` };
+    }
+    if (kind === "board.attachment.part") return { received: 1 };
+    if (kind === "board.attachment.finish") {
+      const name = names.get(String(fields?.upload_id)) ?? "";
+      return { attachment: { ...ATTACHMENT_WIRE, id: `g-${name}`, name } };
+    }
+    return {};
+  };
+}
+
+describe("board controller attachments", () => {
+  test("details carry the attachments of the page", async () => {
+    const { controller } = await loaded((kind) =>
+      kind === "board.get"
+        ? { card: { ...card(), note: "" }, attachments: [ATTACHMENT_WIRE] }
+        : {},
+    );
+    expect(await controller.loadDetails("c1")).toMatchObject({
+      attachments: [{ id: "g1", name: "plan.png" }],
+    });
+  });
+
+  test("the files of one drop go up one after another, each whole before the next", async () => {
+    const { controller, kinds } = await loaded(uploadingOffice());
+    const outcomes = await controller.addAttachments("c1", [
+      new File(["abc"], "a.png"),
+      new File(["def"], "b.png"),
+    ]);
+    expect(outcomes).toMatchObject([
+      { name: "a.png", saved: true, attachment: { id: "g-a.png" } },
+      { name: "b.png", saved: true, attachment: { id: "g-b.png" } },
+    ]);
+    expect(
+      kinds().filter((kind) => kind.startsWith("board.attachment")),
+    ).toEqual([
+      "board.attachment.begin",
+      "board.attachment.part",
+      "board.attachment.finish",
+      "board.attachment.begin",
+      "board.attachment.part",
+      "board.attachment.finish",
+    ]);
+  });
+
+  test("two drops one after the other do not run together", async () => {
+    const { controller, kinds } = await loaded(uploadingOffice());
+    const first = controller.addAttachments("c1", [new File(["a"], "a.png")]);
+    const second = controller.addAttachments("c1", [new File(["b"], "b.png")]);
+    await Promise.all([first, second]);
+    expect(
+      kinds().filter((kind) => kind === "board.attachment.begin"),
+    ).toHaveLength(2);
+    const order = kinds().filter((kind) => kind.startsWith("board.attachment"));
+    expect(order.indexOf("board.attachment.finish")).toBeLessThan(
+      order.lastIndexOf("board.attachment.begin"),
+    );
+  });
+
+  test("a refused file names the rule and the next file still goes", async () => {
+    const { controller } = await loaded(
+      uploadingOffice((name) =>
+        name === "run.sh" ? "the type of the file is not allowed" : null,
+      ),
+    );
+    const outcomes = await controller.addAttachments("c1", [
+      new File(["x"], "run.sh"),
+      new File(["y"], "ok.png"),
+    ]);
+    expect(outcomes).toMatchObject([
+      {
+        name: "run.sh",
+        saved: false,
+        message: "run.sh: the type of the file is not allowed",
+      },
+      { name: "ok.png", saved: true },
+    ]);
+  });
+
+  test("a lost server says that it is not reachable and names the file", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("not_connected", "no server");
+    });
+    const [outcome] = await controller.addAttachments("c1", [
+      new File(["x"], "a.png"),
+    ]);
+    expect(outcome).toMatchObject({
+      saved: false,
+      message: expect.stringContaining("a.png: "),
+    });
+  });
+
+  test("a remove sends the id and a refusal comes back as text", async () => {
+    const { controller, requests } = await loaded(() => ({}));
+    expect(await controller.removeAttachment("g1")).toEqual({ removed: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.attachment.delete",
+      fields: { attachment_id: "g1" },
+    });
+    const refusing = await loaded((kind) => {
+      if (kind === "board.attachment.delete") {
+        throw new CoreRequestError("not_found", "the attachment is gone");
+      }
+      return {};
+    });
+    expect(await refusing.controller.removeAttachment("g1")).toEqual({
+      removed: false,
+      message: "the attachment is gone",
+    });
+  });
+
+  test("the file of an attachment reads whole, and a failure comes back as text", async () => {
+    const { controller } = await loaded((kind) =>
+      kind === "board.attachment.read"
+        ? { data: btoa("hi"), size: 2, end: true, missing: false }
+        : {},
+    );
+    const read = await controller.readAttachmentFile("g1");
+    expect(read).toEqual({ bytes: new TextEncoder().encode("hi") });
+    const failing = await loaded((kind) => {
+      if (kind === "board.attachment.read") {
+        return { data: "", size: 2, end: true, missing: true };
+      }
+      return {};
+    });
+    expect(await failing.controller.readAttachmentFile("g1")).toEqual({
+      failure: "The file of this attachment is missing.",
+    });
+  });
+
+  test("the page hears a changed and a removed attachment and the list is read again for the count", async () => {
+    const { controller, push, kinds } = await loaded(() => ({}));
+    const heard: unknown[] = [];
+    controller.subscribeCommentEvents((event) => heard.push(event));
+    const listsBefore = kinds().filter((kind) => kind === "board.list").length;
+    push({
+      type: "board.attachment_changed",
+      card_id: "c1",
+      attachment: ATTACHMENT_WIRE,
+    });
+    push({
+      type: "board.attachment_removed",
+      card_id: "c1",
+      attachment_id: "g1",
+    });
+    await settle();
+    expect(heard).toMatchObject([
+      { kind: "attachment_changed", cardId: "c1", attachment: { id: "g1" } },
+      { kind: "attachment_removed", cardId: "c1", attachmentId: "g1" },
+    ]);
+    expect(kinds().filter((kind) => kind === "board.list").length).toBe(
+      listsBefore + 2,
+    );
+  });
+
+  test("an attachment activity entry of an agent reaches the page", async () => {
+    const { controller, push } = await loaded(() => ({}));
+    const heard: unknown[] = [];
+    controller.subscribeCommentEvents((event) => heard.push(event));
+    push({
+      type: "board.activity_added",
+      card_id: "c1",
+      entry: {
+        id: 6,
+        kind: "attachment_copied",
+        old_value: null,
+        new_value: "plan.png",
+        actor: { kind: "agent", name: "Ada" },
+        at: 9,
+      },
+    });
+    expect(heard).toMatchObject([
+      { kind: "activity", entry: { kind: "attachment_copied" } },
+    ]);
+  });
+});

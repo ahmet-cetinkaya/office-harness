@@ -12,6 +12,11 @@ import {
   type ServerEvent,
 } from "../../../core/api";
 import {
+  readAttachment,
+  refusalText,
+  type Attachment,
+} from "../models/attachment";
+import {
   addedText,
   commentAddedText,
   addNotConfirmedText,
@@ -104,6 +109,7 @@ export type DetailsOutcome =
   | {
       card: CardDetails;
       comments: Comment[];
+      attachments: Attachment[];
       activity: ActivityEntry[];
       isActivityTrimmed: boolean;
     }
@@ -125,10 +131,24 @@ export type CommentDeleteOutcome =
   | { deleted: true }
   | { deleted: false; message: string; isNotConfirmed: boolean };
 
-/** What the card page hears about the comments and the activity of a card. */
+/** What one file of a drop, a pick, or a paste came to: kept, or refused with
+ * the file named and the rule. */
+export type AttachmentFileOutcome = { name: string } & (
+  { saved: true; attachment: Attachment } | { saved: false; message: string }
+);
+
+export type AttachmentRemoveOutcome =
+  { removed: true } | { removed: false; message: string };
+
+export type AttachmentReadOutcome = { bytes: Uint8Array } | { failure: string };
+
+/** What the card page hears about the comments, the attachments, and the
+ * activity of a card. */
 export type CommentEvent =
   | { kind: "changed"; cardId: string; comment: Comment }
   | { kind: "deleted"; cardId: string; commentId: string }
+  | { kind: "attachment_changed"; cardId: string; attachment: Attachment }
+  | { kind: "attachment_removed"; cardId: string; attachmentId: string }
   | { kind: "activity"; cardId: string; entry: ActivityEntry }
   | { kind: "resync" };
 
@@ -189,12 +209,16 @@ const EVENT_CARD_CHANGED = "board.card_changed";
 const EVENT_CARD_DELETED = "board.card_deleted";
 const EVENT_COMMENT_CHANGED = "board.comment_changed";
 const EVENT_COMMENT_DELETED = "board.comment_deleted";
+const EVENT_ATTACHMENT_CHANGED = "board.attachment_changed";
+const EVENT_ATTACHMENT_REMOVED = "board.attachment_removed";
 const EVENT_ACTIVITY_ADDED = "board.activity_added";
 const COMMENT_CAP_TEXT =
   "This task holds the most comments that it can hold, so no new comment is kept.";
 const COMMENT_EVENTS: readonly string[] = [
   EVENT_COMMENT_CHANGED,
   EVENT_COMMENT_DELETED,
+  EVENT_ATTACHMENT_CHANGED,
+  EVENT_ATTACHMENT_REMOVED,
   EVENT_ACTIVITY_ADDED,
 ];
 /** How long a closed form needs before the page behind it is spoken again. */
@@ -363,8 +387,9 @@ export function createBoardController(
     }
   }
 
-  /** The comment events: the page merges them, and the list is read again
-   * for the count of each card, which the office keeps (0090/FR-002). */
+  /** The comment and attachment events: the page merges them, and the list
+   * is read again for the count of each card, which the office keeps
+   * (0090/FR-002). */
   function handleCommentEvent(event: ServerEvent): void {
     const cardId = typeof event.card_id === "string" ? event.card_id : null;
     if (cardId === null) return;
@@ -373,7 +398,18 @@ export function createBoardController(
       if (entry !== null) tellPage({ kind: "activity", cardId, entry });
       return;
     }
-    if (event.type === EVENT_COMMENT_DELETED) {
+    if (event.type === EVENT_ATTACHMENT_REMOVED) {
+      if (typeof event.attachment_id !== "string") return;
+      tellPage({
+        kind: "attachment_removed",
+        cardId,
+        attachmentId: event.attachment_id,
+      });
+    } else if (event.type === EVENT_ATTACHMENT_CHANGED) {
+      const attachment = readAttachment(event.attachment);
+      if (attachment === null) return;
+      tellPage({ kind: "attachment_changed", cardId, attachment });
+    } else if (event.type === EVENT_COMMENT_DELETED) {
       if (typeof event.comment_id !== "string") return;
       tellPage({ kind: "deleted", cardId, commentId: event.comment_id });
     } else {
@@ -899,6 +935,67 @@ export function createBoardController(
     }
   }
 
+  // ---- attachments ------------------------------------------------------
+
+  // The files of every drop go up one after another, across drops too: a
+  // window may hold only a few open uploads (0090/D12).
+  let uploadsEnd: Promise<unknown> = Promise.resolve();
+
+  async function addAttachment(
+    cardId: string,
+    file: File,
+  ): Promise<AttachmentFileOutcome> {
+    try {
+      const attachment = await service.uploadAttachment(cardId, file);
+      return { name: file.name, saved: true, attachment };
+    } catch (rejection) {
+      return {
+        name: file.name,
+        saved: false,
+        message: refusalText(file.name, describe(rejection)),
+      };
+    }
+  }
+
+  async function addAttachmentsInTurn(
+    cardId: string,
+    files: File[],
+  ): Promise<AttachmentFileOutcome[]> {
+    const outcomes: AttachmentFileOutcome[] = [];
+    for (const file of files) outcomes.push(await addAttachment(cardId, file));
+    return outcomes;
+  }
+
+  function addAttachments(
+    cardId: string,
+    files: File[],
+  ): Promise<AttachmentFileOutcome[]> {
+    const outcomes = uploadsEnd.then(() => addAttachmentsInTurn(cardId, files));
+    uploadsEnd = outcomes;
+    return outcomes;
+  }
+
+  async function removeAttachment(
+    attachmentId: string,
+  ): Promise<AttachmentRemoveOutcome> {
+    try {
+      await service.removeAttachment(attachmentId);
+      return { removed: true };
+    } catch (rejection) {
+      return { removed: false, message: describe(rejection) };
+    }
+  }
+
+  async function readAttachmentFile(
+    attachmentId: string,
+  ): Promise<AttachmentReadOutcome> {
+    try {
+      return { bytes: await service.readAttachmentBytes(attachmentId) };
+    } catch (rejection) {
+      return { failure: describe(rejection) };
+    }
+  }
+
   return {
     get snapshot(): BoardSnapshot {
       return snapshot;
@@ -949,6 +1046,9 @@ export function createBoardController(
     postComment,
     editComment,
     deleteComment,
+    addAttachments,
+    removeAttachment,
+    readAttachmentFile,
 
     /** Calls back for each comment event of the office and for a resync, so
      * the open page reads again. */
@@ -987,6 +1087,7 @@ export function createBoardController(
         return {
           card: page.card,
           comments: page.comments,
+          attachments: page.attachments,
           activity: page.activity,
           isActivityTrimmed: page.isActivityTrimmed,
         };

@@ -92,8 +92,9 @@ export interface MarkdownEditorOptions {
    * opening, so an untouched body is never sent (0090/FR-004).
    */
   onChange: (markdown: string | null) => void;
-  /** Called when a file or a picture was pasted or dropped and refused. */
-  onPicture: () => void;
+  /** Called with the files of a paste or a drop from outside; none of them
+   * goes into the document. */
+  onPicture: (files: File[]) => void;
   /** Called with an allowed address that the person activated. */
   onOpenLink: (address: string) => void;
 }
@@ -121,6 +122,10 @@ function snapshotOf(data: DataTransfer | null): ClipboardSnapshot {
     html: data?.getData("text/html") ?? "",
     plain: data?.getData("text/plain") ?? "",
   };
+}
+
+function filesOf(data: DataTransfer | null): File[] {
+  return [...(data?.files ?? [])];
 }
 
 // Every HTML node becomes the text of its value, so no HTML is kept and no
@@ -182,14 +187,14 @@ function ownPlainText(
  * The paste of the editor: it runs before the default paste (research check
  * 4), and a paste and a drop from outside go through the same rules.
  */
-function pasteHandler(ctx: Ctx, onPicture: () => void) {
+function pasteHandler(ctx: Ctx, onPicture: (files: File[]) => void) {
   return (view: EditorView, event: ClipboardEvent, slice: Slice): boolean => {
     const clipboard = snapshotOf(event.clipboardData);
     const verdict = judgePaste(clipboard);
     if (verdict.kind === "text" && verdict.text === "") return false;
     event.preventDefault();
     if (verdict.kind === "picture") {
-      onPicture();
+      onPicture(filesOf(event.clipboardData));
       return true;
     }
     const plainNode = ownPlainText(clipboard, slice);
@@ -265,13 +270,14 @@ function guardDrops(
   root: HTMLElement,
   view: EditorView,
   ctx: Ctx,
-  onPicture: () => void,
+  onPicture: (files: File[]) => void,
 ): () => void {
   const guard = (event: DragEvent): void => {
     if (isOwnMove(view, event)) return;
     event.preventDefault();
     const verdict = judgePaste(snapshotOf(event.dataTransfer));
-    if (verdict.kind === "picture") return onPicture();
+    if (verdict.kind === "picture")
+      return onPicture(filesOf(event.dataTransfer));
     if (verdict.text === "") return;
     moveCaretToDrop(view, event);
     insertText(ctx, view, verdict.text);

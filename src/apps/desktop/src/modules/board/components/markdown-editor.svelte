@@ -24,6 +24,9 @@
     isReadOnly?: boolean;
     /** What the page says when a picture is pasted or dropped. */
     pictureRefusal?: string;
+    /** Called with the files of a paste or a drop, which the page sends to the
+     * attachment flow. Without it the editor shows `pictureRefusal`. */
+    onFiles?: (files: File[]) => void;
     /** The new markdown after a change of the person, or null when the body is
      * back to what it was at the opening. */
     onChange: (markdown: string | null) => void;
@@ -40,6 +43,7 @@
     isFocusedOnOpen = false,
     isReadOnly = false,
     pictureRefusal = PICTURE_REFUSAL,
+    onFiles,
     onChange,
     onOpenLink,
   }: Props = $props();
@@ -71,7 +75,11 @@
         notice = null;
         onChange(changed);
       },
-      onPicture: () => (notice = pictureRefusal),
+      onPicture: (files) => {
+        if (onFiles === undefined) return void (notice = pictureRefusal);
+        notice = null;
+        onFiles(files);
+      },
       onOpenLink,
     };
     void import("../services/markdown-editor")

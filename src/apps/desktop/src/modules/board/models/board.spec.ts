@@ -334,7 +334,27 @@ describe("comment and activity reading", () => {
     expect(page?.comments).toHaveLength(1);
     expect(page?.activity).toHaveLength(1);
     expect(page?.isActivityTrimmed).toBe(true);
+    expect(page?.attachments).toEqual([]);
     expect(readCardPage({ card: {} })).toBeNull();
+  });
+
+  test("a card page carries its attachments", () => {
+    const page = readCardPage({
+      card: { ...(toWire(card()) as object), note: "" },
+      attachments: [
+        {
+          id: "a1",
+          card_id: "c1",
+          name: "plan.png",
+          kind: "png",
+          size: 10,
+          author: { kind: "person" },
+          created_at: 1,
+          missing: false,
+        },
+      ],
+    });
+    expect(page?.attachments).toMatchObject([{ id: "a1", name: "plan.png" }]);
   });
 
   test("an answer without comments or activity reads as none", () => {
@@ -381,5 +401,15 @@ describe("delete question", () => {
     expect(deleteBodyText(card({ commentCount: 3 }))).toContain("3 comments");
     expect(deleteBodyText(card({ commentCount: 1 }))).toContain("1 comment ");
     expect(deleteBodyText(card())).not.toContain("comment");
+  });
+
+  test("the text names the comments and the attachments that go with the card", () => {
+    expect(deleteBodyText(card({ commentCount: 3, attachmentCount: 2 }))).toBe(
+      "The card with its 3 comments and 2 attachments leaves the board in every window. It cannot be undone.",
+    );
+    expect(deleteBodyText(card({ attachmentCount: 1 }))).toContain(
+      "with its 1 attachment leaves",
+    );
+    expect(deleteBodyText(card())).not.toContain("attachment");
   });
 });

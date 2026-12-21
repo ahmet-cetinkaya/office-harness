@@ -189,6 +189,9 @@ export interface BoardCardSeed {
   /** The comments that the card holds when the page opens, oldest first. A
    * card with these needs no `commentCount`. */
   comments?: BoardCommentSeed[];
+  /** The attachments that the card holds when the page opens, oldest first.
+   * A card with these needs no `attachmentCount`. */
+  attachments?: BoardAttachmentSeed[];
   /** The activity entries that the card holds, oldest first. */
   activity?: BoardActivitySeed[];
   /** The card says that older entries were removed (0090 Deviation 3). */
@@ -202,6 +205,16 @@ export interface BoardCommentSeed {
   authorName?: string;
   createdAt?: number;
   editedAt?: number;
+}
+
+/** One attachment of a seeded card; an agent when `authorName` is given. The
+ * file is `text`, else a few bytes of its kind; none when `isMissing`. */
+export interface BoardAttachmentSeed {
+  name: string;
+  text?: string;
+  authorName?: string;
+  createdAt?: number;
+  isMissing?: boolean;
 }
 
 /** One activity entry of a seeded card; by an agent when `actorName` is given. */
@@ -402,6 +415,8 @@ export interface MockCoreOptions {
   initialState: ConnectionState;
   /** The theme that the Tauri window reports at launch. None reports none. */
   windowTheme?: "light" | "dark";
+  /** Makes "open_attachment_copy" fail, as a core that refuses the bytes. */
+  attachmentCopyRefusal?: { code: string; message: string };
   /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
   appIconRefused?: boolean;
   /** The office that the faked server holds. It starts empty. */
@@ -490,6 +505,18 @@ export interface BoardCommentRow {
   created_at: number;
   edited_at: number | null;
   mention_ids: string[];
+}
+
+/** One attachment of the faked board, as the server sends it. */
+export interface BoardAttachmentRow {
+  id: string;
+  card_id: string;
+  name: string;
+  kind: string;
+  size: number;
+  author: { kind: "person" } | { kind: "agent"; id: string; name: string };
+  created_at: number;
+  missing: boolean;
 }
 
 /** One activity entry of the faked board, with the card that holds it. */
@@ -591,6 +618,17 @@ declare global {
         comments(cardId: string): BoardCommentRow[];
         /** The activity entries now kept on a card, newest first. */
         activity(cardId: string): BoardActivityRow[];
+        /** The attachments now kept on a card, oldest first. */
+        attachments(cardId: string): BoardAttachmentRow[];
+        /** An agent attaches a text file to a card: its events are sent. Returns the id. */
+        attachAsAgent(
+          cardId: string,
+          agentName: string,
+          name: string,
+          text: string,
+        ): string;
+        /** An agent got a copy of an attachment: its activity entry is sent. */
+        copyAsAgent(cardId: string, agentName: string, name: string): void;
         /** An agent comments on a card: its event is sent. Returns the id. */
         commentAsAgent(cardId: string, agentName: string, text: string): string;
         /** Another window of the person comments on a card. Returns the id. */
@@ -969,6 +1007,58 @@ export async function installMockCore(
       stateChannels.forEach((id) => send(id, state));
     };
 
+    // The files of attachments (0090/FR-010): the kind of an allowed name, the
+    // first bytes that each checked kind needs, and base64 of bytes.
+    const ATTACHMENT_EXTENSIONS: Record<string, string> = {
+      png: "png",
+      jpg: "jpeg",
+      jpeg: "jpeg",
+      gif: "gif",
+      webp: "webp",
+      pdf: "pdf",
+      zip: "zip",
+      txt: "text",
+      md: "text",
+      log: "text",
+      csv: "text",
+      json: "text",
+      yaml: "text",
+      yml: "text",
+      toml: "text",
+      diff: "text",
+      patch: "text",
+    };
+    const ATTACHMENT_SIGNATURES: Record<string, string> = {
+      png: "\x89PNG\r\n\x1a\n",
+      jpeg: "\xff\xd8\xff",
+      gif: "GIF89a",
+      pdf: "%PDF-",
+      webp: "RIFF\0\0\0\0WEBP",
+    };
+    const TINY_PNG_BASE64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const attachmentKindOf = (name: string): string | null => {
+      const dot = name.lastIndexOf(".");
+      if (dot <= 0) return null;
+      return ATTACHMENT_EXTENSIONS[name.slice(dot + 1).toLowerCase()] ?? null;
+    };
+    const base64OfBytes = (bytes: Uint8Array): string => {
+      let text = "";
+      for (let start = 0; start < bytes.length; start += 0x8000) {
+        text += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+      }
+      return btoa(text);
+    };
+    const attachmentSeedBytes = (kind: string, text?: string): Uint8Array => {
+      if (text !== undefined) return new TextEncoder().encode(text);
+      if (kind === "png") {
+        return Uint8Array.from(atob(TINY_PNG_BASE64), (c) => c.charCodeAt(0));
+      }
+      const signature = ATTACHMENT_SIGNATURES[kind] ?? "seed";
+      return Uint8Array.from(signature + " seeded file", (c) =>
+        c.charCodeAt(0),
+      );
+    };
     const office = {
       agents: structuredClone(mock.office?.agents ?? []),
       /** The archived agents, each with its mark (0044). */
@@ -1049,6 +1139,16 @@ export async function installMockCore(
       })) as BoardCardRow[],
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
       boardComments: [] as BoardCommentRow[],
+      boardAttachments: [] as BoardAttachmentRow[],
+      /** The file of each attachment, as base64, by attachment id. */
+      attachmentFiles: new Map<string, string>(),
+      /** The uploads that are open: their parts so far, as base64. */
+      attachmentUploads: new Map<
+        string,
+        { cardId: string; name: string; size: number; parts: string[] }
+      >(),
+      nextAttachmentId: 1,
+      nextUploadId: 1,
       boardActivity: [] as BoardActivityRow[],
       activityTrimmedCardIds: [] as string[],
       nextCommentId: 1,
@@ -1080,6 +1180,37 @@ export async function installMockCore(
           edited_at: comment.editedAt ?? null,
           mention_ids: [],
         });
+      }
+      for (const attachment of seed.attachments ?? []) {
+        const kind = attachmentKindOf(attachment.name) ?? "text";
+        const bytes = attachmentSeedBytes(kind, attachment.text);
+        const row: BoardAttachmentRow = {
+          id: `attachment-${office.nextAttachmentId++}`,
+          card_id: cardId,
+          name: attachment.name,
+          kind,
+          size: bytes.length,
+          author:
+            attachment.authorName === undefined
+              ? { kind: "person" }
+              : {
+                  kind: "agent",
+                  id: `agent-${attachment.authorName.toLowerCase()}`,
+                  name: attachment.authorName,
+                },
+          created_at: attachment.createdAt ?? Date.now(),
+          missing: attachment.isMissing === true,
+        };
+        office.boardAttachments.push(row);
+        if (!row.missing) {
+          office.attachmentFiles.set(row.id, base64OfBytes(bytes));
+        }
+      }
+      if (
+        seed.attachments !== undefined &&
+        seed.attachmentCount === undefined
+      ) {
+        office.board[index].attachment_count = seed.attachments.length;
       }
       for (const entry of seed.activity ?? []) {
         office.boardActivity.push({
@@ -3079,6 +3210,12 @@ export async function installMockCore(
       office.boardActivity = office.boardActivity.filter(
         (entry) => entry.card_id !== row.id,
       );
+      for (const attachment of attachmentsOf(row.id)) {
+        office.attachmentFiles.delete(attachment.id);
+      }
+      office.boardAttachments = office.boardAttachments.filter(
+        (attachment) => attachment.card_id !== row.id,
+      );
       if (office.isBoardEventLost) return;
       pushEvent({
         type: "board.card_deleted",
@@ -3358,6 +3495,215 @@ export async function installMockCore(
         });
       }
       return { comment_id: comment.id };
+    };
+    const BOARD_ATTACHMENT_CAP = 20;
+    const ATTACHMENT_MAX_BYTES = 10_485_760;
+    const ATTACHMENT_PART_MAX = 524_288;
+    const ATTACHMENT_OPEN_UPLOADS = 4;
+    const ATTACHMENT_FIELDS: Record<string, string[]> = {
+      "board.attachment.begin": ["card_id", "name", "size"],
+      "board.attachment.part": ["upload_id", "index", "data"],
+      "board.attachment.finish": ["upload_id"],
+      "board.attachment.read": ["attachment_id", "offset"],
+      "board.attachment.delete": ["attachment_id"],
+    };
+    const attachmentRefusal = (message: string): never =>
+      refuse("invalid", message, [
+        { field: "file", rule: "attachment", message },
+      ]);
+    const checkAttachmentRequest = (
+      kind: string,
+      fields: Record<string, unknown>,
+    ) => {
+      const unknown = Object.keys(fields).find(
+        (name) => !ATTACHMENT_FIELDS[kind].includes(name),
+      );
+      if (unknown !== undefined) refuse("invalid", `unknown field ${unknown}`);
+    };
+    const attachmentsOf = (cardId: string) =>
+      office.boardAttachments.filter(
+        (attachment) => attachment.card_id === cardId,
+      );
+    const keepAttachmentCount = (row: BoardCardRow) => {
+      row.attachment_count = attachmentsOf(row.id).length;
+    };
+    const decodedLength = (base64: string): number =>
+      Math.floor((base64.length * 3) / 4) -
+      (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+    const hasSignature = (kind: string, firstPart: string): boolean => {
+      const signature = ATTACHMENT_SIGNATURES[kind];
+      if (signature === undefined) return true;
+      const head = atob(firstPart.slice(0, 16));
+      if (kind === "webp") {
+        return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
+      }
+      return head.startsWith(signature);
+    };
+    const publishAttachmentChange = (
+      attachment: BoardAttachmentRow,
+      entry: BoardActivityRow,
+    ) => {
+      if (office.isBoardEventLost) return;
+      pushEvent({
+        type: "board.attachment_changed",
+        card_id: attachment.card_id,
+        attachment,
+      });
+      pushEvent({
+        type: "board.activity_added",
+        card_id: attachment.card_id,
+        entry: activityOf(entry),
+      });
+    };
+    const keepAttachment = (
+      cardId: string,
+      name: string,
+      base64Parts: string[],
+      author: BoardAttachmentRow["author"],
+    ): BoardAttachmentRow => {
+      const row = findBoardCard(cardId);
+      const kind = attachmentKindOf(name) ?? "text";
+      const attachment: BoardAttachmentRow = {
+        id: `attachment-${office.nextAttachmentId++}`,
+        card_id: row.id,
+        name,
+        kind,
+        size: base64Parts.reduce((sum, part) => sum + decodedLength(part), 0),
+        author,
+        created_at: Date.now(),
+        missing: false,
+      };
+      office.boardAttachments.push(attachment);
+      office.attachmentFiles.set(attachment.id, base64Parts.join(""));
+      keepAttachmentCount(row);
+      const entry = recordBoardActivity(
+        row.id,
+        "attachment_added",
+        null,
+        name,
+        author.kind === "agent"
+          ? { kind: "agent", name: author.name }
+          : undefined,
+      );
+      publishAttachmentChange(attachment, entry);
+      return attachment;
+    };
+    const beginAttachmentRequest = (fields: Record<string, unknown>) => {
+      checkAttachmentRequest("board.attachment.begin", fields);
+      const row = findBoardCard(fields.card_id);
+      const name = String(fields.name);
+      const size = Number(fields.size);
+      const kind = attachmentKindOf(name);
+      if (kind === null)
+        attachmentRefusal("the type of the file is not allowed");
+      if (size > ATTACHMENT_MAX_BYTES) {
+        attachmentRefusal("the file is larger than 10 MB");
+      }
+      if (attachmentsOf(row.id).length >= BOARD_ATTACHMENT_CAP) {
+        attachmentRefusal(
+          `the card already holds ${BOARD_ATTACHMENT_CAP} attachments`,
+        );
+      }
+      if (office.attachmentUploads.size >= ATTACHMENT_OPEN_UPLOADS) {
+        refuse("refused", "too many uploads are open on this connection");
+      }
+      const uploadId = `upload-${office.nextUploadId++}`;
+      office.attachmentUploads.set(uploadId, {
+        cardId: row.id,
+        name,
+        size,
+        parts: [],
+      });
+      return { upload_id: uploadId };
+    };
+    const findUpload = (uploadId: unknown) =>
+      office.attachmentUploads.get(String(uploadId)) ??
+      refuse("not_found", "the upload is not open");
+    const partAttachmentRequest = (fields: Record<string, unknown>) => {
+      checkAttachmentRequest("board.attachment.part", fields);
+      const upload = findUpload(fields.upload_id);
+      const data = String(fields.data);
+      if (Number(fields.index) !== upload.parts.length) {
+        attachmentRefusal("the parts of the file are not in order");
+      }
+      if (decodedLength(data) > ATTACHMENT_PART_MAX) {
+        attachmentRefusal("a part of the file is larger than 512 KiB");
+      }
+      upload.parts.push(data);
+      return { received: upload.parts.length };
+    };
+    const finishAttachmentRequest = (fields: Record<string, unknown>) => {
+      checkAttachmentRequest("board.attachment.finish", fields);
+      const uploadId = String(fields.upload_id);
+      const upload = findUpload(uploadId);
+      office.attachmentUploads.delete(uploadId);
+      const received = upload.parts.reduce(
+        (sum, part) => sum + decodedLength(part),
+        0,
+      );
+      if (received !== upload.size) {
+        attachmentRefusal("the file is not as large as it said");
+      }
+      const kind = attachmentKindOf(upload.name) ?? "text";
+      if (!hasSignature(kind, upload.parts[0] ?? "")) {
+        attachmentRefusal(`the content of the file is not ${kind}`);
+      }
+      return {
+        attachment: keepAttachment(upload.cardId, upload.name, upload.parts, {
+          kind: "person",
+        }),
+      };
+    };
+    const readAttachmentRequest = (fields: Record<string, unknown>) => {
+      checkAttachmentRequest("board.attachment.read", fields);
+      const attachment =
+        office.boardAttachments.find(
+          (known) => known.id === fields.attachment_id,
+        ) ?? refuse("not_found", "the attachment is gone");
+      const file = office.attachmentFiles.get(attachment.id);
+      if (file === undefined) {
+        return { data: "", size: attachment.size, end: true, missing: true };
+      }
+      const bytes = Uint8Array.from(atob(file), (c) => c.charCodeAt(0));
+      const offset = Number(fields.offset);
+      const part = bytes.subarray(offset, offset + ATTACHMENT_PART_MAX);
+      return {
+        data: base64OfBytes(part),
+        size: bytes.length,
+        end: offset + part.length >= bytes.length,
+        missing: false,
+      };
+    };
+    const deleteAttachmentRequest = (fields: Record<string, unknown>) => {
+      checkAttachmentRequest("board.attachment.delete", fields);
+      const attachment =
+        office.boardAttachments.find(
+          (known) => known.id === fields.attachment_id,
+        ) ?? refuse("not_found", "the attachment is gone");
+      office.boardAttachments = office.boardAttachments.filter(
+        (known) => known.id !== attachment.id,
+      );
+      office.attachmentFiles.delete(attachment.id);
+      keepAttachmentCount(findBoardCard(attachment.card_id));
+      const entry = recordBoardActivity(
+        attachment.card_id,
+        "attachment_removed",
+        attachment.name,
+        null,
+      );
+      if (!office.isBoardEventLost) {
+        pushEvent({
+          type: "board.attachment_removed",
+          card_id: attachment.card_id,
+          attachment_id: attachment.id,
+        });
+        pushEvent({
+          type: "board.activity_added",
+          card_id: attachment.card_id,
+          entry: activityOf(entry),
+        });
+      }
+      return { attachment_id: attachment.id };
     };
     const never = () => new Promise<never>(() => undefined);
     /** Runs one change with the outcome that is queued for it, if any. */
@@ -4713,6 +5059,7 @@ export async function installMockCore(
           const page = structuredClone({
             card: { ...boardCard(row), note: row.note },
             comments: commentsOf(row.id),
+            attachments: attachmentsOf(row.id),
             activity: office.boardActivity
               .filter((entry) => entry.card_id === row.id)
               .sort((first, second) => second.id - first.id)
@@ -4732,6 +5079,16 @@ export async function installMockCore(
           return runBoardChange(() => editCommentRequest(fields));
         case "board.comment.delete":
           return runBoardChange(() => deleteCommentRequest(fields));
+        case "board.attachment.begin":
+          return beginAttachmentRequest(fields);
+        case "board.attachment.part":
+          return partAttachmentRequest(fields);
+        case "board.attachment.finish":
+          return runBoardChange(() => finishAttachmentRequest(fields));
+        case "board.attachment.read":
+          return readAttachmentRequest(fields);
+        case "board.attachment.delete":
+          return runBoardChange(() => deleteAttachmentRequest(fields));
         case "board.create":
           return runBoardChange(() => createBoardCard(fields));
         case "board.move":
@@ -5898,6 +6255,13 @@ export async function installMockCore(
             if (pick !== null && typeof pick === "object") throw pick.failure;
             return pick;
           }
+          case "open_attachment_copy":
+            if (mock.attachmentCopyRefusal !== undefined) {
+              throw mock.attachmentCopyRefusal;
+            }
+            return undefined;
+          case "save_attachment_copy":
+            return args.fileName;
           case "set_app_icon":
             if (mock.appIconRefused === true) {
               throw { code: "app_icon_failed", message: "icon refused" };
@@ -6025,6 +6389,38 @@ export async function installMockCore(
                 .filter((entry) => entry.card_id === cardId)
                 .sort((first, second) => second.id - first.id),
             ),
+          attachments: (cardId: string) =>
+            structuredClone(attachmentsOf(cardId)),
+          attachAsAgent: (
+            cardId: string,
+            agentName: string,
+            name: string,
+            text: string,
+          ) =>
+            keepAttachment(
+              cardId,
+              name,
+              [base64OfBytes(new TextEncoder().encode(text))],
+              {
+                kind: "agent",
+                id: `agent-${agentName.toLowerCase()}`,
+                name: agentName,
+              },
+            ).id,
+          copyAsAgent: (cardId: string, agentName: string, name: string) => {
+            const entry = recordBoardActivity(
+              cardId,
+              "attachment_copied",
+              null,
+              name,
+              { kind: "agent", name: agentName },
+            );
+            pushEvent({
+              type: "board.activity_added",
+              card_id: cardId,
+              entry: activityOf(entry),
+            });
+          },
           commentAsAgent: (cardId: string, agentName: string, text: string) => {
             const agent = office.agents.find(
               (candidate) => candidate.name === agentName,
