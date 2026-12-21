@@ -146,6 +146,15 @@ describe("kind labels and senders", () => {
     );
   });
 
+  test("a references entry is labeled and stays not editable as the server says", () => {
+    const list = readWaitingList({
+      agent_id: "a-1",
+      entries: [{ ...wireEntry(), kind: "references", editable: false }],
+    });
+    expect(kindLabel(list.entries[0])).toBe("References");
+    expect(list.entries[0].editable).toBe(false);
+  });
+
   test("an unknown kind shows raw and is not editable", () => {
     const list = readWaitingList({
       agent_id: "a-1",

@@ -33,6 +33,12 @@
   let { id, agentId, agentName, trays, onannounce }: Props = $props();
 
   const references = $derived(trays.trayOf(agentId));
+  // A reference that a waiting message holds stays until its outcome.
+  const removableCount = $derived(
+    references.filter(
+      ({ id: referenceId }) => !trays.isLocked(agentId, referenceId),
+    ).length,
+  );
   let list = $state<HTMLElement | null>(null);
   let isConfirmingRemoveAll = $state(false);
   /** The reference whose note is being edited, with the text in the field. */
@@ -103,7 +109,7 @@
   }
 
   function removeAll(): void {
-    const count = references.length;
+    const count = removableCount;
     trays.removeAll(agentId);
     isConfirmingRemoveAll = false;
     onannounce(`${trayCountText(count)} removed from the tray of ${agentName}`);
@@ -161,58 +167,64 @@
           {#if reference.note !== ""}
             <p class="break-words text-fg">Note: {reference.note}</p>
           {/if}
-          <div class="flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-label={`Edit note, ${summary}`}
-              onclick={() => startEditing(reference.id, reference.note)}
-              class={ACTION_CLASS}
-            >
-              Edit note
-            </button>
-            <button
-              type="button"
-              aria-label={`Move up, ${summary}`}
-              onclick={() => void move(reference.id, -1)}
-              class={ACTION_CLASS}
-            >
-              Move up
-            </button>
-            <button
-              type="button"
-              aria-label={`Move down, ${summary}`}
-              onclick={() => void move(reference.id, 1)}
-              class={ACTION_CLASS}
-            >
-              Move down
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove, ${summary}`}
-              onclick={() => void remove(reference.id, index)}
-              class={ACTION_CLASS}
-            >
-              Remove
-            </button>
-          </div>
+          {#if trays.isLocked(agentId, reference.id)}
+            <p class="text-mut">Waiting to be sent</p>
+          {:else}
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-label={`Edit note, ${summary}`}
+                onclick={() => startEditing(reference.id, reference.note)}
+                class={ACTION_CLASS}
+              >
+                Edit note
+              </button>
+              <button
+                type="button"
+                aria-label={`Move up, ${summary}`}
+                onclick={() => void move(reference.id, -1)}
+                class={ACTION_CLASS}
+              >
+                Move up
+              </button>
+              <button
+                type="button"
+                aria-label={`Move down, ${summary}`}
+                onclick={() => void move(reference.id, 1)}
+                class={ACTION_CLASS}
+              >
+                Move down
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove, ${summary}`}
+                onclick={() => void remove(reference.id, index)}
+                class={ACTION_CLASS}
+              >
+                Remove
+              </button>
+            </div>
+          {/if}
         {/if}
       </li>
     {/each}
   </ul>
-  <div class="mt-2">
-    <Button
-      size="compact"
-      variant="outline-danger"
-      onclick={() => (isConfirmingRemoveAll = true)}
-    >
-      Remove all
-    </Button>
-  </div>
+  {#if removableCount > 0}
+    <div class="mt-2">
+      <Button
+        size="compact"
+        variant="outline-danger"
+        onclick={() => (isConfirmingRemoveAll = true)}
+      >
+        Remove all
+      </Button>
+    </div>
+  {/if}
 </div>
 
 {#if isConfirmingRemoveAll}
   <ConfirmDialog
-    text={removeAllQuestion(references.length, agentName)}
+    text={removeAllQuestion(removableCount, agentName)}
     onconfirm={removeAll}
     oncancel={() => (isConfirmingRemoveAll = false)}
   />

@@ -235,7 +235,15 @@
       isOpen={isTrayOpen}
       listId={TRAY_LIST_ID}
       refusal={trays.refusalOf(agent.id)}
+      bind:message={
+        () => trays.sendOf(agent.id).message,
+        (message) => trays.setMessage(agent.id, message)
+      }
+      sendBlock={trays.sendBlockOf(agent.id, agent.status)}
+      waitingText={trays.waitingTextOf(agent.id)}
+      outcome={trays.sendOf(agent.id).outcome}
       ontoggle={() => (isTrayOpen = !isTrayOpen)}
+      onsend={() => void trays.send(agent.id)}
     />
     {#if isTrayOpen}
       <TrayList
