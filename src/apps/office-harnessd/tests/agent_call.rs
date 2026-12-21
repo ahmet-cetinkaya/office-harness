@@ -1378,6 +1378,77 @@ async fn an_agent_cannot_set_the_code_editor() {
     office.serving.stop().await;
 }
 
+/// 0078: the setup record is the person's. An agent can neither read nor set
+/// it, and the stored value stays as it was.
+#[tokio::test]
+async fn an_agent_can_neither_read_nor_set_the_setup_state() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+    let stored = r#"{"state": "done", "step": "done"}"#;
+    client.set_setting("setup_state", stored).await;
+
+    let read = call_as_session(
+        &credential,
+        &server_file,
+        "settings.get",
+        &json!({"key": "setup_state"}).to_string(),
+    )
+    .await;
+    let write = call_as_session(
+        &credential,
+        &server_file,
+        "settings.set",
+        &json!({"key": "setup_state", "value": ""}).to_string(),
+    )
+    .await;
+
+    for outcome in [&read, &write] {
+        let answer = refusal_of(outcome);
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert_eq!(answer["error"]["code"], "refused", "{answer}");
+    }
+    let after = client
+        .ask("settings.get", json!({"key": "setup_state"}))
+        .await;
+    assert_eq!(after["result"]["value"], stored, "{after}");
+
+    office.serving.stop().await;
+}
+
+/// 0078: the CLI check is for the person's client. An agent that sends it is
+/// refused, and no status command runs.
+#[tokio::test]
+async fn an_agent_cannot_run_the_cli_check() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+
+    let outcome = call_as_session(
+        &credential,
+        &server_file,
+        "agent.cli_check",
+        &json!({"command": "lead-cli"}).to_string(),
+    )
+    .await;
+
+    let answer = refusal_of(&outcome);
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["error"]["code"], "refused", "{answer}");
+
+    office.serving.stop().await;
+}
+
 /// A lead starts its member over agent-call (FR-008): the answer is the
 /// session the start made, the member runs, and the record keeps the start
 /// with the lead as the actor.
