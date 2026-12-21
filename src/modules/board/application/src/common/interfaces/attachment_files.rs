@@ -54,6 +54,14 @@ pub trait AttachmentFiles: Send + Sync {
         length: usize,
     ) -> Result<Option<Vec<u8>>, BoardApplicationError>;
 
+    /// Removes only the part file of the id; a file that is not there is not
+    /// an error. The kept file stays, so a late call for an upload that
+    /// already took its place cannot remove it.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn discard_part(&self, id: AttachmentId) -> Result<(), BoardApplicationError>;
+
     /// Removes the part file and the kept file of the id; a file that is not
     /// there is not an error.
     ///

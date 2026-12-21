@@ -140,6 +140,9 @@ impl BoardGateway {
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
         }
+        for warning in &handled.warnings {
+            self.log.error(warning);
+        }
         for event in &handled.events {
             self.events.publish(event);
         }

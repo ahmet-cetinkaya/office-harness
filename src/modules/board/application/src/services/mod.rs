@@ -26,8 +26,8 @@ pub use clear_gone_links::ClearGoneLinks;
 pub use create_card::{
     CreateCard, CreateCardInput, Created, REQUEST_KEY_FIELD, REQUEST_KEY_MAX_CHARS,
 };
-pub use delete_attachment::{DeleteAttachment, DeleteAttachmentInput};
-pub use delete_card::{DeleteCard, DeleteCardInput};
+pub use delete_attachment::{DeleteAttachment, DeleteAttachmentInput, DeletedAttachment};
+pub use delete_card::{DeleteCard, DeleteCardInput, DeletedCard};
 pub use delete_comment::{DeleteComment, DeleteCommentInput, RemovedComment};
 pub use edit_comment::{EditComment, EditCommentInput};
 pub use finish_upload::FinishUpload;

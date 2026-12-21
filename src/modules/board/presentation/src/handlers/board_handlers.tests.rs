@@ -53,6 +53,10 @@ impl AttachmentFiles for NoFiles {
         Ok(())
     }
 
+    fn discard_part(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+        Ok(())
+    }
+
     fn read(
         &self,
         _id: AttachmentId,

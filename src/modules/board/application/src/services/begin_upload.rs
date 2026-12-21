@@ -22,7 +22,7 @@ pub struct BeginUploadInput {
 
 /// An upload that passed the checks before the bytes: the id under which its
 /// part file waits, and what the finish must find again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct PendingUpload {
     pub id: AttachmentId,
     pub card_id: CardId,

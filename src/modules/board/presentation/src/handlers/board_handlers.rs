@@ -33,7 +33,8 @@ pub const REQUEST_PREFIX: &str = "board.";
 /// it, and the disk failure text when the disk is at fault. `kept` is true
 /// when the request changed the board: a no-change answer, a repeated create,
 /// a read, and every refusal keep nothing. `deleted_title` names the card of
-/// a kept delete.
+/// a kept delete. `warnings` are the failures that did not stop the change,
+/// for the host to log.
 #[derive(Debug)]
 pub struct Handled {
     pub response: Response,
@@ -41,6 +42,7 @@ pub struct Handled {
     pub disk_failure: Option<String>,
     pub kept: bool,
     pub deleted_title: Option<String>,
+    pub warnings: Vec<String>,
 }
 
 /// What a clear of gone links did: one event per cleared card, the disk
@@ -57,6 +59,7 @@ struct Success {
     result: Value,
     events: Vec<Event>,
     deleted_title: Option<String>,
+    warnings: Vec<String>,
 }
 
 impl Success {
@@ -65,6 +68,7 @@ impl Success {
             result,
             events: Vec::new(),
             deleted_title: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -73,6 +77,7 @@ impl Success {
             result,
             events: event.into_iter().collect(),
             deleted_title: None,
+            warnings: Vec::new(),
         }
     }
 }
@@ -113,6 +118,7 @@ impl BoardHandlers {
                 events: success.events,
                 disk_failure: None,
                 deleted_title: success.deleted_title,
+                warnings: success.warnings,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -125,6 +131,7 @@ impl BoardHandlers {
                 disk_failure: error.disk_failure,
                 kept: false,
                 deleted_title: None,
+                warnings: Vec::new(),
             },
         }
     }
@@ -323,10 +330,16 @@ impl BoardHandlers {
                 expected_version: fields.expected_version,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        let event = card_deleted_event(&removed, &requester.changer());
+        let card = removed.card;
+        let event = card_deleted_event(&card, &requester.changer());
         Ok(Success {
-            deleted_title: Some(removed.title.as_str().to_owned()),
-            ..Success::changed(json!({"card_id": removed.id.to_string()}), Some(event))
+            deleted_title: Some(card.title.as_str().to_owned()),
+            warnings: removed
+                .unremoved_files
+                .iter()
+                .map(|id| format!("the attachment file {id} of a deleted card was not removed"))
+                .collect(),
+            ..Success::changed(json!({"card_id": card.id.to_string()}), Some(event))
         })
     }
 }
@@ -404,6 +417,7 @@ impl BoardHandlers {
                 activity_added_event(comment.card_id, &removed.activity),
             ],
             deleted_title: None,
+            warnings: Vec::new(),
         })
     }
 }

@@ -41,7 +41,8 @@ fn removes_the_card_and_returns_it_as_it_was() {
             expected_version: doomed.version,
         })
         .expect("delete");
-    assert_eq!(removed, doomed);
+    assert_eq!(removed.card, doomed);
+    assert_eq!(removed.unremoved_files, Vec::new());
     assert_eq!(store.get(doomed.id), Ok(None));
     assert_eq!(store.count(), Ok(1));
     assert!(store.get(kept.id).expect("get").is_some());
@@ -105,4 +106,26 @@ fn a_card_delete_leaves_none_of_its_files_and_keeps_the_files_of_other_cards() {
 
     assert_eq!(board.files.kept_ids(), [survivor.id]);
     assert_eq!(board.files.part_ids(), [in_flight.id]);
+}
+
+#[test]
+fn files_that_cannot_be_removed_are_reported_and_do_not_stop_the_delete() {
+    let board = AttachmentBoard::new();
+    let doomed = board.card("doomed");
+    let file = board
+        .upload(doomed, "a.png", PNG_START)
+        .expect("upload")
+        .attachment;
+    board.files.fail_remove();
+
+    let removed = board
+        .delete_card
+        .run(DeleteCardInput {
+            id: doomed,
+            expected_version: 1,
+        })
+        .expect("delete");
+
+    assert_eq!(removed.unremoved_files, [file.id]);
+    assert_eq!(board.store.get(doomed), Ok(None));
 }

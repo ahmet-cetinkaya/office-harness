@@ -7,6 +7,7 @@ use crate::attachment_board::{
 };
 use crate::common::errors::BoardApplicationError;
 use crate::common::interfaces::BoardStore;
+use crate::services::PendingUpload;
 
 fn refused(rule: AttachmentRule) -> BoardApplicationError {
     BoardApplicationError::AttachmentRefused(rule)
@@ -59,7 +60,7 @@ fn fewer_bytes_than_announced_are_refused_and_leave_no_file() {
         .expect("begin");
     board.write.run(&pending, b"1234").expect("part");
 
-    let error = board.finish.run(&pending).expect_err("short");
+    let error = board.finish.run(pending).expect_err("short");
 
     assert_eq!(error, refused(AttachmentRule::SizeMismatch));
     assert_eq!(board.files.file_count(), 0);
@@ -101,8 +102,8 @@ fn the_cap_is_checked_again_when_the_file_is_kept() {
         board.write.run(pending, PNG_START).expect("bytes");
     }
 
-    board.finish.run(&first).expect("the 20th");
-    let error = board.finish.run(&second).expect_err("the 21st");
+    board.finish.run(first).expect("the 20th");
+    let error = board.finish.run(second).expect_err("the 21st");
 
     assert_eq!(
         error,
@@ -128,8 +129,81 @@ fn a_card_deleted_during_the_upload_leaves_no_file() {
     board.write.run(&pending, PNG_START).expect("bytes");
     board.store.delete(card).expect("delete");
 
-    let error = board.finish.run(&pending).expect_err("gone");
+    let error = board.finish.run(pending).expect_err("gone");
 
     assert_eq!(error, BoardApplicationError::NotFound);
     assert_eq!(board.files.file_count(), 0);
+}
+
+/// A second handle on the same upload, as a late sender would still hold.
+fn same_upload(pending: &PendingUpload) -> PendingUpload {
+    PendingUpload {
+        id: pending.id,
+        card_id: pending.card_id,
+        name: pending.name.clone(),
+        kind: pending.kind,
+        size: pending.size,
+        author: pending.author.clone(),
+    }
+}
+
+#[test]
+fn a_failed_commit_leaves_no_file_and_no_row() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    board.files.fail_commit();
+
+    let error = board
+        .upload(card, "a.png", PNG_START)
+        .expect_err("commit fails");
+
+    assert!(matches!(error, BoardApplicationError::Storage { .. }));
+    assert_eq!(board.files.file_count(), 0);
+    assert_eq!(board.store.attachments(card), Ok(Vec::new()));
+}
+
+#[test]
+fn a_row_that_fails_after_the_commit_removes_the_kept_file() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    board.store.fail_attachment_add();
+
+    let error = board
+        .upload(card, "a.png", PNG_START)
+        .expect_err("row fails");
+
+    assert!(matches!(error, BoardApplicationError::Storage { .. }));
+    assert_eq!(board.files.file_count(), 0);
+}
+
+#[test]
+fn a_second_finish_and_a_part_after_the_finish_leave_the_kept_file() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    let size = PNG_START.len() as u64;
+    let pending = board
+        .begin
+        .run(&AttachmentBoard::begin_input(card, "a.png", size))
+        .expect("begin");
+    board.write.run(&pending, PNG_START).expect("bytes");
+    let late = same_upload(&pending);
+    let kept = board.finish.run(pending).expect("finish").attachment;
+
+    board.write.run(&late, b"late").expect_err("late part");
+    board.finish.run(late).expect_err("second finish");
+
+    assert_eq!(board.files.kept_ids(), [kept.id]);
+    assert_eq!(board.files.part_ids(), Vec::new());
+    assert_eq!(board.store.attachments(card), Ok(vec![kept]));
+}
+
+#[test]
+fn a_text_file_is_kept_without_reading_its_bytes() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+
+    board.upload(card, "notes.txt", b"plain").expect("kept");
+    board.upload(card, "bundle.zip", ZIP_START).expect("kept");
+
+    assert_eq!(board.files.start_reads(), 0);
 }

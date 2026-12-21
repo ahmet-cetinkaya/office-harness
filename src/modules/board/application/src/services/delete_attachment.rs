@@ -17,6 +17,14 @@ pub struct DeleteAttachmentInput {
     pub remover: Changer,
 }
 
+/// A kept removal: the change, and whether the file stayed (the sweep at the
+/// next start removes it).
+#[derive(Debug, PartialEq, Eq)]
+pub struct DeletedAttachment {
+    pub change: AttachmentChange,
+    pub is_file_unremoved: bool,
+}
+
 /// Removes an attachment and its file.
 #[derive(Clone)]
 pub struct DeleteAttachment {
@@ -43,14 +51,17 @@ impl DeleteAttachment {
     pub fn run(
         &self,
         input: &DeleteAttachmentInput,
-    ) -> Result<AttachmentChange, BoardApplicationError> {
+    ) -> Result<DeletedAttachment, BoardApplicationError> {
         let _guard = self.lock.acquire();
         let removed = self
             .store
             .delete_attachment(input.id, &input.remover)?
             .ok_or(BoardApplicationError::AttachmentGone)?;
-        remove_leftover_files(&*self.files, &[input.id]);
-        Ok(removed)
+        let unremoved = remove_leftover_files(&*self.files, &[input.id]);
+        Ok(DeletedAttachment {
+            change: removed,
+            is_file_unremoved: !unremoved.is_empty(),
+        })
     }
 }
 

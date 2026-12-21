@@ -39,7 +39,7 @@ impl AttachmentBoard {
         let lock = BoardLock::default();
         Self {
             begin: BeginUpload::new(store.clone(), files.clone(), lock.clone()),
-            write: WriteUploadPart::new(files.clone()),
+            write: WriteUploadPart::new(files.clone(), lock.clone()),
             finish: FinishUpload::new(store.clone(), files.clone(), lock.clone()),
             delete: DeleteAttachment::new(store.clone(), files.clone(), lock.clone()),
             delete_card: DeleteCard::new(store.clone(), files.clone(), lock.clone()),
@@ -84,6 +84,6 @@ impl AttachmentBoard {
         let size = u64::try_from(bytes.len()).expect("size");
         let pending = self.begin.run(&Self::begin_input(card_id, name, size))?;
         self.write.run(&pending, bytes)?;
-        self.finish.run(&pending)
+        self.finish.run(pending)
     }
 }

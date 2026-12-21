@@ -22,6 +22,7 @@ struct Rows {
     comments: Vec<Comment>,
     comment_keys: Vec<(CardId, String, CommentId)>,
     attachments: Vec<Attachment>,
+    is_attachment_add_failing: bool,
 }
 
 #[derive(Default)]
@@ -34,6 +35,11 @@ impl MemoryStore {
 
     fn rows(&self) -> MutexGuard<'_, Rows> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Makes every `add_attachment` of the fake fail as a full disk.
+    pub fn fail_attachment_add(&self) {
+        self.rows().is_attachment_add_failing = true;
     }
 }
 
@@ -299,6 +305,9 @@ impl BoardStore for MemoryStore {
         &self,
         attachment: &NewAttachment,
     ) -> Result<AttachmentChange, BoardApplicationError> {
+        if self.rows().is_attachment_add_failing {
+            return Err(storage_failure("disk full", true));
+        }
         let kept = Attachment {
             id: attachment.id,
             card_id: attachment.card_id,
@@ -348,6 +357,9 @@ struct Disk {
     kept: HashMap<AttachmentId, Vec<u8>>,
     appends: usize,
     failing_append: Option<usize>,
+    is_remove_failing: bool,
+    is_commit_failing: bool,
+    start_reads: usize,
 }
 
 /// In-memory attachment files that a test can make fail.
@@ -366,6 +378,21 @@ impl MemoryFiles {
     /// Makes the nth append of the fake, counted from 1, fail as a full disk.
     pub fn fail_append_number(&self, number: usize) {
         self.disk().failing_append = Some(number);
+    }
+
+    /// Makes every `remove` of the fake fail as a full disk.
+    pub fn fail_remove(&self) {
+        self.disk().is_remove_failing = true;
+    }
+
+    /// Makes every `commit` of the fake fail as a full disk.
+    pub fn fail_commit(&self) {
+        self.disk().is_commit_failing = true;
+    }
+
+    /// How many times the start of a part file was read.
+    pub fn start_reads(&self) -> usize {
+        self.disk().start_reads
     }
 
     pub fn kept_ids(&self) -> Vec<AttachmentId> {
@@ -433,7 +460,8 @@ impl AttachmentFiles for MemoryFiles {
         id: AttachmentId,
         length: usize,
     ) -> Result<Vec<u8>, BoardApplicationError> {
-        let disk = self.disk();
+        let mut disk = self.disk();
+        disk.start_reads += 1;
         let part = disk
             .parts
             .get(&id)
@@ -443,6 +471,9 @@ impl AttachmentFiles for MemoryFiles {
 
     fn commit(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
         let mut disk = self.disk();
+        if disk.is_commit_failing {
+            return Err(storage_failure("disk full", true));
+        }
         let part = disk
             .parts
             .remove(&id)
@@ -465,8 +496,16 @@ impl AttachmentFiles for MemoryFiles {
             .map(|bytes| bytes.iter().copied().skip(skipped).take(length).collect()))
     }
 
+    fn discard_part(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        self.disk().parts.remove(&id);
+        Ok(())
+    }
+
     fn remove(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
         let mut disk = self.disk();
+        if disk.is_remove_failing {
+            return Err(storage_failure("disk full", true));
+        }
         disk.parts.remove(&id);
         disk.kept.remove(&id);
         Ok(())

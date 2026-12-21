@@ -127,6 +127,37 @@ fn the_start_sweep_removes_an_orphan_and_a_part_file_and_keeps_the_rest() {
     assert_eq!(folder.read(orphan, 0, 1), Ok(None));
 }
 
+#[test]
+fn discarding_a_part_file_keeps_the_kept_file_of_the_id() {
+    let parent = TempDir::new().expect("temp");
+    let folder = folder_in(&parent);
+    let id = kept_file(&folder, b"abcd");
+
+    assert_eq!(folder.discard_part(id), Ok(()));
+    folder.start(id).expect("start");
+    assert_eq!(folder.discard_part(id), Ok(()));
+
+    assert_eq!(names_in(&folder), [id.to_string()]);
+}
+
+#[test]
+fn a_file_named_with_another_form_of_a_uuid_is_not_swept() {
+    let parent = TempDir::new().expect("temp");
+    let folder = folder_in(&parent);
+    let id = AttachmentId::generate();
+    let simple = id.to_string().replace('-', "");
+    let braced = format!("{{{id}}}");
+    let upper = id.to_string().to_uppercase();
+    for name in [&simple, &braced, &upper] {
+        fs::write(folder.path().join(name), b"foreign").expect("foreign file");
+    }
+
+    let removed = folder.sweep(&HashSet::new()).expect("sweep");
+
+    assert_eq!(removed, 0);
+    assert_eq!(names_in(&folder).len(), 3);
+}
+
 #[cfg(unix)]
 #[test]
 fn the_folder_and_every_file_are_owner_only() {
@@ -186,7 +217,7 @@ fn a_name_with_path_parts_is_kept_under_its_id_and_a_card_delete_leaves_no_file(
         .expect("card")
         .card;
     let begin = BeginUpload::new(Arc::clone(&store), folder.clone(), lock.clone());
-    let write = WriteUploadPart::new(folder.clone());
+    let write = WriteUploadPart::new(folder.clone(), lock.clone());
     let finish = FinishUpload::new(Arc::clone(&store), folder.clone(), lock.clone());
 
     let pending = begin
@@ -198,7 +229,7 @@ fn a_name_with_path_parts_is_kept_under_its_id_and_a_card_delete_leaves_no_file(
         })
         .expect("begin");
     write.run(&pending, PNG_BYTES).expect("part");
-    let kept = finish.run(&pending).expect("finish").attachment;
+    let kept = finish.run(pending).expect("finish").attachment;
 
     assert_eq!(kept.name.as_str(), "../../x.png");
     assert_eq!(names_in(&folder), [kept.id.to_string()]);

@@ -17,6 +17,14 @@ pub struct DeleteCardInput {
     pub expected_version: i64,
 }
 
+/// A kept delete: the card as it was, and the ids of the attachment files
+/// that could not be removed (the sweep at the next start removes them).
+#[derive(Debug, PartialEq, Eq)]
+pub struct DeletedCard {
+    pub card: CardSummary,
+    pub unremoved_files: Vec<AttachmentId>,
+}
+
 /// Removes a card.
 #[derive(Clone)]
 pub struct DeleteCard {
@@ -37,11 +45,12 @@ impl DeleteCard {
 
     /// Removes the card unless it changed after the sender saw it, and the
     /// files of its attachments once the removal is kept. Returns the card as
-    /// it was, for the event that tells every window.
+    /// it was, for the event that tells every window, and the files that
+    /// stayed.
     ///
     /// # Errors
     /// `NotFound`, `Conflict`, `Storage`.
-    pub fn run(&self, input: DeleteCardInput) -> Result<CardSummary, BoardApplicationError> {
+    pub fn run(&self, input: DeleteCardInput) -> Result<DeletedCard, BoardApplicationError> {
         let _guard = self.lock.acquire();
         let card = self
             .store
@@ -61,8 +70,11 @@ impl DeleteCard {
         if !self.store.delete(input.id)? {
             return Err(BoardApplicationError::NotFound);
         }
-        remove_leftover_files(&*self.files, &file_ids);
-        Ok(card.into())
+        let unremoved_files = remove_leftover_files(&*self.files, &file_ids);
+        Ok(DeletedCard {
+            card: card.into(),
+            unremoved_files,
+        })
     }
 }
 

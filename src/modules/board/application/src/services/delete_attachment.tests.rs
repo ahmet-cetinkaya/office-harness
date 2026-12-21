@@ -23,7 +23,8 @@ fn removes_the_row_and_the_file() {
 
     let removed = board.delete.run(&removal(kept.id)).expect("delete");
 
-    assert_eq!(removed.attachment, kept);
+    assert_eq!(removed.change.attachment, kept);
+    assert!(!removed.is_file_unremoved);
     assert_eq!(board.store.attachments(card), Ok(Vec::new()));
     assert_eq!(board.files.file_count(), 0);
 }
@@ -54,4 +55,20 @@ fn an_unknown_attachment_is_gone() {
         .expect_err("unknown");
 
     assert_eq!(error, BoardApplicationError::AttachmentGone);
+}
+
+#[test]
+fn a_file_that_cannot_be_removed_does_not_stop_the_removal_and_is_reported() {
+    let board = AttachmentBoard::new();
+    let card = board.card("card");
+    let kept = board
+        .upload(card, "a.png", PNG_START)
+        .expect("kept")
+        .attachment;
+    board.files.fail_remove();
+
+    let removed = board.delete.run(&removal(kept.id)).expect("the row goes");
+
+    assert!(removed.is_file_unremoved);
+    assert_eq!(board.store.attachments(card), Ok(Vec::new()));
 }

@@ -28,10 +28,14 @@ fn storage_failure(error: &io::Error) -> BoardApplicationError {
     }
 }
 
-/// The id that a file name stands for and whether it is a part file; `None`
-/// for a name that this folder never makes.
+/// The id that a file name stands for, with or without the part suffix;
+/// `None` for a name that this folder never makes. Only the form that
+/// `AttachmentId` prints counts, so a file named with another form of the
+/// same uuid is a foreign file and stays.
 fn id_of_file_name(name: &str) -> Option<AttachmentId> {
-    name.strip_suffix(PART_SUFFIX).unwrap_or(name).parse().ok()
+    let stem = name.strip_suffix(PART_SUFFIX).unwrap_or(name);
+    let id: AttachmentId = stem.parse().ok()?;
+    (stem == id.to_string()).then_some(id)
 }
 
 /// The folder of the attachment files.
@@ -141,6 +145,10 @@ impl AttachmentFiles for AttachmentFolder {
             .and_then(|_| read_up_to(file, length))
             .map(Some)
             .map_err(|error| storage_failure(&error))
+    }
+
+    fn discard_part(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        remove_if_present(&self.part_path(id)).map_err(|error| storage_failure(&error))
     }
 
     fn remove(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
