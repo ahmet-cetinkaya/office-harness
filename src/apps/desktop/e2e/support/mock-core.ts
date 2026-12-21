@@ -2780,6 +2780,7 @@ export async function installMockCore(
             files: isRepository && !isClean ? files.changes : [],
             more: 0,
             read_at: files.readAt,
+            head: isRepository && !isClean ? (files.commits[0]?.id ?? null) : null,
           };
         case "agent.files.diff": {
           const path = fields.path as string;
