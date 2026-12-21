@@ -1,6 +1,6 @@
 ---
 status: approved
-spec: specs/changes/0091-workspace-references/SPEC.md
+spec: specs/changes/active/0091-workspace-references/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 505af8f on 2026-12-20, which accepted OD-1 to OD-7 as owner-proxy decisions; the owner may overturn it)
 approved_at: 2026-12-20
@@ -32,7 +32,7 @@ The file view of an agent (Files, Changes, History) moves from an agent tab into
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0091-workspace-references/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office with stub CLIs, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/active/0091-workspace-references/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office with stub CLIs, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
@@ -52,7 +52,7 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **Desktop waiting list:** `D/modules/waiting/models/waiting-entry.ts` (`kindLabel`, `waitReasonText`), `D/modules/waiting/state/waiting-controller.ts`.
 - **e2e mock:** `E/support/mock-core.ts` (`agent.files.*` near `:2556-2625`, the files delay at `:307`, `directive.waiting.list` at `:4091`, `directive.waiting.changed` at `:3038`).
 - **Docs:** `docs/using-the-app.md:159-170`, "Browse an agent's files", which says to open the Files tab of the agent region.
-- **Living specs:** 0031/FR-005 lives in `specs/agent-panel/SPEC.md:215` with its row in the modification table at `:37`. The file view lives in `specs/file-browser/SPEC.md`, which is over 400 lines, so 0091 gets its own capability `workspace-references` (spec front matter).
+- **Living specs:** 0031/FR-005 lives in `specs/living/agent-panel.md:215` with its row in the modification table at `:37`. The file view lives in `specs/living/file-browser.md`, which is over 400 lines, so 0091 gets its own capability `workspace-references` (spec front matter).
 - **Gates:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test` on touched crates, `scripts/check-boundaries.sh`; in `src/apps/desktop`: `bun test src`, `bun run check` (svelte-check), `bun run lint`, `bun run format:check`, `bun run e2e`. Heavy runs one at a time through the floor's lock. New files start with the SPDX line. Public text carries no internal names and no em dash.
 
 ## Decisions
@@ -158,7 +158,7 @@ Done when: `cargo test -p agent-infrastructure -p agent-presentation` passes.
 
 ### T8 References message builder (D11, A5, A11, FR-007, SC-009) [server lane, parallel with T7, T9, T11]
 
-Files: `AD/services/references/mod.rs`, `message.rs`, `message.tests.rs`, `AD/services/mod.rs`, `specs/changes/0091-workspace-references/research.md` (new: for each supported CLI, program, version, the form, and how it was checked).
+Files: `AD/services/references/mod.rs`, `message.rs`, `message.tests.rs`, `AD/services/mod.rs`, `specs/changes/active/0091-workspace-references/research.md` (new: for each supported CLI, program, version, the form, and how it was checked).
 Tests first: each form of A5 for one line and a range, file, new side, old side with last commit and with merge base; a path with a space, a quote, and a non-ASCII letter is quoted without `@`; a bidi character in a path, a note, and the message shows in visible form; no line text in the output (A11); 8,192 characters pass and 8,193 are refused with "1 character too long"; a note with a line feed is refused with its index.
 Steps: check each form offline on the installed version of each CLI (help text and its documentation); the signed-in check of the `@path#L` form is an owner step of T16. A form that a CLI does not read changes here and in A5 by a Deviation line.
 Depends on: PR A merged.
@@ -173,7 +173,7 @@ Done when: `cargo test -p hierarchy-application -p hierarchy-infrastructure` pas
 
 ### T10 Send request, bridge, outcomes, and event (D10, D13, FR-007, FR-008, PB-5)
 
-Files: `AA/queries/file_view/file_view_handler.rs` (`check_reference_path`), `H/bridges/references_bridge.rs`, `H/bridges/reference_outcomes.rs`, `H/bridges/mod.rs`, `H/bootstrap/hierarchy_services.rs`, `H/server/references_requests.rs`, `H/server/server_state.rs`, `H/server/running_server.rs`, `AU/action_kind.rs` (`References`), `H/bridges/action_recorder.rs`, `specs/changes/0091-workspace-references/contracts/references-request.md` (new), `HT/references_send.rs` (new).
+Files: `AA/queries/file_view/file_view_handler.rs` (`check_reference_path`), `H/bridges/references_bridge.rs`, `H/bridges/reference_outcomes.rs`, `H/bridges/mod.rs`, `H/bootstrap/hierarchy_services.rs`, `H/server/references_requests.rs`, `H/server/server_state.rs`, `H/server/running_server.rs`, `AU/action_kind.rs` (`References`), `H/bridges/action_recorder.rs`, `specs/changes/active/0091-workspace-references/contracts/references-request.md` (new), `HT/references_send.rs` (new).
 Tests first (host, stub CLIs that write their typed input and wait for input): SC-005 for a `claude` stub and a generic stub: a tray of 3 (one note, one old side) gives exactly one typed and submitted line in the A5 form, only while the stub waits; SC-006: Send while working, while a yes-or-no question shows, and while asleep types nothing before 0012/FR-002 holds; SC-007: unsubmitted, withdrawn, and queue full each publish an outcome with its reason; SC-009: a path with a line feed and a message of 8,193 characters are refused and 0 bytes reach the stub; a path outside the root and a link out of it are refused; the action record holds accept and outcome with the person as actor; `agent.references.send` on the agent connection is refused and `ALLOWED_REQUESTS` is unchanged (PB-5); a server restart while a references entry waits restores the entry with the same entry id, and its outcome after the restart still publishes `agent.references.settled` for that id (0063).
 Depends on: T8, T9.
 Done when: `cargo test -p office-harnessd --test references_send`, the touched crates' tests, clippy, and `scripts/check-boundaries.sh` pass. Independent review of the diff.
@@ -215,7 +215,7 @@ Done when: the new Playwright spec passes with the rest of `bun run e2e`.
 
 ### T16 Guide, living specs, owner checks, and ship
 
-Files: `docs/using-the-app.md` (a new part "Point an agent at lines": select lines, "Add reference" or Ctrl+Shift+R, the tray, Send through the queue, the stale mark), `specs/workspace-references/SPEC.md` (new living capability with FR-001 to FR-009, the PBs, and the SCs), `specs/agent-panel/SPEC.md` (0031/FR-005 restated with "(modified by 0091)", and a row in the modification table at `:37`), `specs/changes/0091-workspace-references/` (PLAN status `completed`, moved to `specs/changes/archive/`), `qa-report.md`.
+Files: `docs/using-the-app.md` (a new part "Point an agent at lines": select lines, "Add reference" or Ctrl+Shift+R, the tray, Send through the queue, the stale mark), `specs/workspace-references/SPEC.md` (new living capability with FR-001 to FR-009, the PBs, and the SCs), `specs/living/agent-panel.md` (0031/FR-005 restated with "(modified by 0091)", and a row in the modification table at `:37`), `specs/changes/active/0091-workspace-references/` (PLAN status `completed`, moved to `specs/changes/archive/`), `qa-report.md`.
 Steps: a hands-on run in a scratch office with stub CLIs and a scratch git repository (each US scenario once, screenshots of each visible state); owner step with the signed-in `claude` in a scratch project: send a tray of 2 references and check that the CLI attaches the lines (A5); record the result in `research.md`.
 Depends on: T15.
 Done when: Final verification passes and every Traceability row has evidence. PR B is ready.
@@ -280,7 +280,7 @@ Each PR reverts on its own, PR B first. Nothing is stored that an older build do
 | FR-007 | T8, T9, T10, T13 | builder tests, `references_send`, tray tests |
 | FR-008 | T10, T13, T15 | `references_send` (restart test included), tray outcome and missed event tests, e2e |
 | FR-009 | T7, T14, T15 | stale tests, e2e |
-| 0031/FR-005 | T4, T12, T16 | agent region tests, `specs/agent-panel/SPEC.md` |
+| 0031/FR-005 | T4, T12, T16 | agent region tests, `specs/living/agent-panel.md` |
 | SC-001 | T6 | e2e attach counter |
 | SC-002 | T6 | e2e 10 of 10, hands-on run |
 | SC-003 | T5, T6 | fake clock test, e2e with 8 s delay |
