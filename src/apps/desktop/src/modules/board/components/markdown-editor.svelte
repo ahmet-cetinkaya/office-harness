@@ -13,6 +13,12 @@
     labelId: string;
     /** The id of the message that refuses the text, when one does. */
     errorId?: string;
+    /** What the empty editor says. */
+    placeholder?: string;
+    /** The editor of a comment: no table and no block menu. */
+    isCompact?: boolean;
+    /** What the page says when a picture is pasted or dropped. */
+    pictureRefusal?: string;
     /** The new markdown after a change of the person, or null when the body is
      * back to what it was at the opening. */
     onChange: (markdown: string | null) => void;
@@ -20,7 +26,16 @@
     onOpenLink: (address: string) => void;
   }
 
-  let { markdown, labelId, errorId, onChange, onOpenLink }: Props = $props();
+  let {
+    markdown,
+    labelId,
+    errorId,
+    placeholder,
+    isCompact = false,
+    pictureRefusal = PICTURE_REFUSAL,
+    onChange,
+    onOpenLink,
+  }: Props = $props();
 
   const EDITOR_FAILURE =
     "The editor could not be loaded. Close the page and open it again.";
@@ -38,11 +53,13 @@
       root,
       markdown,
       labelledBy: labelId,
+      placeholder,
+      isCompact,
       onChange: (changed) => {
         notice = null;
         onChange(changed);
       },
-      onPicture: () => (notice = PICTURE_REFUSAL),
+      onPicture: () => (notice = pictureRefusal),
       onOpenLink,
     };
     void import("../services/markdown-editor")

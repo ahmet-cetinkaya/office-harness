@@ -13,6 +13,7 @@ import {
 } from "../../../core/api";
 import {
   addedText,
+  commentAddedText,
   addNotConfirmedText,
   addRefusedText,
   alreadyInText,
@@ -33,15 +34,19 @@ import {
   neighbourStatus,
   notVisibleText,
   placeOf,
+  readActivityEntry,
   readCard,
   readChanger,
+  readComment,
   savedText,
   visibleCards,
   type Card,
   type CardDetails,
+  type ActivityEntry,
   type CardEdit,
   type CardStatus,
   type Changer,
+  type Comment,
 } from "../models/board";
 import {
   createBoardService,
@@ -95,7 +100,37 @@ export type CreateOutcome =
       isNotConfirmed: boolean;
     };
 
-export type DetailsOutcome = { card: CardDetails } | { failure: string };
+export type DetailsOutcome =
+  | {
+      card: CardDetails;
+      comments: Comment[];
+      activity: ActivityEntry[];
+      isActivityTrimmed: boolean;
+    }
+  | { failure: string };
+
+/** What a post or an edit of a comment answered. */
+export type CommentOutcome =
+  | { saved: true; comment: Comment }
+  | {
+      saved: false;
+      message: string;
+      /** True when the office did not answer, so the comment may be kept. */
+      isNotConfirmed: boolean;
+      /** True when the card already holds the most comments. */
+      isCapReached: boolean;
+    };
+
+export type CommentDeleteOutcome =
+  | { deleted: true }
+  | { deleted: false; message: string; isNotConfirmed: boolean };
+
+/** What the card page hears about the comments and the activity of a card. */
+export type CommentEvent =
+  | { kind: "changed"; cardId: string; comment: Comment }
+  | { kind: "deleted"; cardId: string; commentId: string }
+  | { kind: "activity"; cardId: string; entry: ActivityEntry }
+  | { kind: "resync" };
 
 export interface CardDraft {
   title: string;
@@ -152,6 +187,16 @@ export const INITIAL_BOARD: BoardSnapshot = {
 
 const EVENT_CARD_CHANGED = "board.card_changed";
 const EVENT_CARD_DELETED = "board.card_deleted";
+const EVENT_COMMENT_CHANGED = "board.comment_changed";
+const EVENT_COMMENT_DELETED = "board.comment_deleted";
+const EVENT_ACTIVITY_ADDED = "board.activity_added";
+const COMMENT_CAP_TEXT =
+  "This task holds the most comments that it can hold, so no new comment is kept.";
+const COMMENT_EVENTS: readonly string[] = [
+  EVENT_COMMENT_CHANGED,
+  EVENT_COMMENT_DELETED,
+  EVENT_ACTIVITY_ADDED,
+];
 /** How long a closed form needs before the page behind it is spoken again. */
 export const FORM_CLOSE_SETTLE_MS = 150;
 const EVENT_RESYNC = "client.resync";
@@ -200,6 +245,7 @@ export function createBoardController(
   const queues = new Map<string, CardStatus[]>();
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
   const removalListeners = new Set<(removal: Removal) => void>();
+  const commentListeners = new Set<(event: CommentEvent) => void>();
   // Ids of the cards that left the board. A late answer, event, or list entry
   // for one never brings it back: ids are not reused.
   const removed = new Set<string>();
@@ -317,9 +363,39 @@ export function createBoardController(
     }
   }
 
+  /** The comment events: the page merges them, and the list is read again
+   * for the count of each card, which the office keeps (0090/FR-002). */
+  function handleCommentEvent(event: ServerEvent): void {
+    const cardId = typeof event.card_id === "string" ? event.card_id : null;
+    if (cardId === null) return;
+    if (event.type === EVENT_ACTIVITY_ADDED) {
+      const entry = readActivityEntry(event.entry);
+      if (entry !== null) tellPage({ kind: "activity", cardId, entry });
+      return;
+    }
+    if (event.type === EVENT_COMMENT_DELETED) {
+      if (typeof event.comment_id !== "string") return;
+      tellPage({ kind: "deleted", cardId, commentId: event.comment_id });
+    } else {
+      const comment = readComment(event.comment);
+      if (comment === null) return;
+      tellPage({ kind: "changed", cardId, comment });
+    }
+    void load();
+  }
+
+  function tellPage(event: CommentEvent): void {
+    for (const listener of commentListeners) listener(event);
+  }
+
   function handleEvent(event: ServerEvent): void {
     if (event.type === EVENT_RESYNC) {
+      tellPage({ kind: "resync" });
       void load();
+      return;
+    }
+    if (COMMENT_EVENTS.includes(event.type)) {
+      handleCommentEvent(event);
       return;
     }
     if (event.type === EVENT_CARD_DELETED) {
@@ -757,6 +833,72 @@ export function createBoardController(
     }
   }
 
+  // ---- comments ---------------------------------------------------------
+
+  /** A refused or lost comment request as an outcome. A comment has no
+   * request key, so the text of a lost answer tells the person to look. */
+  function commentFailure(rejection: unknown): CommentOutcome & {
+    saved: false;
+  } {
+    const error = toCoreRequestError(rejection);
+    const isCapReached = capLimit(error) !== undefined;
+    const problems = fieldFailures(error);
+    const message = isCapReached
+      ? COMMENT_CAP_TEXT
+      : problemsText(problems, describe(rejection));
+    return {
+      saved: false,
+      message,
+      isNotConfirmed: isNoAnswer(rejection),
+      isCapReached,
+    };
+  }
+
+  /** Posts a comment of the person. Only this window announces it, once
+   * (0090/FR-007); the event of the office adds the comment to every page. */
+  async function postComment(
+    cardId: string,
+    text: string,
+  ): Promise<CommentOutcome> {
+    try {
+      const comment = await service.addComment(cardId, text);
+      const title = confirmed.get(cardId)?.title ?? "";
+      announce(commentAddedText(title));
+      return { saved: true, comment };
+    } catch (rejection) {
+      return commentFailure(rejection);
+    }
+  }
+
+  async function editComment(
+    commentId: string,
+    text: string,
+  ): Promise<CommentOutcome> {
+    try {
+      return {
+        saved: true,
+        comment: await service.editComment(commentId, text),
+      };
+    } catch (rejection) {
+      return commentFailure(rejection);
+    }
+  }
+
+  async function deleteComment(
+    commentId: string,
+  ): Promise<CommentDeleteOutcome> {
+    try {
+      await service.removeComment(commentId);
+      return { deleted: true };
+    } catch (rejection) {
+      return {
+        deleted: false,
+        message: describe(rejection),
+        isNotConfirmed: isNoAnswer(rejection),
+      };
+    }
+  }
+
   return {
     get snapshot(): BoardSnapshot {
       return snapshot;
@@ -804,6 +946,18 @@ export function createBoardController(
     createCard,
     updateCard,
     deleteCard,
+    postComment,
+    editComment,
+    deleteComment,
+
+    /** Calls back for each comment event of the office and for a resync, so
+     * the open page reads again. */
+    subscribeCommentEvents(
+      listener: (event: CommentEvent) => void,
+    ): () => void {
+      commentListeners.add(listener);
+      return () => commentListeners.delete(listener);
+    },
 
     /** Tells the controller the project choice, for the places "n of m", the
      * cap text, and the text for a card that left the choice. */
@@ -829,7 +983,13 @@ export function createBoardController(
     /** Reads one card with its note, for the details dialog. */
     async loadDetails(cardId: string): Promise<DetailsOutcome> {
       try {
-        return { card: await service.get(cardId) };
+        const page = await service.get(cardId);
+        return {
+          card: page.card,
+          comments: page.comments,
+          activity: page.activity,
+          isActivityTrimmed: page.isActivityTrimmed,
+        };
       } catch (rejection) {
         return { failure: describe(rejection) };
       }

@@ -158,3 +158,27 @@ Each review was read-only, in a fresh context, and ran on the code, not on a sum
   - Low: the address widget after a refused link was rebuilt on every change. It now has a key.
 - The c1a7aae patch added `emptyLineAsEmptyText`, which treats a paragraph of only line breaks as empty. The earlier verify run found that case uncovered; d4f6980 covers it with a test.
 - No review of the final head changes the FR-005 result: no raw HTML, link or image path was added.
+
+## P2 comments and activity: automated checks (T15)
+
+Head: the working tree on top of 22949c2 (the work of T11 to T14 is committed there; the page, the editor mode, the mock core, and the specs of T15 are not committed yet). Hands-on runs and the full end-to-end run are not part of this section.
+
+| Check | Status | Observable |
+| --- | --- | --- |
+| `bun test src/modules/board`, before the code | RED | 183 pass, 10 fail, 2 errors (the new reading, text, controller, and delete-question tests had no code to run) |
+| `bun test src/modules/board`, after the code | PASS | 228 pass, 0 fail |
+| `bun run check` | PASS | 2343 files, 0 errors, 0 warnings |
+| `bun run lint`, `bun run format:check` | PASS | exit 0, all files formatted |
+| `board-comments.spec.ts` and `board-activity.spec.ts` | PASS | 53 passed: the author line outside the text, own edit and delete, the delete of an agent comment after a question that names the author, the empty and the cap states, a refused blank comment and a refused comment of 4,001 characters, a comment with no answer, the announcement of the person's own comment once and none for an agent comment, live comments within 2 seconds, the delete question of a card that names "3 comments", SC-008 with 5 entries newest first, the not kept entry, and the trimmed note |
+| SC-005 comment row, in the same spec | PASS | each of the 10 hostile texts: as a comment in the list and in the compact editor, 0 requests outside the page's own origin, no flag set by the text (10 of 10); a click, a Ctrl+click, and a middle click of each link part leave the window on its page and open no address that is not `https` (10 of 10); a paste of the text as HTML into the comment box keeps 0 HTML nodes in the kept comment (10 of 10) |
+| Board end-to-end set: the two new specs with `board-card-page`, `board-markdown`, `board-editing`, `board`, and `board-agents` | PASS | 220 passed, 0 failed |
+
+Limits of this section:
+
+- The two new end-to-end specs were written after the components, so their red run was not recorded; the red run above is for the unit tests only.
+- SC-008 is checked with 5 entries (created, moved, assignee, body, comment removed); the 7 entries need the attachments of the later pull request.
+- SC-007 is checked on the mock core for the person and for an agent that comments; the requests of a board agent and of the card assignee agent, the refusals of a member that is not the assignee, and the counts of Needs you items, notifications, and terminal inputs are checked by the server tests of T13, not here.
+
+## P2 comments and activity: hands-on
+
+Pending. The hands-on run of the user scenarios US5 and US6 in the real desktop app, with the screenshots of each state in the Light and the Dark mode, is for the lead. No result is recorded here.

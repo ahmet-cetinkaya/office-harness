@@ -15,9 +15,15 @@
     COLUMNS,
     EDIT_NOT_CONFIRMED_HINT,
     timeLook,
+    withActivityEntry,
+    withComment,
+    withoutComment,
+    type ActivityEntry,
     type Card,
     type CardDetails,
+    type Comment,
   } from "../models/board";
+  import type { ActivityNames } from "../models/activity-text";
   import {
     cardEditOf,
     draftOf,
@@ -25,7 +31,12 @@
     type PageDraft,
   } from "../models/page-draft";
   import { createLinkOpener } from "../services/link-opener";
-  import type { BoardController } from "../state/board-controller";
+  import type {
+    BoardController,
+    CommentEvent,
+  } from "../state/board-controller";
+  import ActivityList from "./activity-list.svelte";
+  import CommentSection from "./comment-section.svelte";
   import MarkdownEditor from "./markdown-editor.svelte";
   import MarkdownView from "./markdown-view.svelte";
 
@@ -105,6 +116,9 @@
   const title = $derived(lastCard?.title ?? "");
 
   let reading = $state<Reading>({ kind: "loading" });
+  let comments = $state<Comment[]>([]);
+  let activity = $state<ActivityEntry[]>([]);
+  let isActivityTrimmed = $state(false);
   let latestRead = 0;
   // The revision that the last read of the body was for, so a change that
   // another window or an agent keeps is read once and not again.
@@ -138,6 +152,9 @@
     }
     readRevision = Math.max(readRevision, outcome.card.revision);
     reading = { kind: "ready", details: outcome.card };
+    comments = outcome.comments;
+    activity = outcome.activity;
+    isActivityTrimmed = outcome.isActivityTrimmed;
     if (isEditWanted) {
       isEditWanted = false;
       void beginEdit(outcome.card);
@@ -152,6 +169,25 @@
   $effect(() => {
     void read();
   });
+
+  // A comment that the person or an agent keeps shows within 2 seconds. An
+  // activity entry arrives for a removed comment only; the entries of the
+  // other changes come with the read that the card change starts below.
+  function hearComments(event: CommentEvent): void {
+    if (event.kind === "resync") return void read();
+    if (event.cardId !== cardId) return;
+    if (event.kind === "changed")
+      comments = withComment(comments, event.comment);
+    else if (event.kind === "deleted") {
+      comments = withoutComment(comments, event.commentId);
+    } else activity = withActivityEntry(activity, event.entry);
+  }
+  $effect(() => controller.subscribeCommentEvents(hearComments));
+
+  const activityNames: ActivityNames = {
+    project: (id) => projects.find((item) => item.id === id)?.name ?? null,
+    assignee: (id) => agents.find((item) => item.id === id)?.name ?? null,
+  };
   $effect(() => {
     if (card === null || reading.kind !== "ready") return;
     if (card.revision <= readRevision) return;
@@ -394,6 +430,19 @@
     {#if linkFailure !== null}
       <FailureMessage lead="The link did not open." message={linkFailure} />
     {/if}
+    <CommentSection
+      {controller}
+      {cardId}
+      {comments}
+      onKept={(comment) => (comments = withComment(comments, comment))}
+      onRemoved={(id) => (comments = withoutComment(comments, id))}
+      onOpenLink={openBodyLink}
+    />
+    <ActivityList
+      entries={activity}
+      isTrimmed={isActivityTrimmed}
+      names={activityNames}
+    />
   {/if}
   <DialogFooter>
     <Button

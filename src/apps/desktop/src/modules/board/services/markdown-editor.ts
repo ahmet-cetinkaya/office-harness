@@ -77,6 +77,13 @@ export interface MarkdownEditorOptions {
   markdown: string;
   /** The id of the element that names the field. */
   labelledBy: string;
+  /** What the empty editor says; the description's own words when left out. */
+  placeholder?: string;
+  /**
+   * The editor of a comment: the same text rules, with no table and no
+   * block menu, which are too large for a box under a list.
+   */
+  isCompact?: boolean;
   /**
    * Called on each change of the document that the person made, with the new
    * markdown, or with null when the document is back to what it was at the
@@ -535,11 +542,12 @@ export async function createMarkdownEditor(
   })
     .addFeature(cursor)
     .addFeature(listItem)
-    .addFeature(placeholder, { text: PLACEHOLDER_TEXT })
-    .addFeature(table)
-    .addFeature(toolbar, { buildToolbar: withoutLinkButton })
-    .addFeature(blockEdit)
-    .addFeature(bodyRules(options, report));
+    .addFeature(placeholder, { text: options.placeholder ?? PLACEHOLDER_TEXT });
+  const hasBlocks = options.isCompact !== true;
+  if (hasBlocks) builder.addFeature(table);
+  builder.addFeature(toolbar, { buildToolbar: withoutLinkButton });
+  if (hasBlocks) builder.addFeature(blockEdit);
+  builder.addFeature(bodyRules(options, report));
   // A `<br>` alone in a paragraph stays HTML text, as the body wrote it; the
   // preset would fold it into an empty line and lose it on the next save.
   await builder.editor.remove(remarkPreserveEmptyLinePlugin);

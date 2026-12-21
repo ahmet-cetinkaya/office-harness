@@ -12,6 +12,7 @@
   import {
     COLUMNS,
     cardsIn,
+    deleteBodyText,
     isBoardEmpty,
     visibleCards,
     type AssigneeLook,
@@ -411,7 +412,7 @@
     {announcer}
     text={{
       title: `Delete ${cardToDelete.title}?`,
-      body: "The card leaves the board in every window. It cannot be undone.",
+      body: deleteBodyText(cardToDelete),
       confirmLabel: "Delete",
       isDestructive: true,
     }}

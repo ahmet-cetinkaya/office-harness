@@ -14,8 +14,16 @@ import {
   neighbourStatus,
   placeOf,
   placeText,
+  readActivity,
   readCard,
   readCardDetails,
+  readCardPage,
+  readComment,
+  readComments,
+  deleteBodyText,
+  withActivityEntry,
+  withComment,
+  withoutComment,
   readCards,
   relativeTimeText,
   visibleCards,
@@ -250,5 +258,128 @@ describe("not confirmed hints", () => {
     expect(ADD_NOT_CONFIRMED_HINT).toContain("a repeated save keeps one card");
     expect(EDIT_NOT_CONFIRMED_HINT).not.toContain("keeps one card");
     expect(EDIT_NOT_CONFIRMED_HINT).toContain("changed in another window");
+  });
+});
+
+const COMMENT_WIRE = {
+  id: "m1",
+  card_id: "c1",
+  text: "You, 5 minutes ago",
+  author: { kind: "agent", id: "a1", name: "Ada" },
+  created_at: 1000,
+  edited_at: null,
+  mention_ids: [],
+};
+
+const ACTIVITY_WIRE = {
+  id: 7,
+  kind: "status",
+  old_value: "todo",
+  new_value: "doing",
+  actor: { kind: "agent", name: "Ada" },
+  at: 2000,
+};
+
+describe("comment and activity reading", () => {
+  test("a comment keeps its author apart from its text", () => {
+    expect(readComment(COMMENT_WIRE)).toEqual({
+      id: "m1",
+      cardId: "c1",
+      text: "You, 5 minutes ago",
+      author: { kind: "agent", id: "a1", name: "Ada" },
+      createdAt: 1000,
+      editedAt: null,
+    });
+    expect(
+      readComment({ ...COMMENT_WIRE, author: { kind: "person" } }),
+    ).toMatchObject({
+      author: { kind: "person" },
+    });
+  });
+
+  test("a malformed comment is null and a list drops it", () => {
+    expect(readComment({ ...COMMENT_WIRE, text: 5 })).toBeNull();
+    expect(
+      readComment({ ...COMMENT_WIRE, author: { kind: "agent" } }),
+    ).toBeNull();
+    expect(readComment(null)).toBeNull();
+    expect(readComments([COMMENT_WIRE, { id: "x" }])).toHaveLength(1);
+    expect(readComments(undefined)).toEqual([]);
+  });
+
+  test("an activity entry is read with its actor and an unknown kind is dropped", () => {
+    expect(
+      readActivity([ACTIVITY_WIRE, { ...ACTIVITY_WIRE, id: 8, kind: "later" }]),
+    ).toEqual([
+      {
+        id: 7,
+        kind: "status",
+        oldValue: "todo",
+        newValue: "doing",
+        actor: { kind: "agent", name: "Ada" },
+        at: 2000,
+      },
+    ]);
+  });
+
+  test("a card page carries the card, its comments, and its activity", () => {
+    const wire = {
+      card: { ...(toWire(card()) as object), note: "n" },
+      comments: [COMMENT_WIRE],
+      activity: [ACTIVITY_WIRE],
+      activity_trimmed: true,
+    };
+    const page = readCardPage(wire);
+    expect(page?.card.note).toBe("n");
+    expect(page?.comments).toHaveLength(1);
+    expect(page?.activity).toHaveLength(1);
+    expect(page?.isActivityTrimmed).toBe(true);
+    expect(readCardPage({ card: {} })).toBeNull();
+  });
+
+  test("an answer without comments or activity reads as none", () => {
+    const page = readCardPage({
+      card: { ...(toWire(card()) as object), note: "" },
+    });
+    expect(page).toMatchObject({
+      comments: [],
+      activity: [],
+      isActivityTrimmed: false,
+    });
+  });
+});
+
+describe("comment and activity lists", () => {
+  const first = readComment(COMMENT_WIRE)!;
+  const second = { ...first, id: "m2", createdAt: 2000 };
+
+  test("a new comment goes last and a known one is replaced in place", () => {
+    expect(withComment([first], second).map((item) => item.id)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    const edited = { ...first, text: "new", editedAt: 3000 };
+    expect(withComment([first, second], edited)).toEqual([edited, second]);
+  });
+
+  test("a comment is removed by its id", () => {
+    expect(withoutComment([first, second], "m1")).toEqual([second]);
+  });
+
+  test("an activity entry goes in newest first and is kept once", () => {
+    const [older] = readActivity([ACTIVITY_WIRE]);
+    const newer = { ...older, id: 9 };
+    expect(withActivityEntry([older], newer).map((item) => item.id)).toEqual([
+      9, 7,
+    ]);
+    expect(withActivityEntry([newer, older], newer)).toHaveLength(2);
+  });
+});
+
+describe("delete question", () => {
+  test("the text names the comments of the card", () => {
+    expect(deleteBodyText(card({ commentCount: 3 }))).toContain("3 comments");
+    expect(deleteBodyText(card({ commentCount: 1 }))).toContain("1 comment ");
+    expect(deleteBodyText(card())).not.toContain("comment");
   });
 });
