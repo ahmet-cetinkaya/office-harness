@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::interfaces::StatusCommandRunner;
+use std::path::{Path, PathBuf};
+
+use agent_application::common::interfaces::{CheckHost, StatusCommandRunner};
 use agent_application::common::models::{StatusRun, StatusRunResult};
 use agent_domain::value_objects::RESERVED_ENV_PREFIX;
 use agent_infrastructure::services::{Environment, run_status_command};
 use terminal_domain::services::{first_batch_refusal, is_batch_script};
 
 use super::terminal_launcher::{PrepareRequest, TerminalLauncher};
+
+/// The variables that name the home folder of the OS user.
+const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 
 /// The agent module's `StatusCommandRunner`: the status command gets the
 /// program and the login environment that the agent's session would get,
@@ -15,6 +20,10 @@ use super::terminal_launcher::{PrepareRequest, TerminalLauncher};
 /// issued later, for the session, and every reserved name is dropped here.
 /// A batch script that cannot receive the command safely is not run at all,
 /// by the rule that refuses the same line for a session.
+///
+/// It also serves the CLI check of the first-run setup (0078): it finds a
+/// program as a start does, and the check runs in the home folder of the OS
+/// user.
 pub struct StatusCommandBridge {
     launcher: TerminalLauncher,
 }
@@ -62,6 +71,25 @@ impl StatusCommandRunner for StatusCommandBridge {
             &environment,
             run.timeout,
         )
+    }
+}
+
+impl CheckHost for StatusCommandBridge {
+    fn finds_program(&self, program: &str, working_folder: &Path) -> bool {
+        self.launcher
+            .prepare(&PrepareRequest {
+                program: program.to_owned(),
+                working_folder: working_folder.to_path_buf(),
+                additions: Vec::new(),
+            })
+            .is_ok()
+    }
+
+    fn check_folder(&self) -> PathBuf {
+        HOME_VARIABLES
+            .iter()
+            .find_map(|name| std::env::var_os(name).filter(|value| !value.is_empty()))
+            .map_or_else(std::env::temp_dir, PathBuf::from)
     }
 }
 

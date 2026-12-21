@@ -99,6 +99,11 @@ pub enum AgentError {
         field: &'static str,
         problem: String,
     },
+    #[error("{field} must be a JSON object of the setup state: {problem}")]
+    InvalidSetupState {
+        field: &'static str,
+        problem: String,
+    },
     #[error("{field} must be at most {max} bytes")]
     TooLarge { field: &'static str, max: usize },
     #[error("{field} {shortcut} is reserved for {reserved_for}")]
