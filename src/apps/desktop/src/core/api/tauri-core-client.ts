@@ -157,3 +157,11 @@ export async function readAppVersion(): Promise<string> {
 export function openRepositoryLink(url: string): Promise<void> {
   return call("open_repository_link", { url });
 }
+
+/**
+ * Opens a web or mail address of a card body or comment in the system browser
+ * or mail program. The core refuses any other address (0090/FR-005).
+ */
+export function openBodyLink(address: string): Promise<void> {
+  return call("open_body_link", { address });
+}

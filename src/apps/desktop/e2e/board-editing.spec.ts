@@ -5,7 +5,7 @@
 // window" and "an agent" are the mock's own helpers, which change the board the
 // way a second window or an agent would.
 
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
 import {
@@ -61,10 +61,13 @@ test("the keyboard alone edits the title, note, project, assignee, and column of
   ): Promise<void> {
     await expect(titleButton(page, title)).toBeFocused();
     await page.keyboard.press("F2");
-    const dialog = page.getByRole("dialog", { name: "Edit card" });
+    const dialog = page.getByRole("dialog");
     await change(dialog);
-    await dialog.getByRole("button", { name: "Save changes" }).focus();
+    await dialog.getByRole("button", { name: "Save", exact: true }).focus();
     await page.keyboard.press("Enter");
+    // The page shows the saved card; Escape closes it onto the card.
+    await expect(dialog.getByRole("button", { name: "Edit" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   }
 
@@ -78,7 +81,7 @@ test("the keyboard alone edits the title, note, project, assignee, and column of
   );
 
   await editByKeyboard("Fix it for good", (dialog) =>
-    dialog.getByLabel("Note").fill("a longer note"),
+    dialog.getByLabel("Description").fill("a longer note"),
   );
   await sendCardToSecondWindow(page, second, "Fix it for good");
   await titleButton(second, "Fix it for good").click();
@@ -104,7 +107,7 @@ test("the keyboard alone edits the title, note, project, assignee, and column of
   );
 
   await editByKeyboard("Fix it for good", (dialog) =>
-    chooseOption(dialog.getByLabel("Column"), "blocked"),
+    chooseOption(dialog.getByLabel("Status"), "blocked"),
   );
   await sendCardToSecondWindow(page, second, "Fix it for good");
   await expect(
@@ -149,10 +152,11 @@ test("a title or a note that breaks a rule is refused 5 of 5 with the field and 
   await openBoard(page, [{ title: "Fix it", status: "todo" }]);
 
   await chooseAction(page, "Fix it", "Edit");
-  const dialog = page.getByRole("dialog", { name: "Edit card" });
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toBeHidden();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Edit" })).toBeVisible();
   expect(await sentFields(page, "board.update")).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Edit" }).click();
 
   const refusals = [
     { field: "Title", text: "   ", message: "title must not be blank" },
@@ -167,24 +171,29 @@ test("a title or a note that breaks a rule is refused 5 of 5 with the field and 
       message: "title must not have control characters",
     },
     {
-      field: "Note",
+      field: "Description",
       text: "n".repeat(NOTE_MAX + 1),
-      message: `note must have at most ${NOTE_MAX} characters`,
+      message: `description must have at most ${NOTE_MAX} characters`,
     },
     {
-      field: "Note",
+      field: "Description",
       text: "a\u0007b",
-      message: "note must not have control characters",
+      // The editor shows a sign before the control character and keeps it.
+      shown: "a\u2407\u0007b",
+      message: "description must not have control characters",
     },
   ];
-  await chooseAction(page, "Fix it", "Edit");
   for (const refusal of refusals) {
     await dialog.getByLabel("Title").fill("Fix it");
-    await dialog.getByLabel("Note").fill("");
+    await dialog.getByLabel("Description").fill("");
     await dialog.getByLabel(refusal.field).fill(refusal.text);
-    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByText(refusal.message).last()).toBeVisible();
-    await expect(dialog.getByLabel(refusal.field)).toHaveValue(refusal.text);
+    // The title is an input; the description is the markdown editor (0090/FR-004).
+    const field = dialog.getByLabel(refusal.field);
+    if (refusal.field === "Title")
+      await expect(field).toHaveValue(refusal.text);
+    else await expect(field).toHaveText(refusal.shown ?? refusal.text);
   }
   expect(await sentFields(page, "board.update")).toHaveLength(refusals.length);
   expect(await keptCards(page)).toMatchObject([{ title: "Fix it", note: "" }]);
@@ -280,7 +289,7 @@ test("10 edits of a card that another window changed or deleted are refused 10 o
   for (const [index, seed] of cards.entries()) {
     const cardId = await cardIdOf(page, seed.title);
     await chooseAction(page, seed.title, "Edit");
-    const dialog = page.getByRole("dialog", { name: "Edit card" });
+    const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill(`Mine ${index}`);
     const isStale = index % 2 === 0;
     // A delete whose event was lost is the one that the save can still meet.
@@ -291,7 +300,7 @@ test("10 edits of a card that another window changed or deleted are refused 10 o
           : window.__mockCore.board.deleteUnseen(id as string),
       [cardId, isStale],
     );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       dialog
         .getByText(
@@ -302,6 +311,8 @@ test("10 edits of a card that another window changed or deleted are refused 10 o
         .last(),
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   }
   expect(await sentFields(page, "board.update")).toHaveLength(10);
@@ -321,17 +332,19 @@ test("10 edits and 10 deletes each reach the live region with the title and the 
   for (const [index, seed] of cards.entries()) {
     await titleButton(page, seed.title).focus();
     await page.keyboard.press("F2");
-    const dialog = page.getByRole("dialog", { name: "Edit card" });
+    const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill(`Edited ${index}`);
     await chooseOption(dialog.getByLabel("Assignee"), {
       label: index % 2 === 0 ? "Ada" : "Bob",
     });
-    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect
       .poll(async () => (await announcements(page)).at(-1), {
         timeout: LIVE_REGION_LIMIT_MS,
       })
       .toBe(`Edited ${index}, saved: title, assignee`);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   }
   for (let index = 0; index < cards.length; index += 1) {
     await titleButton(page, `Edited ${index}`).focus();
@@ -436,14 +449,14 @@ test("a project that is deleted while the form is open refuses the save with the
   });
 
   await chooseAction(page, "Fix it", "Edit");
-  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Fix it again");
   await chooseOption(dialog.getByLabel("Project"), SITE.id);
   await page.evaluate(
     (id) => window.__mockCore.board.deleteProjectElsewhere(id),
     SITE.id,
   );
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(
     dialog.getByText("project_id does not exist in the office").last(),
@@ -469,13 +482,13 @@ test("an assignee that is deleted while the form is open refuses the save with t
   await openBoard(page, [{ title: "Fix it", status: "todo" }]);
 
   await chooseAction(page, "Fix it", "Edit");
-  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  const dialog = page.getByRole("dialog");
   await chooseOption(dialog.getByLabel("Assignee"), BOB.id);
   await page.evaluate(
     (id) => window.__mockCore.board.deleteAgentElsewhere(id),
     BOB.id,
   );
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
   const assignee = dialog.getByLabel("Assignee");
   await expect(assignee).toHaveAttribute("aria-invalid", "true");
@@ -552,6 +565,26 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
   await expect(titleButton(page, "Site card")).toHaveCount(0);
 });
 
+/** A confirmation closes by itself when its card is deleted; a card page
+ * shows the deleted state with Copy text and Close, and stays until closed. */
+async function closeAfterDelete(
+  page: Page,
+  isConfirmation: boolean,
+): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  if (!isConfirmation) {
+    await expect(dialog.getByText("This task was deleted.")).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Copy text" }),
+    ).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+  }
+  await expect(dialog).toHaveCount(0);
+}
+
 test.describe("focus", () => {
   const THREE = [
     { title: "First", status: "todo" as const, projectId: DOCS.id },
@@ -572,47 +605,55 @@ test.describe("focus", () => {
     ] as const) {
       await titleButton(page, title).focus();
       await page.keyboard.press("F2");
-      const dialog = page.getByRole("dialog", { name: "Edit card" });
+      const dialog = page.getByRole("dialog");
       await chooseOption(dialog.getByLabel("Project"), SITE.id);
-      await dialog.getByRole("button", { name: "Save changes" }).click();
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog.getByRole("button", { name: "Edit" })).toBeVisible();
+      await page.keyboard.press("Escape");
       await expect(titleButton(page, title)).toHaveCount(0);
       await expect(focused).toBeFocused();
     }
   });
 
-  test("Delete or Edit opened from the details gives focus back to the card when it closes (0029/FR-004)", async ({
+  test("Delete or Edit opened from the page gives focus back to the card when it closes (0029/FR-004)", async ({
     page,
   }) => {
     await openBoard(page, [{ title: "Fix it", status: "todo" }]);
 
-    for (const [action, close] of [
-      ["Delete", "Escape"],
-      ["Delete", "Cancel"],
-      ["Edit", "Escape"],
-      ["Edit", "Cancel"],
-    ]) {
-      await titleButton(page, "Fix it").click();
-      const details = page.getByRole("dialog", { name: "Fix it", exact: true });
-      await details.getByRole("button", { name: action }).click();
+    await titleButton(page, "Fix it").click();
+    const details = page.getByRole("dialog", { name: "Fix it", exact: true });
+    for (const close of ["Escape", "Cancel"]) {
+      await details.getByRole("button", { name: "Delete" }).click();
       await expect(details).toBeHidden();
       if (close === "Escape") await page.keyboard.press("Escape");
       else await page.getByRole("button", { name: "Cancel" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(titleButton(page, "Fix it")).toBeFocused();
+      await titleButton(page, "Fix it").click();
     }
 
+    await details.getByRole("button", { name: "Edit" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(titleButton(page, "Fix it")).toBeFocused();
+
     await titleButton(page, "Fix it").click();
-    await page
-      .getByRole("dialog", { name: "Fix it", exact: true })
-      .getByRole("button", { name: "Edit" })
-      .click();
+    await details.getByRole("button", { name: "Edit" }).click();
+    await details.getByRole("button", { name: "Cancel" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(titleButton(page, "Fix it")).toBeFocused();
+
+    await titleButton(page, "Fix it").click();
+    await details.getByRole("button", { name: "Edit" }).click();
     await page.getByLabel("Title").fill("Fixed");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(titleButton(page, "Fixed")).toBeFocused();
   });
 
   for (const open of ["details", "edit", "delete"] as const) {
-    test(`a delete in another window of the card whose ${open} is open closes it, moves focus to the next card, and says so once (0029/FR-006)`, async ({
+    test(`a delete in another window of the card whose ${open} is open shows the deleted state or closes the confirmation, moves focus to the next card when it closes, and says so once (0029/FR-006)`, async ({
       page,
     }) => {
       await openBoard(page, [
@@ -631,7 +672,7 @@ test.describe("focus", () => {
         hereId,
       );
 
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await closeAfterDelete(page, open === "delete");
       await expect(titleButton(page, "Next")).toBeFocused();
       await expectLastAnnouncement(page, "Here was deleted in another window");
       expect(await announcements(page)).toEqual([
@@ -657,7 +698,7 @@ test.describe("focus", () => {
       hereId,
     );
 
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await closeAfterDelete(page, false);
     await expect(titleButton(page, "Next")).toBeFocused();
     await expectLastAnnouncement(page, "Lead deleted Here");
     expect(await announcements(page)).toEqual(["Lead deleted Here"]);
@@ -861,11 +902,11 @@ test("the edit form, the delete confirmation, and the card details are axe clean
     await page.setViewportSize(viewport);
 
     await chooseAction(page, "Fix it", "Edit");
-    const form = page.getByRole("dialog", { name: "Edit card" });
-    await expect(form.getByLabel("Note")).toBeVisible();
+    const form = page.getByRole("dialog");
+    await expect(form.getByLabel("Description")).toBeVisible();
     await expectNoSeriousViolations(page);
     await expectNoSidewaysScroll(page, form);
-    await form.getByRole("button", { name: "Cancel" }).click();
+    await page.keyboard.press("Escape");
 
     await chooseAction(page, "Fix it", "Delete");
     const confirm = page.getByRole("dialog", { name: "Delete Fix it?" });
@@ -876,8 +917,8 @@ test("the edit form, the delete confirmation, and the card details are axe clean
 
     await titleButton(page, "Fix it").click();
     const details = page.getByRole("dialog", { name: "Fix it", exact: true });
-    await expect(details.getByText("Project: Docs")).toBeVisible();
-    await expect(details.getByText("Assigned to: Ada")).toBeVisible();
+    await expect(details.getByText("Docs", { exact: true })).toBeVisible();
+    await expect(details.getByText("Ada", { exact: true })).toBeVisible();
     await expect(details.getByText("Changed by you")).toBeVisible();
     await expectNoSeriousViolations(page);
     await expectNoSidewaysScroll(page, details);
@@ -895,9 +936,9 @@ test("an edit that gets no answer is not confirmed and the card stays as it was 
 
   await page.evaluate(() => window.__mockCore.board.hangNext());
   await chooseAction(page, "Fix it", "Edit");
-  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Changed");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(
     dialog.getByText(/may not have been saved|did not answer/).last(),

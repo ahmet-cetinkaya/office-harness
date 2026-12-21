@@ -382,6 +382,22 @@ impl ProjectIdRequest {
     }
 }
 
+/// `agent.cli_check` (0078).
+#[derive(Debug)]
+pub struct CliCheckRequest {
+    pub command: String,
+}
+
+impl CliCheckRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            command: Fields(body).required_text("command")?,
+        })
+    }
+}
+
 /// `settings.get`.
 #[derive(Debug)]
 pub struct SettingKeyRequest {

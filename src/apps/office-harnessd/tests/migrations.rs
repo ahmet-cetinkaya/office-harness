@@ -445,7 +445,11 @@ fn the_board_ledger_creates_the_card_table_and_runs_once() {
         .expect("query")
         .collect::<Result<_, _>>()
         .expect("rows");
-    assert_eq!(board_versions, [1, 2]);
+    // One ledger row per script of the board module, in order.
+    let expected: Vec<i64> = (1..=BOARD_SCRIPTS.len())
+        .map(|version| i64::try_from(version).expect("version"))
+        .collect();
+    assert_eq!(board_versions, expected);
 }
 
 #[test]

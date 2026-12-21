@@ -21,6 +21,7 @@
     "allow-export-templates-file",
     "allow-import-templates-file",
     "allow-open-repository-link",
+    "allow-open-body-link",
     "core:app:allow-version",
     "allow-open-in-editor",
     "allow-pick-folder",

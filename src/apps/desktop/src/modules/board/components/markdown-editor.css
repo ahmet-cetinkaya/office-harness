@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/*
+ * The editor takes the colours and the font of the window, so it follows the
+ * light and dark themes. The values replace the theme file of the library,
+ * which has a light scheme only.
+ */
+.milkdown {
+  --crepe-color-background: var(--input);
+  --crepe-color-on-background: var(--fg);
+  --crepe-color-surface: var(--s1);
+  --crepe-color-surface-low: var(--s1);
+  --crepe-color-on-surface: var(--fg);
+  --crepe-color-on-surface-variant: var(--mut);
+  --crepe-color-outline: var(--line);
+  --crepe-color-primary: var(--acc);
+  --crepe-color-secondary: var(--s2);
+  --crepe-color-on-secondary: var(--fg);
+  --crepe-color-inverse: var(--s2);
+  --crepe-color-on-inverse: var(--fg);
+  --crepe-color-inline-code: var(--fg);
+  --crepe-color-error: var(--bad);
+  --crepe-color-hover: var(--s2);
+  --crepe-color-selected: var(--s2);
+  --crepe-color-inline-area: var(--s2);
+  --crepe-base-font-size: 12.5px;
+  --crepe-font-title: var(--font-sans);
+  --crepe-font-default: var(--font-sans);
+  --crepe-font-code: var(--font-mono);
+}
+
+.milkdown .ProseMirror {
+  min-height: 7rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+/* The caret ring of every field of the window. */
+.milkdown .ProseMirror:focus-visible {
+  outline: 2px solid var(--foc);
+  outline-offset: 1px;
+}
+
+/* One text never reorders another. */
+.milkdown .ProseMirror :is(p, li, h1, h2, h3, h4, h5, h6, td, th, pre) {
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+
+.milkdown .blocked-link {
+  text-decoration: none;
+}
+
+.milkdown .image-text {
+  white-space: pre-wrap;
+}
+
+.milkdown .signed-character {
+  unicode-bidi: isolate;
+}
+
+.milkdown .hidden-character {
+  unicode-bidi: isolate;
+  direction: ltr;
+  border-radius: 0.125rem;
+  background: var(--s2);
+  color: var(--mut);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.milkdown .blocked-address {
+  color: var(--mut);
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}

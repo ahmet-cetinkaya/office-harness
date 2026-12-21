@@ -27,12 +27,14 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::ceo_guide_service::CeoGuideService;
+use agent_application::common::cli_check::CliCheck;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapters, Clock, FailureReporter,
-    FileView, FinishedTempStore, LateBriefingQueue, LateBriefings, LateProjectTeams,
-    OfficeActionRecorder, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
-    SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
+    AdditionsStore, AgentStore, BriefingQueue, Briefings, CheckHost, CliAdapters, Clock,
+    FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
+    LateProjectTeams, OfficeActionRecorder, ProjectStore, SessionKeys, SessionPresence,
+    SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore, TerminalHost,
+    WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -148,6 +150,7 @@ struct Wiring {
     clock: Arc<dyn Clock>,
     terminals: Arc<dyn TerminalHost>,
     status_commands: Arc<dyn StatusCommandRunner>,
+    check_host: Arc<dyn CheckHost>,
     journal: ActionJournal,
     alerts: StorageAlerts,
     worktrees: Arc<dyn WorktreeManager>,
@@ -248,6 +251,7 @@ pub fn build_agent_services(
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
     let current_sessions = Arc::new(current_sessions_of(&*agents, &*sessions, alerts));
     let status_options = agent_calls.hook_launch.option_offer();
+    let status_bridge = Arc::new(StatusCommandBridge::new(terminal.launcher.clone()));
     let wiring = Wiring {
         agents,
         projects: Arc::new(ProjectRepository::new(connection.clone())),
@@ -257,7 +261,8 @@ pub fn build_agent_services(
         tasks: Arc::new(TaskRepository::new(connection.clone())),
         adapters: Arc::new(CliAdapterRegistry::new(attribution)),
         terminals: Arc::new(terminal_bridge(terminal, log, agent_calls)),
-        status_commands: Arc::new(StatusCommandBridge::new(terminal.launcher.clone())),
+        status_commands: Arc::clone(&status_bridge) as Arc<dyn StatusCommandRunner>,
+        check_host: status_bridge,
         journal,
         process_recorder,
         alerts: alerts.clone(),
@@ -448,6 +453,25 @@ fn definition_updater(wiring: &Wiring) -> UpdateDefinitionHandler {
     )
 }
 
+fn cli_check_of(wiring: &Wiring) -> CliCheck {
+    CliCheck::new(
+        Arc::clone(&wiring.adapters),
+        Arc::clone(&wiring.status_commands),
+        Arc::clone(&wiring.check_host),
+        SIGN_IN_TIMEOUT,
+    )
+}
+
+fn sessions_lister(wiring: &Wiring) -> ListSessionsHandler {
+    ListSessionsHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.projects),
+        Arc::clone(&wiring.sessions),
+        Arc::clone(&wiring.adapters),
+        Arc::clone(&wiring.tasks),
+    )
+}
+
 fn use_cases(
     wiring: &Wiring,
     launcher: &SessionLauncher,
@@ -521,13 +545,7 @@ fn use_cases(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
         ),
-        list_sessions: ListSessionsHandler::new(
-            Arc::clone(&wiring.agents),
-            Arc::clone(&wiring.projects),
-            Arc::clone(&wiring.sessions),
-            Arc::clone(&wiring.adapters),
-            Arc::clone(&wiring.tasks),
-        ),
+        list_sessions: sessions_lister(wiring),
         current_task: CurrentTaskHandler::new(
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.tasks),
@@ -538,6 +556,7 @@ fn use_cases(
         delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects))
             .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),
+        cli_check: cli_check_of(wiring),
         set_setting: SetSettingHandler::new(Arc::clone(&wiring.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&wiring.settings)),
         worktree_info: WorktreeInfoHandler::new(

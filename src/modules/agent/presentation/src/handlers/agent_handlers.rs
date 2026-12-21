@@ -28,6 +28,7 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::ceo_guide_service::CeoGuideService;
+use agent_application::common::cli_check::CliCheck;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
@@ -49,7 +50,7 @@ use super::handler_error::HandlerError;
 use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
-    AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CreateAgentRequest,
+    AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CliCheckRequest, CreateAgentRequest,
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, Fields, FilesCommitRequest,
     FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest, FilesListRequest,
     FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody,
@@ -60,10 +61,10 @@ use crate::contracts::{
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
     agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
-    briefing_view_json, ceo_guide_json, changes_json, commit_json, comparison_json, content_json,
-    definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
-    project_json, session_json, session_line_json, setting_json, worktree_info_json,
-    worktree_outcome_json, worktree_status_json,
+    briefing_view_json, ceo_guide_json, changes_json, cli_check_json, commit_json, comparison_json,
+    content_json, definition_changed_event, diff_json, history_json, listing_json,
+    project_changed_event, project_json, session_json, session_line_json, setting_json,
+    setup_changed_event, worktree_info_json, worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -111,6 +112,8 @@ pub struct AgentUseCases {
     pub delete_project: DeleteProjectHandler,
     pub rename_project: RenameProjectHandler,
     pub list_projects: ListProjectsHandler,
+    /// The CLI check of the first-run setup (0078); it needs no agent.
+    pub cli_check: CliCheck,
     pub set_setting: SetSettingHandler,
     pub get_settings: GetSettingsHandler,
     pub worktree_info: WorktreeInfoHandler,
@@ -278,6 +281,7 @@ impl AgentHandlers {
             "agent.persona.set" => self.set_persona(request),
             "agent.keep_awake.set" => self.set_keep_awake(request),
             "agent.update" => self.update_definition(request),
+            "agent.cli_check" => self.cli_check(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
             "ceo_guide.get" => self.get_ceo_guide(request),
@@ -716,6 +720,12 @@ impl AgentHandlers {
         Ok(Success::done().with_event(agent_status_event(agent_id, agent.status, None)))
     }
 
+    fn cli_check(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = CliCheckRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let result = self.use_cases.cli_check.check(&body.command)?;
+        Ok(Success::result(cli_check_json(&result)))
+    }
+
     fn get_setting(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = SettingKeyRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let key = SettingKey::parse(&body.key)
@@ -732,10 +742,14 @@ impl AgentHandlers {
         let settings = self.use_cases.set_setting.handle(&body.key, &body.value)?;
         let key = SettingKey::parse(&body.key)
             .map_err(|error| HandlerError::invalid(error.to_string()))?;
-        Ok(Success::result(setting_json(
-            key.as_str(),
-            &settings.value_of(key),
-        )))
+        let stored = settings.value_of(key);
+        let success = Success::result(setting_json(key.as_str(), &stored));
+        // Only the setup state tells the other windows (0078 D2).
+        Ok(if key == SettingKey::SetupState {
+            success.with_event(setup_changed_event(&stored))
+        } else {
+            success
+        })
     }
 }
 
