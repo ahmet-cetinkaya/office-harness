@@ -180,6 +180,12 @@ export interface BoardCardSeed {
   /** The project and the assignee of the card, by id. None when left out. */
   projectId?: string;
   assigneeId?: string;
+  /** When the card was made and last changed, in milliseconds; none when left out. */
+  createdAt?: number;
+  changedAt?: number;
+  /** The counts that later phases keep; 0 when left out. */
+  commentCount?: number;
+  attachmentCount?: number;
 }
 
 /** What the next board change does instead of the normal answer. */
@@ -442,6 +448,11 @@ export interface BoardCardRow {
   version: number;
   /** Rises with every kept change, the office's clear included. */
   revision: number;
+  /** Kept times in milliseconds; a card made another way keeps none. */
+  created_at?: number | null;
+  changed_at?: number | null;
+  comment_count?: number;
+  attachment_count?: number;
   request_key: string | null;
 }
 
@@ -972,6 +983,10 @@ export async function installMockCore(
         seq: index + 1,
         version: 1,
         revision: 1,
+        created_at: seed.createdAt ?? null,
+        changed_at: seed.changedAt ?? null,
+        comment_count: seed.commentCount ?? 0,
+        attachment_count: seed.attachmentCount ?? 0,
         request_key: null as string | null,
       })) as BoardCardRow[],
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
@@ -2841,6 +2856,7 @@ export async function installMockCore(
     const BOARD_CARD_CAP = 200;
     const BOARD_TITLE_MAX = 200;
     const BOARD_NOTE_MAX = 8192;
+    const BOARD_BODY_START_CHARACTERS = 300;
     const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
     const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
     const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
@@ -2898,6 +2914,17 @@ export async function installMockCore(
       seq: row.seq,
       version: row.version,
       revision: row.revision,
+      created_at: row.created_at ?? null,
+      changed_at: row.changed_at ?? null,
+      comment_count: row.comment_count ?? 0,
+      attachment_count: row.attachment_count ?? 0,
+    });
+    /** A card as the list and the change event of a window carry it: with
+     * the first characters of its note, as the server sends them
+     * (0090 Deviation 4). */
+    const listedBoardCard = (row: BoardCardRow) => ({
+      ...boardCard(row),
+      body_start: [...row.note].slice(0, BOARD_BODY_START_CHARACTERS).join(""),
     });
     /** One kept change: the version, the revision, and who made it. */
     const touchBoardCard = (
@@ -2910,6 +2937,7 @@ export async function installMockCore(
       row.revision += 1;
       row.changer_kind = by.kind;
       row.changer_name = by.name ?? null;
+      row.changed_at = Date.now();
     };
     const boardOrdered = () =>
       [...office.board].sort((first, second) => first.seq - second.seq);
@@ -2917,7 +2945,7 @@ export async function installMockCore(
       Math.max(0, ...office.board.map((row) => row.seq)) + 1;
     const publishBoardCard = (row: BoardCardRow) => {
       if (office.isBoardEventLost) return;
-      pushEvent({ type: "board.card_changed", card: boardCard(row) });
+      pushEvent({ type: "board.card_changed", card: listedBoardCard(row) });
     };
     const moveBoardCard = (
       row: BoardCardRow,
@@ -3088,6 +3116,8 @@ export async function installMockCore(
         seq: nextBoardSeq(),
         version: 1,
         revision: 1,
+        created_at: Date.now(),
+        changed_at: Date.now(),
         request_key: key,
       };
       office.board.push(row);
@@ -4375,7 +4405,7 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.boardListDelayMs),
             );
           }
-          return { cards: boardOrdered().map(boardCard) };
+          return { cards: boardOrdered().map(listedBoardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
           return { card: { ...boardCard(row), note: row.note } };

@@ -180,8 +180,14 @@ async fn two_connections_moving_one_card_at_once_keep_one_move_and_refuse_the_ot
             .expect("the card");
         assert_eq!(stored["status"], winner.0, "trial {trial}");
         assert_eq!(stored["version"], 2, "trial {trial}");
+        // A refusal shows the card as an answer does, without the start of the note.
+        let mut stored_as_answered = stored.clone();
+        stored_as_answered
+            .as_object_mut()
+            .expect("card")
+            .remove("body_start");
         assert_eq!(
-            &refused[0].1["error"]["fields"]["current"], stored,
+            refused[0].1["error"]["fields"]["current"], stored_as_answered,
             "trial {trial}"
         );
     }
@@ -466,5 +472,34 @@ async fn a_full_board_of_long_notes_lists_within_the_frame_limit_and_reads_one_n
     );
     assert_eq!(got["result"]["card"]["note"], note_of(CARD_CAP - 1));
     assert!(got.to_string().len() < MAX_FRAME_BYTES);
+    serving.stop().await;
+}
+
+#[tokio::test]
+async fn the_list_the_card_and_the_event_carry_when_a_card_was_made_and_changed() {
+    let serving = serve_office(ServerOptions::default()).await;
+    let mut mover = connect(&serving).await;
+    let mut watcher = connect(&serving).await;
+    let created = create(&mut mover, "Write", "a note", "key-a").await;
+    let card = created["result"]["card"].clone();
+    assert!(
+        card["created_at"].as_i64().is_some_and(|time| time > 0),
+        "{card}"
+    );
+    assert_eq!(card["changed_at"], card["created_at"]);
+    watcher.next_event("board.card_changed").await;
+
+    move_card(&mut mover, &card, "doing").await;
+    let event = watcher.next_event("board.card_changed").await;
+    let listed = list(&mut mover).await;
+    let read = mover.ask("board.get", json!({"card_id": card["id"]})).await;
+
+    for shown in [&event["card"], &listed[0], &read["result"]["card"]] {
+        assert_eq!(shown["created_at"], card["created_at"], "{shown}");
+        assert!(
+            shown["changed_at"].as_i64() >= card["created_at"].as_i64(),
+            "{shown}"
+        );
+    }
     serving.stop().await;
 }

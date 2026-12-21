@@ -6,7 +6,7 @@ use board_application::common::errors::BoardApplicationError;
 use std::collections::HashSet;
 
 use board_application::common::interfaces::{BoardStore, OfficeDirectory};
-use board_application::common::models::{CardSummary, NewCard};
+use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard};
 use board_application::services::BoardLock;
 use board_domain::{Card, CardPatch, Changer};
 use serde_json::{Map, Value, json};
@@ -16,6 +16,7 @@ use super::*;
 use crate::contracts::refuse_unknown_fields;
 
 const DISK_FULL_TEXT: &str = "database or disk is full";
+const STORED_AT: i64 = 1_700_000_000_000;
 
 #[derive(Default)]
 struct MemoryCards {
@@ -86,6 +87,8 @@ impl BoardStore for MemoryCards {
             seq: self.next_seq(),
             version: 1,
             revision: 1,
+            created_at: Some(STORED_AT),
+            changed_at: Some(STORED_AT),
         };
         self.rows()
             .push((card.clone(), new_card.request_key.clone()));
@@ -280,6 +283,19 @@ fn a_created_card_answers_without_its_note_and_publishes_one_event() {
 }
 
 #[test]
+fn the_answer_and_the_event_carry_both_card_times() {
+    let handlers = handlers_over(MemoryCards::default());
+
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Write", "k1")));
+
+    let event: Value = serde_json::from_str(&handled.events[0].encode()).expect("json");
+    for card in [&answer(&handled)["result"]["card"], &event["card"]] {
+        assert_eq!(card["created_at"], STORED_AT);
+        assert_eq!(card["changed_at"], STORED_AT);
+    }
+}
+
+#[test]
 fn a_repeated_key_answers_the_stored_card_and_publishes_nothing() {
     let handlers = handlers_over(MemoryCards::default());
     drop(handle_window(
@@ -308,6 +324,76 @@ fn the_list_has_no_notes_and_get_has_one() {
 
     assert!(listed["result"]["cards"][0].get("note").is_none());
     assert_eq!(got["result"]["card"]["note"], "a note");
+}
+
+fn create_with_note(handlers: &BoardHandlers, note: &str) -> Handled {
+    let body = json!({"title": "Write", "note": note, "status": "todo", "request_key": "k"});
+    handle_window(handlers, &request(CREATE, &body))
+}
+
+fn listed_card(handled: &Handled) -> Value {
+    answer(handled)["result"]["cards"][0].clone()
+}
+
+#[test]
+fn a_window_list_carries_the_start_of_the_note_and_an_agent_list_none() {
+    let handlers = handlers_over(MemoryCards::default());
+    drop(create_with_note(&handlers, "a note"));
+
+    let window = listed_card(&handle_window(&handlers, &request(LIST, &json!({}))));
+    let agent = listed_card(&handle_agent(&handlers, &request(LIST, &json!({}))));
+
+    assert_eq!(window["body_start"], "a note");
+    assert!(window.get("note").is_none());
+    assert!(agent.get("body_start").is_none());
+    assert!(agent.get("note").is_none());
+}
+
+#[test]
+fn the_start_of_a_long_note_is_exactly_the_first_characters() {
+    let handlers = handlers_over(MemoryCards::default());
+    drop(create_with_note(
+        &handlers,
+        &"x".repeat(BODY_START_CHARACTERS + 100),
+    ));
+
+    let window = listed_card(&handle_window(&handlers, &request(LIST, &json!({}))));
+
+    assert_eq!(window["body_start"], "x".repeat(BODY_START_CHARACTERS));
+}
+
+#[test]
+fn the_start_of_a_note_is_cut_on_a_character_not_inside_one() {
+    let handlers = handlers_over(MemoryCards::default());
+    let note = format!(
+        "{}\u{e9}\u{1f600}tail",
+        "a".repeat(BODY_START_CHARACTERS - 1)
+    );
+    drop(create_with_note(&handlers, &note));
+
+    let window = listed_card(&handle_window(&handlers, &request(LIST, &json!({}))));
+
+    let expected = format!("{}\u{e9}", "a".repeat(BODY_START_CHARACTERS - 1));
+    assert_eq!(window["body_start"], expected);
+}
+
+#[test]
+fn the_event_carries_the_start_of_the_note_and_a_create_answer_none() {
+    let handlers = handlers_over(MemoryCards::default());
+
+    let handled = create_with_note(&handlers, &"y".repeat(BODY_START_CHARACTERS + 1));
+
+    let event: Value = serde_json::from_str(&handled.events[0].encode()).expect("json");
+    assert_eq!(
+        event["card"]["body_start"],
+        "y".repeat(BODY_START_CHARACTERS)
+    );
+    assert!(event["card"].get("note").is_none());
+    assert!(
+        answer(&handled)["result"]["card"]
+            .get("body_start")
+            .is_none()
+    );
 }
 
 #[test]
