@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import {
     placeText,
+    type AssigneeLook,
     type Card,
     type CardStatus,
     type Column,
@@ -17,6 +19,9 @@
     /** The current names of a card's project and assignee, or null. */
     projectNameOf: (card: Card) => string | null;
     assigneeNameOf: (card: Card) => string | null;
+    /** The picture data of a card's assignee, or null for its initials. */
+    assigneeLookOf: (card: Card) => AssigneeLook | null;
+    assigneePicture: Snippet<[AssigneeLook]>;
     /** True under All projects, where a card names the project it is in. */
     showProject: boolean;
     onopen: (cardId: string) => void;
@@ -36,6 +41,8 @@
     isLoaded,
     projectNameOf,
     assigneeNameOf,
+    assigneeLookOf,
+    assigneePicture,
     showProject,
     onopen,
     onedit,
@@ -83,6 +90,8 @@
         description={placeText(cards, card)}
         projectName={projectNameOf(card)}
         assigneeName={assigneeNameOf(card)}
+        assigneeLook={assigneeLookOf(card)}
+        {assigneePicture}
         {showProject}
         onopen={() => onopen(card.id)}
         onedit={() => onedit(card.id)}

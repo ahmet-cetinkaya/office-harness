@@ -15,6 +15,8 @@ fn card(number: u128, status: CardStatus, seq: i64) -> Card {
         seq,
         version: 1,
         revision: 1,
+        created_at: None,
+        changed_at: None,
     }
 }
 

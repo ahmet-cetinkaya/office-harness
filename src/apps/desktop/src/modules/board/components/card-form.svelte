@@ -11,17 +11,9 @@
   import {
     ADD_NOT_CONFIRMED_HINT,
     COLUMNS,
-    EDIT_NOT_CONFIRMED_HINT,
-    type Card,
-    type CardEdit,
     type CardStatus,
   } from "../models/board";
-  import type {
-    CardDraft,
-    CreateOutcome,
-    DetailsOutcome,
-    UpdateOutcome,
-  } from "../state/board-controller";
+  import type { CardDraft, CreateOutcome } from "../state/board-controller";
 
   interface Named {
     id: string;
@@ -29,10 +21,7 @@
   }
 
   interface Props {
-    /** The card to edit, as the board showed it when the form opened; none for
-     * a new card. Its version is the version this form saw (0029/FR-005). */
-    card?: Card;
-    /** The column and project that a new card starts in. */
+    /** The column and project that the new card starts in. */
     initialStatus?: CardStatus;
     initialProjectId?: string | null;
     projects: Named[];
@@ -40,26 +29,16 @@
     /** The board's live region, which this dialog holds while it is open. */
     announcer: Snippet;
     oncreate: (draft: CardDraft, requestKey: string) => Promise<CreateOutcome>;
-    onupdate: (
-      cardId: string,
-      version: number,
-      edit: CardEdit,
-    ) => Promise<UpdateOutcome>;
-    /** Reads the note of the card to edit. */
-    onloadnote: (cardId: string) => Promise<DetailsOutcome>;
     onclose: () => void;
   }
 
   let {
-    card,
     initialStatus = "todo",
     initialProjectId = null,
     projects,
     agents,
     announcer,
     oncreate,
-    onupdate,
-    onloadnote,
     onclose,
   }: Props = $props();
 
@@ -72,47 +51,19 @@
   };
   const uid = $props.id();
 
-  // svelte-ignore state_referenced_locally
-  const isEdit = card !== undefined;
-  const NOT_CONFIRMED_HINT = isEdit
-    ? EDIT_NOT_CONFIRMED_HINT
-    : ADD_NOT_CONFIRMED_HINT;
-  // A link to a project or an agent that is no longer in the office shows as
-  // none, and a link that the person does not touch is never sent, so a gone
-  // link never blocks a save (0029/FR-002).
-  const known = (id: string | null | undefined, list: Named[]): string =>
-    id !== null && id !== undefined && list.some((item) => item.id === id)
-      ? id
-      : NONE;
+  // A link to a project that is no longer in the office shows as none.
   // svelte-ignore state_referenced_locally
   const opening = {
-    title: card?.title ?? "",
+    title: "",
     note: "",
-    status: card?.status ?? initialStatus,
-    project: known(
-      card === undefined ? initialProjectId : card.projectId,
-      projects,
-    ),
-    assignee: known(card?.assigneeId, agents),
+    status: initialStatus,
+    project: projects.some((item) => item.id === initialProjectId)
+      ? (initialProjectId ?? NONE)
+      : NONE,
+    assignee: NONE,
   };
 
   let values = $state({ ...opening });
-  // The note of a card to edit is read when the form opens (0027 D6).
-  let isNoteLoading = $state(isEdit);
-  let noteFailure = $state<string | null>(null);
-  $effect(() => {
-    if (card === undefined) return;
-    void onloadnote(card.id).then((read) => {
-      isNoteLoading = false;
-      if ("failure" in read) {
-        noteFailure = read.failure;
-        return;
-      }
-      opening.note = read.card.note;
-      values.note = read.card.note;
-    });
-  });
-
   // Made when the form opens, so a repeated save keeps one card (0028/FR-005).
   let requestKey = $state(crypto.randomUUID());
   // The fields of the last save that did not work; a change of any field
@@ -150,21 +101,6 @@
     );
   }
 
-  /** The fields that differ from what the form opened with, and no others. */
-  function changes(): CardEdit {
-    const edit: CardEdit = {};
-    if (values.title !== opening.title) edit.title = values.title;
-    if (values.note !== opening.note) edit.note = values.note;
-    if (values.status !== opening.status) edit.status = values.status;
-    if (values.project !== opening.project) {
-      edit.projectId = orNull(values.project);
-    }
-    if (values.assignee !== opening.assignee) {
-      edit.assigneeId = orNull(values.assignee);
-    }
-    return edit;
-  }
-
   function showFailure(outcome: {
     problems: FieldFailure[];
     message: string;
@@ -173,7 +109,7 @@
     failedWith = { ...values };
     problems = outcome.problems;
     message = outcome.isNotConfirmed
-      ? `${outcome.message} ${NOT_CONFIRMED_HINT}`
+      ? `${outcome.message} ${ADD_NOT_CONFIRMED_HINT}`
       : outcome.message;
   }
 
@@ -181,16 +117,6 @@
     event.preventDefault();
     message = null;
     problems = [];
-    if (card !== undefined) {
-      const edit = changes();
-      // Nothing changed: nothing is sent.
-      if (Object.keys(edit).length === 0) return onclose();
-      isSaving = true;
-      const outcome = await onupdate(card.id, card.version, edit);
-      isSaving = false;
-      if (outcome.saved) return onclose();
-      return showFailure(outcome);
-    }
     if (isEditedSinceFailure()) requestKey = crypto.randomUUID();
     isSaving = true;
     const outcome = await oncreate(
@@ -212,7 +138,7 @@
     `${FIELD_LABELS[item.field] ?? item.field} ${item.message}`;
 </script>
 
-<Dialog title={isEdit ? "Edit card" : "New card"} {onclose}>
+<Dialog title="New card" {onclose}>
   {@render announcer()}
   <form class="flex flex-col gap-4" onsubmit={submit} novalidate>
     {#if problems.length > 0}
@@ -232,25 +158,17 @@
       />
     {/if}
 
-    {#if noteFailure !== null}
-      <FailureMessage lead="The note did not load." message={noteFailure} />
-    {/if}
-
     <TextField
       label="Title"
       errorId={errorId("title")}
       bind:value={values.title}
     />
-    {#if isNoteLoading}
-      <p role="status" class="text-mut">Loading the note.</p>
-    {:else}
-      <TextField
-        label="Note"
-        isMultiline
-        errorId={errorId("note")}
-        bind:value={values.note}
-      />
-    {/if}
+    <TextField
+      label="Note"
+      isMultiline
+      errorId={errorId("note")}
+      bind:value={values.note}
+    />
     <SelectField
       label="Column"
       options={statusOptions}
@@ -270,12 +188,7 @@
     />
 
     <DialogFooter>
-      <Button
-        type="submit"
-        disabled={isSaving || isNoteLoading || noteFailure !== null}
-      >
-        {isEdit ? "Save changes" : "Save card"}
-      </Button>
+      <Button type="submit" disabled={isSaving}>Save card</Button>
       <Button variant="secondary" onclick={onclose}>Cancel</Button>
     </DialogFooter>
   </form>

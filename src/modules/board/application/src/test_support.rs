@@ -66,6 +66,8 @@ impl BoardStore for MemoryStore {
             seq: next_seq(&rows.cards),
             version: 1,
             revision: 1,
+            created_at: Some(1),
+            changed_at: Some(1),
         };
         rows.request_keys
             .push((new_card.request_key.clone(), card.id));

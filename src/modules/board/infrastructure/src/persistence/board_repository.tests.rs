@@ -57,9 +57,9 @@ fn memory_repository() -> BoardRepository {
 }
 
 #[test]
-fn the_ledger_has_its_own_name_and_two_scripts() {
+fn the_ledger_has_its_own_name_and_three_scripts() {
     assert_eq!(LEDGER_TABLE, "board_schema_version");
-    assert_eq!(SCRIPTS.len(), 2);
+    assert_eq!(SCRIPTS.len(), 3);
 }
 
 #[test]
@@ -141,6 +141,25 @@ fn a_status_outside_the_four_is_refused_by_the_table() {
         [],
     );
     assert!(result.is_err());
+}
+
+/// A long note of characters of one, two, three, and four bytes keeps its
+/// first `BODY_START_CHARACTERS` characters, whole, in the list.
+#[test]
+fn the_list_carries_the_start_of_a_long_multi_byte_note() {
+    let repository = memory_repository();
+    let note: String = "a\u{e9}\u{20ac}\u{1f600}".repeat(NOTE_MAX_CHARS / 4);
+    let card = NewCard {
+        note: CardNote::parse(&note).expect("note"),
+        ..new_card(1, CardStatus::Todo)
+    };
+    repository.insert(&card).expect("insert");
+
+    let listed = repository.list().expect("list");
+
+    let expected: String = note.chars().take(BODY_START_CHARACTERS).collect();
+    assert_eq!(listed[0].body_start, expected);
+    assert_eq!(listed[0].body_start.chars().count(), BODY_START_CHARACTERS);
 }
 
 #[test]
@@ -310,6 +329,7 @@ fn a_database_at_script_one_upgrades_with_the_person_as_changer() {
         )
         .expect("old card");
     connection.execute_batch(SCRIPTS[1]).expect("script two");
+    connection.execute_batch(SCRIPTS[2]).expect("script three");
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let card = repository
         .get(CardId::from_u128(1))
@@ -329,4 +349,90 @@ fn a_changer_kind_outside_the_three_is_refused_by_the_table() {
         [],
     );
     assert!(result.is_err());
+}
+
+const EARLIER_THAN_ANY_WRITE: i64 = 1;
+
+fn stamp_created_at(repository: &BoardRepository, id: CardId) {
+    repository
+        .connection()
+        .execute(
+            "UPDATE board_cards SET created_at = ?1, changed_at = ?1 WHERE id = ?2",
+            params![EARLIER_THAN_ANY_WRITE, id.to_string()],
+        )
+        .expect("stamp");
+}
+
+fn assert_changed_and_kept_creation(card: &Card) {
+    assert_eq!(card.created_at, Some(EARLIER_THAN_ANY_WRITE));
+    assert!(card.changed_at > Some(EARLIER_THAN_ANY_WRITE), "{card:?}");
+}
+
+#[test]
+fn insert_sets_both_times_to_one_moment() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    assert!(card.created_at > Some(EARLIER_THAN_ANY_WRITE), "{card:?}");
+    assert_eq!(card.changed_at, card.created_at);
+    assert_eq!(repository.get(card.id), Ok(Some(card)));
+}
+
+#[test]
+fn an_update_and_a_move_set_changed_at_and_keep_created_at() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    stamp_created_at(&repository, card.id);
+    let renamed = CardPatch {
+        title: Some(CardTitle::parse("renamed").expect("title")),
+        ..CardPatch::default()
+    };
+    let updated = repository
+        .update(card.id, &renamed, &Changer::Person)
+        .expect("update")
+        .expect("card");
+    assert_changed_and_kept_creation(&updated);
+
+    stamp_created_at(&repository, card.id);
+    let moved = repository
+        .update(card.id, &status_patch(CardStatus::Done), &Changer::Person)
+        .expect("move")
+        .expect("card");
+    assert_changed_and_kept_creation(&moved);
+}
+
+#[test]
+fn the_clear_of_a_gone_link_sets_changed_at_and_keeps_created_at() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&linked_card(1, None, Some("agent-1")))
+        .expect("insert");
+    stamp_created_at(&repository, card.id);
+    let cleared = repository
+        .clear_gone_links(&ids(&[]), &ids(&[]))
+        .expect("clear");
+    assert_changed_and_kept_creation(&cleared[0]);
+}
+
+#[test]
+fn a_card_stored_without_times_reads_both_as_none() {
+    let repository = memory_repository();
+    repository
+        .connection()
+        .execute(
+            "INSERT INTO board_cards (id, title, note, status, seq, version, request_key) \
+             VALUES (?1, 'old', '', 'todo', 1, 1, 'key-old')",
+            params![CardId::from_u128(9).to_string()],
+        )
+        .expect("old row");
+    let summary = repository.list().expect("list").remove(0);
+    let card = repository
+        .get(CardId::from_u128(9))
+        .expect("get")
+        .expect("card");
+    assert_eq!((summary.created_at, summary.changed_at), (None, None));
+    assert_eq!((card.created_at, card.changed_at), (None, None));
 }

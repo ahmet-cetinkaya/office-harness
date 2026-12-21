@@ -59,7 +59,9 @@ export {
 } from "./models/archive-outcome";
 export { confirmationText } from "./services/confirmations";
 export {
+  LINE_BREAKS,
   TASK_LINE_MAX_GRAPHEMES,
+  escapeText,
   isBidiFormat,
   taskAge,
   taskLabel,
