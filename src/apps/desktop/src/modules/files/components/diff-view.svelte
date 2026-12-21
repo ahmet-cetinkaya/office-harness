@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
@@ -11,6 +12,11 @@
     type DiffLineKind,
     type DiffTarget,
   } from "../models/file-view";
+  import {
+    keyedLines,
+    nearestKeptKey,
+    type KeyedLine,
+  } from "../models/live-load";
   import type { ViewedDiff } from "../state/file-view.svelte";
 
   interface Props {
@@ -47,6 +53,77 @@
   };
 
   let diffRegion = $state<HTMLDivElement | null>(null);
+  // The row at the top of the region before a live read replaced the lines
+  // (0091/D6): its key, its distance from the top edge, and the rows it sat in.
+  interface TopAnchor {
+    key: string;
+    offset: number;
+    diffId: string;
+    rows: KeyedLine[];
+  }
+  let topAnchor: TopAnchor | null = null;
+  let shownRows: KeyedLine[] = [];
+  const rows = $derived(keyedLines(viewed?.lines ?? []));
+
+  function diffIdOf(diff: ViewedDiff | null): string {
+    return diff === null
+      ? ""
+      : `${diff.target.commit ?? ""}\0${diff.target.path}`;
+  }
+
+  function rowElements(): HTMLElement[] {
+    return [
+      ...(diffRegion?.querySelectorAll<HTMLElement>("[data-line-key]") ?? []),
+    ];
+  }
+
+  function readTopAnchor(): TopAnchor | null {
+    if (diffRegion === null || diffRegion.scrollTop === 0) return null;
+    const regionTop = diffRegion.getBoundingClientRect().top;
+    const top = rowElements().find(
+      (row) => row.getBoundingClientRect().bottom > regionTop,
+    );
+    if (top === undefined) return null;
+    return {
+      key: top.dataset.lineKey ?? "",
+      offset: top.getBoundingClientRect().top - regionTop,
+      diffId: diffIdOf(viewed),
+      rows: shownRows,
+    };
+  }
+
+  function restoreTopAnchor(anchor: TopAnchor): void {
+    const key = nearestKeptKey(anchor.rows, anchor.key, rows);
+    const row = rowElements().find(
+      (element) => element.dataset.lineKey === key,
+    );
+    if (diffRegion === null || row === undefined) return;
+    const regionTop = diffRegion.getBoundingClientRect().top;
+    diffRegion.scrollTop +=
+      row.getBoundingClientRect().top - regionTop - anchor.offset;
+  }
+
+  // Before the lines change the DOM still shows the old rows, so the top row is
+  // read there; after the update it goes back to the same place.
+  $effect.pre(() => {
+    void rows;
+    untrack(() => {
+      topAnchor = readTopAnchor();
+    });
+  });
+
+  $effect(() => {
+    const next = rows;
+    untrack(() => {
+      const anchor = topAnchor;
+      topAnchor = null;
+      shownRows = next;
+      if (anchor !== null && anchor.diffId === diffIdOf(viewed)) {
+        restoreTopAnchor(anchor);
+      }
+    });
+  });
+
   // The diff that Reveal asked for; a reveal re-reads the same target, so a
   // different target is another file, and its diff keeps the focus where it is.
   let revealedTarget = $state.raw<DiffTarget | null>(null);
@@ -107,8 +184,8 @@
       >
         <table class="border-collapse font-mono text-ui text-fg">
           <tbody>
-            {#each viewed.lines as line, index (index)}
-              <tr class={LINE_CLASS[line.kind]}>
+            {#each rows as { key, line } (key)}
+              <tr class={LINE_CLASS[line.kind]} data-line-key={key}>
                 {#if line.kind === "hunk"}
                   <td colspan="4" class="px-3 whitespace-pre">{line.text}</td>
                 {:else}

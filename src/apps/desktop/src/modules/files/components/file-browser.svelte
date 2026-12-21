@@ -10,6 +10,7 @@
   } from "../../code-editor";
   import { formatLoadedAt, visibleLine } from "../models/file-view";
   import type { FileViewState, FileViewTab } from "../state/file-view.svelte";
+  import { liveStatusText } from "../models/live-load";
   import ChangeList from "./change-list.svelte";
   import FileContent from "./file-content.svelte";
   import FileTree from "./file-tree.svelte";
@@ -43,7 +44,20 @@
   );
   let tabList = $state<HTMLElement | null>(null);
 
+  const isChanges = $derived(view.tab === "changes");
+  const liveStatus = $derived(
+    isChanges ? liveStatusText(view.isLivePaused, view.liveDelayMs) : null,
+  );
+
   onMount(() => fileView.startFirstPart());
+
+  // Loads by itself only while the Changes part shows; leaving the part or the
+  // browser stops it (0091/D5).
+  $effect(() => {
+    if (!isChanges) return;
+    fileView.startLive();
+    return () => fileView.stopLive();
+  });
 
   function moveTab(event: KeyboardEvent, index: number): void {
     const last = TABS.length - 1;
@@ -70,7 +84,13 @@
       </p>
     {/if}
     {#if readAt !== null}
-      <p class="shrink-0 text-mut">Loaded at {formatLoadedAt(readAt)}</p>
+      <p class="shrink-0 text-mut">
+        {isChanges ? "Updated" : "Loaded at"}
+        {formatLoadedAt(readAt)}
+      </p>
+    {/if}
+    {#if liveStatus !== null}
+      <p class="shrink-0 text-mut">{liveStatus}</p>
     {/if}
     <Button size="compact" variant="secondary" onclick={fileView.refresh}
       >Refresh</Button

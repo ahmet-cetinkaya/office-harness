@@ -25,6 +25,13 @@ import {
   type FileDiff,
   type FileEntry,
 } from "../models/file-view";
+import {
+  createLiveLoop,
+  isSameDiff,
+  mergeChangedFiles,
+  mergeComparison,
+  MIN_LIVE_DELAY_MS,
+} from "../models/live-load";
 import type { FileViewService } from "../services/file-view-service";
 
 const REQUEST_FAILED = "The office did not answer.";
@@ -193,6 +200,9 @@ export function createFileViewState(
     changes: emptyChangesPart(),
     comparison: emptyComparisonPart(),
     history: emptyHistoryPart(),
+    /** The wait before the next live load, and whether a line selection holds the loads. */
+    liveDelayMs: MIN_LIVE_DELAY_MS,
+    isLivePaused: false,
   });
   let loadGeneration = 0;
   let diffRequest = 0;
@@ -375,6 +385,7 @@ export function createFileViewState(
     view.comparison = emptyComparisonPart();
     view.history = emptyHistoryPart();
     startTab(view.tab);
+    if (isLiveWanted) live.start();
     if (view.tab !== "files") return;
     for (const path of expanded) {
       view.files.expanded[path] = true;
@@ -416,6 +427,34 @@ export function createFileViewState(
     return isAgainstBase() ? view.comparison : view.changes;
   }
 
+  function readDiff(
+    target: DiffTarget,
+    reveal: boolean,
+    isComparison: boolean,
+  ): Promise<FileDiff> {
+    return isComparison
+      ? service.compareDiff(agentId, target.path, reveal)
+      : service.diff(agentId, target, reveal);
+  }
+
+  function readyDiff(
+    target: DiffTarget,
+    diff: FileDiff,
+    revealed: boolean,
+  ): ViewedDiff {
+    return {
+      target,
+      phase: "ready",
+      failure: null,
+      diff,
+      lines:
+        diff.content_base64 === null
+          ? []
+          : parseDiff(decodeContent(diff.content_base64)),
+      revealed,
+    };
+  }
+
   async function requestDiff(
     target: DiffTarget,
     reveal: boolean,
@@ -432,21 +471,9 @@ export function createFileViewState(
       revealed: reveal,
     };
     try {
-      const diff = isComparison
-        ? await service.compareDiff(agentId, target.path, reveal)
-        : await service.diff(agentId, target, reveal);
+      const diff = await readDiff(target, reveal, isComparison);
       if (request !== diffRequest) return;
-      part.viewedDiff = {
-        target,
-        phase: "ready",
-        failure: null,
-        diff,
-        lines:
-          diff.content_base64 === null
-            ? []
-            : parseDiff(decodeContent(diff.content_base64)),
-        revealed: reveal,
-      };
+      part.viewedDiff = readyDiff(target, diff, reveal);
     } catch (rejection) {
       if (request !== diffRequest) return;
       part.viewedDiff = {
@@ -535,9 +562,98 @@ export function createFileViewState(
       void requestDiff(part.viewedDiff.target, true);
   }
 
+  /** Reads the open diff again with its own reveal; only a changed diff replaces the shown one (0091/A9). */
+  async function reloadOpenDiff(
+    part: ChangesPart | ComparisonPart,
+    isComparison: boolean,
+  ): Promise<void> {
+    const shown = part.viewedDiff;
+    if (shown === null || shown.phase !== "ready") return;
+    const request = diffRequest;
+    const diff = await readDiff(shown.target, shown.revealed, isComparison);
+    if (request !== diffRequest || part.viewedDiff !== shown) return;
+    if (isSameDiff(shown.diff, diff)) return;
+    part.viewedDiff = readyDiff(shown.target, diff, shown.revealed);
+  }
+
+  async function reloadChangedList(): Promise<void> {
+    const request = changesRequest;
+    const set = await service.changes(agentId);
+    if (request !== changesRequest) return;
+    const part = view.changes;
+    part.files = mergeChangedFiles(part.files, set.files);
+    part.phase = set.files.length === 0 ? "empty" : "ready";
+    part.failure = null;
+    part.repository = set.repository;
+    part.more = set.more;
+    part.readAt = set.read_at;
+    await reloadOpenDiff(part, false);
+  }
+
+  /** Resolves false for a stopped comparison, which waits for Refresh. */
+  async function reloadComparison(): Promise<boolean> {
+    const request = comparisonRequest;
+    const answer = await service.compare(agentId);
+    if (request !== comparisonRequest) return true;
+    const part = view.comparison;
+    part.answer = mergeComparison(part.answer, answer);
+    part.phase = "ready";
+    part.failure = null;
+    part.readAt = answer.read_at;
+    await reloadOpenDiff(part, true);
+    return answer.state !== "base_missing";
+  }
+
+  /**
+   * One live load of the Changes part: the list and the open diff, replacing
+   * only what differs and dropping no reveal. Resolves false to stop the live
+   * loads. A failed live load keeps what shows and says nothing; the next one
+   * tries again.
+   */
+  async function reloadChanges(): Promise<boolean> {
+    const part = isAgainstBase() ? view.comparison : view.changes;
+    if (view.tab !== "changes" || part.phase === "loading") return true;
+    try {
+      if (isAgainstBase()) return await reloadComparison();
+      await reloadChangedList();
+    } catch {
+      // The shown list stays; see above.
+    }
+    return true;
+  }
+
+  const live = createLiveLoop({
+    load: reloadChanges,
+    isPaused: () => view.isLivePaused,
+    onDelay: (delayMs) => {
+      view.liveDelayMs = delayMs;
+    },
+  });
+  let isLiveWanted = false;
+
+  function startLive(): void {
+    isLiveWanted = true;
+    live.start();
+  }
+
+  function stopLive(): void {
+    isLiveWanted = false;
+    live.stop();
+  }
+
+  /** Held by the line selection of an open diff; its end runs one load at once. */
+  function setLivePaused(isPaused: boolean): void {
+    view.isLivePaused = isPaused;
+    if (!isPaused) live.resume();
+  }
+
   return {
     view,
     canCompare: hasOwnWorktree,
+    startLive,
+    stopLive,
+    setLivePaused,
+    reloadChanges,
     showTab,
     startFirstPart,
     refresh,
