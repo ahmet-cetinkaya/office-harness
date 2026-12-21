@@ -36,6 +36,19 @@ mod unix_scenarios {
     /// a turn that stays quiet for a whole quiet period turns late (0024).
     const TURN_SAFE_QUIET_PERIOD_MS: u64 = 3_000;
     const POLL: Duration = Duration::from_millis(25);
+    /// Every test holds this while it runs. The test that times the status
+    /// against the report (SC-003, one second) takes it alone, so a busy
+    /// runner that is also running the other twelve agents cannot starve the
+    /// server for longer than that budget.
+    static MACHINE: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+    async fn share_the_machine() -> tokio::sync::RwLockReadGuard<'static, ()> {
+        MACHINE.read().await
+    }
+
+    async fn run_alone() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+        MACHINE.write().await
+    }
     const LIMIT: Duration = Duration::from_secs(10);
     /// How long the office may take to type into a run, as long as
     /// `wait_for` allows.
@@ -358,6 +371,7 @@ mod unix_scenarios {
     /// id, in the working folder, by no name and no "latest".
     #[tokio::test]
     async fn us1_a_pi_session_starts_with_a_recorded_id_and_a_pick_continues_that_id() {
+        let _shared = share_the_machine().await;
         let office = open_office(
             FakeClis::new(),
             ServerOptions::default(),
@@ -400,6 +414,7 @@ mod unix_scenarios {
     /// command.
     #[tokio::test]
     async fn us1_a_pi_older_than_1_6_1_runs_as_a_general_command_and_says_why() {
+        let _shared = share_the_machine().await;
         let office = open_office(
             FakeClis::new().with_cli_version("1.6.0"),
             ServerOptions::default(),
@@ -428,6 +443,7 @@ mod unix_scenarios {
     /// session's id, and 0 starts are by name or by latest session.
     #[tokio::test]
     async fn sc002_ten_sessions_have_ten_ids_and_ten_continues_use_their_own_id() {
+        let _shared = share_the_machine().await;
         let office = open_office(
             FakeClis::new(),
             ServerOptions {
@@ -485,6 +501,7 @@ mod unix_scenarios {
     /// reports a run as working, then done, for each prompt.)
     #[tokio::test]
     async fn us2_pi_reports_working_and_done_for_three_prompts_and_blocked_for_one_question() {
+        let _alone = run_alone().await;
         let signal_folder = tempfile::tempdir().expect("signal folder");
         let signal = signal_folder.path().join(ANSWERED_SIGNAL);
         let script = trust_script(&signal, SETTLED_QUESTION_DELAY_MS)
@@ -534,6 +551,7 @@ mod unix_scenarios {
     /// and the details say why.
     #[tokio::test]
     async fn us2_with_the_hook_status_off_the_session_is_estimated_and_says_why() {
+        let _shared = share_the_machine().await;
         let script = PiScript::default().reporting_at_start(&["working"]);
         let office = open_office(FakeClis::new(), ServerOptions::default(), &script).await;
         let mut client = office.client().await;
@@ -705,6 +723,7 @@ mod unix_scenarios {
     /// typed until the person answers it.
     #[tokio::test]
     async fn us3_a_trust_question_holds_every_office_character_until_the_person_answers() {
+        let _shared = share_the_machine().await;
         let signal_folder = tempfile::tempdir().expect("signal folder");
         let signal = signal_folder.path().join(ANSWERED_SIGNAL);
         let environment = tempfile::tempdir().expect("environment folder");
@@ -778,6 +797,7 @@ mod unix_scenarios {
     /// input.
     #[tokio::test]
     async fn us4_a_task_directive_opens_a_named_pi_session_and_a_later_one_reopens_it_by_id() {
+        let _shared = share_the_machine().await;
         let mut team = Team::open(
             &PiScript::default(),
             Some(json!({"startup_prompt": STARTUP_PROMPT})),
@@ -842,6 +862,7 @@ mod unix_scenarios {
     /// the first submitted input of a new session, each name in the store.
     #[tokio::test]
     async fn sc006_ten_task_directives_are_first_inputs_of_new_sessions_with_their_names() {
+        let _shared = share_the_machine().await;
         let mut team = Team::open(&PiScript::default(), None).await;
         let mut ids = Vec::new();
         for number in 1..=TASK_COUNT {
@@ -902,6 +923,7 @@ mod unix_scenarios {
     /// `--name`, and each name is in the fake's store.
     #[tokio::test]
     async fn sc010_twenty_hostile_task_names_run_nothing_and_are_read_as_no_option() {
+        let _shared = share_the_machine().await;
         let mut team = Team::open(&PiScript::default(), None).await;
         let names = hostile_names(Path::new(CANARY));
         assert_eq!(names.len(), HOSTILE_NAME_COUNT);
@@ -1059,6 +1081,7 @@ mod unix_scenarios {
     /// typed, and no agent sleeps.
     #[tokio::test]
     async fn sc004_a_trust_a_setup_and_an_extension_question_hold_all_typing_and_all_sleep() {
+        let _shared = share_the_machine().await;
         for question in [
             PiQuestion::Trust,
             PiQuestion::FirstTimeSetup,
@@ -1081,6 +1104,7 @@ mod unix_scenarios {
     /// office characters are typed.
     #[tokio::test]
     async fn sc004_false_idle_and_done_reports_during_a_dialog_type_nothing() {
+        let _shared = share_the_machine().await;
         let script = PiScript::default()
             .asking(PiQuestion::ExtensionSelect)
             .asking_after_ms(QUESTION_DELAY_MS)
@@ -1104,6 +1128,7 @@ mod unix_scenarios {
     /// the startup prompt and the directives included.
     #[tokio::test]
     async fn sc004_custom_dialogs_without_a_blocked_report_type_nothing() {
+        let _shared = share_the_machine().await;
         let script = PiScript::default().asking_custom_dialog_after_ms(QUESTION_DELAY_MS);
         let mut crowd = Crowd::open(&script).await;
         for agent in crowd.agents.clone() {
