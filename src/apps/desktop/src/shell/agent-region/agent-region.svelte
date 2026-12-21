@@ -124,7 +124,7 @@
 
   // In the one-region layout the agent region hides, so focus goes to the tab.
   async function openFile(agentId: string, path: string): Promise<void> {
-    windowStore.openFileTab({ agentId, path });
+    windowStore.openFileTab({ kind: "file", agentId, path });
     if (windowStore.state.layoutMode !== "one") return;
     await tick();
     focusMiddleHeading();

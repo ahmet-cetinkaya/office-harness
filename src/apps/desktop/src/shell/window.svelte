@@ -20,6 +20,7 @@
   import {
     effectiveChoice,
     needsYouRowsOf,
+    projectNameOf,
     visibleAgents,
     type PanelStore,
   } from "../modules/panel";
@@ -69,8 +70,10 @@
     fileTabKey,
     isSameFileTab,
     originOf,
+    type FileOfAgentTab,
     type FileTab,
     type MiddleView,
+    type WorkspaceTab,
   } from "./window-state";
 
   interface Props {
@@ -99,6 +102,7 @@
 
   // The name shows until the core answers, and when it cannot.
   const MACHINE_NAME_FALLBACK = "This computer";
+  const NO_PROJECT_TEXT = "no project";
   const NEEDS_YOU_ITEM = "needs-you-item";
 
   let {
@@ -243,7 +247,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const filePreviews = new Map<string, FilePreviewState>();
 
-  function filePreviewOf(tab: FileTab): FilePreviewState {
+  function filePreviewOf(tab: FileOfAgentTab): FilePreviewState {
     const key = fileTabKey(tab);
     const existing = filePreviews.get(key);
     if (existing !== undefined) return existing;
@@ -269,11 +273,25 @@
   }
 
   function fileTabItemOf(tab: FileTab): FileTabItem {
+    if (tab.kind === "workspace") return workspaceTabItemOf(tab);
     const name = visibleFileName(tab.path.slice(tab.path.lastIndexOf("/") + 1));
     return {
       tab,
       name,
       label: `${visibleFileName(tab.path)} of ${agentNameOf(tab.agentId)}`,
+      isShown: shownFileTab !== null && isSameFileTab(shownFileTab, tab),
+    };
+  }
+
+  function workspaceTabItemOf(tab: WorkspaceTab): FileTabItem {
+    const agent = office.agents.find((known) => known.id === tab.agentId);
+    const projectName =
+      agent === undefined ? null : projectNameOf(agent, office.projects);
+    const name = `${agent?.name ?? ""} files`;
+    return {
+      tab,
+      name,
+      label: `${name}, ${projectName ?? NO_PROJECT_TEXT}`,
       isShown: shownFileTab !== null && isSameFileTab(shownFileTab, tab),
     };
   }
@@ -458,12 +476,13 @@
         aria-label={shownFileItem?.label ?? VIEW_NAMES[shownView]}
         class="min-w-0 flex-1"
       >
-        {#if shownFileItem !== null}
-          {#key fileTabKey(shownFileItem.tab)}
+        {#if shownFileItem !== null && shownFileItem.tab.kind === "file"}
+          {@const fileTab = shownFileItem.tab}
+          {#key fileTabKey(fileTab)}
             <FilePreview
-              filePreview={filePreviewOf(shownFileItem.tab)}
-              agentName={agentNameOf(shownFileItem.tab.agentId)}
-              path={shownFileItem.tab.path}
+              filePreview={filePreviewOf(fileTab)}
+              agentName={agentNameOf(fileTab.agentId)}
+              path={fileTab.path}
             />
           {/key}
         {:else}
