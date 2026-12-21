@@ -17,6 +17,8 @@ uuid.workspace = true
 [dev-dependencies]
 # Parses the escaped developer instructions of the briefing in a test.
 toml = "1"
+# Pins the default CEO guide to its version in a test.
+sha2.workspace = true
 
 [lints]
 workspace = true

@@ -3,6 +3,7 @@
 use std::sync::Mutex;
 
 use agent_domain::services::{BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables};
+use agent_domain::value_objects::AgentCommand;
 use kernel::{NoRedaction, Timestamp};
 
 use super::*;
@@ -10,6 +11,8 @@ use crate::common::errors::PortError;
 use crate::common::models::BriefingSource;
 
 const GIVEN_AT_MILLIS: i64 = 1_700_000_000_000;
+const KNOWN_COMMAND: &str = "claude";
+const UNKNOWN_COMMAND: &str = "bash";
 
 struct FixedFacts(Mutex<Option<BriefingFacts>>);
 
@@ -90,7 +93,14 @@ impl Fixture {
     }
 
     fn view(&self, is_running: bool) -> BriefingView {
-        self.service.view(self.agent_id, is_running).expect("view")
+        self.view_of_command(is_running, KNOWN_COMMAND)
+    }
+
+    fn view_of_command(&self, is_running: bool, command: &str) -> BriefingView {
+        let command = AgentCommand::parse(command).expect("command");
+        self.service
+            .view(self.agent_id, is_running, &command)
+            .expect("view")
     }
 }
 
@@ -101,6 +111,7 @@ fn facts_named(name: &str) -> BriefingFacts {
         team: None,
         project: "Office".to_owned(),
         persona: None,
+        ceo_guide: None,
         lead: BriefingLead::Person,
         members: Vec::new(),
         may_direct: false,
@@ -195,6 +206,32 @@ fn an_agent_of_an_unknown_kind_shows_no_briefing_with_the_reason() {
 }
 
 #[test]
+fn a_never_started_agent_of_an_unknown_kind_shows_no_briefing_with_the_start_reason() {
+    let fixture = Fixture::new();
+
+    let view = fixture.view_of_command(false, UNKNOWN_COMMAND);
+
+    assert_eq!(view.state, BriefingState::NoBriefing);
+    assert_eq!(view.way, Some(BriefingWay::None));
+    assert_eq!(view.text, "");
+    assert_eq!(view.given_at, None);
+    assert_eq!(
+        view.reason.as_deref(),
+        Some("The program is not a CLI that the office knows")
+    );
+}
+
+#[test]
+fn a_never_started_agent_of_a_known_kind_shows_the_briefing_it_would_get() {
+    let fixture = Fixture::new();
+
+    assert_eq!(
+        fixture.view_of_command(false, KNOWN_COMMAND).state,
+        BriefingState::NeverBriefed
+    );
+}
+
+#[test]
 fn a_shortened_briefing_names_its_cut_parts() {
     let fixture = Fixture::new();
     let text = fixture
@@ -242,9 +279,10 @@ fn an_unknown_agent_is_not_found() {
     let fixture = Fixture::new();
     *fixture.facts.0.lock().expect("facts") = None;
 
+    let command = AgentCommand::parse(KNOWN_COMMAND).expect("command");
     let error = fixture
         .service
-        .view(fixture.agent_id, false)
+        .view(fixture.agent_id, false, &command)
         .expect_err("no agent");
 
     assert!(matches!(error, ApplicationError::NotFound(_)));

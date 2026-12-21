@@ -90,6 +90,27 @@ fn only_a_probe_that_timed_out_or_failed_unexpectedly_runs_again() {
 fn a_start_without_the_shim_keeps_its_reason() {
     assert_eq!(
         protection_of(LaunchOutcome::NotHidden(NotHiddenReason::Windows), Some(1)),
-        Protection::NotHidden(NotHiddenReason::Windows)
+        (Protection::NotHidden(NotHiddenReason::Windows), None)
     );
+}
+
+#[test]
+fn the_pid_file_of_a_shim_that_did_not_report_is_kept_for_the_end_of_the_session() {
+    let folder = tempfile::tempdir().expect("folder");
+    let reported = folder.path().join("reported.confine-pid");
+    let silent = folder.path().join("silent.confine-pid");
+    fs::write(&reported, "1").expect("file");
+    fs::write(&silent, "2").expect("file");
+
+    assert_eq!(
+        remove_unless_status_missing(STARTED, reported.clone()),
+        None
+    );
+    assert_eq!(
+        remove_unless_status_missing("", silent.clone()),
+        Some(silent.clone())
+    );
+
+    assert!(!reported.exists());
+    assert!(silent.exists());
 }

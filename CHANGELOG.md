@@ -24,6 +24,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Temporary agents that do one job and are cleaned up when they finish.
 - Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
 - A task board for you and for CEO and team lead agents.
+- A guide to the office for each CEO agent, after the facts of its briefing. You read it in the "CEO guide" card of Settings, change it only after a confirmation, and restore the default at any time.
 - Schedules that send a directive or start a new temporary agent at a set time.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
 - Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
@@ -36,6 +37,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Reorder the view tabs: press and hold a tab, then drag it to a new place. Escape cancels. With a tab focused, Ctrl+Shift+Left or Right (Cmd+Shift on macOS) moves it. The order of the view tabs stays after a restart.
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 - A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
+- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent in the new agent form or in its Settings tab, and read the briefing that the agent got in its Details tab. The agent can ask the office who it is.
 
 ### Changed
 

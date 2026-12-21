@@ -8,6 +8,7 @@
     isActive,
     NO_PENDING_CHANGE,
     PendingChangeNotice,
+    PersonaEditor,
     type Agent,
     type PendingChange,
   } from "../../modules/agent";
@@ -27,6 +28,7 @@
   const details = $derived(office.details);
   let isDefinitionDirty = $state(false);
   let isAdditionsDirty = $state(false);
+  let isPersonaDirty = $state(false);
 
   let pendingChange = $state<PendingChange>(NO_PENDING_CHANGE);
 
@@ -48,7 +50,7 @@
   }
 
   $effect(() => {
-    isDirty = isDefinitionDirty || isAdditionsDirty;
+    isDirty = isDefinitionDirty || isAdditionsDirty || isPersonaDirty;
   });
 </script>
 
@@ -62,6 +64,13 @@
   />
   <PendingChangeNotice change={pendingChange} oncancel={cancelPendingChange} />
 </section>
+
+<PersonaEditor
+  persona={agent.persona ?? null}
+  isBusy={office.isBusy}
+  onsave={(persona) => controller.savePersona(agent.id, persona)}
+  bind:isDirty={isPersonaDirty}
+/>
 
 {#if details === null || details.phase === "loading"}
   <p role="status" class="text-ui text-mut">Loading the agent's settings.</p>

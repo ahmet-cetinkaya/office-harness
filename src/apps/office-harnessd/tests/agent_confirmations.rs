@@ -33,6 +33,7 @@ struct Fixture {
     ceo: Caller,
     lead_id: String,
     lead: Caller,
+    web: String,
     ops: String,
     olga: String,
     ann: String,
@@ -60,7 +61,7 @@ async fn fixture() -> Fixture {
     let mut client = office.client().await;
     let (ceo_id, ceo) = running_placed(&office, &mut client, "ceo", (Role::Ceo, None), "").await;
     let (lead_id, lead) = running_agent(&office, &mut client, "lead").await;
-    team_led_by(&mut client, "Web", &lead_id).await;
+    let web = team_led_by(&mut client, "Web", &lead_id).await;
     let ann = stopped(&office, &mut client, "Ann").await;
     place(&office, &ann, Role::Member, Some(&lead_id));
     let ben = stopped(&office, &mut client, "Ben").await;
@@ -74,6 +75,7 @@ async fn fixture() -> Fixture {
         ceo,
         lead_id,
         lead,
+        web,
         ops,
         olga,
         ann,
@@ -726,6 +728,18 @@ async fn a_grant_item_marks_agent_changes_and_unapproved_values() {
         "{item}"
     );
 
+    let restored = call(
+        &fixture.ceo,
+        "agent.update",
+        &json!({"agent_id": ben, "command": "ben --person"}),
+    )
+    .await;
+    assert_eq!(restored["ok"], true, "{restored}");
+    let shown = opened(&fixture.ceo, "secret.grant", &grant).await;
+    let item = open_item(&mut fixture.client, &shown).await;
+    assert_eq!(item["command_mark"], "none", "{item}");
+    assert!(item["mark_detail"].is_null(), "{item}");
+
     let created = call(
         &fixture.ceo,
         "agent.create",
@@ -745,6 +759,46 @@ async fn a_grant_item_marks_agent_changes_and_unapproved_values() {
     let item = open_item(&mut fixture.client, &shown).await;
     assert_eq!(item["command_mark"], "never_approved", "{item}");
     assert_eq!(item["folder_mark"], "never_approved", "{item}");
+}
+
+/// N6: an agent that the person makes from a template carries the person's
+/// approved values, so its grant item shows no mark.
+#[tokio::test]
+async fn a_grant_item_of_a_template_made_agent_shows_the_values_as_approved() {
+    let mut fixture = fixture().await;
+    let (lead_id, web) = (fixture.lead_id.clone(), fixture.web.clone());
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    let copied = ok(
+        &mut fixture.client,
+        "template.from_agent",
+        json!({"agent_id": fixture.ann}),
+    )
+    .await;
+    let template = ok(
+        &mut fixture.client,
+        "template.save",
+        json!({"name": "Helper", "kind": "agent", "body": copied["body"]}),
+    )
+    .await;
+    let made = ok(
+        &mut fixture.client,
+        "template.create_agent",
+        json!({"template_id": template["template"]["id"],
+               "place": {"parent_agent_id": lead_id, "team_id": web}}),
+    )
+    .await;
+    let new_agent = made["agent"]["id"].as_str().expect("agent id").to_owned();
+
+    let shown = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &json!({"name": "DEPLOY_KEY", "agent_id": new_agent}),
+    )
+    .await;
+    let item = open_item(&mut fixture.client, &shown).await;
+
+    assert_eq!(item["command_mark"], "none", "{item}");
+    assert_eq!(item["folder_mark"], "none", "{item}");
 }
 
 /// N4: a secret that was deleted between the request and the accept makes the

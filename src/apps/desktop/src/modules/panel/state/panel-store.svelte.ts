@@ -8,6 +8,7 @@ import {
 import { createOfficeStore } from "../../agent";
 import { createOfficeBackupController } from "../../backup";
 import { createBoardController } from "../../board";
+import { createCeoGuideController } from "../../ceo-guide";
 import { createHoldController } from "../../hold";
 import { createNeedsYouController } from "../../needs-you";
 import { createResumeController } from "../../resume";
@@ -27,7 +28,7 @@ import { createWorktreeDependenciesController } from "../../worktree-dependencie
  * notification list with its OS notifications, the holds (0007), Needs you
  * (0008), the resume of interrupted agents (0013), the orphan sweep (0017),
  * the templates (0009), the waiting lists (0058), and the office backup
- * (0061). `terminalAgentId` names the agent whose Terminal tab shows, which
+ * (0061), and the CEO guide (0073). `terminalAgentId` names the agent whose Terminal tab shows, which
  * the attention rule needs (0031 D9).
  */
 export function createPanelStore(
@@ -64,6 +65,7 @@ export function createPanelStore(
   const schedules = createSchedulesController(client);
   const worktreeDependencies = createWorktreeDependenciesController(client);
   const hookStatus = createHookStatusController(client);
+  const ceoGuide = createCeoGuideController(client);
   const token = createTokenController(client);
   const protection = createProtectionController(client);
   const backup = createOfficeBackupController(client);
@@ -96,6 +98,7 @@ export function createPanelStore(
     schedules,
     worktreeDependencies,
     hookStatus,
+    ceoGuide,
     token,
     protection,
     templates,

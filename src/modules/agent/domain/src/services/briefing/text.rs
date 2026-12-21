@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use kernel::{AgentId, TextRedactor, visible_text};
+use kernel::{AgentId, TextRedactor, visible_lines, visible_text};
 
 use crate::enums::AgentStatus;
 
@@ -84,6 +84,8 @@ pub struct BriefingFacts {
     pub team: Option<String>,
     pub project: String,
     pub persona: Option<String>,
+    /// The CEO guide in force, set for a CEO and for no other role (0073).
+    pub ceo_guide: Option<String>,
     pub lead: BriefingLead,
     /// The direct members that are not archived, in tree order.
     pub members: Vec<BriefingMember>,
@@ -102,11 +104,15 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
         persona: facts
             .persona
             .as_deref()
-            .and_then(|text| persona_text(text, redactor)),
+            .and_then(|text| shown_lines(text, redactor)),
         lead: lead_line(&facts.lead, &shown),
         members: members_part(facts, &shown),
         rules: rule_lines(&facts.helper),
         requests: request_parts(&facts.helper.cli),
+        guide: facts
+            .ceo_guide
+            .as_deref()
+            .and_then(|text| shown_lines(text, redactor)),
     };
     fit(&parts)
 }
@@ -124,15 +130,14 @@ fn identity_line(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Strin
     )
 }
 
-/// The persona with its line feeds kept and every other control character
-/// shown; `None` for a persona that is blank.
-pub(super) fn persona_text(persona: &str, redactor: &dyn TextRedactor) -> Option<String> {
-    let redacted = redactor.redact_text(persona);
+/// A typed text (the persona or the CEO guide) with its line feeds kept and
+/// every other control character shown; `None` for a text that is blank.
+pub(super) fn shown_lines(text: &str, redactor: &dyn TextRedactor) -> Option<String> {
+    let redacted = redactor.redact_text(text);
     if redacted.trim().is_empty() {
         return None;
     }
-    let lines: Vec<String> = redacted.split('\n').map(visible_text).collect();
-    Some(lines.join("\n"))
+    Some(visible_lines(&redacted))
 }
 
 fn lead_line(lead: &BriefingLead, shown: &dyn Fn(&str) -> String) -> String {

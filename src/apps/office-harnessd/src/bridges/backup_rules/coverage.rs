@@ -182,6 +182,12 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
         "agent_given_briefings",
         TableCoverage::NotCarried("the briefing of a session; the next start gives a new one"),
     ),
+    (
+        "agent_ceo_guide",
+        TableCoverage::NotCarried(
+            "an office-wide text of this app; a restored office starts with the default guide",
+        ),
+    ),
     ("hierarchy_kept_entries", RUNTIME_TABLE),
     (
         "hierarchy_teams",

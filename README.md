@@ -85,7 +85,7 @@ The full walk-through is in [Using the app](docs/using-the-app.md).
 
 ## Documentation
 
-- [Using the app](docs/using-the-app.md): the terminal, keyboard shortcuts, Needs you, the task line, files, and the task board.
+- [Using the app](docs/using-the-app.md): the terminal, keyboard shortcuts, Needs you, the task line, the persona and briefing of an agent, files, and the task board.
 - [Organizing agents](docs/organizing-agents.md): the hierarchy, templates, holds and limits, worktrees, temporary agents, and schedules.
 - [Agent lifecycle](docs/agent-lifecycle.md): resume, idle sleep, and start at login.
 - [Supported CLIs](docs/supported-clis.md) and the [agent API](docs/agent-api.md).
