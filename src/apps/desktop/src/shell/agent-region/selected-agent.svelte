@@ -9,7 +9,11 @@
   } from "../../modules/agent";
   import { ArchiveDialog } from "../../modules/organization";
   import { openInEditor } from "../../core/api";
-  import { FileBrowser } from "../../modules/files";
+  import {
+    createFileViewService,
+    createFileViewState,
+    FileBrowser,
+  } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
   import { AGENT_TABS, type AgentTab } from "../../modules/notification";
@@ -269,15 +273,19 @@
         <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
       {/key}
     {:else}
+      <!-- Until the Files agent tab goes (0091/T4), the browser gets a fresh state. -->
       <FileBrowser
         client={store.office.client}
-        agentId={agent.id}
-        {onopenfile}
+        fileView={createFileViewState(
+          createFileViewService(store.office.client),
+          agent.id,
+          onopenfile,
+          agent.worktree != null,
+        )}
         projectFolder={office.projects.find(
           (project) => project.id === agent.project_id,
         )?.folder ?? null}
         launchEditor={openInEditor}
-        worktree={agent.worktree ?? null}
       />
     {/if}
   </div>

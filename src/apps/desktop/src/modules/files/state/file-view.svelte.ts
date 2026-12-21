@@ -9,6 +9,7 @@ import {
 import {
   decodeContent,
   hasInvalidName,
+  hasStartedPart,
   isFolderEntry,
   LINK_BROKEN_TEXT,
   LINK_OUTSIDE_TEXT,
@@ -352,6 +353,11 @@ export function createFileViewState(
     startTab(tab);
   }
 
+  /** A browser that mounts again finds its parts as they were (0091/D3). */
+  function startFirstPart(): void {
+    if (!hasStartedPart(startedTabs)) showTab("files");
+  }
+
   function refresh(): void {
     const expanded = Object.keys(view.files.expanded).filter(
       (path) => view.files.expanded[path],
@@ -533,6 +539,7 @@ export function createFileViewState(
     view,
     canCompare: hasOwnWorktree,
     showTab,
+    startFirstPart,
     refresh,
     toggleFolder,
     setExpanded,

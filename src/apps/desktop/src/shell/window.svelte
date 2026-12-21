@@ -1,14 +1,19 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { setContext, tick, untrack, type Snippet } from "svelte";
-  import { readMachineName } from "../core/api";
+  import { openInEditor, readMachineName } from "../core/api";
   import {
     createFileTabPreview,
+    createFileViewService,
+    createFileViewState,
+    FileBrowser,
     FilePreview,
     visibleFileName,
     type FilePreviewState,
+    type FileViewState,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
+  import type { Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { MenuAnchor } from "../modules/organization";
@@ -260,11 +265,45 @@
     return created;
   }
 
-  // A closed tab ends its reveal (0039/FR-004).
+  // One file view per open workspace tab, so its parts last while the tab
+  // does not show (0091/D3). A plain cache, like the previews.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const workspaceViews = new Map<string, FileViewState>();
+
+  function workspaceViewOf(tab: WorkspaceTab, agent: Agent): FileViewState {
+    const key = fileTabKey(tab);
+    const existing = workspaceViews.get(key);
+    if (existing !== undefined) return existing;
+    const created = createFileViewState(
+      createFileViewService(store.office.client),
+      tab.agentId,
+      (path) => openFileOfAgent(tab.agentId, path),
+      agent.worktree !== null && agent.worktree !== undefined,
+    );
+    workspaceViews.set(key, created);
+    return created;
+  }
+
+  // Focus stays on the tree row, so the opening is announced (0039 A5).
+  function openFileOfAgent(agentId: string, path: string): void {
+    windowStore.openFileTab({ kind: "file", agentId, path });
+    onannounce(`${visibleFileName(path)} opened in a tab.`);
+  }
+
+  function projectFolderOf(agent: Agent): string | null {
+    return (
+      office.projects.find((project) => project.id === agent.project_id)
+        ?.folder ?? null
+    );
+  }
+
+  // A closed tab ends its reveal (0039/FR-004) and drops its file view.
   $effect(() => {
     const openKeys = new Set(windowStore.state.fileTabs.map(fileTabKey));
-    for (const key of filePreviews.keys()) {
-      if (!openKeys.has(key)) filePreviews.delete(key);
+    for (const cache of [filePreviews, workspaceViews]) {
+      for (const key of cache.keys()) {
+        if (!openKeys.has(key)) cache.delete(key);
+      }
     }
   });
 
@@ -485,6 +524,21 @@
               path={fileTab.path}
             />
           {/key}
+        {:else if shownFileItem !== null}
+          {@const workspaceTab = shownFileItem.tab}
+          {@const agent = office.agents.find(
+            (known) => known.id === workspaceTab.agentId,
+          )}
+          {#if agent !== undefined && workspaceTab.kind === "workspace"}
+            {#key fileTabKey(workspaceTab)}
+              <FileBrowser
+                client={store.office.client}
+                fileView={workspaceViewOf(workspaceTab, agent)}
+                projectFolder={projectFolderOf(agent)}
+                launchEditor={openInEditor}
+              />
+            {/key}
+          {/if}
         {:else}
           {@render middle(building)}
         {/if}

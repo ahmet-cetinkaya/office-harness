@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
   import type { CoreClient } from "../../../core/api";
   import {
@@ -10,11 +9,7 @@
     type EditorLauncher,
   } from "../../code-editor";
   import { formatLoadedAt, visibleLine } from "../models/file-view";
-  import { createFileViewService } from "../services/file-view-service";
-  import {
-    createFileViewState,
-    type FileViewTab,
-  } from "../state/file-view.svelte";
+  import type { FileViewState, FileViewTab } from "../state/file-view.svelte";
   import ChangeList from "./change-list.svelte";
   import FileContent from "./file-content.svelte";
   import FileTree from "./file-tree.svelte";
@@ -22,15 +17,12 @@
 
   interface Props {
     client: CoreClient;
-    agentId: string;
-    /** Opens a file of this agent in a tab of the window (0039). */
-    onopenfile: (path: string) => void;
+    /** The state of this agent's file view; its owner keeps it while the browser is hidden (0091/D3). */
+    fileView: FileViewState;
     /** The folder of the agent's project, or null for an agent without one. */
     projectFolder: string | null;
     /** Opens a folder in the person's code editor (0043). */
     launchEditor: EditorLauncher;
-    /** The agent's own worktree, or null: only then is "Against base" offered (0062). */
-    worktree: { base: string; branch: string } | null;
   }
 
   const TABS: { id: FileViewTab; label: string }[] = [
@@ -39,33 +31,10 @@
     { id: "history", label: "History" },
   ];
 
-  let {
-    client,
-    agentId,
-    onopenfile,
-    projectFolder,
-    launchEditor,
-    worktree,
-  }: Props = $props();
+  let { client, fileView, projectFolder, launchEditor }: Props = $props();
 
   const uid = $props.id();
-  // The browser mounts for one agent, so both are first values.
   // svelte-ignore state_referenced_locally
-  const fileView = createFileViewState(
-    createFileViewService(client),
-    agentId,
-    openFile,
-    worktree !== null,
-  );
-  let openedAnnouncement = $state<string | null>(null);
-  let openedCount = $state(0);
-
-  // Focus stays on the tree row, so the opening is announced (0039 A5).
-  function openFile(path: string): void {
-    onopenfile(path);
-    openedAnnouncement = `${visibleLine(path)} opened in a tab.`;
-    openedCount += 1;
-  }
   const view = fileView.view;
   const readAt = $derived(
     view.tab === "changes" && view.choice === "against_base"
@@ -74,7 +43,7 @@
   );
   let tabList = $state<HTMLElement | null>(null);
 
-  onMount(() => fileView.showTab("files"));
+  onMount(() => fileView.startFirstPart());
 
   function moveTab(event: KeyboardEvent, index: number): void {
     const last = TABS.length - 1;
@@ -93,11 +62,6 @@
 </script>
 
 <section aria-label="Files" class="flex min-h-0 flex-1 flex-col gap-3">
-  <Announcer
-    announcement={openedAnnouncement}
-    role="status"
-    count={openedCount}
-  />
   <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui text-fg">
     {#if view.root !== null}
       <p class="min-w-0 flex-1 break-all">

@@ -33,6 +33,13 @@ const TRAILING_CARRIAGE_RETURN = /\r$/;
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 const KIBIBYTE = 1024;
 
+/** A file view that started a part keeps it; a browser that mounts again does not start Files over (0091/D3). */
+export function hasStartedPart(
+  startedParts: Readonly<Record<string, boolean>>,
+): boolean {
+  return Object.values(startedParts).some(Boolean);
+}
+
 export type EntryKind = "folder" | "file" | "link" | "other";
 export type LinkTarget = "folder" | "file" | "other" | "outside" | "broken";
 
