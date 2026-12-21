@@ -953,6 +953,10 @@ impl FileView for FakeFileView {
         never_called()
     }
 
+    fn check_contained(&self, _: &std::path::Path, _: &RelativePath) -> Result<(), FileViewError> {
+        never_called()
+    }
+
     fn changes(&self, _: &std::path::Path) -> Result<ChangeList, FileViewError> {
         never_called()
     }

@@ -62,6 +62,13 @@ pub trait FileView: Send + Sync {
         reveal: bool,
     ) -> Result<FileContent, FileViewError>;
 
+    /// Checks that `path` stays inside the root once its links are resolved.
+    /// The path need not exist.
+    ///
+    /// # Errors
+    /// `Refused` outside the root, `Failed` when the root cannot be resolved.
+    fn check_contained(&self, root: &Path, path: &RelativePath) -> Result<(), FileViewError>;
+
     /// # Errors
     /// `Failed` when git is not available or does not answer.
     fn changes(&self, root: &Path) -> Result<ChangeList, FileViewError>;

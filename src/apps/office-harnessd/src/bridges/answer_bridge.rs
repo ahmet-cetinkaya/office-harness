@@ -144,7 +144,7 @@ impl AnswerBridge {
         match self.check_and_queue(request) {
             Ok(Accepted { queued, wakes }) => {
                 self.outcomes.accepted(&queued.entry, queued.position);
-                let shown = self.shown_place(request.agent_id, &queued);
+                let shown = shown_place(&self.handler, request.agent_id, &queued);
                 self.start_wake_if_waiting(&queued, wakes);
                 Ok(shown)
             }
@@ -296,28 +296,6 @@ impl AnswerBridge {
         }
     }
 
-    /// The place and reason of the answer as the waiting list shows them; an
-    /// answer that is typed already has no more to wait for.
-    fn shown_place(&self, agent_id: AgentId, queued: &QueuedAnswer) -> AcceptedAnswer {
-        let listed = self.handler.waiting_list(agent_id).ok().and_then(|list| {
-            list.entries
-                .into_iter()
-                .find(|listed| listed.entry_id == queued.entry.entry_id)
-        });
-        match listed {
-            Some(listed) => AcceptedAnswer {
-                place: listed.place,
-                reason: listed.reason,
-                waits_for_wake: listed.waits_for_wake,
-            },
-            None => AcceptedAnswer {
-                place: queued.position,
-                reason: ListedReason::BeingTyped,
-                waits_for_wake: false,
-            },
-        }
-    }
-
     fn store_failure(&self, cause: &str) -> AnswerFailure {
         self.log
             .error(&format!("an answer could not be checked: {cause}"));
@@ -331,6 +309,32 @@ impl AnswerBridge {
         if agent_exists {
             self.outcomes.refused(agent_id, failure.reason());
         }
+    }
+}
+
+/// The place and reason of a queued person message as the waiting list shows
+/// them; one that is typed already has no more to wait for.
+pub(super) fn shown_place(
+    handler: &SendDirectiveHandler,
+    agent_id: AgentId,
+    queued: &QueuedAnswer,
+) -> AcceptedAnswer {
+    let listed = handler.waiting_list(agent_id).ok().and_then(|list| {
+        list.entries
+            .into_iter()
+            .find(|listed| listed.entry_id == queued.entry.entry_id)
+    });
+    match listed {
+        Some(listed) => AcceptedAnswer {
+            place: listed.place,
+            reason: listed.reason,
+            waits_for_wake: listed.waits_for_wake,
+        },
+        None => AcceptedAnswer {
+            place: queued.position,
+            reason: ListedReason::BeingTyped,
+            waits_for_wake: false,
+        },
     }
 }
 

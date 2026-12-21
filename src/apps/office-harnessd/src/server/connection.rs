@@ -21,6 +21,7 @@ use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::pending_own_change::{answer_pending_change, is_pending_change_request};
 use super::protection_requests::ProtectionGateway;
+use super::references_requests::ReferencesGateway;
 use super::restart_signal::RESTART_REQUEST;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -262,6 +263,15 @@ async fn answer_request(
             let state = state.clone();
             spawn_answer(responses.clone(), async move {
                 answer_pending_change(&state, request).await
+            });
+            return Ok(());
+        }
+        // Ahead of the agent gateway, which takes every `agent.` request that
+        // no other module owns (0091/D13).
+        Some(request) if ReferencesGateway::accepts(&request.kind) => {
+            let references = state.references.clone();
+            spawn_answer(responses.clone(), async move {
+                references.handle(request).await
             });
             return Ok(());
         }
