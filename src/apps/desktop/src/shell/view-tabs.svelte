@@ -463,7 +463,9 @@
           <button
             type="button"
             data-view-tab
-            data-file-tab={item.tab.path}
+            data-file-tab={item.tab.kind === "file"
+              ? item.tab.path
+              : "workspace"}
             aria-label={item.label}
             aria-current={item.isShown ? "page" : undefined}
             aria-keyshortcuts={MOVE_KEYS}

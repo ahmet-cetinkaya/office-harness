@@ -5,10 +5,12 @@
 
 mod api_error;
 mod app_icon;
+mod body_links;
 mod channels;
 mod code_editor;
 mod commands;
 mod connection;
+mod navigation_guard;
 mod office_files;
 mod office_transfer;
 mod repository_links;
@@ -21,6 +23,8 @@ use tauri::Manager;
 
 fn main() {
     let result = tauri::Builder::default()
+        // No page outside the app loads in the window (0090/FR-005).
+        .plugin(navigation_guard::plugin())
         // OS notifications for the agent events (0003, D7).
         .plugin(tauri_plugin_notification::init())
         // The save and open dialogs for the template files (0009, D6). Only
@@ -53,6 +57,7 @@ fn main() {
             commands::export_templates_file,
             commands::import_templates_file,
             commands::open_repository_link,
+            commands::open_body_link,
             commands::open_in_editor,
             commands::pick_folder,
             commands::set_app_icon,

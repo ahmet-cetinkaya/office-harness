@@ -17,6 +17,7 @@ export type { ConnectionState } from "./generated/ConnectionState";
 export {
   createTauriCoreClient,
   openInEditor,
+  openBodyLink,
   openRepositoryLink,
   readAppVersion,
   pickFolder,

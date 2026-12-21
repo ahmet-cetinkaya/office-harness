@@ -3,7 +3,7 @@
 use agent_application::common::models::{AdditionsView, TaskSessionLine};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{ProjectId, TaskText};
+use agent_domain::value_objects::{ProjectId, TaskText, setup_position};
 use kernel::AgentId;
 use serde_json::{Map, Value};
 use wire::Event;
@@ -101,6 +101,17 @@ pub fn system_prompt_changed_event(agent_id: AgentId) -> Event {
     let mut fields = Map::new();
     fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
     Event::new("agent.system_prompt.changed", fields)
+}
+/// `setup.changed`: every window, the one that wrote the state included,
+/// learns the state word and the step of the first-run setup (0078 D2). The
+/// step is null while the setup is not started.
+#[must_use]
+pub fn setup_changed_event(stored_state: &str) -> Event {
+    let (state, step) = setup_position(stored_state);
+    let mut fields = Map::new();
+    fields.insert("state".to_owned(), Value::String(state));
+    fields.insert("step".to_owned(), step.map_or(Value::Null, Value::String));
+    Event::new("setup.changed", fields)
 }
 
 #[cfg(test)]

@@ -85,7 +85,8 @@ describe("last view parse", () => {
     expect(stored("terminal")).toBe("terminal");
     expect(stored("details")).toBe("details");
     expect(stored("settings")).toBe("settings");
-    expect(stored("files")).toBe("files");
+    // The Files agent tab is gone (0091), so a stored one shows the terminal.
+    expect(stored("files")).toBe("terminal");
     expect(stored("browser")).toBe("terminal");
     expect(stored(7)).toBe("terminal");
     expect(stored(undefined)).toBe("terminal");

@@ -71,6 +71,9 @@ pub enum Origin {
     /// The line that tells an agent the outcome of its confirmation request
     /// (0074 D4); `text` holds ids and fixed words only, never a name.
     OfficeNotice { text: String },
+    /// The list of interrupted and asleep agents that a CEO reads after a
+    /// server start (0088/FR-006). It wakes nobody, and a restart drops it.
+    StartupReport { text: String },
     /// An update to the agent's briefing (0068/D8).
     BriefingUpdate,
 }
@@ -134,6 +137,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::OfficeNotice { .. }
+            | Self::StartupReport { .. }
             | Self::BriefingUpdate => None,
         }
     }
@@ -156,6 +160,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::OfficeNotice { .. }
+            | Self::StartupReport { .. }
             | Self::BriefingUpdate => None,
         }
     }
@@ -172,6 +177,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::OfficeNotice { .. }
+            | Self::StartupReport { .. }
             | Self::BriefingUpdate => None,
         }
     }

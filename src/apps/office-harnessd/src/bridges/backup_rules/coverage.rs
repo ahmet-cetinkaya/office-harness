@@ -140,6 +140,12 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
                     "added after format version 1; a later format version carries it",
                 ),
             ),
+            (
+                "keep_awake",
+                Coverage::NotCarried(
+                    "backup format v1 stays unchanged; a restored CEO gets the default on",
+                ),
+            ),
         ]),
     ),
     (
@@ -190,6 +196,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("agent_finished_temps", RUNTIME_TABLE),
     ("agent_maintenance", RUNTIME_TABLE),
     ("agent_task_deliveries", RUNTIME_TABLE),
+    ("agent_keep_awake", RUNTIME_TABLE),
     (
         "agent_given_briefings",
         TableCoverage::NotCarried("the briefing of a session; the next start gives a new one"),
@@ -302,6 +309,18 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("changed_by", COUNTER),
             ("changed_by_name", COUNTER),
             ("revision", COUNTER),
+            (
+                "created_at",
+                Coverage::NotCarried(
+                    "an imported card shows its time as not known; a later format version carries it",
+                ),
+            ),
+            (
+                "changed_at",
+                Coverage::NotCarried(
+                    "an imported card shows its time as not known; a later format version carries it",
+                ),
+            ),
         ]),
     ),
     ("secret_secrets", SECRET_TABLE),
@@ -360,6 +379,7 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("terminal_appearance", MACHINE_SETTING),
     ("agents_change_structure", NOT_YET_CARRIED),
     ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
+    ("setup_state", MACHINE_SETTING),
 ];
 
 const OFFICE_FILE: Coverage = Coverage::NotCarried("a file of this office on this machine");

@@ -22,7 +22,7 @@ use agent_presentation::{
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
 use hierarchy_application::queries::tree::RowPlace;
-use hierarchy_domain::Hold;
+use hierarchy_domain::{Hold, Role};
 use hierarchy_presentation::{
     CAUSE_AGENT_PLACED, CAUSE_AGENT_UNPLACED, CAUSE_SUBTREE_DELETED, CAUSE_SUBTREE_STOPPED,
     tree_event,
@@ -41,6 +41,7 @@ use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
 use super::hook_events::hook_json;
 use super::idle_sleep_run::IdleSetting;
+use super::keep_awake_state::{KeepAwakeStates, fill_keep_awake_states};
 use super::options_retry_run::GatewayRetries;
 use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
@@ -109,6 +110,10 @@ const START_REQUEST: &str = "agent.start";
 const CANCEL_PENDING_REQUEST: &str = "agent.cancel_pending_change";
 const ARCHIVED_PENDING_REASON: &str = "the agent was archived";
 const CANCELLED_PENDING_REASON: &str = "the person cancelled the change";
+
+/// The person's request for the keep-awake switch of a CEO (0088 FR-001).
+const KEEP_AWAKE_REQUEST: &str = "agent.keep_awake.set";
+const NOT_A_CEO_REFUSAL: &str = "only a CEO has the keep-awake switch";
 
 const NO_TEMPS: &str = "temps are not available";
 
@@ -195,6 +200,9 @@ pub struct AgentGateway {
     /// What the reports of `claude` sessions say, merged into each agent's
     /// answer as `hook` (0024).
     hooks: Option<HookSessions>,
+    /// The keep-awake state of each CEO, merged into each agent's answer as
+    /// `keep_awake_state` (0088/FR-005).
+    keep_awake_states: Option<KeepAwakeStates>,
     /// The schedule bridge, which the server connects after it built the
     /// gateway that the bridge wakes agents through (0025 D13).
     schedules: Arc<OnceLock<ScheduleBridge>>,
@@ -251,6 +259,7 @@ impl AgentGateway {
             sign_in: None,
             temps: None,
             hooks: None,
+            keep_awake_states: None,
             schedules: Arc::default(),
             secrets: None,
             board: None,
@@ -302,6 +311,13 @@ impl AgentGateway {
     #[must_use]
     pub fn with_hook_sessions(mut self, hooks: HookSessions) -> Self {
         self.hooks = Some(hooks);
+        self
+    }
+
+    /// Puts the `keep_awake_state` of 0088 into every agent answer.
+    #[must_use]
+    pub fn with_keep_awake_states(mut self, states: KeepAwakeStates) -> Self {
+        self.keep_awake_states = Some(states);
         self
     }
 
@@ -720,6 +736,11 @@ impl AgentGateway {
             self.raise(disk_failure.as_deref());
             return response.into();
         }
+        if request.kind == KEEP_AWAKE_REQUEST
+            && let Some(refusal) = self.keep_awake_refusal(request)
+        {
+            return refusal.into();
+        }
         // Held to the end of the request, which includes the start of a new
         // temp, so the watcher never judges the temp before its start.
         let _creating = self
@@ -778,20 +799,7 @@ impl AgentGateway {
             self.forget_deleted_agents();
         }
         self.record_refused_person_create(request, &response);
-        if let Some(minutes) = kept_idle_minutes(request, &response) {
-            // The change applies at once, not at the next round (0018/FR-001).
-            if let Some(setting) = self.idle_setting.get() {
-                setting.apply(minutes);
-            }
-        }
-        if switched_agent_schedules_off(request, &response) {
-            // Every agent-made schedule that is on goes off with the setting
-            // (0035/FR-008); the setting is already stored, so a request of an
-            // agent that follows is refused.
-            if let Some(schedules) = self.schedules.get() {
-                schedules.switch_off_agent_schedules();
-            }
-        }
+        self.apply_kept_settings(request, &response);
         if request.kind == PROJECT_DELETE_REQUEST && matches!(response, Response::Success { .. }) {
             self.stale_project_items(request);
         }
@@ -805,6 +813,7 @@ impl AgentGateway {
         }
         self.add_last_lines(&mut response);
         self.add_hook_states(&mut response);
+        self.add_keep_awake_states(&mut response);
         if request.kind.starts_with(AGENT_PREFIX) {
             self.add_places(&mut response);
         }
@@ -830,12 +839,53 @@ impl AgentGateway {
         }
     }
 
+    /// A kept setting that applies at once: the idle time, and the switch of
+    /// the schedules that agents made.
+    fn apply_kept_settings(&self, request: &Request, response: &Response) {
+        if let Some(minutes) = kept_idle_minutes(request, response) {
+            // The change applies at once, not at the next round (0018/FR-001).
+            if let Some(setting) = self.idle_setting.get() {
+                setting.apply(minutes);
+            }
+        }
+        if switched_agent_schedules_off(request, response) {
+            // Every agent-made schedule that is on goes off with the setting
+            // (0035/FR-008); the setting is already stored, so a request of an
+            // agent that follows is refused.
+            if let Some(schedules) = self.schedules.get() {
+                schedules.switch_off_agent_schedules();
+            }
+        }
+    }
+
     /// The open items that asked to delete the project become stale.
     fn stale_project_items(&self, request: &Request) {
         if let Some(project_id) = request.fields.get("project_id").and_then(Value::as_str) {
             self.needs_you
                 .stale_confirmations_of_target(project_id, PROJECT_DELETED_REASON);
         }
+    }
+
+    /// The refusal of a keep-awake switch for an agent that is no CEO of the
+    /// tree. The agent store has no role, so the role check sits here. An id
+    /// that is missing or not valid goes on to the handler, which names it.
+    fn keep_awake_refusal(&self, request: &Request) -> Option<Response> {
+        let agent = AgentId::from_uuid_text(request.fields.get("agent_id")?.as_str()?)?;
+        let rows = match self.hierarchy.store_snapshot() {
+            Ok(rows) => rows,
+            Err(error) => {
+                self.raise(Some(&error.to_string()));
+                return Some(Response::failure(
+                    request.id,
+                    ErrorCode::Internal,
+                    error.to_string(),
+                ));
+            }
+        };
+        let is_ceo = rows
+            .iter()
+            .any(|row| row.agent_id == agent && matches!(row.role, Some(Role::Ceo)));
+        (!is_ceo).then(|| Response::failure(request.id, ErrorCode::Invalid, NOT_A_CEO_REFUSAL))
     }
 
     /// A temp create of the person that fails makes no agent, so the refusal
@@ -1023,6 +1073,17 @@ impl AgentGateway {
             return;
         };
         fill_hook_states(result, &|agent_id| hooks.state(agent_id));
+    }
+
+    /// Fills `keep_awake_state` into every agent object the response
+    /// carries (0088/FR-005). The live updates arrive as `keep_awake.changed`
+    /// events.
+    fn add_keep_awake_states(&self, response: &mut Response) {
+        let (Some(states), Response::Success { result, .. }) = (&self.keep_awake_states, response)
+        else {
+            return;
+        };
+        fill_keep_awake_states(result, &|agent_id| states.get(agent_id));
     }
 
     /// Fills `archive.last_place` into every archived agent object the
@@ -1248,7 +1309,7 @@ pub(super) fn fill_places(result: &mut Value, places: &HashMap<AgentId, RowPlace
 
 /// The agent objects of a response result: the list is an array of
 /// agents, every other agent response is one agent.
-fn agent_objects(result: &mut Value) -> Vec<&mut Value> {
+pub(super) fn agent_objects(result: &mut Value) -> Vec<&mut Value> {
     match result {
         Value::Array(agents) => agents.iter_mut().collect(),
         agent @ Value::Object(_) => vec![agent],

@@ -124,6 +124,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::SystemPromptRestore => ActionKind::SystemPromptRestore,
         AgentAction::ExpertModeOn => ActionKind::ExpertModeOn,
         AgentAction::ExpertModeOff => ActionKind::ExpertModeOff,
+        AgentAction::KeepAwakeChange => ActionKind::KeepAwakeChange,
         AgentAction::GuideChange => ActionKind::GuideChange,
         AgentAction::TaskSessionOpened => ActionKind::TaskSessionOpened,
         AgentAction::TaskSessionNamed => ActionKind::TaskSessionNamed,

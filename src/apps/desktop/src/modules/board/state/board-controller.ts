@@ -257,8 +257,15 @@ export function createBoardController(
     if (removed.has(card.id)) return false;
     const stored = confirmed.get(card.id);
     if (stored !== undefined && stored.revision > card.revision) return false;
-    confirmed.set(card.id, card);
+    confirmed.set(card.id, withKnownExcerpt(card, stored));
     return true;
+  }
+
+  /** An answer without the start of the body never clears the excerpt; the
+   * change event that follows a kept change brings the new one. */
+  function withKnownExcerpt(card: Card, stored: Card | undefined): Card {
+    if (card.excerpt !== null) return card;
+    return { ...card, excerpt: stored?.excerpt ?? "" };
   }
 
   /** The cards that the board view shows now, under the project choice. */

@@ -49,7 +49,7 @@ describe("open an agent", () => {
   test("shows the Terminal tab, reads the agent, and keeps the view", () => {
     const start = showAgentTab(
       openView(initialWindowState(), "tasks"),
-      "files",
+      "settings",
     );
     const { actions, calls, shown, state } = setup(start);
     actions.open("a", { kind: "desk", id: "a" });
@@ -120,13 +120,13 @@ describe("show an agent tab", () => {
 
   test("another tab reads nothing", () => {
     const { actions, calls } = setup(selectAgent(initialWindowState(), "a"));
-    actions.showTab("files");
+    actions.showTab("settings");
     expect(calls).toEqual([]);
   });
 
   test("the Terminal tab with no agent reads nothing", () => {
     const { actions, calls } = setup(
-      showAgentTab(initialWindowState(), "files"),
+      showAgentTab(initialWindowState(), "settings"),
     );
     actions.showTab("terminal");
     expect(calls).toEqual([]);

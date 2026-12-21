@@ -14,7 +14,7 @@ import {
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openFilesAction, openView } from "./support/navigation";
 import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
@@ -37,7 +37,6 @@ function agent(id = "agent-ada"): Agent {
   };
 }
 
-const AGENT_PARTS = "Agent parts";
 const FILE_VIEW_PARTS = "File view parts";
 
 /** A tab of the file view's own tab list, not of the agent region's. */
@@ -61,14 +60,18 @@ async function openFileView(
   await page.goto("/");
   await openView(page, "Organization");
   await agentTreeRow(page, "Ada").click();
-  await page
-    .getByRole("tablist", { name: AGENT_PARTS })
-    .getByRole("tab", { name: "Files" })
-    .focus();
-  await page.keyboard.press("Enter");
+  await openFilesAction(page);
   const fileView = page.getByRole("region", { name: "Files" });
   await expect(fileView).toBeVisible();
   return fileView;
+}
+
+/** Shows the workspace tab again after a file tab took its place. */
+async function showWorkspaceTab(page: Page): Promise<void> {
+  await page
+    .getByRole("list", { name: "Open views" })
+    .getByRole("button", { name: "Ada files, no project", exact: true })
+    .click();
 }
 
 /** The middle region, where a file tab shows its file. */
@@ -139,12 +142,12 @@ async function overflowsSideways(fileView: Locator): Promise<boolean> {
 }
 
 test.describe("opening and closing", () => {
-  test("opens from the Files tab by keyboard, shows the header, and leaves with another tab", async ({
+  test("opens from the Files action, shows the header, and leaves when its tab closes", async ({
     page,
   }) => {
     const dialog = await openFileView(page);
     await expect(dialog.getByText("/work/ada")).toBeVisible();
-    await expect(dialog.getByText(/^Loaded at /)).toBeVisible();
+    await expect(dialog.getByText(/^Loaded at\s/)).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Refresh", exact: true }),
     ).toBeVisible();
@@ -156,8 +159,7 @@ test.describe("opening and closing", () => {
     await expectNoSeriousViolations(page);
 
     await page
-      .getByRole("tablist", { name: AGENT_PARTS })
-      .getByRole("tab", { name: "Details" })
+      .getByRole("button", { name: "Close Ada files, no project" })
       .click();
     await expect(dialog).toBeHidden();
   });
@@ -425,6 +427,7 @@ test.describe("reveal", () => {
     await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
     expect(await lastRevealFlag(page, ".env")).toBe(true);
 
+    await showWorkspaceTab(page);
     await openTreeItem(page, "notes.txt");
     await expect(fileTab(page).getByText("plain notes")).toBeVisible();
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
@@ -437,6 +440,7 @@ test.describe("reveal", () => {
     await page
       .getByRole("button", { name: "Close .env of Ada", exact: true })
       .click();
+    await showWorkspaceTab(page);
     await openTreeItem(page, ".env");
     await expect(
       fileTab(page).getByText("This file may hold a secret"),
@@ -721,7 +725,9 @@ test.describe("file tabs (0039)", () => {
     await openFileView(page);
     await openTreeItem(page, "src");
     await openTreeItem(page, "src/main.txt");
-    await expect(treeItem(page, "src/main.txt")).toBeFocused();
+    await expect(
+      fileTab(page).getByRole("heading", { name: "main.txt" }),
+    ).toBeFocused();
     await expect(fileTabButton(page, "src/main.txt")).toHaveAttribute(
       "aria-current",
       "page",
@@ -732,6 +738,7 @@ test.describe("file tabs (0039)", () => {
     await expect(fileTab(page).getByText("second line")).toBeVisible();
     await expect(fileTab(page).getByText(/^Loaded at /)).toBeVisible();
 
+    await showWorkspaceTab(page);
     await treeItem(page, "src/main.txt").click();
     await page.keyboard.press(" ");
     await expect(fileTabButton(page, "src/main.txt")).toHaveCount(1);

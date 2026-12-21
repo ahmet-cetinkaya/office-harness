@@ -128,14 +128,14 @@ test("a save over an agent's change is refused with the text that names the agen
   const planId = await cardIdOf(page, "Plan");
 
   await chooseAction(page, "Plan", "Edit");
-  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Mine");
   await page.evaluate(
     (id) =>
       window.__mockCore.board.changeAsAgent(id, "Lead", { title: "Theirs" }),
     planId,
   );
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(
     dialog

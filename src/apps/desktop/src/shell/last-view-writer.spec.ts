@@ -23,7 +23,7 @@ function harness() {
   const view = (
     overrides: Partial<{
       view: "organization" | "office";
-      agent_tab: "terminal" | "files";
+      agent_tab: "terminal" | "details";
       terminal_open: boolean;
     }> = {},
   ): Parameters<typeof writer.write>[0] => ({
@@ -50,9 +50,9 @@ describe("last-view writer", () => {
 
   test("the stored text carries the agent tab and the terminal flag", () => {
     const { writer, recorded, view } = harness();
-    writer.write(view({ agent_tab: "files", terminal_open: false }));
+    writer.write(view({ agent_tab: "details", terminal_open: false }));
     expect(JSON.parse(recorded[0].value)).toMatchObject({
-      agent_tab: "files",
+      agent_tab: "details",
       terminal_open: false,
     });
   });

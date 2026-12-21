@@ -27,6 +27,8 @@
      * descendants), so Stop calls `onstop` without this confirmation. */
     asksStopElsewhere?: boolean;
     onstop: () => void;
+    /** Opens the files of this agent in its workspace tab (0091/FR-001). */
+    onopenfiles: () => void;
   }
 
   let {
@@ -39,6 +41,7 @@
     onrelease,
     asksStopElsewhere = false,
     onstop,
+    onopenfiles,
   }: Props = $props();
 
   const WAITING_STATUS = "waiting_for_input";
@@ -115,6 +118,9 @@
         onclick={isOnHold ? onrelease : onhold}
       >
         {isOnHold ? "Release" : "Hold"}<span class="sr-only"> agent</span>
+      </Button>
+      <Button size="compact" variant="secondary" onclick={onopenfiles}>
+        Files<span class="sr-only"> of this agent</span>
       </Button>
     </div>
   </div>

@@ -94,6 +94,9 @@ enum OriginBody {
     OfficeNotice {
         text: String,
     },
+    StartupReport {
+        text: String,
+    },
     Scheduled {
         run_id: i64,
         objective: bool,
@@ -177,6 +180,7 @@ impl OriginBody {
             },
             Origin::EndNotice { text } => Self::EndNotice { text: text.clone() },
             Origin::OfficeNotice { text } => Self::OfficeNotice { text: text.clone() },
+            Origin::StartupReport { text } => Self::StartupReport { text: text.clone() },
             Origin::Scheduled { run_id, objective } => Self::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -215,6 +219,7 @@ impl OriginBody {
             },
             Self::EndNotice { text } => Origin::EndNotice { text: text.clone() },
             Self::OfficeNotice { text } => Origin::OfficeNotice { text: text.clone() },
+            Self::StartupReport { text } => Origin::StartupReport { text: text.clone() },
             Self::Scheduled { run_id, objective } => Origin::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -289,9 +294,16 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::Objective { .. }
         | Origin::EndNotice { .. }
         | Origin::OfficeNotice { .. }
+        | Origin::StartupReport { .. }
         | Origin::Answer(_)
         | Origin::BriefingUpdate => (None, None),
     }
+}
+
+/// The origins that a server restart drops: the startup report is made again
+/// by each start (0088/D7).
+const fn is_not_kept(origin: &Origin) -> bool {
+    matches!(origin, Origin::StartupReport { .. })
 }
 
 fn encode_body(entry: &WaitingDirective) -> Result<String, String> {
@@ -573,11 +585,23 @@ impl KeptEntryStore for KeptEntryRepository {
                 readable: Vec::new(),
                 unreadable: Vec::new(),
             };
+            let mut not_kept = Vec::new();
             while let Some(row) = rows.next()? {
                 match read_stored_row(row) {
+                    StoredRow::Readable(kept) if is_not_kept(&kept.entry.origin) => {
+                        not_kept.push(kept.entry.entry_id.as_uuid_text());
+                    }
                     StoredRow::Readable(kept) => load.readable.push(kept),
                     StoredRow::Lost(lost) => load.unreadable.push(lost),
                 }
+            }
+            drop(rows);
+            drop(statement);
+            for entry_id in not_kept {
+                connection.execute(
+                    "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                    params![entry_id],
+                )?;
             }
             Ok(load)
         })

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Page } from "@playwright/test";
+import type { ChangedFile } from "../../src/modules/files/models/file-view";
 import type { ConnectionState, ServerEvent } from "../../src/core/api";
 import type {
   AdditionsView,
@@ -25,6 +26,7 @@ import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import type { BriefingView } from "../../src/modules/agent/models/briefing";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
+import type { KeepAwakeState } from "../../src/modules/agent/models/agent";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
   ItemAnswer,
@@ -84,6 +86,25 @@ export interface MockRefusal {
   code: string;
   message: string;
   fields?: unknown;
+}
+
+/** The CEO guide of 0073: the office's three requests, kept in memory. */
+export interface CeoGuideOptions {
+  /** The default guide of the app version; a short fixed text when left out. */
+  defaultText?: string;
+  /** A saved custom guide; the default guide when left out. */
+  customText?: string;
+  /** True gives the saved guide the note "A newer default guide exists". */
+  hasNewerDefault?: boolean;
+  /** Each read fails with this, as an office that is not ready does. */
+  getFailure?: { code: string; message: string };
+  /** Each save is refused with this rule, as the office does for a text that
+   * the window let through. */
+  saveRefusal?: string;
+  /** Each save fails with this, as an office that is busy does. */
+  saveFailure?: { code: string; message: string };
+  /** Each reset fails with this. */
+  resetFailure?: { code: string; message: string };
 }
 
 /** The office export and import of 0061: the core's dialogs and the server. */
@@ -161,6 +182,12 @@ export interface BoardCardSeed {
   /** The project and the assignee of the card, by id. None when left out. */
   projectId?: string;
   assigneeId?: string;
+  /** When the card was made and last changed, in milliseconds; none when left out. */
+  createdAt?: number;
+  changedAt?: number;
+  /** The counts that later phases keep; 0 when left out. */
+  commentCount?: number;
+  attachmentCount?: number;
 }
 
 /** What the next board change does instead of the normal answer. */
@@ -374,6 +401,8 @@ export interface MockCoreOptions {
   templateFiles?: TemplateFilesOptions;
   /** The office export and import (0061). */
   officeBackup?: OfficeBackupOptions;
+  /** The CEO guide (0073). The default guide, read-only, when left out. */
+  ceoGuide?: CeoGuideOptions;
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
@@ -421,6 +450,11 @@ export interface BoardCardRow {
   version: number;
   /** Rises with every kept change, the office's clear included. */
   revision: number;
+  /** Kept times in milliseconds; a card made another way keeps none. */
+  created_at?: number | null;
+  changed_at?: number | null;
+  comment_count?: number;
+  attachment_count?: number;
   request_key: string | null;
 }
 
@@ -494,6 +528,11 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /**
+       * From now on `agent.files.changes` answers these files, as the agent's
+       * writes would change them; `diffs` sets the text of a diff by path.
+       */
+      setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -663,6 +702,11 @@ declare global {
       ): void;
       /** The office puts an agent on hold by itself, as a limit does (0007). */
       autoHold(agentId: string, limitName: string): void;
+      /** The office changes the keep-awake state of a CEO and sends `keep_awake.changed` (0088). */
+      pushKeepAwakeState(
+        agentId: string,
+        keepAwakeState: KeepAwakeState | null,
+      ): void;
       /** Sets the sweep state and sends `office.sweep`, as the server does (0017). */
       setSweep(state: "running" | "done"): void;
       /** The office sets the status of an agent, as a start or a wake does: its status event is sent. */
@@ -951,6 +995,10 @@ export async function installMockCore(
         seq: index + 1,
         version: 1,
         revision: 1,
+        created_at: seed.createdAt ?? null,
+        changed_at: seed.changedAt ?? null,
+        comment_count: seed.commentCount ?? 0,
+        attachment_count: seed.attachmentCount ?? 0,
         request_key: null as string | null,
       })) as BoardCardRow[],
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
@@ -1039,6 +1087,38 @@ export async function installMockCore(
       throw fields === undefined
         ? { code, message }
         : { code, message, fields };
+    };
+    // The CEO guide of 0073, as the office answers its three requests.
+    const GUIDE_DEFAULT_TEXT =
+      mock.ceoGuide?.defaultText ??
+      "The default CEO guide of the mock office.\n\nIt teaches the office.";
+    const GUIDE_MAX_CHARS = 4000;
+    let guideCustom: string | null = mock.ceoGuide?.customText ?? null;
+    let guideHasNewerDefault = mock.ceoGuide?.hasNewerDefault ?? false;
+    let guideSavedAt: number | null = guideCustom === null ? null : 1;
+    const guideView = () => ({
+      source: guideCustom === null ? "default" : "custom",
+      text: guideCustom ?? GUIDE_DEFAULT_TEXT,
+      length: [...(guideCustom ?? GUIDE_DEFAULT_TEXT)].length,
+      saved_at: guideSavedAt,
+      has_newer_default: guideCustom !== null && guideHasNewerDefault,
+      default_text: GUIDE_DEFAULT_TEXT,
+    });
+    /** The rule of a save that a text breaks (0073/FR-005), or null. */
+    const guideRule = (text: string): string | null => {
+      const isForbidden = (character: string): boolean => {
+        const code = character.codePointAt(0) ?? 0;
+        return (
+          (code <= 0x1f && code !== 0x0a) || (code >= 0x7f && code <= 0x9f)
+        );
+      };
+      if ([...text].some(isForbidden)) {
+        return "A guide holds line breaks and no other control character";
+      }
+      if ([...text].length > GUIDE_MAX_CHARS) {
+        return "A guide has at most 4,000 characters";
+      }
+      return text.trim() === "" ? "A guide cannot be blank" : null;
     };
     let idSerial = 0;
     /** The ids of the events and reports that an item carries (0055). */
@@ -2788,6 +2868,7 @@ export async function installMockCore(
     const BOARD_CARD_CAP = 200;
     const BOARD_TITLE_MAX = 200;
     const BOARD_NOTE_MAX = 8192;
+    const BOARD_BODY_START_CHARACTERS = 300;
     const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
     const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
     const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
@@ -2845,6 +2926,17 @@ export async function installMockCore(
       seq: row.seq,
       version: row.version,
       revision: row.revision,
+      created_at: row.created_at ?? null,
+      changed_at: row.changed_at ?? null,
+      comment_count: row.comment_count ?? 0,
+      attachment_count: row.attachment_count ?? 0,
+    });
+    /** A card as the list and the change event of a window carry it: with
+     * the first characters of its note, as the server sends them
+     * (0090 Deviation 4). */
+    const listedBoardCard = (row: BoardCardRow) => ({
+      ...boardCard(row),
+      body_start: [...row.note].slice(0, BOARD_BODY_START_CHARACTERS).join(""),
     });
     /** One kept change: the version, the revision, and who made it. */
     const touchBoardCard = (
@@ -2857,6 +2949,7 @@ export async function installMockCore(
       row.revision += 1;
       row.changer_kind = by.kind;
       row.changer_name = by.name ?? null;
+      row.changed_at = Date.now();
     };
     const boardOrdered = () =>
       [...office.board].sort((first, second) => first.seq - second.seq);
@@ -2864,7 +2957,7 @@ export async function installMockCore(
       Math.max(0, ...office.board.map((row) => row.seq)) + 1;
     const publishBoardCard = (row: BoardCardRow) => {
       if (office.isBoardEventLost) return;
-      pushEvent({ type: "board.card_changed", card: boardCard(row) });
+      pushEvent({ type: "board.card_changed", card: listedBoardCard(row) });
     };
     const moveBoardCard = (
       row: BoardCardRow,
@@ -3035,6 +3128,8 @@ export async function installMockCore(
         seq: nextBoardSeq(),
         version: 1,
         revision: 1,
+        created_at: Date.now(),
+        changed_at: Date.now(),
         request_key: key,
       };
       office.board.push(row);
@@ -4322,7 +4417,7 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.boardListDelayMs),
             );
           }
-          return { cards: boardOrdered().map(boardCard) };
+          return { cards: boardOrdered().map(listedBoardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
           return { card: { ...boardCard(row), note: row.note } };
@@ -4423,6 +4518,31 @@ export async function installMockCore(
               (office.scheduleChanges[schedule.id] ?? []).slice(0, 20),
             ),
           };
+        }
+        case "ceo_guide.get":
+          if (mock.ceoGuide?.getFailure !== undefined) {
+            throw mock.ceoGuide.getFailure;
+          }
+          return guideView();
+        case "ceo_guide.save": {
+          if (mock.ceoGuide?.saveFailure !== undefined) {
+            throw mock.ceoGuide.saveFailure;
+          }
+          const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
+          const rule = mock.ceoGuide?.saveRefusal ?? guideRule(text);
+          if (rule !== null) refuse("invalid", rule);
+          guideCustom = text;
+          guideHasNewerDefault = false;
+          guideSavedAt = Date.now();
+          return guideView();
+        }
+        case "ceo_guide.reset": {
+          if (mock.ceoGuide?.resetFailure !== undefined) {
+            throw mock.ceoGuide.resetFailure;
+          }
+          guideCustom = null;
+          guideSavedAt = null;
+          return guideView();
         }
         case "settings.get": {
           const answer = {
@@ -4603,6 +4723,26 @@ export async function installMockCore(
           return office.secretsResetNote === null
             ? { removed }
             : { removed, note: office.secretsResetNote };
+        }
+        case "agent.keep_awake.set": {
+          const agent = findAgent(fields.agent_id);
+          if (roleOfAgent(agent.id) !== "ceo") {
+            refuse("invalid", "only a CEO has the keep-awake switch");
+          }
+          agent.keep_awake = fields.on === true;
+          agent.keep_awake_state = agent.keep_awake
+            ? {
+                state: "awake",
+                short_runs: 0,
+                next_start_at: null,
+                hold_reason: null,
+              }
+            : null;
+          pushEvent({
+            type: "agent.definition.changed",
+            agent: definitionOf(agent),
+          });
+          return definitionOf(agent);
         }
         case "hold.list":
           return structuredClone(visibleHolds());
@@ -5543,6 +5683,20 @@ export async function installMockCore(
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
+        setChanges: (
+          files: ChangedFile[],
+          diffs: Record<string, string> = {},
+        ) => {
+          mock.files.changes = files;
+          for (const [path, text] of Object.entries(diffs)) {
+            const bytes = new TextEncoder().encode(text);
+            mock.files.diffs[path] = {
+              state: "text",
+              size: bytes.length,
+              content_base64: btoa(String.fromCharCode(...bytes)),
+            };
+          }
+        },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
           const schedule = findSchedule(scheduleId);
@@ -5935,6 +6089,17 @@ export async function installMockCore(
           pushHoldChanged();
           createNotification(agent, "auto_hold", limitName);
         },
+        pushKeepAwakeState: (
+          agentId: string,
+          keepAwakeState: KeepAwakeState | null,
+        ) => {
+          findAgent(agentId).keep_awake_state = keepAwakeState;
+          pushEvent({
+            type: "keep_awake.changed",
+            agent_id: agentId,
+            keep_awake_state: keepAwakeState,
+          });
+        },
         setSweep: (state: "running" | "done") => {
           office.sweep = state;
           pushEvent({ type: "office.sweep", state });
@@ -5967,6 +6132,18 @@ export async function installMockCore(
     });
   }, seeded);
 }
+
+/** How many requests of this kind the mock core received so far. */
+export async function countRequests(page: Page, kind: string): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter(
+    (call) => call.command === "send_request" && call.args.kind === kind,
+  ).length;
+}
+
+/** How many `terminal.attach` requests the mock core received so far. */
+export const attachRequests = (page: Page): Promise<number> =>
+  countRequests(page, "terminal.attach");
 
 /** The text of each `terminal.input` request that the mock core received. */
 export async function sentTerminalInputs(page: Page): Promise<string[]> {

@@ -12,6 +12,7 @@ pub mod rename_project;
 pub mod restore_system_prompt;
 pub mod resume_agent;
 pub mod set_expert_mode;
+pub mod set_keep_awake;
 pub mod set_office_additions;
 pub mod set_persona;
 pub mod set_setting;

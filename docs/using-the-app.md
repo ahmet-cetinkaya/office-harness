@@ -45,6 +45,12 @@ Select an agent and open the "Settings" tab of the agent region. The "Agent defi
 
 The shapes of the request and the event are in [the definition protocol](../specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
 
+## Keep a CEO awake
+
+Select a CEO and open the "Settings" tab of the agent region. The switch "Keep this CEO awake" is there, with its state as text ("On" or "Off") and one line that says what it does. No other agent has it. A change applies at once and is saved by the server. If the server cannot save it, the tab shows "The keep-awake switch was not saved." and the switch returns to its saved state.
+
+The Details tab of the CEO and its row in the "Organization" view show the state, for example "awake", "starting again in 30 seconds (short run 1 of 3)", "stopped by you", "waiting: on hold", or "stopped trying after 3 short runs". The text changes without a reload. See [Keep a CEO awake](agent-lifecycle.md#keep-a-ceo-awake) for the rules.
+
 ## Persona and briefing
 
 Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, or `agy`), it gives the agent a short briefing: its name, role, team, and project, its persona, its lead, its direct members, and how to use the office channel. A command of another kind gets no briefing.
@@ -101,6 +107,14 @@ The server stores the changes as the setting `app_shortcuts`: a JSON object from
 A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
 
 **Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+
+## CEO guide
+
+The "CEO guide" card is the first card of the "Agents" group of the "Settings" view. The guide is the text that the office tells each CEO agent after the facts of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A team lead, a member, and a temporary agent get no guide. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
+
+To change the guide, choose "Edit". A dialog says that a wrong edit can make every CEO misread the office. The text becomes editable only after "I understand, edit", and the approval ends when you save or cancel, so the next edit asks again. A custom guide has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. "Save" is off while the text breaks a rule, and the card names the rule. The office hides a stored secret value in the guide as `[secret NAME]`.
+
+A saved or reset guide reaches each running CEO within seconds and each new CEO at its start. "Reset to default" asks for a confirmation and is off while the guide is the default. When a new version of the app brings a newer default guide, a custom guide stays and the card says "A newer default guide exists", with "Read it" to show the new text. The backup of the office does not carry a custom guide: a restored office has the default guide until you save yours again.
 
 ## Office token and private files
 
@@ -172,10 +186,12 @@ The shapes of the request and the event are in [the task protocol](../specs/chan
 
 ## Browse an agent's files
 
-To review what an agent did, open the Files tab of the agent region. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
+To review what an agent did, choose "Files" in the header of the agent region. The view opens as a tab in the middle region, named "<agent name> files". The agent's terminal stays where it is, so you can watch the agent work and read its files at the same time. The tab stays bound to its agent when you select another agent. Choose "Files" again to show the same tab. It has a close control, and it closes when its agent is deleted or archived. The window does not keep it when the app closes.
+
+The view is read-only. It shows the folder the agent starts in (its working folder, its own worktree, or its project's folder). It has three parts:
 
 - **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
-- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes tab opens on **Since last commit** each time.
+- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes part opens on **Since last commit** each time. It updates by itself while it shows: it loads the list and the open diff again every 2 seconds, or less often when a load is slow, and it says "Updated" with the time and how often it updates. A hidden part or tab loads nothing.
 - **History:** the commits that changed this folder, 50 at a time ("Show more" adds the next 50). Open a commit to see its message and its files, and a file to see its diff against the commit's first parent.
 
 **What it shows and what it does not.**
@@ -184,7 +200,7 @@ To review what an agent did, open the Files tab of the agent region. A read-only
 - Files and diffs up to 512 KiB; a larger one shows its size only. Binary files are not shown. A folder lists at most 1,000 entries and the Changes tab at most 1,000 files; the rest is counted.
 - Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs or the Changes choice, or refresh.
 - Everything shows as plain text: no markup is rendered, no image loads, and control characters show as visible symbols.
-- The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. It shows the state at the time of the last load; choose "Refresh" to load again.
+- The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. The Files and History parts show the state at the time of the last load; choose "Refresh" to load again.
 
 Agents cannot use this view. The shapes of the requests are in [the file view protocol](../specs/changes/archive/0016-agent-file-browser/contracts/file-view-protocol.md) and, for "Against base", in [the branch comparison requests](../specs/changes/archive/0062-branch-compare/contracts/compare-requests.md).
 

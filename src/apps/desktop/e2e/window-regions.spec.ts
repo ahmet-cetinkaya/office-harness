@@ -261,7 +261,12 @@ test("the Settings view holds its cards in five groups, with no open form, and s
 
   const groups = {
     Safety: ["Office hold", "Schedules made by agents", "Limits"],
-    Agents: ["Idle sleep", "Status from CLI hooks", "Worktree dependencies"],
+    Agents: [
+      "CEO guide",
+      "Idle sleep",
+      "Status from CLI hooks",
+      "Worktree dependencies",
+    ],
     "Editor and terminal": ["Code editor", "Terminal appearance", "Shortcuts"],
     Appearance: ["App icon color"],
     Security: ["Secrets", "Office token"],
@@ -427,11 +432,11 @@ test.describe("with agents", () => {
     ).toBeVisible();
   });
 
-  test("every region is axe clean: each of the 12 views and each of the 4 agent tabs", async ({
+  test("every region is axe clean: each of the 12 views and each of the 3 agent tabs", async ({
     page,
   }) => {
     await page.getByRole("button", { name: /^Ada,/ }).click();
-    for (const tab of ["Terminal", "Details", "Settings", "Files"] as const) {
+    for (const tab of ["Terminal", "Details", "Settings"] as const) {
       await openAgentTab(page, tab);
       await expectNoViolations(page);
     }

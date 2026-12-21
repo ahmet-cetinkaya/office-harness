@@ -7,6 +7,8 @@ import {
   cardsIn,
   changerText,
   conflictText,
+  countText,
+  initialsOf,
   isBoardEmpty,
   moveTargets,
   neighbourStatus,
@@ -15,6 +17,7 @@ import {
   readCard,
   readCardDetails,
   readCards,
+  relativeTimeText,
   visibleCards,
   type Card,
 } from "./board";
@@ -168,6 +171,77 @@ describe("who changed a card", () => {
     );
     expect(conflictText(by({ kind: "person" }), "fallback")).toBe("fallback");
     expect(conflictText(null, "fallback")).toBe("fallback");
+  });
+});
+
+describe("card times, counts, and excerpt", () => {
+  const wire = toWire(card()) as Record<string, unknown>;
+
+  test("a card with no time and no counts reads as null times and 0 counts", () => {
+    const optionalKeys = [
+      "created_at",
+      "changed_at",
+      "comment_count",
+      "attachment_count",
+    ];
+    const bare = Object.fromEntries(
+      Object.entries(wire).filter(([key]) => !optionalKeys.includes(key)),
+    );
+    expect(readCard(bare)).toEqual(card());
+  });
+
+  test("times and counts of the server are kept, and a bad count reads as 0", () => {
+    const read = readCard({
+      ...wire,
+      created_at: 1_000,
+      changed_at: 2_000,
+      comment_count: 2,
+      attachment_count: -1,
+    });
+    expect(read?.createdAt).toBe(1_000);
+    expect(read?.changedAt).toBe(2_000);
+    expect(read?.commentCount).toBe(2);
+    expect(read?.attachmentCount).toBe(0);
+  });
+
+  test("the excerpt is the start of the body without marks", () => {
+    expect(
+      readCard({ ...wire, body_start: "# Plan\n\nDo **it** now" })?.excerpt,
+    ).toBe("Plan Do it now");
+    expect(readCard({ ...wire, body_start: "" })?.excerpt).toBe("");
+  });
+
+  test("an answer without the start of the body has no excerpt yet", () => {
+    const withoutStart = { ...wire, body_start: undefined };
+    expect(readCard(withoutStart)?.excerpt).toBeNull();
+    expect(readCard({ ...withoutStart, note: "# Plan" })?.excerpt).toBeNull();
+  });
+});
+
+describe("card time text", () => {
+  const NOW = 10 * 24 * 3_600_000;
+  const minutesAgo = (count: number) => NOW - count * 60_000;
+
+  test("a time reads in its largest whole unit", () => {
+    expect(relativeTimeText(NOW - 5_000, NOW)).toBe("just now");
+    expect(relativeTimeText(minutesAgo(5), NOW)).toBe("5 minutes ago");
+    expect(relativeTimeText(minutesAgo(180), NOW)).toBe("3 hours ago");
+    expect(relativeTimeText(minutesAgo(3 * 24 * 60), NOW)).toBe("3 days ago");
+  });
+
+  test("a time in the future reads as now", () => {
+    expect(relativeTimeText(NOW + 60_000, NOW)).toBe("just now");
+  });
+
+  test("a count names its noun in the singular or the plural", () => {
+    expect(countText(1, "comment")).toBe("1 comment");
+    expect(countText(2, "attachment")).toBe("2 attachments");
+  });
+
+  test("initials are the first letters of the first two words", () => {
+    expect(initialsOf("ada lovelace byron")).toBe("AL");
+    expect(initialsOf("  Ada ")).toBe("A");
+    expect(initialsOf("")).toBe("");
   });
 });
 

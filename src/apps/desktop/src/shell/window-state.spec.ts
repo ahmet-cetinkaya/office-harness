@@ -11,6 +11,7 @@ import {
   openAgent,
   openFileTab,
   openView,
+  openWorkspaceTab,
   restoreWindowState,
   selectAgent,
   selectPlace,
@@ -103,7 +104,7 @@ describe("window state agents", () => {
   const base = openView(initialWindowState(), "tasks");
 
   test("openAgent selects, shows the Terminal tab, and keeps the view", () => {
-    const state = showAgentTab(base, "files");
+    const state = showAgentTab(base, "settings");
     const origin = { kind: "desk", id: "agent-ada" };
     const opened = openAgent(state, "agent-ada", origin);
     expect(opened.selectedAgentId).toBe("agent-ada");
@@ -178,7 +179,7 @@ describe("window state and the last view", () => {
     agent: "agent-ada",
     terminal_open: true,
     view: "organization" as const,
-    agent_tab: "files" as const,
+    agent_tab: "details" as const,
     scene_check: {
       result: "unavailable" as const,
       reason: "too_slow" as const,
@@ -192,7 +193,7 @@ describe("window state and the last view", () => {
     expect(state.middleView).toBe("organization");
     expect(state.openTabs).toEqual(["office", "organization"]);
     expect(state.lastBrowseView).toBe("organization");
-    expect(state.agentTab).toBe("files");
+    expect(state.agentTab).toBe("details");
     expect(state.selectedAgentId).toBe("agent-ada");
   });
 
@@ -340,8 +341,8 @@ describe("window state regions", () => {
 });
 
 describe("file tabs", () => {
-  const readme = { agentId: "a", path: "README.md" };
-  const main = { agentId: "a", path: "src/main.rs" };
+  const readme = { kind: "file" as const, agentId: "a", path: "README.md" };
+  const main = { kind: "file" as const, agentId: "a", path: "src/main.rs" };
 
   test("opening a file adds its tab and shows it in the middle region", () => {
     const state = openFileTab(openAgent(initialWindowState(), "a"), readme);
@@ -360,6 +361,7 @@ describe("file tabs", () => {
 
   test("the same path of another agent is another tab", () => {
     const state = openFileTab(openFileTab(initialWindowState(), readme), {
+      kind: "file",
       agentId: "b",
       path: "README.md",
     });
@@ -387,6 +389,7 @@ describe("file tabs", () => {
 
   test("a deleted agent's file tabs close", () => {
     const state = openFileTab(openFileTab(initialWindowState(), readme), {
+      kind: "file",
       agentId: "gone",
       path: "x.md",
     });
@@ -473,8 +476,8 @@ describe("window state unsaved settings", () => {
 });
 
 describe("moving tabs (0082)", () => {
-  const FIRST = { agentId: "a", path: "one.md" };
-  const SECOND = { agentId: "a", path: "two.md" };
+  const FIRST = { kind: "file" as const, agentId: "a", path: "one.md" };
+  const SECOND = { kind: "file" as const, agentId: "a", path: "two.md" };
   const opened = ["tasks", "settings"].reduce(
     (state, view) => openView(state, view as "tasks" | "settings"),
     initialWindowState(),
@@ -513,8 +516,88 @@ describe("moving tabs (0082)", () => {
     expect(moved.fileTabs).toEqual([SECOND, FIRST]);
     expect(moved.shownFileTab).toEqual(SECOND);
     expect(moved.openTabs).toEqual(withFiles.openTabs);
-    expect(moveFileTab(withFiles, { agentId: "b", path: "x" }, 0)).toBe(
-      withFiles,
+    expect(
+      moveFileTab(withFiles, { kind: "file", agentId: "b", path: "x" }, 0),
+    ).toBe(withFiles);
+  });
+});
+
+describe("workspace tabs (0091/FR-001, FR-002, PB-4)", () => {
+  const readme = { kind: "file" as const, agentId: "a", path: "README.md" };
+  const workspaceOfA = { kind: "workspace" as const, agentId: "a" };
+  const workspaceOfB = { kind: "workspace" as const, agentId: "b" };
+
+  test("opening it adds one tab at the front and shows it", () => {
+    const withFile = openFileTab(initialWindowState(), readme);
+    const state = openWorkspaceTab(withFile, "a");
+    expect(state.fileTabs).toEqual([workspaceOfA, readme]);
+    expect(state.shownFileTab).toEqual(workspaceOfA);
+    expect(state.shownRegion).toBe("middle");
+  });
+
+  test("opening it again shows the same tab and adds none", () => {
+    const hidden = openView(
+      openWorkspaceTab(initialWindowState(), "a"),
+      "tasks",
     );
+    const again = openWorkspaceTab(hidden, "a");
+    expect(again.fileTabs).toEqual([workspaceOfA]);
+    expect(again.shownFileTab).toEqual(workspaceOfA);
+  });
+
+  test("the tab of a second agent goes before the open file tabs", () => {
+    const withFile = openFileTab(
+      openWorkspaceTab(initialWindowState(), "a"),
+      readme,
+    );
+    const state = openWorkspaceTab(withFile, "b");
+    expect(state.fileTabs).toEqual([workspaceOfB, workspaceOfA, readme]);
+  });
+
+  test("it moves only inside the file group", () => {
+    const state = openFileTab(
+      openWorkspaceTab(initialWindowState(), "a"),
+      readme,
+    );
+    const moved = moveFileTab(state, workspaceOfA, 2);
+    expect(moved.fileTabs).toEqual([readme, workspaceOfA]);
+    expect(moved.openTabs).toEqual(state.openTabs);
+  });
+
+  test("closing the shown one shows the middle view again", () => {
+    const opened = openWorkspaceTab(
+      openView(initialWindowState(), "tasks"),
+      "a",
+    );
+    const closed = closeFileTab(opened, workspaceOfA);
+    expect(closed.fileTabs).toEqual([]);
+    expect(closed.shownFileTab).toBeNull();
+    expect(closed.middleView).toBe("tasks");
+  });
+
+  test("it closes with a deleted agent and with an archived agent", () => {
+    const state = openWorkspaceTab(
+      openWorkspaceTab(initialWindowState(), "a"),
+      "b",
+    );
+    expect(forgetMissingAgent(state, ["a"]).fileTabs).toEqual([workspaceOfA]);
+    const archived = forgetMissingAgent(state, ["a"], ["b"]);
+    expect(archived.fileTabs).toEqual([workspaceOfA]);
+    expect(archived.shownFileTab).toBeNull();
+  });
+
+  test("it is never stored", () => {
+    const state = openWorkspaceTab(initialWindowState(), "a");
+    expect(JSON.stringify(toLastView(state, null))).not.toContain("workspace");
+  });
+
+  test("selecting another agent leaves it bound to its agent", () => {
+    const opened = openWorkspaceTab(
+      selectAgent(initialWindowState(), "a"),
+      "a",
+    );
+    const state = selectAgent(opened, "b");
+    expect(state.fileTabs).toEqual([workspaceOfA]);
+    expect(state.shownFileTab).toEqual(workspaceOfA);
   });
 });

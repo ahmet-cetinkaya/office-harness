@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::errors::AgentError;
 
+use super::setup_state::parse_setup_state;
+
 const DEFAULT_QUIET_PERIOD_MS: u64 = 5_000;
 const DEFAULT_OUTPUT_LINE_LIMIT: u64 = 10_000;
 const DEFAULT_STOP_GRACE_MS: u64 = 10_000;
@@ -240,6 +242,8 @@ pub struct Settings {
     pub code_editor: String,
     /// The person's terminal look as JSON (0038); "" keeps every default.
     pub terminal_appearance: String,
+    /// The first-run setup wizard's record as JSON (0078); "" is not started.
+    pub setup_state: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,10 +275,11 @@ pub enum SettingKey {
     TerminalAppearance,
     AgentsChangeStructure,
     LimitStructureChangesPerAgent,
+    SetupState,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -302,6 +307,7 @@ impl SettingKey {
         Self::TerminalAppearance,
         Self::AgentsChangeStructure,
         Self::LimitStructureChangesPerAgent,
+        Self::SetupState,
     ];
 
     #[must_use]
@@ -334,6 +340,7 @@ impl SettingKey {
             Self::TerminalAppearance => "terminal_appearance",
             Self::AgentsChangeStructure => "agents_change_structure",
             Self::LimitStructureChangesPerAgent => "limit_structure_changes_per_agent",
+            Self::SetupState => "setup_state",
         }
     }
 
@@ -377,6 +384,7 @@ impl Default for Settings {
             app_shortcuts: String::new(),
             code_editor: String::new(),
             terminal_appearance: String::new(),
+            setup_state: String::new(),
         }
     }
 }
@@ -426,6 +434,7 @@ impl Settings {
             SettingKey::AppShortcuts => self.app_shortcuts.clone(),
             SettingKey::CodeEditor => self.code_editor.clone(),
             SettingKey::TerminalAppearance => self.terminal_appearance.clone(),
+            SettingKey::SetupState => self.setup_state.clone(),
         }
     }
 
@@ -437,7 +446,8 @@ impl Settings {
     /// `InvalidLastView`, `TooLarge`, or `ReservedShortcut` for the 0003 keys;
     /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`;
     /// `InvalidEditorCommand` or `TooLarge` for `code_editor`;
-    /// `InvalidTerminalAppearance` or `TooLarge` for `terminal_appearance`.
+    /// `InvalidTerminalAppearance` or `TooLarge` for `terminal_appearance`;
+    /// `InvalidSetupState` or `TooLarge` for `setup_state`.
     pub fn set_from_text(&mut self, key: SettingKey, text: &str) -> Result<(), AgentError> {
         match key {
             SettingKey::QuietPeriodMs => self.quiet_period_ms = parse_positive(key, text)?,
@@ -457,6 +467,9 @@ impl Settings {
             }
             SettingKey::TerminalAppearance => {
                 self.terminal_appearance = parse_terminal_appearance(key, text)?;
+            }
+            SettingKey::SetupState => {
+                self.setup_state = parse_setup_state(key, text)?;
             }
             SettingKey::LimitDirectivesPerAgent => {
                 self.limit_directives_per_agent = parse_limit(key, text)?;

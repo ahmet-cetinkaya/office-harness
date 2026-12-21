@@ -13,9 +13,9 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, ApprovedField, ApprovedSettings, ArchiveMark,
-    DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId, Objective,
-    OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt, TaskSource,
-    TaskText, TempMark,
+    DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, KeepAwakeRow, MachineId,
+    Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt,
+    TaskSource, TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -156,6 +156,93 @@ fn a_persona_survives_a_restart_and_leaves_the_definition_version() {
             .is_err(),
         "an unknown agent is refused"
     );
+}
+
+#[test]
+fn the_keep_awake_switch_is_on_by_default_and_survives_a_restart() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let agent = agent_named(&first, "Ana", None);
+    first.agents.insert(&agent).expect("agent");
+    assert!(agent.keep_awake, "a new agent has the switch on");
+    first
+        .agents
+        .write_keep_awake(agent.id, false)
+        .expect("write");
+    drop(first);
+
+    let second = open_office(&database);
+    let stored = second.agents.find(agent.id).expect("find").expect("agent");
+
+    assert!(!stored.keep_awake);
+    assert_eq!(stored.definition_version, agent.definition_version);
+    second
+        .agents
+        .write_keep_awake(agent.id, true)
+        .expect("on again");
+    assert!(
+        second
+            .agents
+            .find(agent.id)
+            .expect("find")
+            .expect("agent")
+            .keep_awake
+    );
+    assert!(
+        second
+            .agents
+            .write_keep_awake(AgentId::generate(), true)
+            .is_err(),
+        "an unknown agent is refused"
+    );
+}
+
+#[test]
+fn the_keep_awake_row_round_trips_and_goes_with_its_agent() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    assert_eq!(office.agents.keep_awake_row(agent.id).expect("read"), None);
+    let row = KeepAwakeRow {
+        short_runs: 2,
+        last_start_at: Some(Timestamp::from_unix_millis(1_700_000_000_500)),
+        gave_up: false,
+        is_in_flight: true,
+    };
+
+    office
+        .agents
+        .save_keep_awake_row(agent.id, &row)
+        .expect("save");
+    assert_eq!(
+        office.agents.keep_awake_row(agent.id).expect("read"),
+        Some(row)
+    );
+    let replaced = KeepAwakeRow {
+        short_runs: 3,
+        last_start_at: None,
+        gave_up: true,
+        is_in_flight: false,
+    };
+    office
+        .agents
+        .save_keep_awake_row(agent.id, &replaced)
+        .expect("replace");
+    assert_eq!(
+        office.agents.keep_awake_row(agent.id).expect("read"),
+        Some(replaced)
+    );
+    assert!(
+        office
+            .agents
+            .save_keep_awake_row(AgentId::generate(), &row)
+            .is_err(),
+        "a row needs its agent"
+    );
+    office.agents.delete(agent.id).expect("delete");
+    assert_eq!(office.agents.keep_awake_row(agent.id).expect("read"), None);
 }
 
 #[test]

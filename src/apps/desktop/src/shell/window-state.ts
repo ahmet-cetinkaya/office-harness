@@ -49,11 +49,21 @@ export function originOf(
   return { kind, id, element: new WeakRef(control) };
 }
 
-/** A file of an agent opened in a tab of the middle region; never stored. */
-export interface FileTab {
+/** A file of an agent opened in a tab of the middle region. */
+export interface FileOfAgentTab {
+  kind: "file";
   agentId: string;
   path: string;
 }
+
+/** The files of an agent: its changes and its comparison (0091/FR-001). */
+export interface WorkspaceTab {
+  kind: "workspace";
+  agentId: string;
+}
+
+/** A tab of the middle region's file group; never stored. */
+export type FileTab = FileOfAgentTab | WorkspaceTab;
 
 export interface WindowState {
   middleView: MiddleView;
@@ -156,9 +166,11 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
   };
 }
 
-/** One key per agent and path; a line feed cannot appear in an agent id. */
+/** One key per kind, agent, and path; a line feed cannot appear in an agent id. */
 export function fileTabKey(tab: FileTab): string {
-  return `${tab.agentId}\n${tab.path}`;
+  return tab.kind === "file"
+    ? `file\n${tab.agentId}\n${tab.path}`
+    : `workspace\n${tab.agentId}`;
 }
 
 export function isSameFileTab(left: FileTab, right: FileTab): boolean {
@@ -172,6 +184,25 @@ export function openFileTab(state: WindowState, tab: FileTab): WindowState {
     ...state,
     fileTabs:
       existing === undefined ? [...state.fileTabs, tab] : state.fileTabs,
+    shownFileTab: existing ?? tab,
+    shownRegion: "middle",
+  };
+}
+
+/**
+ * Shows the workspace tab of an agent; it gets its tab at the front of the
+ * file group when it has none (0091/FR-001).
+ */
+export function openWorkspaceTab(
+  state: WindowState,
+  agentId: string,
+): WindowState {
+  const tab: WorkspaceTab = { kind: "workspace", agentId };
+  const existing = state.fileTabs.find((open) => isSameFileTab(open, tab));
+  return {
+    ...state,
+    fileTabs:
+      existing === undefined ? [tab, ...state.fileTabs] : state.fileTabs,
     shownFileTab: existing ?? tab,
     shownRegion: "middle",
   };

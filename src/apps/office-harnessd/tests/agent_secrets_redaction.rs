@@ -257,6 +257,8 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "agent_given_briefings.reason",
     "agent_given_briefings.source",
     "agent_given_briefings.way",
+    // The id of the CEO that a keep-awake state belongs to (0088).
+    "agent_keep_awake.agent_id",
     // The ids, session keys, and fixed words of an item, and the text that
     // the person typed in an answer that was not delivered (0055/OD-6).
     "notification_needs_you.latest_id",

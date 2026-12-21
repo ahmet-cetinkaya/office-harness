@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: settings-and-about
 supersedes:
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf, after the independent plan review; the owner may overturn it)
+approved_at: 2026-12-20
 ---
 
 # 0078: First-run welcome and setup wizard
@@ -83,7 +83,7 @@ On the first start the person sees an empty Office view with a few buttons and h
 
 ### ADDED
 
-- **FR-001** (US1, US3): WHEN the window connects to an office that is empty and whose setup state is not done and not skipped, THE SYSTEM SHALL show the welcome above the Office view with the one-line purpose of the app and the actions "Start setup" and "Skip setup"; THE SYSTEM SHALL NOT show the wizard by itself while the window is not connected, while the office has an agent, or while the setup state is done or skipped.
+- **FR-001** (US1, US3): WHEN the window connects to an office whose setup is in progress, or that is empty and whose setup state is not started, THE SYSTEM SHALL show the wizard above the Office view: for a setup not started, the welcome with the one-line purpose of the app and the actions "Start setup" and "Skip setup"; for a setup in progress, the step reached (FR-009); THE SYSTEM SHALL NOT show the wizard by itself while the window is not connected, while the setup state is done or skipped, or while the office has an agent and the setup is not in progress.
 - **FR-002** (US1, US2): THE SYSTEM SHALL order the wizard as: Welcome, CLI, CEO, Project and team (optional), Look, Done; SHALL show "Step n of 5" as text from the CLI step on, with Back on every step after the Welcome and Next on every step before Done; and SHALL name each step in a heading.
 - **FR-003** (US1): THE SYSTEM SHALL show in the CLI step the command presets of 0047/FR-001 with the arguments box, SHALL run the CLI check when the person presses "Check", and SHALL show one result as text: "Found and signed in"; "Found, not signed in" with the reason of 0019/FR-007; "Found, sign-in cannot be checked" with why (no known check for this CLI, the command has its own arguments, a sign-in key variable is set, timed out after 5 seconds, or unclear answer, per 0019); or "Not found" with the program name; the CLI check SHALL use the rules of 0019/FR-003 to 0019/FR-010 (timeout, no input, no terminal, the login environment, the same quoted line and no other output), SHALL start no CLI session, and SHALL write no file in the CLI's own configuration (0001/FR-021); THE SYSTEM SHALL turn Next on only after a result of "Found and signed in" or "Found, sign-in cannot be checked" for the chosen command, and turn it off again when the person changes the preset or the arguments.
 - **FR-004** (US1): THE SYSTEM SHALL show in the CEO step a name field (default "CEO"), the working folder with the folder picker of 0041, the command of the CLI step as fixed text, and the choice "Start the CEO when setup ends" on by default; WHEN the person goes on, THE SYSTEM SHALL create the CEO with the same checks, refusal messages, and results as the new agent form (0037/FR-004, 0040/FR-004) and no briefing text of its own (its briefing is built as 0068 and 0073 say, with the CEO guide that applies); SHALL show under the start choice, as text, that the CEO may create and change projects, teams, and agents on its own while the setting "Agents may change the office structure" (0074/FR-006) is on, whether that setting is on or off now, and that the person turns it off in the Safety group of Settings; WHERE the office already has a CEO, THE SYSTEM SHALL show that CEO and offer no second CEO; and WHEN the person ends the setup with "Open the Office view" (FR-007) and the choice is on, THE SYSTEM SHALL start the CEO as any start (0001/FR-004, 0019/FR-001), and, IF that start fails, THE SYSTEM SHALL still end the setup, show the Office view, and show the agent as failed with its reason.
@@ -128,7 +128,7 @@ On the first start the person sees an empty Office view with a few buttons and h
 - **SC-001:** In the independent test of US1, the person reaches the Office view with a CEO in the 5 steps after the Welcome (CLI, CEO, Project and team, Look, Done) or fewer, and the CEO's briefing holds the CEO guide that applies (the default guide when the person saved no custom one) in 1 of 1 runs.
 - **SC-002:** With test CLIs for the 4 results of FR-003 (signed in, not signed in, cannot be checked, not found), 4 of 4 show the right text, Next is on for 2 of 4 (signed in, cannot be checked) and off for 2 of 4, 0 CLI sessions start, and 0 files of the CLI's configuration change.
 - **SC-003:** With a test status command that never ends, the check shows "cannot be checked" with the timeout reason within 6 seconds (3 of 3), and no process of it runs 1 second later.
-- **SC-004:** The wizard shows by itself in 1 of 1 starts against an empty office with the state not started, and in 0 of 4 starts against an office with an agent, a state done, a state skipped, or no connection.
+- **SC-004:** The wizard shows by itself in 1 of 1 starts against an empty office with the state not started, and in 0 of 4 starts against an office with an agent and the setup not started, a state done, a state skipped, or no connection.
 - **SC-005:** After a close, a restart, and a dropped connection in the CEO step, 3 of 3 starts show the wizard at the CEO step with the entered values, and 0 duplicate agents, projects, or teams exist after the setup ends.
 - **SC-006:** After Skip setup on each of the 6 screens (the Welcome and the 5 steps), 6 of 6 states are skipped, what was made stays, no agent is started by the skip (6 of 6), and the wizard does not show at the next start.
 - **SC-007:** The Setup guide card shows the right text and the right action in 4 of 4 states, and "Run setup again" makes 0 agents before the person goes on in a step.

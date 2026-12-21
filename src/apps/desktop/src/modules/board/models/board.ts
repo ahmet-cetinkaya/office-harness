@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { excerpt } from "./markdown";
+
 export type CardStatus = "todo" | "doing" | "blocked" | "done";
 
 /** Who made the last change of a card (0030/FR-005). */
@@ -24,6 +26,25 @@ export interface Card {
   /** Rises with every kept change of the card, the office's clear of a gone
    * link included: of two states of one card, the higher revision is newer. */
   revision: number;
+  /** When the card was made and last changed, in milliseconds since the epoch;
+   * null for a card that kept no time (0090/D2). */
+  createdAt: number | null;
+  changedAt: number | null;
+  /** How many comments and attachments the card holds; 0 until the server
+   * sends them (0090/FR-002). */
+  commentCount: number;
+  attachmentCount: number;
+  /** The first words of the body as plain text, "" when there is none;
+   * null when the answer did not carry the start of the body, which only
+   * the list and the change event of the person's windows carry
+   * (0090 Deviation 4). */
+  excerpt: string | null;
+}
+
+/** What the picture of a card's assignee needs: its program and status word. */
+export interface AssigneeLook {
+  command: string;
+  status: string;
 }
 
 /** A card with its note, as `board.get` answers it. */
@@ -75,6 +96,16 @@ function isStatus(value: unknown): value is CardStatus {
   return COLUMNS.some((column) => column.status === value);
 }
 
+function timeOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function countOf(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
+}
+
 function isLink(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
@@ -118,6 +149,12 @@ export function readCard(value: unknown): Card | null {
     seq: value.seq,
     version: value.version,
     revision: value.revision,
+    createdAt: timeOf(value.created_at),
+    changedAt: timeOf(value.changed_at),
+    commentCount: countOf(value.comment_count),
+    attachmentCount: countOf(value.attachment_count),
+    excerpt:
+      typeof value.body_start === "string" ? excerpt(value.body_start) : null,
   };
 }
 
@@ -224,6 +261,68 @@ export function shortChangerText(changer: Changer): string {
     case "office":
       return "by the office";
   }
+}
+
+const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+const RELATIVE_UNITS: readonly (readonly [
+  Intl.RelativeTimeFormatUnit,
+  number,
+])[] = [
+  ["day", MS_PER_DAY],
+  ["hour", MS_PER_HOUR],
+  ["minute", MS_PER_MINUTE],
+];
+const JUST_NOW_TEXT = "just now";
+const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** How long ago a time was, in its largest whole unit: "5 minutes ago". */
+export function relativeTimeText(timeMs: number, nowMs: number): string {
+  const elapsed = Math.max(0, nowMs - timeMs);
+  const unit = RELATIVE_UNITS.find(([, size]) => elapsed >= size);
+  if (unit === undefined) return JUST_NOW_TEXT;
+  return relativeFormat.format(-Math.floor(elapsed / unit[1]), unit[0]);
+}
+
+/** The full date and time of a card time, for hover and assistive tech. */
+export function fullDateText(timeMs: number): string {
+  return new Date(timeMs).toLocaleString();
+}
+
+/** A card time as the three forms of a `<time>` element. */
+export interface TimeLook {
+  relative: string;
+  full: string;
+  iso: string;
+}
+
+/** The look of a card time, or null for a card that kept none (0090/D2). */
+export function timeLook(
+  timeMs: number | null,
+  nowMs: number,
+): TimeLook | null {
+  if (timeMs === null) return null;
+  return {
+    relative: relativeTimeText(timeMs, nowMs),
+    full: fullDateText(timeMs),
+    iso: new Date(timeMs).toISOString(),
+  };
+}
+
+/** "2 comments", "1 comment": a count with its noun. */
+export function countText(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** The first letters of the first two words of a name, in upper case. */
+export function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0].toUpperCase())
+    .join("");
 }
 
 export function savedText(title: string, fields: readonly string[]): string {

@@ -15,7 +15,10 @@ use crate::contracts::{
     CREATE, CreateFields, DELETE, DeleteFields, GET, GetFields, LIST, MOVE, MoveFields, UPDATE,
     UpdateFields,
 };
-use crate::mappings::{card_changed_event, card_deleted_event, card_json, card_summary_json};
+use crate::mappings::{
+    card_changed_event, card_deleted_event, card_json, card_summary_for_window_json,
+    card_summary_json,
+};
 
 /// The request types of this module all start with this prefix.
 pub const REQUEST_PREFIX: &str = "board.";
@@ -141,7 +144,7 @@ impl BoardHandlers {
         let refused =
             |error: BoardApplicationError| HandlerError::from_application(error, requester);
         match request.kind.as_str() {
-            LIST => self.list().map_err(refused),
+            LIST => self.list(requester).map_err(refused),
             GET => self.get(request, requester),
             CREATE => self.create(request, requester),
             UPDATE => self.update(request, requester),
@@ -153,10 +156,14 @@ impl BoardHandlers {
         }
     }
 
-    fn list(&self) -> Result<Success, BoardApplicationError> {
+    fn list(&self, requester: &Requester) -> Result<Success, BoardApplicationError> {
         let cards = self.cases.list.run()?;
+        let card_json = match requester {
+            Requester::Window => card_summary_for_window_json,
+            Requester::Agent { .. } => card_summary_json,
+        };
         Ok(Success::read(json!({
-            "cards": cards.iter().map(card_summary_json).collect::<Vec<_>>(),
+            "cards": cards.iter().map(card_json).collect::<Vec<_>>(),
         })))
     }
 

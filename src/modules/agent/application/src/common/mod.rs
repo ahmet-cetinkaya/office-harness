@@ -7,6 +7,7 @@ pub mod approval_scope;
 pub mod briefing_service;
 pub mod briefing_start;
 pub mod ceo_guide_service;
+pub mod cli_check;
 pub mod cli_version_gate;
 pub mod cli_version_probe;
 pub mod command_line;

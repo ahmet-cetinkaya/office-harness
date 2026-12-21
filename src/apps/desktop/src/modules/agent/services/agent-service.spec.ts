@@ -104,3 +104,18 @@ describe("agent service definition call", () => {
     ]);
   });
 });
+
+describe("agent service keep-awake call (0088)", () => {
+  test("agent.keep_awake.set sends the agent id and the choice", async () => {
+    const { client, sent } = fakeClient({ id: "a" });
+
+    await createAgentService(client).setKeepAwake("a", false);
+
+    expect(sent).toEqual([
+      {
+        kind: "agent.keep_awake.set",
+        fields: { agent_id: "a", on: false },
+      },
+    ]);
+  });
+});

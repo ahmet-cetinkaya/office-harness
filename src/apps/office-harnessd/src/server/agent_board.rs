@@ -190,7 +190,7 @@ pub(super) fn refuse(
 
 /// The rules name their reasons in a sentence, so the record keeps more of
 /// them than of a client's text.
-const MAX_REFUSED_REASON_CHARS: usize = 200;
+pub(super) const MAX_REFUSED_REASON_CHARS: usize = 200;
 
 /// Records a change that the service behind a path refused, in the words of
 /// every other refusal of an agent.

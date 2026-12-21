@@ -50,6 +50,10 @@ pub struct Agent {
     /// Whether the person turned Expert mode on for this agent, which lets
     /// them change its system prompt (0079). Off for a new agent.
     pub is_expert_mode: bool,
+    /// Whether the office keeps this agent awake while it is a CEO of the
+    /// tree (0088). The agent store has no role, so the switch counts only
+    /// where the hierarchy gives the agent that role. Not a definition field.
+    pub keep_awake: bool,
 }
 
 impl Agent {
@@ -121,6 +125,7 @@ impl Agent {
             persona: None,
             system_prompt: None,
             is_expert_mode: false,
+            keep_awake: true,
         })
     }
 

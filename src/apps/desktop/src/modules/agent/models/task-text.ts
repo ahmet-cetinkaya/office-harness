@@ -13,8 +13,9 @@ const C1_END = 0x9f;
 const CONTROL_PICTURES_START = 0x2400;
 const DEL_PICTURE = "␡";
 const LINE_BREAK_CODE = 0x0a;
-const LINE_BREAKS = /\r\n|\n|\r/;
+export const LINE_BREAKS = /\r\n|\n|\r/;
 const HEX_DIGITS = 4;
+const BASIC_PLANE_END = 0xffff;
 
 /**
  * Bidirectional format characters, every one of the Unicode Bidi_Control set
@@ -35,8 +36,12 @@ const UNSAFE_CHARACTER =
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function escapeText(code: number): string {
-  return `\\u${code.toString(16).toUpperCase().padStart(HEX_DIGITS, "0")}`;
+/** The sign of a code point: `\uXXXX`, or `\u{XXXXX}` above the basic plane. */
+export function escapeText(code: number): string {
+  const hex = code.toString(16).toUpperCase();
+  return code > BASIC_PLANE_END
+    ? `\\u{${hex}}`
+    : `\\u${hex.padStart(HEX_DIGITS, "0")}`;
 }
 
 function visibleCharacter(character: string): string {

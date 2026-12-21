@@ -28,6 +28,7 @@ use crate::commands::end_session::EndSessionHandler;
 use crate::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use crate::commands::resume_agent::ResumeAgentHandler;
 use crate::commands::set_expert_mode::SetExpertModeHandler;
+use crate::commands::set_keep_awake::SetKeepAwakeHandler;
 use crate::commands::set_office_additions::SetOfficeAdditionsHandler;
 use crate::commands::set_persona::SetPersonaHandler;
 use crate::commands::set_system_prompt::SetSystemPromptHandler;
@@ -225,6 +226,18 @@ impl AgentStore for MemoryAgents {
                 what: format!("agent {id}"),
             })?;
         agent.is_expert_mode = is_on;
+        Ok(())
+    }
+
+    fn write_keep_awake(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        agent.keep_awake = is_on;
         Ok(())
     }
 
@@ -1380,6 +1393,10 @@ impl SleepGate for FakeSleepGate {
         locked(&self.reason).clone()
     }
 
+    fn blocking_reason_except_idle(&self, agent_id: AgentId) -> Option<String> {
+        self.blocking_reason(agent_id)
+    }
+
     fn begin(&self, _agent_id: AgentId) {
         locked(&self.calls).push("begin");
         if let Some(reason) = locked(&self.reason_after_begin).take() {
@@ -1726,6 +1743,11 @@ impl Office {
     #[must_use]
     pub fn set_task_text(&self) -> SetTaskTextHandler {
         SetTaskTextHandler::new(self.agents.clone(), Arc::new(FixedClock), self.journal())
+    }
+
+    #[must_use]
+    pub fn set_keep_awake(&self) -> SetKeepAwakeHandler {
+        SetKeepAwakeHandler::new(self.agents.clone(), self.journal())
     }
 
     #[must_use]
