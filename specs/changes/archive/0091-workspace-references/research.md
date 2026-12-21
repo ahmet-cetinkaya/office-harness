@@ -13,3 +13,7 @@ Checked on 2026-12-21, offline: `--version`, `--help`, the installed documentati
 Every CLI other than Claude Code reads the colon form as plain text: no parsing is needed, so the form cannot fail to be read. An old-side reference (`<path>:<a>-<b> (old side, ...)`) is plain text for every CLI.
 
 No Deviation: no CLI refuses a form of A5. The only open check is the signed-in check of the `@path#L` form for `claude` (T16); if it does not attach the lines, the fallback is the colon form, a one-line change in `ReferenceForm::for_program` (`src/modules/agent/domain/src/services/references/message.rs`).
+
+## Result of the owner step
+
+Not done in the build session: it needs a signed-in `claude` in a scratch project. Open owner step: send a tray of 2 references to `claude` and check that the CLI attaches the lines. Until then the Claude Code row above rests on the line-range readers found in the program, not on a run. The server side was run against the real `office-harnessd` binary with stub CLIs (`references_send`, 15 tests); the desktop ran on the mock core only, because the desktop shell cannot be built in the build session (no `gdk-3.0`).
