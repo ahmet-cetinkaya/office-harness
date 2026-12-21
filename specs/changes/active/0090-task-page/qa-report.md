@@ -179,6 +179,23 @@ Limits of this section:
 - SC-008 is checked with 5 entries (created, moved, assignee, body, comment removed); the 7 entries need the attachments of the later pull request.
 - SC-007 is checked on the mock core for the person and for an agent that comments; the requests of a board agent and of the card assignee agent, the refusals of a member that is not the assignee, and the counts of Needs you items, notifications, and terminal inputs are checked by the server tests of T13, not here.
 
+## P2 deviations from the plan, and independent reviews
+
+None of these changes a requirement of the spec; each is a choice inside the plan.
+
+- **No `request_key` on `board.comment.add` (plan D11).** The comment storage has no key column, so a key would do nothing; the request refuses it as an unknown field. A retry after a lost connection can keep a comment twice. A later change can add a key with a column.
+- **Activity events only for a removed comment.** The use cases of the board do not return the activity entries they write, so the card page reads Activity again when `board.card_changed` arrives, and merges the `board.activity_added` event of a comment removal.
+- **`mention_ids` is empty.** Mentions come with T20 (D15).
+- **SC-008 is measured with 5 entries.** The 7 entries need the attachment rows of the next phase.
+- **A table can be typed or pasted in the compact comment editor.** The table is part of the shared markdown schema. It reads, saves, and renders like in a note; only the toolbar button and the block menu are absent.
+- **A person deletes their own comment without a question.** FR-007 asks for a confirmation only for the comment of an agent.
+
+Independent reviews (read-only, fresh context):
+
+- T13 (requests, agent access, secret cleaning): approved with five low findings. Four were fixed in 3b3d22e with tests (a member request with no card id, a comment kept only while the sender is the assignee, refused text rules recorded, a removed comment carries the entry it wrote). The fifth is the `request_key` above.
+- Comment page (T15): changes requested, eight findings. Seven were fixed in 4d94746 with tests (a typed comment is kept on close, comments that arrive during a read are kept, focus after each comment action, the cap state keeps the draft, text typed during a post is kept, an unchanged edit is not marked, the archived assignee in Activity). The eighth is the table above.
+- No finding was about FR-005: no raw HTML, link, or image path was added.
+
 ## P2 comments and activity: hands-on
 
 Pending. The hands-on run of the user scenarios US5 and US6 in the real desktop app, with the screenshots of each state in the Light and the Dark mode, is for the lead. No result is recorded here.
