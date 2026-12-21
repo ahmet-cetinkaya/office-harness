@@ -3,7 +3,7 @@
   import StatusPanel from "$shared/ui/status-panel.svelte";
 </script>
 
-<StatusPanel title="Connecting">
+<StatusPanel title="Connecting" icon="progress">
   <p role="status" class="text-mut">
     Connecting to the office server. This takes a few seconds.
   </p>

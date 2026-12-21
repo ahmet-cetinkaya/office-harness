@@ -272,9 +272,7 @@ mod pi_prompt {
     impl Fixture {
         fn new(rows: &[&str]) -> Self {
             let folder = tempfile::tempdir().expect("folder");
-            let config = crate::config::Config {
-                data_folder: folder.path().join("office"),
-            };
+            let config = crate::config::Config::at(folder.path().join("office"));
             let hooks = HookSessions::default();
             let agent = AgentId::from_u128(5);
             hooks.session_started_on(

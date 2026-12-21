@@ -5,17 +5,22 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { CEO_FLOOR_ID, NO_TEAM_FLOOR_ID } from "../building";
 import {
   arrangementOf,
+  canHold,
   differenceCount,
   differentArrangements,
-  fittingPositions,
+  facingOf,
   fitsAt,
+  floorFootprintOf,
+  LEFT_WALL_SLOTS_IN_LEAD_ROOM,
   minimumKindsOf,
   slotCentreOf,
   slotsOf,
-  subPositionCount,
+  WALL_GAP,
   type ArrangedProp,
   type Arrangement,
   type ArrangementInput,
+  type CentreOf,
+  type SlotCentre,
 } from "./arrangement";
 import { CEO_FLOOR_COLUMNS } from "../floor-layout";
 import { fakeClock } from "./fake-clock";
@@ -40,14 +45,19 @@ const SAMPLE_TEAM_COUNT = 150;
 const MAX_DESKS = 14;
 const LEAD_SLOT = "lead:back-left";
 const LEAD_MIDDLE_SLOT = "lead:left-middle";
-const centreAtFiveColumns = slotCentreOf(WIDEST_COLUMNS);
+const LEAD_SLOTS = [LEAD_SLOT, LEAD_MIDDLE_SLOT];
+/** The widest room of 5 desk columns (research R1). */
+const WIDEST_ROOM_WIDTH = 1128;
+const centreAtWidestRoom = slotCentreOf(WIDEST_ROOM_WIDTH);
+const SIDE_WALL_FAMILIES = ["left-wall", "side-wall"];
 
 /** The seed text of the SC-002 check: the first line of research.md. */
 const SC002_SEED = "0064-sc002";
 const OFFICES = 1_000;
 const TEAMS_PER_OFFICE = 10;
-const MAX_NON_DIFFERENT_PAIRS = 1;
-const REQUIRED_SHARE = 0.9;
+const PAIRS_PER_OFFICE = (TEAMS_PER_OFFICE * (TEAMS_PER_OFFICE - 1)) / 2;
+/** The largest share of pairs of team floors that may not differ (0089, modifies 0064/SC-002). */
+const MAX_ALIKE_PAIR_SHARE = 0.1;
 const ID_DRAWS = 2;
 const HEX_RADIX = 16;
 const UINT32_RANGE = 4_294_967_296;
@@ -55,10 +65,6 @@ const UINT32_RANGE = 4_294_967_296;
 /** The desk columns that a floor really has at its widest: the CEO floor is narrower. */
 function columnsOfFloor(floorKey: string): number {
   return floorKey === CEO_FLOOR_ID ? CEO_FLOOR_COLUMNS : WIDEST_COLUMNS;
-}
-
-function baseSlotOf(slot: string): string {
-  return slot.split("/")[0];
 }
 
 function sampleInputs(): ArrangementInput[] {
@@ -175,7 +181,7 @@ describe("arrangementOf invariants (0064/D2)", () => {
   test("uses each slot at most once and only slots that exist", () => {
     for (const input of inputs) {
       const existing = everySlotOf(input).map((slot) => slot.name);
-      const used = arrangementOf(input).map((entry) => baseSlotOf(entry.slot));
+      const used = arrangementOf(input).map((entry) => entry.slot);
       expect(new Set(used).size).toBe(used.length);
       for (const name of used) expect(existing).toContain(name);
     }
@@ -185,9 +191,7 @@ describe("arrangementOf invariants (0064/D2)", () => {
     for (const input of inputs) {
       const slots = everySlotOf(input);
       for (const { kind, slot } of arrangementOf(input)) {
-        const home = slots.find(
-          (candidate) => candidate.name === baseSlotOf(slot),
-        );
+        const home = slots.find((candidate) => candidate.name === slot);
         expect(home?.kinds).toContain(kind);
       }
     }
@@ -199,9 +203,7 @@ describe("arrangementOf invariants (0064/D2)", () => {
       const slots = [leadSlot, ...floorSlots].filter((slot) => slot !== null);
       const allowed = mostDistinctKinds(
         slots.map((slot) =>
-          slot.kinds.filter(
-            (kind) => fittingPositions(input, slot, kind).length > 0,
-          ),
+          slot.kinds.filter((kind) => canHold(input, slot, kind)),
         ),
       );
       const withoutMiddle = arrangementOf(input).filter(
@@ -230,18 +232,12 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
-  test("repeats a kind only after the minimum is met, except in the two lead slots", () => {
+  test("never puts a kind twice on the floor outside the lead room (0089)", () => {
     for (const input of inputs) {
-      const minimum = minimumKindsOf(input.floorKey);
-      const drawn = arrangementOf(input);
-      drawn.forEach((entry, index) => {
-        const earlier = drawn.slice(0, index);
-        const isRepeat = earlier.some((other) => other.kind === entry.kind);
-        const isLeadSlot = [LEAD_SLOT, LEAD_MIDDLE_SLOT].includes(entry.slot);
-        if (!isRepeat || isLeadSlot) return;
-        const distinctBefore = new Set(earlier.map((other) => other.kind)).size;
-        expect(distinctBefore).toBeGreaterThanOrEqual(minimum);
-      });
+      const kinds = arrangementOf(input)
+        .filter((entry) => !LEAD_SLOTS.includes(entry.slot))
+        .map((entry) => entry.kind);
+      expect(new Set(kinds).size).toBe(kinds.length);
     }
   });
 
@@ -276,181 +272,183 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
-  test("never puts seating in side-wall:1 (0064/OD-23)", () => {
-    for (const input of inputs) {
-      const seatings = arrangementOf(input).filter(
-        (entry) =>
-          entry.kind === "seating" && baseSlotOf(entry.slot) === "side-wall:1",
-      );
-      expect(seatings).toEqual([]);
-    }
-  });
-
-  test("keeps the sub-positions of a slot further apart than its widest kind", () => {
-    for (const input of inputs) {
-      const centreOf = slotCentreOf(input.columns);
-      for (const slot of everySlotOf(input)) {
-        const widest = Math.max(
-          ...slot.kinds.map((kind) => ROOM_FOOTPRINTS[kind].width),
-        );
-        const centres = Array.from(
-          { length: subPositionCount(input.columns, slot.name) },
-          (_, index) => centreOf(`${slot.name}/${index}`),
-        );
-        for (const [index, first] of centres.entries()) {
-          for (const second of centres.slice(index + 1)) {
-            expect(
-              Math.hypot(first.x - second.x, first.z - second.z),
-            ).toBeGreaterThan(widest);
-          }
-        }
-      }
-    }
-  });
-
-  test("lists the slots of 8 desks at 5 columns from the table of research R1", () => {
+  test("lists the slots of a team floor: the lead room, then each side wall from the back", () => {
     const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(TEAM_INPUT);
     expect(leadSlot).toEqual({ name: LEAD_SLOT, kinds: ["floor-lamp"] });
     expect(leadMiddleSlot).toEqual({
       name: LEAD_MIDDLE_SLOT,
       kinds: ["water-point"],
     });
-    expect(centreAtFiveColumns(LEAD_SLOT)).toEqual({ x: 14, z: 28 });
-    expect(centreAtFiveColumns(LEAD_MIDDLE_SLOT)).toEqual({ x: 18, z: 66 });
+    expect(centreAtWidestRoom(LEAD_SLOT)).toEqual({ x: 14, z: 28 });
+    expect(centreAtWidestRoom(LEAD_MIDDLE_SLOT)).toEqual({ x: 18, z: 66 });
     expect(floorSlots.map((slot) => slot.name)).toEqual([
-      "margin-end:0",
+      "left-wall:2",
+      "left-wall:3",
+      "left-wall:4",
       "side-wall:0",
-      "margin-end:1",
       "side-wall:1",
-      "cell:1:3",
-      "cell:1:4",
+      "side-wall:2",
+      "side-wall:3",
+      "side-wall:4",
     ]);
-    expect(centreAtFiveColumns("margin-end:0/2")).toEqual({ x: 1022, z: 316 });
-    expect(centreAtFiveColumns("side-wall:1")).toEqual({ x: 1088, z: 472 });
-    expect(centreAtFiveColumns("cell:1:3/0")).toEqual({ x: 684, z: 308 });
-    expect(centreAtFiveColumns("cell:1:4/1")).toEqual({ x: 876, z: 396 });
+    expect(centreAtWidestRoom("side-wall:0")).toEqual({
+      x: WIDEST_ROOM_WIDTH - WALL_GAP,
+      z: 84,
+    });
+    expect(centreAtWidestRoom("left-wall:4")).toEqual({ x: WALL_GAP, z: 436 });
   });
 });
 
-describe("the slots of floors of one row and of three rows (0064/D2)", () => {
-  /** The rooms are 252 units deep on a team floor and 180 on the No team floor, at one row. */
-  const ONE_ROW_SUB_POSITIONS = { team: 2, "no-team": 1 } as const;
-  const ROW_PITCH = 352;
+describe("the wall slots (0089)", () => {
+  const inputs = sampleInputs();
 
-  test("a floor of one row has no cell slot, whatever its desk count", () => {
-    for (const columns of [2, 3, 5]) {
-      for (let deskCount = 1; deskCount <= columns; deskCount++) {
-        const { floorSlots } = slotsOf({
-          floorKey: "team-alpha",
-          columns,
-          deskCount,
-        });
-        expect(floorSlots.some(({ name }) => name.startsWith("cell:"))).toBe(
-          false,
-        );
+  test("every slot of the open floor stands against a side wall, never between the desks", () => {
+    for (const input of inputs) {
+      if (input.floorKey === CEO_FLOOR_ID) continue;
+      for (const { name } of slotsOf(input).floorSlots) {
+        const [family] = name.split(":");
+        expect(SIDE_WALL_FAMILIES).toContain(family);
       }
     }
   });
 
-  test("a floor of one row places no prop past the sub-positions that lie inside its room", () => {
-    const cases = [
-      ...Array.from({ length: SAMPLE_TEAM_COUNT }, (_, id) => ({
-        floorKey: `team-${id}`,
-        limit: ONE_ROW_SUB_POSITIONS.team,
-      })),
-      { floorKey: NO_TEAM_FLOOR_ID, limit: ONE_ROW_SUB_POSITIONS["no-team"] },
-    ];
-    for (const { floorKey, limit } of cases) {
-      for (const { slot } of arrangementOf({
-        floorKey,
-        columns: 5,
-        deskCount: 5,
-      })) {
-        const index = Number(slot.split("/")[1] ?? 0);
-        expect(index).toBeLessThan(limit);
-      }
+  test("a prop against a side wall faces into the room, and every other prop faces the viewer", () => {
+    expect(facingOf("side-wall:3")).toBe("left");
+    expect(facingOf("ceo-office:right")).toBe("left");
+    expect(facingOf("left-wall:2")).toBe("right");
+    for (const slot of [LEAD_SLOT, LEAD_MIDDLE_SLOT, "ceo-office:left"]) {
+      expect(facingOf(slot)).toBe("front");
     }
   });
 
-  test("a cell of a later last row lies one row pitch deeper per row", () => {
-    const firstRow = slotCentreOf(5)("cell:1:3/0");
-    expect(slotCentreOf(5)("cell:2:3/0")).toEqual({
-      x: firstRow.x,
-      z: firstRow.z + ROW_PITCH,
-    });
-    expect(slotCentreOf(5)("cell:3:4/1").z).toBe(396 + 2 * ROW_PITCH);
+  test("a turned prop lies along its wall: its width runs with the wall", () => {
+    for (const kind of PLACEABLE_ROOM_KINDS) {
+      const { width, depth } = ROOM_FOOTPRINTS[kind];
+      expect(floorFootprintOf(kind, "front")).toEqual({ x: width, z: depth });
+      expect(floorFootprintOf(kind, "left")).toEqual({ x: depth, z: width });
+      expect(floorFootprintOf(kind, "right")).toEqual({ x: depth, z: width });
+    }
   });
 
-  test("the right slot of the CEO office keeps its offset from the CEO desk at every room width", () => {
-    const CEO_DESK_TO_RIGHT_SLOT = 216;
-    for (const roomWidth of [408, 500, 599, 600]) {
-      const roomMiddle = roomWidth / 2;
-      expect(slotCentreOf(3, roomWidth)("ceo-office:right").x).toBe(
-        roomMiddle + CEO_DESK_TO_RIGHT_SLOT,
+  test("keeps the slots of a wall further apart than the longest kind, so two props never touch", () => {
+    const longest = Math.max(
+      ...PLACEABLE_ROOM_KINDS.map((kind) => ROOM_FOOTPRINTS[kind].width),
+    );
+    for (const family of SIDE_WALL_FAMILIES) {
+      const centres = [0, 1, 2, 3, 4].map((index) =>
+        centreAtWidestRoom(`${family}:${index}`),
+      );
+      centres.slice(1).forEach((centre, index) => {
+        expect(centre.z - centres[index].z).toBeGreaterThan(longest);
+      });
+    }
+  });
+
+  test("a team floor has no left wall slot inside its lead room", () => {
+    const { floorSlots } = slotsOf(TEAM_INPUT);
+    const leftWall = floorSlots.filter(({ name }) =>
+      name.startsWith("left-wall:"),
+    );
+    for (const { name } of leftWall) {
+      expect(Number(name.split(":")[1])).toBeGreaterThanOrEqual(
+        LEFT_WALL_SLOTS_IN_LEAD_ROOM,
       );
     }
+    const noTeam = slotsOf({ ...TEAM_INPUT, floorKey: NO_TEAM_FLOOR_ID });
+    expect(noTeam.floorSlots.map(({ name }) => name)).toContain("left-wall:0");
+  });
+
+  test("a slot against the right wall follows the wall at every room width", () => {
+    for (const roomWidth of [408, 500, 599, 600, 983, 1128]) {
+      const centreOf = slotCentreOf(roomWidth);
+      expect(centreOf("ceo-office:right").x).toBe(roomWidth - WALL_GAP);
+      expect(centreOf("side-wall:2").x).toBe(roomWidth - WALL_GAP);
+      expect(centreOf("left-wall:2").x).toBe(WALL_GAP);
+    }
+  });
+
+  test("leaves out of a slot of the right wall each kind that a nearer prop could hide (0064/OD-23)", () => {
+    const kindsAt = (name: string) =>
+      slotsOf(TEAM_INPUT).floorSlots.find((slot) => slot.name === name)!.kinds;
+    expect(kindsAt("side-wall:1")).toEqual(["cabinet", "seating"]);
+    expect(kindsAt("side-wall:4")).not.toContain("seating");
+    expect(kindsAt("side-wall:2")).toEqual(PLACEABLE_ROOM_KINDS);
+  });
+
+  test("an unknown slot is an error", () => {
+    expect(() => centreAtWidestRoom("cell:1:3")).toThrow("Unknown prop slot");
   });
 });
 
 describe("differentArrangements (SPEC Terms, 0064/D2)", () => {
+  /** Places far apart, and one place a little beside another. */
+  const centres: Record<string, SlotCentre> = {
+    [LEAD_SLOT]: { x: 14, z: 28 },
+    "side-wall:0": { x: 1122, z: 84 },
+    "side-wall:2": { x: 1122, z: 260 },
+    "side-wall:4": { x: 1122, z: 436 },
+    "left-wall:3": { x: 6, z: 348 },
+    "left-wall:3-nudged": { x: 6, z: 358 },
+    "left-wall:4": { x: 6, z: 436 },
+  };
+  const centreOf: CentreOf = (slot) => centres[slot];
   const base: Arrangement = [
     prop("floor-lamp", LEAD_SLOT),
-    prop("cabinet", "margin-end:0/0"),
-    prop("seating", "side-wall:1"),
-    prop("water-point", "cell:1:3/0"),
+    prop("cabinet", "side-wall:0"),
+    prop("seating", "side-wall:2"),
+    prop("water-point", "left-wall:3"),
   ];
 
   test("does not differ for the same list", () => {
-    expect(differentArrangements(base, base, centreAtFiveColumns)).toBe(false);
+    expect(differentArrangements(base, base, centreOf)).toBe(false);
   });
 
   test("does not differ when one prop moved far", () => {
     const moved = base.map((entry) =>
-      entry.kind === "cabinet" ? prop("cabinet", "margin-end:0/3") : entry,
+      entry.kind === "cabinet" ? prop("cabinet", "side-wall:4") : entry,
     );
-    expect(differenceCount(base, moved, centreAtFiveColumns)).toBe(1);
-    expect(differentArrangements(base, moved, centreAtFiveColumns)).toBe(false);
+    expect(differenceCount(base, moved, centreOf)).toBe(1);
+    expect(differentArrangements(base, moved, centreOf)).toBe(false);
   });
 
   test("does not differ when a prop moved only a little", () => {
     const nudged = base.map((entry) =>
-      entry.kind === "water-point" ? prop("water-point", "cell:1:3/1") : entry,
+      entry.kind === "water-point"
+        ? prop("water-point", "left-wall:3-nudged")
+        : entry,
     );
-    expect(differentArrangements(base, nudged, centreAtFiveColumns)).toBe(
-      false,
-    );
+    expect(differentArrangements(base, nudged, centreOf)).toBe(false);
   });
 
   test("differs when two props moved far", () => {
     const moved = base.map((entry) => {
-      if (entry.kind === "cabinet") return prop("cabinet", "margin-end:0/3");
-      if (entry.kind === "water-point")
-        return prop("water-point", "cell:1:4/1");
+      if (entry.kind === "cabinet") return prop("cabinet", "side-wall:4");
+      if (entry.kind === "water-point") {
+        return prop("water-point", "left-wall:4");
+      }
       return entry;
     });
-    expect(differentArrangements(base, moved, centreAtFiveColumns)).toBe(true);
+    expect(differentArrangements(base, moved, centreOf)).toBe(true);
   });
 
   test("differs when one kind is replaced by another", () => {
     const replaced = base.map((entry) =>
       entry.kind === "cabinet" ? prop("floor-lamp", entry.slot) : entry,
     );
-    expect(differenceCount(base, replaced, centreAtFiveColumns)).toBe(2);
-    expect(differentArrangements(base, replaced, centreAtFiveColumns)).toBe(
-      true,
-    );
+    expect(differenceCount(base, replaced, centreOf)).toBe(2);
+    expect(differentArrangements(base, replaced, centreOf)).toBe(true);
   });
 
   test("pairs a repeated kind by the least total distance", () => {
     const first: Arrangement = [
-      prop("cabinet", "margin-end:0/0"),
-      prop("cabinet", "margin-end:0/3"),
+      prop("cabinet", "side-wall:0"),
+      prop("cabinet", "side-wall:4"),
     ];
     const second: Arrangement = [
-      prop("cabinet", "margin-end:0/3"),
-      prop("cabinet", "margin-end:0/0"),
+      prop("cabinet", "side-wall:4"),
+      prop("cabinet", "side-wall:0"),
     ];
-    expect(differenceCount(first, second, centreAtFiveColumns)).toBe(0);
+    expect(differenceCount(first, second, centreOf)).toBe(0);
   });
 });
 
@@ -467,15 +465,15 @@ describe("SC-002 guide (report only, seed of research R1)", () => {
     let count = 0;
     floors.forEach((first, index) => {
       for (const second of floors.slice(index + 1)) {
-        if (!differentArrangements(first, second, centreAtFiveColumns)) count++;
+        if (!differentArrangements(first, second, centreAtWidestRoom)) count++;
       }
     });
     return count;
   }
 
-  test("prints the share of offices with at most 1 pair that does not differ", () => {
+  test("prints the share of pairs of team floors that do not differ", () => {
     const next = seededPicker(hashText(SC002_SEED));
-    let goodOffices = 0;
+    let alikePairs = 0;
     for (let office = 0; office < OFFICES; office++) {
       const floors = Array.from({ length: TEAMS_PER_OFFICE }, () =>
         arrangementOf({
@@ -484,11 +482,11 @@ describe("SC-002 guide (report only, seed of research R1)", () => {
           deskCount: EIGHT_DESKS,
         }),
       );
-      if (nonDifferentPairs(floors) <= MAX_NON_DIFFERENT_PAIRS) goodOffices++;
+      alikePairs += nonDifferentPairs(floors);
     }
-    const share = goodOffices / OFFICES;
+    const share = alikePairs / (OFFICES * PAIRS_PER_OFFICE);
     console.log(
-      `SC-002 guide (seed ${SC002_SEED}): share ${share.toFixed(3)} of ${OFFICES} offices (required ${REQUIRED_SHARE}); report only`,
+      `SC-002 guide (seed ${SC002_SEED}): ${share.toFixed(3)} of the pairs do not differ (at most ${MAX_ALIKE_PAIR_SHARE}); report only`,
     );
   });
 });

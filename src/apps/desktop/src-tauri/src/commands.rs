@@ -457,8 +457,8 @@ impl Drop for FolderDialogTurn {
 /// picks in its own dialog, or `None` when the user closes the dialog. Only
 /// one folder dialog opens at a time; a request while one is open answers
 /// `None` (0041/FR-008). The window is the dialog's parent, which makes it
-/// modal on Windows and macOS; the Linux dialog ignores the parent, so the
-/// one-at-a-time rule cannot rest on it.
+/// modal on Windows and macOS; a Linux portal or its fallback may ignore the
+/// parent, so the one-at-a-time rule cannot rest on it.
 #[tauri::command]
 pub async fn pick_folder(window: WebviewWindow) -> Result<Option<String>, ApiError> {
     let Some(turn) = FolderDialogTurn::take() else {

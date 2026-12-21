@@ -21,6 +21,7 @@ import {
 } from "../models/agent";
 import type { ArchivedAgent } from "../models/archive";
 import type { DefinitionChanges } from "../models/definition";
+import type { PendingChange } from "../models/pending-change";
 import {
   deleteResultText,
   KEEP_WORKTREES,
@@ -701,6 +702,21 @@ export function createOfficeController(
         update({ isBusy: false });
       }
     },
+
+    /** The pending own change of an agent; null when the read failed. */
+    readPendingChange: async (
+      agentId: string,
+    ): Promise<PendingChange | null> => {
+      try {
+        return await service.pendingChange(agentId);
+      } catch {
+        return null;
+      }
+    },
+
+    /** Cancels the pending own change; resolves to the refusal text, or null. */
+    cancelPendingChange: (agentId: string): Promise<FailureText> =>
+      submit(() => service.cancelPendingChange(agentId)),
 
     /** Sets the task text; blank text clears it (FR-003). */
     saveTask: (agentId: string, text: string): Promise<FailureText> =>

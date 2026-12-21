@@ -2,7 +2,7 @@
 
 /*
  * Makes `src/shell/building/isometric/fit-table.ts` (0064/T12a): for each
- * floor type, column count, row count, slot, and sub-position, the kinds of
+ * floor type, column count, row count, and slot, the kinds of
  * the slot capacity that the real placement keeps, at the widest width of the
  * column count and at every team size of 1 to 14. A kind is listed only when
  * it fits for every desk count that gives the same key, so the draw never
@@ -44,19 +44,15 @@ function measuredFits(): Map<string, Map<RoomKind, boolean>> {
         const layout = layoutOf(seedOfType(type, deskCount), width, false);
         const floor = floorOfKind(layout, type);
         const columns = columnsOf(floor, index + 1);
-        const { frame, obstacles } = placementOf(layout, floor, columns);
+        const { frame, obstacles } = placementOf(layout, floor);
         const input = {
           floorKey: floor.floor.id,
           columns,
           deskCount: floor.desks.length,
         };
-        for (const { kind, spot } of capacitySpotsOf(floor, columns)) {
-          const [placed] = placeRoomProps(
-            [{ kind, slot: spot }],
-            frame,
-            obstacles,
-          );
-          const key = fitKeyOf(input, spot);
+        for (const { kind, slot } of capacitySpotsOf(floor, columns)) {
+          const [placed] = placeRoomProps([{ kind, slot }], frame, obstacles);
+          const key = fitKeyOf(input, slot);
           const byKind = fits.get(key) ?? new Map<RoomKind, boolean>();
           fits.set(key, byKind);
           byKind.set(kind, (byKind.get(kind) ?? true) && placed.box !== null);
@@ -93,7 +89,7 @@ function sourceOf(fits: Map<string, Map<RoomKind, boolean>>): string {
     "/** The team sizes the table was measured at; larger floors use its last row count. */",
     "export const FIT_TABLE_MAX_DESKS = 14;",
     "",
-    "/** The kinds that fit, by `floor type|columns|rows|spot`; a spot not listed holds none. */",
+    "/** The kinds that fit, by `floor type|columns|rows|slot`; a slot not listed holds none. */",
     "export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {",
     ...rows,
     "};",

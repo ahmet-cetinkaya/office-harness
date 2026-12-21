@@ -1235,8 +1235,10 @@ async fn an_agent_stop_with_an_extra_field_is_refused_and_recorded() {
 }
 
 /// The 20 requests that criterion 0002 SC-003 names, plus the archive, the
-/// restore and the archived list of 0044, which stay the person's.
-const DISALLOWED_REQUEST_COUNT: usize = 23;
+/// restore and the archived list of 0044, which stay the person's, less
+/// `team.create` and `project.create`, which a CEO agent may send since 0074
+/// (a team lead gets the role reason, `agent_structure_changes`).
+const DISALLOWED_REQUEST_COUNT: usize = 21;
 
 /// Requests that FR-008 does not allow a lead: acts on a stranger outside its
 /// subtree, acts on itself, types that are the person's, a type nobody knows,
@@ -1259,10 +1261,6 @@ fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'st
         ("agent.delete", on(stranger)),
         ("agent.archive", on(stranger)),
         ("agent.restore", on(stranger)),
-        (
-            "team.create",
-            json!({"name": "Rogue", "lead_agent_id": stranger}),
-        ),
         ("hierarchy.tree", json!({})),
         ("agent.list", json!({})),
         ("agent.list_archived", json!({})),
@@ -1270,7 +1268,6 @@ fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'st
             "settings.set",
             json!({"key": "agent_schedules", "value": "on"}),
         ),
-        ("project.create", json!({"name": "Rogue"})),
         ("template.list", json!({})),
         ("server.stop", json!({})),
         ("schedule.run_now", json!({"schedule_id": stranger})),

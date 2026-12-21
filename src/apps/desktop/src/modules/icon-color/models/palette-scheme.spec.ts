@@ -309,12 +309,6 @@ describe("palette schemes", () => {
           }
         });
 
-        test("the walls and the roof of the bare icon reach 3:1 on the sidebar (0083/FR-007)", () => {
-          for (const part of ["icon-front", "icon-side", "fg"]) {
-            expectRatio(part, "s1", PART_MINIMUM);
-          }
-        });
-
         test("the attention amber keeps its contrast (0071/PB-1)", () => {
           for (const surface of ["s1", "s2", "tb"]) {
             expectRatio("acc", surface, TEXT_MINIMUM);

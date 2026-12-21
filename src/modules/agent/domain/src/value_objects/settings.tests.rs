@@ -877,3 +877,70 @@ fn agents_edit_definitions_has_its_own_key_name() {
         Ok(SettingKey::AgentsEditDefinitions)
     );
 }
+
+#[test]
+fn agents_change_structure_is_on_by_default_and_takes_on_or_off() {
+    let mut settings = Settings::default();
+    assert!(settings.agents_change_structure);
+    assert_eq!(settings.value_of(SettingKey::AgentsChangeStructure), "on");
+    settings
+        .set_from_text(SettingKey::AgentsChangeStructure, "off")
+        .expect("off");
+    assert!(!settings.agents_change_structure);
+    assert_eq!(settings.value_of(SettingKey::AgentsChangeStructure), "off");
+    settings
+        .set_from_text(SettingKey::AgentsChangeStructure, "on")
+        .expect("on");
+    assert!(settings.agents_change_structure);
+}
+
+#[test]
+fn agents_change_structure_refuses_other_text_and_has_its_own_key_name() {
+    let mut settings = Settings::default();
+    for value in ["true", "ON", "1", "", " off"] {
+        assert!(
+            settings
+                .set_from_text(SettingKey::AgentsChangeStructure, value)
+                .is_err(),
+            "{value}"
+        );
+        assert!(settings.agents_change_structure, "{value}");
+    }
+    assert_eq!(
+        SettingKey::parse("agents_change_structure"),
+        Ok(SettingKey::AgentsChangeStructure)
+    );
+}
+
+#[test]
+fn the_structure_limit_defaults_to_twenty_and_takes_one_to_a_hundred() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.limit_structure_changes_per_agent, 20);
+    for value in ["1", "20", "100"] {
+        settings
+            .set_from_text(SettingKey::LimitStructureChangesPerAgent, value)
+            .expect(value);
+        assert_eq!(
+            settings.value_of(SettingKey::LimitStructureChangesPerAgent),
+            value
+        );
+    }
+}
+
+#[test]
+fn the_structure_limit_refuses_zero_and_over_a_hundred() {
+    let mut settings = Settings::default();
+    for value in ["0", "101", "1000", "-1", "abc", ""] {
+        assert!(
+            settings
+                .set_from_text(SettingKey::LimitStructureChangesPerAgent, value)
+                .is_err(),
+            "{value}"
+        );
+        assert_eq!(settings.limit_structure_changes_per_agent, 20, "{value}");
+    }
+    assert_eq!(
+        SettingKey::parse("limit_structure_changes_per_agent"),
+        Ok(SettingKey::LimitStructureChangesPerAgent)
+    );
+}

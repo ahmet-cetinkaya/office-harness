@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 
 use crate::common::actor_scope::ActorScope;
 use crate::common::errors::ApplicationError;
@@ -25,6 +25,12 @@ impl ActionJournal {
     #[must_use]
     pub fn new(recorder: Arc<dyn ActionRecorder>, clock: Arc<dyn Clock>) -> Self {
         Self { recorder, clock }
+    }
+
+    /// The time of the shared clock, for a mark that a use case stores beside
+    /// its record entry.
+    pub(crate) fn now(&self) -> Timestamp {
+        self.clock.now()
     }
 
     /// Records a start with its failure, or the refusal of the request, and

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::AgentAction;
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 use secret_application::{SecretRedactor, SecretService};
 use secret_presentation::{
     Handled, USER_REQUESTS, answer_available, answer_get, answer_get_not_granted,
@@ -70,6 +70,19 @@ impl SecretGateway {
         spawn_blocking(move || {
             let handled = answer_user_request(&gateway.service, request);
             gateway.finish(handled)
+        })
+        .await
+        .unwrap_or_else(|error| task_failed(id, &error))
+    }
+
+    /// A person's request run on an agent's word, such as the revoke of a
+    /// grant (0074): the change is recorded with `caller` as actor.
+    pub(crate) async fn handle_for_agent(&self, caller: AgentId, request: Request) -> Response {
+        let id = request.id;
+        let gateway = self.clone();
+        spawn_blocking(move || {
+            let handled = answer_user_request(&gateway.service, request);
+            gateway.finish_changed_by(handled, Actor::Agent(caller))
         })
         .await
         .unwrap_or_else(|error| task_failed(id, &error))
@@ -167,13 +180,17 @@ impl SecretGateway {
     /// Records what the request said to record, tells the clients, and
     /// returns the answer.
     fn finish(&self, handled: Handled) -> Response {
+        self.finish_changed_by(handled, Actor::User)
+    }
+
+    fn finish_changed_by(&self, handled: Handled, changer: Actor) -> Response {
         if let Some(change) = &handled.event
             && self.value_set_changed(change.cause)
         {
             self.refresh_redactor();
         }
         if let Some(entry) = &handled.entry {
-            self.journal.write(entry);
+            self.journal.write_changed_by(entry, changer);
         }
         if let Some(change) = &handled.event {
             self.events.publish(&secret_changed_event(change));

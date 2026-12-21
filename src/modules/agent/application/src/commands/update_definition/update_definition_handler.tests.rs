@@ -5,11 +5,14 @@ use std::sync::Mutex;
 
 use agent_domain::entities::{DefinitionOutcome, Project};
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{AgentCommand, AgentWorktree, DisplayName, ProjectId};
-use kernel::Timestamp;
+use agent_domain::value_objects::{
+    AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, DisplayName, ProjectId,
+};
+use kernel::{Actor, Timestamp};
 use tempfile::TempDir;
 
 use super::*;
+use crate::common::actor_scope::ActorScope;
 use crate::test_support::{FakeWorktrees, MemoryAgents, Office, absolute_folder, project_named};
 
 const LOCKING_STATUSES: [AgentStatus; 4] = [
@@ -613,4 +616,162 @@ fn an_archived_agent_is_not_changed_and_the_refusal_names_the_archive() {
     );
     assert_eq!(stored(&office, &agent).name.as_str(), "Ada");
     assert_eq!(office.recorder.entries().len(), 0);
+}
+
+const SHARED_CLOCK_MILLIS: i64 = 1_700_000_000_000;
+
+fn settings_of(office: &Office, agent: &Agent) -> ApprovedSettings {
+    office
+        .agents
+        .approved_settings(agent.id)
+        .expect("read")
+        .expect("settings of the stored agent")
+}
+
+fn new_folder(folder: &str) -> DefinitionChange {
+    DefinitionChange {
+        working_folder: Some(absolute_folder(folder)),
+        ..DefinitionChange::default()
+    }
+}
+
+#[test]
+fn a_person_save_with_the_flag_writes_the_approved_value_and_clears_the_agent_mark() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    let other = AgentId::generate();
+    {
+        let _scope = ActorScope::enter(Actor::Agent(other));
+        office
+            .update_definition()
+            .handle(agent.id, &new_command("codex"))
+            .expect("agent change");
+    }
+    assert!(
+        settings_of(&office, &agent)
+            .command_changed_by_agent
+            .is_some()
+    );
+
+    office
+        .update_definition()
+        .handle_approved_if_named(agent.id, &new_command("gemini"), None)
+        .expect("person save");
+
+    let settings = settings_of(&office, &agent);
+    assert_eq!(settings.command.as_deref(), Some("gemini"));
+    assert_eq!(settings.command_changed_by_agent, None);
+}
+
+#[test]
+fn a_person_save_of_the_folder_writes_the_approved_folder() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+
+    office
+        .update_definition()
+        .handle_approved_if_named(agent.id, &new_folder("moved"), None)
+        .expect("person save");
+
+    let settings = settings_of(&office, &agent);
+    assert_eq!(
+        settings.folder,
+        Some(absolute_folder("moved").to_string_lossy().into_owned())
+    );
+    assert_eq!(settings.command, None);
+}
+
+#[test]
+fn a_save_without_the_flag_under_the_default_actor_writes_no_approved_value() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+
+    office
+        .update_definition()
+        .handle(agent.id, &new_command("codex"))
+        .expect("kept");
+
+    let settings = settings_of(&office, &agent);
+    assert_eq!(settings.command, None);
+    assert_eq!(settings.command_changed_by_agent, None);
+}
+
+#[test]
+fn an_agent_change_of_the_command_sets_the_mark_with_the_agent_and_the_time() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    let asker = AgentId::generate();
+
+    {
+        let _scope = ActorScope::enter(Actor::Agent(asker));
+        office
+            .update_definition()
+            .handle(agent.id, &new_command("codex"))
+            .expect("kept");
+    }
+
+    let settings = settings_of(&office, &agent);
+    let mark = settings.command_changed_by_agent.expect("mark");
+    assert_eq!(mark.agent_id, asker);
+    assert_eq!(mark.at, Timestamp::from_unix_millis(SHARED_CLOCK_MILLIS));
+    assert_eq!(settings.folder_changed_by_agent, None);
+    assert_eq!(settings.command, None);
+}
+
+#[test]
+fn an_agent_actor_with_the_flag_is_not_an_agent_change_and_a_rename_sets_no_mark() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+
+    {
+        let _scope = ActorScope::enter(Actor::Agent(AgentId::generate()));
+        office
+            .update_definition()
+            .handle(agent.id, &rename("Grace"))
+            .expect("kept");
+    }
+
+    assert_eq!(settings_of(&office, &agent), ApprovedSettings::default());
+}
+
+#[test]
+fn a_flagged_person_save_drops_the_pending_value_of_its_field_and_reports_it() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .expect("pending command");
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-1")
+        .expect("pending folder");
+
+    let saved = office
+        .update_definition()
+        .handle_approved_if_named(agent.id, &new_command("gemini"), None)
+        .expect("person save");
+
+    assert_eq!(saved.dropped_pending, [ApprovedField::Command]);
+    let settings = settings_of(&office, &agent);
+    assert_eq!(settings.pending_command, None);
+    assert!(settings.pending_folder.is_some());
+}
+
+#[test]
+fn a_save_without_the_flag_keeps_a_pending_value() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    office
+        .agents
+        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .expect("pending");
+
+    let saved = office
+        .update_definition()
+        .handle(agent.id, &new_command("gemini"))
+        .expect("kept");
+
+    assert_eq!(saved.dropped_pending, []);
+    assert!(settings_of(&office, &agent).pending_command.is_some());
 }

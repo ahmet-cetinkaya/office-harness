@@ -234,3 +234,21 @@ describe("definition change notifications (0037)", () => {
     expect(eventText("definition_changed")).toBe("had its definition changed");
   });
 });
+
+describe("office structure events (0074)", () => {
+  test("a structure change and a confirmation request read with their detail", () => {
+    expect(eventText("structure_changed", "made team Web")).toBe(
+      "changed the office structure: made team Web",
+    );
+    expect(eventText("confirmation_requested", "asks to archive Bo")).toBe(
+      "asks you to confirm an action: asks to archive Bo",
+    );
+  });
+
+  test("an event without a detail still reads", () => {
+    expect(eventText("structure_changed")).toBe("changed the office structure");
+    expect(eventText("confirmation_requested")).toBe(
+      "asks you to confirm an action",
+    );
+  });
+});

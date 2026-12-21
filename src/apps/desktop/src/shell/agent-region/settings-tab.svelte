@@ -6,7 +6,10 @@
     AdditionsEditor,
     DefinitionEditor,
     isActive,
+    NO_PENDING_CHANGE,
+    PendingChangeNotice,
     type Agent,
+    type PendingChange,
   } from "../../modules/agent";
   import type { PanelStore } from "../../modules/panel";
 
@@ -25,6 +28,25 @@
   let isDefinitionDirty = $state(false);
   let isAdditionsDirty = $state(false);
 
+  let pendingChange = $state<PendingChange>(NO_PENDING_CHANGE);
+
+  async function loadPendingChange(agentId: string): Promise<void> {
+    const read = await controller.readPendingChange(agentId);
+    if (agentId === agent.id) pendingChange = read ?? NO_PENDING_CHANGE;
+  }
+
+  // The change applies when the agent stops, so a new status reads it again.
+  $effect(() => {
+    void agent.status;
+    void loadPendingChange(agent.id);
+  });
+
+  async function cancelPendingChange() {
+    const failure = await controller.cancelPendingChange(agent.id);
+    await loadPendingChange(agent.id);
+    return failure;
+  }
+
   $effect(() => {
     isDirty = isDefinitionDirty || isAdditionsDirty;
   });
@@ -38,6 +60,7 @@
     onsave={(changes) => controller.saveDefinition(agent.id, changes)}
     bind:isDirty={isDefinitionDirty}
   />
+  <PendingChangeNotice change={pendingChange} oncancel={cancelPendingChange} />
 </section>
 
 {#if details === null || details.phase === "loading"}

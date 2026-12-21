@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use agent_application::common::interfaces::AgentStore;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use kernel::{AgentId, Timestamp};
+use notification_application::commands::confirmations::ConfirmationService;
 use notification_application::commands::needs_you::{
     AnswerOutcome, NeedsYouClearReason, NeedsYouService,
 };
@@ -54,14 +55,17 @@ impl AgentNameLookup for AgentNames {
 #[derive(Clone)]
 pub struct NeedsYouBridge {
     service: NeedsYouService,
-    agents: Arc<dyn AgentStore>,
+    pub(super) agents: Arc<dyn AgentStore>,
     hub: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
     sessions: Arc<CurrentSessions>,
     /// The agents' queues, joined after the bridge exists because the queue
     /// is built over the bridge's outcomes. Weak, so the join is no cycle.
-    queue: Arc<OnceLock<Weak<SendDirectiveHandler>>>,
+    pub(super) queue: Arc<OnceLock<Weak<SendDirectiveHandler>>>,
+    /// The confirmation items of agents' requests, joined like the queue
+    /// (0074 D7, `needs_you_confirmations`).
+    pub(super) confirmations: Arc<OnceLock<ConfirmationService>>,
     /// The wake stage that each waiting answer shows (0055 D7).
     wake_stages: WakeStages,
     turn: Arc<Mutex<()>>,
@@ -85,6 +89,7 @@ impl NeedsYouBridge {
             log,
             sessions,
             queue: Arc::new(OnceLock::new()),
+            confirmations: Arc::new(OnceLock::new()),
             wake_stages: WakeStages::default(),
             turn: Arc::new(Mutex::new(())),
         }
@@ -236,7 +241,7 @@ impl NeedsYouBridge {
             .report_disk_failure(&format!("the items of deleted agents were kept: {error}"));
     }
 
-    fn take_turn(&self) -> MutexGuard<'_, ()> {
+    pub(super) fn take_turn(&self) -> MutexGuard<'_, ()> {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -261,7 +266,7 @@ impl NeedsYouBridge {
         }
     }
 
-    fn publish_when(&self, changed: bool) {
+    pub(super) fn publish_when(&self, changed: bool) {
         if !changed {
             return;
         }
@@ -269,7 +274,7 @@ impl NeedsYouBridge {
             Ok(items) => self
                 .hub
                 .publish(&notification_presentation::needs_you_changed_event(
-                    self.with_answers(&items),
+                    self.entries_json(&items),
                 )),
             Err(error) => self.report("the needs-you list could not be read", &error),
         }
@@ -338,13 +343,13 @@ impl NeedsYouUseCases for NeedsYouBridge {
         let items = self.service.dismiss(agent_id)?;
         self.hub
             .publish(&notification_presentation::needs_you_changed_event(
-                self.with_answers(&items),
+                self.entries_json(&items),
             ));
         Ok(items)
     }
 
     fn items_json(&self, items: &[NeedsYouItem]) -> Vec<Value> {
-        self.with_answers(items)
+        self.entries_json(items)
     }
 }
 

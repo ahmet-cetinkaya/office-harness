@@ -19,7 +19,7 @@ use agent_application::common::session_process_recorder::MAX_OPEN_HELPERS_PER_SE
 use office_harnessd::config::Config;
 use rusqlite::Connection;
 use serde_json::json;
-use support::fake_cli::FakeClis;
+use support::fake_cli::{FakeClis, OWN_PROCESS, host_pid};
 use support::office_client::{Client, Office, wait_for};
 use support::server_process::{connect, spawn_server, wait_until_started};
 
@@ -89,11 +89,7 @@ fn count_in_office(config: &Config, sql: &str, parameter: &str) -> i64 {
 }
 
 fn read_pid(records: &Path, name: &str) -> Option<u32> {
-    std::fs::read_to_string(records.join(name))
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
+    host_pid(&std::fs::read_to_string(records.join(name)).ok()?)
 }
 
 fn is_alive(pid: u32) -> bool {
@@ -127,25 +123,25 @@ fn add_clis(clis: &FakeClis, records: &Path) {
     clis.add(
         HELPER_CLI,
         &format!(
-            "printf '%s' \"$$\" > {records}/pid-cli\nsleep 600 &\nprintf '%s' \"$!\" > {records}/pid-helper\necho ready\nwait"
+            "printf '%s' {OWN_PROCESS} > {records}/pid-cli\nsleep 600 &\nprintf '%s %s' \"$!\" \"$(readlink /proc/$!/ns/pid)\" > {records}/pid-helper\necho ready\nwait"
         ),
     );
     clis.add(
         DETACHING_CLI,
         &format!(
-            "printf '%s' \"$$\" > {records}/pid-cli\nsh -c 'printf \"%s\" \"$$\" > {records}/pid-middle; sleep 600 & printf \"%s\" \"$!\" > {records}/pid-helper; wait' &\necho ready\nwhile :; do sleep 1; done"
+            "printf '%s' {OWN_PROCESS} > {records}/pid-cli\nsh -c 'printf \"%s %s\" \"$$\" \"$(readlink /proc/$$/ns/pid)\" > {records}/pid-middle; sleep 600 & printf \"%s %s\" \"$!\" \"$(readlink /proc/$!/ns/pid)\" > {records}/pid-helper; wait' &\necho ready\nwhile :; do sleep 1; done"
         ),
     );
     clis.add(
         EXEC_CLI,
         &format!(
-            "printf '%s' \"$$\" > {records}/pid-cli\nsh -c 'printf \"%s\" \"$$\" > {records}/pid-exec; sleep 7; exec sleep 600' &\necho ready\nwait"
+            "printf '%s' {OWN_PROCESS} > {records}/pid-cli\nsh -c 'printf \"%s %s\" \"$$\" \"$(readlink /proc/$$/ns/pid)\" > {records}/pid-exec; sleep 7; exec sleep 600' &\necho ready\nwait"
         ),
     );
     clis.add(
         LIMIT_CLI,
         &format!(
-            "printf '%s' \"$$\" > {records}/pid-cli\ni=0\nwhile [ $i -lt {FAKE_HELPERS} ]; do sleep 600 & i=$((i+1)); done\necho ready\nwait"
+            "printf '%s' {OWN_PROCESS} > {records}/pid-cli\ni=0\nwhile [ $i -lt {FAKE_HELPERS} ]; do sleep 600 & i=$((i+1)); done\necho ready\nwait"
         ),
     );
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::Path;
 use std::sync::Arc;
 
 use agent_application::common::briefing_service::BriefingService;
@@ -10,8 +11,9 @@ use agent_infrastructure::persistence::{
     SCRIPTS, SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
 };
 use agent_infrastructure::services::CliSessionPresence;
+use audit_application::commands::record_action::RecordActionHandler;
 use audit_infrastructure::persistence::{
-    LEDGER_TABLE as AUDIT_LEDGER_TABLE, SCRIPTS as AUDIT_SCRIPTS,
+    ActionRepository, LEDGER_TABLE as AUDIT_LEDGER_TABLE, SCRIPTS as AUDIT_SCRIPTS,
 };
 use board_infrastructure::persistence::{
     LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
@@ -46,11 +48,12 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, GateInputs, NeedsYouBridge,
-    NotificationBridge, ProjectTeamsBridge, StatusHookFiles, StatusHookLaunch, SystemClock,
-    status_options_offer,
+    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, GateInputs,
+    NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog, SessionConfinement,
+    StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
 };
 use crate::config::Config;
+use crate::confine::installed_program;
 use crate::server::EventHub;
 use crate::sweep::{LeftoverSweep, OrphanSweep, SharedLedger};
 
@@ -97,6 +100,9 @@ pub struct Services {
     /// Makes and ends the secrets, and the settings files of `claude`
     /// sessions, of the status hooks (0024, 0057).
     pub hook_launch: StatusHookLaunch,
+    /// What each running session got: hidden from the private files or
+    /// not (0080).
+    pub confinement: Arc<SessionConfinement>,
     pub hook_reports: Option<Arc<dyn crate::server::HookReportSink>>,
 }
 
@@ -177,6 +183,7 @@ pub fn start_with(
     let settings = SettingsRepository::new(connection.clone());
     let attribution = login.attribution;
     let status_options = login.status_options.clone();
+    let session_shim = login.session_shim.clone();
     let presence: Arc<dyn SessionPresence> = login
         .session_presence
         .clone()
@@ -200,18 +207,37 @@ pub fn start_with(
         log.clone(),
         status_options.unwrap_or_else(status_options_offer),
     );
+    let server_program = std::env::current_exe().map_err(StartupError::ServerPath)?;
+    let confinement = Arc::new(SessionConfinement::new(ConfinementParts {
+        server_program: session_shim.unwrap_or_else(|| {
+            installed_program::shim_program(
+                &server_program,
+                Path::new(installed_program::INSTALLED_PROGRAM),
+            )
+        }),
+        data_folder: config.data_folder.clone(),
+        hooks_folder: config.hooks_folder_path(),
+        layout: config.layout,
+        runtime: Arc::clone(&terminal.runtime),
+        record: RecordActionHandler::new(Arc::new(RedactingActionLog::new(
+            Arc::new(ActionRepository::new(connection.handle())),
+            Arc::clone(&terminal.redactor),
+        ))),
+        hub: events.clone(),
+        alerts: storage_alerts.clone(),
+        log: log.clone(),
+    }));
     // No session runs yet, so no file in the folder belongs to one.
     hook_launch.sweep_stale();
+    confinement.sweep_stale();
     let agent_calls = AgentCalls {
         store: access.agent_calls.clone(),
         helper: CallHelper {
-            server_binary: std::env::current_exe()
-                .map_err(StartupError::ServerPath)?
-                .display()
-                .to_string(),
+            server_binary: server_program.display().to_string(),
             server_file: config.server_file_path().display().to_string(),
         },
         hook_launch: hook_launch.clone(),
+        confinement: Arc::clone(&confinement),
     };
     let agent = build_agent_services(
         &connection,
@@ -239,6 +265,10 @@ pub fn start_with(
     );
     // Items of agents deleted while the server was down would never clear.
     needs_you_bridge.forget_deleted_agents();
+    prune_decided_confirmations(&notification.confirmations, log);
+    needs_you_bridge.connect_confirmations(notification.confirmations.clone());
+    needs_you_bridge.stale_interrupted_confirmations();
+    needs_you_bridge.stale_confirmations_of_deleted_agents();
     let notification_bridge = NotificationBridge::new(
         notification.create.clone(),
         Arc::clone(&agent_bridge_store),
@@ -335,6 +365,7 @@ pub fn start_with(
         orphan_sweep,
         session_processes,
         hook_launch,
+        confinement,
         hook_reports: None,
     };
     connect_sleep_gate(&services);
@@ -388,5 +419,23 @@ fn host_name() -> String {
         FALLBACK_HOST_NAME.to_owned()
     } else {
         name
+    }
+}
+
+/// How long a decided confirmation item stays readable for its asker's
+/// status read (0074 data model).
+const DECIDED_CONFIRMATION_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Deletes the confirmation items decided more than seven days ago. A failed
+/// prune keeps them a little longer, which harms nothing, so it is logged.
+fn prune_decided_confirmations(
+    confirmations: &notification_application::commands::confirmations::ConfirmationService,
+    log: &ServerLog,
+) {
+    let now = Clock::now(&SystemClock).as_unix_millis();
+    if let Err(error) = confirmations.prune(now - DECIDED_CONFIRMATION_KEPT_MS) {
+        log.error(&format!(
+            "the decided confirmation items were kept: {error}"
+        ));
     }
 }

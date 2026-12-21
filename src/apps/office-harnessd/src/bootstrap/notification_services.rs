@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use agent_application::common::interfaces::AgentStore;
+use notification_application::commands::confirmations::ConfirmationService;
 use notification_application::commands::create_notification::CreateNotificationHandler;
 use notification_application::commands::needs_you::NeedsYouService;
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
@@ -10,7 +11,7 @@ use notification_application::commands::read_notification::ReadNotificationHandl
 use notification_application::common::interfaces::{NotificationClock, NotificationStore};
 use notification_application::queries::list_notifications::ListNotificationsHandler;
 use notification_infrastructure::persistence::{
-    NeedsYouRepository, NotificationRepository, SharedHandle,
+    ConfirmationRepository, NeedsYouRepository, NotificationRepository, SharedHandle,
 };
 use notification_presentation::{NotificationHandlers, NotificationUseCases};
 
@@ -27,6 +28,8 @@ pub struct NotificationServices {
     /// Marks an agent's notifications read for the answers that settle
     /// (0055 D9).
     pub read_agent: ReadAgentNotificationsHandler,
+    /// The confirmation items of agents' requests (0074 D7).
+    pub confirmations: ConfirmationService,
 }
 
 /// Builds the notification services over the shared connection that the host
@@ -41,8 +44,12 @@ pub fn build_notification_services(
         Arc::new(NeedsYouRepository::new(Arc::clone(&connection))),
         Arc::new(AgentNames::new(agents)),
     );
-    let store: Arc<dyn NotificationStore> = Arc::new(NotificationRepository::new(connection));
     let clock: Arc<dyn NotificationClock> = Arc::new(SystemClock);
+    let confirmations = ConfirmationService::new(
+        Arc::new(ConfirmationRepository::new(Arc::clone(&connection))),
+        Arc::clone(&clock),
+    );
+    let store: Arc<dyn NotificationStore> = Arc::new(NotificationRepository::new(connection));
     let create = CreateNotificationHandler::new(Arc::clone(&store));
     let read_agent = ReadAgentNotificationsHandler::new(Arc::clone(&store), Arc::clone(&clock));
     NotificationServices {
@@ -54,5 +61,6 @@ pub fn build_notification_services(
         create,
         needs_you,
         read_agent,
+        confirmations,
     }
 }

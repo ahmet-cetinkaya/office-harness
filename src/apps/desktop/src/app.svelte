@@ -232,6 +232,9 @@
   }
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
+  const teamNames = $derived(
+    new Map(treeSnapshot.tree.teams.map((team) => [team.id, team.name])),
+  );
   // The board's notice and live region sit here, outside the board view, so
   // a change that the office did not confirm is still said after the view is
   // swapped for the not-reachable view (0028/FR-002).
@@ -263,6 +266,7 @@
     void panel.templates.watch();
     void panel.board.watch();
     void panel.backup.watch();
+    void panel.protection.watch();
     void osNotificationTap();
   });
 
@@ -425,6 +429,7 @@
           onopen={openFrom("needs-you-item")}
           {character}
           {shortWait}
+          {teamNames}
         />
       {:else if shownView === "templates"}
         <TemplatesView controller={panel.templates} />
@@ -484,7 +489,7 @@
 {:else}
   <main>
     {#if snapshot.coreError !== null}
-      <StatusPanel title="The app core did not answer">
+      <StatusPanel title="The app core did not answer" icon="warning">
         <FailureMessage
           lead="No connection to the desktop core."
           message="Open office-harness from its own window. A browser tab has no desktop core."

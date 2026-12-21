@@ -383,3 +383,76 @@ describe("needs-you answers", () => {
     });
   });
 });
+
+describe("confirmation items", () => {
+  const confirmation = {
+    kind: "confirmation",
+    item_id: "i1",
+    asker_id: "a1",
+    asker_name: "Ada",
+    action: "archive_agent",
+    state: "open",
+    created_at: 5,
+  };
+
+  test("the list and the event carry confirmations beside the agent items", async () => {
+    const fake = fakeClient(() => ({
+      items: [{ ...item("b"), first_event_at: 1 }, confirmation],
+    }));
+    const { controller, state } = observe(fake.client);
+    await controller.load();
+
+    expect(state().items.map((each) => each.agent_id)).toEqual(["b"]);
+    expect(state().confirmations.map((each) => each.itemId)).toEqual(["i1"]);
+
+    fake.push({ type: "needs_you.changed", items: [] } as ServerEvent);
+    expect(state().confirmations).toEqual([]);
+  });
+
+  test("a decision sends the item and the choice, and the item stays", async () => {
+    const fake = fakeClient((kind) =>
+      kind === "needs_you.confirm"
+        ? { state: "accepted" }
+        : { items: [confirmation] },
+    );
+    const { controller, state } = observe(fake.client);
+    await controller.load();
+
+    expect(await controller.confirm("i1", true)).toEqual({
+      kind: "decided",
+      state: "accepted",
+      reason: null,
+    });
+    expect(
+      fake.requests.find((request) => request.kind === "needs_you.confirm")
+        ?.fields,
+    ).toEqual({ item_id: "i1", accept: true });
+    expect(state().confirmations).toHaveLength(1);
+  });
+
+  test("a new confirmation changes the announced count", async () => {
+    const fake = fakeClient(() => ({ items: [] }));
+    const { controller, state } = observe(fake.client);
+    await controller.load();
+
+    fake.push({
+      type: "needs_you.changed",
+      items: [confirmation],
+    } as ServerEvent);
+    expect(state().announcement).toBe("Needs you: 1 agent");
+
+    fake.push({ type: "needs_you.changed", items: [] } as ServerEvent);
+    expect(state().announcement).toBe("Needs you is empty");
+  });
+
+  test("a refusal returns the server's words", async () => {
+    const fake = fakeClient((kind) => {
+      if (kind === "needs_you.confirm") throw new Error("refused");
+      return { items: [confirmation] };
+    });
+    const { controller } = observe(fake.client);
+
+    const outcome = await controller.confirm("i1", false);
+    expect(outcome.kind).toBe("refused");
+  });
+});

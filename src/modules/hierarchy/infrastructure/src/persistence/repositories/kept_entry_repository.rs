@@ -91,6 +91,9 @@ enum OriginBody {
     EndNotice {
         text: String,
     },
+    OfficeNotice {
+        text: String,
+    },
     Scheduled {
         run_id: i64,
         objective: bool,
@@ -173,6 +176,7 @@ impl OriginBody {
                 by: actor_text(*by),
             },
             Origin::EndNotice { text } => Self::EndNotice { text: text.clone() },
+            Origin::OfficeNotice { text } => Self::OfficeNotice { text: text.clone() },
             Origin::Scheduled { run_id, objective } => Self::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -210,6 +214,7 @@ impl OriginBody {
                 by: parse_actor(by)?,
             },
             Self::EndNotice { text } => Origin::EndNotice { text: text.clone() },
+            Self::OfficeNotice { text } => Origin::OfficeNotice { text: text.clone() },
             Self::Scheduled { run_id, objective } => Origin::Scheduled {
                 run_id: *run_id,
                 objective: *objective,
@@ -283,6 +288,7 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::Report { .. }
         | Origin::Objective { .. }
         | Origin::EndNotice { .. }
+        | Origin::OfficeNotice { .. }
         | Origin::Answer(_)
         | Origin::BriefingUpdate => (None, None),
     }
@@ -336,9 +342,11 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
     }
     let origin = body.origin.to_origin()?;
     let sender = body.sender.to_sender()?;
-    // The person sends an answer and nothing else, and only the person
-    // answers, so a row cannot get an answer's exemptions (0055 data model).
-    if (sender == Sender::Person) != matches!(origin, Origin::Answer(_)) {
+    // The person sends an answer and the office sends its notice, nothing
+    // else, and no agent sends either, so a row cannot get their exemptions
+    // (0055 data model, 0074 D4).
+    let is_person_origin = matches!(origin, Origin::Answer(_) | Origin::OfficeNotice { .. });
+    if (sender == Sender::Person) != is_person_origin {
         return None;
     }
     if origin_links(&origin) != (run_id, delivery_id.as_deref()) {

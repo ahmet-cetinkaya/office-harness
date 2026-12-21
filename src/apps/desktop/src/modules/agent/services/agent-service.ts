@@ -17,6 +17,7 @@ import {
   type ArchiveExpectation,
 } from "../models/archive";
 import type { DefinitionChanges } from "../models/definition";
+import { readPendingChange } from "../models/pending-change";
 import {
   readDeleteResult,
   type DeleteResult,
@@ -121,6 +122,14 @@ export function createAgentService(client: CoreClient) {
       (await send("agent.task.set", { agent_id: agentId, text })) as Agent,
     updateDefinition: async (agentId: string, changes: DefinitionChanges) =>
       (await send("agent.update", { agent_id: agentId, ...changes })) as Agent,
+    /** The own change that waits for the agent to stop (0074). */
+    pendingChange: async (agentId: string) =>
+      readPendingChange(
+        await send("agent.pending_change", { agent_id: agentId }),
+      ),
+    cancelPendingChange: async (agentId: string) => {
+      await send("agent.cancel_pending_change", { agent_id: agentId });
+    },
     /** Renames an agent only while it still has `expectedName` (0040/FR-005). */
     renameAgent: async (agentId: string, name: string, expectedName: string) =>
       (await send("agent.update", {

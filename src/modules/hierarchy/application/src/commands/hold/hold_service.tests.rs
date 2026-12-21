@@ -1199,3 +1199,93 @@ fn reload_shows_a_hold_that_another_writer_stored_and_refuses_the_agent() {
         "the held agent is refused"
     );
 }
+
+#[test]
+fn structure_changes_pass_up_to_twenty_and_the_next_is_refused_with_the_limit_name() {
+    let fixture = fixture();
+    assert_eq!(RateLimits::default().structure_change, 20);
+    for _ in 0..20 {
+        fixture
+            .service
+            .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+            .expect("within the limit");
+    }
+    let refusal = fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    assert_eq!(
+        refusal.reason,
+        "the limit \"structure changes by one agent\" allows 20 per 60 seconds"
+    );
+}
+
+#[test]
+fn a_released_structure_slot_is_free_again() {
+    let fixture = fixture();
+    locked(&fixture.limits.0).structure_change = 1;
+    let slot = fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .expect("first");
+    fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    fixture.service.release_structure_change(slot);
+    fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .expect("the released slot is free");
+}
+
+#[test]
+fn a_structure_change_does_not_use_up_the_creates() {
+    let fixture = fixture();
+    locked(&fixture.limits.0).create = 1;
+    fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .expect("structure");
+    fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .expect("the creates are untouched");
+}
+
+#[test]
+fn a_hold_on_the_target_refuses_a_structure_change_before_the_window_and_counts_nothing() {
+    let fixture = fixture();
+    locked(&fixture.limits.0).structure_change = 1;
+    fixture
+        .service
+        .set_hold(HoldScope::Agent(id(MEMBER)))
+        .expect("hold");
+    let refusal = fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    assert!(refusal.reason.contains("on hold"));
+    fixture
+        .service
+        .release_hold(HoldScope::Agent(id(MEMBER)))
+        .expect("release");
+    fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .expect("the refused change took no slot");
+}
+
+#[test]
+fn a_hold_on_the_caller_refuses_a_structure_change() {
+    let fixture = fixture();
+    fixture
+        .service
+        .set_hold(HoldScope::Agent(id(LEAD)))
+        .expect("hold");
+    let refusal = fixture
+        .service
+        .reserve_structure_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    assert!(refusal.reason.contains("on hold"));
+}

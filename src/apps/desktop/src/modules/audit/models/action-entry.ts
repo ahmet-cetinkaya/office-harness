@@ -54,6 +54,11 @@ const ACTION_TEXT: Record<string, string> = {
   restore: "Restored",
   export: "Exported the office",
   import: "Imported the office",
+  structure_change: "Changed the office structure",
+  confirmation_requested: "Asked you to confirm an action",
+  confirmation_decided: "Confirmation decided",
+  pending_change_dropped: "Dropped a pending change",
+  private_files_not_hidden: "Started while agents can read the private files",
 };
 
 /**
@@ -83,6 +88,10 @@ const DETAIL_ACTIONS: readonly string[] = [
   "restore",
   "export",
   "import",
+  "structure_change",
+  "confirmation_requested",
+  "confirmation_decided",
+  "pending_change_dropped",
 ];
 
 /**

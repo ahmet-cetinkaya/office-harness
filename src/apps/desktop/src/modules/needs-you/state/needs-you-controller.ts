@@ -6,6 +6,10 @@ import {
   type ServerEvent,
 } from "../../../core/api";
 import {
+  readConfirmations,
+  type ConfirmationEntry,
+} from "../models/confirmation";
+import {
   countAnnouncement,
   EMPTY_TEXT,
   readItems,
@@ -17,6 +21,8 @@ import { createNeedsYouService } from "../services/needs-you-service";
 export interface NeedsYouSnapshot {
   /** The items the user sees and the title counts, in the server's order. */
   items: NeedsYouItem[];
+  /** The confirmation entries, in the server's order (0074). */
+  confirmations: ConfirmationEntry[];
   /** The newest count change as text, announced once by the live region. */
   announcement: string | null;
   /** The clock of the wait times, in Unix ms; the tick moves it. */
@@ -25,12 +31,21 @@ export interface NeedsYouSnapshot {
 
 export const INITIAL_NEEDS_YOU: NeedsYouSnapshot = {
   items: [],
+  confirmations: [],
   announcement: null,
   now: 0,
 };
 
 /** The refusal text of a dismiss, or null when the item left. */
 export type DismissFailure = string | null;
+
+/**
+ * What an Accept or Decline came to. A refusal carries the server's reason;
+ * the item stays and shows it.
+ */
+export type ConfirmOutcome =
+  | { kind: "decided"; state: string; reason: string | null }
+  | { kind: "refused"; message: string };
 
 /**
  * What a Send came to. A refusal carries the server's reason, which the hint
@@ -128,25 +143,38 @@ export function createNeedsYouController(
     }
   }
 
-  /** Makes `next` the list. A count change is announced only when asked. */
-  function replace(next: NeedsYouItem[], isAnnounced: boolean): void {
+  /**
+   * Makes `next` the list, with the confirmations that go with it. A count
+   * change, confirmations included, is announced only when asked.
+   */
+  function replace(
+    next: NeedsYouItem[],
+    isAnnounced: boolean,
+    confirmations: ConfirmationEntry[] = snapshot.confirmations,
+  ): void {
     forgetCleared(next);
     received = next;
     const items = received.filter(isShown);
-    const isCountChanged = items.length !== snapshot.items.length;
+    const before = snapshot.items.length + snapshot.confirmations.length;
+    const count = items.length + confirmations.length;
     publish({
+      confirmations,
       items,
       now: Date.now(),
-      ...(isAnnounced && isCountChanged
-        ? { announcement: countAnnouncement(items.length) }
+      ...(isAnnounced && count !== before
+        ? { announcement: countAnnouncement(count) }
         : {}),
     });
   }
 
   /** Makes the server's list the list; its items end the taken hiding. */
-  function adopt(serverItems: NeedsYouItem[], isAnnounced: boolean): void {
+  function adopt(
+    serverItems: NeedsYouItem[],
+    confirmations: ConfirmationEntry[],
+    isAnnounced: boolean,
+  ): void {
     forgetTaken(serverItems);
-    replace(serverItems, isAnnounced);
+    replace(serverItems, isAnnounced, confirmations);
   }
 
   function withoutAgent(agentId: string): NeedsYouItem[] {
@@ -160,17 +188,17 @@ export function createNeedsYouController(
     }
     if (event.type !== EVENT_NEEDS_YOU_CHANGED) return;
     newestRead++;
-    adopt(readItems(event), true);
+    adopt(readItems(event), readConfirmations(event), true);
   }
 
   async function load(): Promise<void> {
     const readId = ++newestRead;
     try {
-      const items = await service.list();
+      const { items, confirmations } = await service.list();
       if (readId !== newestRead) return;
       // A resync is not a count change: the standing announcement is stale.
       publish({ announcement: null });
-      adopt(items, false);
+      adopt(items, confirmations, false);
     } catch {
       // A failed read keeps the list it has; the next load tells the truth.
     }
@@ -293,6 +321,26 @@ export function createNeedsYouController(
         kind: "sent",
         focusAgentId: nextAnswerAgent(agentId, isOffered),
       };
+    },
+
+    /**
+     * Accepts or declines a confirmation item (0074, FR-005). The item stays
+     * in the list: the server's next list shows its new state.
+     */
+    confirm: async (
+      itemId: string,
+      isAccepted: boolean,
+    ): Promise<ConfirmOutcome> => {
+      try {
+        const decision = await service.confirm(itemId, isAccepted);
+        await load();
+        return { kind: "decided", ...decision };
+      } catch (rejection) {
+        return {
+          kind: "refused",
+          message: toCoreRequestError(rejection).message,
+        };
+      }
     },
 
     /**

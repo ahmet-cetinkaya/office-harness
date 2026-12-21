@@ -2,5 +2,7 @@
 
 /**
  * One failing field of an `invalid` answer and the rule it broke.
+ * The core passes `error.fields` on unchanged, so only the TypeScript type
+ * of this shape is used, by the webview reader of the failing fields.
  */
 export type FieldFailure = { field: string, rule: string, message: string, };

@@ -32,6 +32,11 @@ const DEFAULT_AGENTS_MANAGE_SCHEDULES: bool = true;
 /// An agent may change the definition of an agent of its subtree unless the
 /// person turns it off (0037 D15).
 const DEFAULT_AGENTS_EDIT_DEFINITIONS: bool = true;
+/// An agent may change the office structure unless the person turns it off
+/// (0074 D2).
+const DEFAULT_AGENTS_CHANGE_STRUCTURE: bool = true;
+/// A CEO that sets up a few teams fits; a loop stops (0074 D3).
+const DEFAULT_LIMIT_STRUCTURE_CHANGES_PER_AGENT: u32 = 20;
 
 /// The stored texts of an on or off setting (0021 D10).
 const SWITCH_ON: &str = "on";
@@ -52,6 +57,11 @@ const DEFAULT_LIMIT_SCHEDULES_PER_AGENT: u32 = 10;
 /// turning the limit off.
 const LIMIT_MIN: u32 = 1;
 const LIMIT_MAX: u32 = 1_000;
+
+/// The range of the limit of structure changes (0074 D3). It is lower than
+/// the common range because one change can reach many agents.
+const STRUCTURE_CHANGES_MIN: u32 = 1;
+const STRUCTURE_CHANGES_MAX: u32 = 100;
 
 /// The range of the idle time in minutes (0018 D1); 0 turns idle sleep off.
 const IDLE_SLEEP_OFF: u32 = 0;
@@ -221,6 +231,8 @@ pub struct Settings {
     pub agents_manage_schedules: bool,
     pub agents_edit_definitions: bool,
     pub limit_schedules_per_agent: u32,
+    pub agents_change_structure: bool,
+    pub limit_structure_changes_per_agent: u32,
     /// The person's shortcut changes as JSON, action id to keys; "" holds none.
     pub app_shortcuts: String,
     /// The program that opens a project folder in the person's code editor;
@@ -257,10 +269,12 @@ pub enum SettingKey {
     AppShortcuts,
     CodeEditor,
     TerminalAppearance,
+    AgentsChangeStructure,
+    LimitStructureChangesPerAgent,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -286,6 +300,8 @@ impl SettingKey {
         Self::AppShortcuts,
         Self::CodeEditor,
         Self::TerminalAppearance,
+        Self::AgentsChangeStructure,
+        Self::LimitStructureChangesPerAgent,
     ];
 
     #[must_use]
@@ -316,6 +332,8 @@ impl SettingKey {
             Self::AppShortcuts => "app_shortcuts",
             Self::CodeEditor => "code_editor",
             Self::TerminalAppearance => "terminal_appearance",
+            Self::AgentsChangeStructure => "agents_change_structure",
+            Self::LimitStructureChangesPerAgent => "limit_structure_changes_per_agent",
         }
     }
 
@@ -354,6 +372,8 @@ impl Default for Settings {
             agents_manage_schedules: DEFAULT_AGENTS_MANAGE_SCHEDULES,
             agents_edit_definitions: DEFAULT_AGENTS_EDIT_DEFINITIONS,
             limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
+            agents_change_structure: DEFAULT_AGENTS_CHANGE_STRUCTURE,
+            limit_structure_changes_per_agent: DEFAULT_LIMIT_STRUCTURE_CHANGES_PER_AGENT,
             app_shortcuts: String::new(),
             code_editor: String::new(),
             terminal_appearance: String::new(),
@@ -397,6 +417,12 @@ impl Settings {
                 switch_text(self.agents_edit_definitions).to_owned()
             }
             SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
+            SettingKey::AgentsChangeStructure => {
+                switch_text(self.agents_change_structure).to_owned()
+            }
+            SettingKey::LimitStructureChangesPerAgent => {
+                self.limit_structure_changes_per_agent.to_string()
+            }
             SettingKey::AppShortcuts => self.app_shortcuts.clone(),
             SettingKey::CodeEditor => self.code_editor.clone(),
             SettingKey::TerminalAppearance => self.terminal_appearance.clone(),
@@ -487,6 +513,13 @@ impl Settings {
                     SCHEDULES_PER_AGENT_MIN,
                     SCHEDULES_PER_AGENT_MAX,
                 )?;
+            }
+            SettingKey::AgentsChangeStructure => {
+                self.agents_change_structure = parse_switch(key, text)?;
+            }
+            SettingKey::LimitStructureChangesPerAgent => {
+                self.limit_structure_changes_per_agent =
+                    parse_whole_number(key, text, STRUCTURE_CHANGES_MIN, STRUCTURE_CHANGES_MAX)?;
             }
         }
         Ok(())

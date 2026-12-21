@@ -10,6 +10,7 @@ fn server_file(protocol: u16, version: &str) -> ServerFile {
         protocol,
         version: version.to_owned(),
         build: Some(APP_BUILD.to_owned()),
+        layout: None,
     }
 }
 
@@ -18,6 +19,15 @@ fn server_file_of_build(build: Option<&str>) -> ServerFile {
         build: build.map(str::to_owned),
         ..server_file(PROTOCOL_VERSION, "0.1.0")
     }
+}
+
+#[test]
+fn reads_the_layout_that_a_newer_server_writes_and_ignores_it_when_absent() {
+    let text = r#"{"port":4000,"protocol":1,"version":"0.1.0","layout":"legacy"}"#;
+
+    let file = ServerFile::parse(text).expect("valid");
+
+    assert_eq!(file.layout.as_deref(), Some("legacy"));
 }
 
 #[test]

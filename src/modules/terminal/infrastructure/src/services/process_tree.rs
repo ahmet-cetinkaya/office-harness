@@ -28,6 +28,13 @@ mod unix {
         }
     }
 
+    /// Asks the child alone to end; it relays the request to its program.
+    pub fn request_end_of_child(root: u32) {
+        if let Some(child) = process_id(root) {
+            let _ = kill(child, Signal::SIGTERM);
+        }
+    }
+
     /// Every process that descends from `root` through parent links. Taken
     /// before the end request, because the survivors of a dead parent move to
     /// another parent and drop out of the chain.
@@ -87,6 +94,8 @@ mod windows {
     /// outside; the caller writes the interrupt key to the PTY instead.
     pub fn request_end(_root: u32) {}
 
+    pub fn request_end_of_child(_root: u32) {}
+
     /// `taskkill /T` walks the tree itself, so no list is needed.
     pub fn descendants(_root: u32) -> Vec<u32> {
         Vec::new()
@@ -102,9 +111,9 @@ mod windows {
 }
 
 #[cfg(unix)]
-pub use unix::{descendants, force_end, request_end};
+pub use unix::{descendants, force_end, request_end, request_end_of_child};
 #[cfg(windows)]
-pub use windows::{descendants, force_end, request_end};
+pub use windows::{descendants, force_end, request_end, request_end_of_child};
 
 #[cfg(all(test, unix))]
 #[path = "process_tree.tests.rs"]
