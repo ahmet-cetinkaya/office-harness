@@ -55,6 +55,9 @@
   let isSending = $state(false);
   // A new key mounts a fresh editor, which is how a kept post empties the box.
   let editorKey = $state(0);
+  // The Post button is off while sending, which drops the focus to the page;
+  // the fresh editor takes it, so a keyboard post stays inside the window.
+  let isFocusedAfterPost = $state(false);
 
   // A new comment is a draft once it holds more than blanks; an edit is one
   // once it differs from the comment that it opened with.
@@ -98,6 +101,7 @@
     }
     if (onCancel !== undefined) return;
     typedText = "";
+    isFocusedAfterPost = true;
     editorKey += 1;
   }
 </script>
@@ -111,7 +115,7 @@
       errorId={failure === null ? undefined : failureId}
       placeholder="Write a comment"
       isCompact
-      {isFocusedOnOpen}
+      isFocusedOnOpen={isFocusedOnOpen || isFocusedAfterPost}
       isReadOnly={isSending}
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
       onChange={type}

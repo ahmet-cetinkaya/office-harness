@@ -331,6 +331,29 @@ test("a comment that gets no answer shows the reason and keeps the typed text (0
   await expect(itemsOf(card)).toHaveCount(0);
 });
 
+test("a post with the keyboard keeps the focus in the comment box (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await typeIn(boxOf(card), "Keyboard note");
+  await page.keyboard.press("Tab");
+  await expect(
+    card.getByRole("button", { name: "Post comment" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(itemsOf(card)).toHaveCount(1);
+  await expect(boxOf(card)).toBeFocused();
+});
+
+test("a post with the mouse keeps the focus in the comment box (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await post(card, "Mouse note");
+  await expect(itemsOf(card)).toHaveCount(1);
+  await expect(boxOf(card)).toBeFocused();
+});
+
 test("a card with 500 comments turns posting off and says why (0090/FR-007)", async ({
   page,
 }) => {
