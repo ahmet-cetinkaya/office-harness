@@ -25,6 +25,24 @@ pub struct SleepAgentHandler {
     gate: Arc<dyn SleepGate>,
 }
 
+/// Why an agent is put to sleep: the idle time ran out (0018/FR-003), or an
+/// agent asked for it (0088/FR-007). Only the reason in the record and the
+/// idle-time check differ.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SleepReason {
+    Idle { minutes: u32 },
+    AskedBy { name: String },
+}
+
+impl SleepReason {
+    fn detail(&self) -> String {
+        match self {
+            Self::Idle { minutes } => format!("idle for {minutes} minutes"),
+            Self::AskedBy { name } => format!("put to sleep by {name}"),
+        }
+    }
+}
+
 /// Tells the gate that the sleep step is over on every path out of it,
 /// including an early return and a panic.
 struct GateScope<'a> {
@@ -61,7 +79,8 @@ impl SleepAgentHandler {
         }
     }
 
-    /// `idle_minutes` is only the reason in the record.
+    /// `reason` is the reason in the record. A sleep that an agent asked for
+    /// skips the idle-time check and keeps every other one.
     ///
     /// # Errors
     /// `NotFound`; `Conflict` when the agent does not wait for input or the
@@ -70,7 +89,11 @@ impl SleepAgentHandler {
     /// when the child cannot be ended, and `Conflict` when it had ended on
     /// its own, both of which record the failure and leave the status to the
     /// CLI (FR-009).
-    pub fn handle(&self, agent_id: AgentId, idle_minutes: u32) -> Result<Agent, ApplicationError> {
+    pub fn handle(
+        &self,
+        agent_id: AgentId,
+        reason: &SleepReason,
+    ) -> Result<Agent, ApplicationError> {
         let mut agent = require_agent(&*self.agents, agent_id)?;
         if agent.status != AgentStatus::WaitingForInput {
             return Err(ApplicationError::Conflict(format!(
@@ -78,19 +101,15 @@ impl SleepAgentHandler {
                 agent.name, agent.status
             )));
         }
-        if let Some(reason) = self.gate.blocking_reason(agent_id) {
-            return Err(ApplicationError::Conflict(reason));
-        }
+        self.refuse_when_blocked(agent_id, reason)?;
         let _scope = GateScope::begin(&*self.gate, agent_id);
         // A directive or a report accepted after the first check waits in the
         // queue now, so the agent stays awake and the entry is typed
         // (0059/OD-12).
-        if let Some(reason) = self.gate.blocking_reason(agent_id) {
-            return Err(ApplicationError::Conflict(reason));
-        }
+        self.refuse_when_blocked(agent_id, reason)?;
         let outcome = self.ender.sleep(&mut agent);
         let failure = outcome.as_ref().err().map(ToString::to_string);
-        let detail = format!("idle for {idle_minutes} minutes");
+        let detail = reason.detail();
         self.journal.record_detailed(
             agent_id,
             AgentAction::Sleep,
@@ -99,6 +118,18 @@ impl SleepAgentHandler {
         )?;
         outcome?;
         require_agent(&*self.agents, agent_id)
+    }
+
+    fn refuse_when_blocked(
+        &self,
+        agent_id: AgentId,
+        reason: &SleepReason,
+    ) -> Result<(), ApplicationError> {
+        let blocking = match reason {
+            SleepReason::Idle { .. } => self.gate.blocking_reason(agent_id),
+            SleepReason::AskedBy { .. } => self.gate.blocking_reason_except_idle(agent_id),
+        };
+        blocking.map_or(Ok(()), |text| Err(ApplicationError::Conflict(text)))
     }
 }
 

@@ -146,6 +146,7 @@ const KIND_LABELS: ReadonlyMap<
   [KIND_TEMP_OBJECTIVE, () => "temp objective"],
   ["end_notice", () => "end notice"],
   ["office_notice", () => "office notice"],
+  ["startup_report", () => "startup report"],
   ["scheduled_directive", () => "scheduled directive"],
   [KIND_ANSWER, answerLabel],
   ["briefing_update", () => "briefing update"],

@@ -120,6 +120,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::BriefingGiven => ActionKind::BriefingGiven,
         AgentAction::BriefingUpdateGiven => ActionKind::BriefingUpdateGiven,
         AgentAction::PersonaChange => ActionKind::PersonaChange,
+        AgentAction::KeepAwakeChange => ActionKind::KeepAwakeChange,
         AgentAction::GuideChange => ActionKind::GuideChange,
         AgentAction::TaskSessionOpened => ActionKind::TaskSessionOpened,
         AgentAction::TaskSessionNamed => ActionKind::TaskSessionNamed,

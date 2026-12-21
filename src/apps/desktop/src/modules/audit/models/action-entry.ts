@@ -58,6 +58,7 @@ const ACTION_TEXT: Record<string, string> = {
   confirmation_requested: "Asked you to confirm an action",
   confirmation_decided: "Confirmation decided",
   pending_change_dropped: "Dropped a pending change",
+  keep_awake_change: "Changed the keep-awake switch",
   private_files_not_hidden: "Started while agents can read the private files",
 };
 
@@ -92,6 +93,7 @@ const DETAIL_ACTIONS: readonly string[] = [
   "confirmation_requested",
   "confirmation_decided",
   "pending_change_dropped",
+  "keep_awake_change",
 ];
 
 /**

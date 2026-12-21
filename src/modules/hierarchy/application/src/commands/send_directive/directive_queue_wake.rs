@@ -36,9 +36,10 @@ impl WaitingDirective {
             | Origin::Answer(_)
             | Origin::References => true,
             Origin::Objective { by } => *by == Actor::User,
-            Origin::EndNotice { .. } | Origin::OfficeNotice { .. } | Origin::BriefingUpdate => {
-                false
-            }
+            Origin::EndNotice { .. }
+            | Origin::OfficeNotice { .. }
+            | Origin::StartupReport { .. }
+            | Origin::BriefingUpdate => false,
         }
     }
 

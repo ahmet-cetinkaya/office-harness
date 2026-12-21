@@ -26,6 +26,7 @@ import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import type { BriefingView } from "../../src/modules/agent/models/briefing";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
+import type { KeepAwakeState } from "../../src/modules/agent/models/agent";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
   ItemAnswer,
@@ -701,6 +702,11 @@ declare global {
       ): void;
       /** The office puts an agent on hold by itself, as a limit does (0007). */
       autoHold(agentId: string, limitName: string): void;
+      /** The office changes the keep-awake state of a CEO and sends `keep_awake.changed` (0088). */
+      pushKeepAwakeState(
+        agentId: string,
+        keepAwakeState: KeepAwakeState | null,
+      ): void;
       /** Sets the sweep state and sends `office.sweep`, as the server does (0017). */
       setSweep(state: "running" | "done"): void;
       /** The office sets the status of an agent, as a start or a wake does: its status event is sent. */
@@ -4719,6 +4725,26 @@ export async function installMockCore(
             ? { removed }
             : { removed, note: office.secretsResetNote };
         }
+        case "agent.keep_awake.set": {
+          const agent = findAgent(fields.agent_id);
+          if (roleOfAgent(agent.id) !== "ceo") {
+            refuse("invalid", "only a CEO has the keep-awake switch");
+          }
+          agent.keep_awake = fields.on === true;
+          agent.keep_awake_state = agent.keep_awake
+            ? {
+                state: "awake",
+                short_runs: 0,
+                next_start_at: null,
+                hold_reason: null,
+              }
+            : null;
+          pushEvent({
+            type: "agent.definition.changed",
+            agent: definitionOf(agent),
+          });
+          return definitionOf(agent);
+        }
         case "hold.list":
           return structuredClone(visibleHolds());
         case "hold.set": {
@@ -6063,6 +6089,17 @@ export async function installMockCore(
           record(agent.id, "hold", "office");
           pushHoldChanged();
           createNotification(agent, "auto_hold", limitName);
+        },
+        pushKeepAwakeState: (
+          agentId: string,
+          keepAwakeState: KeepAwakeState | null,
+        ) => {
+          findAgent(agentId).keep_awake_state = keepAwakeState;
+          pushEvent({
+            type: "keep_awake.changed",
+            agent_id: agentId,
+            keep_awake_state: keepAwakeState,
+          });
         },
         setSweep: (state: "running" | "done") => {
           office.sweep = state;

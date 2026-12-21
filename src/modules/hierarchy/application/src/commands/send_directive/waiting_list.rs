@@ -24,6 +24,7 @@ pub enum EntryKind {
     Answer,
     References,
     OfficeNotice,
+    StartupReport,
     BriefingUpdate,
 }
 
@@ -41,6 +42,7 @@ impl EntryKind {
             Origin::Answer(_) => Self::Answer,
             Origin::References => Self::References,
             Origin::OfficeNotice { .. } => Self::OfficeNotice,
+            Origin::StartupReport { .. } => Self::StartupReport,
             Origin::BriefingUpdate => Self::BriefingUpdate,
             Origin::Scheduled {
                 objective: false, ..
@@ -61,6 +63,7 @@ impl EntryKind {
             Self::Answer => "answer",
             Self::References => "references",
             Self::OfficeNotice => "office_notice",
+            Self::StartupReport => "startup_report",
             Self::BriefingUpdate => "briefing_update",
         }
     }

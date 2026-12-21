@@ -27,6 +27,9 @@ use super::hold_requests::HoldGateway;
 use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
+use super::keep_awake_rules::Timing;
+use super::keep_awake_run::{KeepAwakeLoop, now_millis};
+use super::keep_awake_state::KeepAwakeStates;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
@@ -36,7 +39,7 @@ use super::protection_requests::ProtectionGateway;
 use super::references_requests::ReferencesGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
-use super::resume_run::ResumeContext;
+use super::resume_run::{OfficeLabels, ResumeContext};
 use super::router::build_router;
 use super::schedule_reach::TreeScheduleReach;
 use super::schedule_requests::ScheduleGateway;
@@ -46,6 +49,7 @@ use super::server_error::ServerError;
 use super::server_file::write_server_file;
 use super::server_options::ServerOptions;
 use super::server_state::ServerState;
+use super::startup_report::StartupReporter;
 use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
@@ -178,7 +182,42 @@ fn resume_context(
         )),
         sessions: Arc::clone(&services.agent.sessions),
         recorder,
+        office_labels: OfficeLabels::default(),
     }
+}
+
+/// The loop that keeps each CEO with the switch on awake (0088).
+fn keep_awake_loop(
+    services: &Services,
+    context: &ResumeContext,
+    resume: &ResumeGateway,
+    sweep_gate: &SweepGate,
+    log: &ServerLog,
+    options: &ServerOptions,
+    states: KeepAwakeStates,
+) -> KeepAwakeLoop {
+    KeepAwakeLoop::new(
+        context.clone(),
+        resume.clone(),
+        Arc::clone(&services.hierarchy.tree),
+        services.notification_bridge.clone(),
+        sweep_gate.clone(),
+        options.keep_awake_tick,
+        Timing {
+            waits: options.keep_awake_waits,
+            healthy_run: options.keep_awake_healthy_run,
+            check_period: options.resume_check_period,
+        },
+        log.clone(),
+        states,
+        StartupReporter::new(
+            Arc::clone(&services.hierarchy.send_directive),
+            services.secret.redactor.clone(),
+            Arc::clone(&services.agent.tasks),
+            Arc::clone(&services.hierarchy.tree),
+            kernel::Timestamp::from_unix_millis(now_millis()),
+        ),
+    )
 }
 
 /// Writes the wake entries that the agent module does not write (0059/D10).
@@ -637,6 +676,8 @@ impl Server {
         let secrets = secret_gateway(services, &events);
         let board = board_gateway(services, log);
         let sweep_gate = services.orphan_sweep.gate();
+        let keep_awake_states = KeepAwakeStates::default();
+        events.connect_keep_awake_states(keep_awake_states.clone());
         let agents = AgentGateway::new(
             Arc::clone(&services.agent.handlers),
             services.agent.audit.clone(),
@@ -662,6 +703,7 @@ impl Server {
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())
         .with_hook_sessions(services.terminal.hook_sessions.clone())
+        .with_keep_awake_states(keep_awake_states.clone())
         .with_options_retries(gateway_retries(services));
         spawn_options_retries(
             agents.clone(),
@@ -683,6 +725,16 @@ impl Server {
         agents.connect_idle_setting(sleeper.setting());
         services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
+        keep_awake_loop(
+            services,
+            &context,
+            &resume,
+            &sweep_gate,
+            log,
+            &options,
+            keep_awake_states.clone(),
+        )
+        .spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
             services,

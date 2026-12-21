@@ -428,7 +428,9 @@ test.describe("limits", () => {
       "5",
     );
     await expect(
-      dialog.getByLabel("Starts, stops, and new tasks by one agent"),
+      dialog.getByLabel(
+        "Starts, stops, new tasks, sleeps, and wakes by one agent",
+      ),
     ).toHaveValue("10");
     await expect(dialog.getByLabel("Reports sent by one agent")).toHaveValue(
       "5",

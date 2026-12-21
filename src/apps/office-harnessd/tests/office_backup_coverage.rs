@@ -16,7 +16,7 @@ use std::fs;
 use agent_domain::value_objects::SettingKey;
 use office_harnessd::bootstrap::migrate_all;
 use office_harnessd::bridges::backup_rules::coverage::{
-    DATA_FOLDER, SETTINGS, TABLES, TableCoverage, carried_lines,
+    Coverage, DATA_FOLDER, SETTINGS, TABLES, TableCoverage, carried_lines,
 };
 use rusqlite::Connection;
 use support::fake_cli::FakeClis;
@@ -270,5 +270,36 @@ fn a_changed_carried_line_with_the_same_format_version_fails() {
             "carried line added or changed: column agent_agents.extra",
             "carried line removed or changed: column agent_agents.name",
         ]
+    );
+}
+
+fn coverage_of(table: &str, column: &str) -> Option<Coverage> {
+    TABLES.iter().find_map(|(name, coverage)| match coverage {
+        TableCoverage::Columns(columns) if *name == table => columns
+            .iter()
+            .find(|(listed, _)| *listed == column)
+            .map(|(_, coverage)| *coverage),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_keep_awake_switch_is_not_carried_and_its_state_table_is_runtime_state() {
+    assert_eq!(
+        coverage_of("agent_agents", "keep_awake"),
+        Some(Coverage::NotCarried(
+            "backup format v1 stays unchanged; a restored CEO gets the default on"
+        ))
+    );
+    let state_table = TABLES
+        .iter()
+        .find(|(name, _)| *name == "agent_keep_awake")
+        .expect("the state table is listed");
+    assert!(matches!(state_table.1, TableCoverage::NotCarried(_)));
+    assert!(
+        !carried_lines()
+            .iter()
+            .any(|line| line.contains("keep_awake")),
+        "no keep-awake line is carried"
     );
 }
