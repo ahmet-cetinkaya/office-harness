@@ -8,6 +8,7 @@ import {
   fileTypeOf,
   fileTypeOfName,
   formatFileSize,
+  hasStartedPart,
   NO_NEWLINE_MARKER,
   parseDiff,
   previewKindOf,
@@ -230,5 +231,19 @@ describe("file types", () => {
     expect(previewKindOf("site/index.htm")).toBe("html");
     expect(previewKindOf("src/main.ts")).toBe("plain");
     expect(previewKindOf("md")).toBe("plain");
+  });
+});
+
+describe("hasStartedPart", () => {
+  test("a state with no part started is new", () => {
+    expect(
+      hasStartedPart({ files: false, changes: false, history: false }),
+    ).toBe(false);
+  });
+
+  test("a state that started a part is not started again", () => {
+    expect(
+      hasStartedPart({ files: false, changes: true, history: false }),
+    ).toBe(true);
   });
 });

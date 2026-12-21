@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Page } from "@playwright/test";
+import type { ChangedFile } from "../../src/modules/files/models/file-view";
 import type { ConnectionState, ServerEvent } from "../../src/core/api";
 import type {
   AdditionsView,
@@ -526,6 +527,11 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /**
+       * From now on `agent.files.changes` answers these files, as the agent's
+       * writes would change them; `diffs` sets the text of a diff by path.
+       */
+      setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -5651,6 +5657,20 @@ export async function installMockCore(
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
+        setChanges: (
+          files: ChangedFile[],
+          diffs: Record<string, string> = {},
+        ) => {
+          mock.files.changes = files;
+          for (const [path, text] of Object.entries(diffs)) {
+            const bytes = new TextEncoder().encode(text);
+            mock.files.diffs[path] = {
+              state: "text",
+              size: bytes.length,
+              content_base64: btoa(String.fromCharCode(...bytes)),
+            };
+          }
+        },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
           const schedule = findSchedule(scheduleId);
@@ -6075,6 +6095,18 @@ export async function installMockCore(
     });
   }, seeded);
 }
+
+/** How many requests of this kind the mock core received so far. */
+export async function countRequests(page: Page, kind: string): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter(
+    (call) => call.command === "send_request" && call.args.kind === kind,
+  ).length;
+}
+
+/** How many `terminal.attach` requests the mock core received so far. */
+export const attachRequests = (page: Page): Promise<number> =>
+  countRequests(page, "terminal.attach");
 
 /** The text of each `terminal.input` request that the mock core received. */
 export async function sentTerminalInputs(page: Page): Promise<string[]> {

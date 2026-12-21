@@ -12,6 +12,7 @@ import {
   openAgent as openAgentIn,
   openFileTab as openFileTabIn,
   openView as openViewIn,
+  openWorkspaceTab as openWorkspaceTabIn,
   selectAgent as selectAgentIn,
   selectPlace as selectPlaceIn,
   setLayoutMode as setLayoutModeIn,
@@ -58,6 +59,10 @@ export function createWindowStore() {
     openFileTab(tab: FileTab): void {
       hasUserSwitched = true;
       state = openFileTabIn(state, tab);
+    },
+    openWorkspaceTab(agentId: string): void {
+      hasUserSwitched = true;
+      state = openWorkspaceTabIn(state, agentId);
     },
     closeFileTab(tab: FileTab): void {
       state = closeFileTabIn(state, tab);

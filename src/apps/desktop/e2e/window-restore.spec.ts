@@ -29,7 +29,7 @@ const OFFICE = {
 };
 
 type BrowseView = "Office" | "Organization";
-type AgentTabName = "Terminal" | "Details" | "Settings" | "Files";
+type AgentTabName = "Terminal" | "Details" | "Settings";
 
 /** A state to close the app in, and what the app opens with afterwards. */
 interface ClosedState {
@@ -61,7 +61,7 @@ const CLOSED_STATES: ClosedState[] = [
     shown: "Organization",
     restoredView: "Organization",
     agentName: "Cy",
-    tab: "Files",
+    tab: "Details",
     project: null,
   },
   {

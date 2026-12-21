@@ -50,10 +50,18 @@ export function shownView(page: Page, name: string): Locator {
 /** Shows a tab of the selected agent in the agent region. */
 export async function openAgentTab(
   page: Page,
-  name: "Terminal" | "Details" | "Settings" | "Files",
+  name: "Terminal" | "Details" | "Settings",
 ): Promise<void> {
   await page
     .getByRole("tablist", { name: "Agent parts" })
     .getByRole("tab", { name })
+    .click();
+}
+
+/** Picks "Files" in the agent region header: the workspace tab of the selected agent opens (0091/FR-001). */
+export async function openFilesAction(page: Page): Promise<void> {
+  await page
+    .locator("[data-region='agent']")
+    .getByRole("button", { name: "Files of this agent" })
     .click();
 }

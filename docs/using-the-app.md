@@ -180,10 +180,12 @@ The shapes of the request and the event are in [the task protocol](../specs/chan
 
 ## Browse an agent's files
 
-To review what an agent did, open the Files tab of the agent region. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
+To review what an agent did, choose "Files" in the header of the agent region. The view opens as a tab in the middle region, named "<agent name> files". The agent's terminal stays where it is, so you can watch the agent work and read its files at the same time. The tab stays bound to its agent when you select another agent. Choose "Files" again to show the same tab. It has a close control, and it closes when its agent is deleted or archived. The window does not keep it when the app closes.
+
+The view is read-only. It shows the folder the agent starts in (its working folder, its own worktree, or its project's folder). It has three parts:
 
 - **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
-- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes tab opens on **Since last commit** each time.
+- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes part opens on **Since last commit** each time. It updates by itself while it shows: it loads the list and the open diff again every 2 seconds, or less often when a load is slow, and it says "Updated" with the time and how often it updates. A hidden part or tab loads nothing.
 - **History:** the commits that changed this folder, 50 at a time ("Show more" adds the next 50). Open a commit to see its message and its files, and a file to see its diff against the commit's first parent.
 
 **What it shows and what it does not.**
@@ -192,7 +194,7 @@ To review what an agent did, open the Files tab of the agent region. A read-only
 - Files and diffs up to 512 KiB; a larger one shows its size only. Binary files are not shown. A folder lists at most 1,000 entries and the Changes tab at most 1,000 files; the rest is counted.
 - Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs or the Changes choice, or refresh.
 - Everything shows as plain text: no markup is rendered, no image loads, and control characters show as visible symbols.
-- The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. It shows the state at the time of the last load; choose "Refresh" to load again.
+- The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. The Files and History parts show the state at the time of the last load; choose "Refresh" to load again.
 
 Agents cannot use this view. The shapes of the requests are in [the file view protocol](../specs/changes/archive/0016-agent-file-browser/contracts/file-view-protocol.md) and, for "Against base", in [the branch comparison requests](../specs/changes/archive/0062-branch-compare/contracts/compare-requests.md).
 
