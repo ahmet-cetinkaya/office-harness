@@ -257,3 +257,71 @@ Change 0090, phase P2 (US5, US6, FR-007 to FR-009, SC-007, SC-008, SC-005 commen
 - The Needs you and notification check compared the size of the two answers and the push events; the bell and the panel were not looked at by eye.
 - The 500 comments and the 520 title changes were made by direct requests to the private server, not by hand in the page; the page was then opened and read.
 - SC-008 has 5 entries here; the 7-entry form waits for attachments.
+
+## P2 attachments: automated checks (T16 to T19)
+
+Head: c432d5e, the attachment work merged with `main` at d13680b. All Rust runs exclude the desktop crate unless the row names it.
+
+| Check | Status | Observable |
+| --- | --- | --- |
+| `cargo fmt --all --check` | PASS | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` (1.100), and the same for the desktop crate | PASS | exit 0. The merge first failed it: the upload settings and the keep-awake settings of 0088 together made `ServerOptions` 280 bytes (limit 256); c432d5e makes them smaller |
+| `cargo test --workspace` on 8d9f732 | FAIL, not from this change | 5640 passed, 2 failed, both in `agent_subtree` ("the server answers in time"). See the note below |
+| `agent_subtree` on `main` and on this branch, in turn, 6 runs each, machine load 22 to 66 | FAIL on both | 6 of 6 runs fail on `main` and 6 of 6 on this branch, the same tests with the same timeout. At a lower load one of three runs on this branch passed 14 of 14 |
+| `keep_awake` on c432d5e (the tests that c432d5e touches) | PASS | 29 passed |
+| Desktop crate tests | PASS | 163 passed |
+| `bun run check`, `bun run lint`, `bun run format:check` | PASS | 2361 files, 0 errors, 0 warnings; exit 0; all files formatted |
+| `bun test src` | PASS | 2950 pass, 0 fail |
+| Full desktop end-to-end run | FAIL in the full run; every failed test passed later | One full run on c432d5e, machine load 94 to 124: 1521 passed, 18 failed, 1 skipped. All 18 are outside the board specs, mostly 30 s timeouts or missed time limits. Run again with 2 workers: 6 passed, 12 failed. Those 12 with 1 worker, load 42 to 76: 12 of 12 passed on the code of `main`, then 12 of 12 on this branch. This points to machine load, but there is no single full run without a failure |
+
+Not run here: every Windows part of T17. The `cfg(windows)` code and its tests were never compiled or run on this machine; only the Windows CI job can check them.
+
+Independent reviews (read-only, fresh context):
+
+- T16 (storage): changes requested. A failed or repeated finish, or a late part, could delete a file that was already saved. Fixed in 6fc8a0b with tests, with six smaller findings. The fixes were not reviewed again.
+- T17 (agent files): changes requested. A folder swapped for a link after the path check let the office read a file outside the working folder. Fixed in 5b83d07 with a test that swaps the folder at that moment. A second review approved the fix and left two low findings, both for Windows only: they are in the Risks of the plan.
+- T18 (page) had no independent review; the plan does not ask for one.
+
+## P2 attachments: hands-on
+
+Hands-on in the real desktop app, a development build of 8d9f732 with the web inspector on, started through WebDriver on a private virtual display, with scratch home and data folders, a private server, stub agent programs, and a stub program in place of the system opener. c432d5e came after this build and changes only how a server setting is stored. No real agent ran. The harness is private and not committed.
+
+**Result: 27 PASS, 0 FAIL, 2 NOT RUN.**
+
+| Row | Result | Observable |
+| --- | --- | --- |
+| US7 add with the picker | PASS | Row "note.txt, Text file, 29 B, You, just now" |
+| US7 add with a drop | PASS | "pic.png, PNG image, 17.9 KiB, You, just now" (a drop event made by the test) |
+| US7 add with an image paste in the comment box | PASS | "pasted.png, PNG image, 2.7 KiB, You, just now" (a paste event made by the test) |
+| SC-009 types that are not allowed | PASS | `.sh`, `.svg`, and `.bin`: each message names the file and "the type of the file is not allowed"; nothing kept |
+| SC-009 size limit | PASS | A 10 MiB file is kept; an 11 MiB `.txt` is refused, "the file is larger than 10485760 bytes" |
+| SC-009 count limit | PASS | 20 files kept; the 21st refused, "the card already has 20 attachments" |
+| Image view | PASS | Shows in the page from a `data:` address, natural width 96 |
+| Text and `md` view | PASS | Plain text; the markdown marks stay as typed |
+| PDF actions | PASS | "Open with the system program" and "Save a copy" |
+| PDF open | PASS | The opener got a private copy with the same bytes; file mode 0600, folder mode 0700 |
+| Zip actions | PASS | Only "Save a copy" |
+| Missing file | PASS | The stored file was deleted on disk: the row says "missing" and offers only Remove |
+| Remove asks first | PASS | "Remove gone.txt? The file leaves the office. It cannot be undone."; Keep keeps it, Remove removes it |
+| Delete of a card names its files | PASS | "The card with its 3 comments and 2 attachments leaves the board in every window."; stored files 2 to 0 |
+| SC-008, all 7 entries | PASS | Newest first: comment removed, attachment removed, attachment added, description changed, assignee changed (by the agent), moved, made; each with actor and time |
+| SC-008 body entry | PASS | "You changed the description", no body text |
+| US6/S3 old card | PASS | A card of the P1 build starts with "Earlier history was not kept" |
+| US6/S3 later change | PASS | The new entry stands above it |
+| SC-010 agent add | PASS | A file in the working folder is kept with the agent as author |
+| SC-010 agent refusals | PASS | A relative outside path, an absolute outside path, a link that leads out, and a named pipe: 4 of 4 refused in under 3 seconds, 4 of 4 recorded |
+| SC-010 agent copy | PASS | One file in `.office-attachments`, named with the id and the name; no other file of the working folder changed |
+| Agent work in the page | PASS | The row shows the agent as author; Activity shows the add and the copy |
+| FR-011 file modes | PASS | Folder 0700; 28 of 28 stored files 0600 |
+| FR-011 stored names | PASS | Every stored name is the id; no path holds a visible file name |
+| Restart | PASS | 5 of 5 files listed, the image shows |
+| PDF copies at start | PASS | A copy left by a killed app is gone after the next start |
+| PDF copies at exit | PASS | A normal close of the window removes the copy |
+| "Save a copy" through the save dialog | NOT RUN | The system dialog cannot be driven by the harness. The buttons show; the core code has unit tests |
+| A real mouse drag from a file manager | NOT RUN | WebDriver cannot start one |
+
+Notes:
+
+- The first run showed the PDF copy still there after the app ended. The harness had killed the app. A normal close of the window removes the copy, so this was a harness fault; a killed app leaves the copy until the next start.
+- The Activity entry of an agent copy shows the name of the copy, which starts with the long id. It is correct but hard to read.
+- Only the Light theme was looked at.
