@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/active/0079-system-prompt-and-brief/SPEC.md
+status: completed
+spec: specs/changes/archive/0079-system-prompt-and-brief/SPEC.md
 commits: per-task
 approved_by: owner (plan gate, owner proxy)
 approved_at: 2026-12-20
@@ -35,7 +35,7 @@ Every agent gets a system prompt: the text of its role, shipped by the office, t
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/active/0079-system-prompt-and-brief/SPEC.md`, proven by unit, host, and e2e tests, by a hands-on run in a scratch office with stub programs, and by the owner's read of the shipped texts and the run of the US1 independent test with real agents, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/archive/0079-system-prompt-and-brief/SPEC.md`, proven by unit, host, and e2e tests, by a hands-on run in a scratch office with stub programs, and by the owner's read of the shipped texts and the run of the US1 independent test with real agents, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
@@ -102,7 +102,7 @@ The models, the field group, the dialogs, the e2e, the docs, the living specs, a
 
 ### T1 Baseline, start re-read, and the dependency record (D1, D6)
 
-Files: this plan if a path moved; `specs/changes/active/0079-system-prompt-and-brief/SPEC.md` front matter (the approval record below) and its body only if the compare below finds a difference (then stop and tell the owner: the spec is approved).
+Files: this plan if a path moved; `specs/changes/archive/0079-system-prompt-and-brief/SPEC.md` front matter (the approval record below) and its body only if the compare below finds a difference (then stop and tell the owner: the spec is approved).
 Steps: first set the front matter of the spec to the form of `specs/changes/active/0068-agent-briefing/SPEC.md` (`approved_by: owner (plan gate, owner proxy)`, `approved_at: 2026-12-20`; the spec merged to `main` with `status: draft` and an empty approval); rebase on `main`; run the gates on a clean `main` and record them; record the next free agent migration number (rename D2's script if 0088 took 0018); record whether the server part of 0073 and the desktop part of 0068 are on `main`; read the plan of 0073 (`specs/changes/active/0073-ceo-office-guide/PLAN.md` on its branch) and record which of its PRs is on `main`, its migration number, and its `guide` cut word (D6); compare each MODIFIED entry of the spec (0068/FR-001, FR-004, FR-009, SC-009; 0073/FR-001, FR-002, FR-007, FR-009, SC-001, SC-007, SC-008) word for word with the 0073 spec on `main` (not the 2026-12-18 branch text) and the final 0068 text, and list the differences; record the length of `ActionKind::ALL`.
 Depends on: none.
 Done when: the gates are green on the rebased base and the notes name each of the facts, and the front matter of the spec holds the approval.
@@ -147,7 +147,7 @@ Done when: `cargo test -p agent-application` passes. Independent review of the d
 
 ### T7 Desktop requests, event, and contract (D9; FR-004 server side)
 
-Files: `AP/contracts/agent_requests.rs` (four request shapes, fields refused beyond their own), `AP/handlers/agent_handlers.rs` (the four answers, the view `{text, source, length, max_length, is_expert_mode, can_restore}` built from the facts of T5), `AP/mappings/events.rs` (`agent.system_prompt.changed`), `AP/handlers/agent_handlers.tests.rs`, `AP/mappings/events.tests.rs`, `H/server/` dispatch of the four types on the person connection, `specs/changes/active/0079-system-prompt-and-brief/contracts/desktop-requests.md` (new: the four requests, the answer, the event, the errors).
+Files: `AP/contracts/agent_requests.rs` (four request shapes, fields refused beyond their own), `AP/handlers/agent_handlers.rs` (the four answers, the view `{text, source, length, max_length, is_expert_mode, can_restore}` built from the facts of T5), `AP/mappings/events.rs` (`agent.system_prompt.changed`), `AP/handlers/agent_handlers.tests.rs`, `AP/mappings/events.tests.rs`, `H/server/` dispatch of the four types on the person connection, `specs/changes/archive/0079-system-prompt-and-brief/contracts/desktop-requests.md` (new: the four requests, the answer, the event, the errors).
 Tests: each request answers its documented shape; an invalid text is `invalid` with the rule; a save with Expert mode off is `refused`; an unknown agent is `not_found`; a malformed `agent_id` is `invalid`; a kept change sends one event and a refused one sends none; the answer shows `[secret NAME]` where a stored value is in the text; `source` is `default` with no custom text and `custom` with one; `can_restore` is true for a custom text with Expert mode off (SC-006).
 Depends on: T6.
 Done when: `cargo test -p agent-presentation` and a host test of the four requests on a real connection pass.
@@ -182,7 +182,7 @@ Done when: the new and touched Playwright specs pass with the rest of `bun run e
 
 ### T12 Docs, living specs, owner checks, ship (A8, ship step)
 
-Files: `specs/living/agent-briefing.md` (the ADDED entries and the MODIFIED 0068 entries; 0073's when 0073 shipped before), `specs/living/agent-panel.md` (the Settings tab text of 0031/FR-005 as of that day), `specs/living/ceo-office-guide.md` or the file that 0073 created (the MODIFIED 0073 entries), `specs/changes/active/0079-system-prompt-and-brief/` (moves to `specs/changes/archive/`), `qa-report.md`, `docs/using-the-app.md` (one paragraph on the field group, if the page describes the Settings tab), `docs/ARCHITECTURE.md` only if a module list changed.
+Files: `specs/living/agent-briefing.md` (the ADDED entries and the MODIFIED 0068 entries; 0073's when 0073 shipped before), `specs/living/agent-panel.md` (the Settings tab text of 0031/FR-005 as of that day), `specs/living/ceo-office-guide.md` or the file that 0073 created (the MODIFIED 0073 entries), `specs/changes/archive/0079-system-prompt-and-brief/` (moves to `specs/changes/archive/`), `qa-report.md`, `docs/using-the-app.md` (one paragraph on the field group, if the page describes the Settings tab), `docs/ARCHITECTURE.md` only if a module list changed.
 Steps: right before PR B merges, recompare the MODIFIED entries with the final text of 0068 and 0073 (D1); a hands-on run in a scratch office with stub programs for each US scenario once; the owner steps with real programs in a scratch project, written as exact commands: the US1 independent test (3 agents, 3 different texts first in each briefing) and one turn-on, edit, save, restore on a real agent. These steps need the owner's signed-in CLIs, so only the owner runs them; until then SC-010 US1 is "not run" in `qa-report.md`. Results go into `qa-report.md`; a failing owner step blocks the ship.
 Depends on: T11, and the shipping of 0068 and 0073.
 Done when: Final verification passes and the Traceability table has evidence in every row.
@@ -282,7 +282,9 @@ External, by change:
 
 ## Deviations
 
-None.
+- **D12, the disabled text area:** while Expert mode is off the field is read-only with `aria-disabled`, not the `disabled` attribute of a `TextField`. A disabled field takes no focus, so a person who uses the keyboard could not scroll a text of up to 4,000 characters. The CEO guide card of 0073 does the same. The field is a `textarea` of its own, because `TextField` has no such state.
+- **D12, Save and the source line:** "Save" stays on for an unchanged text, because the spec keeps and records a save of the text in use. The source line shows the length in both states ("Source: Default, 3,926 of 4,000 characters").
+- **D13, an archived agent:** the line "This agent is archived" was not built. The agent region shows no Settings tab for an archived agent (0044/FR-005), so the field group cannot show for one. The server still refuses a change.
 
 ## Risks
 

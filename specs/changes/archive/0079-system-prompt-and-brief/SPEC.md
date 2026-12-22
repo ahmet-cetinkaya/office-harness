@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: agent-briefing
 supersedes:
