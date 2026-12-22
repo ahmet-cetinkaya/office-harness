@@ -391,6 +391,20 @@ test("SC-009: the project, the team, and its lead show in the Organization view"
   }
 });
 
+test("the Done step names a custom CEO guide that the person saved (FR-007)", async ({
+  page,
+}) => {
+  await openSetup(
+    page,
+    {},
+    {
+      setupState: '{"state":"in_progress","step":"done"}',
+      ceoGuide: { customText: "My guide." },
+    },
+  );
+  await expect(wizard(page, "Done")).toContainText("custom CEO guide");
+});
+
 test("Skip this step makes no project and no team", async ({ page }) => {
   await openSetup(page);
   await goToCeoStep(page);
