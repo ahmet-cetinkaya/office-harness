@@ -15,7 +15,9 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use wire::{ClientHandshake, HandshakeError};
 
-const WAIT: Duration = Duration::from_secs(10);
+/// Generous, because an answer ends the wait at once: a loaded machine can take
+/// more than 10 s for the first one.
+const WAIT: Duration = Duration::from_secs(60);
 /// The request ids of the two steps of `archive_agent`, far from the ids that
 /// tests number by hand.
 const ARCHIVE_QUESTION_ID: u32 = 900_001;

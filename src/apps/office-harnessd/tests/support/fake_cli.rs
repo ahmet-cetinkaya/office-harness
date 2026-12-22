@@ -35,8 +35,9 @@ use super::office_client::recording_body;
 
 #[cfg(unix)]
 const MARKER: &str = "__OFFICE_HARNESS_ENVIRONMENT__";
+/// Generous, because the stand-in shell always ends and that ends the wait.
 #[cfg(unix)]
-const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+const SHELL_TIMEOUT: Duration = Duration::from_secs(60);
 #[cfg(unix)]
 const START_TRIES: usize = 100;
 #[cfg(unix)]

@@ -298,7 +298,7 @@ async fn a_lead_sees_each_status_change_of_its_member() {
     let ceo = placed_agent(&office, &mut client, "ceo", Role::Ceo, None, "").await;
     let lead = placed_agent(&office, &mut client, "lead", Role::Lead, Some(&ceo), "").await;
     let chatty = format!(
-        "while [ ! -e {} ]; do echo tick; sleep 0.1; done",
+        "while [ ! -e {} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done",
         quiet_file.display()
     );
     let member = placed_agent(

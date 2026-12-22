@@ -41,7 +41,7 @@ const BUSY_QUIET_PERIOD_MS: u64 = 2000;
 /// wrong item would have time to appear.
 const BUSY_WATCH: Duration = Duration::from_millis(3000);
 const BUSY_SCRIPT: &str =
-    "i=0; while [ $i -lt 100 ]; do echo tick; sleep 0.1; i=$((i+1)); done; sleep 30";
+    "i=0; while [ $i -lt 100 ]; do echo tick $i; sleep 0.1; i=$((i+1)); done; sleep 30";
 const AGENT_COUNT: usize = 30;
 const NO_ITEM_MESSAGE: &str = "no needs-you item for the agent";
 

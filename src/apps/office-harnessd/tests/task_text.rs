@@ -54,13 +54,24 @@ const TASK_LIMIT_CHARS: usize = 8192;
 
 /// A member that records what its terminal typed, byte by byte, and keeps
 /// running. Its terminal echoes, as a CLI's input line shows typed text, so
-/// the office sees a directive and presses Enter (0012/FR-003).
+/// the office sees a directive and presses Enter (0012/FR-003). It works until
+/// the test has seen it working: one line of output alone counts as work for a
+/// quiet period only, which a test on a slow machine can miss.
 fn typing_member(typed: &Path) -> String {
-    format!("echo ready\nstty raw echo\ncat >> {}\n", typed.display())
+    format!(
+        "while [ ! -e {} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {}\n",
+        release_file(typed).display(),
+        typed.display()
+    )
+}
+
+/// The file that lets a typing member stop its work and wait for input.
+fn release_file(typed: &Path) -> PathBuf {
+    typed.with_extension("release")
 }
 
 /// A member that prints output until the test ends.
-const PRINTING_MEMBER: &str = "while true; do echo tick; sleep 0.1; done";
+const PRINTING_MEMBER: &str = "while true; do n=$((n+1)); echo tick $n; sleep 0.1; done";
 
 /// A member that sets its own terminal title and shows a prompt, again and
 /// again, as a CLI does.
@@ -108,6 +119,7 @@ impl Setup {
         // gets there.
         client.wait_for_status(&member, "working").await;
         if wait_for_input {
+            fs::write(release_file(&typed), "").expect("release file");
             client.wait_for_status(&member, "waiting_for_input").await;
         }
         client.start(&lead).await;

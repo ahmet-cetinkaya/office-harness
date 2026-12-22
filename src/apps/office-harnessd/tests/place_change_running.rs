@@ -61,7 +61,7 @@ fn watched_body(records: &Path, name: &str) -> String {
 fn busy_body(records: &Path, name: &str) -> String {
     let folder = records.display();
     format!(
-        "env > {folder}/{name}.part\nmv {folder}/{name}.part {folder}/{name}.env\nwhile [ ! -e {folder}/{name}.free ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ndd bs=1 count=1 of={folder}/{name}.typed 2>/dev/null\nsleep 60\n"
+        "env > {folder}/{name}.part\nmv {folder}/{name}.part {folder}/{name}.env\nwhile [ ! -e {folder}/{name}.free ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready\nstty raw echo\ndd bs=1 count=1 of={folder}/{name}.typed 2>/dev/null\nsleep 60\n"
     )
 }
 
