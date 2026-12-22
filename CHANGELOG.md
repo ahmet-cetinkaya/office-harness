@@ -45,6 +45,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 
