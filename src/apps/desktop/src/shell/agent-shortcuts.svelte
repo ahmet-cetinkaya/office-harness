@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { tick } from "svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { pressedAppShortcut } from "../core/shortcuts";
   import type { FailureText } from "../modules/hold";
@@ -57,8 +58,11 @@
     return () => window.removeEventListener("keydown", handleAppKeys);
   });
 
-  function chooseFromSwitcher(agentId: string): void {
+  async function chooseFromSwitcher(agentId: string): Promise<void> {
     isSwitchingAgent = false;
+    // The switcher gives the focus back first, so that a question about
+    // unsaved settings returns it there and not to the closed switcher.
+    await tick();
     actions.open(agentId);
   }
 </script>

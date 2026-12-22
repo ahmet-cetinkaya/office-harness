@@ -337,3 +337,172 @@ test("the jump from the Templates view opens the top agent and keeps the view", 
   await expect(terminalInput(page, "Cy")).toBeFocused();
   await expect(shownView(page, "Templates")).toBeVisible();
 });
+
+test.describe("unsaved settings and another agent (0031, Edge cases)", () => {
+  const UNSAVED_TEXT = "Not saved yet";
+  const JUMP_KEY = "Control+Shift+J";
+  const SWITCHER_KEY = "Control+Shift+K";
+
+  const personaField = (page: Page) =>
+    agentRegion(page).getByRole("textbox", { name: "Persona" });
+  const question = (page: Page) =>
+    page.getByRole("dialog", { name: "Discard changes?" });
+  const answer = (page: Page, name: "Cancel" | "Discard changes") =>
+    question(page).getByRole("button", { name, exact: true }).click();
+
+  /** Ada is open on her Settings tab, with a persona that is not saved. */
+  async function openWithUnsavedPersona(page: Page): Promise<void> {
+    await openWindow(page, {
+      needsYou: [item("agent-cy", "waiting_for_input", 50 * SECOND_MS)],
+    });
+    await agentTreeRow(page, "Ada").click();
+    await openAgentTab(page, "Settings");
+    await personaField(page).fill(UNSAVED_TEXT);
+  }
+
+  const WAYS_TO_OPEN_CY: Array<{
+    way: string;
+    openCy: (page: Page) => Promise<void>;
+  }> = [
+    {
+      way: "a click on its row in the tree",
+      openCy: (page) => agentTreeRow(page, "Cy").click(),
+    },
+    {
+      way: "Space on its row in the tree",
+      openCy: async (page) => {
+        await agentTreeRow(page, "Cy").focus();
+        await page.keyboard.press("Space");
+      },
+    },
+    {
+      way: "the jump shortcut",
+      openCy: (page) => page.keyboard.press(JUMP_KEY),
+    },
+    {
+      way: "the agent switcher",
+      openCy: async (page) => {
+        await page.keyboard.press(SWITCHER_KEY);
+        await page.keyboard.type("Cy");
+        await page.keyboard.press("Enter");
+      },
+    },
+    {
+      way: "its Needs you item",
+      openCy: (page) => shortList(page).getByRole("button").first().click(),
+    },
+    {
+      way: "a tap on its notification",
+      openCy: (page) =>
+        page.evaluate(() => window.__mockCore.pushNotificationTap("agent-cy")),
+    },
+  ];
+
+  for (const { way, openCy } of WAYS_TO_OPEN_CY) {
+    test(`${way} asks first; Cancel keeps the text, and Discard changes opens the agent`, async ({
+      page,
+    }) => {
+      await openWithUnsavedPersona(page);
+
+      await openCy(page);
+      await expect(question(page)).toContainText("The settings of Ada");
+      await answer(page, "Cancel");
+      await expect(personaField(page)).toHaveValue(UNSAVED_TEXT);
+      await expect(shortList(page).getByRole("button")).toHaveCount(1);
+
+      await openCy(page);
+      await answer(page, "Discard changes");
+      await expect(agentRegion(page).locator("#agent-heading")).toHaveText(
+        "Cy",
+      );
+
+      // The discarded text left with Ada: the next agent asks nothing.
+      await agentTreeRow(page, "Bo").click();
+      await expect(terminalInput(page, "Bo")).toBeFocused();
+      await expect(question(page)).toHaveCount(0);
+    });
+  }
+
+  test("after Discard changes, focus goes where an opening puts it", async ({
+    page,
+  }) => {
+    await openWithUnsavedPersona(page);
+
+    await agentTreeRow(page, "Cy").click();
+    await answer(page, "Discard changes");
+    await expect(terminalInput(page, "Cy")).toBeFocused();
+
+    await openAgentTab(page, "Settings");
+    await personaField(page).fill(UNSAVED_TEXT);
+    await agentTreeRow(page, "Ed").click();
+    await answer(page, "Discard changes");
+    await expect(agentRegion(page).locator("#agent-heading")).toHaveText("Ed");
+    await expect(agentRegion(page).locator("#agent-heading")).toBeFocused();
+  });
+
+  test("the open agent itself asks when its terminal would replace the text, and not when its tab stays", async ({
+    page,
+  }) => {
+    await openWithUnsavedPersona(page);
+
+    await agentTreeRow(page, "Ada").focus();
+    await page.keyboard.press("Space");
+    await expect(personaField(page)).toHaveValue(UNSAVED_TEXT);
+    await expect(question(page)).toHaveCount(0);
+
+    await agentTreeRow(page, "Ada").click();
+    await answer(page, "Discard changes");
+    await expect(terminalInput(page, "Ada")).toBeFocused();
+
+    // Text typed after that is guarded again.
+    await openAgentTab(page, "Settings");
+    await personaField(page).fill(UNSAVED_TEXT);
+    await agentTreeRow(page, "Cy").click();
+    await expect(question(page)).toBeVisible();
+  });
+
+  test("Cancel after the agent switcher puts focus back in the field", async ({
+    page,
+  }) => {
+    await openWithUnsavedPersona(page);
+    await expect(personaField(page)).toBeFocused();
+
+    await page.keyboard.press(SWITCHER_KEY);
+    await page.keyboard.type("Cy");
+    await page.keyboard.press("Enter");
+    await answer(page, "Cancel");
+
+    await expect(personaField(page)).toBeFocused();
+  });
+
+  const deleteAdaElsewhere = (page: Page) =>
+    page.evaluate(() =>
+      window.__mockCore.pushEvent({
+        type: "agent.deleted",
+        agent_id: "agent-ada",
+      }),
+    );
+
+  test("a deletion from another window asks nothing", async ({ page }) => {
+    await openWithUnsavedPersona(page);
+
+    await deleteAdaElsewhere(page);
+
+    await expect(agentRegion(page)).toContainText("Ada was deleted.");
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test("a deletion of the open agent closes the question and opens nothing", async ({
+    page,
+  }) => {
+    await openWithUnsavedPersona(page);
+    await agentTreeRow(page, "Cy").click();
+    await expect(question(page)).toBeVisible();
+
+    await deleteAdaElsewhere(page);
+
+    await expect(question(page)).toHaveCount(0);
+    await expect(agentRegion(page)).toContainText("Ada was deleted.");
+    await expect(page.locator("body")).not.toBeFocused();
+  });
+});
