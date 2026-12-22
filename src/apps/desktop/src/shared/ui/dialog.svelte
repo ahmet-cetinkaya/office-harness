@@ -117,12 +117,14 @@ the whole dialog scrolls as one (0045/FR-003). -->
 >
   <div class="flex h-full max-h-[calc(100dvh-2rem-2px)] flex-col">
     <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
+      <!-- The title takes focus only by script and takes no input, so it has no
+      focus mark, which would look like a field; each control keeps its mark. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <h2
         bind:this={heading}
         id={titleId}
         tabindex={isTitleFocused ? -1 : undefined}
-        class="flex-1 text-[17px] font-[650] [overflow-wrap:anywhere]"
+        class="flex-1 text-[17px] outline-none! font-[650] [overflow-wrap:anywhere]"
       >
         {title}
       </h2>

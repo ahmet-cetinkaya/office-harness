@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { expectCleanWindow } from "./support/layout-scan";
 import { openWindow } from "./support/window-fixtures";
 
@@ -34,7 +34,7 @@ for (const { label, width, height } of SIZES) {
       const wizard = page.getByRole("dialog", { name: title });
       const heading = wizard.getByRole("heading", { name: title, level: 2 });
       await expect(heading).toBeFocused();
-      await expect(heading).not.toHaveCSS("outline-style", "none");
+      await expect(heading).toHaveCSS("outline-style", "none");
       await expectCleanWindow(page);
       const isWiderThanItself = await wizard.evaluate((dialog) =>
         [dialog, ...dialog.querySelectorAll("[data-dialog-body]")].some(
@@ -49,4 +49,44 @@ for (const { label, width, height } of SIZES) {
       }
     });
   }
+}
+
+/** The focus mark of the focused element: at least 2 px, solid (0033/FR-008). */
+const focusedControl = (page: Page) =>
+  page.evaluate(() => {
+    const control = document.activeElement as HTMLElement;
+    const { outlineStyle, outlineWidth } = getComputedStyle(control);
+    return {
+      name: (control.getAttribute("aria-label") ?? control.outerHTML).slice(
+        0,
+        120,
+      ),
+      isInWizard: control.closest("dialog[open]") !== null,
+      hasMark: outlineStyle === "solid" && parseFloat(outlineWidth) >= 2,
+    };
+  });
+
+for (const { step, title } of STEPS) {
+  test(`${title}: each control that Tab reaches shows the focus mark`, async ({
+    page,
+  }) => {
+    await openWindow(
+      page,
+      {},
+      { setupState: JSON.stringify({ state: "in_progress", step }) },
+    );
+    const wizard = page.getByRole("dialog", { name: title });
+    await expect(wizard.getByRole("heading", { level: 2 })).toBeFocused();
+    const last = wizard.getByRole("button", { name: "Skip setup" });
+    const withoutMark: string[] = [];
+    for (let presses = 0; presses < 30; presses += 1) {
+      await page.keyboard.press("Tab");
+      const control = await focusedControl(page);
+      expect(control.isInWizard).toBe(true);
+      if (!control.hasMark) withoutMark.push(control.name);
+      if (await last.evaluate((node) => node === document.activeElement)) break;
+    }
+    await expect(last).toBeFocused();
+    expect(withoutMark).toEqual([]);
+  });
 }
