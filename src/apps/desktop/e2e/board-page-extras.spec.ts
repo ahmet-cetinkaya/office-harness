@@ -10,6 +10,7 @@ import {
   ADA,
   BOB,
   cardIdOf,
+  chooseAction,
   expectNoSeriousViolations,
   keptCards,
   openBoard,
@@ -252,6 +253,201 @@ const editorOf = (card: Locator): Locator =>
   card.getByRole("textbox", { name: "Description" });
 const commentBoxOf = (card: Locator): Locator =>
   card.getByRole("textbox", { name: "Add a comment" });
+const questionOf = (card: Locator): Locator =>
+  card.getByText("Discard your changes?");
+
+async function typeTitle(card: Locator, text: string): Promise<void> {
+  await card.getByRole("button", { name: "Change title" }).press("Enter");
+  await expect(card.getByLabel("Title")).toBeFocused();
+  await card.page().keyboard.type(text);
+}
+
+async function typeComment(card: Locator, text: string): Promise<void> {
+  await card.getByRole("textbox", { name: "Add a comment" }).focus();
+  await card.page().keyboard.type(text);
+}
+
+for (const [what, type] of [
+  ["title", typeTitle],
+  ["comment", typeComment],
+] as const) {
+  test(`Delete in the page asks before a typed ${what} is lost (0090/FR-003)`, async ({
+    page,
+  }) => {
+    await openBoard(page, [{ title: TITLE, status: "todo" }]);
+    const card = await openCard(page, TITLE);
+    await type(card, "typed text");
+    const remove = card.getByRole("button", { name: "Delete", exact: true });
+
+    await remove.press("Enter");
+    await expect(questionOf(card)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(questionOf(card)).toHaveCount(0);
+    if (what === "title") {
+      await expect(card.getByLabel("Title")).toHaveValue("typed text");
+    } else await expect(commentBoxOf(card)).toHaveText("typed text");
+
+    await remove.press("Enter");
+    await card.getByRole("button", { name: "Discard" }).press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: `Delete ${TITLE}?` }),
+    ).toBeVisible();
+    expect(await keptCards(page)).toHaveLength(1);
+  });
+}
+
+test("a card deleted elsewhere keeps the typed title and comment for Copy text, and asks before it closes (0090/FR-003)", async ({
+  page,
+}) => {
+  await openBoard(page, [
+    { title: TITLE, status: "todo", note: "The body." },
+    { title: "Next", status: "todo" },
+  ]);
+  const cardId = await cardIdOf(page, TITLE);
+  const card = await openCard(page, TITLE);
+  await typeComment(card, "typed comment");
+  await typeTitle(card, "typed title");
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteElsewhere(id),
+    cardId,
+  );
+  await expect(card.getByText("This task was deleted.")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(questionOf(card)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(questionOf(card)).toHaveCount(0);
+  const copy = card.getByRole("button", { name: "Copy text" });
+  await expect(copy).toBeFocused();
+  await card.getByRole("button", { name: "Close" }).first().click();
+  await expect(questionOf(card)).toBeVisible();
+  await card.getByRole("button", { name: "Keep the text" }).click();
+
+  await copy.press("Enter");
+  await expect(card.getByText("The text is on the clipboard.")).toBeVisible();
+  expect(await page.evaluate(() => window.__mockCore.readClipboard())).toBe(
+    "typed title\n\nThe body.\n\ntyped comment",
+  );
+  await page.keyboard.press("Escape");
+  await expect(pageOf(page)).toHaveCount(0);
+});
+
+test("a card deleted elsewhere under an open question closes on Discard (0090/FR-003)", async ({
+  page,
+}) => {
+  await openBoard(page, BOARD);
+  const cardId = await cardIdOf(page, "doing 1");
+  const card = await openCard(page, "doing 1");
+  await typeTitle(card, "typed title");
+  await page.keyboard.press("Alt+PageDown");
+  await expect(questionOf(card)).toBeVisible();
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteElsewhere(id),
+    cardId,
+  );
+  await expect(card.getByText("This task was deleted.")).toBeVisible();
+
+  await card.getByRole("button", { name: "Discard" }).press("Enter");
+
+  await expect(pageOf(page)).toHaveCount(0);
+});
+
+test("a status changed in its row while the title is open does not refuse the title (0090/FR-013)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const card = await openCard(page, TITLE);
+  await typeTitle(card, "Typed title");
+  await choose(rowField(card, 0), "Blocked");
+  await expect(rowField(card, 0)).toHaveText("Blocked");
+  await expect.poll(() => sentFields(page, UPDATE)).toHaveLength(1);
+
+  await card.getByLabel("Title").press("Enter");
+
+  await expect
+    .poll(async () => (await keptCards(page))[0])
+    .toMatchObject({ title: "Typed title", status: "blocked" });
+  await expect(card.getByText("The card was not saved.")).toHaveCount(0);
+});
+
+test("a change of another window still refuses the open title after an own change (0090/FR-013)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const cardId = await cardIdOf(page, TITLE);
+  const card = await openCard(page, TITLE);
+  await typeTitle(card, "Typed title");
+  await page.evaluate(
+    (id) => window.__mockCore.board.moveElsewhere(id, "doing"),
+    cardId,
+  );
+  await expect(rowField(card, 0)).toHaveText("Doing");
+  await choose(rowField(card, 0), "Blocked");
+  await expect(rowField(card, 0)).toHaveText("Blocked");
+
+  await card.getByLabel("Title").press("Enter");
+
+  await expect(card.getByText("The card was not saved.")).toBeVisible();
+  await expect(card.getByLabel("Title")).toHaveValue("Typed title");
+});
+
+test("a title typed while the Edit action waits for the card is kept (0090/FR-013)", async ({
+  page,
+}) => {
+  const SLOW_READ_MS = 1_500;
+  await openBoard(page, [{ title: TITLE, status: "todo", note: "The body." }]);
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayGetNext(ms),
+    SLOW_READ_MS,
+  );
+  await chooseAction(page, TITLE, "Edit");
+  const card = pageOf(page);
+  await typeTitle(card, "typed title");
+  await expect(card.getByText("Loading the task")).toBeVisible();
+
+  await expect(card.getByText("The body.")).toBeVisible();
+  await expect(card.getByLabel("Title")).toHaveValue("typed title");
+});
+
+test("at the end of the column the page keys ask nothing (0090/FR-016)", async ({
+  page,
+}) => {
+  await openBoard(page, BOARD);
+  const card = await openCard(page, "doing 5");
+  await typeTitle(card, "typed title");
+
+  await page.keyboard.press("Alt+PageDown");
+  await expect(questionOf(card)).toHaveCount(0);
+  await expect(card.getByLabel("Title")).toBeFocused();
+
+  await page.keyboard.press("Alt+PageUp");
+  await expect(questionOf(card)).toBeVisible();
+});
+
+test("Edit on a second comment keeps the text typed in the first (0090/FR-007)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const card = await openCard(page, TITLE);
+  for (const text of ["first", "second"]) {
+    await typeComment(card, text);
+    await card.getByRole("button", { name: "Post comment" }).press("Enter");
+    await expect(
+      card.locator("[data-part=comment]").filter({ hasText: text }),
+    ).toBeVisible();
+  }
+  const edits = card.getByRole("button", { name: "Edit comment by You" });
+  const boxes = card.getByRole("textbox", { name: "Edit the comment" });
+  await edits.first().press("Enter");
+  await expect(boxes.first()).toBeFocused();
+  await page.keyboard.type("typed ");
+
+  await edits.first().press("Enter");
+
+  await expect(boxes).toHaveCount(2);
+  await expect(card.getByText(/typed/)).toHaveCount(1);
+});
+
 const spokenChoice = (card: Locator): Locator =>
   card.locator("[data-part=active-choice]");
 

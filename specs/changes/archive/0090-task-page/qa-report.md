@@ -385,6 +385,21 @@ Found and left:
 
 One run in between failed in 7 rows because the driver clicked the wrong card: it does not count the zoom of the page. That was a fault of the harness; the run above clicks at the drawn place.
 
+## P3 gate review: found and fixed
+
+The review of 57d8eaf found places where typed text was lost or stuck. Each has a test that failed on the old code, unless the line says otherwise.
+
+- Delete in the page dropped a typed title or comment with no question. It asks first now.
+- A card deleted elsewhere: "Copy text" gave the old title and no typed comment, and Escape and the X seemed to do nothing. The copy now holds the typed title and comments, and the page shows the question until the text is copied.
+- A row that was changed while the title was open made the title a conflict. The title now follows the person's own change; a change of another window is still refused (its test passed before as well).
+- A title typed while the Edit action waited for the card was dropped. It stays.
+- At the end of a column the page keys asked to discard and then stayed. They ask nothing there.
+- Found on the way: Edit on a second comment dropped the text typed in the first. Both boxes stay open now.
+
+Run after the fixes: all board end-to-end specs, 283 passed; `bun run check`, lint, and format pass. The hands-on run was not repeated.
+
+Left: when another window deletes a comment that the person is editing here, its typed text goes with it.
+
 ## Decisions taken for the owner
 
 Each was decided on the owner's behalf; the owner may overturn any of them.
@@ -400,4 +415,5 @@ Each was decided on the owner's behalf; the owner may overturn any of them.
 | Marks of untouched lines (Deviation 1) | An edit of the body may change list marks and blank lines of other lines; no text is lost |
 | Activity (Deviation 3) | The last 500 entries of a card are kept |
 | Excerpt (Deviation 4) | The board list carries the first 300 characters of a body, for the person only |
+| Title in its place (Deviation 6) | It changes through a "Change title" button beside it, not by a press on the title |
 | Mention of a deleted agent (Deviation 5) | It stays when the comment is edited, with a note that the agent was deleted |

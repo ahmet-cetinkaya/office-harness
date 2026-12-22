@@ -74,6 +74,8 @@
     /** The board's live region, which this dialog holds while it is open. */
     announcer: Snippet;
     ondelete: () => void;
+    /** Tells whether the column has a card that way. */
+    canStep: (step: PageStep) => boolean;
     /** Shows the previous ("up") or the next ("down") card of the column. */
     onstep: (step: PageStep) => void;
     onclose: () => void;
@@ -91,6 +93,7 @@
     assigneeName,
     announcer,
     ondelete,
+    canStep,
     onstep,
     onclose,
   }: Props = $props();
@@ -109,7 +112,7 @@
   }
 
   /** What the person was doing when the discard question came up. */
-  type DiscardTarget = "close" | "cancel" | "edit" | PageStep;
+  type DiscardTarget = "close" | "cancel" | "edit" | "delete" | PageStep;
 
   /** One change to the comments, the attachments, or the activity that
    * arrived or was kept. */
@@ -170,6 +173,7 @@
   let editForm = $state<HTMLFormElement | null>(null);
   let editButton = $state<HTMLButtonElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
+  let copyButton = $state<HTMLButtonElement | null>(null);
 
   // The body is read when the page opens (0027 D6) and again when the card
   // changed elsewhere. A late answer of an earlier read is dropped.
@@ -328,14 +332,17 @@
   // True only after the person changed the document of the editor, so a body
   // that was not touched is never sent and stays byte for byte (0090/FR-004).
   let isBodyChanged = $state(false);
-  // The boxes of the comment section that hold typed text. They unmount with
-  // the read view, so none is left once the edit form opens.
-  let draftBoxIds = $state<string[]>([]);
-  const hasCommentDraft = $derived(draftBoxIds.length > 0);
+  // The typed text of the comment boxes that hold any. They unmount with the
+  // read view, so none is left once the edit form opens.
+  let commentDrafts = $state<{ boxId: string; text: string }[]>([]);
+  const hasCommentDraft = $derived(commentDrafts.length > 0);
 
-  function changeCommentDraft(boxId: string, hasDraft: boolean): void {
-    const others = draftBoxIds.filter((known) => known !== boxId);
-    draftBoxIds = hasDraft ? [...others, boxId] : others;
+  function changeCommentDraft(boxId: string, text: string | null): void {
+    // A card that was deleted elsewhere takes the boxes with it; their text
+    // stays here for "Copy text".
+    if (card === null) return;
+    const others = commentDrafts.filter((known) => known.boxId !== boxId);
+    commentDrafts = text === null ? others : [...others, { boxId, text }];
   }
 
   /** The title while the person changes it in its place, and the version that
@@ -358,9 +365,15 @@
         Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged))
           .length > 0),
   );
+  const isTextCopied = $derived(copyStatus === COPIED_TEXT);
+  // The text of a deleted card is safe once the clipboard has it.
+  const hasTextToLose = $derived(
+    (hasUnsavedEdit || hasCommentDraft) && !(card === null && isTextCopied),
+  );
 
   async function focusEditField(): Promise<void> {
     await tick();
+    if (card === null) return copyButton?.focus();
     if (titleEdit !== null) return titleInput?.focus();
     editForm?.querySelector("input")?.focus();
   }
@@ -404,11 +417,22 @@
       expectedVersion,
       change,
     );
-    if (!outcome.saved) showFailure(outcome);
+    if (outcome.saved) followOwnChange(outcome.card.version);
+    else showFailure(outcome);
     return outcome.saved;
   }
 
+  // A row that the person changes while the title is open must not make the
+  // title a conflict. Only the version right after the one that the title saw
+  // is followed, so a change of another window is still refused.
+  function followOwnChange(version: number): void {
+    if (titleEdit?.expectedVersion !== version - 1) return;
+    titleEdit.expectedVersion = version;
+  }
+
   async function beginTitleEdit(current: Card): Promise<void> {
+    // The person chose the title over the edit form that waits for the read.
+    isEditWanted = false;
     titleEdit = {
       text: current.title,
       opening: current.title,
@@ -494,7 +518,9 @@
   function discard(): void {
     const target = discardTarget;
     discardTarget = null;
-    if (target === "close") return onclose();
+    // Every other way on needs a card.
+    if (target === "close" || card === null) return onclose();
+    if (target === "delete") return ondelete();
     if (target === "up" || target === "down") return onstep(target);
     if (target === "edit") {
       if (reading.kind === "ready") void beginEdit(reading.details);
@@ -507,8 +533,14 @@
   // the question keeps the edit.
   function requestClose(): void {
     if (discardTarget !== null) return keepEditing();
-    if (hasUnsavedEdit || hasCommentDraft) return void askToDiscard("close");
+    if (hasTextToLose) return void askToDiscard("close");
     onclose();
+  }
+
+  // The confirmation takes the place of the page.
+  function requestDelete(): void {
+    if (hasTextToLose) return void askToDiscard("delete");
+    ondelete();
   }
 
   // A browser lets a second Escape without a click in between close a modal
@@ -531,8 +563,8 @@
       event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     if (step === undefined || !isPlainAlt) return;
     event.preventDefault();
-    if (discardTarget !== null) return;
-    if (hasUnsavedEdit || hasCommentDraft) return void askToDiscard(step);
+    if (discardTarget !== null || !canStep(step)) return;
+    if (hasTextToLose) return void askToDiscard(step);
     onstep(step);
   }
 
@@ -556,10 +588,12 @@
   function textToCopy(): string {
     const details = reading.kind === "ready" ? reading.details : null;
     const shown = edit?.draft ?? {
-      title,
+      title: titleEdit?.text ?? title,
       note: details?.note ?? "",
     };
-    return shown.note === "" ? shown.title : `${shown.title}\n\n${shown.note}`;
+    return [shown.title, shown.note, ...commentDrafts.map(({ text }) => text)]
+      .filter((text) => text !== "")
+      .join("\n\n");
   }
 
   async function copyText(): Promise<void> {
@@ -752,7 +786,7 @@
       >
         Edit
       </Button>
-      <Button variant="danger" onclick={ondelete}>Delete</Button>
+      <Button variant="danger" onclick={requestDelete}>Delete</Button>
       <Button variant="secondary" onclick={requestClose}>Close</Button>
     {:else}
       {@render discardQuestion()}
@@ -766,7 +800,7 @@
   </p>
   <Button variant="danger" onclick={discard}>Discard</Button>
   <Button bind:element={keepButton} variant="secondary" onclick={keepEditing}>
-    Keep editing
+    {card === null ? "Keep the text" : "Keep editing"}
   </Button>
 {/snippet}
 
@@ -879,8 +913,14 @@
       <p role="status" class="text-ui text-mut">{copyStatus}</p>
     {/if}
     <DialogFooter>
-      <Button onclick={() => void copyText()}>Copy text</Button>
-      <Button variant="secondary" onclick={onclose}>Close</Button>
+      {#if discardTarget === null}
+        <Button bind:element={copyButton} onclick={() => void copyText()}
+          >Copy text</Button
+        >
+        <Button variant="secondary" onclick={requestClose}>Close</Button>
+      {:else}
+        {@render discardQuestion()}
+      {/if}
     </DialogFooter>
   {:else if edit !== null}
     {@render editView(card, edit)}

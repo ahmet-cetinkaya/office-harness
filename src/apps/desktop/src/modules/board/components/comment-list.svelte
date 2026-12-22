@@ -18,7 +18,7 @@
     onDelete: (comment: Comment) => Promise<CommentDeleteOutcome>;
     onOpenLink: (address: string) => void;
     onFiles: (files: File[]) => void;
-    onDraftChange: (boxId: string, hasDraft: boolean) => void;
+    onDraftChange: (boxId: string, text: string | null) => void;
     mentionAgents: MentionAgent[];
     agentNameOf: (agentId: string) => string | null;
     /** Moves focus to the box that adds a comment. */
@@ -40,7 +40,8 @@
   const NO_COMMENTS_TEXT = "No comments yet";
   const PERSON_NAME = "You";
 
-  let editingId = $state<string | null>(null);
+  // More than one, so Edit on another comment keeps the text of the first.
+  let editingIds = $state<string[]>([]);
   let confirmingId = $state<string | null>(null);
   let deleteFailure = $state<{ id: string; message: string } | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
@@ -105,7 +106,7 @@
   }
 
   function leaveEdit(comment: Comment): void {
-    editingId = null;
+    editingIds = editingIds.filter((id) => id !== comment.id);
     void focusButton(comment.id, FIRST_BUTTON);
   }
 
@@ -141,7 +142,7 @@
           {#if comment.editedAt !== null}<span class="text-mut">(edited)</span
             >{/if}
         </p>
-        {#if editingId === comment.id}
+        {#if editingIds.includes(comment.id)}
           <CommentBox
             label="Edit the comment"
             submitLabel="Save"
@@ -191,7 +192,7 @@
                 <Button
                   size="compact"
                   variant="secondary"
-                  onclick={() => (editingId = comment.id)}
+                  onclick={() => (editingIds = [...editingIds, comment.id])}
                   >Edit<span class="sr-only"> comment by {name}</span></Button
                 >
               {/if}

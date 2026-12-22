@@ -279,10 +279,14 @@
 
   // The next or the previous card of the column where the card of the page is
   // now; at an end of the column the page stays (0090/FR-016).
-  function stepCardPage(step: "up" | "down"): void {
-    if (pageCard === null) return;
+  function cardBesidePage(step: "up" | "down"): string | null {
+    if (pageCard === null) return null;
     const column = cardsIn(shownCards, pageCard.status).map((card) => card.id);
-    const target = cardAfterStep([column], pageCard.id, step);
+    return cardAfterStep([column], pageCard.id, step);
+  }
+
+  function stepCardPage(step: "up" | "down"): void {
+    const target = cardBesidePage(step);
     if (target !== null) openCardPage(target, false);
   }
 
@@ -430,6 +434,7 @@
         cardToDeleteId = page.cardId;
         openPage = null;
       }}
+      canStep={(step) => cardBesidePage(step) !== null}
       onstep={stepCardPage}
       onclose={closeCardPage}
     />
