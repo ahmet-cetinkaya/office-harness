@@ -369,6 +369,54 @@ test("an unsaved text asks before the person leaves the tab", async ({
   await expect(text(page)).toHaveValue(CUSTOM_TEXT);
 });
 
+test("an unsaved text asks before the person leaves the tab or opens a team, also after Expert mode went off", async ({
+  page,
+}) => {
+  const goesOff: Record<string, () => Promise<void>> = {
+    "the person turns Expert mode off": () => expertMode(page).click(),
+    "another window turns Expert mode off": () =>
+      page.evaluate(
+        (id) => window.__mockCore.setSystemPrompt(id, { isExpertMode: false }),
+        BO,
+      ),
+  };
+  const question = page.getByRole("dialog", { name: "Discard changes?" });
+  const keepText = () => question.getByRole("button", { name: "Cancel" });
+  for (const [cause, turnOff] of Object.entries(goesOff)) {
+    await openSettings(page, "Bo", {
+      systemPrompts: { [BO]: { isExpertMode: true } },
+    });
+    await text(page).fill(CUSTOM_TEXT);
+    await turnOff();
+    await expect(text(page), cause).not.toBeEditable();
+
+    await openAgentTab(page, "Details");
+    await expect(question, cause).toBeVisible();
+    await keepText().click();
+    await agentTreeRow(page, "Team Web").click();
+    await expect(question, cause).toBeVisible();
+    await keepText().click();
+
+    await turnOnExpertMode(page);
+    await expect(text(page), cause).toHaveValue(CUSTOM_TEXT);
+  }
+});
+
+test("Save is off until the text differs, so a click never makes the default text custom", async ({
+  page,
+}) => {
+  await openSettings(page, "Bo", {
+    systemPrompts: { [BO]: { isExpertMode: true } },
+  });
+  const save = button(page, "Save system prompt");
+  await expect(save).toBeDisabled();
+  await text(page).fill(CUSTOM_TEXT);
+  await expect(save).toBeEnabled();
+  await text(page).fill(ROLE_TEXTS.member);
+  await expect(save).toBeDisabled();
+  expect(await countRequests(page, "agent.system_prompt.set")).toBe(0);
+});
+
 test("the keyboard alone turns on Expert mode, edits, saves, and restores (SC-009)", async ({
   page,
 }) => {
@@ -393,7 +441,8 @@ test("the keyboard alone turns on Expert mode, edits, saves, and restores (SC-00
   await expect(button(page, "Save system prompt")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(group(page).getByText("Source: Custom")).toBeVisible();
-  await expect(button(page, "Save system prompt")).toBeFocused();
+  // Save turns off with the save, so the person goes on in the text.
+  await expect(text(page)).toBeFocused();
   await expectNoViolations(page);
 
   await page.keyboard.press("Tab");

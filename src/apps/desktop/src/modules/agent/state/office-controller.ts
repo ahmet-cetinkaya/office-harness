@@ -310,6 +310,8 @@ export function createOfficeController(
   ): Promise<FailureText> {
     return submit(async () => {
       const view = await send();
+      // The person may have opened another agent, whose read must go on.
+      if (snapshot.details?.agentId !== agentId) return;
       systemPromptReads += 1;
       showSystemPrompt(agentId, view);
     });

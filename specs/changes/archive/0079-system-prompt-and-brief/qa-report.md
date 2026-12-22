@@ -19,9 +19,17 @@ Two more faults were found and fixed while the tests were written:
 - The switch showed "on" after Expert mode was turned off, because the browser puts the state from before a cancelled click back.
 - The whole window moved up when the text scrolled into view, because hidden texts were placed outside the scroll area of the tab.
 
+The review found two more faults and one wish. Each has a test that failed before the fix:
+
+- Unsaved text was lost without a question after Expert mode went off. The tab now asks as long as the typed text differs from the text in use.
+- The field group of an agent could stay on "Loading the system prompt" when the answer of a change to another agent came in between.
+- "Save" is off until the text differs.
+
 ## Hands-on run
 
-The built desktop app and the real server ran in a scratch office with a stand-in CLI that records its arguments and typed input. 21 of 21 checks pass on the final code:
+This run was made before the fixes of the review.
+
+The built desktop app and the real server ran in a scratch office with a stand-in CLI that records its arguments and typed input. 21 of 21 checks pass:
 
 - **US1:** a CEO, a team lead, and a member show three different default texts. The start of the member gives the custom text, then the facts, then the persona.
 - **US2:** Escape keeps Expert mode off. A confirmation turns it on for that agent only. A save shows "Custom" and reaches the running agent as one typed briefing update. When another client turns Expert mode off, the field is read-only and the server refuses a save.

@@ -83,10 +83,12 @@
   const view = $derived(prompt?.view ?? null);
   const isExpertMode = $derived(view?.is_expert_mode === true);
   const editedText = $derived(draft ?? view?.text ?? "");
-  const hasChanges = $derived(
-    isExpertMode && draft !== null && draft !== view?.text,
+  // Also while the text is read-only or not read: the draft waits then, and
+  // the person is asked before it is lost.
+  const hasChanges = $derived(draft !== null && draft !== view?.text);
+  const problem = $derived(
+    isExpertMode && hasChanges ? systemPromptProblem(editedText) : null,
   );
-  const problem = $derived(hasChanges ? systemPromptProblem(editedText) : null);
   const restoreReason = $derived(view === null ? null : restoreOffReason(view));
   const failureLead = $derived(
     failure === null ? "" : FAILED_LEADS[failure.change],
@@ -126,7 +128,10 @@
     const sent = editedText;
     const isKept = await send("save", () => onsave(sent));
     // What the person typed while the save ran stays in the field.
-    if (isKept && draft === sent) draft = null;
+    if (!isKept || draft !== sent) return;
+    draft = null;
+    // Save turns off now, and a control that turns off loses the focus.
+    field?.focus();
   }
 
   function cancelEdit(): void {
@@ -223,7 +228,7 @@
       <div class="flex flex-wrap gap-2">
         <Button
           size="compact"
-          disabled={problem !== null}
+          disabled={!hasChanges || problem !== null}
           onclick={() => void save()}
         >
           Save<span class="sr-only"> system prompt</span>

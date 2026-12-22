@@ -283,7 +283,7 @@ External, by change:
 ## Deviations
 
 - **D12, the disabled text area:** while Expert mode is off the field is read-only with `aria-disabled`, not the `disabled` attribute of a `TextField`. A disabled field takes no focus, so a person who uses the keyboard could not scroll a text of up to 4,000 characters. The CEO guide card of 0073 does the same. The field is a `textarea` of its own, because `TextField` has no such state.
-- **D12, Save and the source line:** "Save" stays on for an unchanged text, because the spec keeps and records a save of the text in use. The source line shows the length in both states ("Source: Default, 3,926 of 4,000 characters").
+- **D12, Save and the source line:** "Save" is off until the text differs from the text in use, as for the persona, so a click never turns a default text into a custom one. The server still keeps such a save. The source line shows the length in both states ("Source: Default, 3,926 of 4,000 characters").
 - **D13, an archived agent:** the line "This agent is archived" was not built. The agent region shows no Settings tab for an archived agent (0044/FR-005), so the field group cannot show for one. The server still refuses a change.
 
 ## Risks

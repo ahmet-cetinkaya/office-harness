@@ -1386,6 +1386,29 @@ describe("office controller system prompt (0079)", () => {
     expect(prompt()?.view?.text).toBe("Saved.");
   });
 
+  test("the answer of a change to an agent that is no longer open does not drop the read of the open one", async () => {
+    let answerChange: (view: SystemPromptView) => void = () => {};
+    let answerRead: (view: SystemPromptView) => void = () => {};
+    const { controller, prompt } = await openPrompt([
+      promptView("Of a."),
+      new Promise((resolve) => (answerChange = resolve)),
+      new Promise((resolve) => (answerRead = resolve)),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+    const change = controller.setExpertMode("a", true);
+    controller.select("b");
+    controller.loadSystemPrompt("b");
+
+    answerChange(promptView("Of a.", { is_expert_mode: true }));
+    await change;
+    expect(prompt()?.phase).toBe("loading");
+    answerRead(promptView("Of b.", { agent_id: "b" }));
+    await settle();
+
+    expect(prompt()?.view?.text).toBe("Of b.");
+  });
+
   test("a failed read keeps the earlier view and sets the error, and a retry reads again", async () => {
     const { controller, push, prompt } = await openPrompt([
       promptView("Shown."),
