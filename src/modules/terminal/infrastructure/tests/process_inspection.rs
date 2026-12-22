@@ -17,9 +17,9 @@ use terminal_infrastructure::services::SystemProcessInspector;
 
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 const SHORT_WAIT: Duration = Duration::from_millis(200);
+const FIXTURE: &str = env!("CARGO_BIN_EXE_terminal-fixture");
 /// Longer than a whole second, the start time unit on macOS, so two children
 /// with the same command never start in the same tick.
-const FIXTURE: &str = env!("CARGO_BIN_EXE_terminal-fixture");
 const START_GAP: Duration = Duration::from_millis(1_100);
 const READABLE_WAIT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
