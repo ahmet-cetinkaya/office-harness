@@ -32,7 +32,7 @@ import {
   nextStep,
   previousStep,
 } from "../models/setup-steps";
-import type { GuideSource } from "../models/setup-texts";
+import { SAVE_FAILED_TEXT, type GuideSource } from "../models/setup-texts";
 import { showsByItself } from "../models/show-rule";
 import { createSetupService } from "../services/setup-service";
 
@@ -165,6 +165,7 @@ export function createSetupController(
       } catch {
         // The next change or the next connection writes again (0078 D7).
         isDirty = true;
+        if (!snapshot.isSaveFailed) announce(SAVE_FAILED_TEXT);
         publish({ isSaveFailed: true });
         return;
       }
@@ -409,8 +410,8 @@ export function createSetupController(
         const isEmpty =
           status === "not_started" && (await service.isOfficeEmpty());
         if (!showsByItself(status, isEmpty ? "empty" : "in_use")) return;
-        publish({ isOpen: true });
         await readStep();
+        publish({ isOpen: true });
       } catch (rejection) {
         publish({ loadFailure: describe(rejection) });
       }
@@ -460,6 +461,9 @@ export function createSetupController(
         });
       }
     },
+
+    /** Speaks a text of a step in the live region of the setup. */
+    announce,
 
     back: (): void => showStep(previousStep(current().step)),
 

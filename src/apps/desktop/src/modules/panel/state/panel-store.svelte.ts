@@ -14,6 +14,7 @@ import { createNeedsYouController } from "../../needs-you";
 import { createResumeController } from "../../resume";
 import { createSweepController } from "../../sweep";
 import { createSecretsController } from "../../secrets";
+import { createSetupController } from "../../setup-wizard";
 import { createSleepController } from "../../sleep";
 import { createSchedulesController } from "../../schedule";
 import { createTempsController } from "../../temps";
@@ -28,8 +29,9 @@ import { createWorktreeDependenciesController } from "../../worktree-dependencie
  * notification list with its OS notifications, the holds (0007), Needs you
  * (0008), the resume of interrupted agents (0013), the orphan sweep (0017),
  * the templates (0009), the waiting lists (0058), and the office backup
- * (0061), and the CEO guide (0073). `terminalAgentId` names the agent whose Terminal tab shows, which
- * the attention rule needs (0031 D9).
+ * (0061), the CEO guide (0073), and the first-run setup (0078).
+ * `terminalAgentId` names the agent whose Terminal tab shows, which the
+ * attention rule needs (0031 D9).
  */
 export function createPanelStore(
   client: CoreClient,
@@ -66,6 +68,7 @@ export function createPanelStore(
   const worktreeDependencies = createWorktreeDependenciesController(client);
   const hookStatus = createHookStatusController(client);
   const ceoGuide = createCeoGuideController(client);
+  const setup = createSetupController(client, office.controller.startAgent);
   const token = createTokenController(client);
   const protection = createProtectionController(client);
   const backup = createOfficeBackupController(client);
@@ -99,6 +102,7 @@ export function createPanelStore(
     worktreeDependencies,
     hookStatus,
     ceoGuide,
+    setup,
     token,
     protection,
     templates,

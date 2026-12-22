@@ -4,3 +4,4 @@ export {
   createSetupController,
   type SetupController,
 } from "./state/setup-controller";
+export { default as SetupWizard } from "./components/setup-wizard.svelte";
