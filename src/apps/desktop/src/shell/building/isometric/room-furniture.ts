@@ -112,7 +112,7 @@ export const STRIP_HEIGHT = 44;
 const STRIP_GAP = 100;
 /** From the top of the back wall to the top of its windows. */
 export const STRIP_TOP_GAP = 9;
-const STRIP_PANES = 3;
+export const STRIP_PANES = 3;
 const FRAME_WIDTH = 2;
 const FRAME_DEPTH = 1;
 /** Panes stand a little in front of their frame, so their face wins the depth test. */

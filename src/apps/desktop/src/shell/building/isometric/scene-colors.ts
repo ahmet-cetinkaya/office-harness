@@ -10,6 +10,8 @@ export type TokenTone =
   | "frame"
   | "sill"
   | "pane"
+  | "sky-day"
+  | "sky-night"
   | "rug"
   | "carpet"
   | "glass"
@@ -34,6 +36,8 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   frame: "--iso-frame",
   sill: "--iso-frame",
   pane: "--pane",
+  "sky-day": "--iso-sky-day",
+  "sky-night": "--iso-sky-night",
   rug: "--iso-rug",
   carpet: "--iso-carpet",
   glass: "--iso-glass",

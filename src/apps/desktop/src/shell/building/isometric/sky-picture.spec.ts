@@ -3,90 +3,106 @@
 import { describe, expect, test } from "bun:test";
 import { channelsOf } from "../../../shared/color-mix";
 import { contrastRatio, relativeLuminance } from "../../../shared/contrast";
-import { SKY_COLORS } from "./art/sky-colors";
 import { NIGHT_STEP } from "./office-look";
 import {
   cloudShareOf,
   paintSky,
-  skyBehindColorsOf,
-  skyGradientAt,
+  skyColorAt,
   SKY_HEIGHT,
+  SKY_PICTURE_COUNT,
   SKY_WIDTH,
   starShareOf,
   type SkyContext,
 } from "./sky-picture";
 
 const DUSK_STEP = NIGHT_STEP / 2;
+const COLORS = { "sky-day": "#b3bfc8", "sky-night": "#1e2533" };
+/** A cloud or a star over the sky stays under this ratio, so it stays quiet. */
+const QUIET_CLOUD_RATIO = 1.2;
+const QUIET_STAR_RATIO = 3.5;
+const MIN_STARS = 3;
+const MAX_STARS = 5;
+
+interface Mark {
+  window: number;
+  color: string;
+}
 
 interface Drawing {
-  gradient: { zenith: string; horizon: string } | null;
-  clouds: number;
-  stars: number;
-  cloudAlpha: number;
-  starAlpha: number;
+  sky: string[];
+  clouds: Mark[];
+  stars: Mark[];
 }
 
 /** A context that records what the picture draws, so no canvas is needed. */
 function paintedAt(step: number): Drawing {
-  const drawing: Drawing = {
-    gradient: null,
-    clouds: 0,
-    stars: 0,
-    cloudAlpha: 0,
-    starAlpha: 0,
-  };
+  const drawing: Drawing = { sky: [], clouds: [], stars: [] };
+  const markAt = (y: number): Mark => ({
+    window: Math.floor(y / (SKY_HEIGHT / SKY_PICTURE_COUNT)),
+    color: context.fillStyle,
+  });
   const context = {
-    fillStyle: "" as string | CanvasGradient,
-    globalAlpha: 1,
-    createLinearGradient: () => {
-      const stops: string[] = [];
-      return {
-        addColorStop: (_offset: number, color: string) => {
-          stops.push(color);
-          drawing.gradient = { zenith: stops[0], horizon: stops[1] ?? "" };
-        },
-      } as unknown as CanvasGradient;
-    },
-    fillRect: (_x: number, _y: number, width: number) => {
-      if (width < SKY_WIDTH) {
-        drawing.stars += 1;
-        drawing.starAlpha = context.globalAlpha;
-      }
+    fillStyle: "",
+    fillRect: (_x: number, y: number, width: number) => {
+      if (width === SKY_WIDTH) drawing.sky.push(context.fillStyle);
+      else drawing.stars.push(markAt(y));
     },
     beginPath: () => undefined,
-    ellipse: () => {
-      drawing.clouds += 1;
-      drawing.cloudAlpha = context.globalAlpha;
+    ellipse: (_x: number, y: number) => {
+      drawing.clouds.push(markAt(y));
     },
     fill: () => undefined,
   };
-  paintSky(context as unknown as SkyContext, step);
+  paintSky(context as unknown as SkyContext, step, COLORS);
   return drawing;
 }
 
+const marksPerWindow = (marks: Mark[]): number[] =>
+  Array.from(
+    { length: SKY_PICTURE_COUNT },
+    (_, window) => marks.filter((mark) => mark.window === window).length,
+  );
+
 describe("the sky picture (0092/FR-009)", () => {
-  test("is a soft blue with light clouds and no stars by day", () => {
+  test("is one flat color of the theme, by day, at night, and in between", () => {
+    expect(paintedAt(0).sky).toEqual([COLORS["sky-day"]]);
+    expect(paintedAt(NIGHT_STEP).sky).toEqual([COLORS["sky-night"]]);
+    expect(paintedAt(DUSK_STEP).sky).toEqual([skyColorAt(DUSK_STEP, COLORS)]);
+  });
+
+  test("mixes the day color into the night color, darker at each step", () => {
+    const luminances = Array.from({ length: NIGHT_STEP + 1 }, (_, step) =>
+      relativeLuminance(skyColorAt(step, COLORS)),
+    );
+    expect(luminances).toEqual([...luminances].sort((a, b) => b - a));
+    expect(new Set(channelsOf(skyColorAt(DUSK_STEP, COLORS))).size).toBe(3);
+  });
+
+  test("shows no star by day and at most one faint cloud in a window", () => {
     const day = paintedAt(0);
-    expect(day.gradient).toEqual(SKY_COLORS.day);
-    expect(day.clouds).toBeGreaterThan(0);
-    expect(day.stars).toBe(0);
-    const [red, , blue] = channelsOf(SKY_COLORS.day.zenith);
-    expect(blue).toBeGreaterThan(red);
+    expect(day.stars).toEqual([]);
+    // One cloud is up to three overlapping ellipses; one window has none.
+    expect(marksPerWindow(day.clouds)).toEqual([3, 3, 0]);
+    for (const { color } of day.clouds) {
+      expect(contrastRatio(color, COLORS["sky-day"])).toBeLessThan(
+        QUIET_CLOUD_RATIO,
+      );
+    }
   });
 
-  test("is a dark blue with stars and no clouds at night", () => {
+  test("shows no cloud at night and 3 to 5 dim stars of one color in each window", () => {
     const night = paintedAt(NIGHT_STEP);
-    expect(night.gradient).toEqual(SKY_COLORS.night);
-    expect(night.clouds).toBe(0);
-    expect(night.stars).toBeGreaterThan(0);
-    expect(night.starAlpha).toBe(1);
-    const [red, , blue] = channelsOf(SKY_COLORS.night.horizon);
-    expect(blue).toBeGreaterThan(red);
-  });
-
-  test("is warm toward the horizon at the dusk step", () => {
-    const [red, , blue] = channelsOf(skyGradientAt(DUSK_STEP).horizon);
-    expect(red).toBeGreaterThan(blue);
+    expect(night.clouds).toEqual([]);
+    for (const count of marksPerWindow(night.stars)) {
+      expect(count).toBeGreaterThanOrEqual(MIN_STARS);
+      expect(count).toBeLessThanOrEqual(MAX_STARS);
+    }
+    const colors = new Set(night.stars.map(({ color }) => color));
+    expect(colors.size).toBe(1);
+    const [color] = colors;
+    expect(contrastRatio(color, COLORS["sky-night"])).toBeLessThan(
+      QUIET_STAR_RATIO,
+    );
   });
 
   test("fades the clouds out by the dusk step and the stars in from it", () => {
@@ -94,35 +110,13 @@ describe("the sky picture (0092/FR-009)", () => {
     expect(cloudShareOf(DUSK_STEP)).toBe(0);
     expect(starShareOf(DUSK_STEP)).toBe(0);
     expect(starShareOf(NIGHT_STEP)).toBe(1);
-    expect(paintedAt(DUSK_STEP - 1).clouds).toBeGreaterThan(0);
-    expect(paintedAt(DUSK_STEP).clouds).toBe(0);
-    expect(paintedAt(DUSK_STEP).stars).toBe(0);
-    expect(paintedAt(DUSK_STEP + 1).stars).toBeGreaterThan(0);
+    expect(paintedAt(DUSK_STEP - 1).clouds.length).toBeGreaterThan(0);
+    expect(paintedAt(DUSK_STEP).clouds).toEqual([]);
+    expect(paintedAt(DUSK_STEP).stars).toEqual([]);
+    expect(paintedAt(DUSK_STEP + 1).stars.length).toBeGreaterThan(0);
   });
 
-  test("gets darker from the first step to the last", () => {
-    const horizons = Array.from({ length: NIGHT_STEP + 1 }, (_, step) =>
-      relativeLuminance(skyGradientAt(step).horizon),
-    );
-    expect(horizons[0]).toBeGreaterThan(horizons[NIGHT_STEP]);
-  });
-
-  test("paints the same picture for the same step, with the same stars", () => {
+  test("paints the same picture for the same step", () => {
     expect(paintedAt(45)).toEqual(paintedAt(45));
-    expect(paintedAt(NIGHT_STEP).stars).toBe(paintedAt(NIGHT_STEP).stars);
-  });
-
-  test("keeps the stars inside the picture", () => {
-    expect(SKY_WIDTH).toBeGreaterThan(0);
-    expect(SKY_HEIGHT).toBeGreaterThan(0);
-  });
-
-  test("tells the colors behind a sign over a pane, with a cloud lighter than the day sky", () => {
-    const day = skyBehindColorsOf(0);
-    expect(day).toHaveLength(4);
-    expect(relativeLuminance(day[2])).toBeGreaterThan(
-      relativeLuminance(day[0]),
-    );
-    expect(contrastRatio(day[0], day[1])).toBeGreaterThan(1);
   });
 });

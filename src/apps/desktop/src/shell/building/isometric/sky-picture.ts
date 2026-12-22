@@ -1,33 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { mixedWith } from "../../../shared/color-mix";
-import { SKY_COLORS } from "./art/sky-colors";
+import { SKY_LIGHT } from "./art/sky-colors";
 import { NIGHT_STEP } from "./office-look";
+import { STRIP_PANES } from "./room-furniture";
+import type { SceneColors } from "./scene-colors";
 
 /*
- * The sky in the window panes (0092/FR-009): a gradient from the zenith to
- * the horizon, light clouds by day, and stars at night, painted with 2D calls
- * so that no image file ships. The picture is still, and the same picture is
- * painted for the same step, so a repaint changes nothing the person sees
- * unless the step changed.
+ * The sky in the windows (0092/FR-009): one flat color, with at most one faint
+ * cloud by day and a few dim stars at night in each window, painted with 2D
+ * calls so that no image file ships. It stays quiet on purpose, so that it
+ * does not draw the eye away from the agents. The picture is still, and the
+ * same step paints the same picture.
  */
 
-/** The size of the painted picture; a pane is a little wider than high. */
-export const SKY_WIDTH = 128;
-export const SKY_HEIGHT = 96;
+/** The part of a window picture that one pane shows. */
+const PANE_WIDTH = 64;
+const PANE_HEIGHT = 48;
+const WINDOW_WIDTH = STRIP_PANES * PANE_WIDTH;
 
 const DUSK_STEP = NIGHT_STEP / 2;
-const CLOUD_ALPHA = 0.85;
-const STAR_COUNT = 40;
-/** The stars stay in the upper part of the picture, away from the horizon glow. */
-const STAR_BAND = 0.7;
-const STAR_SEED = 20261220;
-const RANDOM_MULTIPLIER = 1664525;
-const RANDOM_INCREMENT = 1013904223;
-const RANDOM_MODULUS = 2 ** 32;
-const BIG_STAR_EVERY = 6;
+/** How far a cloud and a star stand from the sky toward white: visible, and dim. */
+const CLOUD_LIFT = 0.12;
+const STAR_LIFT = 0.35;
+const STAR_SIZE = 2;
 
-/** A cloud is a few overlapping ellipses, by their share of the picture. */
+/** An ellipse of a cloud, in pixels of a window picture. */
 interface CloudPuff {
   x: number;
   y: number;
@@ -35,56 +33,65 @@ interface CloudPuff {
   height: number;
 }
 
-const CLOUD_PUFFS: readonly CloudPuff[] = [
-  { x: 0.28, y: 0.3, width: 0.3, height: 0.1 },
-  { x: 0.2, y: 0.34, width: 0.2, height: 0.08 },
-  { x: 0.36, y: 0.35, width: 0.22, height: 0.08 },
-  { x: 0.74, y: 0.58, width: 0.32, height: 0.11 },
-  { x: 0.64, y: 0.62, width: 0.2, height: 0.08 },
-  { x: 0.84, y: 0.63, width: 0.2, height: 0.08 },
-  { x: 0.5, y: 0.14, width: 0.22, height: 0.07 },
-];
-
 interface Star {
   x: number;
   y: number;
-  size: number;
 }
 
-/** The same stars on every paint: a fixed sequence, not the clock. */
-function starsOf(): Star[] {
-  let state = STAR_SEED;
-  const next = (): number => {
-    state = (state * RANDOM_MULTIPLIER + RANDOM_INCREMENT) % RANDOM_MODULUS;
-    return state / RANDOM_MODULUS;
-  };
-  return Array.from({ length: STAR_COUNT }, (_, index) => ({
-    x: next() * SKY_WIDTH,
-    y: next() * SKY_HEIGHT * STAR_BAND,
-    size: index % BIG_STAR_EVERY === 0 ? 2 : 1,
-  }));
+interface WindowPicture {
+  cloud: readonly CloudPuff[];
+  stars: readonly Star[];
 }
 
-const STARS = starsOf();
+/** The pictures that the windows take turns to show, so neighbours differ. */
+const WINDOW_PICTURES: readonly WindowPicture[] = [
+  {
+    cloud: [
+      { x: 44, y: 17, width: 34, height: 10 },
+      { x: 30, y: 20, width: 24, height: 8 },
+      { x: 59, y: 20, width: 22, height: 8 },
+    ],
+    stars: [
+      { x: 18, y: 12 },
+      { x: 76, y: 30 },
+      { x: 118, y: 10 },
+      { x: 170, y: 24 },
+    ],
+  },
+  {
+    cloud: [
+      { x: 146, y: 27, width: 32, height: 9 },
+      { x: 133, y: 30, width: 22, height: 7 },
+      { x: 160, y: 30, width: 20, height: 7 },
+    ],
+    stars: [
+      { x: 32, y: 26 },
+      { x: 82, y: 11 },
+      { x: 140, y: 34 },
+      { x: 178, y: 9 },
+      { x: 10, y: 8 },
+    ],
+  },
+  {
+    cloud: [],
+    stars: [
+      { x: 48, y: 14 },
+      { x: 108, y: 28 },
+      { x: 164, y: 13 },
+    ],
+  },
+];
 
-export interface SkyGradient {
-  zenith: string;
-  horizon: string;
-}
+export const SKY_PICTURE_COUNT = WINDOW_PICTURES.length;
+export const SKY_WIDTH = WINDOW_WIDTH;
+export const SKY_HEIGHT = SKY_PICTURE_COUNT * PANE_HEIGHT;
 
-/** The gradient at a step: the day sky, warm at dusk, the night sky, mixed in sRGB between. */
-export function skyGradientAt(step: number): SkyGradient {
-  const { day, dusk, night } = SKY_COLORS;
-  if (step <= 0) return day;
-  if (step >= NIGHT_STEP) return night;
-  const [from, to, share] =
-    step <= DUSK_STEP
-      ? [day, dusk, step / DUSK_STEP]
-      : [dusk, night, (step - DUSK_STEP) / DUSK_STEP];
-  return {
-    zenith: mixedWith(from.zenith, to.zenith, share),
-    horizon: mixedWith(from.horizon, to.horizon, share),
-  };
+export type SkyColors = Pick<SceneColors, "sky-day" | "sky-night">;
+
+/** The color of the whole sky at a step: the day blue, the night blue, or the mix of both. */
+export function skyColorAt(step: number, colors: SkyColors): string {
+  const share = Math.min(1, Math.max(0, step / NIGHT_STEP));
+  return mixedWith(colors["sky-day"], colors["sky-night"], share);
 }
 
 /** How much of the clouds shows: all by day, none from the dusk step on. */
@@ -97,73 +104,54 @@ export function starShareOf(step: number): number {
   return Math.max(0, (step - DUSK_STEP) / DUSK_STEP);
 }
 
-/**
- * The colors that can lie behind a sign over a pane at a step: the two ends
- * of the gradient, and the cloud and the star as they show over the sky.
- */
-export function skyBehindColorsOf(step: number): string[] {
-  const { zenith, horizon } = skyGradientAt(step);
-  return [
-    zenith,
-    horizon,
-    mixedWith(horizon, SKY_COLORS.cloud, cloudShareOf(step) * CLOUD_ALPHA),
-    mixedWith(zenith, SKY_COLORS.star, starShareOf(step)),
-  ];
-}
-
 /** The part of the 2D context that the picture needs, so a test can record it. */
 export type SkyContext = Pick<
   CanvasRenderingContext2D,
-  | "createLinearGradient"
-  | "fillRect"
-  | "beginPath"
-  | "ellipse"
-  | "fill"
-  | "fillStyle"
-  | "globalAlpha"
+  "fillRect" | "beginPath" | "ellipse" | "fill" | "fillStyle"
 >;
 
-function paintGradient(context: SkyContext, step: number): void {
-  const { zenith, horizon } = skyGradientAt(step);
-  const gradient = context.createLinearGradient(0, 0, 0, SKY_HEIGHT);
-  gradient.addColorStop(0, zenith);
-  gradient.addColorStop(1, horizon);
-  context.globalAlpha = 1;
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, SKY_WIDTH, SKY_HEIGHT);
-}
-
-function paintClouds(context: SkyContext, share: number): void {
-  if (share <= 0) return;
-  context.fillStyle = SKY_COLORS.cloud;
-  context.globalAlpha = share * CLOUD_ALPHA;
-  for (const { x, y, width, height } of CLOUD_PUFFS) {
+function paintCloud(
+  context: SkyContext,
+  cloud: readonly CloudPuff[],
+  top: number,
+): void {
+  for (const { x, y, width, height } of cloud) {
     context.beginPath();
-    context.ellipse(
-      x * SKY_WIDTH,
-      y * SKY_HEIGHT,
-      (width * SKY_WIDTH) / 2,
-      (height * SKY_HEIGHT) / 2,
-      0,
-      0,
-      2 * Math.PI,
-    );
+    context.ellipse(x, top + y, width / 2, height / 2, 0, 0, 2 * Math.PI);
     context.fill();
   }
 }
 
-function paintStars(context: SkyContext, share: number): void {
-  if (share <= 0) return;
-  context.fillStyle = SKY_COLORS.star;
-  context.globalAlpha = share;
-  for (const { x, y, size } of STARS) {
-    context.fillRect(Math.floor(x), Math.floor(y), size, size);
+function paintStars(
+  context: SkyContext,
+  stars: readonly Star[],
+  top: number,
+): void {
+  for (const { x, y } of stars) {
+    context.fillRect(x, top + y, STAR_SIZE, STAR_SIZE);
   }
 }
 
-/** Paints the sky of a step over the whole picture. */
-export function paintSky(context: SkyContext, step: number): void {
-  paintGradient(context, step);
-  paintClouds(context, cloudShareOf(step));
-  paintStars(context, starShareOf(step));
+/** Paints every window picture of a step, one below the other. */
+export function paintSky(
+  context: SkyContext,
+  step: number,
+  colors: SkyColors,
+): void {
+  const sky = skyColorAt(step, colors);
+  const cloudShare = cloudShareOf(step);
+  const starShare = starShareOf(step);
+  context.fillStyle = sky;
+  context.fillRect(0, 0, SKY_WIDTH, SKY_HEIGHT);
+  WINDOW_PICTURES.forEach(({ cloud, stars }, index) => {
+    const top = index * PANE_HEIGHT;
+    if (cloudShare > 0) {
+      context.fillStyle = mixedWith(sky, SKY_LIGHT, cloudShare * CLOUD_LIFT);
+      paintCloud(context, cloud, top);
+    }
+    if (starShare > 0) {
+      context.fillStyle = mixedWith(sky, SKY_LIGHT, starShare * STAR_LIFT);
+      paintStars(context, stars, top);
+    }
+  });
 }

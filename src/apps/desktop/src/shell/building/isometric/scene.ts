@@ -9,6 +9,7 @@ import {
   DirectionalLight,
   InstancedBufferAttribute,
   InstancedMesh,
+  LinearFilter,
   Matrix4,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -77,7 +78,8 @@ import { DAY_LOOK, type OfficeLook } from "./office-look";
 import { lightPoolsOf, type LightPool } from "./light-pools";
 import { LAMP_GLOW_INTENSITY, POOL_STRENGTH } from "./office-look-colors";
 import { poolTextureOf } from "./pool-texture";
-import { paintSky, SKY_HEIGHT, SKY_WIDTH } from "./sky-picture";
+import { setSkyCells, skyMaterialOf } from "./sky-material";
+import { paintSky, SKY_HEIGHT, SKY_WIDTH, type SkyColors } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
@@ -207,7 +209,6 @@ function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
 
 /** The color of an unlit lamp shade, which glows with nothing. */
 const UNLIT_GLOW = new Color(0, 0, 0);
-const FULL_EMISSIVE = new Color(1, 1, 1);
 /** A pool on a floor or a desk lies flat: the unit square, which faces the viewer, turns to face up. */
 const FLAT_TURN = new Quaternion().setFromAxisAngle(
   new Vector3(1, 0, 0),
@@ -215,10 +216,14 @@ const FLAT_TURN = new Quaternion().setFromAxisAngle(
 );
 
 /**
- * The sky picture of the panes, painted for a step. The texture is marked for
- * upload only here, so a frame that keeps its step uploads nothing.
+ * The sky picture of the panes, painted for a step in the sky colors of the
+ * theme. The texture is marked for upload only here, so a frame that keeps
+ * both uploads nothing.
  */
-function skyTextureOf(): { texture: CanvasTexture; paint(step: number): void } {
+function skyTextureOf(): {
+  texture: CanvasTexture;
+  paint(step: number, colors: SkyColors): void;
+} {
   const canvas = document.createElement("canvas");
   canvas.width = SKY_WIDTH;
   canvas.height = SKY_HEIGHT;
@@ -226,10 +231,13 @@ function skyTextureOf(): { texture: CanvasTexture; paint(step: number): void } {
   if (context === null) throw new Error("The sky picture needs a 2D canvas");
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
+  // Mipmaps would average the few small stars into the sky.
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
   return {
     texture,
-    paint(step) {
-      paintSky(context, step);
+    paint(step, colors) {
+      paintSky(context, step, colors);
       texture.needsUpdate = true;
     },
   };
@@ -274,13 +282,8 @@ export function createOfficeScene(
     depthWrite: false,
   });
   const sky = skyTextureOf();
-  sky.paint(DAY_LOOK.step);
-  // The sky gives its own light: it shows its picture, whatever the lights.
-  const skyMaterial = new MeshLambertMaterial({
-    color: UNLIT_GLOW,
-    emissive: FULL_EMISSIVE,
-    emissiveMap: sky.texture,
-  });
+  sky.paint(DAY_LOOK.step, initialColors);
+  const skyMaterial = skyMaterialOf(sky.texture);
   const poolTexture = poolTextureOf();
   // A pool adds its warm light to what is drawn under it and hides nothing.
   const poolMaterial = new MeshBasicMaterial({
@@ -303,7 +306,7 @@ export function createOfficeScene(
     transparent: true,
     opacity: FADED_OPACITY,
   });
-  const boxMaterials: Record<BoxShape, MeshLambertMaterial> = {
+  const boxMaterials: Record<BoxShape, Material> = {
     solid: material,
     "see-through": glassMaterial,
     sky: skyMaterial,
@@ -311,7 +314,6 @@ export function createOfficeScene(
   const litMaterials = [
     material,
     glassMaterial,
-    skyMaterial,
     propMaterial,
     lampShadeMaterial,
     mascotMaterial,
@@ -429,6 +431,7 @@ export function createOfficeScene(
       scale.set(size.x, size.y, size.z);
       mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
     });
+    if (shape === "sky") setSkyCells(mesh.geometry, boxes.length);
     boxMeshes.push({ boxes, mesh });
   }
 
@@ -661,13 +664,14 @@ export function createOfficeScene(
 
     setColors(nextColors) {
       colors = nextColors;
+      sky.paint(look.step, colors);
       poolMaterial.color.set(colors["lamp-glow"]);
       lampShadeMaterial.emissive.set(glowOf());
       paint();
     },
 
     setLook(nextLook) {
-      if (nextLook.step !== look.step) sky.paint(nextLook.step);
+      if (nextLook.step !== look.step) sky.paint(nextLook.step, colors);
       look = nextLook;
       if (poolMesh !== null) poolMesh.visible = look.areLampsLit;
       const share = lightShareOf(look.step);
@@ -720,6 +724,7 @@ export function createOfficeScene(
       for (const geometry of Object.values(propGeometries)) geometry.dispose();
       for (const each of [
         ...litMaterials,
+        skyMaterial,
         poolMaterial,
         eyesMaterial,
         fadedEyesMaterial,
