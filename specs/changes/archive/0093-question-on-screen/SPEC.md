@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-status
 supersedes: 0001/FR-014, 0008/FR-002, 0012/FR-002, 0018/FR-002, 0024/FR-015, 0024/FR-018, 0024/FR-021, 0024/FR-025, 0024/SC-008, 0050/FR-002, 0055/A7

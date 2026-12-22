@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0093-question-on-screen/SPEC.md
+status: completed
+spec: specs/changes/archive/0093-question-on-screen/SPEC.md
 commits: per-task
 approved_by: independent review, on the owner's behalf
 approved_at: 2026-12-22

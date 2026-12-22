@@ -48,6 +48,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
+- An agent on OpenCode that asks to approve a command, or any other agent without an exact status that shows a question while a sign moves on its screen, now shows "asks permission" and calls you. It showed "working" before.
 - The office no longer types a waiting text into a choice or a sign-in of Gemini CLI that stands in a frame, or into a question of OpenCode.
 
 ### Security
