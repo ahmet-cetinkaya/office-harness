@@ -45,19 +45,32 @@ pub fn size(columns: u16, rows: u16) -> TerminalSize {
 
 #[derive(Default)]
 pub struct RecordingSink {
-    events: Mutex<Vec<TerminalEvent>>,
-    runs: Mutex<Vec<RunId>>,
+    events: Mutex<Vec<(AgentId, RunId, TerminalEvent)>>,
     lines: Mutex<Vec<String>>,
 }
 
 impl RecordingSink {
     pub fn events(&self) -> Vec<TerminalEvent> {
-        locked(&self.events).clone()
+        locked(&self.events)
+            .iter()
+            .map(|(_, _, event)| *event)
+            .collect()
+    }
+
+    pub fn events_of(&self, agent_id: AgentId) -> Vec<TerminalEvent> {
+        locked(&self.events)
+            .iter()
+            .filter(|(agent, _, _)| *agent == agent_id)
+            .map(|(_, _, event)| *event)
+            .collect()
     }
 
     /// The run named by each event, in order.
     pub fn runs(&self) -> Vec<RunId> {
-        locked(&self.runs).clone()
+        locked(&self.events)
+            .iter()
+            .map(|(_, run, _)| *run)
+            .collect()
     }
 
     /// The lines in the order their reports arrived.
@@ -73,9 +86,8 @@ impl RecordingSink {
 }
 
 impl TerminalEventSink for RecordingSink {
-    fn publish(&self, _agent_id: AgentId, run: RunId, event: TerminalEvent) {
-        locked(&self.runs).push(run);
-        locked(&self.events).push(event);
+    fn publish(&self, agent_id: AgentId, run: RunId, event: TerminalEvent) {
+        locked(&self.events).push((agent_id, run, event));
     }
 
     fn publish_line(&self, _agent_id: AgentId, _run: RunId, line: String) {

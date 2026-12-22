@@ -79,8 +79,9 @@ const padded = (number: number, width = 3): string =>
   String(number).padStart(width, "0");
 
 /** The agent rows of the tree, in tree order. */
+const AGENT_ROW_SELECTOR = '[data-row-key^="agent:"]';
 const agentRows = (page: Page): Locator =>
-  organizationTree(page).locator('[data-row-key^="agent:"]');
+  organizationTree(page).locator(AGENT_ROW_SELECTOR);
 const rowByKey = (page: Page, key: string): Locator =>
   organizationTree(page).locator(`[data-row-key="${key}"]`);
 const agentRowKey = (agentId: string): string => `agent:${agentId}`;
@@ -1186,6 +1187,42 @@ async function openLargeOffice(page: Page): Promise<void> {
   await expect(agentRows(page)).toHaveCount(LARGE_OFFICE.agents.length);
 }
 
+/**
+ * Runs an action and gives the time from its input or click in the page to
+ * the frame that shows `rowCount` agent rows. The page measures it, so the
+ * time of the test runner and the pauses between its reads do not count.
+ */
+async function timeUntilRows(
+  page: Page,
+  rowCount: number,
+  act: () => Promise<void>,
+): Promise<number> {
+  const timing = await page.evaluateHandle(
+    ({ rowSelector, wanted }) => {
+      const times = { startedAt: 0, shownAt: 0 };
+      const start = (event: Event) => {
+        times.startedAt ||= event.timeStamp;
+      };
+      for (const type of ["input", "click"]) {
+        document.addEventListener(type, start, { capture: true, once: true });
+      }
+      const observer = new MutationObserver(() => {
+        if (times.startedAt === 0) return;
+        if (document.querySelectorAll(rowSelector).length !== wanted) return;
+        observer.disconnect();
+        requestAnimationFrame(() => (times.shownAt = performance.now()));
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return times;
+    },
+    { rowSelector: AGENT_ROW_SELECTOR, wanted: rowCount },
+  );
+  await act();
+  await expect(agentRows(page)).toHaveCount(rowCount);
+  await page.waitForFunction((times) => times.shownAt > 0, timing);
+  return timing.evaluate(({ startedAt, shownAt }) => shownAt - startedAt);
+}
+
 test("0040/SC-008: with 200 agents in 20 teams and 10 projects a search and a filter change show within 1 s, 20 of 20 trials each", async ({
   page,
 }) => {
@@ -1205,24 +1242,20 @@ test("0040/SC-008: with 200 agents in 20 teams and 10 projects a search and a fi
     const matching = LARGE_OFFICE.agents.filter(({ name }) =>
       name.includes(text),
     ).length;
-    let startedAt = Date.now();
-    await searchField(page).fill(text);
-    await expect(agentRows(page)).toHaveCount(matching, {
-      timeout: SEARCH_AND_FILTER_BUDGET_MS,
-    });
-    expect(Date.now() - startedAt, `search trial ${trial}`).toBeLessThan(
+    const searchMs = await timeUntilRows(page, matching, () =>
+      searchField(page).fill(text),
+    );
+    expect(searchMs, `search trial ${trial}`).toBeLessThan(
       SEARCH_AND_FILTER_BUDGET_MS,
     );
     await searchField(page).fill("");
     await expect(agentRows(page)).toHaveCount(LARGE_OFFICE.agents.length);
 
     const filter = filters[trial % filters.length];
-    startedAt = Date.now();
-    await page.getByRole("button", { name: filter.button }).click();
-    await expect(agentRows(page)).toHaveCount(filter.shown, {
-      timeout: SEARCH_AND_FILTER_BUDGET_MS,
-    });
-    expect(Date.now() - startedAt, `filter trial ${trial}`).toBeLessThan(
+    const filterMs = await timeUntilRows(page, filter.shown, () =>
+      page.getByRole("button", { name: filter.button }).click(),
+    );
+    expect(filterMs, `filter trial ${trial}`).toBeLessThan(
       SEARCH_AND_FILTER_BUDGET_MS,
     );
     await page.getByRole("button", { name: /^All \d+$/ }).click();

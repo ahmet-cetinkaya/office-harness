@@ -47,6 +47,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- After a crash of the server, the "Resume interrupted" list also warns when a CLI still runs that replaced itself with another program right after its start.
 - "Save" in the CEO guide card is off until the text differs, so a click never turns the default guide into a custom one.
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.
 - Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.

@@ -31,10 +31,23 @@ pub fn sweep_identity(
     // decides whether the process is the session's at all.
     let matches_twice = check_match(handle.as_ref(), &expected)
         .and_then(|()| check_match(handle.as_ref(), &expected));
-    if let Err(reason) = matches_twice {
-        return LeftoverResult::Left(reason);
+    match matches_twice {
+        Ok(()) => request_then_force(handle.as_ref(), &expected, grace),
+        Err(LeftReason::NotReadable) => LeftoverResult::Left(unreadable_reason(handle.as_ref())),
+        Err(reason) => LeftoverResult::Left(reason),
     }
-    request_then_force(handle.as_ref(), &expected, grace)
+}
+
+/// Why an unreadable process is left. One that is exiting cannot be read
+/// either, because its command line goes before its state does, so it gets a
+/// short wait first. Otherwise the person is told that a process may still run
+/// when none does.
+fn unreadable_reason(handle: &dyn ProcessHandle) -> LeftReason {
+    if handle.wait_for_exit(FORCED_END_WAIT) {
+        LeftReason::NotRunning
+    } else {
+        LeftReason::NotReadable
+    }
 }
 
 fn identity_of(stored: &SessionProcess) -> ProcessIdentity {
