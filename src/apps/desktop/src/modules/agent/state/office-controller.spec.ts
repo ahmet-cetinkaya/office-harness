@@ -1187,6 +1187,48 @@ describe("archive services (0044)", () => {
       expect(state().details?.briefing.view?.text).toBe("with the new persona");
     });
 
+    test.each([
+      { type: "hierarchy.changed", cause: "team.renamed" },
+      { type: "project.changed", cause: "renamed", project_id: "p" },
+      { type: "agent.definition.changed", agent: agent("b") },
+    ])(
+      "$type can change what the briefing of a never briefed agent names, so it is read again",
+      async (event) => {
+        const NEVER_BRIEFED = { ...BRIEFED, state: "never_briefed", way: null };
+        const { client, push } = fakeClient(
+          briefingHandler([
+            NEVER_BRIEFED,
+            { ...NEVER_BRIEFED, text: "Your team is Web." },
+          ]),
+        );
+        const { controller, state } = observe(client);
+        await controller.watch();
+        await controller.load();
+        controller.select("a");
+        await settle();
+
+        push(event);
+        expect(state().details?.briefing.view?.text).toBe("You are Agent a.");
+        await settle();
+
+        expect(state().details?.briefing.view?.text).toBe("Your team is Web.");
+      },
+    );
+
+    test("a change of the tree reads no briefing while no agent is open", async () => {
+      const { client, push, requests } = fakeClient(briefingHandler([]));
+      const { controller } = observe(client);
+      await controller.watch();
+      await controller.load();
+
+      push({ type: "hierarchy.changed", cause: "team.renamed" });
+      await settle();
+
+      expect(requests.map((request) => request.kind)).not.toContain(
+        "agent.briefing.get",
+      );
+    });
+
     test("an event for another agent reads nothing", async () => {
       const { client, push, requests } = fakeClient(briefingHandler([BRIEFED]));
       const { controller } = observe(client);

@@ -195,7 +195,7 @@ fn the_idle_end_of_a_temp_stops_for_a_plain_waiting_item_too() {
 const PI_BORDER: &str = "────────────────────────────────────────";
 
 #[test]
-fn a_pi_agent_with_a_question_on_its_screen_is_refused_sleep_and_another_cli_is_judged_as_before() {
+fn an_agent_with_a_dialog_of_pi_on_its_screen_is_refused_sleep_whatever_its_cli_is() {
     let items = [item_of(AttentionKind::WaitingForInput)];
     let trust = screen_of(&[
         PI_BORDER,
@@ -214,7 +214,8 @@ fn a_pi_agent_with_a_question_on_its_screen_is_refused_sleep_and_another_cli_is_
     ]);
     let pi = item_allows_sleep(&items, &trust, agent(), QuestionMarkers::Pi);
     assert_eq!(pi, Err(QUESTION_SHOWS.to_owned()));
-    assert_eq!(verdict(&items, &trust), Ok(()));
+    // The key hint marks a live dialog of any CLI (0093/FR-003).
+    assert_eq!(verdict(&items, &trust), Err(QUESTION_SHOWS.to_owned()));
 }
 
 #[test]

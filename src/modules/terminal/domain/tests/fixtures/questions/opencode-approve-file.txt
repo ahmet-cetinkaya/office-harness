@@ -1,0 +1,10 @@
+     ← Write a.txt
+
+  ┃  △ Permission required
+  ┃    → Edit a.txt
+  ┃
+  ┃  1 + text
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject        ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃

@@ -13,7 +13,11 @@ fn board() -> (AddComment, CreateCard, Arc<MemoryStore>) {
     let store = MemoryStore::shared();
     let lock = BoardLock::default();
     let create = CreateCard::new(store.clone(), MemoryDirectory::shared(), lock.clone());
-    (AddComment::new(store.clone(), lock), create, store)
+    (
+        AddComment::new(store.clone(), MemoryDirectory::shared(), lock),
+        create,
+        store,
+    )
 }
 
 fn create_input() -> CreateCardInput {
@@ -37,7 +41,6 @@ fn person_comment(card_id: CardId, text: &str) -> AddCommentInput {
         card_id,
         text: text.to_owned(),
         author: CommentAuthor::Person,
-        mention_ids: Vec::new(),
         required_assignee: None,
         request_key: None,
     }
@@ -135,7 +138,7 @@ fn keeps_the_comment_only_while_the_required_agent_holds_the_card() {
     directory.add_agent("agent-1");
     let lock = BoardLock::default();
     let create = CreateCard::new(store.clone(), directory, lock.clone());
-    let add = AddComment::new(store.clone(), lock);
+    let add = AddComment::new(store.clone(), MemoryDirectory::shared(), lock);
     let card = create
         .run(&CreateCardInput {
             title: "card".to_owned(),

@@ -470,7 +470,7 @@
 <div
   bind:clientWidth={windowWidth}
   style:grid-template-columns={isOneRegion ? undefined : columns}
-  class="relative grid h-dvh overflow-hidden bg-bg {isOneRegion
+  class="relative grid h-dvh overflow-clip bg-bg {isOneRegion
     ? 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]'
     : 'grid-rows-[38px_minmax(0,1fr)_auto]'}"
 >

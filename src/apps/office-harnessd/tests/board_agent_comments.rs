@@ -212,6 +212,73 @@ async fn the_person_a_board_agent_and_the_assignee_each_comment_and_a_second_win
     fixture.office.serving.stop().await;
 }
 
+/// SC-011: a mention is only a name; it reaches no agent and opens no card.
+#[tokio::test]
+async fn a_comment_that_mentions_two_agents_answers_both_ids_and_sends_nothing() {
+    let mut fixture = fixture().await;
+    let card = fixture.card_of_worker("Task").await;
+    let agents_before = fixture.client.ask("agent.list", json!({})).await;
+    let items_before = fixture.needs_you_count().await;
+    let notifications_before = fixture.notification_count().await;
+    let text = format!(
+        "[@Worker](mention:{}) and [@Other](mention:{}), not [@Nobody](mention:nobody)",
+        fixture.worker_id, fixture.other_id
+    );
+    let both_ids = json!([fixture.worker_id, fixture.other_id]);
+
+    let by_person = fixture
+        .client
+        .ask("board.comment.add", comment_fields(&card, &text))
+        .await;
+    let by_agent = call(
+        &fixture.boss,
+        "board.comment.add",
+        &comment_fields(&card, &text),
+    )
+    .await;
+
+    for answer in [&by_person, &by_agent] {
+        assert_eq!(
+            answer["result"]["comment"]["mention_ids"], both_ids,
+            "{answer}"
+        );
+    }
+    let read = call(
+        &fixture.worker,
+        "board.get",
+        &json!({"card_id": card["id"]}),
+    )
+    .await;
+    assert_eq!(read["result"]["comments"][0]["mention_ids"], both_ids);
+    let refused = call(&fixture.other, "board.get", &json!({"card_id": card["id"]})).await;
+    refusal_of(&refused);
+
+    let agents_after = fixture.client.ask("agent.list", json!({})).await;
+    assert_eq!(
+        agents_after["result"], agents_before["result"],
+        "no task text"
+    );
+    assert_eq!(fixture.needs_you_count().await, items_before);
+    assert_eq!(fixture.notification_count().await, notifications_before);
+    for (name, id) in [
+        ("Worker", fixture.worker_id.clone()),
+        ("Other", fixture.other_id.clone()),
+    ] {
+        let typed = fs::read(fixture.typed_path(name)).unwrap_or_default();
+        assert!(typed.is_empty(), "{name}'s terminal received {typed:?}");
+        let has_directive = actions_of(&mut fixture.client, &id)
+            .await
+            .iter()
+            .any(|entry| {
+                entry["action"]
+                    .as_str()
+                    .is_some_and(|action| action.contains("directive"))
+            });
+        assert!(!has_directive, "{name} got a directive");
+    }
+    fixture.office.serving.stop().await;
+}
+
 #[tokio::test]
 async fn three_requests_of_a_member_that_is_not_the_assignee_are_refused_and_recorded() {
     let mut fixture = fixture().await;

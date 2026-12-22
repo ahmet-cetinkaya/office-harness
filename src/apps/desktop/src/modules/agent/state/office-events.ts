@@ -24,6 +24,7 @@ export const EVENT_AGENT_DELETED = "agent.deleted";
 export const EVENT_AGENT_ARCHIVED = "agent.archived";
 export const EVENT_AGENT_RESTORED = "agent.restored";
 export const EVENT_PROJECT_CHANGED = "project.changed";
+export const EVENT_TREE_CHANGED = "hierarchy.changed";
 export const EVENT_ADDITIONS_CHANGED = "agent.additions.changed";
 export const EVENT_BRIEFING_CHANGED = "agent.briefing.changed";
 export const EVENT_SYSTEM_PROMPT_CHANGED = "agent.system_prompt.changed";

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use super::question_lines::question_lines;
 use crate::value_objects::ScreenView;
 
 /// How many of the bottom rows that show anything are read: a question
 /// dialog sits at the bottom, and older output above it must not hold a
 /// directive back.
-const QUESTION_ROWS: usize = 15;
+pub(super) const QUESTION_ROWS: usize = 15;
 
 /// Answers that a single key gives, as a CLI prints them.
-const YES_NO_CHOICES: [&str; 4] = ["(y/n)", "[y/n]", "(yes/no)", "[yes/no]"];
+pub(super) const YES_NO_CHOICES: [&str; 4] = ["(y/n)", "[y/n]", "(yes/no)", "[yes/no]"];
 
 /// Words of a question that asks the person to allow or approve something.
 const PERMISSION_PHRASES: [&str; 10] = [
@@ -40,7 +41,7 @@ const ROWS_BELOW_A_CHOICE_LIST: usize = 1;
 const PI_FOOTER_ROWS: usize = 2;
 
 /// The box-drawing block, which Pi frames its dialogs with.
-const BOX_DRAWING: std::ops::RangeInclusive<char> = '\u{2500}'..='\u{257f}';
+pub(super) const BOX_DRAWING: std::ops::RangeInclusive<char> = '\u{2500}'..='\u{257f}';
 
 /// The key hint that every dialog of Pi (select, confirm, input, sign-in,
 /// first-time setup) shows under its choices or its input line.
@@ -96,8 +97,9 @@ fn is_box_drawing_only(row: &str) -> bool {
 }
 
 /// True when the bottom of the screen shows a question that a key answers:
-/// a yes-or-no choice, a choice list with a selection mark, or words that
-/// ask for permission or approval (0012/FR-002). A false match only delays
+/// a yes-or-no choice, a choice list with a selection mark, a row of a live
+/// dialog, also inside a frame (0093/FR-003), or words that ask for
+/// permission or approval (0012/FR-002). A false match only delays
 /// a directive, so the markers lean toward matching.
 #[must_use]
 pub fn shows_open_question(screen: &ScreenView) -> bool {
@@ -112,6 +114,7 @@ pub fn shows_open_question_with(screen: &ScreenView, markers: QuestionMarkers) -
         .into_iter()
         .any(|row| row_asks_a_question(row, markers))
         || ends_with_a_choice_list(screen, markers)
+        || !question_lines(screen).is_empty()
 }
 
 fn row_asks_a_question(row: &str, markers: QuestionMarkers) -> bool {
@@ -134,7 +137,7 @@ fn starts_a_selected_choice(row: &str) -> bool {
 }
 
 /// The row's text after a leading selection mark, as `Yes` in `❯ Yes`.
-fn text_after_selection_mark(row: &str) -> Option<&str> {
+pub(super) fn text_after_selection_mark(row: &str) -> Option<&str> {
     Some(row.trim_start().strip_prefix(SELECTION_MARKS)?.trim_start())
 }
 

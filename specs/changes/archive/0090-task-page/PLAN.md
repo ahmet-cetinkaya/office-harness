@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/active/0090-task-page/SPEC.md
+status: completed
+spec: specs/changes/archive/0090-task-page/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-20
@@ -35,7 +35,7 @@ A card of the board opens from a click anywhere on it, shows an excerpt, its ass
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/active/0090-task-page/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into the new living spec `specs/living/task-page.md` and the living files that hold its MODIFIED entries.
+Every FR, SC, and PB of `specs/changes/archive/0090-task-page/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into the new living spec `specs/living/task-page.md` and the living files that hold its MODIFIED entries.
 
 ## Context
 
@@ -140,7 +140,7 @@ Done when: the gates are green on the rebased base.
 
 ### T2 Library checks (research checks 1 to 8, D6)
 
-Files: `specs/changes/active/0090-task-page/research.md` (new section "Plan checks"), `src/apps/desktop/package.json`, `bun.lock`.
+Files: `specs/changes/archive/0090-task-page/research.md` (new section "Plan checks"), `src/apps/desktop/package.json`, `bun.lock`.
 Steps: a release counts only when its date is at least 14 days before the day of the install; record each version and its date from the npm registry `time` map.
 1. Pin `@milkdown/crepe` (7.23.1, or 7.24.0 when it has passed the cutoff) and record whether `preserveSource` exists in it; without it, write Deviation 1 into the spec: "Deviation 1 (FR-004): an edit of the body may rewrite the marks of lines that the person did not touch; an untouched body is never sent and stays byte for byte."
 2. Feed the editor the 10 hostile bodies of SC-005 in a scratch page under `bun run dev`; record that no script runs and the request list of the web view stays empty. Confirm that the pinned version can replace the rendering of the link mark and the image node through the schema extension of the commonmark preset (D6 editor document), and record that with the replacement the editor DOM holds no `<a href>` with a scheme other than `http`, `https`, or `mailto` and no `<img>`.
@@ -178,7 +178,7 @@ Done when: `cargo test` in `src/apps/desktop/src-tauri` passes (where the system
 
 ### T6 Page mockup (A4, User experience) [parallel with T3, T4, T5]
 
-Files: `specs/changes/active/0090-task-page/mockup/card-page.html` (one self-contained file, theme tokens of 0083 copied as variables, Light and Dark).
+Files: `specs/changes/archive/0090-task-page/mockup/card-page.html` (one self-contained file, theme tokens of 0083 copied as variables, Light and Dark).
 Steps: three options (page in the middle, page at the side, full view) with the card look of FR-002 and every state of the spec's User experience; send the owner the path. The build does not wait: T7 builds the middle option.
 Depends on: T1.
 Done when: the file opens offline and shows the three options in both themes.
@@ -206,7 +206,7 @@ Done when: the e2e spec passes with the full `bun run e2e`. Independent review o
 
 ### T10 P1 docs, living spec, QA, ship PR A
 
-Files: `specs/living/task-page.md` (new living capability: FR-001 to FR-006 of 0090 and their SC), `specs/living/task-board.md` (0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, the two edge cases, the two Out of scope lines on visual design, each with "(modified by 0090)"), `docs/agent-api.md` (the note is markdown; the new answer fields), `specs/changes/active/0090-task-page/qa-report.md` (P1 section).
+Files: `specs/living/task-page.md` (new living capability: FR-001 to FR-006 of 0090 and their SC), `specs/living/task-board.md` (0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, the two edge cases, the two Out of scope lines on visual design, each with "(modified by 0090)"), `docs/agent-api.md` (the note is markdown; the new answer fields), `specs/changes/archive/0090-task-page/qa-report.md` (P1 section).
 Steps: hands-on run in a scratch office: each scenario of US1 to US4 once, the SC-005 rows by hand with the network panel of the web view, screenshots of each card and page state in both themes.
 Depends on: T3 to T9.
 Done when: Final verification of P1 passes and the P1 rows of Traceability have evidence.
@@ -395,6 +395,14 @@ Each PR reverts on its own, the last first. Scripts 0003 to 0005 only add nullab
   - A short copy file that a crash left is not swept (L3).
   - "Save a copy" is a second desktop command, `save_attachment_copy`.
   - Pasting an image into the description or a comment now uploads it as an attachment; two board-markdown e2e tests changed for it.
+- Found in PR D (T20):
+  - Deviation 5 (FR-015), recorded in the spec as well: an edited comment keeps the mention of an agent that was deleted since. D15 kept only existing agents, which would turn such a mention into plain text at the next edit.
+  - The toolbar is our own component. The toolbar of the library acts on a pointer press only, so Enter or Space on its buttons does nothing (SC-011). The block list is the one of the library, with roles, names, and a spoken active choice added.
+  - The toolbar replaces the floating one, so it is always shown above the editor. A link has its own address field, which refuses what the renderer would not open.
+  - A comment has the toolbar and no list on `/`, as the comment box of PR B.
+  - The editor writes `-` for a list, as SC-011 asks; the library writes `*`.
+  - The frame of the window (`src/apps/desktop/src/shell/window.svelte`, outside the files of T20) can no longer scroll, because focus on a low card shifted the whole window. Found by the hands-on run of T21.
+  - The title changes through a "Change title" button beside it, because the heading itself takes the first focus of the page.
 - The run adds any other here and in the spec.
 
 ## Risks

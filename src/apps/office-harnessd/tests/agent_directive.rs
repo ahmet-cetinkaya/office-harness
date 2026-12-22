@@ -483,6 +483,10 @@ const YES_NO_QUESTION: &str = "Do you want to proceed? (y/n)\\n";
 const UNNUMBERED_CHOICES: &str =
     " Pick a mode for this folder.\\n\\n ❯ Leave\\n   Stay and work here\\n\\n Enter to confirm\\n";
 
+/// A choice inside a frame, as `printf` text: the frame stands before the
+/// selection mark.
+const FRAMED_CHOICES: &str = "╭──────────────╮\\n│ Which one?   │\\n│ ● 1.  First  │\\n│   2.  Second │\\n╰──────────────╯\\n";
+
 /// A member that shows the question for a while, notes whatever reached it
 /// meanwhile, then clears the question, shows an input line with echo, and
 /// reads one directive. The terminal takes echo before the question is
@@ -507,6 +511,14 @@ async fn a_directive_waits_while_a_question_shows_and_is_typed_after_it() {
 async fn a_directive_waits_while_a_choice_list_without_numbers_shows_and_is_typed_after_it() {
     Box::pin(directive_waits_for_the_question_and_is_typed_after_it(
         UNNUMBERED_CHOICES,
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn a_directive_waits_while_a_framed_choice_shows_and_is_typed_after_it() {
+    Box::pin(directive_waits_for_the_question_and_is_typed_after_it(
+        FRAMED_CHOICES,
     ))
     .await;
 }

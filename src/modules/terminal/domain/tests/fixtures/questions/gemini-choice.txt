@@ -1,0 +1,13 @@
+╭──────────────────────────────────────────────────────────╮
+│ Answer Questions                                         │
+│                                                          │
+│ Which one?                                               │
+│                                                          │
+│ ● 1.  First                                              │
+│       the first one                                      │
+│   2.  Second                                             │
+│       the second one                                     │
+│   3.  Enter a custom value                               │
+│                                                          │
+│ Enter to select · ↑/↓ to navigate · Esc to cancel        │
+╰──────────────────────────────────────────────────────────╯

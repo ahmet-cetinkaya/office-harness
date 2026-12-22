@@ -8,11 +8,25 @@
     body: string;
     /** Called with the address of a link that the person activated. */
     onOpenLink: (address: string) => void;
+    /** The agents that a comment mentions, which the office keeps with it. */
+    mentionIds?: string[];
+    /** The name that an agent has now, or null when it is not in the office. */
+    agentNameOf?: (agentId: string) => string | null;
   }
 
-  let { body, onOpenLink }: Props = $props();
+  let {
+    body,
+    onOpenLink,
+    mentionIds = [],
+    agentNameOf = () => null,
+  }: Props = $props();
 
-  const nodes = $derived(parseMarkdown(body));
+  const nodes = $derived(parseMarkdown(body, mentionIds));
+
+  function mentionText(agentId: string, keptName: string): string {
+    const name = agentNameOf(agentId);
+    return name === null ? `@${keptName} (deleted)` : `@${name}`;
+  }
 
   // Each text sits in its own element, so no direction character of one text
   // reorders another (0027/FR-003).
@@ -67,6 +81,12 @@
     <blockquote class="border-l-2 border-line pl-3 text-mut">
       {@render nodeList(item.children)}
     </blockquote>
+  {:else if item.type === "mention"}
+    <span
+      data-part="mention"
+      class="{TEXT_CLASS} rounded-sm bg-s2 px-1 font-medium text-fg"
+      >{visibleBodyText(mentionText(item.agentId, item.name))}</span
+    >
   {:else if item.type === "link"}
     <a
       href={item.address}

@@ -132,6 +132,19 @@ test("a cancelled edit drops the approval, so the next Edit asks again", async (
   expect(await sentGuideKinds(page)).toEqual(["ceo_guide.get"]);
 });
 
+test("Save is off until the text differs, so a click never makes the default guide custom", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await approveEdit(page, card);
+  const save = card.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await guideText(card).fill(CUSTOM_TEXT);
+  await expect(save).toBeEnabled();
+  await guideText(card).fill(DEFAULT_TEXT);
+  await expect(save).toBeDisabled();
+});
+
 test("a valid save makes the guide custom, shows its length, and asks again for the next edit", async ({
   page,
 }) => {
@@ -274,7 +287,7 @@ test("a newer default shows its note beside a custom guide, can be read, and is 
   await expect(guideText(card)).toHaveValue(CUSTOM_TEXT);
 
   await approveEdit(page, card);
-  await guideText(card).fill("Kept after reading the new default.");
+  // The own text stays as it is: a save is the answer to the note.
   await card.getByRole("button", { name: "Save" }).click();
   await expect(
     card.getByText("Source: Custom", { exact: false }),

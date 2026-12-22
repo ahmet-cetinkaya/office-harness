@@ -268,7 +268,7 @@ const COMMENT_WIRE = {
   author: { kind: "agent", id: "a1", name: "Ada" },
   created_at: 1000,
   edited_at: null,
-  mention_ids: [],
+  mention_ids: ["a2", 5],
 };
 
 const ACTIVITY_WIRE = {
@@ -289,6 +289,7 @@ describe("comment and activity reading", () => {
       author: { kind: "agent", id: "a1", name: "Ada" },
       createdAt: 1000,
       editedAt: null,
+      mentionIds: ["a2"],
     });
     expect(
       readComment({ ...COMMENT_WIRE, author: { kind: "person" } }),

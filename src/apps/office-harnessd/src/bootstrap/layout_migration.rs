@@ -70,6 +70,17 @@ pub fn move_private_files(config: &Config) -> Result<MoveOutcome, StartupError> 
 struct Faults {
     stop_move_at: Option<usize>,
     stop_undo: bool,
+    /// Leaves everything as it is before this step, as a crash does.
+    crash_at: Option<usize>,
+}
+
+impl Faults {
+    fn crash_before(&self, step: usize) -> Result<(), StartupError> {
+        if self.crash_at == Some(step) {
+            return Err(StartupError::PrivateFiles("a crash of the test".to_owned()));
+        }
+        Ok(())
+    }
 }
 
 fn move_with(config: &Config, faults: &Faults) -> Result<MoveOutcome, StartupError> {
@@ -94,7 +105,11 @@ fn move_with(config: &Config, faults: &Faults) -> Result<MoveOutcome, StartupErr
     if let Err(reason) = prepare_sources(&old, &in_old) {
         return roll_back(&old, &new, reason, faults);
     }
+    // The note goes in before the first move: a crash after the last one leaves
+    // nothing in the old place, so a later start has no reason to write it.
+    let note = replace_private_file(&data_folder.join(MOVE_NOTE_FILE), MOVE_NOTE.as_bytes());
     for (step, name) in in_old.iter().enumerate() {
+        faults.crash_before(step)?;
         let moved = if faults.stop_move_at == Some(step) {
             Err(io::Error::other("the move was stopped"))
         } else {
@@ -104,18 +119,17 @@ fn move_with(config: &Config, faults: &Faults) -> Result<MoveOutcome, StartupErr
             return roll_back(&old, &new, format!("{name}: {error}"), faults);
         }
     }
+    faults.crash_before(in_old.len())?;
     // Every entry is in the private folder now, also when an earlier start
-    // moved the first ones and stopped; the note goes in at the end of the
-    // finished move, and a failure to write it does not undo the move.
-    Ok(
-        match replace_private_file(&data_folder.join(MOVE_NOTE_FILE), MOVE_NOTE.as_bytes()) {
-            Ok(()) => MoveOutcome::Moved(in_old),
-            Err(error) => MoveOutcome::MovedWithoutNote {
-                names: in_old,
-                reason: error.to_string(),
-            },
+    // moved the first ones and stopped. A note that could not be written does
+    // not undo the move.
+    Ok(match note {
+        Ok(()) => MoveOutcome::Moved(in_old),
+        Err(error) => MoveOutcome::MovedWithoutNote {
+            names: in_old,
+            reason: error.to_string(),
         },
-    )
+    })
 }
 
 /// A data folder that cannot take a new folder is a move that cannot finish,
@@ -266,6 +280,9 @@ fn roll_back(
         }
     }
     if stuck.is_empty() {
+        // The files are in the old place, so the note would be wrong. One that
+        // stays only misleads until the next start tries the move again.
+        let _ = fs::remove_file(old.path.join(MOVE_NOTE_FILE));
         return Ok(MoveOutcome::NotFinished(reason));
     }
     Err(StartupError::PrivateFiles(format!(

@@ -306,6 +306,38 @@ describe("excerpt", () => {
   });
 });
 
+describe("mentions", () => {
+  const COMMENT = "ask [@Ada](mention:a1) now";
+
+  test("an id that the office keeps with the comment makes a mention", () => {
+    expect(parseMarkdown(COMMENT, ["a1"])).toEqual([
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "ask " },
+          { type: "mention", agentId: "a1", name: "Ada" },
+          { type: "text", value: " now" },
+        ],
+      },
+    ]);
+  });
+
+  test("any other mention address shows as it was written", () => {
+    for (const ids of [[], ["a2"]]) {
+      expect(parseMarkdown(COMMENT, ids)).toEqual([
+        {
+          type: "paragraph",
+          children: [
+            { type: "text", value: "ask " },
+            { type: "text", value: "[@Ada](mention:a1)" },
+            { type: "text", value: " now" },
+          ],
+        },
+      ]);
+    }
+  });
+});
+
 describe("imageAsText", () => {
   test("shows the alt text and the address", () => {
     expect(imageAsText("a picture", "data:image/png;base64,AAAA")).toBe(

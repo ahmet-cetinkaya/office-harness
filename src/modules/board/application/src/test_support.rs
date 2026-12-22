@@ -268,12 +268,14 @@ impl BoardStore for MemoryStore {
         &self,
         id: CommentId,
         text: &CommentText,
+        mention_ids: &[String],
     ) -> Result<Option<Comment>, BoardApplicationError> {
         let mut rows = self.rows();
         let Some(comment) = rows.comments.iter_mut().find(|comment| comment.id == id) else {
             return Ok(None);
         };
         comment.text = text.clone();
+        comment.mention_ids = mention_ids.to_vec();
         comment.edited_at = Some(2);
         Ok(Some(comment.clone()))
     }

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
     COMMENT_NOT_CONFIRMED_HINT,
     COMMENT_PICTURE_REFUSAL,
   } from "../models/board";
+  import type { MentionAgent } from "../models/mention";
   import type { CommentOutcome } from "../state/board-controller";
   import MarkdownEditor from "./markdown-editor.svelte";
 
@@ -26,12 +27,16 @@
     onOpenLink: (address: string) => void;
     /** Called with the files that are pasted or dropped into the box. */
     onFiles?: (files: File[]) => void;
+    /** The agents that `@` offers. */
+    mentionAgents: MentionAgent[];
+    /** The agents that the opened text mentions. */
+    mentionIds?: string[];
     /** True turns Post off, with the reason shown by the caller. */
     isPostingOff?: boolean;
     /** True moves the caret into the box when it opens. */
     isFocusedOnOpen?: boolean;
-    /** Tells whether this box holds typed text that a close would lose. */
-    onDraftChange?: (boxId: string, hasDraft: boolean) => void;
+    /** Called with the typed text that a close would lose, or null for none. */
+    onDraftChange?: (boxId: string, text: string | null) => void;
   }
 
   let {
@@ -43,6 +48,8 @@
     onCancel,
     onOpenLink,
     onFiles,
+    mentionAgents,
+    mentionIds,
     isPostingOff = false,
     isFocusedOnOpen = false,
     onDraftChange,
@@ -72,9 +79,14 @@
   // The report runs untracked: the caller keeps its list in state, which this
   // effect must not depend on.
   $effect(() => {
-    const isDraft = hasDraft;
-    untrack(() => onDraftChange?.(uid, isDraft));
-    return () => untrack(() => onDraftChange?.(uid, false));
+    const draft = hasDraft ? typedText : null;
+    untrack(() => onDraftChange?.(uid, draft));
+  });
+  // While a component is torn down, the caller still reads its old state. It
+  // must know why the box went, so it hears of it after the update.
+  onDestroy(() => {
+    const report = onDraftChange;
+    void tick().then(() => report?.(uid, null));
   });
 
   function type(markdown: string | null): void {
@@ -123,6 +135,8 @@
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
       {onFiles}
       onChange={type}
+      {mentionAgents}
+      {mentionIds}
       {onOpenLink}
     />
   {/key}
