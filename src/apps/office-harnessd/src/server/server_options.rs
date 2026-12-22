@@ -28,6 +28,13 @@ pub const TEMP_MINUTE: Duration = Duration::from_secs(60);
 /// a run within 60 seconds after its due time (0025/FR-005).
 pub const SCHEDULE_TICK: Duration = Duration::from_secs(5);
 
+/// How long an upload of an attachment may wait for its next part before the
+/// office drops it and removes its part file (0090 D12).
+pub const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many uploads of attachments one connection may have open at once.
+pub const MAX_OPEN_UPLOADS: usize = 4;
+
 /// How often the keep-awake loop looks at the kept-awake CEOs (0088 D3): a
 /// start that a hold release or the switch allows runs well within 10 s.
 pub const KEEP_AWAKE_TICK: Duration = Duration::from_secs(1);
@@ -77,10 +84,15 @@ pub struct ServerOptions {
     /// before its first report gives up its channel (0053 D8). On for
     /// Windows; tests turn it on elsewhere.
     pub silent_status_channel_gives_up: bool,
+    /// How long an open upload waits for its next part; tests shorten it.
+    pub upload_idle_timeout: Duration,
+    /// How many uploads one connection may have open.
+    pub max_open_uploads: usize,
     /// How often the keep-awake loop looks; tests shorten it.
     pub keep_awake_tick: Duration,
-    /// The waits after 0, 1, and 2 short runs; tests shorten them.
-    pub keep_awake_waits: [Duration; 3],
+    /// The waits after 0, 1, and 2 short runs; tests shorten them. Borrowed,
+    /// so the options stay small enough to pass by value.
+    pub keep_awake_waits: &'static [Duration; 3],
     /// The healthy run time of a keep-awake start; tests shorten it.
     pub keep_awake_healthy_run: Duration,
 }
@@ -100,8 +112,10 @@ impl Default for ServerOptions {
             schedule_tick: SCHEDULE_TICK,
             schedule_time: None,
             silent_status_channel_gives_up: cfg!(windows),
+            upload_idle_timeout: UPLOAD_IDLE_TIMEOUT,
+            max_open_uploads: MAX_OPEN_UPLOADS,
             keep_awake_tick: KEEP_AWAKE_TICK,
-            keep_awake_waits: KEEP_AWAKE_WAITS,
+            keep_awake_waits: &KEEP_AWAKE_WAITS,
             keep_awake_healthy_run: KEEP_AWAKE_HEALTHY_RUN,
         }
     }

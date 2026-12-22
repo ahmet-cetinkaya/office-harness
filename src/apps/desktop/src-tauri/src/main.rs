@@ -5,6 +5,7 @@
 
 mod api_error;
 mod app_icon;
+mod attachment_copies;
 mod body_links;
 mod channels;
 mod code_editor;
@@ -34,6 +35,7 @@ fn main() {
         // and write text; a webview paste would ask the person first.
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            remove_attachment_copies();
             let connection = Connection::new(DataFolder::locate()?);
             app.manage(connection.clone());
             tauri::async_runtime::spawn(connection.run());
@@ -58,6 +60,8 @@ fn main() {
             commands::import_templates_file,
             commands::open_repository_link,
             commands::open_body_link,
+            commands::open_attachment_copy,
+            commands::save_attachment_copy,
             commands::open_in_editor,
             commands::pick_folder,
             commands::set_app_icon,
@@ -66,9 +70,24 @@ fn main() {
             commands::preview_office_import,
             commands::confirm_office_import,
         ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("office-harness failed to start: {error}");
-        std::process::exit(1);
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                remove_attachment_copies();
+            }
+        }),
+        Err(error) => {
+            eprintln!("office-harness failed to start: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Removes every copy of an attachment that an earlier run or this one left in
+/// the private temporary folder, at the start and at the exit (0090/D14).
+fn remove_attachment_copies() {
+    if let Err(error) = attachment_copies::CopyFolder::in_temp_dir().remove_all() {
+        eprintln!("the copies of attachments were not all removed: {error}");
     }
 }

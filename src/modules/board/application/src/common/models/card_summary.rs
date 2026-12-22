@@ -30,6 +30,7 @@ pub struct CardSummary {
     pub created_at: Option<i64>,
     pub changed_at: Option<i64>,
     pub comment_count: u32,
+    pub attachment_count: u32,
     pub body_start: String,
 }
 
@@ -49,6 +50,7 @@ impl From<Card> for CardSummary {
             created_at: card.created_at,
             changed_at: card.changed_at,
             comment_count: card.comment_count,
+            attachment_count: card.attachment_count,
         }
     }
 }

@@ -10,4 +10,6 @@ pub struct NewComment {
     pub text: CommentText,
     pub author: CommentAuthor,
     pub mention_ids: Vec<String>,
+    /// Made by the sender; one key keeps one comment on a card.
+    pub request_key: Option<String>,
 }

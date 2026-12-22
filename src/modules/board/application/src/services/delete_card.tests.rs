@@ -3,14 +3,16 @@
 use board_domain::{CardStatus, Changer};
 
 use super::*;
+use crate::attachment_board::{AttachmentBoard, PNG_START};
 use crate::services::{CreateCard, CreateCardInput};
-use crate::test_support::{MemoryDirectory, MemoryStore};
+use crate::test_support::{MemoryDirectory, MemoryFiles, MemoryStore};
 
 fn board() -> (DeleteCard, CreateCard, Arc<MemoryStore>) {
     let store = MemoryStore::shared();
     let lock = BoardLock::default();
     let create = CreateCard::new(store.clone(), MemoryDirectory::shared(), lock.clone());
-    (DeleteCard::new(store.clone(), lock), create, store)
+    let delete = DeleteCard::new(store.clone(), MemoryFiles::shared(), lock);
+    (delete, create, store)
 }
 
 fn card(create: &CreateCard, title: &str) -> CardSummary {
@@ -39,7 +41,8 @@ fn removes_the_card_and_returns_it_as_it_was() {
             expected_version: doomed.version,
         })
         .expect("delete");
-    assert_eq!(removed, doomed);
+    assert_eq!(removed.card, doomed);
+    assert_eq!(removed.unremoved_files, Vec::new());
     assert_eq!(store.get(doomed.id), Ok(None));
     assert_eq!(store.count(), Ok(1));
     assert!(store.get(kept.id).expect("get").is_some());
@@ -74,4 +77,55 @@ fn a_stale_delete_is_refused_with_the_current_card_and_keeps_the_card() {
         BoardApplicationError::Conflict { current } if current.id == doomed.id
     ));
     assert_eq!(store.count(), Ok(1));
+}
+
+#[test]
+fn a_card_delete_leaves_none_of_its_files_and_keeps_the_files_of_other_cards() {
+    let board = AttachmentBoard::new();
+    let doomed = board.card("doomed");
+    let kept = board.card("kept");
+    for name in ["a.png", "b.png"] {
+        board.upload(doomed, name, PNG_START).expect("upload");
+    }
+    let survivor = board
+        .upload(kept, "c.png", PNG_START)
+        .expect("upload")
+        .attachment;
+    let in_flight = board
+        .begin
+        .run(&AttachmentBoard::begin_input(kept, "d.png", 10))
+        .expect("an upload in progress");
+
+    board
+        .delete_card
+        .run(DeleteCardInput {
+            id: doomed,
+            expected_version: 1,
+        })
+        .expect("delete");
+
+    assert_eq!(board.files.kept_ids(), [survivor.id]);
+    assert_eq!(board.files.part_ids(), [in_flight.id]);
+}
+
+#[test]
+fn files_that_cannot_be_removed_are_reported_and_do_not_stop_the_delete() {
+    let board = AttachmentBoard::new();
+    let doomed = board.card("doomed");
+    let file = board
+        .upload(doomed, "a.png", PNG_START)
+        .expect("upload")
+        .attachment;
+    board.files.fail_remove();
+
+    let removed = board
+        .delete_card
+        .run(DeleteCardInput {
+            id: doomed,
+            expected_version: 1,
+        })
+        .expect("delete");
+
+    assert_eq!(removed.unremoved_files, [file.id]);
+    assert_eq!(board.store.get(doomed), Ok(None));
 }

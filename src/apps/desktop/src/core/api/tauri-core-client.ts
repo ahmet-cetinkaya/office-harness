@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { getVersion } from "@tauri-apps/api/app";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import type { CoreClient, ServerEvent } from "./core-client";
 import { toCoreRequestError } from "./core-request-error";
 import type { ConnectionState } from "./generated/ConnectionState";
 
 async function call<Result>(
   command: string,
-  arguments_: Record<string, unknown> = {},
+  arguments_: InvokeArgs = {},
 ): Promise<Result> {
   try {
     return await invoke<Result>(command, arguments_);
@@ -164,4 +164,26 @@ export function openRepositoryLink(url: string): Promise<void> {
  */
 export function openBodyLink(address: string): Promise<void> {
   return call("open_body_link", { address });
+}
+
+/**
+ * Opens a PDF with the system program for its type. The core checks the first
+ * bytes again, writes them to a private temporary folder, and opens that copy
+ * (0090/D14). The bytes go as the raw body of the call.
+ */
+export function openAttachmentCopy(bytes: Uint8Array): Promise<void> {
+  return call("open_attachment_copy", bytes);
+}
+
+/**
+ * Saves a copy of an attachment to a file that the person picks in the system
+ * save dialog. The core reads the file from the office itself, so the webview
+ * names no path and never holds the bytes. Resolves to the name of the saved
+ * file, never its folder, or null when the person closes the dialog.
+ */
+export function saveAttachmentCopy(
+  attachmentId: string,
+  fileName: string,
+): Promise<string | null> {
+  return call("save_attachment_copy", { attachmentId, fileName });
 }

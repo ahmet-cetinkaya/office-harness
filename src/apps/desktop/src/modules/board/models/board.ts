@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { readAttachments, type Attachment } from "./attachment";
 import { excerpt } from "./markdown";
 
 export type CardStatus = "todo" | "doing" | "blocked" | "done";
@@ -202,6 +203,9 @@ export type ActivityKind =
   | "status"
   | "project"
   | "assignee"
+  | "attachment_added"
+  | "attachment_removed"
+  | "attachment_copied"
   | "comment_removed";
 
 const ACTIVITY_KINDS: readonly string[] = [
@@ -212,6 +216,9 @@ const ACTIVITY_KINDS: readonly string[] = [
   "status",
   "project",
   "assignee",
+  "attachment_added",
+  "attachment_removed",
+  "attachment_copied",
   "comment_removed",
 ] satisfies ActivityKind[];
 
@@ -230,6 +237,8 @@ export interface ActivityEntry {
 export interface CardPage {
   card: CardDetails;
   comments: Comment[];
+  /** Oldest first. */
+  attachments: Attachment[];
   /** Newest first. */
   activity: ActivityEntry[];
   /** True when older entries were removed to keep the last 500. */
@@ -316,6 +325,7 @@ export function readCardPage(answer: unknown): CardPage | null {
   return {
     card,
     comments: readComments(answer.comments),
+    attachments: readAttachments(answer.attachments),
     activity: readActivity(answer.activity),
     isActivityTrimmed: answer.activity_trimmed === true,
   };
@@ -484,11 +494,15 @@ export function countText(count: number, noun: string): string {
 
 /** What the confirmation of a card delete says is lost with the card. */
 export function deleteBodyText(card: Card): string {
-  const comments =
-    card.commentCount > 0
-      ? ` with its ${countText(card.commentCount, "comment")}`
-      : "";
-  return `The card${comments} leaves the board in every window. It cannot be undone.`;
+  const lostParts = [
+    card.commentCount > 0 ? countText(card.commentCount, "comment") : null,
+    card.attachmentCount > 0
+      ? countText(card.attachmentCount, "attachment")
+      : null,
+  ].filter((part) => part !== null);
+  const lost =
+    lostParts.length > 0 ? ` with its ${lostParts.join(" and ")}` : "";
+  return `The card${lost} leaves the board in every window. It cannot be undone.`;
 }
 
 /** The first letters of the first two words of a name, in upper case. */

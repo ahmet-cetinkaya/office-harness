@@ -175,3 +175,27 @@ async fn the_person_edits_and_deletes_a_comment_and_every_window_hears_it() {
     assert_eq!(read["result"]["activity_trimmed"], false);
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_retried_comment_keeps_one_and_the_same_key_on_another_card_keeps_its_own() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let first = card_of(&mut client, "First").await;
+    let second = card_of(&mut client, "Second").await;
+    let keyed = |card: &Value| json!({"card_id": card["id"], "text": "Hi", "request_key": "k1"});
+
+    let kept = client.ask("board.comment.add", keyed(&first)).await;
+    let retried = client.ask("board.comment.add", keyed(&first)).await;
+    let other = client.ask("board.comment.add", keyed(&second)).await;
+
+    assert_eq!(retried["result"]["repeated"], true, "{retried}");
+    assert_eq!(retried["result"]["comment"], kept["result"]["comment"]);
+    assert_eq!(other["result"]["repeated"], false, "{other}");
+    for card in [&first, &second] {
+        let read = client
+            .ask("board.get", json!({"card_id": card["id"]}))
+            .await;
+        assert_eq!(read["result"]["comments"].as_array().map(Vec::len), Some(1));
+    }
+    office.serving.stop().await;
+}

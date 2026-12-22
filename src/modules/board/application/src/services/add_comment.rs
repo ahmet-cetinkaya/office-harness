@@ -8,6 +8,7 @@ use board_domain::{
 };
 
 use super::BoardLock;
+use super::create_card::request_key_rule;
 use crate::common::errors::BoardApplicationError;
 use crate::common::interfaces::BoardStore;
 use crate::common::models::NewComment;
@@ -22,6 +23,17 @@ pub struct AddCommentInput {
     /// The agent that must hold the card as its assignee when the comment is
     /// kept, checked under the board lock; `None` binds no one.
     pub required_assignee: Option<String>,
+    /// Made by the sender for one comment; a repeat of the key on the same
+    /// card keeps one comment. `None` keeps every request as a new comment.
+    pub request_key: Option<String>,
+}
+
+/// The comment that the add kept, or that an earlier add with the same key
+/// kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Added {
+    pub comment: Comment,
+    pub repeated: bool,
 }
 
 /// Adds a comment to a card. A comment is not a change of the card, so it
@@ -38,12 +50,17 @@ impl AddComment {
         Self { store, lock }
     }
 
-    /// Keeps the comment when its text meets the rules and the card holds
-    /// fewer than `COMMENT_CAP` comments.
+    /// A key that the card already holds answers with that comment and keeps
+    /// nothing again, so a repeated add keeps one comment. Otherwise the
+    /// comment is kept when its text meets the rules and the card holds fewer
+    /// than `COMMENT_CAP` comments.
     ///
     /// # Errors
     /// `Invalid`, `NotFound`, `NotAssignee`, `CommentCapReached`, `Storage`.
-    pub fn run(&self, input: &AddCommentInput) -> Result<Comment, BoardApplicationError> {
+    pub fn run(&self, input: &AddCommentInput) -> Result<Added, BoardApplicationError> {
+        if let Some(rule) = input.request_key.as_deref().and_then(request_key_rule) {
+            return Err(BoardApplicationError::Invalid(vec![rule]));
+        }
         let text = parse_comment_text(&input.text)?;
         let _guard = self.lock.acquire();
         let card = self
@@ -57,15 +74,35 @@ impl AddComment {
         {
             return Err(BoardApplicationError::NotAssignee);
         }
+        if let Some(earlier) = self.earlier_comment(input)? {
+            return Ok(Added {
+                comment: earlier,
+                repeated: true,
+            });
+        }
         if card.comment_count >= COMMENT_CAP {
             return Err(BoardApplicationError::CommentCapReached { cap: COMMENT_CAP });
         }
-        self.store.add_comment(&NewComment {
+        let comment = self.store.add_comment(&NewComment {
             id: CommentId::generate(),
             card_id: input.card_id,
             text,
             author: input.author.clone(),
             mention_ids: input.mention_ids.clone(),
+            request_key: input.request_key.clone(),
+        })?;
+        Ok(Added {
+            comment,
+            repeated: false,
+        })
+    }
+
+    fn earlier_comment(
+        &self,
+        input: &AddCommentInput,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        input.request_key.as_deref().map_or(Ok(None), |key| {
+            self.store.find_comment_by_key(input.card_id, key)
         })
     }
 }

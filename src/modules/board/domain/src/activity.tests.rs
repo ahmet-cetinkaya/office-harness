@@ -25,3 +25,11 @@ fn only_the_first_two_kinds_can_start_the_history() {
         [ActivityKind::HistoryNotKept, ActivityKind::Created]
     );
 }
+
+#[test]
+fn a_copy_of_an_attachment_has_its_own_kind_text() {
+    assert_eq!(
+        ActivityKind::AttachmentCopied.as_text(),
+        "attachment_copied"
+    );
+}

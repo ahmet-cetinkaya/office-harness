@@ -22,6 +22,8 @@
     "allow-import-templates-file",
     "allow-open-repository-link",
     "allow-open-body-link",
+    "allow-open-attachment-copy",
+    "allow-save-attachment-copy",
     "core:app:allow-version",
     "allow-open-in-editor",
     "allow-pick-folder",

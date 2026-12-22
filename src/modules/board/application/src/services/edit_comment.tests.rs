@@ -37,8 +37,10 @@ fn comment_by(add: &AddComment, card_id: CardId, author: CommentAuthor) -> Comme
         author,
         mention_ids: Vec::new(),
         required_assignee: None,
+        request_key: None,
     })
     .expect("add")
+    .comment
     .id
 }
 

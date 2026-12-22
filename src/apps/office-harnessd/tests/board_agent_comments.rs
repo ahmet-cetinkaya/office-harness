@@ -374,6 +374,51 @@ async fn the_21st_comment_in_60_seconds_is_refused_by_the_rate_limit_and_recorde
 }
 
 #[tokio::test]
+async fn a_retried_agent_comment_keeps_one_comment_and_costs_one_rate_slot() {
+    let mut fixture = fixture().await;
+    let card = fixture.card_of_worker("Task").await;
+    let keyed = json!({"card_id": card["id"], "text": "Once", "request_key": "retry-1"});
+
+    let answers = [
+        call(&fixture.boss, "board.comment.add", &keyed).await,
+        call(&fixture.boss, "board.comment.add", &keyed).await,
+        call(&fixture.boss, "board.comment.add", &keyed).await,
+    ];
+    let repeated: Vec<&Value> = answers
+        .iter()
+        .map(|answer| &answer["result"]["repeated"])
+        .collect();
+    assert_eq!(repeated, [false, true, true]);
+    assert_eq!(
+        answers[1]["result"]["comment"],
+        answers[0]["result"]["comment"]
+    );
+    assert_eq!(fixture.comments_of(&card["id"]).await.len(), 1);
+
+    // The three requests used one slot, so 19 more kept comments still fit.
+    for number in 1..COMMENTS_PER_MINUTE {
+        let kept = call(
+            &fixture.boss,
+            "board.comment.add",
+            &comment_fields(&card, &format!("Comment {number}")),
+        )
+        .await;
+        assert_eq!(kept["ok"], true, "comment {number}: {kept}");
+    }
+    let over = call(
+        &fixture.boss,
+        "board.comment.add",
+        &comment_fields(&card, "One too many"),
+    )
+    .await;
+    assert!(
+        refusal_of(&over).contains("allows 20 per 60 seconds"),
+        "{over}"
+    );
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn an_archived_assignee_comments_no_more() {
     let mut fixture = fixture().await;
     let card = fixture.card_of_worker("Task").await;

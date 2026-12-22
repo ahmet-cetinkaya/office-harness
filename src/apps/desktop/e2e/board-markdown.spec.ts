@@ -19,7 +19,6 @@ const TITLE = "Notes";
 const HOSTILE_FLAG = "__hostileRan";
 const LETTER_RUN = /\p{L}+/gu;
 const ADDED_WORD = "extra";
-const PICTURE_REFUSAL = "A picture cannot go into the description";
 const FORBIDDEN_ELEMENTS = "script, iframe, object, embed, link, img[src]";
 const HOSTILE_ADDRESSES = [
   "javascript:window.__hostileRan='link'",
@@ -362,7 +361,7 @@ for (const [index, text] of hostileTexts.entries()) {
   });
 }
 
-test("a picture paste puts nothing into the document and shows the reason (0090/FR-005)", async ({
+test("a picture paste puts nothing into the document and goes to the attachment flow (0090/FR-005)", async ({
   page,
 }) => {
   const { card, editor } = await openEditor(page, "Kept text");
@@ -374,17 +373,19 @@ test("a picture paste puts nothing into the document and shows the reason (0090/
     "a.png",
   );
 
-  await expect(card.getByRole("alert")).toHaveText(PICTURE_REFUSAL);
+  await expect
+    .poll(async () => (await sentFields(page, "board.attachment.begin")).length)
+    .toBe(1);
   await expect(editor.locator("img[src]")).toHaveCount(0);
   await expect(editor).toHaveText("Kept text");
   await card.getByRole("button", { name: "Save", exact: true }).click();
   expect(await sentFields(page, "board.update")).toHaveLength(0);
 });
 
-test("a dropped file puts nothing into the document and shows the reason (0090/FR-005)", async ({
+test("a dropped file puts nothing into the document and goes to the attachment flow (0090/FR-005)", async ({
   page,
 }) => {
-  const { card, editor } = await openEditor(page, "Kept text");
+  const { editor } = await openEditor(page, "Kept text");
 
   await editor.evaluate((element) => {
     const data = new DataTransfer();
@@ -398,7 +399,9 @@ test("a dropped file puts nothing into the document and shows the reason (0090/F
     );
   });
 
-  await expect(card.getByRole("alert")).toHaveText(PICTURE_REFUSAL);
+  await expect
+    .poll(async () => (await sentFields(page, "board.attachment.begin")).length)
+    .toBe(1);
   await expect(editor.locator("img[src]")).toHaveCount(0);
   await expect(editor).toHaveText("Kept text");
 });

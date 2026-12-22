@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -19,11 +19,12 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    APP_ICON_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET,
-    FOLDER_PICK_FAILED, LINK_OPEN_FAILED, LOGIN_START_FAILED, OFFICE_FILE_FAILED, START_FAILED,
-    START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
+    APP_ICON_FAILED, ATTACHMENT_COPY_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED,
+    EDITOR_NOT_FOUND, EDITOR_NOT_SET, FOLDER_PICK_FAILED, LINK_OPEN_FAILED, LOGIN_START_FAILED,
+    OFFICE_FILE_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
 use crate::app_icon;
+use crate::attachment_copies::{self, CopyFolder};
 use crate::body_links;
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
@@ -432,6 +433,71 @@ pub async fn open_body_link(address: String) -> Result<(), ApiError> {
         .await
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))?
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))
+}
+
+fn attachment_copy_failure(error: impl std::fmt::Display) -> ApiError {
+    ApiError::new(ATTACHMENT_COPY_FAILED, error.to_string())
+}
+
+/// Opens a PDF with the system program from a copy that the core makes. The
+/// webview sends only the bytes as the raw body: the core checks that they
+/// start as a PDF, names and places the copy itself, and removes the copies of
+/// earlier opens that are older than 24 hours (0090/D14).
+#[tauri::command]
+pub async fn open_attachment_copy(request: Request<'_>) -> Result<(), ApiError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(attachment_copy_failure(
+            "the file must be sent as raw bytes",
+        ));
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        CopyFolder::in_temp_dir()
+            .open_pdf(&bytes, SystemTime::now(), |path| open::that_detached(path))
+    })
+    .await
+    .map_err(attachment_copy_failure)?
+    .map_err(ApiError::from)
+}
+
+/// Takes no path: it writes only to the path that the person picks in its own
+/// save dialog, never inside the data folder of the server. It reads the file
+/// of the attachment from the office itself, so the webview never holds the
+/// bytes. It answers the name of the saved file, never its folder, or `None`
+/// when the dialog is closed.
+#[tauri::command]
+pub async fn save_attachment_copy(
+    app: AppHandle,
+    connection: State<'_, Connection>,
+    attachment_id: String,
+    file_name: String,
+) -> Result<Option<String>, ApiError> {
+    let offered = attachment_copies::suggested_file_name(&file_name);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_file_name(offered)
+            .blocking_save_file();
+        picked_path(picked, ATTACHMENT_COPY_FAILED)
+    })
+    .await
+    .map_err(attachment_copy_failure)??;
+    let Some(target) = picked else {
+        return Ok(None);
+    };
+    let saved_name = target
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let bytes = attachment_copies::download_attachment(connection.inner(), &attachment_id).await?;
+    let data_folder = connection.data_folder_path();
+    tauri::async_runtime::spawn_blocking(move || {
+        office_files::write_export_file(&target, &bytes, &data_folder)
+    })
+    .await
+    .map_err(attachment_copy_failure)?
+    .map_err(attachment_copy_failure)?;
+    Ok(Some(saved_name))
 }
 
 /// The text of a picked folder. A folder whose name is not valid text is a

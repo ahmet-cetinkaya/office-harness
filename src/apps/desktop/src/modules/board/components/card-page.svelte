@@ -10,6 +10,11 @@
   import TextField from "$shared/ui/text-field.svelte";
   import type { FieldFailure } from "../../../core/api";
   import {
+    withAttachment,
+    withoutAttachment,
+    type Attachment,
+  } from "../models/attachment";
+  import {
     changerText,
     columnLabel,
     COLUMNS,
@@ -36,9 +41,11 @@
     CommentEvent,
   } from "../state/board-controller";
   import ActivityList from "./activity-list.svelte";
+  import AttachmentSection from "./attachment-section.svelte";
   import CommentSection from "./comment-section.svelte";
   import MarkdownEditor from "./markdown-editor.svelte";
   import MarkdownView from "./markdown-view.svelte";
+  import UploadNotices from "./upload-notices.svelte";
 
   interface Named {
     id: string;
@@ -96,10 +103,13 @@
   /** What the person was doing when the discard question came up. */
   type DiscardTarget = "close" | "cancel" | "edit";
 
-  /** One change to the comments or the activity that arrived or was kept. */
+  /** One change to the comments, the attachments, or the activity that
+   * arrived or was kept. */
   type PageChange =
     | { kind: "kept"; comment: Comment }
     | { kind: "removed"; commentId: string }
+    | { kind: "attachment_kept"; attachment: Attachment }
+    | { kind: "attachment_removed"; attachmentId: string }
     | { kind: "entry"; entry: ActivityEntry };
 
   // The links of the edit form name what the person types; the texts keep the
@@ -126,6 +136,9 @@
 
   let reading = $state<Reading>({ kind: "loading" });
   let comments = $state<Comment[]>([]);
+  let attachments = $state<Attachment[]>([]);
+  let uploadingCount = $state(0);
+  let uploadFailures = $state<string[]>([]);
   let activity = $state<ActivityEntry[]>([]);
   let isActivityTrimmed = $state(false);
   let latestRead = 0;
@@ -169,9 +182,11 @@
     // those changes are applied to it in the order they came.
     const lists = changesDuringRead.reduce(applyChange, {
       comments: outcome.comments,
+      attachments: outcome.attachments,
       activity: outcome.activity,
     });
     comments = lists.comments;
+    attachments = lists.attachments;
     activity = lists.activity;
     isActivityTrimmed = outcome.isActivityTrimmed;
     if (isEditWanted) {
@@ -194,6 +209,7 @@
   // other changes come with the read that the card change starts below.
   interface Lists {
     comments: Comment[];
+    attachments: Attachment[];
     activity: ActivityEntry[];
   }
 
@@ -210,6 +226,18 @@
         comments: withoutComment(lists.comments, change.commentId),
       };
     }
+    if (change.kind === "attachment_kept") {
+      return {
+        ...lists,
+        attachments: withAttachment(lists.attachments, change.attachment),
+      };
+    }
+    if (change.kind === "attachment_removed") {
+      return {
+        ...lists,
+        attachments: withoutAttachment(lists.attachments, change.attachmentId),
+      };
+    }
     return {
       ...lists,
       activity: withActivityEntry(lists.activity, change.entry),
@@ -218,7 +246,10 @@
 
   function show(change: PageChange): void {
     changesDuringRead.push(change);
-    ({ comments, activity } = applyChange({ comments, activity }, change));
+    ({ comments, attachments, activity } = applyChange(
+      { comments, attachments, activity },
+      change,
+    ));
   }
 
   function hearComments(event: CommentEvent): void {
@@ -228,6 +259,10 @@
       show({ kind: "kept", comment: event.comment });
     else if (event.kind === "deleted") {
       show({ kind: "removed", commentId: event.commentId });
+    } else if (event.kind === "attachment_changed") {
+      show({ kind: "attachment_kept", attachment: event.attachment });
+    } else if (event.kind === "attachment_removed") {
+      show({ kind: "attachment_removed", attachmentId: event.attachmentId });
     } else show({ kind: "entry", entry: event.entry });
   }
   $effect(() => controller.subscribeCommentEvents(hearComments));
@@ -421,6 +456,36 @@
     edit.draft.note = markdown ?? edit.opening.note;
   }
 
+  // The files of a pick, a drop, or a paste go up one after another; each one
+  // that is kept shows at once, and each refusal names its file and its rule.
+  async function addFiles(files: File[]): Promise<void> {
+    if (files.length === 0) return;
+    uploadFailures = [];
+    uploadingCount += files.length;
+    const outcomes = await controller.addAttachments(cardId, files);
+    uploadingCount -= files.length;
+    for (const outcome of outcomes) {
+      if (outcome.saved) {
+        show({ kind: "attachment_kept", attachment: outcome.attachment });
+      } else uploadFailures = [...uploadFailures, outcome.message];
+    }
+  }
+
+  const isFileDrag = (event: DragEvent): boolean =>
+    event.dataTransfer?.types.includes("Files") === true;
+
+  // The window must not open a dropped file, so a file drag is always taken.
+  // A drop that an editor already took is not taken again.
+  function allowFileDrop(event: DragEvent): void {
+    if (card !== null && isFileDrag(event)) event.preventDefault();
+  }
+
+  function dropFiles(event: DragEvent): void {
+    if (card === null || event.defaultPrevented || !isFileDrag(event)) return;
+    event.preventDefault();
+    void addFiles([...(event.dataTransfer?.files ?? [])]);
+  }
+
   async function openBodyLink(address: string): Promise<void> {
     const result = await openLink(address);
     linkFailure = result.opened ? null : result.message;
@@ -504,6 +569,15 @@
     {#if linkFailure !== null}
       <FailureMessage lead="The link did not open." message={linkFailure} />
     {/if}
+    <AttachmentSection
+      {controller}
+      {attachments}
+      {uploadingCount}
+      failures={uploadFailures}
+      onAdd={(files) => void addFiles(files)}
+      onRemoved={(attachmentId) =>
+        show({ kind: "attachment_removed", attachmentId })}
+    />
     <CommentSection
       {controller}
       {cardId}
@@ -511,6 +585,7 @@
       onKept={(comment) => show({ kind: "kept", comment })}
       onRemoved={(commentId) => show({ kind: "removed", commentId })}
       onOpenLink={openBodyLink}
+      onFiles={(files) => void addFiles(files)}
       onDraftChange={changeCommentDraft}
     />
     <ActivityList
@@ -586,9 +661,11 @@
         labelId={`${uid}-note-label`}
         errorId={errorId("note")}
         onChange={changeBody}
+        onFiles={(files) => void addFiles(files)}
         onOpenLink={openBodyLink}
       />
     </div>
+    <UploadNotices {uploadingCount} failures={uploadFailures} />
     {#if linkFailure !== null}
       <FailureMessage lead="The link did not open." message={linkFailure} />
     {/if}
@@ -606,7 +683,11 @@
   </form>
 {/snippet}
 
-<svelte:window onkeydown={keepEditingOnEscape} />
+<svelte:window
+  onkeydown={keepEditingOnEscape}
+  ondragover={allowFileDrop}
+  ondrop={dropFiles}
+/>
 
 <Dialog {title} onclose={requestClose} isTitleFocused>
   {@render announcer()}

@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
+use super::agent_attachments::answer_attachment_change;
 use super::agent_call::{
     MAX_REFUSAL_TEXT_CHARS, NOT_ALLOWED, journal_refusal, smuggled_field, truncated,
 };
@@ -24,14 +25,22 @@ const LIST: &str = "board.list";
 const GET: &str = "board.get";
 const MINE: &str = "board.mine";
 const COMMENT_ADD: &str = "board.comment.add";
-const READS: [&str; 3] = [LIST, GET, MINE];
-const CHANGES: [&str; 5] = [
+const ATTACHMENT_LIST: &str = "board.attachment.list";
+const ATTACHMENT_ADD: &str = "board.attachment.add";
+const ATTACHMENT_GET: &str = "board.attachment.get";
+const READS: [&str; 4] = [LIST, GET, MINE, ATTACHMENT_LIST];
+const CHANGES: [&str; 7] = [
     "board.create",
     "board.update",
     "board.move",
     "board.delete",
     COMMENT_ADD,
+    ATTACHMENT_ADD,
+    ATTACHMENT_GET,
 ];
+/// The requests that name a card, which an assignee agent may send for the
+/// card that it holds. `board.attachment.get` names an attachment instead.
+const CARD_REQUESTS: [&str; 4] = [GET, COMMENT_ADD, ATTACHMENT_LIST, ATTACHMENT_ADD];
 /// Requests that no agent may send, which the host refuses and records with
 /// their own reason (0090/FR-008).
 const COMMENT_CHANGES: [&str; 2] = ["board.comment.edit", "board.comment.delete"];
@@ -146,16 +155,37 @@ async fn access_refusal(
     if kind == MINE {
         return None;
     }
-    if kind != GET && kind != COMMENT_ADD {
-        return Some(role_reason.to_owned());
-    }
-    let Some(card_id) = request.fields.get("card_id").and_then(Value::as_str) else {
-        return Some(role_reason.to_owned());
+    let assignee = match assignee_of_target(state, request).await {
+        Ok(Some(assignee)) => assignee,
+        Ok(None) => return Some(role_reason.to_owned()),
+        Err(error) => return Some(format!("the request could not be checked: {error}")),
     };
-    match state.board.assignee_of(card_id.to_owned()).await {
-        Ok(Some(assignee)) if assignee == caller_id.to_string() => None,
-        Ok(_) => Some(role_reason.to_owned()),
-        Err(error) => Some(format!("the request could not be checked: {error}")),
+    (assignee != caller_id.to_string()).then(|| role_reason.to_owned())
+}
+
+/// The assignee of the card or the attachment that the request names, which
+/// the request must name for an assignee agent. `None` when it names nothing
+/// that exists, or the request is not one that an assignee may send.
+async fn assignee_of_target(
+    state: &ServerState,
+    request: &Request,
+) -> Result<Option<String>, String> {
+    let kind = request.kind.as_str();
+    let named = |field: &str| request.fields.get(field).and_then(Value::as_str);
+    if CARD_REQUESTS.contains(&kind) {
+        return match named("card_id") {
+            Some(card_id) => state.board.assignee_of(card_id.to_owned()).await,
+            None => Ok(None),
+        };
+    }
+    match (kind == ATTACHMENT_GET, named("attachment_id")) {
+        (true, Some(attachment_id)) => {
+            state
+                .board
+                .assignee_of_attachment(attachment_id.to_owned())
+                .await
+        }
+        _ => Ok(None),
     }
 }
 
@@ -215,10 +245,14 @@ async fn run_change(
     let kind = request.kind.clone();
     let journal = Arc::clone(&state.board_journal);
     let record: AfterDelete = Box::new(move |title| journal.card_deleted(caller, title));
-    let answered = state
-        .board
-        .handle_reporting(request, requester, Some(record))
-        .await;
+    let answered = if kind == ATTACHMENT_ADD || kind == ATTACHMENT_GET {
+        answer_attachment_change(state, caller, request, requester).await
+    } else {
+        state
+            .board
+            .handle_reporting(request, requester, Some(record))
+            .await
+    };
     if !answered.kept {
         state.hold_service.release_board_change(slot);
     }

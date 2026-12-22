@@ -39,6 +39,12 @@ function columnText(status: string | null): string {
   return status === null ? "" : columnLabel(status as CardStatus);
 }
 
+/** The file name of an attachment entry: the new value of an add or a copy,
+ * the old value of a remove. */
+function attachmentName(entry: ActivityEntry): string {
+  return entry.newValue ?? entry.oldValue ?? "";
+}
+
 function removedCommentText(entry: ActivityEntry): string {
   if (entry.oldValue === null) return "You removed your comment";
   return `${actorText(entry)} removed the comment by ${entry.oldValue}`;
@@ -92,6 +98,12 @@ export function activityText(
       );
       return `${actor} changed the assignee from ${from} to ${to}`;
     }
+    case "attachment_added":
+      return `${actor} added the attachment ${attachmentName(entry)}`;
+    case "attachment_removed":
+      return `${actor} removed the attachment ${attachmentName(entry)}`;
+    case "attachment_copied":
+      return `${actor} got a copy of the attachment ${attachmentName(entry)}`;
     case "comment_removed":
       return removedCommentText(entry);
   }

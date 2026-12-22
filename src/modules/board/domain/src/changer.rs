@@ -2,6 +2,8 @@
 
 use thiserror::Error;
 
+use crate::CommentAuthor;
+
 const PERSON: &str = "person";
 const AGENT: &str = "agent";
 const OFFICE: &str = "office";
@@ -13,6 +15,16 @@ pub enum Changer {
     Person,
     Agent { name: String },
     Office,
+}
+
+impl From<&CommentAuthor> for Changer {
+    /// The changer that a comment or an attachment of this author stands for.
+    fn from(author: &CommentAuthor) -> Self {
+        match author {
+            CommentAuthor::Person => Self::Person,
+            CommentAuthor::Agent { name, .. } => Self::Agent { name: name.clone() },
+        }
+    }
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

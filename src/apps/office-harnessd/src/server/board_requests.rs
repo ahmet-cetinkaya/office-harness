@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use board_presentation::{BoardHandlers, REQUEST_PREFIX, Requester, refuse_unknown_fields};
+use board_application::common::interfaces::AttachmentFiles;
+use board_domain::AttachmentId;
+use board_presentation::{
+    AttachmentAddFields, BoardHandlers, Handled, OpenUpload, OpenUploads, REQUEST_PREFIX,
+    Requester, UploadsFull, refuse_unknown_fields,
+};
+use kernel::TextRedactor;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
+use super::server_options::ServerOptions;
+use super::upload_registry::ConnectionUploads;
 use crate::bootstrap::{ServerLog, StorageAlerts};
+use crate::bridges::{WorkingFolder, open_agent_file};
 
 /// The answer to a board request, and what it did to the board.
 pub struct Answered {
@@ -19,6 +29,24 @@ pub struct Answered {
 /// What runs after a kept delete, with the title of the card.
 pub type AfterDelete = Box<dyn FnOnce(&str) + Send>;
 
+/// The uploads of a requester that has none: an agent may not upload yet, so
+/// it can open nothing.
+struct NoUploads;
+
+impl OpenUploads for NoUploads {
+    fn register(&self, _upload: OpenUpload) -> Result<(), UploadsFull> {
+        Err(UploadsFull { max: 0 })
+    }
+
+    fn take(&self, _id: AttachmentId) -> Option<OpenUpload> {
+        None
+    }
+
+    fn put_back(&self, _upload: OpenUpload) {}
+
+    fn forget(&self, _id: AttachmentId) {}
+}
+
 /// Runs the user's `board.*` requests. The use cases block, so each call runs
 /// on a blocking thread. Each kept change goes to every client as one
 /// `board.card_changed` or `board.card_deleted` event, and a disk failure goes
@@ -28,6 +56,7 @@ pub type AfterDelete = Box<dyn FnOnce(&str) + Send>;
 #[derive(Clone)]
 pub struct BoardGateway {
     handlers: Arc<BoardHandlers>,
+    files: Arc<dyn AttachmentFiles>,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -37,12 +66,14 @@ impl BoardGateway {
     #[must_use]
     pub fn new(
         handlers: Arc<BoardHandlers>,
+        files: Arc<dyn AttachmentFiles>,
         events: EventHub,
         alerts: StorageAlerts,
         log: ServerLog,
     ) -> Self {
         Self {
             handlers,
+            files,
             events,
             alerts,
             log,
@@ -56,9 +87,23 @@ impl BoardGateway {
         kind.starts_with(REQUEST_PREFIX)
     }
 
-    /// Answers a request of a window.
-    pub async fn handle(&self, request: Request) -> Response {
-        self.handle_as(request, Requester::Window).await
+    /// The uploads of a new connection of a window, which the connection
+    /// closes when it ends. Call it inside the runtime.
+    #[must_use]
+    pub fn open_uploads(&self, options: &ServerOptions) -> ConnectionUploads {
+        ConnectionUploads::new(
+            Arc::clone(&self.files),
+            self.log.clone(),
+            options.max_open_uploads,
+            options.upload_idle_timeout,
+        )
+    }
+
+    /// Answers a request of a window, whose open uploads are `uploads`.
+    pub async fn handle(&self, request: Request, uploads: &ConnectionUploads) -> Response {
+        self.handle_with(request, Requester::Window, None, Arc::new(uploads.clone()))
+            .await
+            .response
     }
 
     /// Answers a request for `requester`, who is named by the host from the
@@ -79,18 +124,91 @@ impl BoardGateway {
         requester: Requester,
         after_delete: Option<AfterDelete>,
     ) -> Answered {
+        self.handle_with(request, requester, after_delete, Arc::new(NoUploads))
+            .await
+    }
+
+    async fn handle_with(
+        &self,
+        request: Request,
+        requester: Requester,
+        after_delete: Option<AfterDelete>,
+        uploads: Arc<dyn OpenUploads>,
+    ) -> Answered {
         let id = request.id;
+        self.blocking(id, move |gateway| {
+            gateway.run(&request, &requester, after_delete, &*uploads)
+        })
+        .await
+    }
+
+    /// Runs a task on a blocking thread; a task that panics answers
+    /// `internal`.
+    async fn blocking(
+        &self,
+        request_id: u32,
+        task: impl FnOnce(&Self) -> Answered + Send + 'static,
+    ) -> Answered {
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request, &requester, after_delete))
+        spawn_blocking(move || task(&gateway))
             .await
             .unwrap_or_else(|error| Answered {
                 response: Response::failure(
-                    id,
+                    request_id,
                     ErrorCode::Internal,
                     format!("the request task failed: {error}"),
                 ),
                 kept: false,
             })
+    }
+
+    /// Keeps the file that an agent names in its working folder as an
+    /// attachment (0090/D13). The path is read as sent; only the name that
+    /// is taken from its last part goes through `redactor` before it is
+    /// kept. A path that is refused answers `refused` and keeps nothing.
+    pub async fn add_agent_file(
+        &self,
+        request: Request,
+        requester: Requester,
+        working_folder: PathBuf,
+        redactor: Arc<dyn TextRedactor>,
+    ) -> Answered {
+        let id = request.id;
+        self.blocking(id, move |gateway| {
+            gateway.run_add_file(&request, &requester, &working_folder, &*redactor)
+        })
+        .await
+    }
+
+    /// Copies an attachment into the copy folder of the working folder of an
+    /// agent (0090/D13) and answers the path of the copy.
+    pub async fn copy_agent_attachment(
+        &self,
+        request: Request,
+        requester: Requester,
+        working_folder: PathBuf,
+    ) -> Answered {
+        let id = request.id;
+        self.blocking(id, move |gateway| {
+            gateway.run_copy(&request, &requester, working_folder)
+        })
+        .await
+    }
+
+    /// The assignee of the card that holds an attachment, for the access
+    /// check of an agent. `None` when the attachment is not there or its card
+    /// has no assignee.
+    ///
+    /// # Errors
+    /// The text of a failure to read it.
+    pub async fn assignee_of_attachment(
+        &self,
+        attachment_id: String,
+    ) -> Result<Option<String>, String> {
+        let handlers = Arc::clone(&self.handlers);
+        spawn_blocking(move || handlers.assignee_of_attachment(&attachment_id))
+            .await
+            .map_err(|error| format!("the request task failed: {error}"))?
     }
 
     /// The assignee of a card, for the access check of an agent. `None` when
@@ -129,16 +247,63 @@ impl BoardGateway {
         request: &Request,
         requester: &Requester,
         after_delete: Option<AfterDelete>,
+        uploads: &dyn OpenUploads,
     ) -> Answered {
         if let Err(message) = refuse_unknown_fields(request) {
-            return Answered {
-                response: Response::failure(request.id, ErrorCode::Invalid, message),
-                kept: false,
-            };
+            return not_kept(request, ErrorCode::Invalid, message);
         }
-        let handled = self.handlers.handle(request, requester);
+        let handled = self.handlers.handle(request, requester, uploads);
+        self.publish(handled, after_delete)
+    }
+
+    fn run_add_file(
+        &self,
+        request: &Request,
+        requester: &Requester,
+        working_folder: &std::path::Path,
+        redactor: &dyn TextRedactor,
+    ) -> Answered {
+        if let Err(message) = refuse_unknown_fields(request) {
+            return not_kept(request, ErrorCode::Invalid, message);
+        }
+        let fields = match AttachmentAddFields::read(&request.fields) {
+            Ok(fields) => fields,
+            Err(message) => return not_kept(request, ErrorCode::Invalid, message),
+        };
+        let clean_name = |name: &str| redactor.redact_text(name);
+        match open_agent_file(working_folder, &fields.path, &clean_name) {
+            Ok(file) => {
+                let handled = self.handlers.add_agent_file(request, requester, file);
+                self.publish(handled, None)
+            }
+            Err(reason) => not_kept(request, ErrorCode::Refused, reason),
+        }
+    }
+
+    fn run_copy(
+        &self,
+        request: &Request,
+        requester: &Requester,
+        working_folder: PathBuf,
+    ) -> Answered {
+        if let Err(message) = refuse_unknown_fields(request) {
+            return not_kept(request, ErrorCode::Invalid, message);
+        }
+        let folder = WorkingFolder::new(working_folder);
+        let handled = self
+            .handlers
+            .copy_agent_attachment(request, requester, &folder);
+        self.publish(handled, None)
+    }
+
+    /// Reports what the handlers found: the disk failure, the warnings, and
+    /// the events for every client, then the answer.
+    fn publish(&self, handled: Handled, after_delete: Option<AfterDelete>) -> Answered {
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
+        }
+        for warning in &handled.warnings {
+            self.log.error(warning);
         }
         for event in &handled.events {
             self.events.publish(event);
@@ -150,5 +315,12 @@ impl BoardGateway {
             response: handled.response,
             kept: handled.kept,
         }
+    }
+}
+
+fn not_kept(request: &Request, code: ErrorCode, message: String) -> Answered {
+    Answered {
+        response: Response::failure(request.id, code, message),
+        kept: false,
     }
 }

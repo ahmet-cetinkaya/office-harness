@@ -16,12 +16,14 @@ export type { FieldFailure } from "./generated/FieldFailure";
 export type { ConnectionState } from "./generated/ConnectionState";
 export {
   createTauriCoreClient,
+  openAttachmentCopy,
   openInEditor,
   openBodyLink,
   openRepositoryLink,
   readAppVersion,
   pickFolder,
   readMachineName,
+  saveAttachmentCopy,
   setAppIcon,
   setWindowTitleCount,
 } from "./tauri-core-client";
