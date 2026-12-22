@@ -396,7 +396,6 @@ impl BoardHandlers {
                 card_id: parse_card_id(&fields.card_id)?,
                 text: fields.text,
                 author: requester.comment_author(),
-                mention_ids: Vec::new(),
                 required_assignee: requester.required_assignee(),
                 request_key: fields.request_key,
             })

@@ -797,16 +797,22 @@ fn an_edit_keeps_the_new_text_and_an_edited_time() {
         .add_comment(&new_comment(card.id, "first"))
         .expect("comment");
     let edited = repository
-        .edit_comment(comment.id, &CommentText::parse("changed").expect("text"))
+        .edit_comment(
+            comment.id,
+            &CommentText::parse("changed").expect("text"),
+            &["agent-3".to_owned()],
+        )
         .expect("edit")
         .expect("comment");
     assert_eq!(edited.text.as_str(), "changed");
+    assert_eq!(edited.mention_ids, ["agent-3"]);
     assert!(edited.edited_at.is_some());
     assert_eq!(edited.created_at, comment.created_at);
     assert_eq!(
         repository.edit_comment(
             CommentId::from_u128(9),
-            &CommentText::parse("x").expect("text")
+            &CommentText::parse("x").expect("text"),
+            &[]
         ),
         Ok(None)
     );
