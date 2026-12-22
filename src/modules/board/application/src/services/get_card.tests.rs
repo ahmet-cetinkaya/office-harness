@@ -39,3 +39,43 @@ fn a_missing_card_is_not_found() {
         .expect_err("missing");
     assert_eq!(error, BoardApplicationError::NotFound);
 }
+
+#[test]
+fn the_page_holds_the_card_and_its_comments_oldest_first() {
+    use crate::services::{AddComment, AddCommentInput};
+    use board_domain::CommentAuthor;
+
+    let store = MemoryStore::shared();
+    let created = CreateCard::new(
+        store.clone(),
+        MemoryDirectory::shared(),
+        BoardLock::default(),
+    )
+    .run(&CreateCardInput {
+        title: "task".to_owned(),
+        note: "the full note".to_owned(),
+        status: CardStatus::Todo,
+        project_id: None,
+        assignee_id: None,
+        changer: Changer::Person,
+        request_key: "key-1".to_owned(),
+    })
+    .expect("create");
+    let add = AddComment::new(store.clone(), BoardLock::default());
+    for text in ["first", "second"] {
+        add.run(&AddCommentInput {
+            card_id: created.card.id,
+            text: text.to_owned(),
+            author: CommentAuthor::Person,
+            mention_ids: Vec::new(),
+            required_assignee: None,
+        })
+        .expect("comment");
+    }
+
+    let page = GetCard::new(store).page(created.card.id).expect("page");
+
+    assert_eq!(page.card.note.as_str(), "the full note");
+    let texts: Vec<&str> = page.comments.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(texts, ["first", "second"]);
+}

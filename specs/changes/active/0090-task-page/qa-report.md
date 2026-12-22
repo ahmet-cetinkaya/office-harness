@@ -158,3 +158,102 @@ Each review was read-only, in a fresh context, and ran on the code, not on a sum
   - Low: the address widget after a refused link was rebuilt on every change. It now has a key.
 - The c1a7aae patch added `emptyLineAsEmptyText`, which treats a paragraph of only line breaks as empty. The earlier verify run found that case uncovered; d4f6980 covers it with a test.
 - No review of the final head changes the FR-005 result: no raw HTML, link or image path was added.
+
+## P2 comments and activity: automated checks (T15)
+
+Head: the working tree on top of 22949c2 (the work of T11 to T14 is committed there; the page, the editor mode, the mock core, and the specs of T15 are not committed yet). Hands-on runs and the full end-to-end run are not part of this section.
+
+| Check | Status | Observable |
+| --- | --- | --- |
+| `bun test src/modules/board`, before the code | RED | 183 pass, 10 fail, 2 errors (the new reading, text, controller, and delete-question tests had no code to run) |
+| `bun test src/modules/board`, after the code | PASS | 228 pass, 0 fail |
+| `bun run check` | PASS | 2343 files, 0 errors, 0 warnings |
+| `bun run lint`, `bun run format:check` | PASS | exit 0, all files formatted |
+| `board-comments.spec.ts` and `board-activity.spec.ts` | PASS | 53 passed: the author line outside the text, own edit and delete, the delete of an agent comment after a question that names the author, the empty and the cap states, a refused blank comment and a refused comment of 4,001 characters, a comment with no answer, the announcement of the person's own comment once and none for an agent comment, live comments within 2 seconds, the delete question of a card that names "3 comments", SC-008 with 5 entries newest first, the not kept entry, and the trimmed note |
+| SC-005 comment row, in the same spec | PASS | each of the 10 hostile texts: as a comment in the list and in the compact editor, 0 requests outside the page's own origin, no flag set by the text (10 of 10); a click, a Ctrl+click, and a middle click of each link part leave the window on its page and open no address that is not `https` (10 of 10); a paste of the text as HTML into the comment box keeps 0 HTML nodes in the kept comment (10 of 10) |
+| Board end-to-end set: the two new specs with `board-card-page`, `board-markdown`, `board-editing`, `board`, and `board-agents` | PASS | 220 passed, 0 failed |
+
+Limits of this section:
+
+- The two new end-to-end specs were written after the components, so their red run was not recorded; the red run above is for the unit tests only.
+- SC-008 is checked with 5 entries (created, moved, assignee, body, comment removed); the 7 entries need the attachments of the later pull request.
+- SC-007 is checked on the mock core for the person and for an agent that comments; the requests of a board agent and of the card assignee agent, the refusals of a member that is not the assignee, and the counts of Needs you items, notifications, and terminal inputs are checked by the server tests of T13, not here.
+
+## P2 deviations from the plan, and independent reviews
+
+None of these changes a requirement of the spec; each is a choice inside the plan.
+
+- **No `request_key` on `board.comment.add` (plan D11).** The comment storage has no key column, so a key would do nothing; the request refuses it as an unknown field. A retry after a lost connection can keep a comment twice. A later change can add a key with a column.
+- **Activity events only for a removed comment.** The use cases of the board do not return the activity entries they write, so the card page reads Activity again when `board.card_changed` arrives, and merges the `board.activity_added` event of a comment removal.
+- **`mention_ids` is empty.** Mentions come with T20 (D15).
+- **SC-008 is measured with 5 entries.** The 7 entries need the attachment rows of the next phase.
+- **A table can be typed or pasted in the compact comment editor.** The table is part of the shared markdown schema. It reads, saves, and renders like in a note; only the toolbar button and the block menu are absent.
+- **A person deletes their own comment without a question.** FR-007 asks for a confirmation only for the comment of an agent.
+
+Independent reviews (read-only, fresh context):
+
+- T13 (requests, agent access, secret cleaning): approved with five low findings. Four were fixed in 3b3d22e with tests (a member request with no card id, a comment kept only while the sender is the assignee, refused text rules recorded, a removed comment carries the entry it wrote). The fifth is the `request_key` above.
+- Comment page (T15): changes requested, eight findings. Seven were fixed in 4d94746 with tests (a typed comment is kept on close, comments that arrive during a read are kept, focus after each comment action, the cap state keeps the draft, text typed during a post is kept, an unchanged edit is not marked, the archived assignee in Activity). The eighth is the table above.
+- No finding was about FR-005: no raw HTML, link, or image path was added.
+
+## P2 comments and activity: hands-on
+
+Change 0090, phase P2 (US5, US6, FR-007 to FR-009, SC-007, SC-008, SC-005 comment row). Hands-on in the real desktop app, a development build of commit 3a20345 with the web inspector on, started through WebDriver with scratch home and data folders, a private server, stub agent programs, and a stub program in place of the system opener. No product code was changed and no git write was made. No real agent ran: an agent comment was sent through the agent connection protocol by a stub agent (`board.comment.add`, as in docs/agent-api.md). The harness is private and not committed; its evidence (51 screenshots, a result log, the system call trace) stays outside the repository, as in P1.
+
+**Result: 36 PASS, 1 FAIL, 1 NOT RUN** (of 38 rows) on the build of 4d94746. The FAIL was fixed afterwards with an e2e test (keyboard and mouse post leave the focus in the comment editor; board-comments and board-card-page 70 of 70); the row was not run again by hand. The one FAIL is a product bug (focus is lost after a comment is posted with the keyboard, see Found). The NOT RUN row is the 7-entry form of SC-008, which needs the attachments of the next phase.
+
+| Row | Result | Method | Observable |
+| --- | --- | --- | --- |
+| US5 empty state | PASS | Open a card with no comments. | Section reads "Comments", "No comments yet", then the box "Add a comment" with "Post comment". Same words as the mockup. |
+| US5/S1 post shows author and time | PASS | Type with real key presses, press Post comment with the pointer. | Comment is last in the list with author "You" and the time "just now" (the time element carries the full date as its title); the box empties. |
+| US5/S1 count on the card rises by one | PASS | Read the card on the board behind the page. | Count part "1 comment". |
+| US5 second window within 2 s | PASS | A second connection reads the card by polling every 40 ms from the Post click. | Comment seen 294 ms after the click. The app has one window, so a second connection stands in for a second window (see Limits). |
+| US5 own post announced once | PASS | A watcher on every status region of the page. | One text: "Comment added to" and the card title. |
+| US5/S2 agent comment, live, author shown | PASS | The stub board agent adds a comment while the page is open. | Page shows it 3 ms after the agent's answer, with the agent's name as author, after the person's comment (oldest first). |
+| US5 agent comment not announced | PASS | Same watcher. | 0 texts. |
+| US5/S5 edit own comment | PASS | Edit, type at the end, Save. | Page and server hold the new text; "(edited)" shows; focus returns to the Edit button of that comment. |
+| US5/S5 delete of an agent comment asks and names the author | PASS | Delete on the agent's comment. | Question "Delete the comment by" and the agent's name, "It cannot be undone.", with Delete and Keep; focus moves to Keep. |
+| US5/S5 Keep | PASS | Press Keep. | Comment stays; focus returns to its Delete button. |
+| US5/S5 confirmed delete of an agent comment | PASS | Delete, then Delete in the question. | Gone from the page and from the server; focus moves to the Edit button of the neighbour comment. |
+| US5/S5 delete own comment | PASS | Delete on the person's comment. | Gone after one click with no question (the plan's deviation: FR-007 asks only for an agent comment); focus moves to the comment box when no comment is left. |
+| US5/S5 Activity records both deletes | PASS | Read Activity. | "You removed your comment" and "You removed the comment by" the agent's name, each with a time. |
+| US5 blank comment refused | PASS | Post with an empty box, then with 3 spaces. | "The comment was not posted. text must not be blank" both times; nothing kept; the 3 typed spaces are still in the box. |
+| US5 4,001 characters refused | PASS | Paste 4,001 characters, Post. | "The comment was not posted. text must have at most 4000 characters"; the box holds 4,001 characters before and after; nothing kept. |
+| US5 4,000 characters kept | PASS | Delete one character, Post. | Kept comment is 4,000 characters. |
+| US5 cap state | PASS | 500 comments made on a card; the 501st sent from a second connection; page opened; text typed. | Second connection refused with "the card already has 500 comments, the comment cap". Page lists 500 comments, shows "This task holds 500 comments, the most that it can hold. Posting is off.", Post comment is disabled, and the typed text stays in the box. |
+| US5 typed comment kept at Close, discard question | PASS | Type a comment, press Close; Keep editing; Close; Discard. | "Discard your changes?" with the page still open; Keep editing kept the typed text; Discard closed the page. |
+| Keyboard: focus after Post | FAIL | Type, Tab to Post comment, Enter. | Comment posted, but the focus is on the document body outside the open dialog. See Found, 1. |
+| Keyboard: focus after Delete | PASS | Focus the Delete of a comment, Enter. | Comment gone; focus in the comment box inside the dialog. |
+| US6/S1 Activity newest first | PASS | Card made by the person, moved by the board agent, assignee changed by the board agent, body edited by the person, a comment added and removed. | 5 entries, each with a time, in this order: "You removed your comment", "You changed the description", "(agent) changed the assignee from No assignee to (agent)", "(agent) moved the card from To do to Doing", "You made the card". |
+| US6/S2 body entry holds no body text | PASS | Both bodies held a marker word. | The body entry reads "You changed the description"; the marker shows nowhere in Activity. |
+| US6 trimmed notice | PASS | 520 title changes on one card (521 entries). | The list shows 500 entries, newest "title 519 to 520", oldest listed "title 20 to 21", and the notice "Older entries were removed; the last 500 are shown." |
+| US6/S3 old card, "not kept" entry | PASS | The scratch data of the P1 build (a card made before comments and activity) opened in this build. | Activity lists one entry, "Earlier history was not kept". After a later title change the new entry stands above it. |
+| SC-008, 5 entries | PASS | See US6/S1. | 5 of 5 entries, newest first, each with change, actor, and time, no body text. |
+| SC-008, 7 entries (attachments) | NOT RUN | Needs attachments (next phase). | Not run. |
+| SC-007 three sources shown | PASS | A comment by the person, by the board agent, and by the assignee agent. | Each shown in the open page and read by a second connection within 4 ms of the answer; the page shows author and time for all 3. |
+| SC-007 open body edit still saves | PASS | Body edit open (typed text), 3 more comments arrive, Save. | No conflict and no message; body kept with the typed text; card version 1 to 2 by that Save only (the comments did not change it); after Save the page lists all 6 comments. In edit mode the page does not list comments, so they show after Save. |
+| SC-007 no Needs you item, notification, or announcement | PASS | Read the Needs you list and the notification list before and after; watched the push events and the status regions. | Both answers unchanged in size; the only push events of the run were `board.comment_changed` and `board.card_changed`; 0 announcements for the 6 comments (the one status text was the person's own body save). |
+| SC-007 member that is not the assignee refused | PASS | The stub member asked 3 times (`board.get`, then 2 comments). | 3 of 3 answered "refused" with the reason "the board is for CEO and team lead agents; this agent is a member"; no comment added. Whether the refusal was recorded was not read by hand (server tests cover it). |
+| SC-005 comment row, list, 10 of 10 | PASS | Each hostile text as a comment, read in the list. | 10 of 10 show their markup as text; 0 script, iframe, img, style, object, link elements; canary `window.__hostileRan` unset. |
+| SC-005 comment row, compact editor, 10 of 10 | PASS | Edit on each, read the editor. | 10 of 10 run nothing, 0 forbidden elements; the address of the javascript, data, and file links shows as text in the editor (3 of 3). The only element the probe skipped is the editor's own cursor. |
+| SC-005 comment row, resource list (a) | PASS | `performance.getEntriesByType('resource')` before and after the 20 views. | 0 before and 0 after; style sheets 4 and 4. |
+| SC-005 comment row, system calls (b) | PASS | `strace -f` of the app and its web processes, connect and openat. | Whole run: 22 connects (19 local socket, 3 to 127.0.0.1), 0 non-loopback. In the 15 s window of the 20 views: 0 connects and 12 file opens, all system (memory monitor reads, one code font); 0 name a hostile address or file. |
+| SC-005 comment row, link leaves the window | PASS | Pointer click, then middle click, on an https link in a comment. | Showing the 11 comments sent 0 addresses to the stub opener; the click sent 1 (the https address); the middle click added none; the app location did not change; the card page stayed open; the link title shows its address. |
+| SC-005 comment row, paste as HTML | PASS | One combined HTML payload (script, img with onerror, iframe, style, javascript link, https link) pasted into the comment box, then Post. | 0 forbidden elements in the box and 0 in the kept comment; the text kept as plain words. The 10 separate pastes are covered by the automated spec, not by hand. |
+| Layout at 960, 800, 640, 550, 360 px | PASS | Page opened at each width, with long code, a table, and an unbroken identifier in the comments. | No sideways scroll of the document or of the page at any width; 0 comment parts outside the page; the code block wraps; Light and Dark looked at 960 and 360. 960 px stands for 200 percent zoom of a 1920 px window (see Limits). |
+| Screenshots in Light and Dark | PASS | One pair for each state of the page. | Taken: empty, list, editing a comment, delete question, blank refusal, 4,001 refusal, discard question, cap, three sources, Activity, trimmed, not kept. Words and order match the mockup (heading, rows, comment box, Activity); all colors follow the theme; text is readable in both themes. |
+
+## P2 hands-on: found
+
+1. **Focus is lost after a comment is posted with the keyboard (product bug, the FAIL of "Keyboard: focus after Post").** Steps: open a card page, click in "Add a comment", type a text, press Tab (focus is on "Post comment"), press Enter. The comment is kept and the box empties, but `document.activeElement` is the document body and not inside the open dialog (the dialog stays open). A keyboard or screen reader user loses their place and must Tab through the page again. The probable cause is that the Post button is disabled while the request is in flight (`disabled={isSending || isPostingOff}` in `comment-box.svelte`), which drops focus, and nothing puts it back. Delete, Edit, and the question for an agent comment all keep focus correctly.
+2. **Note, not a failure: the compact comment box grows with its text.** A comment of 4,001 characters makes the box several screens tall, so the refusal message and the Post button are far below the caret and the person must scroll to see why the post failed. The message shows and the text is kept, so FR-007 is met.
+
+## P2 hands-on: limits
+
+- One window only: the harness has one app window, so "a second window" was a second connection to the same server that reads the card (and the live page for the open window). The timing runs from the server answer to the first poll that sees the comment (40 ms polling); it shows the comment is there and pushed quickly, and is not a measure of the redraw of two real windows.
+- No real agent ran: agent comments came from a stub agent that uses the agent connection (`board.comment.add`). The agent rules were tested there (member refused, 4,000 and 500 limits), not with a real agent program.
+- The real display was asleep in the first runs (the web view reported hidden and drew no frames, so the WebDriver timed out). The run that counts used a private virtual X display with software drawing, not the compositor of the person. The pixel scale there is 1.04, so coordinate clicks were scaled by it. A few screenshots show a thin vertical grey bar that no element explains; it looks like a software drawing artifact of that display, not a product element.
+- 200 percent zoom was not set with the zoom control; the viewport of that zoom (960 px for a 1920 px window, 800 px for 1600) was used, as in P1. The inner width reads 958 px at the "960" step because of the window frame; the others read 798, 639, 549, and 359.
+- The Needs you and notification check compared the size of the two answers and the push events; the bell and the panel were not looked at by eye.
+- The 500 comments and the 520 title changes were made by direct requests to the private server, not by hand in the page; the page was then opened and read.
+- SC-008 has 5 entries here; the 7-entry form waits for attachments.

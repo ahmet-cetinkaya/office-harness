@@ -323,6 +323,11 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ),
         ]),
     ),
+    // The comments and the activity of a card stay with this office; an
+    // imported card starts with none, and its activity says that its history
+    // was not kept.
+    ("board_comments", HISTORY),
+    ("board_activity", HISTORY),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),
     ("secret_store", SECRET_TABLE),

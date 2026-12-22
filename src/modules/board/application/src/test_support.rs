@@ -6,16 +6,20 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use board_domain::{Card, CardId, CardPatch, Changer};
+use board_domain::{
+    Activity, ActivityKind, Card, CardActivity, CardId, CardPatch, Changer, Comment, CommentId,
+    CommentText,
+};
 
 use crate::common::errors::BoardApplicationError;
 use crate::common::interfaces::{BoardStore, OfficeDirectory};
-use crate::common::models::{CardSummary, NewCard};
+use crate::common::models::{CardSummary, NewCard, NewComment};
 
 #[derive(Default)]
 struct Rows {
     cards: Vec<Card>,
     request_keys: Vec<(String, CardId)>,
+    comments: Vec<Comment>,
 }
 
 #[derive(Default)]
@@ -31,26 +35,56 @@ impl MemoryStore {
     }
 }
 
+impl Rows {
+    fn comment_count(&self, card_id: CardId) -> u32 {
+        let count = self
+            .comments
+            .iter()
+            .filter(|comment| comment.card_id == card_id)
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    fn with_count(&self, card: &Card) -> Card {
+        Card {
+            comment_count: self.comment_count(card.id),
+            ..card.clone()
+        }
+    }
+}
+
 fn next_seq(cards: &[Card]) -> i64 {
     cards.iter().map(|card| card.seq).max().unwrap_or(0) + 1
 }
 
 impl BoardStore for MemoryStore {
     fn list(&self) -> Result<Vec<CardSummary>, BoardApplicationError> {
-        let mut summaries: Vec<CardSummary> =
-            self.rows().cards.iter().cloned().map(Into::into).collect();
+        let rows = self.rows();
+        let mut summaries: Vec<CardSummary> = rows
+            .cards
+            .iter()
+            .map(|card| rows.with_count(card).into())
+            .collect();
         summaries.sort_by_key(|card| card.seq);
         Ok(summaries)
     }
 
     fn get(&self, id: CardId) -> Result<Option<Card>, BoardApplicationError> {
-        Ok(self.rows().cards.iter().find(|card| card.id == id).cloned())
+        let rows = self.rows();
+        Ok(rows
+            .cards
+            .iter()
+            .find(|card| card.id == id)
+            .map(|card| rows.with_count(card)))
     }
 
     fn find_by_key(&self, request_key: &str) -> Result<Option<Card>, BoardApplicationError> {
         let rows = self.rows();
         let found = rows.request_keys.iter().find(|(key, _)| key == request_key);
-        Ok(found.and_then(|(_, id)| rows.cards.iter().find(|card| card.id == *id).cloned()))
+        Ok(found.and_then(|(_, id)| {
+            let card = rows.cards.iter().find(|card| card.id == *id)?;
+            Some(rows.with_count(card))
+        }))
     }
 
     fn insert(&self, new_card: &NewCard) -> Result<Card, BoardApplicationError> {
@@ -68,6 +102,7 @@ impl BoardStore for MemoryStore {
             revision: 1,
             created_at: Some(1),
             changed_at: Some(1),
+            comment_count: 0,
         };
         rows.request_keys
             .push((new_card.request_key.clone(), card.id));
@@ -105,13 +140,15 @@ impl BoardStore for MemoryStore {
         card.changer = changer.clone();
         card.version += 1;
         card.revision += 1;
-        Ok(Some(card.clone()))
+        let updated = card.clone();
+        Ok(Some(rows.with_count(&updated)))
     }
 
     fn delete(&self, id: CardId) -> Result<bool, BoardApplicationError> {
         let mut rows = self.rows();
         let before = rows.cards.len();
         rows.cards.retain(|card| card.id != id);
+        rows.comments.retain(|comment| comment.card_id != id);
         Ok(rows.cards.len() < before)
     }
 
@@ -144,6 +181,76 @@ impl BoardStore for MemoryStore {
             cleared.push(card.clone());
         }
         Ok(cleared)
+    }
+
+    fn comments(&self, card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError> {
+        let comments = self.rows().comments.clone();
+        Ok(comments
+            .into_iter()
+            .filter(|comment| comment.card_id == card_id)
+            .collect())
+    }
+
+    fn comment(&self, id: CommentId) -> Result<Option<Comment>, BoardApplicationError> {
+        Ok(self
+            .rows()
+            .comments
+            .iter()
+            .find(|comment| comment.id == id)
+            .cloned())
+    }
+
+    fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
+        let mut rows = self.rows();
+        let kept = Comment {
+            id: comment.id,
+            card_id: comment.card_id,
+            text: comment.text.clone(),
+            author: comment.author.clone(),
+            created_at: 1,
+            edited_at: None,
+            mention_ids: comment.mention_ids.clone(),
+        };
+        rows.comments.push(kept.clone());
+        Ok(kept)
+    }
+
+    fn edit_comment(
+        &self,
+        id: CommentId,
+        text: &CommentText,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        let mut rows = self.rows();
+        let Some(comment) = rows.comments.iter_mut().find(|comment| comment.id == id) else {
+            return Ok(None);
+        };
+        comment.text = text.clone();
+        comment.edited_at = Some(2);
+        Ok(Some(comment.clone()))
+    }
+
+    fn delete_comment(
+        &self,
+        id: CommentId,
+        remover: &Changer,
+    ) -> Result<Option<Activity>, BoardApplicationError> {
+        let mut rows = self.rows();
+        let before = rows.comments.len();
+        rows.comments.retain(|comment| comment.id != id);
+        Ok((rows.comments.len() < before).then(|| Activity {
+            id: 1,
+            kind: ActivityKind::CommentRemoved,
+            old_value: None,
+            new_value: None,
+            actor: remover.clone(),
+            at: 0,
+        }))
+    }
+
+    /// The fake keeps no activity: the repository owns it, and its tests
+    /// cover it.
+    fn activity(&self, _card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
+        Ok(CardActivity::default())
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {

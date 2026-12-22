@@ -5,21 +5,32 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::interfaces::BoardStore;
-use board_application::common::models::{BODY_START_CHARACTERS, CardSummary, NewCard, body_start};
-use board_domain::{Card, CardId, CardNote, CardPatch, CardStatus, CardTitle, Changer};
+use board_application::common::models::{
+    BODY_START_CHARACTERS, CardSummary, NewCard, NewComment, body_start,
+};
+use board_domain::{
+    Activity, ActivityKind, Card, CardActivity, CardId, CardNote, CardPatch, CardStatus, CardTitle,
+    Changer, Comment, CommentId, CommentText,
+};
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+
+use super::activity_rows::{self, FieldChange};
+use super::comment_rows;
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
 pub type SharedHandle = Arc<Mutex<Connection>>;
 
+// The number of comments is counted on every read, so it never goes stale.
+const COMMENT_COUNT: &str = "(SELECT COUNT(*) FROM board_comments \
+     WHERE board_comments.card_id = board_cards.id)";
 const SELECT_CARD: &str = "SELECT id, title, note, status, project_id, assignee_id, changed_by, \
-     changed_by_name, seq, version, revision, created_at, changed_at FROM board_cards";
+     changed_by_name, seq, version, revision, created_at, changed_at, ";
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
 // The time of a kept write, taken by the database so that the insert and the
 // changes of one connection agree on it.
-const NOW_MILLIS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
+pub(super) const NOW_MILLIS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const FIRST_VERSION: i64 = 1;
 const FIRST_REVISION: i64 = 1;
 
@@ -53,7 +64,7 @@ fn select_summary() -> String {
     format!(
         "SELECT id, title, substr(note, 1, {BODY_START_CHARACTERS}), status, project_id, \
          assignee_id, changed_by, changed_by_name, seq, version, revision, created_at, \
-         changed_at FROM board_cards ORDER BY seq"
+         changed_at, {COMMENT_COUNT} FROM board_cards ORDER BY seq"
     )
 }
 
@@ -72,6 +83,7 @@ struct CardRow {
     revision: i64,
     created_at: Option<i64>,
     changed_at: Option<i64>,
+    comment_count: i64,
 }
 
 impl CardRow {
@@ -90,6 +102,7 @@ impl CardRow {
             revision: row.get(10)?,
             created_at: row.get(11)?,
             changed_at: row.get(12)?,
+            comment_count: row.get(13)?,
         })
     }
 
@@ -114,6 +127,8 @@ impl CardRow {
             revision: self.revision,
             created_at: self.created_at,
             changed_at: self.changed_at,
+            comment_count: u32::try_from(self.comment_count)
+                .map_err(|_| corrupt("comment count", &self.comment_count.to_string()))?,
             body_start: body_start(self.note.as_deref().unwrap_or_default()),
         })
     }
@@ -135,6 +150,7 @@ impl CardRow {
             revision: summary.revision,
             created_at: summary.created_at,
             changed_at: summary.changed_at,
+            comment_count: summary.comment_count,
         })
     }
 }
@@ -167,7 +183,7 @@ fn find_card(
 ) -> rusqlite::Result<Option<CardRow>> {
     connection
         .query_row(
-            &format!("{SELECT_CARD} WHERE {condition} = ?1"),
+            &format!("{SELECT_CARD}{COMMENT_COUNT} FROM board_cards WHERE {condition} = ?1"),
             params![value],
             CardRow::read_card,
         )
@@ -201,6 +217,12 @@ fn insert_card(connection: &mut Connection, card: &NewCard) -> rusqlite::Result<
             card.request_key,
         ],
     )?;
+    activity_rows::record(
+        &transaction,
+        &id,
+        &[FieldChange::of(ActivityKind::Created)],
+        &card.changer,
+    )?;
     let stored = find_card(&transaction, "id", &id)?;
     transaction.commit()?;
     Ok(stored)
@@ -225,6 +247,7 @@ fn change_card(
     let Some(current) = find_card(&transaction, "id", &id)? else {
         return Ok(None);
     };
+    let field_changes = changed_fields(&current, patch);
     let seq = if patch.status.is_some() {
         next_seq(&transaction)?
     } else {
@@ -265,9 +288,61 @@ fn change_card(
             id,
         ],
     )?;
+    activity_rows::record(&transaction, &id, &field_changes, changer)?;
     let stored = find_card(&transaction, "id", &id)?;
     transaction.commit()?;
     Ok(stored)
+}
+
+/// One change for each field that the patch gives a value other than the
+/// card's own. The body change holds no text.
+fn changed_fields(current: &CardRow, patch: &CardPatch) -> Vec<FieldChange> {
+    let mut changes = Vec::new();
+    if let Some(title) = patch
+        .title
+        .as_ref()
+        .filter(|title| title.as_str() != current.title)
+    {
+        changes.push(FieldChange::between(
+            ActivityKind::Title,
+            Some(&current.title),
+            Some(title.as_str()),
+        ));
+    }
+    if let Some(note) = &patch.note
+        && Some(note.as_str()) != current.note.as_deref()
+    {
+        changes.push(FieldChange::of(ActivityKind::Body));
+    }
+    if let Some(status) = patch
+        .status
+        .filter(|status| status.as_text() != current.status)
+    {
+        changes.push(FieldChange::between(
+            ActivityKind::Status,
+            Some(&current.status),
+            Some(status.as_text()),
+        ));
+    }
+    if let Some(link) = &patch.project_id
+        && *link != current.project_id
+    {
+        changes.push(FieldChange::between(
+            ActivityKind::Project,
+            current.project_id.as_deref(),
+            link.as_deref(),
+        ));
+    }
+    if let Some(link) = &patch.assignee_id
+        && *link != current.assignee_id
+    {
+        changes.push(FieldChange::between(
+            ActivityKind::Assignee,
+            current.assignee_id.as_deref(),
+            link.as_deref(),
+        ));
+    }
+    changes
 }
 
 fn remove_card(connection: &Connection, id: CardId) -> rusqlite::Result<bool> {
@@ -276,6 +351,14 @@ fn remove_card(connection: &Connection, id: CardId) -> rusqlite::Result<bool> {
         params![id.to_string()],
     )?;
     Ok(removed > 0)
+}
+
+/// One change for each link that the office clears, with the id it held.
+fn gone_link_changes(project_id: Option<&str>, assignee_id: Option<&str>) -> Vec<FieldChange> {
+    let project = project_id.map(|id| FieldChange::between(ActivityKind::Project, Some(id), None));
+    let assignee =
+        assignee_id.map(|id| FieldChange::between(ActivityKind::Assignee, Some(id), None));
+    project.into_iter().chain(assignee).collect()
 }
 
 fn clear_links(
@@ -302,6 +385,10 @@ fn clear_links(
         if !project_gone && !assignee_gone {
             continue;
         }
+        let changes = gone_link_changes(
+            project_id.as_deref().filter(|_| project_gone),
+            assignee_id.as_deref().filter(|_| assignee_gone),
+        );
         transaction.execute(
             &format!(
                 "UPDATE board_cards SET project_id = ?1, assignee_id = ?2, \
@@ -314,6 +401,7 @@ fn clear_links(
                 id,
             ],
         )?;
+        activity_rows::record(&transaction, &id, &changes, &Changer::Office)?;
         cleared.extend(find_card(&transaction, "id", &id)?);
     }
     transaction.commit()?;
@@ -381,6 +469,38 @@ impl BoardStore for BoardRepository {
             .into_iter()
             .map(CardRow::into_card)
             .collect()
+    }
+
+    fn comments(&self, card_id: CardId) -> Result<Vec<Comment>, BoardApplicationError> {
+        comment_rows::list(&self.connection(), card_id)
+    }
+
+    fn comment(&self, id: CommentId) -> Result<Option<Comment>, BoardApplicationError> {
+        comment_rows::get(&self.connection(), id)
+    }
+
+    fn add_comment(&self, comment: &NewComment) -> Result<Comment, BoardApplicationError> {
+        comment_rows::insert(&self.connection(), comment)
+    }
+
+    fn edit_comment(
+        &self,
+        id: CommentId,
+        text: &CommentText,
+    ) -> Result<Option<Comment>, BoardApplicationError> {
+        comment_rows::edit(&self.connection(), id, text)
+    }
+
+    fn delete_comment(
+        &self,
+        id: CommentId,
+        remover: &Changer,
+    ) -> Result<Option<Activity>, BoardApplicationError> {
+        comment_rows::remove(&mut self.connection(), id, remover)
+    }
+
+    fn activity(&self, card_id: CardId) -> Result<CardActivity, BoardApplicationError> {
+        activity_rows::read(&self.connection(), &card_id.to_string())
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {

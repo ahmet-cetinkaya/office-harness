@@ -25,12 +25,13 @@ Archived change specs merged here:
 
   | Requirement | Modified by |
   |---|---|
-  | 0027/PB-4 | 0030 |
-  | 0028/PB-3 | 0030 |
-  | 0029/PB-3 | 0030 |
+  | 0027/PB-4 | 0030, 0090 (phase P2, comments) |
+  | 0028/PB-3 | 0030, 0090 (phase P2, comments) |
+  | 0029/PB-3 | 0030, 0090 (phase P2, comments) |
   | 0027/PB-7 | 0031 |
   | 0027/FR-001 | 0031 |
-  | 0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, and the edge cases and Out of scope lines that name markup, the 8,192-character page, the time of the last change, and a visual design | 0090 (phase P1; the entries for comments, activity, and attachments follow with its later phases) |
+  | 0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, and the edge cases and Out of scope lines that name markup, the 8,192-character page, the time of the last change, and a visual design | 0090 (phase P1) |
+  | 0029/FR-004, 0030/FR-001, 0030/FR-002, 0030/PB-3, and the edge case, the Out of scope lines, and the boundary lines that name comments, activity, or agent access to a card | 0090 (phase P2, comments and activity; the attachment clauses follow with the attachments) |
 - The user stories, the user experience, and the Clarifications of each change are in its archived spec.
 - Since 0031, the terms "the panel", "the agent list", "the office scene", and "the agent whose terminal is open in the focused window" have new meanings, which the Terms of Change 0031 in [Agent panel](agent-panel.md) give. An older entry that keeps its text is to be read with them.
 
@@ -106,7 +107,7 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 - **0027/PB-1:** The agent panel stays as before: the agent list shows the name, project, status, last output line, and task line of every agent (0003/FR-002), and the task line comes only from a received directive or the person's own edit (0011/FR-002, 0011/FR-003). A card or a move of it changes no task text and types nothing into any terminal.
 - **0027/PB-2:** The Needs-you queue stays as before: it adds, orders, and removes items only for the attention events of 0008 (0008/FR-001 to 0008/FR-005). A board change adds no Needs you item and no notification (0003/FR-006).
 - **0027/PB-3:** Scheduled directives stay as before: schedules, their runs, their holds and limits, and the schedules view (0025/FR-001 to 0025/FR-014) do not read or change the board, and a board change does not make, change, or run a schedule.
-- **0027/PB-4:** The agent's connection to the office gets no board request, except from an agent whose role is CEO or team lead (0030/FR-001). Any other agent request to read or change the board is refused and recorded as every request outside the allowlist is (0002/FR-009, 0025/PB-5). (modified by 0030)
+- **0027/PB-4:** The agent's connection to the office gets no board request, except from an agent whose role is CEO or team lead (0030/FR-001), and from the card assignee agent for its own cards (0090/FR-008). Any other agent request to read or change the board is refused and recorded as every request outside the allowlist is (0002/FR-009, 0025/PB-5). (modified by 0030, 0090)
 - **0027/PB-5:** office-harness sends no office data, the board included, outside the user's machine (0001/FR-005).
 - **0027/PB-6:** Every desktop app action is available from the keyboard, the actions of this change included (0001/FR-028), and the column of a card shows as text, never color alone.
 - **0027/PB-7:** When the desktop app opens, it opens the Office view or the Agents view as the last view says (0003/FR-008). The board view is not a last view (A8). (modified by 0031)
@@ -146,7 +147,7 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 | The card page of a card with a body of 8,192 characters. | Boundary | The full body shows as the rendered body and the page scrolls only up and down (FR-005, 0090/FR-003). (modified by 0090) |
 | The background server stops without a clean stop. | Failure | At the next start, the board shows every kept change and none that was not kept (FR-008). |
 | A client without a valid office token asks for the board. | Unauthorized | Refused; the client gets no card (FR-008, 0001/FR-007). |
-| An agent that is not a board agent asks the office to read or change the board. | Unauthorized | Refused and recorded (PB-4, 0030/FR-002). |
+| An agent that is not a board agent asks the office to read or change the board. | Unauthorized | Refused and recorded, except the card requests of the card assignee agent for its own cards (PB-4, 0030/FR-002, 0090/FR-008). |
 | A column holds many cards. | Boundary | The column shows every card in its order, and scrolls only up and down (FR-002, FR-004). |
 | Two windows change one card, or the server is not reachable during a change. | Concurrent, failure | See 0028. |
 
@@ -205,7 +206,7 @@ The board of 0027 works for one person in one window with a server that always a
 
 - **0028/PB-1:** The board of 0027 stays as before when no change fails: the view, the text rules, the card cap, the move, the keeping across restarts, the live update, and the announcements of kept changes (0027/FR-001 to 0027/FR-010).
 - **0028/PB-2:** The agent panel, the Needs-you queue, and scheduled directives stay as before (0027/PB-1 to 0027/PB-3). A refused change adds no Needs you item and no notification.
-- **0028/PB-3:** The agent's connection gets no board request (0027/PB-4), except from a board agent (0030/FR-001); office-harness sends no board data off the machine (0027/PB-5). (modified by 0030)
+- **0028/PB-3:** The agent's connection gets no board request (0027/PB-4), except from a board agent (0030/FR-001) and from the card assignee agent for its own cards (0090/FR-008); office-harness sends no board data off the machine (0027/PB-5). (modified by 0030, 0090)
 - **0028/PB-4:** Every action of this change is available from the keyboard, and each message shows as text (0001/FR-028).
 
 ### Key entities
@@ -272,7 +273,7 @@ The task board of 0027 holds cards with a title, an optional note, and a status.
 - **0029/FR-001** (US1): WHEN the person saves an edit of a card, THE SYSTEM SHALL keep the new title, note, and status only IF they meet the text rules and the four columns, put a card whose status changed at the last place of the new column, and, IF a rule breaks, THEN THE SYSTEM SHALL keep nothing, name each failing field and its rule, and leave the card as it was.
 - **0029/FR-002** (US1): WHEN the person saves a card with a project or an assignee that the person changed, THE SYSTEM SHALL keep it only IF the project is a project of the office and the assignee is an agent of the office; IF one does not exist, THEN THE SYSTEM SHALL keep nothing and name the field and the reason that it does not exist; for a project or an assignee that the person did not change and that no longer exists, THE SYSTEM SHALL keep the card with none for that field; and THE SYSTEM SHALL show the project and the assignee by their current names, as text, on the card.
 - **0029/FR-003** (US1): WHEN an agent that is the assignee of cards is deleted, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL clear the assignee of those cards, and WHEN a project is deleted, THE SYSTEM SHALL clear the project of its cards, in both cases keeping every other field, the column, and the place, and showing the result in every window within 2 seconds.
-- **0029/FR-004** (US2): WHEN the person deletes a card, THE SYSTEM SHALL ask the person to confirm, naming the card, and change nothing on Escape or Cancel; WHEN the person confirms, THE SYSTEM SHALL remove the card and move focus to the next card of the column, or the previous one, or the column's New card.
+- **0029/FR-004** (US2): WHEN the person deletes a card, THE SYSTEM SHALL ask the person to confirm, naming the card and the number of its comments (0090/FR-007), and change nothing on Escape or Cancel; WHEN the person confirms, THE SYSTEM SHALL remove the card with its comments and activity and move focus to the next card of the column, or the previous one, or the column's New card. (modified by 0090)
 - **0029/FR-005** (US1, US2): IF a change of this spec is to a card that anyone (another window or an agent) changed or deleted after the sending window saw it, where for an edit the window saw the card as the form opened it, THEN THE SYSTEM SHALL refuse it with the reason that the card changed, or was deleted, under 0028/FR-001 and 0028/FR-002.
 - **0029/FR-006** (US1, US2): WHEN the office keeps, refuses, or does not confirm an edit or a delete that the person made in a window, THE SYSTEM SHALL announce it once to assistive technology in that window within 1 second with the card's title and the change, or the reason for a refusal; IF the focused card is deleted in another window, THEN THE SYSTEM SHALL move focus as FR-004 does and announce once that the card was deleted in another window; the delete by an agent is announced by 0030/FR-006.
 - **0029/FR-007** (US1): THE SYSTEM SHALL show the project choice in the board view and let the person change it there, as one choice shared with the project switcher of the panel (0003/FR-005), so that a change in either shows in the other and the last view of 0003/FR-008 keeps it; and WHEN the board view opens from the office scene, THE SYSTEM SHALL use the current choice, which is All projects when none was picked.
@@ -284,7 +285,7 @@ The task board of 0027 holds cards with a title, an optional note, and a status.
 
 - **0029/PB-1:** The living spec `task-board` of 0027 stays as before: the board, the move, the card details, the conflict refusal, the not-kept handling, and the announcements work as they do (0027/FR-001 to 0027/FR-010, 0028/FR-001 to 0028/FR-006).
 - **0029/PB-2:** The agent panel, the Needs-you queue, and scheduled directives stay as before (0027/PB-1 to 0027/PB-3). An assignee or a project on a card changes no task text, types nothing into any terminal, and adds no Needs you item.
-- **0029/PB-3:** The agent's connection gets no board request (0027/PB-4), except from a board agent (0030/FR-001); office-harness sends no board data off the machine (0027/PB-5). (modified by 0030)
+- **0029/PB-3:** The agent's connection gets no board request (0027/PB-4), except from a board agent (0030/FR-001) and from the card assignee agent for its own cards (0090/FR-008); office-harness sends no board data off the machine (0027/PB-5). (modified by 0030, 0090)
 - **0029/PB-4:** Every action of this change is available from the keyboard, and the project and the assignee show as text (0001/FR-028).
 - **0029/PB-5:** The agent list of the panel and its filtering by the project switcher stay as before (0003/FR-005): the shared project choice changes what the board view shows, and a pick in the panel filters the agent list as it did.
 
@@ -360,8 +361,8 @@ The person works on the task board of 0027, 0028, and 0029. This change lets the
 
 ### Requirements
 
-- **0030/FR-001** (US1): THE SYSTEM SHALL let an agent whose role is CEO or team lead read the board, with the version of each card, and make, edit, move, and delete cards on its own connection, under the rules of 0027, 0028, and 0029, without the confirmation of a delete that the person gets.
-- **0030/FR-002** (US1): IF an agent whose role is member, or that has no role, asks to read or change the board, or IF a board agent asks while it or the office is on hold, or asks for a board change beyond the rate limit for board changes (0007/FR-007), THEN THE SYSTEM SHALL refuse the request, tell the agent the reason in its answer, record the refusal (0002/FR-009), and change no card.
+- **0030/FR-001** (US1): THE SYSTEM SHALL let an agent whose role is CEO or team lead read the board, with the version of each card, and make, edit, move, and delete cards, and comment on cards (0090/FR-008), on its own connection, under the rules of 0027, 0028, 0029, and 0090, without the confirmation of a delete that the person gets. (modified by 0090)
+- **0030/FR-002** (US1): IF an agent whose role is member, or that has no role, asks to read or change the board, except to list the cards of which it is the card assignee agent, and to read such a card and comment on it (0090/FR-008), or IF any agent asks while it or the office is on hold, or asks for a board change beyond the rate limit for board changes (0007/FR-007), THEN THE SYSTEM SHALL refuse the request, tell the agent the reason in its answer, record the refusal (0002/FR-009), and change no card. (modified by 0090)
 - **0030/FR-003** (US1): THE SYSTEM SHALL show each board change by a board agent in every open window within 2 seconds, with no reload, and without an announcement, except for a delete (FR-006).
 - **0030/FR-004** (US1): IF a board change by an agent names a card version older than the current version of the card, or names a card that was deleted, THEN THE SYSTEM SHALL refuse the change with the reason that the card changed, or was deleted, and tell the agent in its answer.
 - **0030/FR-005** (US1): THE SYSTEM SHALL record on each card the changer of its last change, and show it as text on the card in every window.
@@ -384,7 +385,7 @@ The table of rate limits under Assumption A3 of 0007 gains one row: board change
 
 - **0030/PB-1:** The board of 0027, 0028, and 0029 stays as before for the person: every requirement there works as it did (0027/FR-001 to 0027/FR-010, 0028/FR-001 to 0028/FR-006, 0029/FR-001 to 0029/FR-010).
 - **0030/PB-2:** The tree rules, the holds, and the rate limits of 0002 and 0007 stay as before for every other action: a third refusal within 60 seconds puts the agent on hold (0007/FR-008). The agent panel, the Needs-you queue, and scheduled directives stay as before (0027/PB-1 to 0027/PB-3).
-- **0030/PB-3:** An agent request other than the board request of a board agent is refused and recorded as before (0002/FR-009, 0025/PB-5). A board change by an agent types nothing into any terminal and sets no task text.
+- **0030/PB-3:** An agent request other than the board request of a board agent, or the card request of the card assignee agent for its own cards (0090/FR-008), is refused and recorded as before (0002/FR-009, 0025/PB-5). A board change or a comment by an agent types nothing into any terminal and sets no task text. (modified by 0090)
 - **0030/PB-4:** office-harness sends no office data, the board included, outside the user's machine (0001/FR-005).
 
 ### Key entities
@@ -442,8 +443,8 @@ Out of scope of 0027:
 - A cost or token view per card, the meeting room (0004), work across machines (0006), and scheduled temps.
 - More than one board per office, columns that the person names, adds, or removes, and limits per column.
 - Ordering cards inside a column, Undo of a delete, and field-level merging of two windows' changes (A4). (modified by 0090)
-- Labels, due dates, priorities, sub-tasks, checklists, comments, attachments, and links between cards.
-- A card history, an archive of Done cards, and a search of the board.
+- Labels, due dates, priorities, sub-tasks, checklist fields, links between cards, and attachments; comments come in 0090, and a task list in a body (0090) is text, not a field. (modified by 0090)
+- An archive of Done cards, and a search of the board; the history of a card is its activity (0090/FR-009). (modified by 0090)
 - Import, export, and copying of the board.
 - Notifications and Needs you items for board changes (PB-2).
 - A visual design of the board beyond the existing elements of the desktop app and the card parts of 0090/FR-002 (A10). (modified by 0090)
@@ -459,14 +460,14 @@ Out of scope of 0029:
 
 - Undo of a delete, and ordering of cards inside a column (0027).
 - Agent access to the board (0030).
-- Labels, due dates, priorities, sub-tasks, comments, and links between cards.
+- Labels, due dates, priorities, sub-tasks, and links between cards; comments come in 0090. (modified by 0090)
 - A visual design of the form or the board beyond the existing elements and the card page of 0090. (modified by 0090)
 
 Out of scope of 0030:
 
-- Board access for a member agent or an agent without a role, and any agent action on the board other than reading it and making, editing, moving, and deleting cards.
+- Board access for a member agent or an agent without a role, except the card requests of the card assignee agent for its own cards (0090/FR-008), and any agent action on the board other than reading it, making, editing, moving, and deleting cards, and the comment request of 0090. (modified by 0090)
 - A tree rule for the board: a lead changes the cards of the whole office, not only of its descendants (A3).
-- A history of changes per card, and a record of agent edits and moves in the action record; only deletes are recorded.
+- A record of agent edits and moves in the action record; only deletes are recorded. The history of a card is its activity, kept with the card (0090/FR-009), not in the action record. (modified by 0090)
 
 ## Notes from Deviations
 
@@ -486,4 +487,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0028-safe-board-changes - 2026-11-29
 - 0029-card-editing - 2026-11-30
 - 0030-board-agent-access - 2026-11-30
-- 0090-task-page - 2026-12-20 - phase P1 only, change not yet archived: modified the entries named under Modified requirements; its new entries are in [Task page](task-page.md)
+- 0090-task-page - 2026-12-20 - phases P1 and P2 for comments and activity, change not yet archived: modified the entries named under Modified requirements; its new entries are in [Task page](task-page.md)

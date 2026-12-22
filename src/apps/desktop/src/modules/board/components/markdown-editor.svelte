@@ -13,6 +13,17 @@
     labelId: string;
     /** The id of the message that refuses the text, when one does. */
     errorId?: string;
+    /** What the empty editor says. */
+    placeholder?: string;
+    /** The editor of a comment: no table button and no block menu; a table
+     * that is typed or pasted still works. */
+    isCompact?: boolean;
+    /** True moves the caret into the editor when it has loaded. */
+    isFocusedOnOpen?: boolean;
+    /** True makes the text read-only, as while a comment is sent. */
+    isReadOnly?: boolean;
+    /** What the page says when a picture is pasted or dropped. */
+    pictureRefusal?: string;
     /** The new markdown after a change of the person, or null when the body is
      * back to what it was at the opening. */
     onChange: (markdown: string | null) => void;
@@ -20,7 +31,18 @@
     onOpenLink: (address: string) => void;
   }
 
-  let { markdown, labelId, errorId, onChange, onOpenLink }: Props = $props();
+  let {
+    markdown,
+    labelId,
+    errorId,
+    placeholder,
+    isCompact = false,
+    isFocusedOnOpen = false,
+    isReadOnly = false,
+    pictureRefusal = PICTURE_REFUSAL,
+    onChange,
+    onOpenLink,
+  }: Props = $props();
 
   const EDITOR_FAILURE =
     "The editor could not be loaded. Close the page and open it again.";
@@ -30,19 +52,26 @@
   // The editor is its own chunk: it loads when a page starts to edit. The
   // parameter is the id of the message that refuses the text, which changes
   // while the editor lives.
-  function mountEditor(root: HTMLElement, initialErrorId: string | undefined) {
+  interface Live {
+    errorId: string | undefined;
+    isReadOnly: boolean;
+  }
+
+  function mountEditor(root: HTMLElement, initial: Live) {
     let editor: MarkdownEditor | null = null;
-    let currentErrorId = initialErrorId;
+    let current = initial;
     let isDestroyed = false;
     const options: MarkdownEditorOptions = {
       root,
       markdown,
       labelledBy: labelId,
+      placeholder,
+      isCompact,
       onChange: (changed) => {
         notice = null;
         onChange(changed);
       },
-      onPicture: () => (notice = PICTURE_REFUSAL),
+      onPicture: () => (notice = pictureRefusal),
       onOpenLink,
     };
     void import("../services/markdown-editor")
@@ -50,13 +79,16 @@
       .then((created) => {
         if (isDestroyed) return created.destroy();
         editor = created;
-        created.setErrorId(currentErrorId);
+        created.setErrorId(current.errorId);
+        created.setEditable(!current.isReadOnly);
+        if (isFocusedOnOpen) created.focus();
       })
       .catch(() => (notice = EDITOR_FAILURE));
     return {
-      update(changedErrorId: string | undefined) {
-        currentErrorId = changedErrorId;
-        editor?.setErrorId(changedErrorId);
+      update(next: Live) {
+        current = next;
+        editor?.setErrorId(next.errorId);
+        editor?.setEditable(!next.isReadOnly);
       },
       destroy() {
         isDestroyed = true;
@@ -66,7 +98,7 @@
   }
 </script>
 
-<div use:mountEditor={errorId}></div>
+<div use:mountEditor={{ errorId, isReadOnly }}></div>
 {#if notice !== null}
   <p role="alert" class="text-ui text-bad">{notice}</p>
 {/if}
