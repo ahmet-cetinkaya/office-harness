@@ -18,7 +18,7 @@ A project holds teams and has a folder. A team has a lead and members. A role is
 Send each one with the call helper below, as: request {fields}. Name the value or the version that you read in each expected_ field.
 - Read: agent.whoami, agent.subtree, structure.read, session.list {"agent_id"}, confirmation.list, board.list, board.get {"card_id"}, schedule.list.
 - Projects and teams: project.create {"name","folder"}, project.rename, team.create {"name","project_id","lead":{"name","command"}}, team.rename.
-- Agents: agent.create {"name","command","role":{"kind":"member"}}, agent.update {"agent_id","name"}, agent.persona.set {"agent_id","persona"}.
+- Agents: agent.create {"name","command","role":{"kind":"member","parent_agent_id":"<id>"}}, agent.update {"agent_id","name"}, agent.persona.set {"agent_id","persona"}.
 - Moves: team.move, team.change_lead, agent.move. Name the value that you read in the expected_ fields.
 - Run: agent.start, agent.stop, agent.resume {"agent_id"}, agent.new_task, agent.sleep, agent.wake, directive.send {"target_agent_id","text"}.
 - Board: board.create {"title","note","status","request_key"}, board.update, board.move {"card_id","status","expected_version"}, board.delete, board.comment.add {"card_id","text"}.

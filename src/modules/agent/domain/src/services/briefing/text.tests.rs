@@ -459,7 +459,7 @@ fn the_longest_default_text_a_full_persona_and_twenty_members_cut_only_member_na
     assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
     assert!(briefing.text.starts_with(longest_default.trim_end()));
     assert!(briefing.text.contains(&persona));
-    assert!(briefing.text.contains("and 2 more."));
+    assert!(briefing.text.contains("and 3 more."));
 }
 
 #[test]

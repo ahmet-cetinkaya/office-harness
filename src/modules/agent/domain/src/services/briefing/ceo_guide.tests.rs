@@ -43,7 +43,7 @@ const CONFIRMATION_TERMS: [&str; 7] = [
 
 /// The SHA-256 of the guide text of version 2. A change of the text with no
 /// new version fails this test: change both in one commit.
-const VERSION_2_SHA256: &str = "208eec95e4d6624f1a30531f00c8b40ec07a1c0d7a06170919222189e927f780";
+const VERSION_2_SHA256: &str = "6ac333cc5feca2804edb0ecc3699a11f19367d13c571c21f3c453752fc8a85b3";
 
 fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes())

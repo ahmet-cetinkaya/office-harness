@@ -25,15 +25,6 @@ const SECRET_VALUE: &str = "value-of-the-secret";
 /// The server reads the fields before it looks at the status.
 const EXPECTED_STATE_REFUSAL: (&str, &str) = ("agent.resume", "already running");
 
-/// The one example of the guide that the server refuses today: a CEO creates
-/// a member only under a lead, and the example names no lead. The guide is
-/// fixed product copy; this goes when its text is corrected.
-const KNOWN_REFUSAL: (&str, &str, &str) = (
-    "ceo",
-    "agent.create",
-    "the caller's place allows only these child roles: lead",
-);
-
 struct Example {
     kind: String,
     fields: Map<String, Value>,
@@ -44,6 +35,7 @@ type Refused = (&'static str, String, String);
 /// The records that the values of one role's examples name.
 struct Targets {
     role: &'static str,
+    lead_id: String,
     running_agent: String,
     stopped_agent: String,
     card_to_read: String,
@@ -143,13 +135,7 @@ fn with_null_values(body: &str) -> String {
 fn with_values_of(kind: &str, fields: &mut Map<String, Value>, targets: &Targets) {
     for (name, value) in fields.iter_mut() {
         if let Value::Object(nested) = value {
-            if name == "lead" {
-                nested.insert(
-                    "name".to_owned(),
-                    json!(format!("new-lead-{}", targets.role)),
-                );
-                nested.insert("command".to_owned(), json!("claude"));
-            }
+            with_values_of_nested(name, nested, targets);
             continue;
         }
         if let Some(replacement) = value_of(kind, name, targets) {
@@ -157,6 +143,18 @@ fn with_values_of(kind: &str, fields: &mut Map<String, Value>, targets: &Targets
         } else if value.is_null() {
             *value = filler_of(name);
         }
+    }
+}
+
+/// The `lead` of `team.create` and the `role` of `agent.create`.
+fn with_values_of_nested(name: &str, fields: &mut Map<String, Value>, targets: &Targets) {
+    if name == "lead" {
+        let lead_name = json!(format!("new-lead-{}", targets.role));
+        fields.insert("name".to_owned(), lead_name);
+        fields.insert("command".to_owned(), json!("claude"));
+    }
+    if let Some(parent) = fields.get_mut("parent_agent_id") {
+        *parent = json!(targets.lead_id);
     }
 }
 
@@ -263,6 +261,7 @@ async fn targets(
     .await;
     Targets {
         role,
+        lead_id: lead_id.to_owned(),
         unused_project_id: unused["id"].as_str().expect("a project id").to_owned(),
         running_agent,
         stopped_agent,
@@ -366,8 +365,7 @@ async fn every_example_of_the_default_texts_is_accepted_from_its_role() {
     refused.extend(send_each(&fixture.lead.0, &temp_targets, vec![temp_create]).await);
     refused.extend(send_each(&fixture.ceo.0, &fixture.ceo.1, guide_examples).await);
 
-    let (role, kind, reason) = KNOWN_REFUSAL;
-    assert_eq!(refused, [(role, kind.to_owned(), reason.to_owned())]);
+    assert_eq!(refused, Vec::<Refused>::new());
     drop(fixture.client);
     fixture.office.serving.stop().await;
 }
