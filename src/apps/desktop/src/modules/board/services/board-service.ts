@@ -3,10 +3,12 @@
 import { CoreRequestError, type CoreClient } from "../../../core/api";
 import {
   readCard,
-  readCardDetails,
+  readCardPage,
   readCards,
+  readComment,
   type Card,
-  type CardDetails,
+  type CardPage,
+  type Comment,
   type CardEdit,
   type CardStatus,
 } from "../models/board";
@@ -20,6 +22,8 @@ export const CHANGE_TIMEOUT_MS = 1500;
 /** The error code of a change that got no answer in time. */
 export const NOT_CONFIRMED = "not_confirmed";
 
+const MALFORMED_COMMENT =
+  "The server answered with a comment that is unreadable.";
 const MALFORMED_ANSWER = "The server answered with a card that is unreadable.";
 const NO_ANSWER_TEXT =
   "The background server is not reachable: it did not answer in time.";
@@ -75,6 +79,12 @@ function cardChangeOf(answer: unknown, flagName: string): CardChange {
   return { card, flag: field(answer, flagName) === true };
 }
 
+function commentOf(answer: unknown): Comment {
+  const comment = readComment(field(answer, "comment"));
+  if (comment === null) throw new Error(MALFORMED_COMMENT);
+  return comment;
+}
+
 /** Rejects with `not_confirmed` when the work has no answer in time. */
 function withinTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -105,15 +115,13 @@ export function createBoardService(
     listWithinTimeout: (): Promise<Card[]> =>
       withinTimeout(listCards(), timeoutMs),
 
-    get: async (cardId: string): Promise<CardDetails> => {
-      const details = readCardDetails(
-        field(
-          await client.sendRequest("board.get", { card_id: cardId }),
-          "card",
-        ),
+    /** The card with its note, its comments, and its activity. */
+    get: async (cardId: string): Promise<CardPage> => {
+      const page = readCardPage(
+        await client.sendRequest("board.get", { card_id: cardId }),
       );
-      if (details === null) throw new Error(MALFORMED_ANSWER);
-      return details;
+      if (page === null) throw new Error(MALFORMED_ANSWER);
+      return page;
     },
 
     create: async (card: NewCard): Promise<CardChange> =>
@@ -158,6 +166,37 @@ export function createBoardService(
           card_id: cardId,
           expected_version: expectedVersion,
         }),
+        timeoutMs,
+      );
+    },
+
+    /** A comment is not a change of the card, so it names no version; it
+     * sends no request key either, which the office refuses. */
+    addComment: async (cardId: string, text: string): Promise<Comment> =>
+      commentOf(
+        await withinTimeout(
+          client.sendRequest("board.comment.add", {
+            card_id: cardId,
+            text,
+          }),
+          timeoutMs,
+        ),
+      ),
+
+    editComment: async (commentId: string, text: string): Promise<Comment> =>
+      commentOf(
+        await withinTimeout(
+          client.sendRequest("board.comment.edit", {
+            comment_id: commentId,
+            text,
+          }),
+          timeoutMs,
+        ),
+      ),
+
+    removeComment: async (commentId: string): Promise<void> => {
+      await withinTimeout(
+        client.sendRequest("board.comment.delete", { comment_id: commentId }),
         timeoutMs,
       );
     },

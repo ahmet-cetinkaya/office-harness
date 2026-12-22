@@ -43,6 +43,7 @@ const RESULT = {
   agents_held: [],
   holds_in_force: true,
   secrets_not_carried: true,
+  card_data_not_carried: ["comments", "activity", "attachments"],
   left_to_do: ["Start the agents you need."],
 };
 const REFUSED_FILE = new CoreRequestError(

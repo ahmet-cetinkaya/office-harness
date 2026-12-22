@@ -79,6 +79,7 @@ export interface ImportResult {
   agents_held: AgentHeld[];
   holds_in_force: boolean;
   secrets_not_carried: boolean;
+  card_data_not_carried: string[];
   left_to_do: string[];
 }
 
@@ -128,6 +129,12 @@ export function sizeText(bytes: number): string {
 /** A link that did not come, such as "Fix login: assignee Ana". */
 export function linkText(link: NotCarriedLink): string {
   return `${link.record}: ${link.role} ${link.name}`;
+}
+
+/** A list as one phrase, such as "comments, activity, and attachments". */
+export function listText(items: string[]): string {
+  if (items.length < 3) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
 export function readPreparedExport(value: unknown): PreparedExport {
@@ -211,6 +218,7 @@ export function readImportResult(value: unknown): ImportResult {
     }),
     holds_in_force: readBoolean(fields.holds_in_force),
     secrets_not_carried: readBoolean(fields.secrets_not_carried),
+    card_data_not_carried: readTextList(fields.card_data_not_carried),
     left_to_do: readTextList(fields.left_to_do),
   };
 }

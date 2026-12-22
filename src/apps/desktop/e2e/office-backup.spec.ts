@@ -71,6 +71,7 @@ const RESULT = {
   agents_held: [],
   holds_in_force: true,
   secrets_not_carried: true,
+  card_data_not_carried: ["comments", "activity", "attachments"],
   left_to_do: ["Start the agents you need."],
 };
 
@@ -210,6 +211,10 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     const result = page.getByRole("dialog", { name: "Office imported" });
     await expect(result).toContainText("Start the agents you need.");
     await expect(result).toContainText(`${IMPORTED_NAME}: API_KEY`);
+    await expect(
+      result.getByRole("heading", { name: "Card data that did not come" }),
+    ).toBeVisible();
+    await expect(result).toContainText("comments, activity, and attachments");
     await expect(liveRegion(page, "The office was imported")).toHaveCount(1);
     await pressButton(result.locator("[data-dialog-footer]"), "Close");
 

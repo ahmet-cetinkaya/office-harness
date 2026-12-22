@@ -8,7 +8,7 @@ A card of the task board opens from anywhere on it, reads well at a glance, and 
 
 Change specs merged here, in part:
 
-- [0090-task-page](../changes/active/0090-task-page/SPEC.md), phase P1 (US1 to US4, FR-001 to FR-006). P1 is merged. The phases P2 (comments, activity, and attachments) and P3 (page extras) follow, and the change stays under `changes/active/` until the last one.
+- [0090-task-page](../changes/active/0090-task-page/SPEC.md), phase P1 (US1 to US4, FR-001 to FR-006) and phase P2 for comments and activity (US5, US6, FR-007 to FR-009). P1 is merged. The attachments of P2 (US7) and the phase P3 (page extras) follow, and the change stays under `changes/active/` until the last one.
 
 0090 modifies entries of [Task board](task-board.md); the final text of each is there.
 
@@ -16,7 +16,7 @@ Change specs merged here, in part:
 
 - An id such as `0090/FR-001` names the requirement `FR-001` of change 0090.
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
-- A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry. Ids of 0090 that this file does not hold yet (FR-007 and the later ones, US5 and the later stories, A5 to A8, A10, A12, and A13) come with the later phases, and a text here that names one is to be read with that in mind.
+- A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry. Ids of 0090 that this file does not hold yet (FR-010 and the later ones, US7 and the later stories, A6, A10, and A13) come with the later phases, and a text here that names one is to be read with that in mind.
 - Requirements removed by a later change: none.
 - Modified requirements: none in this file. The entries that 0090 modifies in other files are in [Task board](task-board.md).
 
@@ -32,11 +32,11 @@ Changes of other capabilities that this file names:
 - 0076: [Office mascots in the small icons](office-scene.md)
 - 0083: [Theme palettes](app-appearance.md)
 
-## Change 0090: The task as a page, with a markdown body (phase P1)
+## Change 0090: The task as a page, with a markdown body, comments, and activity (phases P1 and P2)
 
 ### Intent
 
-A card of the task board (0027 to 0030) holds a title, a plain-text note, a status, a project, and an assignee. It opens only from its title, in a dialog that reads like a form. This part of the change gives the board a card that opens from anywhere on it and reads well at a glance, a task that opens as a page (title, property rows, body), and a body that is markdown and is edited with a markdown editor, and keeps every safety rule of the board as it is. The comments, the activity, and the attachments of a card come with the later phases of the change.
+A card of the task board (0027 to 0030) holds a title, a plain-text note, a status, a project, and an assignee. It opens only from its title, in a dialog that reads like a form. This part of the change gives the board a card that opens from anywhere on it and reads well at a glance, a task that opens as a page (title, property rows, body), and a body that is markdown and is edited with a markdown editor, and keeps every safety rule of the board as it is. The comments and the activity of a card come with phase P2, and the attachments with a later phase of the change.
 
 ### Requirements
 
@@ -47,7 +47,11 @@ A card of the task board (0027 to 0030) holds a title, a plain-text note, a stat
 - **0090/FR-005** (US4): THE SYSTEM SHALL render the body and every comment as markdown and, in the rendered text, in the markdown editor, and in text that the person pastes into the editor: SHALL show raw HTML, scripts, and event attributes as text and keep no HTML from a paste; SHALL run no script and load no resource from the network or the disk; SHALL show every image as its text and its address, never as a picture, and send an image paste to the attachment flow (FR-010), never into the text; SHALL make a link only of an address with the scheme `http`, `https`, or `mailto`, show its address on hover and focus, and WHEN the person activates it, open it with the system browser or mail program and never navigate the app window; SHALL show every other address as text; SHALL show a single line break as a line break; SHALL show each bidirectional format character and zero-width character of a text that an agent wrote in visible form, without a change of the kept text; and SHALL keep the direction characters of one text from changing the order of another text (0027/FR-003). The desktop app's own process SHALL open with the system program only an address with the scheme `http`, `https`, or `mailto`, whatever the page asks it to open, and SHALL refuse every other address.
 - **0090/FR-006** (US4): THE SYSTEM SHALL keep the note of every card made before this change unchanged as its body, byte for byte, SHALL rewrite no kept note, and SHALL show every word of a plain-text note (each run of letters) in the rendered body in the order of the kept text; the shown text MAY differ from the kept text where markdown marks apply.
 
-0090 also modifies entries of 0027 and 0029; their final text is in [Task board](task-board.md). The requirements FR-007 to FR-016 of 0090 (comments, activity, attachments, and page extras) come with the later phases.
+- **0090/FR-007** (US5): WHEN the person posts a comment on a card, THE SYSTEM SHALL keep it only IF its text meets the text rules of a note with at most 4,000 characters and is not blank, and the card holds fewer than 500 comments; IF a rule breaks, THEN THE SYSTEM SHALL keep nothing, name the rule, and keep the typed text; THE SYSTEM SHALL show the comments of a card oldest first, each with its author and its time on a line that the office writes outside the rendered text, so that no comment text can show as an author, and its rendered text (FR-005), in every open window within 2 seconds; SHALL let the person edit and delete their own comments and delete an agent's comment after a confirmation that names the author; SHALL NOT let a comment change the card version or count as a change of the card for 0028/FR-001; and SHALL announce a comment that the person posted in a window once in that window (0027/FR-010) and no comment of an agent.
+- **0090/FR-008** (US5): THE SYSTEM SHALL let a board agent, and the card assignee agent whatever its role, read the card with its comments (each with the ids of the agents that it mentions) and add a comment to it on its own connection, and SHALL let the card assignee agent list the cards of which it is the assignee, without their bodies; each under the rules of FR-007, the holds of 0007, and the rate limit for board changes (0007/FR-007, each kept comment one board change); IF any other agent asks to read or list a card or to comment on it, an archived agent asks (0044/FR-004), or an agent asks to edit or delete a comment, THEN THE SYSTEM SHALL refuse it, tell the agent the reason, and record the refusal (0002/FR-009); and an agent comment SHALL type nothing into any terminal, set no task text, and add no Needs you item and no notification.
+- **0090/FR-009** (US6): THE SYSTEM SHALL keep for each card its activity: one entry for its creation, each change of its title, body, status, project, or assignee (an office clear of 0029/FR-003 included), each attachment added or removed, each copy of an attachment that an agent got (FR-012), and each comment removed, each with what changed (for a move, the old and the new column; for the body, only that it changed), who did it (the person, an agent by its name then, or the office), and the time; SHALL show it newest first in the card page, at most the last 500 entries; and SHALL start the activity of a card made before this change with one entry that says that its earlier history was not kept.
+
+0090 also modifies entries of 0002, 0007, 0026, 0027, 0028, 0029, 0030, and 0061; the final text of those of the task board is in [Task board](task-board.md), and the others are in their own living files. The requirements FR-010 to FR-016 of 0090 (attachments and page extras) come with the later phases.
 
 ### Preserved behaviors
 
@@ -67,6 +71,10 @@ A card of the task board (0027 to 0030) holds a title, a plain-text note, a stat
 | Board agent, card version, changer, board change | As defined in 0030. |
 | Saw | As defined in 0028. |
 | Assignee, card project | As defined in 0029. |
+| Comment | A text that the person or an agent adds to a card, with its author and its time (FR-007, FR-008). |
+| Author | Who added a comment: the person, or an agent by the name that it had when it added the comment. |
+| Card assignee agent | The agent that is the assignee of a card at the moment of a request. |
+| Activity | The list of what happened to one card: its creation, each change of a field, each move, each attachment added or removed, and each comment removed, with who did it and when (FR-009). |
 | Card page | What opens when the person opens a card: the card shown as a page with its title, its property rows, its body, and its attachments, comments, and activity (FR-003). It replaces the card details of 0027 and the edit form of 0029 for an existing card. |
 | Property row | One line of the card page that shows one field of the card with its name: Status, Assignee, Project, Last changed, Created. |
 | Body | The note of a card (0027), read and written as markdown (FR-004). It keeps the text rules of a note. |
@@ -78,11 +86,13 @@ A card of the task board (0027 to 0030) holds a title, a plain-text note, a stat
 
 ### User experience
 
-- **Flow:** the person opens the Tasks view. Each card shows its title, an excerpt, the assignee with a picture, the project chip under All projects, and its last change. A click anywhere on a card, or Enter, opens the card page in the middle of the window: the title as a large heading, then the property rows as a two-column list of name and value, then the body. Edit makes the title and the body editable with the markdown editor in place; Save and Cancel sit at the end of the body. The page closes with Escape or Close.
+- **Flow:** the person opens the Tasks view. Each card shows its title, an excerpt, the assignee with a picture, the project chip under All projects, the count of its comments when not 0, and its last change. A click anywhere on a card, or Enter, opens the card page in the middle of the window: the title as a large heading, then the property rows as a two-column list of name and value, then the body, then Comments (with a comment box at the end) and Activity. Edit makes the title and the body editable with the markdown editor in place; Save and Cancel sit at the end of the body. The page closes with Escape or Close.
 - **States:**
   - Card: plain, hover, focus, being dragged, kept but not visible under this project (0029/FR-010).
   - Page loading: "Loading the task"; page failed: "The task could not be read" with Retry.
   - Body: rendered; empty ("No description. Add one"); in edit; refused (field and rule named); conflict (reason, typed text kept).
+  - Comments: none ("No comments yet"); list; posting; refused (rule named); the cap reached (500, posting off with the reason).
+  - Activity: list; earlier history not kept (first entry); older entries removed ("Older entries were removed; the last 500 are shown.").
   - Discard question for an unsaved edit.
 - **Accessibility:** the whole card is a pointer target, and its title stays the one keyboard stop of the card with the card's description (0027 today). The page is a dialog with the title as its name; focus goes to the title on open and back to the card on close. Each section has a heading. The editor is a labelled multi-line text box that does not trap Tab. Rendered links say that they open outside the app. Every state shows as text (0001/FR-028). Text contrast is at least 4.5:1 in both themes (FR-002). The page reflows at 360 px width and at 200% zoom with no sideways scroll.
 - **Themes:** every new element takes its colors from the theme tokens of the app (0083), in the Light and the Dark mode, with no fixed color.
@@ -91,9 +101,11 @@ A card of the task board (0027 to 0030) holds a title, a plain-text note, a stat
 
 | Entity | Represents | Key attributes | Identity and relationships |
 | --- | --- | --- | --- |
-| Card (extends 0027, 0029, 0030) | One task on the board. | adds: creation time, time of the last change; the note is read as markdown (the body) | As in 0027. |
+| Card (extends 0027, 0029, 0030) | One task on the board. | adds: creation time, time of the last change, comment count; the note is read as markdown (the body) | As in 0027. Owns its comments and activity; they go with it on delete. |
+| Comment | One comment on a card. | text (markdown, at most 4,000 characters), author (person or agent name then), time, edited time, ids of the mentioned agents | Unique id. Belongs to one card, at most 500 per card. Does not change the card version. |
+| Activity entry | One thing that happened to a card. | kind (created, title, body, status, project, assignee, comment removed; attachment added and removed come with the attachments), old and new value where it applies (not the body text), actor (person, agent name then, office), time | Belongs to one card; the last 500 are shown. |
 
-The comment count and the attachment count of a card, and the entities Comment, Activity entry, and Attachment, come with the later phases.
+The card keeps a comment count; the attachment count and the entity Attachment come with the later phases.
 
 ### Success criteria
 
@@ -103,6 +115,8 @@ The comment count and the attachment count of a card, and the entities Comment, 
 - **0090/SC-004:** A body with each of the 9 elements of US4/S2 renders each one (9 of 9); `board.get` answers the kept markdown byte for byte (1 of 1); opening and closing the editor of a card with no edit sends 0 body changes, and a body that an agent wrote stays byte for byte the same after the person changes only the title (1 of 1).
 - **0090/SC-005:** Each of 10 hostile texts (a `script` element, an `img` with `onerror`, an `iframe`, a `javascript:` link, a `data:` link, a `file:` link, an image from `https`, a `style` element, an HTML comment that hides text, and a bidi override) is shown as a body, as a comment, and in the editor: 30 of 30 run nothing, raw markup shows as text, and the request record of the web view shows 0 requests to the network and 0 to the disk; a paste of the same 10 as HTML into the editor keeps 0 HTML elements (10 of 10); an `https` link opens in the system browser and the app window keeps its page (1 of 1); a request of the page to open a `file:` and a `javascript:` address is refused by the desktop app's own process (2 of 2).
 - **0090/SC-006:** 20 notes made before this change, with single line breaks, lines that start with `-`, `#`, or `1.`, and text with `*` and `_`, keep 20 of 20 kept texts byte for byte, and for 20 of 20 every run of letters of the kept text appears in the rendered text in the same order.
+- **0090/SC-007:** The person, a board agent, and a card assignee agent each post a comment: 3 of 3 show in a second window within 2 seconds with author and time; an open body edit in that second window still saves (1 of 1, no conflict); a comment of 4,001 characters, a blank comment, and the 501st comment are refused with the rule named (3 of 3); 3 requests of a member that is not the assignee are refused and recorded (3 of 3); agent comments add 0 Needs you items, 0 notifications, 0 terminal inputs, and 0 announcements.
+- **0090/SC-008:** After a card is made, moved, its assignee changed by a board agent, its body edited, an attachment added and removed, and a comment removed, Activity holds 7 entries, newest first, each with the change, the actor, and the time, and the body entry holds no body text; a card made before this change starts with the "not kept" entry (1 of 1).
 
 ### Edge cases
 
@@ -111,11 +125,20 @@ The comment count and the attachment count of a card, and the entities Comment, 
 | A card has no body, no comments, no attachments. | Empty | Each section shows its empty text; the card shows no excerpt and no counts (FR-002, FR-003). |
 | A body holds only markdown marks (for example `---` or `#`). | Boundary | It renders as the element it is; the excerpt shows nothing for it. |
 | A body of 8,192 characters with a large table. | Boundary | It renders; the table scrolls inside its own box and the page does not scroll sideways. |
+| The person edits the body while an agent comments on the card. | Concurrent | Both are kept; a comment does not change the card version (FR-007). |
 | A body or a comment holds raw HTML, a script, or a hostile link. | Invalid | Shown as text, nothing runs, nothing loads (FR-005). |
 | A body holds a link to an attachment of the card, or an image. | Boundary | Shown as text with its address, never as a picture (FR-005, A9). |
+| The assignee of a card changes while that agent comments. | Boundary | Each request is judged by the assignee at that request (0030/A1). |
+| An agent that wrote comments is renamed or deleted. | Boundary | The comments keep the name it had (as the changer, 0030/FR-005). |
 | The person edits the body while an agent edits it. | Concurrent | The first kept change wins; the other is refused under 0028/FR-001 with the typed text kept. |
 | The card is deleted while its page is open. | Concurrent | The page says that the card was deleted (by whom when an agent), offers to copy the typed text, and closes on the person's choice. |
 | A body or a comment of an agent holds a bidi override or a zero-width character. | Invalid | Shown in visible form; the kept text is not changed (FR-005). |
+| An agent comments 21 times in 60 seconds. | Failure | The 21st is refused by the rate limit and recorded (FR-008). |
+| A comment of an agent starts with a line that reads like an author ("You, 5 minutes ago"). | Invalid | The office writes the author line outside the rendered text, so the comment shows as text under the agent's name (FR-007). |
+| The card assignee agent is archived. | Boundary | Its requests are refused as every request of an archived agent is (0044/FR-004, FR-008). |
+| The server is not reachable when the person posts a comment. | Failure | The comment is not shown as kept; the typed text stays and the reason shows (0028/FR-002). |
+| A member that is not the assignee asks to read a card. | Unauthorized | Refused and recorded (FR-008). |
+| The office restores a backup. | Boundary | Comments, activity, and attachments are not carried in this change, and the export and import results say so; the attachment total starts at 0 (A8, 0061/FR-008 as modified). |
 
 ### Assumptions
 
@@ -123,9 +146,12 @@ The comment count and the attachment count of a card, and the entities Comment, 
 - **0090/A2:** A single line break shows as a line break (as on common code hosts), so that plain notes made before this change read as before without a rewrite (FR-006).
 - **0090/A3:** The editor shows formatting while the person types (a what-you-see editor) and keeps markdown text; a markdown source view is not part of this change. The library choice is in [research.md](../changes/active/0090-task-page/research.md). The plan checks that the editor keeps the marks of lines that the person did not touch; it cannot, and Notes from Deviations records that as a deviation of FR-004.
 - **0090/A4:** The card page opens in the middle of the window over the board, as the dialogs of the app do (0045); the owner picks the final place from the mockup of the plan.
+- **0090/A5:** The card assignee agent may list the cards of which it is the assignee, and read only those cards and their comments, and add comments; it may not edit, move, or delete a card. Its comments reach every board agent, outside the agent tree of 0002; this is accepted, because the work of a task belongs on the task and the member still cannot change the card. Decision Q1.
 - **0090/A7:** Comments, activity, and attachments of a card are read when its page opens, like the note today (0027 D6); `board.list` adds only the two counts and, for the person's windows, the start of the note (Notes from Deviations).
+- **0090/A8:** The office backup of 0061 does not carry comments, activity, or attachments in this change; a restored office has cards without them, and the export and import results tell the person so (0061/FR-008 as modified), so nothing is lost without notice. A later format version of the backup carries them; it is a follow-up item of this change.
 - **0090/A9:** An attached image shows in the Attachments section, not inside the body; a link from the body to an attachment is a later change.
 - **0090/A11:** Times show as relative text ("5 minutes ago") with the full date and time for assistive technology and on hover.
+- **0090/A12:** Text that an agent writes on the board is cleaned of secret values before it is kept (0026/FR-012 as modified).
 
 ### Out of scope
 
@@ -134,6 +160,9 @@ The comment count and the attachment count of a card, and the entities Comment, 
 - Linking a card to a task session of 0052.
 - Images inside the body, and links from the body to attachments (A9).
 - Search of bodies, comments, and attachments.
+- Reactions on comments, threads of replies, and comment edits by agents.
+- Carrying comments, activity, and attachments in the office backup (A8).
+- Notifications and Needs you items for comments (PB-2; decision Q4).
 - Split: proposed 0090 (card, page, and markdown body: US1 to US4), 0091 (comments and activity: US5, US6), 0092 (attachments: US7), and 0093 (page extras: US8 to US11), shipped in that order; kept as one at the owner's request for one spec with stories that ship in phases. The plan ships one phase per pull request in the order P1 (US1 to US4), P2 (US5, US6), P2 (US7), P3 (US8 to US11).
 
 The Out of scope lines of the later phases are added with them.
@@ -142,11 +171,13 @@ The Out of scope lines of the later phases are added with them.
 
 - **0090/FR-004, Deviation 1:** an edit of the body may rewrite the marks of lines that the person did not touch; an untouched body is never sent and stays byte for byte. Found by the plan checks: the pinned editor has no `preserveSource` option. The rewrite covers marks only: in the round trip of 30 texts, no run of letters was lost.
 - **0090/FR-002, A7, Deviation 4:** the board list and the card change event carry `body_start`, the first 300 characters of the note, cut on a character boundary, for the person's windows only; the full note stays out of the list, and the agent `board.list` and its answers do not change (0090/PB-5: a field is only added). Reason: FR-002 asks for an excerpt on each card, and the list carried no note to make it from. Decided on the owner's behalf, 2026-12-20.
-- **Phase P1 and the counts.** Until the later phases ship, a card has no comments and no attachments, so the counts of FR-002 and the sections Attachments, Comments, and Activity of FR-003 do not show yet. The parts of SC-002 and SC-003 that name them are proven when those phases ship.
+- **Phase P2 and the attachments.** Until the attachments ship, a card has no attachments, so the attachment count of FR-002 and the section Attachments of FR-003 do not show yet. The parts of SC-002 and SC-003 that name them are proven when they ship. In the same way the activity entries for an attachment added or removed or copied (FR-009) and the 7 entries of SC-008 (5 until then) come with them.
+- **0090/FR-009, Deviation 3:** the activity of a card keeps only its last 500 entries; older entries, its creation entry included, are removed, and the card page says "Older entries were removed; the last 500 are shown." when that happened. Accepted by the plan gate on the owner's behalf, 2026-12-20. Reason: storage stays bounded under the rate limit for agent board changes, and the page shows at most 500 entries anyway.
+- **0090/FR-007, announcements.** Only the window that posted a comment announces it, once, and the event of the office that follows adds no announcement; no comment of an agent is announced.
 - **Edge cases, user stories, and the clarifications** are in the change spec.
 
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.
 
-- 0090-task-page - 2026-12-20 - phase P1 only (FR-001 to FR-006); the change is not archived yet, and its phases P2 and P3 follow; modified entries of 0027 and 0029, whose final text is in [Task board](task-board.md)
+- 0090-task-page - 2026-12-20 - phase P1 (FR-001 to FR-006) and phase P2 for comments and activity (FR-007 to FR-009); the change is not archived yet, and the attachments of P2 and the phase P3 follow; modified entries of 0027, 0028, 0029, and 0030, whose final text is in [Task board](task-board.md), and of 0002, 0007, 0026, and 0061, in their own living files

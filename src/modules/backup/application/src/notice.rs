@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /// Kinds of data that the file never holds (SPEC: What the file carries).
-const NOT_HELD_KINDS: [&str; 9] = [
+const NOT_HELD_KINDS: [&str; 10] = [
     "secrets and their grants",
     "environment values (the names are kept, every value is empty)",
     "the secret store key and the office token",
@@ -9,6 +9,7 @@ const NOT_HELD_KINDS: [&str; 9] = [
     "sessions, CLI session ids, and stored terminal output",
     "the action record, Needs you items, and notifications",
     "state of a running office: office hold, queued directives and reports, schedule run history, open task deliveries",
+    "card comments, card activity, and card attachments (the attachment folder too)",
     "temps and finished temp entries",
     "settings of this machine: editor command, shortcuts, terminal look, last view",
 ];

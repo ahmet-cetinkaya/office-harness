@@ -175,6 +175,173 @@ export function readCards(result: unknown): Card[] {
     .filter((card): card is Card => card !== null);
 }
 
+/** The most comments that a card holds (0090/FR-007). */
+export const COMMENT_CAP = 500;
+
+/** Who wrote a comment; the office writes the author apart from the text, so
+ * no comment text can pass as an author (0090/FR-007). */
+export type CommentAuthor =
+  { kind: "person" } | { kind: "agent"; id: string; name: string };
+
+export interface Comment {
+  id: string;
+  cardId: string;
+  /** Markdown, rendered like a body (0090/FR-005). */
+  text: string;
+  author: CommentAuthor;
+  createdAt: number | null;
+  /** When the person last edited it, or null when it was never edited. */
+  editedAt: number | null;
+}
+
+export type ActivityKind =
+  | "history_not_kept"
+  | "created"
+  | "title"
+  | "body"
+  | "status"
+  | "project"
+  | "assignee"
+  | "comment_removed";
+
+const ACTIVITY_KINDS: readonly string[] = [
+  "history_not_kept",
+  "created",
+  "title",
+  "body",
+  "status",
+  "project",
+  "assignee",
+  "comment_removed",
+] satisfies ActivityKind[];
+
+/** One entry of the activity of a card; it never holds body text. */
+export interface ActivityEntry {
+  /** Rises with each entry of the card, so it orders them. */
+  id: number;
+  kind: ActivityKind;
+  oldValue: string | null;
+  newValue: string | null;
+  actor: Changer;
+  at: number | null;
+}
+
+/** What `board.get` answers for the person's window. */
+export interface CardPage {
+  card: CardDetails;
+  comments: Comment[];
+  /** Newest first. */
+  activity: ActivityEntry[];
+  /** True when older entries were removed to keep the last 500. */
+  isActivityTrimmed: boolean;
+}
+
+function readCommentAuthor(value: unknown): CommentAuthor | null {
+  if (!isRecord(value)) return null;
+  if (value.kind === "person") return { kind: "person" };
+  if (
+    value.kind === "agent" &&
+    typeof value.id === "string" &&
+    typeof value.name === "string"
+  ) {
+    return { kind: "agent", id: value.id, name: value.name };
+  }
+  return null;
+}
+
+/** A comment from its wire form, or null when it is malformed. */
+export function readComment(value: unknown): Comment | null {
+  if (!isRecord(value)) return null;
+  const author = readCommentAuthor(value.author);
+  if (
+    typeof value.id !== "string" ||
+    typeof value.card_id !== "string" ||
+    typeof value.text !== "string" ||
+    author === null
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    cardId: value.card_id,
+    text: value.text,
+    author,
+    createdAt: timeOf(value.created_at),
+    editedAt: timeOf(value.edited_at),
+  };
+}
+
+/** The comments of a list, in the order sent; malformed ones are left out. */
+export function readComments(value: unknown): Comment[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(readComment)
+    .filter((comment): comment is Comment => comment !== null);
+}
+
+export function readActivityEntry(value: unknown): ActivityEntry | null {
+  if (!isRecord(value)) return null;
+  const actor = readChanger(value.actor);
+  if (
+    typeof value.id !== "number" ||
+    typeof value.kind !== "string" ||
+    !ACTIVITY_KINDS.includes(value.kind) ||
+    actor === null
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    kind: value.kind as ActivityKind,
+    oldValue: typeof value.old_value === "string" ? value.old_value : null,
+    newValue: typeof value.new_value === "string" ? value.new_value : null,
+    actor,
+    at: timeOf(value.at),
+  };
+}
+
+/** The entries of an activity list; malformed ones are left out. */
+export function readActivity(value: unknown): ActivityEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(readActivityEntry)
+    .filter((entry): entry is ActivityEntry => entry !== null);
+}
+
+/** The card page of a `board.get` answer, or null when its card is malformed. */
+export function readCardPage(answer: unknown): CardPage | null {
+  if (!isRecord(answer)) return null;
+  const card = readCardDetails(answer.card);
+  if (card === null) return null;
+  return {
+    card,
+    comments: readComments(answer.comments),
+    activity: readActivity(answer.activity),
+    isActivityTrimmed: answer.activity_trimmed === true,
+  };
+}
+
+/** The comments with this one: a known comment is replaced in place, a new
+ * one goes last (oldest first). */
+export function withComment(comments: Comment[], comment: Comment): Comment[] {
+  return comments.some((known) => known.id === comment.id)
+    ? comments.map((known) => (known.id === comment.id ? comment : known))
+    : [...comments, comment];
+}
+
+export function withoutComment(comments: Comment[], id: string): Comment[] {
+  return comments.filter((comment) => comment.id !== id);
+}
+
+/** The activity with this entry, newest first, and each entry once. */
+export function withActivityEntry(
+  entries: ActivityEntry[],
+  entry: ActivityEntry,
+): ActivityEntry[] {
+  if (entries.some((known) => known.id === entry.id)) return entries;
+  return [entry, ...entries].sort((first, second) => second.id - first.id);
+}
+
 export function columnLabel(status: CardStatus): string {
   return COLUMNS.find((column) => column.status === status)?.label ?? status;
 }
@@ -315,6 +482,15 @@ export function countText(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+/** What the confirmation of a card delete says is lost with the card. */
+export function deleteBodyText(card: Card): string {
+  const comments =
+    card.commentCount > 0
+      ? ` with its ${countText(card.commentCount, "comment")}`
+      : "";
+  return `The card${comments} leaves the board in every window. It cannot be undone.`;
+}
+
 /** The first letters of the first two words of a name, in upper case. */
 export function initialsOf(name: string): string {
   return name
@@ -333,6 +509,10 @@ export function savedText(title: string, fields: readonly string[]): string {
 
 export function deletedText(title: string): string {
   return `${title}, deleted`;
+}
+
+export function commentAddedText(title: string): string {
+  return `Comment added to ${title}`;
 }
 
 export function deletedByAgentText(name: string, title: string): string {
@@ -419,6 +599,13 @@ export function addRefusedText(title: string, reason: string): string {
 export function addNotConfirmedText(title: string, reason: string): string {
   return `Not confirmed: ${title} may not have been added. ${reason}`;
 }
+
+/** What the comment box says after a post got no answer: a comment has no
+ * request key, so a second post is not a safe check. */
+export const COMMENT_NOT_CONFIRMED_HINT =
+  "The comment may have been kept. Look in Comments before you post it again.";
+
+export const COMMENT_PICTURE_REFUSAL = "A picture cannot go into a comment";
 
 /** What a form says after a new card got no answer. */
 export const ADD_NOT_CONFIRMED_HINT =

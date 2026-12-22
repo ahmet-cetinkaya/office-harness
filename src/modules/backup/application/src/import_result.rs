@@ -24,6 +24,9 @@ const ROLE_TARGET: &str = "target";
 const ROLE_PARENT: &str = "parent";
 const ROLE_MAKER: &str = "maker";
 
+/// The card data that the file never holds (0090/D17).
+const CARD_DATA_NOT_CARRIED: [&str; 3] = ["comments", "activity", "attachments"];
+
 const LEFT_START_AGENTS: &str =
     "Start the agents you need. Every agent is stopped and starts a new session.";
 const LEFT_CREATE_SECRETS: &str =
@@ -52,6 +55,7 @@ pub struct ImportResult {
     pub agents_held: Vec<AgentHeld>,
     pub holds_in_force: bool,
     pub secrets_not_carried: bool,
+    pub card_data_not_carried: Vec<String>,
     pub left_to_do: Vec<String>,
 }
 
@@ -115,6 +119,7 @@ impl ImportResult {
             agents_held,
             holds_in_force: outcome.holds_in_force,
             secrets_not_carried: true,
+            card_data_not_carried: CARD_DATA_NOT_CARRIED.map(str::to_owned).to_vec(),
             left_to_do: Vec::new(),
         };
         result.left_to_do = result.what_is_left_to_do();

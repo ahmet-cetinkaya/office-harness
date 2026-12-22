@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use board_domain::{CARD_CAP, NOTE_MAX_CHARS, TITLE_MAX_CHARS};
+use board_domain::{
+    ACTIVITY_CAP, ActivityKind, CARD_CAP, CommentAuthor, CommentText, NOTE_MAX_CHARS,
+    TITLE_MAX_CHARS,
+};
 
 use super::*;
 use crate::persistence::{LEDGER_TABLE, SCRIPTS};
@@ -57,9 +60,9 @@ fn memory_repository() -> BoardRepository {
 }
 
 #[test]
-fn the_ledger_has_its_own_name_and_three_scripts() {
+fn the_ledger_has_its_own_name_and_four_scripts() {
     assert_eq!(LEDGER_TABLE, "board_schema_version");
-    assert_eq!(SCRIPTS.len(), 3);
+    assert_eq!(SCRIPTS.len(), 4);
 }
 
 #[test]
@@ -330,6 +333,7 @@ fn a_database_at_script_one_upgrades_with_the_person_as_changer() {
         .expect("old card");
     connection.execute_batch(SCRIPTS[1]).expect("script two");
     connection.execute_batch(SCRIPTS[2]).expect("script three");
+    connection.execute_batch(SCRIPTS[3]).expect("script four");
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let card = repository
         .get(CardId::from_u128(1))
@@ -435,4 +439,431 @@ fn a_card_stored_without_times_reads_both_as_none() {
         .expect("card");
     assert_eq!((summary.created_at, summary.changed_at), (None, None));
     assert_eq!((card.created_at, card.changed_at), (None, None));
+}
+
+fn title_patch(title: &str) -> CardPatch {
+    CardPatch {
+        title: Some(CardTitle::parse(title).expect("title")),
+        ..CardPatch::default()
+    }
+}
+
+/// The kinds of the activity of a card, oldest first.
+fn kinds_of(repository: &BoardRepository, id: CardId) -> Vec<ActivityKind> {
+    let mut kinds: Vec<ActivityKind> = repository
+        .activity(id)
+        .expect("activity")
+        .entries
+        .iter()
+        .map(|entry| entry.kind)
+        .collect();
+    kinds.reverse();
+    kinds
+}
+
+fn new_comment(card_id: CardId, text: &str) -> NewComment {
+    NewComment {
+        id: CommentId::generate(),
+        card_id,
+        text: CommentText::parse(text).expect("text"),
+        author: CommentAuthor::Person,
+        mention_ids: Vec::new(),
+    }
+}
+
+fn row_count(repository: &BoardRepository, table: &str, id: CardId) -> i64 {
+    repository
+        .connection()
+        .query_row(
+            &format!("SELECT COUNT(*) FROM {table} WHERE card_id = ?1"),
+            params![id.to_string()],
+            |row| row.get(0),
+        )
+        .expect("count")
+}
+
+#[test]
+fn insert_keeps_a_created_entry_for_the_changer() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&NewCard {
+            changer: Changer::Agent {
+                name: "Ada".to_owned(),
+            },
+            ..new_card(1, CardStatus::Todo)
+        })
+        .expect("insert");
+    let activity = repository.activity(card.id).expect("activity");
+    assert!(!activity.trimmed);
+    assert_eq!(activity.entries.len(), 1);
+    let entry = &activity.entries[0];
+    assert_eq!(entry.kind, ActivityKind::Created);
+    assert_eq!(
+        entry.actor,
+        Changer::Agent {
+            name: "Ada".to_owned()
+        }
+    );
+    // The entry is written after the card in the same transaction, so a
+    // millisecond may pass between them.
+    assert!(Some(entry.at) >= card.created_at);
+}
+
+#[test]
+fn an_update_keeps_one_entry_per_changed_field_and_none_for_the_same_value() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    let patch = CardPatch {
+        title: Some(CardTitle::parse("renamed").expect("title")),
+        note: Some(CardNote::parse("another note").expect("note")),
+        status: Some(CardStatus::Done),
+        project_id: Some(Some("project-1".to_owned())),
+        assignee_id: Some(None),
+    };
+    repository
+        .update(card.id, &patch, &Changer::Person)
+        .expect("update");
+    assert_eq!(
+        kinds_of(&repository, card.id),
+        [
+            ActivityKind::Created,
+            ActivityKind::Title,
+            ActivityKind::Body,
+            ActivityKind::Status,
+            ActivityKind::Project,
+        ]
+    );
+    repository
+        .update(card.id, &title_patch("renamed"), &Changer::Person)
+        .expect("same title");
+    assert_eq!(
+        repository
+            .activity(card.id)
+            .expect("activity")
+            .entries
+            .len(),
+        5
+    );
+}
+
+#[test]
+fn each_entry_holds_the_old_and_new_value_and_the_body_entry_holds_no_text() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    let patch = CardPatch {
+        title: Some(CardTitle::parse("renamed").expect("title")),
+        note: Some(CardNote::parse("secret body text").expect("note")),
+        status: Some(CardStatus::Doing),
+        ..CardPatch::default()
+    };
+    repository
+        .update(card.id, &patch, &Changer::Person)
+        .expect("update");
+    let values: Vec<_> = repository
+        .activity(card.id)
+        .expect("activity")
+        .entries
+        .into_iter()
+        .rev()
+        .skip(1)
+        .map(|entry| (entry.kind, entry.old_value, entry.new_value))
+        .collect();
+    assert_eq!(
+        values,
+        [
+            (
+                ActivityKind::Title,
+                Some("card 1".to_owned()),
+                Some("renamed".to_owned())
+            ),
+            (ActivityKind::Body, None, None),
+            (
+                ActivityKind::Status,
+                Some("todo".to_owned()),
+                Some("doing".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_move_keeps_one_status_entry_with_the_two_columns() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    repository
+        .update(
+            card.id,
+            &status_patch(CardStatus::Blocked),
+            &Changer::Person,
+        )
+        .expect("move");
+    let newest = repository
+        .activity(card.id)
+        .expect("activity")
+        .entries
+        .remove(0);
+    assert_eq!(newest.kind, ActivityKind::Status);
+    assert_eq!(newest.old_value.as_deref(), Some("todo"));
+    assert_eq!(newest.new_value.as_deref(), Some("blocked"));
+}
+
+#[test]
+fn the_office_is_the_actor_of_a_cleared_link() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&linked_card(1, Some("project-1"), Some("agent-1")))
+        .expect("insert");
+    repository
+        .clear_gone_links(&ids(&[]), &ids(&["project-1"]))
+        .expect("clear");
+    let newest = repository
+        .activity(card.id)
+        .expect("activity")
+        .entries
+        .remove(0);
+    assert_eq!(newest.kind, ActivityKind::Assignee);
+    assert_eq!(newest.old_value.as_deref(), Some("agent-1"));
+    assert_eq!(newest.new_value, None);
+    assert_eq!(newest.actor, Changer::Office);
+}
+
+#[test]
+fn the_activity_is_newest_first() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    repository
+        .update(card.id, &title_patch("second"), &Changer::Person)
+        .expect("update");
+    let entries = repository.activity(card.id).expect("activity").entries;
+    assert!(entries[0].id > entries[1].id);
+    assert_eq!(entries[0].kind, ActivityKind::Title);
+}
+
+#[test]
+fn a_card_made_before_the_script_starts_with_one_history_not_kept_entry() {
+    let connection = Connection::open_in_memory().expect("open");
+    let (before, last) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    for script in before {
+        connection.execute_batch(script).expect("migrate");
+    }
+    connection
+        .execute(
+            "INSERT INTO board_cards (id, title, note, status, seq, version, request_key) \
+             VALUES (?1, 'old', '', 'todo', 1, 1, 'key-old')",
+            params![CardId::from_u128(9).to_string()],
+        )
+        .expect("old row");
+    connection.execute_batch(last[0]).expect("last script");
+    let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
+    let activity = repository.activity(CardId::from_u128(9)).expect("activity");
+    assert_eq!(activity.entries.len(), 1);
+    assert_eq!(activity.entries[0].kind, ActivityKind::HistoryNotKept);
+    assert_eq!(activity.entries[0].actor, Changer::Office);
+    assert!(!activity.trimmed);
+}
+
+fn change_title_times(repository: &BoardRepository, id: CardId, times: usize) {
+    for number in 0..times {
+        repository
+            .update(
+                id,
+                &title_patch(&format!("title {number}")),
+                &Changer::Person,
+            )
+            .expect("update");
+    }
+}
+
+#[test]
+fn after_501_changes_500_entries_stay_the_created_entry_is_gone_and_it_says_so() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    change_title_times(&repository, card.id, ACTIVITY_CAP as usize + 1);
+    let activity = repository.activity(card.id).expect("activity");
+    assert_eq!(activity.entries.len(), ACTIVITY_CAP as usize);
+    assert!(activity.trimmed);
+    assert!(!kinds_of(&repository, card.id).contains(&ActivityKind::Created));
+    assert_eq!(row_count(&repository, "board_activity", card.id), 500);
+}
+
+#[test]
+fn at_exactly_500_entries_with_the_first_kept_nothing_is_trimmed() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    change_title_times(&repository, card.id, ACTIVITY_CAP as usize - 1);
+    let activity = repository.activity(card.id).expect("activity");
+    assert_eq!(activity.entries.len(), ACTIVITY_CAP as usize);
+    assert!(!activity.trimmed);
+    assert_eq!(kinds_of(&repository, card.id)[0], ActivityKind::Created);
+}
+
+#[test]
+fn the_cap_of_one_card_does_not_remove_the_entries_of_another() {
+    let repository = memory_repository();
+    let busy = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("busy");
+    let quiet = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("quiet");
+    change_title_times(&repository, busy.id, ACTIVITY_CAP as usize + 1);
+    assert_eq!(kinds_of(&repository, quiet.id), [ActivityKind::Created]);
+}
+
+#[test]
+fn a_comment_leaves_the_version_the_revision_and_the_changer() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    repository
+        .add_comment(&new_comment(card.id, "hello"))
+        .expect("comment");
+    let after = repository.get(card.id).expect("get").expect("card");
+    assert_eq!(after.version, card.version);
+    assert_eq!(after.revision, card.revision);
+    assert_eq!(after.changer, card.changer);
+    assert_eq!(after.changed_at, card.changed_at);
+    assert_eq!(kinds_of(&repository, card.id), [ActivityKind::Created]);
+}
+
+#[test]
+fn comments_read_oldest_first_with_author_and_mentions() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    repository
+        .add_comment(&new_comment(card.id, "first"))
+        .expect("first");
+    let by_agent = NewComment {
+        author: CommentAuthor::Agent {
+            agent_id: "agent-1".to_owned(),
+            name: "Ada".to_owned(),
+        },
+        mention_ids: vec!["agent-2".to_owned()],
+        ..new_comment(card.id, "second")
+    };
+    repository.add_comment(&by_agent).expect("second");
+    let comments = repository.comments(card.id).expect("comments");
+    let texts: Vec<_> = comments
+        .iter()
+        .map(|comment| comment.text.as_str())
+        .collect();
+    assert_eq!(texts, ["first", "second"]);
+    assert_eq!(comments[1].author, by_agent.author);
+    assert_eq!(comments[1].mention_ids, ["agent-2"]);
+    assert_eq!(comments[0].edited_at, None);
+}
+
+#[test]
+fn an_edit_keeps_the_new_text_and_an_edited_time() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    let comment = repository
+        .add_comment(&new_comment(card.id, "first"))
+        .expect("comment");
+    let edited = repository
+        .edit_comment(comment.id, &CommentText::parse("changed").expect("text"))
+        .expect("edit")
+        .expect("comment");
+    assert_eq!(edited.text.as_str(), "changed");
+    assert!(edited.edited_at.is_some());
+    assert_eq!(edited.created_at, comment.created_at);
+    assert_eq!(
+        repository.edit_comment(
+            CommentId::from_u128(9),
+            &CommentText::parse("x").expect("text")
+        ),
+        Ok(None)
+    );
+}
+
+#[test]
+fn removing_a_comment_keeps_a_comment_removed_entry_for_the_remover() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    let comment = repository
+        .add_comment(&new_comment(card.id, "first"))
+        .expect("comment");
+    let removal = repository
+        .delete_comment(comment.id, &Changer::Person)
+        .expect("delete")
+        .expect("the comment was there");
+    assert_eq!(
+        repository.delete_comment(comment.id, &Changer::Person),
+        Ok(None)
+    );
+    assert_eq!(repository.comment(comment.id), Ok(None));
+    let newest = repository
+        .activity(card.id)
+        .expect("activity")
+        .entries
+        .remove(0);
+    assert_eq!(newest.kind, ActivityKind::CommentRemoved);
+    assert_eq!(newest.actor, Changer::Person);
+    assert_eq!(newest, removal);
+}
+
+#[test]
+fn deleting_a_card_removes_its_comments_and_its_activity() {
+    let repository = memory_repository();
+    let doomed = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("doomed");
+    let kept = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("kept");
+    repository
+        .add_comment(&new_comment(doomed.id, "gone soon"))
+        .expect("comment");
+    repository
+        .add_comment(&new_comment(kept.id, "stays"))
+        .expect("comment");
+    assert_eq!(repository.delete(doomed.id), Ok(true));
+    assert_eq!(row_count(&repository, "board_comments", doomed.id), 0);
+    assert_eq!(row_count(&repository, "board_activity", doomed.id), 0);
+    assert_eq!(row_count(&repository, "board_comments", kept.id), 1);
+    assert_eq!(row_count(&repository, "board_activity", kept.id), 1);
+}
+
+#[test]
+fn the_list_and_the_card_carry_the_number_of_comments() {
+    let repository = memory_repository();
+    let busy = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("busy");
+    let quiet = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("quiet");
+    for text in ["one", "two", "three"] {
+        repository
+            .add_comment(&new_comment(busy.id, text))
+            .expect("comment");
+    }
+    let counts: Vec<_> = repository
+        .list()
+        .expect("list")
+        .iter()
+        .map(|summary| (summary.id, summary.comment_count))
+        .collect();
+    assert_eq!(counts, [(busy.id, 3), (quiet.id, 0)]);
+    let card = repository.get(busy.id).expect("get").expect("card");
+    assert_eq!(card.comment_count, 3);
 }

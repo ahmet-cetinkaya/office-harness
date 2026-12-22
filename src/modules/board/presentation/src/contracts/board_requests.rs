@@ -11,6 +11,10 @@ pub const CREATE: &str = "board.create";
 pub const UPDATE: &str = "board.update";
 pub const MOVE: &str = "board.move";
 pub const DELETE: &str = "board.delete";
+pub const MINE: &str = "board.mine";
+pub const COMMENT_ADD: &str = "board.comment.add";
+pub const COMMENT_EDIT: &str = "board.comment.edit";
+pub const COMMENT_DELETE: &str = "board.comment.delete";
 
 /// The fields each request takes, and no others. A card is named by
 /// `card_id`, because `id` is the request's own.
@@ -36,6 +40,9 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
         ],
         MOVE => &["card_id", "status", "expected_version"],
         DELETE => &["card_id", "expected_version"],
+        COMMENT_ADD => &["card_id", "text"],
+        COMMENT_EDIT => &["comment_id", "text"],
+        COMMENT_DELETE => &["comment_id"],
         _ => &[],
     }
 }
@@ -166,6 +173,60 @@ impl DeleteFields {
         Ok(Self {
             card_id: fields.required_text("card_id")?,
             expected_version: fields.required_whole_number("expected_version")?,
+        })
+    }
+}
+
+/// `board.comment.add`.
+#[derive(Debug)]
+pub struct CommentAddFields {
+    pub card_id: String,
+    pub text: String,
+}
+
+impl CommentAddFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            card_id: fields.required_text("card_id")?,
+            text: fields.required_text("text")?,
+        })
+    }
+}
+
+/// `board.comment.edit`.
+#[derive(Debug)]
+pub struct CommentEditFields {
+    pub comment_id: String,
+    pub text: String,
+}
+
+impl CommentEditFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            comment_id: fields.required_text("comment_id")?,
+            text: fields.required_text("text")?,
+        })
+    }
+}
+
+/// `board.comment.delete`.
+#[derive(Debug)]
+pub struct CommentDeleteFields {
+    pub comment_id: String,
+}
+
+impl CommentDeleteFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        Ok(Self {
+            comment_id: Fields(body).required_text("comment_id")?,
         })
     }
 }
