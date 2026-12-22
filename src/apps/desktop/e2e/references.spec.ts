@@ -731,6 +731,27 @@ test.describe("US4: send the tray", () => {
     await expect(page.getByText("Waiting to be sent")).toHaveCount(0);
   });
 
+  test("a message whose answer was lost stays locked, so it cannot be sent twice", async ({
+    page,
+  }) => {
+    await openWorkspace(page);
+    await fillTray(page);
+    await page.evaluate(() => window.__mockCore.references.loseNextAnswer());
+
+    await sendButton(page).click();
+    await expect(agentRegion(page)).toHaveCount(0);
+    await page.evaluate(() => window.__mockCore.push({ status: "connected" }));
+
+    await expect(waitingText(page, /^Waiting, place 1/)).toBeVisible();
+    await expect(sendButton(page)).toHaveCount(0);
+    expect(await countRequests(page, SEND_REQUEST)).toBe(1);
+
+    await settle(page, "submitted");
+    await expect(
+      agentRegion(page).getByText("2 references", { exact: true }),
+    ).toHaveCount(0);
+  });
+
   test("the old side of a diff goes with the full id of the last commit", async ({
     page,
   }) => {

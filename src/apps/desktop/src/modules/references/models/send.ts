@@ -28,6 +28,8 @@ const NOT_SENT_PREFIX = "Not sent: ";
 const OUTCOME_SUBMITTED = "submitted";
 const OUTCOME_NOT_SUBMITTED = "not_submitted";
 const STATUS_ASLEEP = "asleep";
+const REFERENCES_ENTRY_KIND = "references";
+const PERSON_SENDER_KIND = "person";
 
 /** Where a waiting references message stands in the queue of its agent. */
 export interface WaitingPlace {
@@ -37,7 +39,8 @@ export interface WaitingPlace {
 
 /** The message that Send put in the queue, and the references it holds. */
 export interface PendingSend {
-  entryId: string;
+  /** The id of the queued entry, or null while the answer that names it is lost. */
+  entryId: string | null;
   referenceIds: readonly string[];
   /**
    * True while the message waits. False once its outcome is not known: the
@@ -148,6 +151,21 @@ export function sendRefused(send: SendState, reason: string): SendState {
   return { ...send, isSending: false, outcome: notSentText(reason) };
 }
 
+/**
+ * The tray after the answer of the request was lost: the office may hold the
+ * message, so its references stay locked until the waiting list tells.
+ */
+export function sendUnanswered(
+  send: SendState,
+  referenceIds: readonly string[],
+): SendState {
+  return {
+    ...send,
+    isSending: false,
+    pending: { entryId: null, referenceIds, isLocked: true, waiting: null },
+  };
+}
+
 /** The words before the references; they are kept as typed and sent as none when blank. */
 export function messageOf(send: SendState): string | null {
   return send.message.trim() === "" ? null : send.message;
@@ -242,6 +260,24 @@ export function settle(
   };
 }
 
+/**
+ * The entry of the locked message. When its id is not known, it is the newest
+ * references entry of the person: the tray puts in one message at a time.
+ */
+function lockedEntryOf(
+  pending: PendingSend,
+  entries: readonly WaitingEntry[],
+): WaitingEntry | undefined {
+  if (pending.entryId !== null) {
+    return entries.find(({ entryId }) => entryId === pending.entryId);
+  }
+  const ownEntries = entries.filter(
+    ({ kind, sender }) =>
+      kind === REFERENCES_ENTRY_KIND && sender.kind === PERSON_SENDER_KIND,
+  );
+  return ownEntries[ownEntries.length - 1];
+}
+
 /** Follows the waiting list: the place and reason of the locked entry, or that it is gone. */
 export function followWaitingList(
   send: SendState,
@@ -251,14 +287,17 @@ export function followWaitingList(
   if (pending === null || !pending.isLocked) {
     return { state: send, isEntryMissing: false };
   }
-  const entry = entries.find(({ entryId }) => entryId === pending.entryId);
+  const entry = lockedEntryOf(pending, entries);
   if (entry === undefined) return { state: send, isEntryMissing: true };
   const waiting = {
     place: entry.place,
     reasonText: waitReasonText(entry.reason),
   };
   return {
-    state: { ...send, pending: { ...pending, waiting } },
+    state: {
+      ...send,
+      pending: { ...pending, entryId: entry.entryId, waiting },
+    },
     isEntryMissing: false,
   };
 }
