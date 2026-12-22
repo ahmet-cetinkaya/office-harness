@@ -58,6 +58,7 @@ import {
   EVENT_KEEP_AWAKE_CHANGED,
   EVENT_PROJECT_CHANGED,
   EVENT_STORAGE_ERROR,
+  EVENT_TREE_CHANGED,
   readActionRecorded,
   readAdditionsChanged,
   readAgentArchived,
@@ -516,14 +517,27 @@ export function createOfficeController(
   }
 
   /**
-   * The server tells the briefing section only about an agent that was given
-   * a briefing, so a persona or a name that changes for an agent that never
-   * ran reads the section again here (0068/FR-005).
+   * The server tells the briefing section only about a running agent that was
+   * given a briefing. The text of any other agent changes too with what it
+   * names: its persona, its project, its team, and the agents around it. So
+   * each change of these reads the open section again (0068/FR-005).
    */
+  function refreshBriefing(): void {
+    const agentId = snapshot.details?.agentId;
+    if (agentId !== undefined) void loadBriefing(agentId);
+  }
+
+  /** A new place can give the agent another role, with its default text. */
+  function handleTreeChanged(): void {
+    refreshBriefing();
+    const agentId = snapshot.details?.agentId;
+    if (agentId !== undefined) refreshSystemPrompt(agentId);
+  }
+
   function handleDefinitionChanged(event: ServerEvent): void {
     const changed = readDefinitionChanged(event);
     update({ agents: withDefinition(snapshot.agents, changed) });
-    if (snapshot.details?.agentId === changed.id) void loadBriefing(changed.id);
+    refreshBriefing();
   }
 
   function handleEvent(event: ServerEvent): void {
@@ -592,7 +606,10 @@ export function createOfficeController(
         return;
       }
       case EVENT_PROJECT_CHANGED:
+        refreshBriefing();
         return void refreshProjects();
+      case EVENT_TREE_CHANGED:
+        return handleTreeChanged();
       case EVENT_CLIENT_RESYNC:
         return void load();
       case EVENT_STORAGE_ERROR:
