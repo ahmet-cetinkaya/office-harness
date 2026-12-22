@@ -127,3 +127,40 @@ export async function expectNoViolations(page: Page): Promise<void> {
     ),
   ).toEqual([]);
 }
+
+/**
+ * The tag of the first ancestor that cuts the focus mark of the focused
+ * element (outline and its offset), or null when the whole mark shows.
+ */
+export async function focusMarkClippedBy(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement;
+    const style = getComputedStyle(element);
+    const reach =
+      Number.parseFloat(style.outlineWidth) +
+      Number.parseFloat(style.outlineOffset);
+    const box = element.getBoundingClientRect();
+    for (
+      let parent = element.parentElement;
+      parent !== null;
+      parent = parent.parentElement
+    ) {
+      const parentStyle = getComputedStyle(parent);
+      const edge = parent.getBoundingClientRect();
+      const cutsSideways = parentStyle.overflowX !== "visible";
+      const cutsVertically = parentStyle.overflowY !== "visible";
+      const isCutSideways =
+        cutsSideways &&
+        (box.left - reach < edge.left + parent.clientLeft ||
+          box.right + reach >
+            edge.left + parent.clientLeft + parent.clientWidth);
+      const isCutVertically =
+        cutsVertically &&
+        (box.top - reach < edge.top + parent.clientTop ||
+          box.bottom + reach >
+            edge.top + parent.clientTop + parent.clientHeight);
+      if (isCutSideways || isCutVertically) return parent.tagName.toLowerCase();
+    }
+    return null;
+  });
+}

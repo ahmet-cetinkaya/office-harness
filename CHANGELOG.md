@@ -55,6 +55,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 - The office no longer types a waiting text into a choice or a sign-in of Gemini CLI that stands in a frame, or into a question of OpenCode.
 - A CEO that is on hold because its new session failed at once now shows that hold and its reason, and no longer "stopped trying after 3 short runs".
+- The focus ring of a control in the first and the last row of "Needs you" is no longer cut.
 
 ### Security
 
