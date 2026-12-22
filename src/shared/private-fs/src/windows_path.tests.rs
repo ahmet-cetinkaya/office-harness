@@ -73,6 +73,8 @@ fn made_device(drive: &str) -> Option<String> {
         "L:" => r"\??\L:\loop",
         "Z:" => r"\Device\LanmanRedirector\;Z:0000000000012345\host\share",
         "Y:" => r"\Device\Mup\;WebDavRedirector\;Y:01\host\share",
+        "Volume{1-2}" => r"\Device\HarddiskVolume7",
+        "Volume{made-up}" => r"\Device\Mup\host\share",
         "V:" => r"\Device\HarddiskVolume3\folder",
         _ => return None,
     };
@@ -119,7 +121,6 @@ fn a_link_that_stays_inside_the_root_is_replaced() {
         (r"C:\work\short", r"c:\work~1\real"),
         (r"C:\work\mapped", r"Z:\real"),
         (r"C:\work\out-and-in", r"..\WORK\real"),
-        (r"C:\work\rooted", r"\work\real"),
         (r"C:\work\chain", "relative"),
     ]);
 
@@ -130,7 +131,6 @@ fn a_link_that_stays_inside_the_root_is_replaced() {
         (r"short\f.txt", r"\\?\C:\work\real\f.txt"),
         (r"mapped\f.txt", r"\\?\C:\work\real\f.txt"),
         (r"out-and-in\f.txt", r"\\?\C:\work\real\f.txt"),
-        (r"rooted\f.txt", r"\\?\C:\work\real\f.txt"),
         (r"chain\f.txt", r"\\?\C:\work\real\deep\f.txt"),
         (r"C:\work\f.txt", r"\\?\C:\work\f.txt"),
         (
@@ -151,6 +151,8 @@ fn a_path_or_link_out_of_the_root_is_refused_and_never_looked_at() {
         (r"C:\work\long-share", r"\??\UNC\host\share"),
         (r"C:\work\pipe", r"\\.\pipe\name"),
         (r"C:\work\device", r"\\?\GLOBALROOT\Device\Mup\host\share"),
+        (r"C:\work\system-name", r"\Device\Mup\host\share"),
+        (r"C:\work\rooted", r"\work\real"),
         (r"C:\work\drive", r"Q:\f.txt"),
         (r"C:\work\outside", r"C:\other"),
         (r"C:\work\near", r"C:\workshop"),
@@ -167,6 +169,8 @@ fn a_path_or_link_out_of_the_root_is_refused_and_never_looked_at() {
         "long-share",
         "pipe",
         "device",
+        "system-name",
+        "rooted",
         "drive",
         "outside",
         "near",
@@ -239,6 +243,8 @@ fn a_folder_that_leads_to_a_share_or_an_unknown_drive_is_refused_with_no_look_th
         (r"C:\substituted", r"U:\x"),
         (r"C:\pipe", r"\\.\pipe\name"),
         (r"C:\folder\out", r"\\host\share"),
+        (r"C:\system-name", r"\Device\Mup\host\share"),
+        (r"C:\volume", r"\\?\Volume{made-up}\"),
     ]);
 
     for path in [
@@ -254,6 +260,11 @@ fn a_folder_that_leads_to_a_share_or_an_unknown_drive_is_refused_with_no_look_th
         r"V:\x",
         r"Q:\x",
         r"C:\strange",
+        r"C:\system-name",
+        r"C:\system-name\x",
+        r"C:\volume\x",
+        r"\\?\Volume{made-up}\x",
+        r"\\?\Volume{unknown}\x",
         r"\\host\share",
     ] {
         assert!(!disk.is_local(path), "{path}");

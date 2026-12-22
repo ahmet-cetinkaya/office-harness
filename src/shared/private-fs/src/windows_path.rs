@@ -33,7 +33,7 @@ pub enum Look {
     Unknown,
 }
 
-/// What the name table of the computer says about a drive letter.
+/// What the name table of the computer says about a drive or a volume.
 #[derive(Debug, PartialEq, Eq)]
 enum DriveKind {
     LocalDisk,
@@ -125,18 +125,19 @@ impl AbsolutePath {
         Some(())
     }
 
-    /// The path that `text` names, seen from this folder.
+    /// The path that `text` names, seen from this folder. A text that starts
+    /// with a separator and is no known form is refused: a link can hold a
+    /// system name such as `\Device\Mup\host\share`, which looks the same as
+    /// a path from the root of the drive.
     #[must_use]
     pub fn join(&self, text: &str) -> Option<Self> {
         if let Some(absolute) = Self::parse(text) {
             return Some(absolute);
         }
-        let mut joined = self.clone();
-        match text.as_bytes() {
-            [b'\\' | b'/', b'\\' | b'/' | b'?', ..] => return None,
-            [b'\\' | b'/', ..] => joined.parts.clear(),
-            _ => {}
+        if text.starts_with(['\\', '/']) {
+            return None;
         }
+        let mut joined = self.clone();
         joined.append(text)?;
         Some(joined)
     }
@@ -184,7 +185,8 @@ pub fn follow_inside(
 }
 
 /// Whether `path` and every link on it stay on the disks of this computer.
-/// `device_of` answers what a drive letter stands for.
+/// `device_of` answers what a drive letter or a volume name stands for; any
+/// program of the user can define either, so both are asked.
 pub fn stays_on_local_disks(
     path: AbsolutePath,
     device_of: &dyn Fn(&str) -> Option<String>,
@@ -200,10 +202,6 @@ fn enter_local_disk(
     for _ in 0..MAX_SUBSTITUTED_DRIVES {
         if target.anchor.starts_with(SHARE_ANCHOR) {
             return None;
-        }
-        // The system gives a volume id to its own disks only.
-        if strip_prefix_ignoring_case(&target.anchor, VOLUME_ANCHOR).is_some() {
-            return Some(from_anchor(target));
         }
         match drive_kind(&device_of(&target.anchor)?) {
             DriveKind::LocalDisk => return Some(from_anchor(target)),
@@ -265,8 +263,8 @@ fn follow_to_first_link(entered: Entered, look: &dyn Fn(&str) -> Look) -> Option
     Some(Followed::End(path))
 }
 
-/// Reads the device text of a drive letter. Only the known names of a disk
-/// of this computer pass, so an unknown kind of drive is refused.
+/// Reads the device text of a drive letter or a volume name. Only the known
+/// names of a disk of this computer pass, so an unknown kind is refused.
 fn drive_kind(device: &str) -> DriveKind {
     const LOCAL_DEVICES: [&str; 3] = [
         r"\Device\HarddiskVolume",
