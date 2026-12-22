@@ -4,7 +4,7 @@
 
 What ran: the real `office-harnessd` binary of this branch (debug build), started as its own process with a scratch data folder, and a stub `claude` CLI that prints `ready`, sets its terminal to raw with echo, and writes every typed byte to a file. A short script connected over the WebSocket wire as the person, created and started one agent in a scratch git repository with one commit, and sent `agent.references.send` twice. The script was not committed.
 
-What did not run: the desktop interface. The desktop shell cannot be built on this machine (the `gdk-3.0` system package is missing), so the interface ran only on the mock core in the Playwright tests. The signed-in `claude` check of the `@path#L` form is an open owner step (see `research.md`).
+What this run did not cover: the desktop interface. The next section covers it.
 
 Transcript:
 
@@ -29,3 +29,32 @@ Observed:
 - A tray of 2 (one new side with a note, one old side of the last commit) is typed as exactly one line in the A5 form of `claude`, with the short commit id of the real last commit (SC-005).
 - The outcome event `agent.references.settled` names the entry id of the send answer, with `submitted` and no reason (FR-008, SC-007).
 - The action record holds the accept and the outcome for that entry id, with the person as actor (FR-008).
+
+## Hands-on run of the interface in the real app (2026-12-22)
+
+What ran: the real desktop app and its `office-harnessd` (debug build of commit `bc98178`), on a private display with a scratch home and data folder, driven by WebDriver with real pointer and key input. Three agents ran a stub `claude` that keeps every typed byte, each in a scratch git repository with one commit and one changed file. The script was not committed. Result: 21 of 21 checks pass.
+
+| Part | Seen in the app |
+|---|---|
+| Select lines | A drag over the line numbers of a text file and of a markdown file in Source, one removed and one added line of a diff, and "Add hunk" gave the expected path, side and lines in the tray. "Reference added, 1 in the tray of Ada" was announced. |
+| Tray | Move up, a note, and Remove work, and the order holds. |
+| Waiting | While the agent worked: "Waiting, place 1, the agent works on a turn", the references locked, 0 bytes typed. While a question showed: "Waiting, place 1, a question shows on the screen", 0 bytes typed, then one line after the question went. |
+| Submitted | Exactly one line: `please look References: @doc.md#L1-3; @notes.txt#L2-4 note: the loop; src/main.txt:2 (old side, last commit <id>); @src/main.txt#L3`. The tray emptied and "References sent to Ada" was announced. |
+| Refused | A message that starts with `!`: the reason shows, the reference stays unlocked, 0 bytes typed. |
+| Withdrawn | From the waiting list: "Not sent: withdrawn by the person", the reference is back, 0 bytes typed. |
+| Not submitted | A CLI that does not echo: "The text is in the terminal input line and was not sent.", the reference is back, no Enter. |
+| Server killed while it typed | After the server ran again: the reference is back, unlocked, with "The outcome is not known". |
+| Stale | "changed since taken" within 3 seconds of a change on disk. Send asks; Cancel sends nothing; "Send anyway" sends. |
+| Keyboard only | From the agent's row (picked by pointer): Files, open a file, two selections with Ctrl+Shift+R, F6 to the tray, a note, Alt+Down, and Enter in the message field sent one line. |
+
+Faults that this run found, fixed in `bc98178`, each with a test:
+
+- A lost connection dropped the tray of every agent (against FR-006), because the window component owned the trays and goes while the connection is lost.
+- "Edit note" left the focus at the top of the window and not in the note field.
+- Send from the message field, and the end of a sent tray, left the focus at the top of the window.
+
+Not covered in the app: the text "cut off, it may have reached the agent" (its event comes before the app is connected again, so the app shows "The outcome is not known"; the host tests cover the event), Send to an asleep agent, and references against the base.
+
+## Signed-in `claude` (2026-12-22)
+
+A signed-in `claude` 2.1.354, in print mode with no tools, attached exactly the lines that `@path#L` names (`research.md`). Not covered: the same line typed into an interactive session.
