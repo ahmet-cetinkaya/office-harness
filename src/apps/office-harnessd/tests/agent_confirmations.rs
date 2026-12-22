@@ -921,4 +921,8 @@ async fn an_item_left_deciding_by_a_crash_is_stale_after_the_start() {
         1,
         "{waiting}"
     );
+    assert!(
+        waiting.to_string().contains("may or may not have happened"),
+        "the action may have run, so the asker does not just ask again: {waiting}"
+    );
 }
