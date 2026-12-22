@@ -42,3 +42,23 @@ describe("temp confirmation", () => {
     );
   });
 });
+
+describe("system prompt confirmations (0079)", () => {
+  test("turning on Expert mode names the risk and what stays", () => {
+    const text = confirmationText({ kind: "expert_mode_on" }, "Bo");
+    expect(text.title).toContain("Bo");
+    expect(text.body).toContain("misread its role or the office");
+    expect(text.body).toContain("stop doing what you expect");
+    expect(text.body).toContain("The office facts stay");
+    expect(text.confirmLabel).toBe("Turn on Expert mode");
+  });
+
+  test("a restore names the agent and its role", () => {
+    const text = confirmationText(
+      { kind: "restore_system_prompt", role: "team lead" },
+      "Lee",
+    );
+    expect(text.body).toContain("Lee (team lead)");
+    expect(text.confirmLabel).toBe("Restore default");
+  });
+});
