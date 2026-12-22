@@ -137,7 +137,7 @@ These changes are shipped and archived under [`specs/changes/archive/`](../specs
 - **Window (0031):** a navigation region, a middle region, an agent region, and a status bar. The middle region shows one view at a time: Office, Agents, Needs you, Tasks, Team, Templates, Temps, Schedules, Notifications, Settings, or About. Settings holds the Safety group. The window shows fewer regions at a narrow width.
 - **Agents view:** one list of every agent with name, role, team, project, status, and last output line. It has a project switcher with "All projects" (0003).
 - **Team view:** the hierarchy tree, with the create, stop, and delete actions (0002).
-- **Agent region:** the selected agent, in four tabs: Terminal, Details, Settings, and Files. The terminal is the live terminal of the agent. Keys go to the CLI, except the documented shortcuts that leave the terminal (0001). Details show the session list with "continue", "new task", and the action record.
+- **Agent region:** the selected agent, in three tabs: Terminal, Details, and Settings. Its files open in a workspace tab of the middle region (0091). The terminal is the live terminal of the agent. Keys go to the CLI, except the documented shortcuts that leave the terminal (0001). Details show the session list with "continue", "new task", and the action record.
 - **Connection states:** loading, server not reachable (with "start server"), not authorized, and version mismatch (0001).
 
 **Example flow:**
