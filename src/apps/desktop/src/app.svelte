@@ -42,6 +42,7 @@
     setAgentKindsSource,
     shownReport,
   } from "./modules/report";
+  import { createTrays } from "./modules/references";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -96,6 +97,17 @@
     officeAnnouncement = text;
     officeAnnouncementCount += 1;
   }
+
+  // One store for every agent. It lives here and not in the window component,
+  // which goes while the connection is lost (0091/FR-006).
+  const trays = createTrays({
+    client,
+    waiting: panel.waiting,
+    agentNameOf: (agentId) =>
+      panel.office.snapshot.agents.find((agent) => agent.id === agentId)
+        ?.name ?? "",
+    onannounce: announce,
+  });
 
   const lastView = createLastViewWriter(client);
   // The scene's speed check holds for one app version (0051/FR-006). An
@@ -262,6 +274,7 @@
     void panel.schedules.watch();
     void panel.needsYou.watch();
     void panel.waiting.watch();
+    void trays.watch();
     void hierarchy.watch();
     void panel.templates.watch();
     void panel.board.watch();
@@ -287,6 +300,7 @@
   $effect(() => {
     if (isConnected) {
       loadOffice();
+      trays.recheckLocked();
       // The person's shortcuts apply in the scene too, so the one shared
       // copy loads before any view needs it.
       void loadShortcuts(client);
@@ -465,6 +479,7 @@
     store={panel}
     {hierarchy}
     {windowStore}
+    {trays}
     {actions}
     {needsYouCount}
     {middle}

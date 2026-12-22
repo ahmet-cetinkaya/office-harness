@@ -7,6 +7,7 @@ export {
   type WaitingPhase,
   type WaitingSnapshot,
 } from "./state/waiting-controller";
+export { createWaitingService } from "./services/waiting-service";
 export { default as WaitingListView } from "./components/waiting-list.svelte";
 export { default as WaitingLineView } from "./components/waiting-line.svelte";
 export { default as WaitingEditField } from "./components/waiting-edit.svelte";
@@ -36,6 +37,7 @@ export {
   load,
   notDoneText,
   openField,
+  readWaitReason,
   quotedTimeText,
   refusalText,
   save,

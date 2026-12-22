@@ -58,6 +58,7 @@ pub fn changes_json(changes: &ChangeList) -> Value {
         "files": files,
         "more": changes.more + left_out,
         "read_at": changes.read_at.as_unix_millis(),
+        "head": changes.head,
     })
 }
 

@@ -150,6 +150,7 @@ const KIND_LABELS: ReadonlyMap<
   ["scheduled_directive", () => "scheduled directive"],
   [KIND_ANSWER, answerLabel],
   ["briefing_update", () => "briefing update"],
+  ["references", () => "References"],
 ]);
 
 /** One row per sender kind: how the sender reads. */
@@ -485,7 +486,6 @@ function readEntry(value: unknown): WaitingEntry {
   const record = asRecord(value);
   const kind = readString(record, "kind");
   const sender = asRecord(record.sender);
-  const reason = asRecord(record.reason);
   return {
     entryId: readString(record, "entry_id"),
     version: readNumber(record, "version"),
@@ -504,12 +504,18 @@ function readEntry(value: unknown): WaitingEntry {
     text: readString(record, "text"),
     beingTyped: record.being_typed === true,
     editable: record.editable === true && KIND_LABELS.has(kind),
-    reason: {
-      code: readString(reason, "code"),
-      status: readNullableString(reason, "status"),
-      count: typeof reason.count === "number" ? reason.count : null,
-      stage: typeof reason.stage === "string" ? reason.stage : undefined,
-    },
+    reason: readWaitReason(record.reason),
+  };
+}
+
+/** Reads a wait reason of the list answer or of a request that queues an entry. */
+export function readWaitReason(value: unknown): WaitReason {
+  const reason = asRecord(value);
+  return {
+    code: readString(reason, "code"),
+    status: readNullableString(reason, "status"),
+    count: typeof reason.count === "number" ? reason.count : null,
+    stage: typeof reason.stage === "string" ? reason.stage : undefined,
   };
 }
 

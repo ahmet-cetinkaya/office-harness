@@ -11,12 +11,14 @@ export {
 export {
   BINARY_FILE_TEXT,
   contentLines,
+  decodeContent,
   EMPTY_FILE_TEXT,
   fileTypeOfName,
   SIZE_LIMIT_BYTES,
   tooLargeText,
   visibleLine as visibleFileName,
 } from "./models/file-view";
+export type { ReferenceDraft, ReferenceSource } from "./models/reference-draft";
 export {
   createFileTabPreview,
   type FilePreviewState,

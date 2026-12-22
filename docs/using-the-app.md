@@ -204,6 +204,33 @@ The view is read-only. It shows the folder the agent starts in (its working fold
 
 Agents cannot use this view. The shapes of the requests are in [the file view protocol](../specs/changes/archive/0016-agent-file-browser/contracts/file-view-protocol.md) and, for "Against base", in [the branch comparison requests](../specs/changes/archive/0062-branch-compare/contracts/compare-requests.md).
 
+## Point an agent at lines
+
+You can point an agent at exact lines of a file or a diff. You collect the lines as references in a tray, then send the whole tray to the agent in one message. You copy no paths and no line numbers by hand.
+
+**Select lines.** Open a file in a file tab, or open a diff in the Changes part of the "<agent name> files" tab. Press on a line number and drag, or click one line number and Shift and click another. With the keyboard, move the line cursor with Up and Down, and extend the selection with Shift and Up or Down. A selection in a diff stays inside one hunk. A selected line has a background and a mark in its number column, and a screen reader says "Lines 10 to 20 selected". A file that is too large, binary, empty, or secret-looking (before you reveal it) cannot be selected.
+
+**Add a reference.** Choose "Add reference", or press Ctrl+Shift+R (Cmd+Shift+R on macOS) while a file or a diff has focus. A selection that holds removed and added lines gives two references: one for the old side and one for the new side. On a hunk header, choose "Add hunk" to take the whole hunk. The window says "Reference added, 3 in the tray of <agent name>". The reference goes to the tray of the agent of the tab, not of the agent you have selected. If you bound Ctrl+Shift+R to an app shortcut, that shortcut runs. "Add reference" stays on screen.
+
+**The Source view.** A markdown or html file opens rendered. Choose "Source" to see it as plain text with line numbers, and select lines there. The file opens rendered again the next time you open its tab.
+
+**The tray.** While an agent has references, a row shows above its tabs with the number of references, "Show" and "Hide", and "Send". Show the tray to see each reference: its path, its lines, its side and source when it is not a plain file, and its first line of text. The text of a secret-looking file is never shown. Each reference has a note field of up to 300 characters, and actions to move it up or down (also Alt+Up and Alt+Down) and to remove it. "Remove all" asks first. A tray holds at most 50 references. It lives in the window only: it is gone when you close the window, or when its agent is deleted or archived.
+
+**Send.** You can type a message in the tray first. Choose "Send". The office builds one line: your message, then `References:`, then each reference with its note. It puts the line at the end of the queue of the agent. It types the line and presses Enter only when it is safe to type. This is the same safe delivery as for a directive: nothing is typed while the agent works on a turn or shows a question. A hold does not stop it. An asleep agent wakes first. A message cannot start with `!`, `/`, or `#`, and the whole line must stay under 8,192 characters. The line holds paths, line numbers, and notes. It never holds the text of the lines. A Claude Code agent gets `@path#L10-20`, so its CLI attaches the lines. Another CLI gets `path:10-20`. Old-side lines are marked "old side" with a short commit id, because they are not in the file on disk.
+
+While the message waits, the tray says "Waiting", with its place in the queue and the reason. The references of the message are locked. You can add new ones after them. You can withdraw the message from the waiting list of the agent. Send is not offered while the agent is stopped, exited, or failed, or while a message of the tray waits. The tray says why.
+
+When the message ends, the tray shows what happened:
+
+- **Sent.** The office typed the line and pressed Enter. Exactly those references leave the tray, and the window says "References sent to <agent name>".
+- **Typed, not sent.** The text is in the input line of the terminal and Enter did not follow. The references stay in the tray. Look at the terminal: the text is still there.
+- **Withdrawn or refused.** You withdrew the message, the agent stopped, or the queue was full (20 entries). The references stay, in the same order, with the reason.
+- **Outcome not known.** The window missed the answer. The references stay, and you can edit or remove them. Look at the terminal to see if the line arrived.
+
+**Changed since taken.** An agent may rewrite a file after you took a reference. The tray checks each reference every 5 seconds while it shows, and when you choose Send. A reference shows "changed since taken" when its file is gone or shorter, or when its lines hold other text. An old-side reference also shows it when its commit is no longer the last commit or the merge base. The mark is text, not only color. When a reference is marked, Send asks "1 reference changed since you took it. Send anyway?". Nothing is sent until you confirm. A marked reference is sent with its path and lines as you took them.
+
+Agents cannot read a tray or send references. The shapes of the request and the event are in [the references contract](../specs/changes/archive/0091-workspace-references/contracts/references-request.md).
+
 ## The task board
 
 Open the "Tasks" view for the board of the office. It has four columns in a fixed order: To do, Doing, Blocked, and Done. A card has a title (at most 200 characters), a note (at most 8,192 characters), a status, and an optional project and assignee. The office keeps at most 200 cards.

@@ -36,6 +36,7 @@ use super::options_retry_run::{GatewayRetries, spawn_options_retries};
 use super::pending_own_change::apply_pending_own_change;
 use super::process_scan::spawn_process_scan;
 use super::protection_requests::ProtectionGateway;
+use super::references_requests::ReferencesGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::resume_run::{OfficeLabels, ResumeContext};
@@ -60,9 +61,9 @@ use crate::bootstrap::{
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
-    OptionsRetry, PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
-    SharedScheduleTime, StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder,
-    TempEndings, TempHooks, TempLedger, WakeRecorder,
+    OptionsRetry, PersonRefusalJournal, ReferencesBridge, ReferencesServices, ScheduleBridge,
+    ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, StructureAgentSettings,
+    SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -490,6 +491,29 @@ fn answer_gateway(services: &Services, log: &ServerLog, context: ResumeContext) 
     }))
 }
 
+/// The user's `agent.references.send` request.
+fn references_gateway(
+    services: &Services,
+    log: &ServerLog,
+    context: ResumeContext,
+) -> ReferencesGateway {
+    let wake = AnswerWake::new(
+        context,
+        Arc::clone(&services.hierarchy.send_directive),
+        services.needs_you_bridge.clone(),
+    );
+    ReferencesGateway::new(ReferencesBridge::new(ReferencesServices {
+        handler: Arc::clone(&services.hierarchy.send_directive),
+        agents: Arc::clone(&services.agent_bridge_store),
+        file_view: services.agent.handlers.use_cases().file_view.clone(),
+        status_order: Arc::clone(&services.agent.status_order),
+        outcomes: services.hierarchy.reference_outcomes.clone(),
+        wake,
+        sleeping: services.agent.sleep_gate.sleeping(),
+        log: log.clone(),
+    }))
+}
+
 fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway {
     HierarchyGateway::new(
         Arc::clone(&services.hierarchy.handlers),
@@ -745,6 +769,7 @@ impl Server {
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),
             answer: answer_gateway(services, log, context.clone()),
+            references: references_gateway(services, log, context.clone()),
             office_backup: OfficeBackupGateway::new(
                 Arc::clone(&services.backup.handlers),
                 services.storage_alerts.clone(),

@@ -29,6 +29,7 @@ use super::hook_requests::HookGateway;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::protection_requests::ProtectionGateway;
+use super::references_requests::ReferencesGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -81,6 +82,9 @@ pub struct ServerState {
     /// The user's `needs_you.answer` request, routed ahead of the
     /// notification gateway (0055).
     pub answer: AnswerGateway,
+    /// The user's `agent.references.send` request (0091). The agent
+    /// connection never routes it (0091/PB-5).
+    pub references: ReferencesGateway,
     /// The user's `office.export.*` and `office.import.*` requests (0061).
     /// The agent connection never routes requests to it.
     pub office_backup: OfficeBackupGateway,

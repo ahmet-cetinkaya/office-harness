@@ -217,6 +217,31 @@ describe("the live loop", () => {
     expect(clock.pendingTimers()).toBe(1);
   });
 
+  test("a load that throws is reported and the loop goes on", async () => {
+    const clock = fakeClock();
+    const failures: unknown[] = [];
+    let count = 0;
+    const loop = createLiveLoop({
+      load: async () => {
+        count += 1;
+        if (count === 1) throw new Error("broken");
+        return true;
+      },
+      isPaused: () => false,
+      onError: (failure) => failures.push(failure),
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+    loop.start();
+    await clock.advanceTo(2000);
+    expect(count).toBe(1);
+    expect(failures).toHaveLength(1);
+    expect(clock.pendingTimers()).toBe(1);
+    await clock.advanceTo(4000);
+    expect(count).toBe(2);
+  });
+
   test("stops by itself when a load says so, until it starts again", async () => {
     const clock = fakeClock();
     let count = 0;

@@ -11,6 +11,7 @@
   import { formatLoadedAt, visibleLine } from "../models/file-view";
   import type { FileViewState, FileViewTab } from "../state/file-view.svelte";
   import { liveStatusText } from "../models/live-load";
+  import type { ReferenceDraft } from "../models/reference-draft";
   import ChangeList from "./change-list.svelte";
   import FileContent from "./file-content.svelte";
   import FileTree from "./file-tree.svelte";
@@ -24,6 +25,8 @@
     projectFolder: string | null;
     /** Opens a folder in the person's code editor (0043). */
     launchEditor: EditorLauncher;
+    /** Takes the references that a selection or a hunk of a diff offers; the tray wires it. */
+    onaddreferences: (drafts: ReferenceDraft[]) => void;
   }
 
   const TABS: { id: FileViewTab; label: string }[] = [
@@ -32,7 +35,13 @@
     { id: "history", label: "History" },
   ];
 
-  let { client, fileView, projectFolder, launchEditor }: Props = $props();
+  let {
+    client,
+    fileView,
+    projectFolder,
+    launchEditor,
+    onaddreferences,
+  }: Props = $props();
 
   const uid = $props.id();
   // svelte-ignore state_referenced_locally
@@ -140,7 +149,7 @@
         <FileContent {fileView} />
       </div>
     {:else if view.tab === "changes"}
-      <ChangeList {fileView} />
+      <ChangeList {fileView} {onaddreferences} />
     {:else}
       <HistoryList {fileView} />
     {/if}

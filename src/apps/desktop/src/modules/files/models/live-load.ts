@@ -36,6 +36,8 @@ export interface LiveLoopOptions {
   isPaused: () => boolean;
   /** Told the wait before each next load. */
   onDelay?: (delayMs: number) => void;
+  /** Told of a load that threw; the loop goes on, so a bug is never silent. */
+  onError?: (failure: unknown) => void;
   now?: () => number;
   setTimer?: (run: () => void, delayMs: number) => TimerHandle;
   clearTimer?: (handle: TimerHandle) => void;
@@ -51,6 +53,8 @@ export function createLiveLoop(options: LiveLoopOptions) {
     load,
     isPaused,
     onDelay,
+    onError = (failure) =>
+      console.warn("office-harness could not reload the changes:", failure),
     now = Date.now,
     setTimer = (run, delayMs) => setTimeout(run, delayMs) as TimerHandle,
     clearTimer = (handle) => clearTimeout(handle),
@@ -83,9 +87,11 @@ export function createLiveLoop(options: LiveLoopOptions) {
     }
     isLoading = true;
     const startedAt = now();
-    let isContinuing: boolean;
+    let isContinuing = true;
     try {
       isContinuing = await load();
+    } catch (failure) {
+      onError(failure);
     } finally {
       isLoading = false;
       lastDurationMs = now() - startedAt;
