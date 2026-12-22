@@ -382,7 +382,8 @@ fn is_ended_by_itself(status: AgentStatus) -> bool {
 /// for. The statuses `interrupted` and `asleep` are never an end: a server
 /// stop sets the first before the loop stops, and the start pass of the next
 /// server start counts that end from the record; a sleep is no end by itself.
-/// A CEO that the loop never saw has no session to compare with.
+/// A CEO that the loop never saw has no session to compare with, unless its
+/// session started since the last round (`Memory::of_first_meeting`).
 fn has_ended(input: &Input, memory: &Memory) -> bool {
     if memory.pending_since.is_some() {
         return true;
