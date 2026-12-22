@@ -51,7 +51,7 @@ const VIEWS = [
   "Settings",
   "About",
 ];
-const AGENT_TABS = ["Terminal", "Details", "Settings", "Files"] as const;
+const AGENT_TABS = ["Terminal", "Details", "Settings"] as const;
 
 const SIZES = [
   { width: 1440, height: 900 },

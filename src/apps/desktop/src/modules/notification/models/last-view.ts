@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export const AGENT_TABS = ["terminal", "details", "settings", "files"] as const;
+export const AGENT_TABS = ["terminal", "details", "settings"] as const;
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const DEFAULT_AGENT_TAB: AgentTab = "terminal";
 

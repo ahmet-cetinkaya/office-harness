@@ -871,7 +871,15 @@ fn assert_notice_tells_what_the_file_lacks(prepared: &Value) {
     assert_eq!(notice["environment_values_emptied"], ENV_VALUES.len());
     assert_eq!(notice["placeholders_made_nameless"], SECRETS.len());
     let not_held = notice["not_held"].to_string();
-    for kind in ["secrets", "store key", "office token", "environment values"] {
+    for kind in [
+        "secrets",
+        "store key",
+        "office token",
+        "environment values",
+        "card comments",
+        "card activity",
+        "card attachments",
+    ] {
         assert!(
             not_held.contains(kind),
             "the notice lacks {kind}: {not_held}"
@@ -1008,6 +1016,10 @@ fn assert_switches_are_shown_first(preview: &Value) {
 
 fn assert_result_tells_what_is_left(result: &Value) {
     assert_eq!(result["secrets_not_carried"], true);
+    assert_eq!(
+        result["card_data_not_carried"],
+        json!(["comments", "activity", "attachments"])
+    );
     assert_eq!(result["placeholders_nameless"], SECRETS.len());
     let without_value = result["environment_variables_without_value"]
         .as_array()
@@ -2282,6 +2294,36 @@ async fn holds_come_with_their_setter_and_a_temp_card_and_session_come_without_t
         "a temp's session does not"
     );
     assert_eq!(row_count(&target, "board_cards"), 1);
+    source.serving.stop().await;
+    target.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_restored_ceo_has_the_keep_awake_switch_on_whatever_the_source_had() {
+    let source = Office::open().await;
+    let mut client = source.client().await;
+    let chief = create_ceo(&source, &mut client, "Chief").await;
+    let off = client
+        .ask(
+            "agent.keep_awake.set",
+            json!({"agent_id": chief, "on": false}),
+        )
+        .await;
+    assert_eq!(off["ok"], true, "{off}");
+    let (text, _) = export_text(&mut client).await;
+    let target = Office::open().await;
+    let mut other = target.client().await;
+
+    import_text(&mut other, text.as_bytes()).await;
+
+    let restored = ok(&mut other, "agent.list", json!({})).await;
+    let restored = restored
+        .as_array()
+        .expect("agents")
+        .iter()
+        .find(|agent| agent["name"] == "Chief")
+        .expect("the restored CEO");
+    assert_eq!(restored["keep_awake"], true, "{restored}");
     source.serving.stop().await;
     target.serving.stop().await;
 }

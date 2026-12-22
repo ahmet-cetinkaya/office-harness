@@ -161,6 +161,90 @@ export async function expectNoSidewaysScroll(
   expect(dialogOverflow).toBeLessThanOrEqual(0);
 }
 
+/** The card of a title: the list item that holds its title button. */
+export const cardOf = (page: Page, title: string): Locator =>
+  titleButton(page, title).locator("xpath=ancestor::li[1]");
+
+/** 0090/FR-002: text needs 4.5:1 and the focus ring and the edge 3:1. */
+export const TEXT_CONTRAST = 4.5;
+export const EDGE_CONTRAST = 3;
+
+export interface ContrastMeasure {
+  name: string;
+  ratio: number;
+  minimum: number;
+}
+
+/** The 8 measures of 0090/SC-002 for a card that shows all its parts: the
+ * ratio of each text color to the card, and of the focus ring and the card
+ * edge to the column behind them. The card takes focus to show its ring. */
+export async function measureCardContrast(
+  card: Locator,
+  title: Locator,
+): Promise<ContrastMeasure[]> {
+  await title.focus();
+  return card.evaluate(
+    (element, limits) => {
+      const channels = (color: string) =>
+        (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const luminance = (color: string) => {
+        const [red, green, blue] = channels(color).map((value) => {
+          const unit = value / 255;
+          return unit <= 0.03928
+            ? unit / 12.92
+            : ((unit + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      };
+      const ratio = (first: string, second: string) => {
+        const [light, dark] = [luminance(first), luminance(second)].sort(
+          (a, b) => b - a,
+        );
+        return (light + 0.05) / (dark + 0.05);
+      };
+      const style = (target: Element) => getComputedStyle(target);
+      const cardBackground = style(element).backgroundColor;
+      const columnBackground = style(
+        element.closest("section")!,
+      ).backgroundColor;
+      const textMeasure = (name: string, target: Element | null) => ({
+        name,
+        ratio: ratio(style(target!).color, cardBackground),
+        minimum: limits.text,
+      });
+      const part = (name: string) =>
+        element.querySelector(`[data-part=${name}]`);
+      return [
+        textMeasure("title", element.querySelector("[data-card-title]")),
+        textMeasure("excerpt", part("excerpt")),
+        textMeasure("assignee", part("assignee")),
+        textMeasure("project", part("project")),
+        textMeasure("count", part("count")),
+        textMeasure("last change", part("changed")),
+        {
+          name: "focus ring",
+          ratio: ratio(style(element).outlineColor, columnBackground),
+          minimum: limits.edge,
+        },
+        {
+          name: "card edge",
+          ratio: ratio(style(element).borderTopColor, columnBackground),
+          minimum: limits.edge,
+        },
+      ];
+    },
+    { text: TEXT_CONTRAST, edge: EDGE_CONTRAST },
+  );
+}
+
+/** Axe's color-contrast rule alone: the violations it finds on the page. */
+export async function colorContrastViolations(page: Page): Promise<string[]> {
+  const report = await new AxeBuilder({ page })
+    .withRules(["color-contrast"])
+    .analyze();
+  return report.violations.map((violation) => violation.id);
+}
+
 export async function expectNoSeriousViolations(page: Page): Promise<void> {
   const report = await new AxeBuilder({ page }).analyze();
   expect(

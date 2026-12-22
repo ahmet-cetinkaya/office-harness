@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_application::commands::delete_agent::WorktreeOutcome;
+use agent_application::common::cli_check::CliCheckResult;
 use agent_application::common::interfaces::WorktreeInfo;
 use agent_application::common::models::{
     AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, SessionLine,
@@ -43,6 +44,7 @@ pub fn agent_json_with_task(agent: &Agent, task: Option<&TaskSessionLine>) -> Va
         "worktree": agent.worktree.as_ref().map_or(Value::Null, worktree_json),
         "temp": agent.temp.as_ref().map_or(Value::Null, temp_json),
         "persona": agent.persona.as_ref().map(Persona::as_str),
+        "keep_awake": agent.keep_awake,
     })
 }
 
@@ -182,6 +184,19 @@ pub fn project_json(project: &Project) -> Value {
         "name": project.name.as_str(),
         "folder": project.folder.to_string_lossy(),
     })
+}
+
+/// The answer of `agent.cli_check`; `reason` is left out when there is none.
+#[must_use]
+pub fn cli_check_json(result: &CliCheckResult) -> Value {
+    let mut fields = json!({
+        "outcome": result.outcome.as_str(),
+        "program": result.program,
+    });
+    if let (Some(reason), Some(fields)) = (&result.reason, fields.as_object_mut()) {
+        fields.insert("reason".to_owned(), Value::String(reason.clone()));
+    }
+    fields
 }
 
 #[must_use]

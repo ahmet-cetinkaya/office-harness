@@ -3,6 +3,11 @@
 export { default as FileBrowser } from "./components/file-browser.svelte";
 export { default as FilePreview } from "./components/file-preview.svelte";
 export { default as FileIcon } from "./components/file-icon.svelte";
+export { createFileViewService } from "./services/file-view-service";
+export {
+  createFileViewState,
+  type FileViewState,
+} from "./state/file-view.svelte";
 export {
   fileTypeOfName,
   visibleLine as visibleFileName,

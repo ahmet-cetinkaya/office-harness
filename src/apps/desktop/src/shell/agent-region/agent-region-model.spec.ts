@@ -2,12 +2,14 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Agent, ArchivedAgent } from "../../modules/agent";
+import { AGENT_TABS } from "../../modules/notification";
 import {
   archivedTabOf,
   cutText,
   LINE_TEXT_LIMIT,
   regionViewOf,
   tabAfterKey,
+  TAB_LABELS,
 } from "./agent-region-model";
 
 function agent(id: string, name = "Ada"): Agent {
@@ -103,19 +105,29 @@ describe("archivedTabOf", () => {
     ["terminal", "terminal"],
     ["details", "details"],
     ["settings", "details"],
-    ["files", "details"],
   ] as const)("%s shows as %s", (tab, shown) => {
     expect(archivedTabOf(tab)).toBe(shown);
+  });
+});
+
+describe("the agent tabs", () => {
+  test("are Terminal, Details, and Settings, with no Files tab", () => {
+    expect([...AGENT_TABS]).toEqual(["terminal", "details", "settings"]);
+    expect(Object.values(TAB_LABELS)).toEqual([
+      "Terminal",
+      "Details",
+      "Settings",
+    ]);
   });
 });
 
 describe("tabAfterKey", () => {
   test("arrows wrap around and Home and End go to the ends", () => {
     expect(tabAfterKey("terminal", "ArrowRight")).toBe("details");
-    expect(tabAfterKey("terminal", "ArrowLeft")).toBe("files");
-    expect(tabAfterKey("files", "ArrowRight")).toBe("terminal");
+    expect(tabAfterKey("terminal", "ArrowLeft")).toBe("settings");
+    expect(tabAfterKey("settings", "ArrowRight")).toBe("terminal");
     expect(tabAfterKey("details", "Home")).toBe("terminal");
-    expect(tabAfterKey("details", "End")).toBe("files");
+    expect(tabAfterKey("details", "End")).toBe("settings");
   });
 
   test("other keys move nothing", () => {

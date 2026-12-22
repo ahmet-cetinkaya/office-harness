@@ -124,6 +124,8 @@ export interface AgentRowFacts {
   otherProjectName: string | null;
   /** The visible second line, so that the name holds all visible text. */
   secondLine: string | null;
+  /** The keep-awake state of a kept-awake CEO as text; null or absent for any other agent (0088). */
+  keepAwakeText?: string | null;
   /** Set on an archived agent row; null on an active one. */
   archived: ArchivedFacts | null;
 }
@@ -147,6 +149,7 @@ export function agentRowName(facts: AgentRowFacts): string {
       ? null
       : `project: ${facts.otherProjectName}`,
     listStatusText(facts.agent, facts.isStopping),
+    facts.keepAwakeText ?? null,
     facts.holdMark,
     isNeedsYou ? "needs you" : null,
     facts.secondLine,

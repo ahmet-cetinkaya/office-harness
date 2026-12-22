@@ -9,4 +9,6 @@ pub const LEDGER_TABLE: &str = "board_schema_version";
 pub const SCRIPTS: &[&str] = &[
     include_str!("0001_board.sql"),
     include_str!("0002_board_links.sql"),
+    include_str!("0003_card_times.sql"),
+    include_str!("0004_card_comments_activity.sql"),
 ];

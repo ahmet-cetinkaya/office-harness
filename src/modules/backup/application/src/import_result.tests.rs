@@ -37,6 +37,10 @@ fn a_plain_office_lists_only_the_counts_and_the_secret_notice() {
 
     assert_eq!(result.counts.agents, 1);
     assert!(result.secrets_not_carried);
+    assert_eq!(
+        result.card_data_not_carried,
+        ["comments", "activity", "attachments"].map(str::to_owned)
+    );
     assert_eq!(result.placeholders_nameless, 0);
     assert!(
         result.environment_variables_without_value.is_empty(),

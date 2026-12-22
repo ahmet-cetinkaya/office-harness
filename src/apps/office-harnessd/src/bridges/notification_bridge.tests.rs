@@ -731,6 +731,21 @@ fn a_leftover_kept_row_carries_the_os_reason_as_its_detail_and_reaches_the_clien
     assert!(published_events(&mut frames)[0].contains("leftover_kept"));
 }
 
+#[test]
+fn a_keep_awake_waiting_row_carries_its_text_and_adds_no_needs_you_item() {
+    let agent = agent_named("Ana");
+    let (bridge, store, _agents, hub) = bridge_for(&agent, None);
+    let mut frames = hub.subscribe();
+
+    bridge.record_keep_awake_waiting(agent.id, "Ana: waiting for you");
+
+    let rows = store.all();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].event, NotificationEvent::KeepAwakeWaiting);
+    assert_eq!(rows[0].detail.as_deref(), Some("Ana: waiting for you"));
+    assert!(published_events(&mut frames)[0].contains("keep_awake_waiting"));
+}
+
 mod needs_you_queue {
     use super::*;
 

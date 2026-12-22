@@ -28,6 +28,21 @@ pub const TEMP_MINUTE: Duration = Duration::from_secs(60);
 /// a run within 60 seconds after its due time (0025/FR-005).
 pub const SCHEDULE_TICK: Duration = Duration::from_secs(5);
 
+/// How often the keep-awake loop looks at the kept-awake CEOs (0088 D3): a
+/// start that a hold release or the switch allows runs well within 10 s.
+pub const KEEP_AWAKE_TICK: Duration = Duration::from_secs(1);
+
+/// The waits before a keep-awake start after 0, 1, and 2 short runs in a row
+/// (0088/FR-003, A3).
+pub const KEEP_AWAKE_WAITS: [Duration; 3] = [
+    Duration::from_secs(10),
+    Duration::from_secs(60),
+    Duration::from_mins(5),
+];
+
+/// A keep-awake start that runs longer than this is healthy (0088 A3).
+pub const KEEP_AWAKE_HEALTHY_RUN: Duration = Duration::from_mins(10);
+
 /// Server settings that tests change; the defaults follow the contract.
 #[derive(Debug, Clone, Copy)]
 pub struct ServerOptions {
@@ -62,6 +77,12 @@ pub struct ServerOptions {
     /// before its first report gives up its channel (0053 D8). On for
     /// Windows; tests turn it on elsewhere.
     pub silent_status_channel_gives_up: bool,
+    /// How often the keep-awake loop looks; tests shorten it.
+    pub keep_awake_tick: Duration,
+    /// The waits after 0, 1, and 2 short runs; tests shorten them.
+    pub keep_awake_waits: [Duration; 3],
+    /// The healthy run time of a keep-awake start; tests shorten it.
+    pub keep_awake_healthy_run: Duration,
 }
 
 impl Default for ServerOptions {
@@ -79,6 +100,9 @@ impl Default for ServerOptions {
             schedule_tick: SCHEDULE_TICK,
             schedule_time: None,
             silent_status_channel_gives_up: cfg!(windows),
+            keep_awake_tick: KEEP_AWAKE_TICK,
+            keep_awake_waits: KEEP_AWAKE_WAITS,
+            keep_awake_healthy_run: KEEP_AWAKE_HEALTHY_RUN,
         }
     }
 }

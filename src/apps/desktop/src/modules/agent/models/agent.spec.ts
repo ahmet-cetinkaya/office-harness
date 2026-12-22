@@ -5,6 +5,10 @@ import {
   type Agent,
   type AgentHook,
   creatorText,
+  agentKeepAwakeText,
+  keepAwakeText,
+  readKeepAwakeState,
+  type KeepAwakeState,
   listStatusText,
   locksDefinition,
   readHook,
@@ -160,5 +164,141 @@ describe("locksDefinition (0037, FR-003)", () => {
     ]) {
       expect(locksDefinition(status)).toBe(false);
     }
+  });
+});
+
+describe("readKeepAwakeState (0088)", () => {
+  test("a state of the wire is read as sent", () => {
+    expect(
+      readKeepAwakeState({
+        state: "retry_wait",
+        short_runs: 1,
+        next_start_at: 5000,
+        hold_reason: null,
+      }),
+    ).toEqual({
+      state: "retry_wait",
+      short_runs: 1,
+      next_start_at: 5000,
+      hold_reason: null,
+    });
+  });
+
+  test("null, a missing value, and an unknown state read as null", () => {
+    expect(readKeepAwakeState(null)).toBeNull();
+    expect(readKeepAwakeState(undefined)).toBeNull();
+    expect(readKeepAwakeState({ state: "later_state" })).toBeNull();
+  });
+
+  test("a missing count or time reads as zero or null", () => {
+    expect(readKeepAwakeState({ state: "awake" })).toEqual({
+      state: "awake",
+      short_runs: 0,
+      next_start_at: null,
+      hold_reason: null,
+    });
+  });
+});
+
+describe("keepAwakeText (0088, FR-005)", () => {
+  function state(fields: Partial<KeepAwakeState>): KeepAwakeState {
+    return {
+      state: "awake",
+      short_runs: 0,
+      next_start_at: null,
+      hold_reason: null,
+      ...fields,
+    };
+  }
+
+  test("each state without a detail has its text", () => {
+    expect(keepAwakeText(state({ state: "awake" }), 0)).toBe("awake");
+    expect(keepAwakeText(state({ state: "starting" }), 0)).toBe("starting");
+    expect(keepAwakeText(state({ state: "stopped_by_person" }), 0)).toBe(
+      "stopped by you",
+    );
+    expect(keepAwakeText(state({ state: "gave_up" }), 0)).toBe(
+      "stopped trying after 3 short runs",
+    );
+    expect(keepAwakeText(state({ state: "may_still_run" }), 0)).toBe(
+      "waiting for you: a process of the last session may still run",
+    );
+  });
+
+  test("a wait counts the seconds down and names the short run", () => {
+    const waiting = state({
+      state: "retry_wait",
+      short_runs: 2,
+      next_start_at: 10_000,
+    });
+
+    expect(keepAwakeText(waiting, 0)).toBe(
+      "starting again in 10 seconds (short run 2 of 3)",
+    );
+    expect(keepAwakeText(waiting, 8_500)).toBe(
+      "starting again in 2 seconds (short run 2 of 3)",
+    );
+    expect(keepAwakeText(waiting, 9_500)).toBe(
+      "starting again in 1 second (short run 2 of 3)",
+    );
+  });
+
+  test("a wait that is over or has no time says 0 seconds or soon", () => {
+    const over = state({
+      state: "retry_wait",
+      short_runs: 1,
+      next_start_at: 1,
+    });
+
+    expect(keepAwakeText(over, 5_000)).toBe(
+      "starting again in 0 seconds (short run 1 of 3)",
+    );
+    expect(keepAwakeText({ ...over, next_start_at: null }, 0)).toBe(
+      "starting again soon (short run 1 of 3)",
+    );
+  });
+
+  test("a hold names the office or the agent and the reason", () => {
+    expect(
+      keepAwakeText(state({ state: "office_held", hold_reason: "Paused" }), 0),
+    ).toBe("waiting: office on hold (Paused)");
+    expect(
+      keepAwakeText(
+        state({ state: "held", hold_reason: "Too many starts" }),
+        0,
+      ),
+    ).toBe("waiting: on hold (Too many starts)");
+    expect(keepAwakeText(state({ state: "held" }), 0)).toBe("waiting: on hold");
+  });
+
+  test("a control character in the reason is shown as a symbol", () => {
+    expect(
+      keepAwakeText(state({ state: "held", hold_reason: "a\u0007b" }), 0),
+    ).not.toContain("\u0007");
+  });
+});
+
+describe("agentKeepAwakeText (0088)", () => {
+  test("is null for an agent without a state and the text for one with it", () => {
+    const base = { keep_awake: true } as Agent;
+
+    expect(agentKeepAwakeText(base, 0)).toBeNull();
+    expect(
+      agentKeepAwakeText({ ...base, keep_awake_state: null }, 0),
+    ).toBeNull();
+    expect(
+      agentKeepAwakeText(
+        {
+          ...base,
+          keep_awake_state: {
+            state: "awake",
+            short_runs: 0,
+            next_start_at: null,
+            hold_reason: null,
+          },
+        },
+        0,
+      ),
+    ).toBe("awake");
   });
 });

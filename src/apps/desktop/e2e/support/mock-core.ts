@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Page } from "@playwright/test";
+import type { ChangedFile } from "../../src/modules/files/models/file-view";
 import type { ConnectionState, ServerEvent } from "../../src/core/api";
 import type {
   AdditionsView,
@@ -26,6 +27,7 @@ import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import type { BriefingView } from "../../src/modules/agent/models/briefing";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
+import type { KeepAwakeState } from "../../src/modules/agent/models/agent";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
   ItemAnswer,
@@ -181,6 +183,37 @@ export interface BoardCardSeed {
   /** The project and the assignee of the card, by id. None when left out. */
   projectId?: string;
   assigneeId?: string;
+  /** When the card was made and last changed, in milliseconds; none when left out. */
+  createdAt?: number;
+  changedAt?: number;
+  /** The counts that later phases keep; 0 when left out. */
+  commentCount?: number;
+  attachmentCount?: number;
+  /** The comments that the card holds when the page opens, oldest first. A
+   * card with these needs no `commentCount`. */
+  comments?: BoardCommentSeed[];
+  /** The activity entries that the card holds, oldest first. */
+  activity?: BoardActivitySeed[];
+  /** The card says that older entries were removed (0090 Deviation 3). */
+  isActivityTrimmed?: boolean;
+}
+
+/** One comment of a seeded card; an agent when `authorName` is given. */
+export interface BoardCommentSeed {
+  text: string;
+  authorId?: string;
+  authorName?: string;
+  createdAt?: number;
+  editedAt?: number;
+}
+
+/** One activity entry of a seeded card; by an agent when `actorName` is given. */
+export interface BoardActivitySeed {
+  kind: string;
+  oldValue?: string;
+  newValue?: string;
+  actorName?: string;
+  at?: number;
 }
 
 /** What the next board change does instead of the normal answer. */
@@ -450,7 +483,34 @@ export interface BoardCardRow {
   version: number;
   /** Rises with every kept change, the office's clear included. */
   revision: number;
+  /** Kept times in milliseconds; a card made another way keeps none. */
+  created_at?: number | null;
+  changed_at?: number | null;
+  comment_count?: number;
+  attachment_count?: number;
   request_key: string | null;
+}
+
+/** One comment of the faked board, as the server sends it. */
+export interface BoardCommentRow {
+  id: string;
+  card_id: string;
+  text: string;
+  author: { kind: "person" } | { kind: "agent"; id: string; name: string };
+  created_at: number;
+  edited_at: number | null;
+  mention_ids: string[];
+}
+
+/** One activity entry of the faked board, with the card that holds it. */
+export interface BoardActivityRow {
+  id: number;
+  card_id: string;
+  kind: string;
+  old_value: string | null;
+  new_value: string | null;
+  actor: { kind: string; name?: string };
+  at: number;
 }
 
 /** One confirmation entry of `needs_you.list`, as the server sends it (0074). */
@@ -523,6 +583,11 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /**
+       * From now on `agent.files.changes` answers these files, as the agent's
+       * writes would change them; `diffs` sets the text of a diff by path.
+       */
+      setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -537,6 +602,14 @@ declare global {
       board: {
         /** The cards now held, in board order, with their notes. */
         cards(): BoardCardRow[];
+        /** The comments now kept on a card, oldest first. */
+        comments(cardId: string): BoardCommentRow[];
+        /** The activity entries now kept on a card, newest first. */
+        activity(cardId: string): BoardActivityRow[];
+        /** An agent comments on a card: its event is sent. Returns the id. */
+        commentAsAgent(cardId: string, agentName: string, text: string): string;
+        /** Another window of the person comments on a card. Returns the id. */
+        commentElsewhere(cardId: string, text: string): string;
         /** Another window moves a card: the card changes and its event is sent. */
         moveElsewhere(cardId: string, status: string): void;
         /** An agent changes a card: its changer is that agent, and its event is sent. */
@@ -581,6 +654,9 @@ declare global {
         loseAnswerAndEventNext(): void;
         /** The next create or move answers after this many milliseconds. */
         delayNext(ms: number): void;
+        /** The next `board.get` is read now and answers after this many
+         * milliseconds, so what arrives meanwhile is not in its answer. */
+        delayGetNext(ms: number): void;
         /** Another window changes the card just before the next move, unseen. */
         conflictNext(): void;
       };
@@ -692,6 +768,11 @@ declare global {
       ): void;
       /** The office puts an agent on hold by itself, as a limit does (0007). */
       autoHold(agentId: string, limitName: string): void;
+      /** The office changes the keep-awake state of a CEO and sends `keep_awake.changed` (0088). */
+      pushKeepAwakeState(
+        agentId: string,
+        keepAwakeState: KeepAwakeState | null,
+      ): void;
       /** Sets the sweep state and sends `office.sweep`, as the server does (0017). */
       setSweep(state: "running" | "done"): void;
       /** The office sets the status of an agent, as a start or a wake does: its status event is sent. */
@@ -996,14 +1077,67 @@ export async function installMockCore(
         seq: index + 1,
         version: 1,
         revision: 1,
+        created_at: seed.createdAt ?? null,
+        changed_at: seed.changedAt ?? null,
+        comment_count: seed.commentCount ?? 0,
+        attachment_count: seed.attachmentCount ?? 0,
         request_key: null as string | null,
       })) as BoardCardRow[],
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
+      boardComments: [] as BoardCommentRow[],
+      boardActivity: [] as BoardActivityRow[],
+      activityTrimmedCardIds: [] as string[],
+      nextCommentId: 1,
+      nextActivityId: 1,
       boardOutcomes: [] as BoardOutcome[],
       isConflictNext: false,
       isBoardEventLost: false,
       isBoardListHungNext: false,
+      boardGetDelayMs: 0,
     };
+    (mock.office?.board ?? []).forEach((seed, index) => {
+      const cardId = `card-${index + 1}`;
+      for (const comment of seed.comments ?? []) {
+        office.boardComments.push({
+          id: `comment-${office.nextCommentId++}`,
+          card_id: cardId,
+          text: comment.text,
+          author:
+            comment.authorName === undefined
+              ? { kind: "person" }
+              : {
+                  kind: "agent",
+                  id:
+                    comment.authorId ??
+                    `agent-${comment.authorName.toLowerCase()}`,
+                  name: comment.authorName,
+                },
+          created_at: comment.createdAt ?? Date.now(),
+          edited_at: comment.editedAt ?? null,
+          mention_ids: [],
+        });
+      }
+      for (const entry of seed.activity ?? []) {
+        office.boardActivity.push({
+          id: office.nextActivityId++,
+          card_id: cardId,
+          kind: entry.kind,
+          old_value: entry.oldValue ?? null,
+          new_value: entry.newValue ?? null,
+          actor:
+            entry.actorName === undefined
+              ? { kind: "person" }
+              : { kind: "agent", name: entry.actorName },
+          at: entry.at ?? Date.now(),
+        });
+      }
+      if (seed.isActivityTrimmed === true) {
+        office.activityTrimmedCardIds.push(cardId);
+      }
+      if (seed.comments !== undefined && seed.commentCount === undefined) {
+        office.board[index].comment_count = seed.comments.length;
+      }
+    });
     for (const team of mock.office?.archivedTeams ?? []) {
       office.archivedTeams.push({
         created_at: 1,
@@ -2865,6 +2999,7 @@ export async function installMockCore(
     const BOARD_CARD_CAP = 200;
     const BOARD_TITLE_MAX = 200;
     const BOARD_NOTE_MAX = 8192;
+    const BOARD_BODY_START_CHARACTERS = 300;
     const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
     const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
     const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
@@ -2922,6 +3057,17 @@ export async function installMockCore(
       seq: row.seq,
       version: row.version,
       revision: row.revision,
+      created_at: row.created_at ?? null,
+      changed_at: row.changed_at ?? null,
+      comment_count: row.comment_count ?? 0,
+      attachment_count: row.attachment_count ?? 0,
+    });
+    /** A card as the list and the change event of a window carry it: with
+     * the first characters of its note, as the server sends them
+     * (0090 Deviation 4). */
+    const listedBoardCard = (row: BoardCardRow) => ({
+      ...boardCard(row),
+      body_start: [...row.note].slice(0, BOARD_BODY_START_CHARACTERS).join(""),
     });
     /** One kept change: the version, the revision, and who made it. */
     const touchBoardCard = (
@@ -2934,6 +3080,7 @@ export async function installMockCore(
       row.revision += 1;
       row.changer_kind = by.kind;
       row.changer_name = by.name ?? null;
+      row.changed_at = Date.now();
     };
     const boardOrdered = () =>
       [...office.board].sort((first, second) => first.seq - second.seq);
@@ -2941,13 +3088,14 @@ export async function installMockCore(
       Math.max(0, ...office.board.map((row) => row.seq)) + 1;
     const publishBoardCard = (row: BoardCardRow) => {
       if (office.isBoardEventLost) return;
-      pushEvent({ type: "board.card_changed", card: boardCard(row) });
+      pushEvent({ type: "board.card_changed", card: listedBoardCard(row) });
     };
     const moveBoardCard = (
       row: BoardCardRow,
       status: string,
       by?: { kind: BoardCardRow["changer_kind"]; name?: string },
     ) => {
+      recordBoardActivity(row.id, "status", row.status, status, by);
       row.status = status;
       row.seq = nextBoardSeq();
       touchBoardCard(row, by);
@@ -2961,6 +3109,12 @@ export async function installMockCore(
       by: { kind: BoardCardRow["changer_kind"]; name?: string },
     ) => {
       office.board = office.board.filter((card) => card.id !== row.id);
+      office.boardComments = office.boardComments.filter(
+        (comment) => comment.card_id !== row.id,
+      );
+      office.boardActivity = office.boardActivity.filter(
+        (entry) => entry.card_id !== row.id,
+      );
       if (office.isBoardEventLost) return;
       pushEvent({
         type: "board.card_deleted",
@@ -2984,8 +3138,27 @@ export async function installMockCore(
           row.project_id !== null &&
           !office.projects.some((project) => project.id === row.project_id);
         if (!agentGone && !projectGone) continue;
-        if (agentGone) row.assignee_id = null;
-        if (projectGone) row.project_id = null;
+        const officeActor = { kind: "office" as const };
+        if (agentGone) {
+          recordBoardActivity(
+            row.id,
+            "assignee",
+            row.assignee_id,
+            null,
+            officeActor,
+          );
+          row.assignee_id = null;
+        }
+        if (projectGone) {
+          recordBoardActivity(
+            row.id,
+            "project",
+            row.project_id,
+            null,
+            officeActor,
+          );
+          row.project_id = null;
+        }
         row.revision += 1;
         row.changer_kind = "office";
         row.changer_name = null;
@@ -3064,6 +3237,164 @@ export async function installMockCore(
         failures,
       );
     };
+    const BOARD_COMMENT_MAX = 4000;
+    const BOARD_COMMENT_CAP = 500;
+    const COMMENT_FIELDS: Record<string, string[]> = {
+      "board.comment.add": ["card_id", "text"],
+      "board.comment.edit": ["comment_id", "text"],
+      "board.comment.delete": ["comment_id"],
+    };
+    type BoardActor = { kind: BoardCardRow["changer_kind"]; name?: string };
+    const PERSON_ACTOR: BoardActor = { kind: "person" };
+    /** One activity entry, kept as the server keeps it: the body entry holds
+     * no text. */
+    const recordBoardActivity = (
+      cardId: string,
+      kind: string,
+      oldValue: string | null,
+      newValue: string | null,
+      by: BoardActor = PERSON_ACTOR,
+    ): BoardActivityRow => {
+      const entry: BoardActivityRow = {
+        id: office.nextActivityId++,
+        card_id: cardId,
+        kind,
+        old_value: oldValue,
+        new_value: newValue,
+        actor:
+          by.kind === "agent"
+            ? { kind: "agent", name: by.name }
+            : { kind: by.kind },
+        at: Date.now(),
+      };
+      office.boardActivity.push(entry);
+      return entry;
+    };
+    const activityOf = (entry: BoardActivityRow) => ({
+      id: entry.id,
+      kind: entry.kind,
+      old_value: entry.old_value,
+      new_value: entry.new_value,
+      actor: entry.actor,
+      at: entry.at,
+    });
+    const commentsOf = (cardId: string) =>
+      office.boardComments.filter((comment) => comment.card_id === cardId);
+    const keepCommentCount = (row: BoardCardRow) => {
+      row.comment_count = commentsOf(row.id).length;
+    };
+    const commentRule = (text: string): [string, string] | null => {
+      if (text.trim() === "") return ["blank", "must not be blank"];
+      if (characterCount(text) > BOARD_COMMENT_MAX) {
+        return [
+          "too_long",
+          `must have at most ${BOARD_COMMENT_MAX} characters`,
+        ];
+      }
+      if (BOARD_NOTE_CONTROL_CHARACTERS.test(text)) {
+        return ["control_character", "must not have control characters"];
+      }
+      return null;
+    };
+    const checkCommentRequest = (
+      kind: string,
+      fields: Record<string, unknown>,
+    ) => {
+      const unknown = Object.keys(fields).find(
+        (name) => !COMMENT_FIELDS[kind].includes(name),
+      );
+      if (unknown !== undefined) refuse("invalid", `unknown field ${unknown}`);
+      if (!("text" in fields)) return;
+      const rule = commentRule(String(fields.text));
+      if (rule === null) return;
+      refuse("invalid", `text ${rule[1]}`, [
+        { field: "text", rule: rule[0], message: rule[1] },
+      ]);
+    };
+    const publishBoardComment = (comment: BoardCommentRow) => {
+      if (office.isBoardEventLost) return;
+      pushEvent({
+        type: "board.comment_changed",
+        card_id: comment.card_id,
+        comment,
+      });
+    };
+    const addBoardComment = (
+      cardId: string,
+      text: string,
+      author: BoardCommentRow["author"],
+    ): BoardCommentRow => {
+      const row = findBoardCard(cardId);
+      if (commentsOf(row.id).length >= BOARD_COMMENT_CAP) {
+        refuse(
+          "invalid",
+          `the card already has ${BOARD_COMMENT_CAP} comments, the comment cap`,
+          [{ cap: BOARD_COMMENT_CAP }],
+        );
+      }
+      const comment: BoardCommentRow = {
+        id: `comment-${office.nextCommentId++}`,
+        card_id: row.id,
+        text,
+        author,
+        created_at: Date.now(),
+        edited_at: null,
+        mention_ids: [],
+      };
+      office.boardComments.push(comment);
+      keepCommentCount(row);
+      publishBoardComment(comment);
+      return comment;
+    };
+    const findBoardComment = (commentId: unknown): BoardCommentRow =>
+      office.boardComments.find((comment) => comment.id === commentId) ??
+      refuse("not_found", "the comment is gone");
+    const addCommentRequest = (fields: Record<string, unknown>) => {
+      checkCommentRequest("board.comment.add", fields);
+      return {
+        comment: addBoardComment(String(fields.card_id), String(fields.text), {
+          kind: "person",
+        }),
+      };
+    };
+    const editCommentRequest = (fields: Record<string, unknown>) => {
+      checkCommentRequest("board.comment.edit", fields);
+      const comment = findBoardComment(fields.comment_id);
+      if (comment.author.kind !== "person") {
+        refuse("refused", "only the person's own comment can be edited");
+      }
+      comment.text = String(fields.text);
+      comment.edited_at = Date.now();
+      publishBoardComment(comment);
+      return { comment };
+    };
+    const deleteCommentRequest = (fields: Record<string, unknown>) => {
+      checkCommentRequest("board.comment.delete", fields);
+      const comment = findBoardComment(fields.comment_id);
+      office.boardComments = office.boardComments.filter(
+        (known) => known.id !== comment.id,
+      );
+      keepCommentCount(findBoardCard(comment.card_id));
+      const entry = recordBoardActivity(
+        comment.card_id,
+        "comment_removed",
+        comment.author.kind === "agent" ? comment.author.name : null,
+        null,
+      );
+      if (!office.isBoardEventLost) {
+        pushEvent({
+          type: "board.comment_deleted",
+          card_id: comment.card_id,
+          comment_id: comment.id,
+        });
+        pushEvent({
+          type: "board.activity_added",
+          card_id: comment.card_id,
+          entry: activityOf(entry),
+        });
+      }
+      return { comment_id: comment.id };
+    };
     const never = () => new Promise<never>(() => undefined);
     /** Runs one change with the outcome that is queued for it, if any. */
     const runBoardChange = async <Answer>(change: () => Answer) => {
@@ -3112,9 +3443,12 @@ export async function installMockCore(
         seq: nextBoardSeq(),
         version: 1,
         revision: 1,
+        created_at: Date.now(),
+        changed_at: Date.now(),
         request_key: key,
       };
       office.board.push(row);
+      recordBoardActivity(row.id, "created", null, null);
       publishBoardCard(row);
       return { card: boardCard(row), repeated: false };
     };
@@ -3174,13 +3508,23 @@ export async function installMockCore(
         changesLink("project_id") ||
         changesLink("assignee_id");
       if (!isChanged) return { card: boardCard(row), changed: false };
+      if (next.title !== row.title) {
+        recordBoardActivity(row.id, "title", row.title, next.title);
+      }
+      if (next.note !== row.note) {
+        recordBoardActivity(row.id, "body", null, null);
+      }
       row.title = next.title;
       row.note = next.note;
       if (changesLink("project_id")) {
-        row.project_id = (fields.project_id as string | null) ?? null;
+        const project = (fields.project_id as string | null) ?? null;
+        recordBoardActivity(row.id, "project", row.project_id, project);
+        row.project_id = project;
       }
       if (changesLink("assignee_id")) {
-        row.assignee_id = (fields.assignee_id as string | null) ?? null;
+        const assignee = (fields.assignee_id as string | null) ?? null;
+        recordBoardActivity(row.id, "assignee", row.assignee_id, assignee);
+        row.assignee_id = assignee;
       }
       if (typeof fields.status === "string" && fields.status !== row.status) {
         moveBoardCard(row, fields.status);
@@ -4399,11 +4743,31 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.boardListDelayMs),
             );
           }
-          return { cards: boardOrdered().map(boardCard) };
+          return { cards: boardOrdered().map(listedBoardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
-          return { card: { ...boardCard(row), note: row.note } };
+          const page = structuredClone({
+            card: { ...boardCard(row), note: row.note },
+            comments: commentsOf(row.id),
+            activity: office.boardActivity
+              .filter((entry) => entry.card_id === row.id)
+              .sort((first, second) => second.id - first.id)
+              .map(activityOf),
+            activity_trimmed: office.activityTrimmedCardIds.includes(row.id),
+          });
+          const delayMs = office.boardGetDelayMs;
+          office.boardGetDelayMs = 0;
+          if (delayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+          return page;
         }
+        case "board.comment.add":
+          return runBoardChange(() => addCommentRequest(fields));
+        case "board.comment.edit":
+          return runBoardChange(() => editCommentRequest(fields));
+        case "board.comment.delete":
+          return runBoardChange(() => deleteCommentRequest(fields));
         case "board.create":
           return runBoardChange(() => createBoardCard(fields));
         case "board.move":
@@ -4705,6 +5069,26 @@ export async function installMockCore(
           return office.secretsResetNote === null
             ? { removed }
             : { removed, note: office.secretsResetNote };
+        }
+        case "agent.keep_awake.set": {
+          const agent = findAgent(fields.agent_id);
+          if (roleOfAgent(agent.id) !== "ceo") {
+            refuse("invalid", "only a CEO has the keep-awake switch");
+          }
+          agent.keep_awake = fields.on === true;
+          agent.keep_awake_state = agent.keep_awake
+            ? {
+                state: "awake",
+                short_runs: 0,
+                next_start_at: null,
+                hold_reason: null,
+              }
+            : null;
+          pushEvent({
+            type: "agent.definition.changed",
+            agent: definitionOf(agent),
+          });
+          return definitionOf(agent);
         }
         case "hold.list":
           return structuredClone(visibleHolds());
@@ -5645,6 +6029,20 @@ export async function installMockCore(
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
+        setChanges: (
+          files: ChangedFile[],
+          diffs: Record<string, string> = {},
+        ) => {
+          mock.files.changes = files;
+          for (const [path, text] of Object.entries(diffs)) {
+            const bytes = new TextEncoder().encode(text);
+            mock.files.diffs[path] = {
+              state: "text",
+              size: bytes.length,
+              content_base64: btoa(String.fromCharCode(...bytes)),
+            };
+          }
+        },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
           const schedule = findSchedule(scheduleId);
@@ -5690,6 +6088,25 @@ export async function installMockCore(
         },
         board: {
           cards: () => structuredClone(boardOrdered()),
+          comments: (cardId: string) => structuredClone(commentsOf(cardId)),
+          activity: (cardId: string) =>
+            structuredClone(
+              office.boardActivity
+                .filter((entry) => entry.card_id === cardId)
+                .sort((first, second) => second.id - first.id),
+            ),
+          commentAsAgent: (cardId: string, agentName: string, text: string) => {
+            const agent = office.agents.find(
+              (candidate) => candidate.name === agentName,
+            );
+            return addBoardComment(cardId, text, {
+              kind: "agent",
+              id: agent?.id ?? `agent-${agentName.toLowerCase()}`,
+              name: agentName,
+            }).id;
+          },
+          commentElsewhere: (cardId: string, text: string) =>
+            addBoardComment(cardId, text, { kind: "person" }).id,
           moveElsewhere: (cardId: string, status: string) => {
             const row = findBoardCard(cardId);
             moveBoardCard(row, status);
@@ -5711,6 +6128,7 @@ export async function installMockCore(
               request_key: null,
             };
             office.board.push(row);
+            recordBoardActivity(row.id, "created", null, null);
             publishBoardCard(row);
             return row.id;
           },
@@ -5725,13 +6143,37 @@ export async function installMockCore(
             },
           ) => {
             const row = findBoardCard(cardId);
-            if (changes.title !== undefined) row.title = changes.title;
-            if (changes.projectId !== undefined)
+            const by = { kind: "agent" as const, name: agentName };
+            if (changes.title !== undefined && changes.title !== row.title) {
+              recordBoardActivity(
+                row.id,
+                "title",
+                row.title,
+                changes.title,
+                by,
+              );
+              row.title = changes.title;
+            }
+            if (changes.projectId !== undefined) {
+              recordBoardActivity(
+                row.id,
+                "project",
+                row.project_id,
+                changes.projectId,
+                by,
+              );
               row.project_id = changes.projectId;
+            }
             if (changes.assigneeId !== undefined) {
+              recordBoardActivity(
+                row.id,
+                "assignee",
+                row.assignee_id,
+                changes.assigneeId,
+                by,
+              );
               row.assignee_id = changes.assigneeId;
             }
-            const by = { kind: "agent" as const, name: agentName };
             if (changes.status !== undefined && changes.status !== row.status) {
               moveBoardCard(row, changes.status, by);
             } else {
@@ -5778,6 +6220,10 @@ export async function installMockCore(
               request_key: null,
             };
             office.board.push(row);
+            recordBoardActivity(row.id, "created", null, null, {
+              kind: "agent",
+              name: agentName,
+            });
             publishBoardCard(row);
             return row.id;
           },
@@ -5821,6 +6267,9 @@ export async function installMockCore(
           },
           loseAnswerAndEventNext: () => {
             office.boardOutcomes.push({ kind: "lose_answer_and_event" });
+          },
+          delayGetNext: (ms: number) => {
+            office.boardGetDelayMs = ms;
           },
           delayNext: (ms: number) => {
             office.boardOutcomes.push({ kind: "delay", ms });
@@ -6037,6 +6486,17 @@ export async function installMockCore(
           pushHoldChanged();
           createNotification(agent, "auto_hold", limitName);
         },
+        pushKeepAwakeState: (
+          agentId: string,
+          keepAwakeState: KeepAwakeState | null,
+        ) => {
+          findAgent(agentId).keep_awake_state = keepAwakeState;
+          pushEvent({
+            type: "keep_awake.changed",
+            agent_id: agentId,
+            keep_awake_state: keepAwakeState,
+          });
+        },
         setSweep: (state: "running" | "done") => {
           office.sweep = state;
           pushEvent({ type: "office.sweep", state });
@@ -6069,6 +6529,18 @@ export async function installMockCore(
     });
   }, seeded);
 }
+
+/** How many requests of this kind the mock core received so far. */
+export async function countRequests(page: Page, kind: string): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter(
+    (call) => call.command === "send_request" && call.args.kind === kind,
+  ).length;
+}
+
+/** How many `terminal.attach` requests the mock core received so far. */
+export const attachRequests = (page: Page): Promise<number> =>
+  countRequests(page, "terminal.attach");
 
 /** The text of each `terminal.input` request that the mock core received. */
 export async function sentTerminalInputs(page: Page): Promise<string[]> {

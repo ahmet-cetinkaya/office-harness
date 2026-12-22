@@ -2,4 +2,4 @@
 
 mod sleep_agent_handler;
 
-pub use sleep_agent_handler::SleepAgentHandler;
+pub use sleep_agent_handler::{SleepAgentHandler, SleepReason};

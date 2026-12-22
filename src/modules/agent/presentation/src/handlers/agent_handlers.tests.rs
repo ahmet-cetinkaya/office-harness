@@ -9,6 +9,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -22,6 +23,7 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::ceo_guide_service::CeoGuideService;
+use agent_application::common::cli_check::CliCheck;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::Briefings;
@@ -40,6 +42,7 @@ use agent_application::common::models::{
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
+use agent_application::common::sign_in_check::SIGN_IN_TIMEOUT;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_briefing::GetBriefingHandler;
@@ -284,7 +287,7 @@ impl SettingsStore for FakeSettings {
     }
 
     fn save(&self, _settings: &Settings) -> Result<(), PortError> {
-        never_called()
+        Ok(())
     }
 }
 
@@ -564,6 +567,10 @@ impl SleepGate for OpenSleepGate {
         None
     }
 
+    fn blocking_reason_except_idle(&self, _agent_id: AgentId) -> Option<String> {
+        None
+    }
+
     fn begin(&self, _agent_id: AgentId) {}
 
     fn end(&self, _agent_id: AgentId) {}
@@ -590,6 +597,19 @@ impl agent_application::common::interfaces::StatusCommandRunner for NoStatusComm
         agent_application::common::models::StatusRunResult::CouldNotRun(
             "no status command in these tests".to_owned(),
         )
+    }
+}
+
+/// A machine where every program is installed.
+struct EveryProgramFound;
+
+impl agent_application::common::interfaces::CheckHost for EveryProgramFound {
+    fn finds_program(&self, _program: &str, _working_folder: &std::path::Path) -> bool {
+        true
+    }
+
+    fn check_folder(&self) -> PathBuf {
+        PathBuf::from("/")
     }
 }
 
@@ -791,6 +811,25 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
 }
 
+fn cli_check_of(stores: &FakeStores) -> CliCheck {
+    CliCheck::new(
+        Arc::clone(&stores.adapters),
+        Arc::new(NoStatusCommands),
+        Arc::new(EveryProgramFound),
+        SIGN_IN_TIMEOUT,
+    )
+}
+
+fn sessions_lister(stores: &FakeStores) -> ListSessionsHandler {
+    ListSessionsHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.projects),
+        Arc::clone(&stores.sessions),
+        Arc::clone(&stores.adapters),
+        Arc::clone(&stores.tasks),
+    )
+}
+
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let ender = SessionEnder::new(
@@ -857,6 +896,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.clock),
             journal.clone(),
         ),
+        set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),
@@ -869,29 +909,28 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         get_briefing: briefing_handler(stores),
         ceo_guide: guide_service(stores),
-        list_sessions: ListSessionsHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.projects),
-            Arc::clone(&stores.sessions),
-            Arc::clone(&stores.adapters),
-            Arc::clone(&stores.tasks),
-        ),
+        list_sessions: sessions_lister(stores),
         current_task: current_task_handler(stores),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
+        cli_check: cli_check_of(stores),
         set_setting: SetSettingHandler::new(Arc::clone(&stores.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
         worktree_status: WorktreeStatusHandler::new(Arc::clone(&stores.agents_trait), None),
-        file_view: FileViewHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.projects),
-            Arc::new(FakeFileView),
-        ),
+        file_view: file_view_handler(stores),
     }
+}
+
+fn file_view_handler(stores: &FakeStores) -> FileViewHandler {
+    FileViewHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.projects),
+        Arc::new(FakeFileView),
+    )
 }
 
 /// Lists an empty folder, refuses the path `escape`, and reads nothing else.
@@ -1208,6 +1247,44 @@ fn a_second_bridge_attach_is_refused_and_the_first_stays_in_place() {
     assert!(matches!(handled.response, Response::Success { .. }));
     assert_eq!(*locked(&first.deleted), [deleted_agent]);
     assert_eq!(*locked(&second.deleted), []);
+}
+
+#[test]
+fn a_cli_check_without_a_command_or_with_an_empty_one_is_refused_as_invalid() {
+    let (_agents, handlers) = single_agent_office();
+
+    for fields in [json!({}), json!({ "command": "  " })] {
+        let handled = handlers.handle(&request("agent.cli_check", &fields));
+
+        assert_eq!(failure_of(&handled).0, "invalid", "{fields}");
+        assert_eq!(handled.events, []);
+    }
+}
+
+#[test]
+fn setting_the_setup_state_publishes_one_setup_event_and_no_other_setting_does() {
+    let (_agents, handlers) = single_agent_office();
+    let state = r#"{"state": "in_progress", "step": "cli"}"#;
+
+    let setup = handlers.handle(&request(
+        "settings.set",
+        &json!({ "key": "setup_state", "value": state }),
+    ));
+    let other = handlers.handle(&request(
+        "settings.set",
+        &json!({ "key": "quiet_period_ms", "value": "6000" }),
+    ));
+
+    let Response::Success { result, .. } = &setup.response else {
+        panic!("expected success, got {:?}", setup.response);
+    };
+    assert_eq!(result["value"], state);
+    let events = event_jsons(&setup);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "setup.changed");
+    assert_eq!(events[0]["state"], "in_progress");
+    assert_eq!(events[0]["step"], "cli");
+    assert_eq!(other.events, []);
 }
 
 #[test]

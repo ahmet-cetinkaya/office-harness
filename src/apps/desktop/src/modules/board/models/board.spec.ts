@@ -7,14 +7,25 @@ import {
   cardsIn,
   changerText,
   conflictText,
+  countText,
+  initialsOf,
   isBoardEmpty,
   moveTargets,
   neighbourStatus,
   placeOf,
   placeText,
+  readActivity,
   readCard,
   readCardDetails,
+  readCardPage,
+  readComment,
+  readComments,
+  deleteBodyText,
+  withActivityEntry,
+  withComment,
+  withoutComment,
   readCards,
+  relativeTimeText,
   visibleCards,
   type Card,
 } from "./board";
@@ -171,10 +182,204 @@ describe("who changed a card", () => {
   });
 });
 
+describe("card times, counts, and excerpt", () => {
+  const wire = toWire(card()) as Record<string, unknown>;
+
+  test("a card with no time and no counts reads as null times and 0 counts", () => {
+    const optionalKeys = [
+      "created_at",
+      "changed_at",
+      "comment_count",
+      "attachment_count",
+    ];
+    const bare = Object.fromEntries(
+      Object.entries(wire).filter(([key]) => !optionalKeys.includes(key)),
+    );
+    expect(readCard(bare)).toEqual(card());
+  });
+
+  test("times and counts of the server are kept, and a bad count reads as 0", () => {
+    const read = readCard({
+      ...wire,
+      created_at: 1_000,
+      changed_at: 2_000,
+      comment_count: 2,
+      attachment_count: -1,
+    });
+    expect(read?.createdAt).toBe(1_000);
+    expect(read?.changedAt).toBe(2_000);
+    expect(read?.commentCount).toBe(2);
+    expect(read?.attachmentCount).toBe(0);
+  });
+
+  test("the excerpt is the start of the body without marks", () => {
+    expect(
+      readCard({ ...wire, body_start: "# Plan\n\nDo **it** now" })?.excerpt,
+    ).toBe("Plan Do it now");
+    expect(readCard({ ...wire, body_start: "" })?.excerpt).toBe("");
+  });
+
+  test("an answer without the start of the body has no excerpt yet", () => {
+    const withoutStart = { ...wire, body_start: undefined };
+    expect(readCard(withoutStart)?.excerpt).toBeNull();
+    expect(readCard({ ...withoutStart, note: "# Plan" })?.excerpt).toBeNull();
+  });
+});
+
+describe("card time text", () => {
+  const NOW = 10 * 24 * 3_600_000;
+  const minutesAgo = (count: number) => NOW - count * 60_000;
+
+  test("a time reads in its largest whole unit", () => {
+    expect(relativeTimeText(NOW - 5_000, NOW)).toBe("just now");
+    expect(relativeTimeText(minutesAgo(5), NOW)).toBe("5 minutes ago");
+    expect(relativeTimeText(minutesAgo(180), NOW)).toBe("3 hours ago");
+    expect(relativeTimeText(minutesAgo(3 * 24 * 60), NOW)).toBe("3 days ago");
+  });
+
+  test("a time in the future reads as now", () => {
+    expect(relativeTimeText(NOW + 60_000, NOW)).toBe("just now");
+  });
+
+  test("a count names its noun in the singular or the plural", () => {
+    expect(countText(1, "comment")).toBe("1 comment");
+    expect(countText(2, "attachment")).toBe("2 attachments");
+  });
+
+  test("initials are the first letters of the first two words", () => {
+    expect(initialsOf("ada lovelace byron")).toBe("AL");
+    expect(initialsOf("  Ada ")).toBe("A");
+    expect(initialsOf("")).toBe("");
+  });
+});
+
 describe("not confirmed hints", () => {
   test("the hint of an edit does not promise that a repeated save keeps one card", () => {
     expect(ADD_NOT_CONFIRMED_HINT).toContain("a repeated save keeps one card");
     expect(EDIT_NOT_CONFIRMED_HINT).not.toContain("keeps one card");
     expect(EDIT_NOT_CONFIRMED_HINT).toContain("changed in another window");
+  });
+});
+
+const COMMENT_WIRE = {
+  id: "m1",
+  card_id: "c1",
+  text: "You, 5 minutes ago",
+  author: { kind: "agent", id: "a1", name: "Ada" },
+  created_at: 1000,
+  edited_at: null,
+  mention_ids: [],
+};
+
+const ACTIVITY_WIRE = {
+  id: 7,
+  kind: "status",
+  old_value: "todo",
+  new_value: "doing",
+  actor: { kind: "agent", name: "Ada" },
+  at: 2000,
+};
+
+describe("comment and activity reading", () => {
+  test("a comment keeps its author apart from its text", () => {
+    expect(readComment(COMMENT_WIRE)).toEqual({
+      id: "m1",
+      cardId: "c1",
+      text: "You, 5 minutes ago",
+      author: { kind: "agent", id: "a1", name: "Ada" },
+      createdAt: 1000,
+      editedAt: null,
+    });
+    expect(
+      readComment({ ...COMMENT_WIRE, author: { kind: "person" } }),
+    ).toMatchObject({
+      author: { kind: "person" },
+    });
+  });
+
+  test("a malformed comment is null and a list drops it", () => {
+    expect(readComment({ ...COMMENT_WIRE, text: 5 })).toBeNull();
+    expect(
+      readComment({ ...COMMENT_WIRE, author: { kind: "agent" } }),
+    ).toBeNull();
+    expect(readComment(null)).toBeNull();
+    expect(readComments([COMMENT_WIRE, { id: "x" }])).toHaveLength(1);
+    expect(readComments(undefined)).toEqual([]);
+  });
+
+  test("an activity entry is read with its actor and an unknown kind is dropped", () => {
+    expect(
+      readActivity([ACTIVITY_WIRE, { ...ACTIVITY_WIRE, id: 8, kind: "later" }]),
+    ).toEqual([
+      {
+        id: 7,
+        kind: "status",
+        oldValue: "todo",
+        newValue: "doing",
+        actor: { kind: "agent", name: "Ada" },
+        at: 2000,
+      },
+    ]);
+  });
+
+  test("a card page carries the card, its comments, and its activity", () => {
+    const wire = {
+      card: { ...(toWire(card()) as object), note: "n" },
+      comments: [COMMENT_WIRE],
+      activity: [ACTIVITY_WIRE],
+      activity_trimmed: true,
+    };
+    const page = readCardPage(wire);
+    expect(page?.card.note).toBe("n");
+    expect(page?.comments).toHaveLength(1);
+    expect(page?.activity).toHaveLength(1);
+    expect(page?.isActivityTrimmed).toBe(true);
+    expect(readCardPage({ card: {} })).toBeNull();
+  });
+
+  test("an answer without comments or activity reads as none", () => {
+    const page = readCardPage({
+      card: { ...(toWire(card()) as object), note: "" },
+    });
+    expect(page).toMatchObject({
+      comments: [],
+      activity: [],
+      isActivityTrimmed: false,
+    });
+  });
+});
+
+describe("comment and activity lists", () => {
+  const first = readComment(COMMENT_WIRE)!;
+  const second = { ...first, id: "m2", createdAt: 2000 };
+
+  test("a new comment goes last and a known one is replaced in place", () => {
+    expect(withComment([first], second).map((item) => item.id)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    const edited = { ...first, text: "new", editedAt: 3000 };
+    expect(withComment([first, second], edited)).toEqual([edited, second]);
+  });
+
+  test("a comment is removed by its id", () => {
+    expect(withoutComment([first, second], "m1")).toEqual([second]);
+  });
+
+  test("an activity entry goes in newest first and is kept once", () => {
+    const [older] = readActivity([ACTIVITY_WIRE]);
+    const newer = { ...older, id: 9 };
+    expect(withActivityEntry([older], newer).map((item) => item.id)).toEqual([
+      9, 7,
+    ]);
+    expect(withActivityEntry([newer, older], newer)).toHaveLength(2);
+  });
+});
+
+describe("delete question", () => {
+  test("the text names the comments of the card", () => {
+    expect(deleteBodyText(card({ commentCount: 3 }))).toContain("3 comments");
+    expect(deleteBodyText(card({ commentCount: 1 }))).toContain("1 comment ");
+    expect(deleteBodyText(card())).not.toContain("comment");
   });
 });

@@ -9,8 +9,11 @@ pub const CARD_CAP: u32 = 200;
 /// starts at 1 and rises by 1 with each kept change by a window or an agent.
 /// `revision` rises by 1 with every kept change of the card, the office's
 /// clear of a gone link included, so a window can tell which of two states of
-/// the same card is newer. The project and the assignee are ids of the host's
-/// office; the board never reads them.
+/// the same card is newer. `created_at` and `changed_at` are milliseconds
+/// since the epoch; a card made before the board kept times has neither.
+/// `comment_count` is the number of its comments. The
+/// project and the assignee are ids of the host's office; the board never
+/// reads them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
     pub id: CardId,
@@ -23,4 +26,7 @@ pub struct Card {
     pub seq: i64,
     pub version: i64,
     pub revision: i64,
+    pub created_at: Option<i64>,
+    pub changed_at: Option<i64>,
+    pub comment_count: u32,
 }

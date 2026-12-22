@@ -1,21 +1,21 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import { ConfirmDialog } from "../../agent";
   import BoardAnnouncer from "../components/board-announcer.svelte";
   import BoardColumn from "../components/board-column.svelte";
-  import CardDetails from "../components/card-details.svelte";
+  import CardPage from "../components/card-page.svelte";
   import CardForm from "../components/card-form.svelte";
   import {
     COLUMNS,
     cardsIn,
-    columnLabel,
+    deleteBodyText,
     isBoardEmpty,
-    placeText,
     visibleCards,
+    type AssigneeLook,
     type Card,
     type CardStatus,
   } from "../models/board";
@@ -42,9 +42,11 @@
     controller: BoardController;
     /** The projects and agents of the office, for the form and the names. */
     projects: Named[];
-    agents: Named[];
+    agents: (Named & AssigneeLook)[];
     /** The archived agents: a card keeps its link and shows "archived" (0044). */
-    archivedAgents: Named[];
+    archivedAgents: (Named & AssigneeLook)[];
+    /** Draws the picture of an assignee; the shell owns the art. */
+    assigneePicture: Snippet<[AssigneeLook]>;
     /** The project choice shared with the panel: a project id, or null for
      * All projects (0029/FR-007). */
     projectChoice: string | null;
@@ -56,6 +58,7 @@
     projects,
     agents,
     archivedAgents,
+    assigneePicture,
     projectChoice,
     onprojectchoice,
   }: Props = $props();
@@ -86,6 +89,11 @@
       : `${archivedName} (archived)`;
   };
 
+  const assigneeLookOf = (card: Card): AssigneeLook | null =>
+    [...agents, ...archivedAgents].find(
+      (agent) => agent.id === card.assigneeId,
+    ) ?? null;
+
   // The cards that the project choice shows; counts and places count these.
   const shownCards = $derived(visibleCards(snapshot.cards, projectChoice));
   const hasNoCardsHere = $derived(
@@ -100,42 +108,53 @@
     }),
   );
 
+  /** The card page that is open: its card, whether it opens ready to edit,
+   * and where the card stood in its column, as shown when the page opened,
+   * for the focus rule when it closes. */
+  interface OpenPage {
+    cardId: string;
+    startsInEdit: boolean;
+    status: CardStatus;
+    columnIds: string[];
+  }
+
   // The column that the open new-card form starts in, or null while it is
-  // closed; the card that the open edit form changes, as it was shown.
+  // closed.
   let formStatus = $state<CardStatus | null>(null);
-  let editedCard = $state<Card | null>(null);
-  let detailsCardId = $state<string | null>(null);
+  let openPage = $state<OpenPage | null>(null);
   let cardToDeleteId = $state<string | null>(null);
-  const detailsCard = $derived(
-    snapshot.cards.find((card) => card.id === detailsCardId) ?? null,
+  // Null once the card left the board: the page then shows the deleted state.
+  const pageCard = $derived(
+    openPage === null
+      ? null
+      : (snapshot.cards.find((card) => card.id === openPage?.cardId) ?? null),
   );
   const cardToDelete = $derived(
     snapshot.cards.find((card) => card.id === cardToDeleteId) ?? null,
   );
 
-  // The ids of the column that the edited card started in, as shown when the
-  // form opened: where focus goes if the save takes the card out of view.
-  let editedColumnIds: string[] = [];
-
   const isShown = (cardId: string): boolean =>
     shownCards.some((card) => card.id === cardId);
 
-  function edit(cardId: string): void {
+  function openCardPage(cardId: string, startsInEdit: boolean): void {
     const card = snapshot.cards.find((candidate) => candidate.id === cardId);
     if (card === undefined) return;
-    detailsCardId = null;
-    editedColumnIds = cardsIn(shownCards, card.status).map((item) => item.id);
-    editedCard = { ...card };
+    openPage = {
+      cardId,
+      startsInEdit,
+      status: card.status,
+      columnIds: cardsIn(shownCards, card.status).map((item) => item.id),
+    };
   }
 
-  // A dialog that opened from the details dialog has no control of the card
-  // to give focus back to, and a saved edit may draw the card in another
-  // column, so the view puts focus on the card after either one closes.
-  function closeEdit(): void {
-    const card = editedCard;
-    editedCard = null;
-    if (card === null) return;
-    void focusCardOrNeighbour(card.id, card.status, editedColumnIds);
+  // A saved edit may draw the card in another column, and a card that was
+  // deleted while the page was open has no control to give focus back to, so
+  // the view puts focus on the card or its neighbour after the page closes.
+  function closeCardPage(): void {
+    const page = openPage;
+    openPage = null;
+    if (page === null) return;
+    void focusCardOrNeighbour(page.cardId, page.status, page.columnIds);
   }
 
   function cancelDelete(): void {
@@ -157,10 +176,6 @@
     cardToDeleteId = null;
     await controller.deleteCard(card.id);
     deletingCardId = null;
-  }
-
-  function isInDialogOf(cardId: string): boolean {
-    return [detailsCardId, editedCard?.id, cardToDeleteId].includes(cardId);
   }
 
   // Focus goes after the dialog that closed gave its own focus back.
@@ -194,8 +209,19 @@
   // while the dialog's own region leaves with it.
   let replayAfterCount = $state<number | null>(null);
 
+  function announceIfDeletedElsewhere(removal: Removal): void {
+    if (removal.isOwn || removal.changer.kind !== "person") return;
+    controller.announceDeletedElsewhere(removal.title);
+  }
+
   async function moveFocusAfter(removal: Removal): Promise<void> {
-    const wasInDialog = isInDialogOf(removal.cardId);
+    // The open page keeps its own region and shows the deleted state, so it
+    // stays; focus moves when the person closes it.
+    if (openPage?.cardId === removal.cardId) {
+      announceIfDeletedElsewhere(removal);
+      return;
+    }
+    const wasInDialog = removal.cardId === cardToDeleteId;
     const wasFocused =
       focusedCardId() === removal.cardId ||
       deletingCardId === removal.cardId ||
@@ -208,14 +234,10 @@
     const status = card?.status ?? "todo";
     const columnIds = cardsIn(shownCards, status).map((item) => item.id);
     const target = focusAfterDelete(columnIds, removal.cardId);
-    // The form of the card is a copy, so it does not close by itself.
-    if (editedCard?.id === removal.cardId) editedCard = null;
     // The dialogs close first, so the page's region is there to speak.
     await tick();
     replayAfterCount = null;
-    if (!removal.isOwn && removal.changer.kind === "person") {
-      controller.announceDeletedElsewhere(removal.title);
-    }
+    announceIfDeletedElsewhere(removal);
     focusLater(target, status);
   }
   $effect(() =>
@@ -328,9 +350,11 @@
         isLoaded={snapshot.phase === "ready"}
         {projectNameOf}
         {assigneeNameOf}
+        {assigneeLookOf}
+        {assigneePicture}
         showProject={projectChoice === null}
-        onopen={(cardId) => (detailsCardId = cardId)}
-        onedit={edit}
+        onopen={(cardId) => openCardPage(cardId, false)}
+        onedit={(cardId) => openCardPage(cardId, true)}
         ondelete={(cardId) => (cardToDeleteId = cardId)}
         onmove={moveKeepingFocus}
         onshift={shiftKeepingFocus}
@@ -350,7 +374,7 @@
     baseline={replayAfterCount ?? undefined}
   />
 {/snippet}
-{#if formStatus === null && editedCard === null && detailsCard === null && cardToDelete === null}
+{#if formStatus === null && openPage === null && cardToDelete === null}
   {@render announcer()}
 {/if}
 {#if formStatus !== null}
@@ -361,39 +385,27 @@
     {agents}
     {announcer}
     oncreate={controller.createCard}
-    onupdate={controller.updateCard}
-    onloadnote={controller.loadDetails}
     onclose={() => (formStatus = null)}
   />
 {/if}
-{#if editedCard !== null}
-  <CardForm
-    card={editedCard}
+{#if openPage !== null}
+  {@const page = openPage}
+  <CardPage
+    {controller}
+    cardId={page.cardId}
+    card={pageCard}
+    startsInEdit={page.startsInEdit}
     {projects}
     {agents}
+    {archivedAgents}
+    projectName={pageCard === null ? null : projectNameOf(pageCard)}
+    assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
     {announcer}
-    oncreate={controller.createCard}
-    onupdate={controller.updateCard}
-    onloadnote={controller.loadDetails}
-    onclose={closeEdit}
-  />
-{/if}
-{#if detailsCard !== null}
-  <CardDetails
-    {controller}
-    card={detailsCard}
-    description={isShown(detailsCard.id)
-      ? placeText(shownCards, detailsCard)
-      : columnLabel(detailsCard.status)}
-    projectName={projectNameOf(detailsCard)}
-    assigneeName={assigneeNameOf(detailsCard)}
-    {announcer}
-    onedit={() => edit(detailsCard.id)}
     ondelete={() => {
-      cardToDeleteId = detailsCard.id;
-      detailsCardId = null;
+      cardToDeleteId = page.cardId;
+      openPage = null;
     }}
-    onclose={() => (detailsCardId = null)}
+    onclose={closeCardPage}
   />
 {/if}
 {#if cardToDelete !== null}
@@ -401,7 +413,7 @@
     {announcer}
     text={{
       title: `Delete ${cardToDelete.title}?`,
-      body: "The card leaves the board in every window. It cannot be undone.",
+      body: deleteBodyText(cardToDelete),
       confirmLabel: "Delete",
       isDestructive: true,
     }}

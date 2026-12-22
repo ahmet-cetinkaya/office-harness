@@ -31,7 +31,7 @@ export const LIMIT_SETTINGS: readonly LimitSetting[] = [
   },
   {
     key: "limit_lifecycle_per_agent",
-    label: "Starts, stops, and new tasks by one agent",
+    label: "Starts, stops, new tasks, sleeps, and wakes by one agent",
     defaultValue: 10,
   },
   {

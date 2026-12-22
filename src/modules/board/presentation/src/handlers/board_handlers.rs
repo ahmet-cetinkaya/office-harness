@@ -2,20 +2,29 @@
 
 use board_application::common::errors::BoardApplicationError;
 use board_application::services::{
-    ClearGoneLinks, CreateCard, CreateCardInput, DeleteCard, DeleteCardInput, GetCard, ListBoard,
-    MoveCard, MoveCardInput, UpdateCard, UpdateCardInput,
+    AddComment, AddCommentInput, ClearGoneLinks, CreateCard, CreateCardInput, DeleteCard,
+    DeleteCardInput, DeleteComment, DeleteCommentInput, EditComment, EditCommentInput, GetCard,
+    ListBoard, MoveCard, MoveCardInput, UpdateCard, UpdateCardInput,
 };
-use board_domain::{CardId, CardStatus};
+use board_domain::{CardId, CardStatus, CommentId};
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
 use super::handler_error::HandlerError;
 use super::requester::Requester;
 use crate::contracts::{
-    CREATE, CreateFields, DELETE, DeleteFields, GET, GetFields, LIST, MOVE, MoveFields, UPDATE,
-    UpdateFields,
+    COMMENT_ADD, COMMENT_DELETE, COMMENT_EDIT, CREATE, CommentAddFields, CommentDeleteFields,
+    CommentEditFields, CreateFields, DELETE, DeleteFields, GET, GetFields, LIST, MINE, MOVE,
+    MoveFields, UPDATE, UpdateFields,
 };
-use crate::mappings::{card_changed_event, card_deleted_event, card_json, card_summary_json};
+use crate::mappings::{
+    activity_added_event, activity_json, card_changed_event, card_deleted_event, card_json,
+    card_summary_for_window_json, card_summary_json, comment_changed_event, comment_deleted_event,
+    comment_json,
+};
+
+const AGENT_COMMENT_CHANGE_REFUSAL: &str = "an agent may not edit or delete a comment";
+const WINDOW_MINE_REFUSAL: &str = "board.mine answers the cards of an agent";
 
 /// The request types of this module all start with this prefix.
 pub const REQUEST_PREFIX: &str = "board.";
@@ -76,6 +85,9 @@ pub struct BoardUseCases {
     pub update: UpdateCard,
     pub move_card: MoveCard,
     pub delete: DeleteCard,
+    pub add_comment: AddComment,
+    pub edit_comment: EditComment,
+    pub delete_comment: DeleteComment,
     pub clear: ClearGoneLinks,
 }
 
@@ -137,37 +149,94 @@ impl BoardHandlers {
         }
     }
 
+    /// The assignee of a card, for the access check of the host. `None` when
+    /// the id is not a card id, the card is not there, or it has no assignee,
+    /// so a caller learns nothing about a card that it may not read.
+    ///
+    /// # Errors
+    /// The text of a storage failure.
+    pub fn assignee_of(&self, card_id: &str) -> Result<Option<String>, String> {
+        let Ok(id) = parse_card_id(card_id) else {
+            return Ok(None);
+        };
+        match self.cases.get.run(id) {
+            Ok(card) => Ok(card.assignee_id),
+            Err(BoardApplicationError::NotFound) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     fn route(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         let refused =
             |error: BoardApplicationError| HandlerError::from_application(error, requester);
         match request.kind.as_str() {
-            LIST => self.list().map_err(refused),
+            LIST => self.list(requester).map_err(refused),
             GET => self.get(request, requester),
             CREATE => self.create(request, requester),
             UPDATE => self.update(request, requester),
             MOVE => self.move_card(request, requester),
             DELETE => self.delete(request, requester),
+            MINE => self.mine(requester),
+            COMMENT_ADD => self.add_comment(request, requester),
+            COMMENT_EDIT => self.edit_comment(request, requester),
+            COMMENT_DELETE => self.delete_comment(request, requester),
             other => Err(HandlerError::not_found(format!(
                 "no request of the type {other}"
             ))),
         }
     }
 
-    fn list(&self) -> Result<Success, BoardApplicationError> {
+    fn list(&self, requester: &Requester) -> Result<Success, BoardApplicationError> {
         let cards = self.cases.list.run()?;
+        let card_json = match requester {
+            Requester::Window => card_summary_for_window_json,
+            Requester::Agent { .. } => card_summary_json,
+        };
         Ok(Success::read(json!({
-            "cards": cards.iter().map(card_summary_json).collect::<Vec<_>>(),
+            "cards": cards.iter().map(card_json).collect::<Vec<_>>(),
         })))
     }
 
     fn get(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         let fields = GetFields::read(&request.fields).map_err(HandlerError::invalid)?;
-        let card = self
+        let page = self
             .cases
             .get
-            .run(parse_card_id(&fields.card_id)?)
+            .page(parse_card_id(&fields.card_id)?)
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        Ok(Success::read(json!({"card": card_json(&card)})))
+        let mut result = json!({
+            "card": card_json(&page.card),
+            "comments": page.comments.iter().map(comment_json).collect::<Vec<_>>(),
+        });
+        if matches!(requester, Requester::Window) {
+            result["activity"] = json!(
+                page.activity
+                    .entries
+                    .iter()
+                    .map(activity_json)
+                    .collect::<Vec<_>>()
+            );
+            result["activity_trimmed"] = json!(page.activity.trimmed);
+        }
+        Ok(Success::read(result))
+    }
+
+    /// The cards that the agent holds, in the shape of the agent's list.
+    fn mine(&self, requester: &Requester) -> Result<Success, HandlerError> {
+        let Requester::Agent { id, .. } = requester else {
+            return Err(HandlerError::invalid(WINDOW_MINE_REFUSAL));
+        };
+        let cards = self
+            .cases
+            .list
+            .run()
+            .map_err(|error| HandlerError::from_application(error, requester))?;
+        let own = cards
+            .iter()
+            .filter(|card| card.assignee_id.as_deref() == Some(id.as_str()))
+            .map(card_summary_json)
+            .collect::<Vec<_>>();
+        Ok(Success::read(json!({"cards": own})))
     }
 
     fn create(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
@@ -260,6 +329,94 @@ impl BoardHandlers {
             ..Success::changed(json!({"card_id": removed.id.to_string()}), Some(event))
         })
     }
+}
+
+impl BoardHandlers {
+    fn add_comment(
+        &self,
+        request: &Request,
+        requester: &Requester,
+    ) -> Result<Success, HandlerError> {
+        let fields = CommentAddFields::read(&request.fields).map_err(HandlerError::invalid)?;
+        let comment = self
+            .cases
+            .add_comment
+            .run(&AddCommentInput {
+                card_id: parse_card_id(&fields.card_id)?,
+                text: fields.text,
+                author: requester.comment_author(),
+                mention_ids: Vec::new(),
+                required_assignee: requester.required_assignee(),
+            })
+            .map_err(|error| HandlerError::from_application(error, requester))?;
+        Ok(Success::changed(
+            json!({"comment": comment_json(&comment)}),
+            Some(comment_changed_event(&comment)),
+        ))
+    }
+
+    fn edit_comment(
+        &self,
+        request: &Request,
+        requester: &Requester,
+    ) -> Result<Success, HandlerError> {
+        refuse_agent_comment_change(requester)?;
+        let fields = CommentEditFields::read(&request.fields).map_err(HandlerError::invalid)?;
+        let comment = self
+            .cases
+            .edit_comment
+            .run(&EditCommentInput {
+                id: parse_comment_id(&fields.comment_id)?,
+                text: fields.text,
+            })
+            .map_err(|error| HandlerError::from_application(error, requester))?;
+        Ok(Success::changed(
+            json!({"comment": comment_json(&comment)}),
+            Some(comment_changed_event(&comment)),
+        ))
+    }
+
+    fn delete_comment(
+        &self,
+        request: &Request,
+        requester: &Requester,
+    ) -> Result<Success, HandlerError> {
+        refuse_agent_comment_change(requester)?;
+        let fields = CommentDeleteFields::read(&request.fields).map_err(HandlerError::invalid)?;
+        let removed = self
+            .cases
+            .delete_comment
+            .run(&DeleteCommentInput {
+                id: parse_comment_id(&fields.comment_id)?,
+                remover: requester.changer(),
+            })
+            .map_err(|error| HandlerError::from_application(error, requester))?;
+        let comment = &removed.comment;
+        Ok(Success {
+            result: json!({"comment_id": comment.id.to_string()}),
+            events: vec![
+                comment_deleted_event(comment.card_id, comment.id),
+                activity_added_event(comment.card_id, &removed.activity),
+            ],
+            deleted_title: None,
+        })
+    }
+}
+
+fn refuse_agent_comment_change(requester: &Requester) -> Result<(), HandlerError> {
+    match requester {
+        Requester::Window => Ok(()),
+        Requester::Agent { .. } => Err(HandlerError::refused(AGENT_COMMENT_CHANGE_REFUSAL)),
+    }
+}
+
+fn parse_comment_id(text: &str) -> Result<CommentId, HandlerError> {
+    text.parse::<CommentId>()
+        .ok()
+        .filter(|id| id.to_string() == text)
+        .ok_or_else(|| {
+            HandlerError::invalid(format!("comment_id is not a valid identifier: {text}"))
+        })
 }
 
 /// Reads a card id in its standard text only, so an id has one spelling on

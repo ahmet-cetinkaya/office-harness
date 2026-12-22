@@ -24,6 +24,7 @@ use crate::api_error::{
     START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
 use crate::app_icon;
+use crate::body_links;
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
@@ -417,6 +418,17 @@ pub async fn confirm_office_import(
 #[tauri::command]
 pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
     tauri::async_runtime::spawn_blocking(move || repository_links::open_repository_link(&url))
+        .await
+        .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))?
+        .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))
+}
+
+/// Opens a web or mail address of a card body or comment in the system
+/// browser or mail program (0090/FR-005). The core refuses any other
+/// address, so the webview cannot open a local file or a script address.
+#[tauri::command]
+pub async fn open_body_link(address: String) -> Result<(), ApiError> {
+    tauri::async_runtime::spawn_blocking(move || body_links::open_body_link(&address))
         .await
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))?
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))

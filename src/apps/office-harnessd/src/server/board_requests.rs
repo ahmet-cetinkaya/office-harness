@@ -93,6 +93,18 @@ impl BoardGateway {
             })
     }
 
+    /// The assignee of a card, for the access check of an agent. `None` when
+    /// the card is not there or has no assignee.
+    ///
+    /// # Errors
+    /// The text of a failure to read the card.
+    pub async fn assignee_of(&self, card_id: String) -> Result<Option<String>, String> {
+        let handlers = Arc::clone(&self.handlers);
+        spawn_blocking(move || handlers.assignee_of(&card_id))
+            .await
+            .map_err(|error| format!("the request task failed: {error}"))?
+    }
+
     /// Clears the project and the assignee of every card that names an agent
     /// or a project the office no longer has, and tells every client about
     /// each cleared card. It is idempotent, so the host runs it after every

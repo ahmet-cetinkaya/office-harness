@@ -8,6 +8,7 @@ import {
 } from "../../../core/api";
 import { cardsIn, type Card } from "../models/board";
 import { card, toWire } from "../models/card-fixture";
+import { cardEditOf, draftOf } from "../models/page-draft";
 import {
   FORM_CLOSE_SETTLE_MS,
   createBoardController,
@@ -139,6 +140,26 @@ describe("board controller events", () => {
       card: card({ version: 4, title: "newer" }),
     });
     expect(controller.snapshot.cards[0].title).toBe("newer");
+  });
+
+  test("a note edit updates the excerpt from the change event, and the answer keeps it", async () => {
+    // A window's update answer carries no start of the body (0090 Deviation 4).
+    const answered = card({ version: 2, excerpt: null });
+    const { controller, push } = await loaded(
+      (kind) =>
+        kind === "board.update" ? { card: answered, changed: true } : {},
+      [card({ excerpt: "old words" })],
+    );
+    expect(controller.snapshot.cards[0].excerpt).toBe("old words");
+
+    await controller.updateCard("c1", 1, { note: "**new** words" });
+    expect(controller.snapshot.cards[0].excerpt).toBe("old words");
+
+    push({
+      type: "board.card_changed",
+      card: card({ version: 2, excerpt: "**new** words" }),
+    });
+    expect(controller.snapshot.cards[0].excerpt).toBe("new words");
   });
 
   test("an event from another window announces nothing", async () => {
@@ -543,6 +564,23 @@ describe("board controller edits", () => {
     expect(controller.snapshot.cards[0].title).toBe("New");
     await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
     expect(controller.snapshot.announcement).toBe("New, saved: title");
+  });
+
+  test("a page edit of the title alone sends no note, so an untouched body stays as kept (0090/FR-004)", async () => {
+    const { controller, requests } = await loaded(() => ({
+      card: card({ title: "New", version: 2 }),
+      changed: true,
+    }));
+    const opening = draftOf({ ...card(), note: "Kept as written." }, [], []);
+    const draft = { ...opening, title: "New" };
+
+    await controller.updateCard("c1", 1, cardEditOf(opening, draft, false));
+
+    expect(requests.at(-1)?.fields).toEqual({
+      card_id: "c1",
+      expected_version: 1,
+      title: "New",
+    });
   });
 
   test("a link is cleared with null and set with an id, and an unsent field stays out", async () => {
@@ -1144,5 +1182,193 @@ describe("board controller cap and filter", () => {
     expect(controller.snapshot.announcement).toBe(
       "Fix it, moved to Doing, 2 of 2",
     );
+  });
+});
+
+const COMMENT_WIRE = {
+  id: "m1",
+  card_id: "c1",
+  text: "Done soon",
+  author: { kind: "person" },
+  created_at: 1000,
+  edited_at: null,
+  mention_ids: [],
+};
+const AGENT_COMMENT_WIRE = {
+  ...COMMENT_WIRE,
+  id: "m2",
+  author: { kind: "agent", id: "a1", name: "Ada" },
+};
+
+describe("board controller comments", () => {
+  test("details carry the comments and the activity of the page", async () => {
+    const { controller } = await loaded((kind) =>
+      kind === "board.get"
+        ? {
+            card: { ...card(), note: "" },
+            comments: [COMMENT_WIRE],
+            activity: [
+              {
+                id: 3,
+                kind: "created",
+                old_value: null,
+                new_value: null,
+                actor: { kind: "person" },
+                at: 5,
+              },
+            ],
+            activity_trimmed: true,
+          }
+        : {},
+    );
+    const outcome = await controller.loadDetails("c1");
+    expect(outcome).toMatchObject({
+      comments: [{ id: "m1", text: "Done soon" }],
+      activity: [{ id: 3, kind: "created" }],
+      isActivityTrimmed: true,
+    });
+  });
+
+  test("a posted comment sends the card and the text, never a request key", async () => {
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.comment.add" ? { comment: COMMENT_WIRE } : {},
+    );
+    const outcome = await controller.postComment("c1", "Done soon");
+    expect(outcome).toMatchObject({ saved: true, comment: { id: "m1" } });
+    const sent = requests.find(
+      (request) => request.kind === "board.comment.add",
+    );
+    expect(sent?.fields).toEqual({ card_id: "c1", text: "Done soon" });
+  });
+
+  test("the person's own post is announced once, and its event adds no announcement", async () => {
+    const { controller, push } = await loaded((kind) =>
+      kind === "board.comment.add" ? { comment: COMMENT_WIRE } : {},
+    );
+    await controller.postComment("c1", "Done soon");
+    const count = controller.snapshot.announcementCount;
+    expect(controller.snapshot.announcement).toBe("Comment added to Fix it");
+    push({
+      type: "board.comment_changed",
+      card_id: "c1",
+      comment: COMMENT_WIRE,
+    });
+    await settle();
+    expect(controller.snapshot.announcementCount).toBe(count);
+  });
+
+  test("a comment of an agent is never announced and reads the list again for the count", async () => {
+    const { controller, push, kinds } = await loaded(() => ({}));
+    const lists = () => kinds().filter((kind) => kind === "board.list").length;
+    const before = controller.snapshot.announcementCount;
+    const listsBefore = lists();
+    push({
+      type: "board.comment_changed",
+      card_id: "c1",
+      comment: AGENT_COMMENT_WIRE,
+    });
+    await settle();
+    expect(controller.snapshot.announcementCount).toBe(before);
+    expect(lists()).toBe(listsBefore + 1);
+  });
+
+  test("the page hears a changed comment, a deleted comment, and an activity entry", async () => {
+    const { controller, push } = await loaded(() => ({}));
+    const heard: unknown[] = [];
+    controller.subscribeCommentEvents((event) => heard.push(event));
+    push({
+      type: "board.comment_changed",
+      card_id: "c1",
+      comment: COMMENT_WIRE,
+    });
+    push({ type: "board.comment_deleted", card_id: "c1", comment_id: "m1" });
+    push({
+      type: "board.activity_added",
+      card_id: "c1",
+      entry: {
+        id: 4,
+        kind: "comment_removed",
+        old_value: "Ada",
+        new_value: null,
+        actor: { kind: "person" },
+        at: 9,
+      },
+    });
+    push({ type: "client.resync" });
+    expect(heard).toMatchObject([
+      { kind: "changed", cardId: "c1", comment: { id: "m1" } },
+      { kind: "deleted", cardId: "c1", commentId: "m1" },
+      { kind: "activity", cardId: "c1", entry: { id: 4 } },
+      { kind: "resync" },
+    ]);
+  });
+
+  test("a refused comment names the rule and a cap refusal says the cap", async () => {
+    const rule = new CoreRequestError("invalid", "text must not be blank", [
+      { field: "text", rule: "blank", message: "must not be blank" },
+    ]);
+    const cap = new CoreRequestError("invalid", "the comment cap", [
+      { cap: 500 },
+    ]);
+    let failure = rule;
+    const { controller } = await loaded((kind) => {
+      if (kind === "board.comment.add") throw failure;
+      return {};
+    });
+    expect(await controller.postComment("c1", " ")).toMatchObject({
+      saved: false,
+      message: "text must not be blank",
+      isCapReached: false,
+      isNotConfirmed: false,
+    });
+    failure = cap;
+    expect(await controller.postComment("c1", "x")).toMatchObject({
+      saved: false,
+      isCapReached: true,
+    });
+  });
+
+  test("a post with no answer is not confirmed and keeps no comment", async () => {
+    const { controller } = await loaded((kind) =>
+      kind === "board.comment.add" ? new Promise(() => {}) : {},
+    );
+    expect(await controller.postComment("c1", "x")).toMatchObject({
+      saved: false,
+      isNotConfirmed: true,
+    });
+  });
+
+  test("an edit and a delete send the comment id", async () => {
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.comment.edit"
+        ? { comment: { ...COMMENT_WIRE, text: "New", edited_at: 2 } }
+        : {},
+    );
+    expect(await controller.editComment("m1", "New")).toMatchObject({
+      saved: true,
+      comment: { text: "New", editedAt: 2 },
+    });
+    expect(await controller.deleteComment("m1")).toEqual({ deleted: true });
+    expect(requests.map((request) => request.fields)).toContainEqual({
+      comment_id: "m1",
+      text: "New",
+    });
+    expect(requests.at(-1)).toMatchObject({
+      kind: "board.comment.delete",
+      fields: { comment_id: "m1" },
+    });
+  });
+
+  test("a refused delete says why", async () => {
+    const { controller } = await loaded((kind) => {
+      if (kind === "board.comment.delete") {
+        throw new CoreRequestError("not_found", "the comment is gone");
+      }
+      return {};
+    });
+    expect(await controller.deleteComment("m1")).toMatchObject({
+      deleted: false,
+      message: "the comment is gone",
+    });
   });
 });

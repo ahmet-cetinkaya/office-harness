@@ -22,7 +22,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::config_in;
 use support::fake_cli::{FakeClis, OWN_PROCESS, host_pid};
-use support::office_client::{Client, recording_body, wait_for, wait_for_records};
+use support::office_client::{Client, finding_matches, recording_body, wait_for, wait_for_records};
 use support::server_process::{ServerProcess, connect, spawn_server, wait_until_started};
 
 /// The bound of SC-003: with 30 `lost` sessions and the default grace period
@@ -627,7 +627,14 @@ async fn a_process_with_another_start_time_or_command_or_without_an_identity_is_
             .contains(": left: other command line: "),
         "{left_by_command:?}"
     );
-    assert!(scenario.entry_for(control).detail.contains(": ended: "));
+    // The end of the CLI takes the helper of its PID namespace with it, and the
+    // sweep settles both at the same time: the helper is "ended" or, when the
+    // CLI went first, "not running".
+    let control_detail = scenario.entry_for(control).detail;
+    assert!(
+        control_detail.contains(": ended: ") || control_detail.contains(": left: not running"),
+        "{control_detail}"
+    );
     let mentions_stranger = scenario
         .sweep_entries()
         .iter()
@@ -1128,7 +1135,8 @@ async fn the_plan_says_for_each_lost_session_what_the_sweep_found() {
     for (agent, finding, warns) in expectations {
         let entry = plan_entry(&plan, agent);
         assert!(
-            entry["unclean_stop"] == finding && entry["after_unclean_stop"] == warns,
+            finding_matches(&entry["unclean_stop"], &finding)
+                && entry["after_unclean_stop"] == warns,
             "expected {finding} and warning {warns}, the plan says:\n{}",
             scenario.sweep_dump(entry)
         );

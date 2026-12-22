@@ -477,6 +477,18 @@ impl NotificationBridge {
         );
     }
 
+    /// Records that a kept-awake CEO waits for the person, because a process
+    /// of its last session may still run (0088/FR-002); `text` names the CEO.
+    /// It adds no Needs you item.
+    pub fn record_keep_awake_waiting(&self, agent_id: AgentId, text: &str) {
+        self.notify_then_queue(
+            agent_id,
+            NotificationEvent::KeepAwakeWaiting,
+            Some(text.to_owned()),
+            |_, _, announce_created| announce_created(),
+        );
+    }
+
     /// Records a report for the person (0015/FR-007): a `report`
     /// notification naming the kind, coalesced while one is unread, and the
     /// report on the agent's item. `text` is already in visible form.
@@ -728,6 +740,7 @@ const fn attention_kind_of(event: NotificationEvent) -> Option<AttentionKind> {
         | NotificationEvent::DefinitionChanged
         | NotificationEvent::StructureChanged
         | NotificationEvent::ConfirmationRequested
+        | NotificationEvent::KeepAwakeWaiting
         | NotificationEvent::WaitingEntriesLost => return None,
     })
 }
