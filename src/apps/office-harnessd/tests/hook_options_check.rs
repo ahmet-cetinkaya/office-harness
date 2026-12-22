@@ -16,7 +16,7 @@ use support::office_client::{Client, Office};
 
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const OLDER_REASON: &str = "codex 0.165.9 is older than 0.166.0, so it runs without status hooks";
-const NEWER_REASON: &str = "codex 0.166.1 is newer than the versions the office has checked, so it \
+const NEWER_REASON: &str = "codex 0.177.5 is newer than the versions the office has checked, so it \
      runs without status hooks";
 const NO_VERSION_REASON: &str = "codex gave no version, so it runs without status hooks";
 const NOT_ACCEPTED_REASON: &str = "codex did not accept the status options";
@@ -98,7 +98,7 @@ async fn started_reason(office: &Office, command: &str) -> Value {
 
 #[tokio::test]
 async fn a_version_outside_the_checked_range_gives_its_reason_and_no_second_question() {
-    for (version, reason) in [("0.165.9", OLDER_REASON), ("0.166.1", NEWER_REASON)] {
+    for (version, reason) in [("0.165.9", OLDER_REASON), ("0.177.5", NEWER_REASON)] {
         let office = Office::open().await;
         add_codex(&office, "codex", version, 0);
 

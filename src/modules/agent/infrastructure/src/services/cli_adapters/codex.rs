@@ -41,6 +41,7 @@ const VALUE_OPTIONS: &[&str] = &[
     "--disable",
     "--remote",
     "--remote-auth-token-env",
+    "--env",
     "-m",
     "--model",
     "--local-provider",
@@ -57,12 +58,14 @@ const VALUE_OPTIONS: &[&str] = &[
 const IMAGE_OPTIONS: &[&str] = &["-i", "--image"];
 const CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
 const FEATURE_SWITCH_OPTIONS: &[&str] = &["--enable", "--disable"];
-const REMOTE_OPTIONS: &[&str] = &["--remote", "--remote-auth-token-env"];
+/// The session runs on another server or on Codex Cloud, so its hooks do not
+/// report from this machine.
+const REMOTE_OPTIONS: &[&str] = &["--remote", "--remote-auth-token-env", "--cloud"];
 const BYPASS_HOOK_TRUST_OPTION: &str = "--dangerously-bypass-hook-trust";
 const HOOKS_FEATURE: &str = "hooks";
 const FEATURES_KEY: &str = "features";
 
-/// The subcommands of the checked release (0.166.0) that run without the
+/// The subcommands of the checked releases (0.166.0 to 0.177.4) that run without the
 /// interactive screen. `resume`, `fork`, and any other first word keep it: the
 /// first word is a prompt or one of those two.
 const NON_INTERACTIVE_SUBCOMMANDS: &[&str] = &[
