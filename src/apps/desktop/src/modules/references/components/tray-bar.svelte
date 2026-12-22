@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -37,6 +38,19 @@
     onsend,
   }: Props = $props();
 
+  let bar = $state<HTMLElement | null>(null);
+  let toggle = $state<HTMLButtonElement | null>(null);
+
+  // Send and its field go while a message waits. The focus that was on one of
+  // them moves to the control that stays, not to the top of the window.
+  $effect.pre(() => {
+    if (sendBlock === null) return;
+    if (!untrack(() => bar)?.contains(document.activeElement)) return;
+    void tick().then(() => {
+      if (document.activeElement === document.body) toggle?.focus();
+    });
+  });
+
   function onMessageKeydown(event: KeyboardEvent): void {
     if (event.key !== "Enter") return;
     event.preventDefault();
@@ -44,10 +58,11 @@
   }
 </script>
 
-<div class="border-b border-hair px-3 py-1.5">
+<div bind:this={bar} class="border-b border-hair px-3 py-1.5">
   <div class="flex min-h-6 items-center gap-2 text-ui">
     <span class="font-medium text-fg">{trayCountText(count)}</span>
     <button
+      bind:this={toggle}
       type="button"
       aria-expanded={isOpen}
       aria-controls={listId}

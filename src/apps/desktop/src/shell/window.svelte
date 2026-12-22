@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, setContext, tick, untrack, type Snippet } from "svelte";
+  import { setContext, tick, untrack, type Snippet } from "svelte";
   import { openInEditor, readMachineName } from "../core/api";
   import {
     createFileTabPreview,
@@ -17,7 +17,7 @@
   import type { Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
-  import { createTrays } from "../modules/references";
+  import type { TrayStore } from "../modules/references";
   import type { MenuAnchor } from "../modules/organization";
   import {
     INITIAL_NOTIFICATIONS,
@@ -87,6 +87,8 @@
     store: PanelStore;
     hierarchy: HierarchyController;
     windowStore: WindowStore;
+    /** The reference trays, which outlive this component: it goes while the connection is lost. */
+    trays: TrayStore;
     actions: AgentActions;
     needsYouCount: number;
     /** The screen of the shown middle view, given the building it shows. */
@@ -118,6 +120,7 @@
     store,
     hierarchy,
     windowStore,
+    trays,
     actions,
     needsYouCount,
     middle,
@@ -317,19 +320,6 @@
   function agentNameOf(agentId: string): string {
     return office.agents.find((agent) => agent.id === agentId)?.name ?? "";
   }
-
-  // One store for every agent, so a tray stays while another agent is
-  // selected and goes with the window (0091/D9). The window keeps one panel
-  // store for its life, so the tray store reads its client and waiting lists once.
-  const trays = createTrays({
-    // svelte-ignore state_referenced_locally
-    client: store.office.client,
-    // svelte-ignore state_referenced_locally
-    waiting: store.waiting,
-    agentNameOf,
-    onannounce: (text) => onannounce(text),
-  });
-  onMount(() => void trays.watch());
 
   // The lines go to the tray of the agent whose tab shows them, which is not
   // always the selected agent.

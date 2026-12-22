@@ -87,9 +87,15 @@
     void move(referenceId, step);
   }
 
-  function startEditing(referenceId: string, note: string): void {
+  // The pressed button goes, so the focus moves on to the field that opens.
+  async function startEditing(
+    referenceId: string,
+    note: string,
+  ): Promise<void> {
     editing = { id: referenceId, note };
     noteRefusal = null;
+    await tick();
+    itemOf(referenceId)?.querySelector("input")?.focus();
   }
 
   async function stopEditing(referenceId: string): Promise<void> {
@@ -184,7 +190,7 @@
               <button
                 type="button"
                 aria-label={`Edit note, ${summary}`}
-                onclick={() => startEditing(reference.id, reference.note)}
+                onclick={() => void startEditing(reference.id, reference.note)}
                 class={ACTION_CLASS}
               >
                 Edit note

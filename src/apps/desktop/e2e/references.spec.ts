@@ -707,6 +707,30 @@ test.describe("US4: send the tray", () => {
     expect(await sentTerminalInputs(page)).toEqual([]);
   });
 
+  test("a lost connection keeps the tray, and a message whose outcome was missed is unlocked", async ({
+    page,
+  }) => {
+    await openWorkspace(page);
+    const before = await fillTray(page);
+    await sendButton(page).click();
+    await expect(page.getByText("Waiting to be sent")).toHaveCount(2);
+
+    await page.evaluate(() =>
+      window.__mockCore.push({ status: "not_reachable" }),
+    );
+    await expect(agentRegion(page)).toHaveCount(0);
+    // The outcome comes while no window listens; the office no longer holds the entry.
+    await page.evaluate((id) => window.__mockCore.waiting.take(id), ADA);
+    await page.evaluate(() => window.__mockCore.push({ status: "connected" }));
+
+    await expect(
+      agentRegion(page).getByText("The outcome is not known"),
+    ).toBeVisible();
+    await showTray(page);
+    expect(await traySummaries(page)).toEqual(before);
+    await expect(page.getByText("Waiting to be sent")).toHaveCount(0);
+  });
+
   test("the old side of a diff goes with the full id of the last commit", async ({
     page,
   }) => {
@@ -904,6 +928,32 @@ test.describe("SC-009: refusals", () => {
 });
 
 test.describe("focus and announcements", () => {
+  test("the focus goes to the note field, and stays in the agent region through a send", async ({
+    page,
+  }) => {
+    await openWorkspace(page);
+    await fillTray(page);
+    const edit = trayList(page).getByRole("button", {
+      name: "Edit note, notes.txt, lines 2 to 3",
+    });
+    await edit.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      agentRegion(page).getByLabel("Note", { exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await messageField(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Waiting to be sent")).toHaveCount(2);
+    await expect(
+      agentRegion(page).getByRole("button", { name: "Hide", exact: true }),
+    ).toBeFocused();
+
+    await settle(page, "submitted");
+    await expect(page.locator("#agent-heading")).toBeFocused();
+  });
+
   test("F6 reaches the tray bar before the agent tabs", async ({ page }) => {
     await openWorkspace(page);
     await fillTray(page);

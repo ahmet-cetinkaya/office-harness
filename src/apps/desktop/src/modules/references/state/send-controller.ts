@@ -153,11 +153,15 @@ export function createSendController(deps: SendControllerDeps) {
     }
   }
 
+  function recheckLocked(): void {
+    for (const [agentId, state] of states) {
+      if (state.pending?.isLocked) void recheck(agentId);
+    }
+  }
+
   function handleEvent(event: ServerEvent): void {
     if (event.type === EVENT_RESYNC) {
-      for (const [agentId, state] of states) {
-        if (state.pending?.isLocked) void recheck(agentId);
-      }
+      recheckLocked();
       return;
     }
     const settled = readSettled(event);
@@ -218,6 +222,12 @@ export function createSendController(deps: SendControllerDeps) {
       states.delete(agentId);
       deps.onchange(agentId, EMPTY_SEND);
     },
+
+    /**
+     * Reads the waiting list again for each locked message. Call it on each new
+     * connection, because an outcome that came while there was none is lost.
+     */
+    recheckLocked,
 
     /** Listens for the server's events. Call it once. */
     watch: async (): Promise<void> => {

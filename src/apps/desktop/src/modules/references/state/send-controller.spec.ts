@@ -314,6 +314,20 @@ describe("a resync", () => {
     expect(harness.state().outcome).toBe(OUTCOME_UNKNOWN_TEXT);
   });
 
+  test("a new connection asks again about a locked message", async () => {
+    const harness = setup((kind) =>
+      kind === "agent.references.send"
+        ? sendAnswer()
+        : { agent_id: AGENT, entries: [] },
+    );
+    await harness.controller.send(AGENT, [reference("r1")]);
+    harness.controller.recheckLocked();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(harness.state().pending?.isLocked).toBe(false);
+    expect(harness.state().outcome).toBe(OUTCOME_UNKNOWN_TEXT);
+  });
+
   test("keeps the lock when the entry still waits", async () => {
     const harness = setup((kind) =>
       kind === "agent.references.send"

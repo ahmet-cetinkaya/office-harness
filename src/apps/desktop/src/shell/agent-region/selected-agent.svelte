@@ -25,7 +25,7 @@
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
   import { TrayBar, TrayList, type TrayStore } from "../../modules/references";
-  import { getContext, untrack } from "svelte";
+  import { getContext, tick, untrack } from "svelte";
   import AgentHeader from "./agent-header.svelte";
   import AgentTabs, {
     agentTabId,
@@ -94,6 +94,18 @@
   const TRAY_LIST_ID = "reference-tray-list";
   let isTrayOpen = $state(false);
   const referenceCount = $derived(trays.trayOf(agent.id).length);
+  let tray = $state<HTMLElement | null>(null);
+
+  // A sent message empties the tray, which then goes. The focus that was in it
+  // moves to the agent's heading, not to the top of the window.
+  $effect.pre(() => {
+    if (referenceCount > 0) return;
+    if (!untrack(() => tray)?.contains(document.activeElement)) return;
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>("#agent-heading")?.focus();
+    });
+  });
 
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
@@ -231,38 +243,40 @@
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
   {/if}
   {#if referenceCount > 0}
-    <TrayBar
-      count={referenceCount}
-      isOpen={isTrayOpen}
-      listId={TRAY_LIST_ID}
-      refusal={trays.refusalOf(agent.id)}
-      bind:message={
-        () => trays.sendOf(agent.id).message,
-        (message) => trays.setMessage(agent.id, message)
-      }
-      sendBlock={trays.sendBlockOf(agent.id, agent.status)}
-      waitingText={trays.waitingTextOf(agent.id)}
-      outcome={trays.sendOf(agent.id).outcome}
-      ontoggle={() => (isTrayOpen = !isTrayOpen)}
-      onsend={() => void trays.send(agent.id)}
-    />
     {@const sendQuestion = trays.sendQuestionOf(agent.id)}
-    {#if sendQuestion !== null}
-      <ConfirmDialog
-        text={sendQuestion}
-        onconfirm={() => void trays.confirmSend(agent.id)}
-        oncancel={() => trays.cancelSend(agent.id)}
+    <div bind:this={tray} class="contents">
+      <TrayBar
+        count={referenceCount}
+        isOpen={isTrayOpen}
+        listId={TRAY_LIST_ID}
+        refusal={trays.refusalOf(agent.id)}
+        bind:message={
+          () => trays.sendOf(agent.id).message,
+          (message) => trays.setMessage(agent.id, message)
+        }
+        sendBlock={trays.sendBlockOf(agent.id, agent.status)}
+        waitingText={trays.waitingTextOf(agent.id)}
+        outcome={trays.sendOf(agent.id).outcome}
+        ontoggle={() => (isTrayOpen = !isTrayOpen)}
+        onsend={() => void trays.send(agent.id)}
       />
-    {/if}
-    {#if isTrayOpen}
-      <TrayList
-        id={TRAY_LIST_ID}
-        agentId={agent.id}
-        agentName={agent.name}
-        {trays}
-        {onannounce}
-      />
-    {/if}
+      {#if sendQuestion !== null}
+        <ConfirmDialog
+          text={sendQuestion}
+          onconfirm={() => void trays.confirmSend(agent.id)}
+          oncancel={() => trays.cancelSend(agent.id)}
+        />
+      {/if}
+      {#if isTrayOpen}
+        <TrayList
+          id={TRAY_LIST_ID}
+          agentId={agent.id}
+          agentName={agent.name}
+          {trays}
+          {onannounce}
+        />
+      {/if}
+    </div>
   {/if}
 
   {#if tabsHost?.isInTopBar !== true}

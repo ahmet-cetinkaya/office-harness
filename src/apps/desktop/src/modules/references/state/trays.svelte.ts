@@ -48,9 +48,9 @@ export interface TraysDeps {
 }
 
 /**
- * The trays of one window, by agent. The window creates it once, so a tray
- * stays while another agent is selected and goes only with its references,
- * its agent, or the window (0091/A8).
+ * The trays of one window, by agent. The app creates it once, so a tray stays
+ * while another agent is selected or the connection is lost, and goes only
+ * with its references, its agent, or the window (0091/A8).
  */
 export function createTrays(deps: TraysDeps) {
   let trays = $state.raw<Trays>({});
@@ -215,6 +215,8 @@ export function createTrays(deps: TraysDeps) {
     },
     /** Listens for the outcome events. Call it once. */
     watch: sending.watch,
+    /** Asks again about the messages that wait. Call it on each new connection. */
+    recheckLocked: sending.recheckLocked,
     /** Drops the trays of agents that were deleted or archived; true when one went. */
     forgetMissingAgent(
       agentIds: readonly string[],
