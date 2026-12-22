@@ -60,8 +60,9 @@
     store.needsYou.subscribe((next) => (confirmations = next.confirmations)),
   );
 
-  // The change starts to wait when the person accepts the agent's request,
-  // which leaves the Needs you list then, and applies when the agent stops.
+  // The change starts to wait when the person accepts the agent's request in
+  // any window; the server sends the list again after it kept the change. It
+  // applies when the agent stops.
   $effect(() => {
     void agent.status;
     void confirmations;

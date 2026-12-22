@@ -5276,7 +5276,9 @@ export async function installMockCore(
           office.confirmations = office.confirmations.filter(
             (known) => known !== entry,
           );
-          // An accepted own change of a running agent waits for its stop.
+          // The server sends the list at the claim, runs the action, and
+          // sends the list again when the item ended.
+          pushNeedsYouChanged();
           if (
             entry.action === "own_change" &&
             String(outcome.state) === "accepted"
@@ -5286,7 +5288,7 @@ export async function installMockCore(
               pending_folder: null,
             };
           }
-          pushNeedsYouChanged();
+          if (fields.accept === true) pushNeedsYouChanged();
           return outcome;
         }
         case "agent.pending_change":
