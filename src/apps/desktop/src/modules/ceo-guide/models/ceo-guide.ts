@@ -83,3 +83,13 @@ export function resetOffReason(view: CeoGuideView): string | null {
 export function showsNewerDefault(view: CeoGuideView): boolean {
   return view.source === "custom" && view.has_newer_default;
 }
+
+/**
+ * Whether a save of this text has an effect. A save of the shown text would
+ * only turn a default guide into a custom one, or keep a placeholder in place
+ * of a stored secret value. With a newer default it says that the person keeps
+ * the own text, and the note goes.
+ */
+export function hasSomethingToSave(view: CeoGuideView, draft: string): boolean {
+  return draft !== view.text || showsNewerDefault(view);
+}
