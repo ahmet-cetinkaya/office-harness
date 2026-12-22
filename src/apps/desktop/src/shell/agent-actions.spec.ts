@@ -7,6 +7,7 @@ import {
   openAgent,
   openView,
   selectAgent,
+  setUnsavedSettings,
   showAgentTab,
   type WindowState,
 } from "./window-state";
@@ -18,6 +19,7 @@ function setup(
   let state = start;
   const calls: string[] = [];
   const shown: Array<[string, boolean]> = [];
+  const asked: Array<() => void> = [];
   const actions = createAgentActions({
     window: {
       get state() {
@@ -33,7 +35,15 @@ function setup(
         state = showAgentTab(state, tab);
       },
     },
-    takeNextThatNeedsYou: () => next,
+    leaveSettings: (leave) => {
+      if (state.hasUnsavedSettings) asked.push(leave);
+      else leave();
+    },
+    hasNextThatNeedsYou: () => next !== null,
+    takeNextThatNeedsYou: () => {
+      if (next !== null) calls.push(`take ${next}`);
+      return next;
+    },
     selectInOffice: (agentId) => calls.push(`select ${agentId}`),
     readNotifications: async (agentId) => {
       calls.push(`read ${agentId}`);
@@ -42,7 +52,7 @@ function setup(
       shown.push([agentId, wasTerminalShown]);
     },
   });
-  return { actions, calls, shown, state: () => state };
+  return { actions, asked, calls, shown, state: () => state };
 }
 
 describe("open an agent", () => {
@@ -85,7 +95,7 @@ describe("open the next that needs the user", () => {
     const { actions, calls, state } = setup(initialWindowState(), "top");
     actions.openNextThatNeedsYou();
     expect(state().selectedAgentId).toBe("top");
-    expect(calls).toEqual(["select top", "read top"]);
+    expect(calls).toEqual(["take top", "select top", "read top"]);
   });
 
   test("with no item it changes nothing", () => {
@@ -106,6 +116,49 @@ describe("select an agent", () => {
     expect(state().agentTab).toBe("details");
     expect(calls).toEqual(["select a"]);
     expect(shown).toEqual([]);
+  });
+});
+
+describe("unsaved settings of the open agent", () => {
+  const unsaved = setUnsavedSettings(
+    showAgentTab(selectAgent(initialWindowState(), "a"), "settings"),
+    true,
+  );
+
+  test("opening or selecting another agent changes nothing before the answer", () => {
+    const { actions, asked, calls, state } = setup(unsaved);
+    actions.open("b");
+    actions.select("b");
+    expect(asked).toHaveLength(2);
+    expect(state()).toEqual(unsaved);
+    expect(calls).toEqual([]);
+
+    asked[0]();
+    expect(state().selectedAgentId).toBe("b");
+    expect(state().hasUnsavedSettings).toBe(false);
+  });
+
+  test("the jump takes the item only after the answer", () => {
+    const { actions, asked, calls } = setup(unsaved, "top");
+    actions.openNextThatNeedsYou();
+    expect(calls).toEqual([]);
+
+    asked[0]();
+    expect(calls).toEqual(["take top", "select top", "read top"]);
+  });
+
+  test("a jump with no item asks nothing", () => {
+    const { actions, asked, state } = setup(unsaved);
+    actions.openNextThatNeedsYou();
+    expect(asked).toEqual([]);
+    expect(state()).toEqual(unsaved);
+  });
+
+  test("selecting the open agent again asks nothing and keeps the settings", () => {
+    const { actions, asked, state } = setup(unsaved);
+    actions.select("a");
+    expect(asked).toEqual([]);
+    expect(state().hasUnsavedSettings).toBe(true);
   });
 });
 

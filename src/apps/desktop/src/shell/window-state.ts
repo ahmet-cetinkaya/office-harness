@@ -269,6 +269,7 @@ export function openAgent(
     ...state,
     selectedAgentId: agentId,
     selectedPlace: null,
+    hasUnsavedSettings: false,
     agentTab: "terminal",
     shouldFocusTerminal: true,
     origin,
@@ -296,6 +297,8 @@ export function selectAgent(state: WindowState, agentId: string): WindowState {
     ...state,
     selectedAgentId: agentId,
     selectedPlace: null,
+    hasUnsavedSettings:
+      state.selectedAgentId === agentId && state.hasUnsavedSettings,
     shouldFocusTerminal: false,
   };
 }
