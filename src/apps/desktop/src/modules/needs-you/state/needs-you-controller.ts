@@ -274,13 +274,17 @@ export function createNeedsYouController(
      * Takes the item at the top whose agent still exists, for the jump
      * (FR-007). The item leaves the local list at once and stays out until a
      * server list no longer has it, so a second press before the server's
-     * event comes takes the next one (D5). With no such
-     * item the view stays and the live region says so (FR-008).
+     * event comes takes the next one (D5). With no such item the view stays
+     * and the live region says so (FR-008), or says the count while requests
+     * of agents wait, which the jump does not open.
      */
     takeTop(isKnownAgent: (agentId: string) => boolean): string | null {
       const top = snapshot.items.find((item) => isKnownAgent(item.agent_id));
       if (top === undefined) {
-        publish({ announcement: EMPTY_TEXT });
+        const waiting = snapshot.confirmations.length;
+        publish({
+          announcement: waiting === 0 ? EMPTY_TEXT : countAnnouncement(waiting),
+        });
         return null;
       }
       replace(withoutAgent(top.agent_id), true);

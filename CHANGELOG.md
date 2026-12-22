@@ -47,6 +47,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 ### Fixed
 
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.
+- Keyboard focus in "Needs you" no longer falls to the page when an item goes by itself, when Escape closes the answer field, or when you dismiss the line above a terminal or cancel a pending change. The jump shortcut no longer says that no agent needs you while a request waits, and an accepted change shows at once in an open Settings tab.
 - Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.

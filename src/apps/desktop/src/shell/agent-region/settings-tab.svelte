@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import {
     AdditionsEditor,
     DefinitionEditor,
@@ -50,10 +52,29 @@
     if (agentId === agent.id) pendingChange = read ?? NO_PENDING_CHANGE;
   }
 
-  // The change applies when the agent stops, so a new status reads it again.
+  // Each new Needs you list brings a new array, and nothing else does.
+  let confirmations = $state.raw(
+    untrack(() => store.needsYou.snapshot.confirmations),
+  );
+  $effect(() =>
+    store.needsYou.subscribe((next) => (confirmations = next.confirmations)),
+  );
+
+  // The change starts to wait when the person accepts the agent's request,
+  // which leaves the Needs you list then, and applies when the agent stops.
   $effect(() => {
     void agent.status;
+    void confirmations;
     void loadPendingChange(agent.id);
+  });
+
+  let definition = $state<HTMLElement | null>(null);
+  // "Cancel change" goes with the change that it cancels.
+  $effect.pre(() => {
+    void pendingChange;
+    void keepFocusFrom(definition, () =>
+      definition?.querySelector<HTMLElement>("#definition-heading"),
+    );
   });
 
   async function cancelPendingChange() {
@@ -71,7 +92,7 @@
   });
 </script>
 
-<section class="flex flex-col gap-2">
+<section bind:this={definition} class="flex flex-col gap-2">
   <DefinitionEditor
     {agent}
     projects={office.projects}

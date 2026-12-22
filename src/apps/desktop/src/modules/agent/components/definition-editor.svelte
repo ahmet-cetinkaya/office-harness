@@ -207,7 +207,11 @@
   {/if}
 {/snippet}
 
-<h3 id="definition-heading" class="text-[13px] font-semibold text-fg">
+<h3
+  id="definition-heading"
+  tabindex="-1"
+  class="text-[13px] font-semibold text-fg"
+>
   Agent definition
 </h3>
 <form
