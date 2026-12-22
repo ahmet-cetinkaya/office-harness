@@ -897,5 +897,17 @@ fn a_flood_of_reports_leaves_the_events_of_another_agent_intact() {
         "{status_events} reports in {windows} window(s)"
     );
     assert!(dropped_events >= 1, "a dropped blocked report is signalled");
-    assert_eq!(quiet_periods(&sink), 1);
+    // A stalled flood may have a quiet period of its own.
+    let events = sink.events_of(quiet_agent);
+    assert!(
+        matches!(
+            events.as_slice(),
+            [
+                TerminalEvent::FirstOutput,
+                TerminalEvent::QuietPeriod,
+                TerminalEvent::Exited { .. },
+            ]
+        ),
+        "{events:?}"
+    );
 }

@@ -8,6 +8,7 @@
     type CardStatus,
     type Column,
   } from "../models/board";
+  import type { FocusStep } from "../models/card-focus";
   import BoardCard from "./board-card.svelte";
 
   interface Props {
@@ -29,6 +30,7 @@
     ondelete: (cardId: string) => void;
     onmove: (cardId: string, status: CardStatus) => void;
     onshift: (cardId: string, step: -1 | 1) => void;
+    onfocusstep: (cardId: string, step: FocusStep) => void;
     /** The person asked for a new card that starts in this column. */
     onadd: () => void;
     /** A card id was dropped on this column. */
@@ -49,6 +51,7 @@
     ondelete,
     onmove,
     onshift,
+    onfocusstep,
     onadd,
     ondrop,
   }: Props = $props();
@@ -98,6 +101,7 @@
         ondelete={() => ondelete(card.id)}
         onmove={(status) => onmove(card.id, status)}
         onshift={(step) => onshift(card.id, step)}
+        onfocusstep={(step) => onfocusstep(card.id, step)}
       />
     {/each}
   </ul>

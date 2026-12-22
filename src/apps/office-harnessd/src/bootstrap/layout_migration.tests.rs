@@ -98,7 +98,7 @@ fn in_private_folder(config: &Config) -> Vec<&'static str> {
 fn stopped_at(step: usize) -> Faults {
     Faults {
         stop_move_at: Some(step),
-        stop_undo: false,
+        ..Faults::default()
     }
 }
 
@@ -232,6 +232,39 @@ fn a_move_stopped_by_a_crash_is_finished_at_the_next_start() {
 }
 
 #[test]
+fn a_crash_at_any_step_leaves_the_note_after_the_next_start() {
+    for step in 0..=PRIVATE_ENTRIES.len() {
+        let root = tempfile::tempdir().expect("root");
+        let config = old_office(&root);
+        let faults = Faults {
+            crash_at: Some(step),
+            ..Faults::default()
+        };
+        move_with(&config, &faults).expect_err("crashed");
+
+        move_private_files(&config).expect("started");
+
+        assert_eq!(in_old_place(&config), NONE, "step {step}");
+        assert_eq!(in_private_folder(&config), PRIVATE_ENTRIES.to_vec());
+        assert!(
+            config.data_folder.join(MOVE_NOTE_FILE).is_file(),
+            "no note after a crash at step {step}"
+        );
+    }
+}
+
+#[test]
+fn a_move_that_goes_back_takes_the_note_with_it() {
+    let root = tempfile::tempdir().expect("root");
+    let config = old_office(&root);
+
+    let outcome = move_with(&config, &stopped_at(1)).expect("served");
+
+    assert_eq!(outcome.layout(), Layout::Legacy);
+    assert!(!config.data_folder.join(MOVE_NOTE_FILE).exists());
+}
+
+#[test]
 fn a_note_that_cannot_be_written_does_not_undo_or_refuse_the_move() {
     let root = tempfile::tempdir().expect("root");
     let config = old_office(&root);
@@ -289,6 +322,7 @@ fn an_undo_that_cannot_finish_refuses_the_start_and_names_the_files() {
     let faults = Faults {
         stop_move_at: Some(2),
         stop_undo: true,
+        ..Faults::default()
     };
 
     let refusal = move_with(&config, &faults).expect_err("refused");

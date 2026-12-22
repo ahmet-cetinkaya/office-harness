@@ -63,9 +63,9 @@ test("the page shows the title, the 5 property rows in order, and then the body 
     page.getByRole("dialog", { name: FULL_CARD.title, exact: true }),
   ).toBeVisible();
   await expect(card.locator("dt")).toHaveText(PROPERTY_NAMES);
-  await expect(card.locator("dd").nth(0)).toHaveText("Doing");
-  await expect(card.locator("dd").nth(1)).toHaveText("Ada");
-  await expect(card.locator("dd").nth(2)).toHaveText("Docs");
+  await expect(card.locator("dd").nth(0).locator("button")).toHaveText("Doing");
+  await expect(card.locator("dd").nth(1).locator("button")).toHaveText("Ada");
+  await expect(card.locator("dd").nth(2).locator("button")).toHaveText("Docs");
   await expect(card.locator("dd").nth(3)).toContainText("Changed by you");
   await expect(card.locator("[data-part=body]")).toContainText(
     "Write the notes for December.",
@@ -109,9 +109,11 @@ test("Edit changes the title, body, status, assignee, and project with Save, and
   await card.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
-  await expect(card.locator("dd").nth(0)).toHaveText("Blocked");
-  await expect(card.locator("dd").nth(1)).toHaveText("Bob");
-  await expect(card.locator("dd").nth(2)).toHaveText("Site");
+  await expect(card.locator("dd").nth(0).locator("button")).toHaveText(
+    "Blocked",
+  );
+  await expect(card.locator("dd").nth(1).locator("button")).toHaveText("Bob");
+  await expect(card.locator("dd").nth(2).locator("button")).toHaveText("Site");
   await expect(card.locator("[data-part=body]")).toHaveText("Now with a body.");
   expect(await keptCards(page)).toMatchObject([
     {
@@ -240,9 +242,12 @@ test("a change by another window shows in the open page within 2 s, 10 of 10 (00
         window.__mockCore.board.moveElsewhere(id as string, status as string),
       [cardId, STATUSES[index]],
     );
-    await expect(card.locator("dd").nth(0)).toHaveText(STATUS_LABELS[index], {
-      timeout: LIVE_UPDATE_LIMIT_MS,
-    });
+    await expect(card.locator("dd").nth(0).locator("button")).toHaveText(
+      STATUS_LABELS[index],
+      {
+        timeout: LIVE_UPDATE_LIMIT_MS,
+      },
+    );
   }
 });
 

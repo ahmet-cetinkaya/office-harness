@@ -75,3 +75,16 @@
   unicode-bidi: isolate;
   overflow-wrap: anywhere;
 }
+
+/* A mention is a marked name, as the comment shows it after the post. */
+.milkdown .mention {
+  border-radius: 0.125rem;
+  background: var(--s2);
+  padding: 0 0.25rem;
+  font-weight: 500;
+}
+
+/* The page scrolls inside its dialog, which would cut a tall list. */
+.milkdown .milkdown-slash-menu .menu-groups {
+  max-height: 11rem;
+}

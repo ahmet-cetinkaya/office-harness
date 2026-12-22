@@ -188,6 +188,25 @@ fn the_reasons_follow_the_order_of_the_plan() {
 }
 
 #[test]
+fn an_unreadable_process_that_exits_a_moment_later_is_not_running() {
+    let unreadable = || Err(ReadError::NotReadable);
+    for reads in [vec![unreadable()], vec![Ok(matching()), unreadable()]] {
+        for (exits, expected) in [
+            (true, LeftReason::NotRunning),
+            (false, LeftReason::NotReadable),
+        ] {
+            let (handle, calls) = ScriptedHandle::new(reads.clone());
+
+            let result = sweep_with(handle.with_exits(vec![exits]));
+
+            assert_eq!(result, LeftoverResult::Left(expected), "{reads:?}");
+            assert_eq!(locked(&calls).requests, 0, "{reads:?}");
+            assert_eq!(locked(&calls).forces, 0, "{reads:?}");
+        }
+    }
+}
+
+#[test]
 fn a_boot_time_that_differs_by_three_seconds_is_left_as_changed() {
     let mut process = stored();
     process.boot = "1000".to_owned();

@@ -123,13 +123,16 @@ pub(super) fn find_by_key(
         .transpose()
 }
 
+fn stored_mentions(mention_ids: &[String]) -> Result<String, BoardApplicationError> {
+    serde_json::to_string(mention_ids).map_err(|error| corrupt("mention ids", &error.to_string()))
+}
+
 pub(super) fn insert(
     connection: &Connection,
     comment: &NewComment,
 ) -> Result<Comment, BoardApplicationError> {
     let id = comment.id.to_string();
-    let mention_ids = serde_json::to_string(&comment.mention_ids)
-        .map_err(|error| corrupt("mention ids", &error.to_string()))?;
+    let mention_ids = stored_mentions(&comment.mention_ids)?;
     connection
         .execute(
             &format!(
@@ -156,11 +159,16 @@ pub(super) fn edit(
     connection: &Connection,
     id: CommentId,
     text: &CommentText,
+    mention_ids: &[String],
 ) -> Result<Option<Comment>, BoardApplicationError> {
+    let mention_ids = stored_mentions(mention_ids)?;
     connection
         .execute(
-            &format!("UPDATE board_comments SET text = ?1, edited_at = {NOW_MILLIS} WHERE id = ?2"),
-            params![text.as_str(), id.to_string()],
+            &format!(
+                "UPDATE board_comments SET text = ?1, mention_ids = ?2, \
+                 edited_at = {NOW_MILLIS} WHERE id = ?3"
+            ),
+            params![text.as_str(), mention_ids, id.to_string()],
         )
         .map_err(|error| storage_failure(&error))?;
     get(connection, id)
