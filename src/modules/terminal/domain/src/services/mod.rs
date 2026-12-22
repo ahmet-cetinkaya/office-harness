@@ -6,6 +6,7 @@ mod input_line;
 mod open_question;
 mod program_status_scanner;
 mod query_scanner;
+mod question_lines;
 mod viewer_reports;
 mod visible_output_run;
 
@@ -18,5 +19,6 @@ pub use input_line::shows_typed_text;
 pub use open_question::{QuestionMarkers, shows_open_question, shows_open_question_with};
 pub use program_status_scanner::ProgramStatusScanner;
 pub use query_scanner::{FoundQuery, QueryScanner};
+pub use question_lines::question_lines;
 pub use viewer_reports::is_typing;
 pub use visible_output_run::VisibleOutputRun;

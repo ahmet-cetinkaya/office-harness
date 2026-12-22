@@ -1,0 +1,13 @@
+  ┃  go on
+  ┃
+  ┃  ⠦ ./build
+  ┃
+     Press ctrl+b to move running work to the background
+
+  ┃  △ Permission required
+  ┃
+  ┃  $ ./build
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject        ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃

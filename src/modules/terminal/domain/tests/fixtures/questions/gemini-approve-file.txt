@@ -1,0 +1,13 @@
+╭──────────────────────────────────────────────────────────╮
+│ ? WriteFile  Writing to a.txt                            │
+│                                                          │
+│ 1 + text                                                 │
+│                                                          │
+│ Apply this change?                                       │
+│                                                          │
+│ ● 1. Allow once                                          │
+│   2. Allow for this session                              │
+│   3. Modify with external editor                         │
+│   4. No, suggest changes (esc)                           │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
