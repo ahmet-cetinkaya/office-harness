@@ -204,6 +204,57 @@ describe("send", () => {
   });
 });
 
+describe("a lost answer", () => {
+  const lostAnswer = (list: () => unknown) =>
+    setup((kind) => {
+      if (kind === "agent.references.send") {
+        throw new CoreRequestError("not_connected", "closed");
+      }
+      return list();
+    });
+
+  test("keeps the references locked while the waiting list cannot be read", async () => {
+    const harness = lostAnswer(() => {
+      throw new CoreRequestError("not_connected", "closed");
+    });
+    await harness.controller.send(AGENT, [reference("r1")]);
+    await harness.controller.send(AGENT, [reference("r1")]);
+    expect(harness.state().pending?.isLocked).toBe(true);
+    expect(harness.state().outcome).toBeNull();
+    const sends = harness.requests.filter(
+      ({ kind }) => kind === "agent.references.send",
+    );
+    expect(sends).toHaveLength(1);
+  });
+
+  test("takes the queued entry from the waiting list and follows its outcome", async () => {
+    const harness = lostAnswer(() => ({
+      agent_id: AGENT,
+      entries: [
+        { ...wireEntry("e-0", 1), kind: "directive" },
+        wireEntry(ENTRY, 2),
+      ],
+    }));
+    await harness.controller.watch();
+    await harness.controller.send(AGENT, [reference("r1")]);
+    expect(harness.state().pending).toMatchObject({
+      entryId: ENTRY,
+      isLocked: true,
+      waiting: { place: 2 },
+    });
+    harness.push(settledEvent("submitted"));
+    expect(harness.removals).toEqual([["r1"]]);
+  });
+
+  test("says that the outcome is not known when no entry waits", async () => {
+    const harness = lostAnswer(() => ({ agent_id: AGENT, entries: [] }));
+    await harness.controller.send(AGENT, [reference("r1")]);
+    expect(harness.state().pending?.isLocked).toBe(false);
+    expect(harness.state().outcome).toBe(OUTCOME_UNKNOWN_TEXT);
+    expect(harness.announcements).toEqual([OUTCOME_UNKNOWN_TEXT]);
+  });
+});
+
 describe("the outcome by event", () => {
   test("submitted removes the locked references and announces", async () => {
     const harness = await sentTray();

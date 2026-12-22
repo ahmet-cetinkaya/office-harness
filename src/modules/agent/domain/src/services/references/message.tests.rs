@@ -252,6 +252,15 @@ fn a_message_that_starts_with_a_mode_switch_character_is_refused() {
 }
 
 #[test]
+fn a_character_that_shows_nothing_does_not_hide_a_mode_switch_character() {
+    for message in ["\u{FEFF}/clear", "\u{200B}!ls", " \u{FEFF} \u{2060}#note"] {
+        let refusal = with_message(message).expect_err(message);
+        assert_eq!(refusal, MessageRefusal::MessageStartsWithModeSwitch);
+    }
+    assert!(with_message("\u{FEFF}hello /clear").is_ok());
+}
+
+#[test]
 fn a_mode_switch_character_inside_the_message_is_fine() {
     for message in ["hello !ls", "see a/b", "issue #4", "wow!"] {
         assert!(with_message(message).is_ok(), "{message}");
