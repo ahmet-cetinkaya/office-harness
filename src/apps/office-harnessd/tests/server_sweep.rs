@@ -57,6 +57,10 @@ const STUBBORN_CLI: &str = "stubborn-cli";
 const PLAIN_CLI: &str = "plain-cli";
 /// A CLI that ends with the hang-up of the server's death.
 const QUICK_CLI: &str = "quick-cli";
+/// A CLI that outlives the server and replaces itself with another program
+/// once the test allows it, as `env node ...` becomes `node ...`.
+const REPLACING_CLI: &str = "replacing-cli";
+const REPLACE_FILE: &str = "replace";
 
 /// One process as the test saw it: a reused process id does not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,6 +216,13 @@ impl Scenario {
             &format!("{record_cli}\necho ready\nexec sleep 600"),
         );
         self.clis.add(
+            REPLACING_CLI,
+            &format!(
+                "trap '' HUP\n{record_cli}\necho ready\n\
+                 while [ ! -e {records}/{REPLACE_FILE} ]; do sleep 0.05; done\nexec sleep 603"
+            ),
+        );
+        self.clis.add(
             "claude",
             &recording_body(self.records.path(), "echo ready\nexec sleep 600"),
         );
@@ -304,6 +315,28 @@ impl Scenario {
             .collect();
         self.marks.extend(marks.iter().cloned());
         marks
+    }
+
+    /// The stored command line of the CLI of a session: hash and text.
+    fn command_identity(&self, session: &str) -> (Vec<u8>, String) {
+        self.database()
+            .query_row(
+                "SELECT command_hash, command_display FROM agent_session_processes \
+                 WHERE session_id = ?1 AND kind = 'cli'",
+                [session],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("the identity of the CLI")
+    }
+
+    fn restore_command_identity(&self, session: &str, (hash, display): &(Vec<u8>, String)) {
+        self.database()
+            .execute(
+                "UPDATE agent_session_processes SET command_hash = ?2, command_display = ?3 \
+                 WHERE session_id = ?1 AND kind = 'cli'",
+                rusqlite::params![session, hash, display],
+            )
+            .expect("restore the identity");
     }
 
     /// The `end_leftover` entries: the actor, the agent, and the detail.
@@ -1141,4 +1174,72 @@ async fn the_plan_says_for_each_lost_session_what_the_sweep_found() {
             scenario.sweep_dump(entry)
         );
     }
+}
+
+/// A CLI that replaced itself after the office read its identity, and before
+/// the next scan, has another command line at the next start. The sweep does
+/// not end it, as it cannot prove that the process is the session's, so the
+/// plan warns: a resume could start a second CLI beside it.
+#[tokio::test]
+async fn a_cli_that_replaced_itself_before_a_crash_is_left_and_the_plan_warns() {
+    let mut scenario = Scenario::new();
+    let mut server = scenario.spawn();
+    wait_until_started(&scenario.config, 1).await;
+    let mut client = scenario.client().await;
+    let (agent, session) = scenario
+        .create_and_start(&mut client, "Replaced", REPLACING_CLI)
+        .await;
+    scenario.wait_for_session_identity(&session).await;
+    let pid = wait_for("the pid of the CLI", || {
+        scenario
+            .pids_in("cli-pids")
+            .first()
+            .copied()
+            .filter(|pid| *pid != 0)
+    })
+    .await;
+    let mark = Mark::read(pid).expect("the CLI runs");
+    scenario.marks.push(mark.clone());
+    let first_identity = scenario.command_identity(&session);
+
+    fs::write(scenario.records.path().join(REPLACE_FILE), "").expect("replace");
+    wait_for("the other program", || {
+        command_line_of(pid).contains("sleep 603").then_some(())
+    })
+    .await;
+    kill_server(&mut server);
+    drop(client);
+    // A scan could have come in between; the crash of this test comes before.
+    scenario.restore_command_identity(&session, &first_identity);
+
+    let _second = scenario.spawn();
+    wait_until_started(&scenario.config, 2).await;
+    let mut client = scenario.client().await;
+    let plan = plan_after_the_sweep(&mut client, SC003_BOUND).await;
+
+    assert!(
+        mark.still_runs(),
+        "the sweep ends no process it cannot prove"
+    );
+    let left = scenario.entry_for(pid);
+    assert!(
+        left.detail.contains(": left: other command line: "),
+        "{left:?}"
+    );
+    let entry = plan_entry(&plan, &agent);
+    assert!(
+        entry["unclean_stop"] == json!({"may_run": "could not end"})
+            && entry["after_unclean_stop"] == true,
+        "no warning:\n{}",
+        scenario.sweep_dump(entry)
+    );
+}
+
+/// The command line of a running process, with its arguments joined.
+fn command_line_of(pid: u32) -> String {
+    let output = Command::new("ps")
+        .args(["-ww", "-o", "command=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    String::from_utf8_lossy(&output.stdout).into_owned()
 }

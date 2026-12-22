@@ -23,7 +23,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Agent and team templates with import and export, and creation of a whole team in one step.
 - Temporary agents that do one job and are cleaned up when they finish.
 - Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
-- A task board for you and for CEO and team lead agents.
+- A task board for you and for CEO and team lead agents. Each card opens as a page with a markdown body, comments in which you can mention agents, its activity, and its attachments, and the board works from the keyboard.
 - A guide to the office for each CEO agent, the first text of its briefing. You read it in the "CEO guide" card of Settings, change it only after a confirmation, and restore the default at any time.
 - A system prompt for each agent, the first text of its briefing, with a default for the CEO, team lead, and member roles. You read it in the Settings tab of the agent, change it for that agent after you turn on Expert mode, and restore the default at any time.
 - Schedules that send a directive or start a new temporary agent at a set time.
@@ -46,6 +46,8 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- After a crash of the server, the "Resume interrupted" list also warns when a CLI still runs that replaced itself with another program right after its start.
+- "Save" in the CEO guide card is off until the text differs, so a click never turns the default guide into a custom one.
 - When you accept a change that a CEO or team lead agent asked for itself while that agent starts, the change waits for its next start and is not refused.
 - An agent now hears that its request to you is stale when the server stopped while your answer was being carried out.
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.

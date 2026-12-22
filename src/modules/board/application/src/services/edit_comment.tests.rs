@@ -24,8 +24,8 @@ fn board() -> (EditComment, AddComment, CardId) {
         .card
         .id;
     (
-        EditComment::new(store.clone(), lock.clone()),
-        AddComment::new(store, lock),
+        EditComment::new(store.clone(), MemoryDirectory::shared(), lock.clone()),
+        AddComment::new(store, MemoryDirectory::shared(), lock),
         card_id,
     )
 }
@@ -35,7 +35,6 @@ fn comment_by(add: &AddComment, card_id: CardId, author: CommentAuthor) -> Comme
         card_id,
         text: "first".to_owned(),
         author,
-        mention_ids: Vec::new(),
         required_assignee: None,
         request_key: None,
     })

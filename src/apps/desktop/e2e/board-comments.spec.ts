@@ -219,6 +219,57 @@ test("a text that reads like an author line shows under its real author (0090/FR
   );
 });
 
+const deleteElsewhere = (page: Page, commentId: string): Promise<void> =>
+  page.evaluate(
+    (id) => window.__mockCore.board.deleteCommentElsewhere(id),
+    commentId,
+  );
+
+test("a comment that another window deletes during an edit keeps the typed text, which can be posted (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await openCard(page, [OWN_FIRST, AGENT_NOTE]);
+  await card.getByRole("button", { name: "Edit comment by You" }).click();
+  await typeIn(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+    "typed: ",
+  );
+
+  await deleteElsewhere(page, "comment-1");
+
+  const kept = itemsOf(card).first();
+  await expect(kept).toContainText("This comment was deleted.");
+  await expect(
+    kept.getByRole("textbox", { name: "Edit the comment" }),
+  ).toContainText("typed: ");
+  await card.getByRole("button", { name: "Close" }).first().click();
+  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
+  await card.getByRole("button", { name: "Keep editing" }).click();
+
+  await kept.getByRole("button", { name: "Post as a new comment" }).click();
+
+  await expect(itemsOf(card)).toHaveCount(2);
+  await expect(itemsOf(card).last()).toContainText("typed: ");
+  await expect(card.getByText("This comment was deleted.")).toHaveCount(0);
+  await expect(boxOf(card)).toBeFocused();
+  expect(await sentFields(page, "board.comment.edit")).toHaveLength(0);
+});
+
+test("a comment that another window deletes during an edit with nothing typed leaves the page (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await openCard(page, [OWN_FIRST, AGENT_NOTE]);
+  await card.getByRole("button", { name: "Edit comment by You" }).click();
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+
+  await deleteElsewhere(page, "comment-1");
+
+  await expect(itemsOf(card)).toHaveCount(1);
+  await expect(card.getByText("This comment was deleted.")).toHaveCount(0);
+});
+
 test("the person edits their own comment and sees it marked as edited (0090/FR-007)", async ({
   page,
 }) => {
