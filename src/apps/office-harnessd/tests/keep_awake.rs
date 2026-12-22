@@ -317,6 +317,7 @@ async fn a_kept_awake_ceo_runs_again_after_each_of_five_server_restarts() {
             "restart {restart}"
         );
     }
+    fixture.wait_for_runs(6).await;
     assert_eq!(fixture.runs(), 6);
 }
 
@@ -347,6 +348,7 @@ async fn a_ceo_that_the_person_stopped_stays_stopped_until_the_person_starts_it(
     let mut fixture = Fixture::open(KEEPS_RUNNING).await;
     fixture.client.start(&fixture.ceo).await;
     fixture.wait_running().await;
+    fixture.wait_for_runs(1).await;
     ok(
         &mut fixture.client,
         "agent.stop",
@@ -538,6 +540,7 @@ async fn a_cli_that_ended_by_itself_is_continued_as_the_office_with_its_label() 
     let entries = fixture.kept_awake_entries(ENDED_BY_ITSELF).await;
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0]["action"], "continue", "{entries:?}");
+    fixture.wait_for_runs(2).await;
     assert_eq!(fixture.run_log(), "new\ncontinued\n");
 }
 
@@ -550,6 +553,7 @@ async fn a_leftover_process_gets_no_start_and_one_waiting_notice() {
     let mut fixture = Fixture::open(KEEPS_RUNNING).await;
     fixture.client.start(&fixture.ceo).await;
     fixture.wait_running().await;
+    fixture.wait_for_runs(1).await;
 
     let mut fixture = Box::pin(
         fixture.restart_leaving(Leave::ByCrash, options(), |database| {
@@ -717,6 +721,7 @@ async fn an_archived_ceo_is_not_started_and_a_restored_one_waits_for_the_person(
     let mut fixture = Fixture::open(KEEPS_RUNNING).await;
     fixture.client.start(&fixture.ceo).await;
     fixture.wait_running().await;
+    fixture.wait_for_runs(1).await;
     let archived = fixture.client.archive(&fixture.ceo).await;
     assert_eq!(archived["ok"], true, "{archived}");
     let mut fixture = Box::pin(fixture.restart(options(), |_| {})).await;

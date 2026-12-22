@@ -149,7 +149,7 @@ async function readRegion(page: Page, target: Locator): Promise<Region> {
 }
 
 async function readArea(page: Page, box: Area): Promise<Region> {
-  return sceneCanvas(page).evaluate(
+  const { width, height, packedPixels } = await sceneCanvas(page).evaluate(
     (canvas: HTMLCanvasElement, { area, channels }) => {
       const context = canvas.getContext("webgl2");
       if (context === null) throw new Error("No drawing context");
@@ -169,10 +169,19 @@ async function readArea(page: Page, box: Area): Promise<Region> {
         context.UNSIGNED_BYTE,
         pixels,
       );
-      return { width, height, pixels: Array.from(pixels) };
+      // One packed text: a floor holds half a million numbers, and to send
+      // them one by one takes seconds on a slow machine.
+      let bytes = "";
+      const chunk = 0x8000;
+      for (let start = 0; start < pixels.length; start += chunk) {
+        bytes += String.fromCharCode(...pixels.subarray(start, start + chunk));
+      }
+      return { width, height, packedPixels: btoa(bytes) };
     },
     { area: box, channels: RGBA_CHANNELS },
   );
+  const pixels = Array.from(Buffer.from(packedPixels, "base64"));
+  return { width, height, pixels };
 }
 
 const brightnessAt = (region: Region, index: number): number =>
