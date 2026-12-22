@@ -6,6 +6,7 @@ pub const TITLE_FIELD: &str = "title";
 pub const NOTE_FIELD: &str = "note";
 pub const PROJECT_FIELD: &str = "project_id";
 pub const ASSIGNEE_FIELD: &str = "assignee_id";
+pub const COMMENT_TEXT_FIELD: &str = "text";
 
 /// The rule that a card field broke: a text rule, or a link that names
 /// nothing in the office.

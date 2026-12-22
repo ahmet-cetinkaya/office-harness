@@ -2,8 +2,9 @@
 
 //! Board module domain: the cards of the office's task board, their four
 //! statuses, the text rules of a title and a note, the patch of a save, who
-//! changed a card last, and the place of a card in its column. No I/O.
+//! changed a card last, the comments of a card, its activity, and the place of a card in its column. No I/O.
 
+mod activity;
 mod board_rule;
 mod card;
 mod card_id;
@@ -11,9 +12,14 @@ mod card_patch;
 mod card_status;
 mod card_text;
 mod changer;
+mod comment;
+mod comment_text;
 mod place;
 
-pub use board_rule::{ASSIGNEE_FIELD, BoardRule, NOTE_FIELD, PROJECT_FIELD, TITLE_FIELD, TextRule};
+pub use activity::{ACTIVITY_CAP, Activity, ActivityKind, ActivityKindError, CardActivity};
+pub use board_rule::{
+    ASSIGNEE_FIELD, BoardRule, COMMENT_TEXT_FIELD, NOTE_FIELD, PROJECT_FIELD, TITLE_FIELD, TextRule,
+};
 pub use card::{CARD_CAP, Card};
 pub use card_id::{CardId, CardIdError};
 pub use card_patch::CardPatch;
@@ -23,4 +29,8 @@ pub use card_text::{
     validate_optional_card_text,
 };
 pub use changer::{Changer, ChangerError};
+pub use comment::{
+    COMMENT_CAP, Comment, CommentAuthor, CommentAuthorError, CommentId, CommentIdError,
+};
+pub use comment_text::{COMMENT_MAX_CHARS, CommentText};
 pub use place::{Place, place_of};

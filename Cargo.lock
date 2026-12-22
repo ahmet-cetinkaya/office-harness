@@ -640,6 +640,7 @@ dependencies = [
  "board-application",
  "board-domain",
  "rusqlite",
+ "serde_json",
  "tempfile",
 ]
 

@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use board_application::common::interfaces::{BoardStore, OfficeDirectory};
 use board_application::services::{
-    BoardLock, ClearGoneLinks, CreateCard, DeleteCard, GetCard, ListBoard, MoveCard, UpdateCard,
+    AddComment, BoardLock, ClearGoneLinks, CreateCard, DeleteCard, DeleteComment, EditComment,
+    GetCard, ListBoard, MoveCard, UpdateCard,
 };
 use board_infrastructure::persistence::BoardRepository;
 use board_presentation::{BoardHandlers, BoardUseCases};
@@ -34,6 +35,9 @@ pub fn build_board_services(
             update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
             move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
             delete: DeleteCard::new(Arc::clone(&store), lock.clone()),
+            add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
+            edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
+            delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),
             clear: ClearGoneLinks::new(store, directory, lock),
         })),
     }

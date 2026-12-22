@@ -17,6 +17,7 @@ fn card() -> Card {
         revision: 1,
         created_at: None,
         changed_at: None,
+        comment_count: 0,
     }
 }
 

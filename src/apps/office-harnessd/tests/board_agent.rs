@@ -371,7 +371,8 @@ async fn a_hold_and_the_limit_refuse_a_board_agent_and_the_limit_counts_kept_cha
     assert!(reason.contains("allows 20 per 60 seconds"), "{over}");
     assert_eq!(board_len(&mut fixture.client).await, DEFAULT_CHANGE_LIMIT);
     let lead_id = fixture.lead_id.clone();
-    assert_eq!(refusals_of(&mut fixture.client, &lead_id).await.len(), 1);
+    // The blank title that the lead sent earlier is recorded as a refusal too.
+    assert_eq!(refusals_of(&mut fixture.client, &lead_id).await.len(), 2);
 
     // A changed limit applies to the next change.
     fixture

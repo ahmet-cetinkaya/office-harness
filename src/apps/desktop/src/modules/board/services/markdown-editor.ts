@@ -77,6 +77,15 @@ export interface MarkdownEditorOptions {
   markdown: string;
   /** The id of the element that names the field. */
   labelledBy: string;
+  /** What the empty editor says; the description's own words when left out. */
+  placeholder?: string;
+  /**
+   * The editor of a comment: the same text rules, with no table button and
+   * no block menu, which are too large for a box under a list. The markdown
+   * schema is the same, so a table that is typed or pasted still reads, saves,
+   * and renders as a table.
+   */
+  isCompact?: boolean;
   /**
    * Called on each change of the document that the person made, with the new
    * markdown, or with null when the document is back to what it was at the
@@ -92,6 +101,10 @@ export interface MarkdownEditorOptions {
 export interface MarkdownEditor {
   /** Names the message that refuses the text, or none. */
   setErrorId: (errorId: string | undefined) => void;
+  /** Moves the caret into the editor. */
+  focus: () => void;
+  /** False makes the text read-only, as while a comment is sent. */
+  setEditable: (isEditable: boolean) => void;
   destroy: () => Promise<void>;
 }
 
@@ -535,11 +548,12 @@ export async function createMarkdownEditor(
   })
     .addFeature(cursor)
     .addFeature(listItem)
-    .addFeature(placeholder, { text: PLACEHOLDER_TEXT })
-    .addFeature(table)
-    .addFeature(toolbar, { buildToolbar: withoutLinkButton })
-    .addFeature(blockEdit)
-    .addFeature(bodyRules(options, report));
+    .addFeature(placeholder, { text: options.placeholder ?? PLACEHOLDER_TEXT });
+  const hasBlocks = options.isCompact !== true;
+  if (hasBlocks) builder.addFeature(table);
+  builder.addFeature(toolbar, { buildToolbar: withoutLinkButton });
+  if (hasBlocks) builder.addFeature(blockEdit);
+  builder.addFeature(bodyRules(options, report));
   // A `<br>` alone in a paragraph stays HTML text, as the body wrote it; the
   // preset would fold it into an empty line and lose it on the next save.
   await builder.editor.remove(remarkPreserveEmptyLinePlugin);
@@ -550,6 +564,11 @@ export async function createMarkdownEditor(
     guardDrops(options.root, ctx.get(editorViewCtx), ctx, options.onPicture),
   );
   return {
+    focus: () => builder.editor.action((ctx) => ctx.get(editorViewCtx).focus()),
+    setEditable: (isEditable) =>
+      builder.editor.action((ctx) =>
+        ctx.get(editorViewCtx).setProps({ editable: () => isEditable }),
+      ),
     setErrorId: (errorId) =>
       builder.editor.action((ctx) =>
         ctx.get(editorViewCtx).setProps({

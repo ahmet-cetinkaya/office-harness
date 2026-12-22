@@ -24,6 +24,7 @@ Modified requirements:
 |---|---|---|
 | 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
 | 0026/FR-005, 0026/FR-007 | 0074 | Change 0026, Requirements |
+| 0026/FR-012 | 0090 | Change 0026, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -66,9 +67,10 @@ Today the person gives an agent an API key as an environment variable in the age
   - (e) the stored task text of an agent (0011);
   - (f) a directive (0012): its entry in a target's queue, the text typed into the target's terminal, and its record entries;
   - (g) the name, objective, and startup prompt that an agent gives to a new agent or a temp (0002, 0020), as stored and as typed, and the finished temp records (0020);
-  - (h) events and answers that the office sends to a client and that carry text from (a) to (g).
+  - (h) events and answers that the office sends to a client and that carry text from (a) to (g) or (i);
+  - (i) the title and the body of a card and a comment that an agent sends (0030, 0090), and the old and new values of the activity entries made from them.
 
-  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app, or text that the office stored before the secret was saved (A13).
+  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app, or text that the office stored before the secret was saved (A13). (modified by 0090)
 - **0026/FR-013** (US5): THE SYSTEM SHALL NOT put a value, or any part of it, in the server log, in an error text, in a panic message, in a refusal reason, or in a debug print, and SHALL ask the OS not to write a memory dump of the server process where the OS lets a process do so (A5).
 - **0026/FR-014** (US5): THE SYSTEM SHALL NOT include a secret name, value, or grant in a template, in an export of templates (0009), or in any other file the person can export.
 - **0026/FR-015** (US4): WHEN the store is locked or its store key is lost, THE SYSTEM SHALL let the person reset the store after a confirmation that names how many secrets it will remove. A reset removes every secret, grant, and the store key, and the next save creates a new store key under FR-003.

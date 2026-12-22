@@ -49,18 +49,25 @@ impl CardNote {
     /// # Errors
     /// The first `TextRule` that the note breaks.
     pub fn parse(text: &str) -> Result<Self, TextRule> {
-        let note = text.replace("\r\n", "\n").replace('\r', "\n");
-        check_length(&note, NOTE_MAX_CHARS)?;
-        if note.chars().any(is_forbidden_in_note) {
-            return Err(TextRule::ControlCharacter);
-        }
-        Ok(Self(note))
+        note_text(text, NOTE_MAX_CHARS).map(Self)
     }
 
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// The text with line feeds for line ends, when it has at most `max_chars`
+/// characters and no control character except line feed and tab. A comment
+/// follows the rules of a note with its own length.
+pub(crate) fn note_text(text: &str, max_chars: usize) -> Result<String, TextRule> {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    check_length(&normalized, max_chars)?;
+    if normalized.chars().any(is_forbidden_in_note) {
+        return Err(TextRule::ControlCharacter);
+    }
+    Ok(normalized)
 }
 
 fn check_length(text: &str, max: usize) -> Result<(), TextRule> {

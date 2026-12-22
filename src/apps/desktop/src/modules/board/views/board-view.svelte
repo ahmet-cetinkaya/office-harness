@@ -12,6 +12,7 @@
   import {
     COLUMNS,
     cardsIn,
+    deleteBodyText,
     isBoardEmpty,
     visibleCards,
     type AssigneeLook,
@@ -396,6 +397,7 @@
     startsInEdit={page.startsInEdit}
     {projects}
     {agents}
+    {archivedAgents}
     projectName={pageCard === null ? null : projectNameOf(pageCard)}
     assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
     {announcer}
@@ -411,7 +413,7 @@
     {announcer}
     text={{
       title: `Delete ${cardToDelete.title}?`,
-      body: "The card leaves the board in every window. It cannot be undone.",
+      body: deleteBodyText(cardToDelete),
       confirmLabel: "Delete",
       isDestructive: true,
     }}
