@@ -4,4 +4,5 @@ export {
   createSetupController,
   type SetupController,
 } from "./state/setup-controller";
+export { default as SetupGuideCard } from "./components/setup-guide-card.svelte";
 export { default as SetupWizard } from "./components/setup-wizard.svelte";
