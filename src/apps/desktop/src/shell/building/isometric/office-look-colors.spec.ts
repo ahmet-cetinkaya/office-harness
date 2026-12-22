@@ -21,6 +21,8 @@ const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;
 const LOOK_COUNT = 124;
 const MAX_NIGHT_LUMINANCE_SHARE = 0.6;
+/** A cloud under this ratio against its sky cannot be made out (0092/SC-007). */
+const MIN_DAY_CLOUD_CONTRAST = 1.3;
 /** A color keeps 8 bits, so a dark mascot color rounds by a few hundredths of its ratio. */
 const RATIO_ROUNDING = 0.03;
 
@@ -213,6 +215,16 @@ describe("the look keeps its contrast (0092/FR-005, US2)", () => {
       }
     });
   }
+});
+
+describe("the cloud of the day sky (0092/FR-009, SC-007)", () => {
+  test.each(THEME_NAMES)("can be made out in the %s theme", (theme) => {
+    const cloud = tokenOf(theme, "iso-sky-cloud");
+    const sky = tokenOf(theme, "iso-sky-day");
+    expect(contrastRatio(cloud, sky)).toBeGreaterThanOrEqual(
+      MIN_DAY_CLOUD_CONTRAST,
+    );
+  });
 });
 
 describe("the night look (0092/FR-002, SC-002)", () => {

@@ -16,9 +16,13 @@ import {
 } from "./sky-picture";
 
 const DUSK_STEP = NIGHT_STEP / 2;
-const COLORS = { "sky-day": "#b3bfc8", "sky-night": "#1e2533" };
+const COLORS = {
+  "sky-day": "#b3bfc8",
+  "sky-night": "#1e2533",
+  "sky-cloud": "#d6dde2",
+};
 /** A cloud or a star over the sky stays under this ratio, so it stays quiet. */
-const QUIET_CLOUD_RATIO = 1.2;
+const QUIET_CLOUD_RATIO = 1.5;
 const QUIET_STAR_RATIO = 3.5;
 const MIN_STARS = 3;
 const MAX_STARS = 5;
@@ -78,12 +82,13 @@ describe("the sky picture (0092/FR-009)", () => {
     expect(new Set(channelsOf(skyColorAt(DUSK_STEP, COLORS))).size).toBe(3);
   });
 
-  test("shows no star by day and at most one faint cloud in a window", () => {
+  test("shows no star by day and at most one soft cloud in a window", () => {
     const day = paintedAt(0);
     expect(day.stars).toEqual([]);
     // One cloud is up to three overlapping ellipses; one window has none.
     expect(marksPerWindow(day.clouds)).toEqual([3, 3, 0]);
     for (const { color } of day.clouds) {
+      expect(color).toBe(COLORS["sky-cloud"]);
       expect(contrastRatio(color, COLORS["sky-day"])).toBeLessThan(
         QUIET_CLOUD_RATIO,
       );

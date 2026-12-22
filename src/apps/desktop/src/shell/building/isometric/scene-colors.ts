@@ -12,6 +12,7 @@ export type TokenTone =
   | "pane"
   | "sky-day"
   | "sky-night"
+  | "sky-cloud"
   | "rug"
   | "carpet"
   | "glass"
@@ -38,6 +39,7 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   pane: "--pane",
   "sky-day": "--iso-sky-day",
   "sky-night": "--iso-sky-night",
+  "sky-cloud": "--iso-sky-cloud",
   rug: "--iso-rug",
   carpet: "--iso-carpet",
   glass: "--iso-glass",

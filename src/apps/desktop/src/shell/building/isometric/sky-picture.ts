@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { mixedWith } from "../../../shared/color-mix";
+import { channelsOf, hexOf, mixedWith } from "../../../shared/color-mix";
 import { SKY_LIGHT } from "./art/sky-colors";
 import { NIGHT_STEP } from "./office-look";
 import { STRIP_PANES } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 
 /*
- * The sky in the windows (0092/FR-009): one flat color, with at most one faint
+ * The sky in the windows (0092/FR-009): one flat color, with at most one soft
  * cloud by day and a few dim stars at night in each window, painted with 2D
  * calls so that no image file ships. It stays quiet on purpose, so that it
  * does not draw the eye away from the agents. The picture is still, and the
@@ -20,8 +20,8 @@ const PANE_HEIGHT = 48;
 const WINDOW_WIDTH = STRIP_PANES * PANE_WIDTH;
 
 const DUSK_STEP = NIGHT_STEP / 2;
-/** How far a cloud and a star stand from the sky toward white: visible, and dim. */
-const CLOUD_LIFT = 0.12;
+const CHANNEL_MAX = 255;
+/** How far a star stands from the sky toward white: visible, and dim. */
 const STAR_LIFT = 0.35;
 const STAR_SIZE = 2;
 
@@ -86,7 +86,10 @@ export const SKY_PICTURE_COUNT = WINDOW_PICTURES.length;
 export const SKY_WIDTH = WINDOW_WIDTH;
 export const SKY_HEIGHT = SKY_PICTURE_COUNT * PANE_HEIGHT;
 
-export type SkyColors = Pick<SceneColors, "sky-day" | "sky-night">;
+export type SkyColors = Pick<
+  SceneColors,
+  "sky-day" | "sky-night" | "sky-cloud"
+>;
 
 /** The color of the whole sky at a step: the day blue, the night blue, or the mix of both. */
 export function skyColorAt(step: number, colors: SkyColors): string {
@@ -97,6 +100,22 @@ export function skyColorAt(step: number, colors: SkyColors): string {
 /** How much of the clouds shows: all by day, none from the dusk step on. */
 export function cloudShareOf(step: number): number {
   return Math.max(0, 1 - step / DUSK_STEP);
+}
+
+/**
+ * The cloud at a step. The theme gives the cloud of its day sky; each channel
+ * keeps its share of the way to white into dusk, where the cloud fades out.
+ */
+export function cloudColorAt(step: number, colors: SkyColors): string {
+  const day = channelsOf(colors["sky-day"]);
+  const cloud = channelsOf(colors["sky-cloud"]);
+  const share = cloudShareOf(step);
+  return hexOf(
+    channelsOf(skyColorAt(step, colors)).map((channel, index) => {
+      const lift = (cloud[index] - day[index]) / (CHANNEL_MAX - day[index]);
+      return channel + (CHANNEL_MAX - channel) * lift * share;
+    }),
+  );
 }
 
 /** How much of the stars shows: none until the dusk step, all at night. */
@@ -146,7 +165,7 @@ export function paintSky(
   WINDOW_PICTURES.forEach(({ cloud, stars }, index) => {
     const top = index * PANE_HEIGHT;
     if (cloudShare > 0) {
-      context.fillStyle = mixedWith(sky, SKY_LIGHT, cloudShare * CLOUD_LIFT);
+      context.fillStyle = cloudColorAt(step, colors);
       paintCloud(context, cloud, top);
     }
     if (starShare > 0) {
