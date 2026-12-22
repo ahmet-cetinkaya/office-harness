@@ -21,22 +21,31 @@ const SANDBOX_PROGRAM: &str = "/usr/bin/sandbox-exec";
 const NOT_STARTED_EXIT_CODE: u8 = 127;
 
 pub fn run(arguments: &ShimArguments) -> ExitCode {
-    let mut files = SessionFiles::open(arguments);
-    if !HIDING_IS_ON {
-        status_channel::tell(
-            arguments.status_address.as_ref(),
-            Cause::NamespacesOff.name(),
-        );
-        if arguments.is_probe {
-            return ExitCode::from(Cause::NamespacesOff.exit_code());
-        }
-        // The agent still starts (A2), not hidden.
-        let error = Command::new(&arguments.program[0])
-            .args(&arguments.program[1..])
-            .exec();
-        eprintln!("office-harnessd: cannot start the program: {error}");
-        return ExitCode::from(NOT_STARTED_EXIT_CODE);
+    if HIDING_IS_ON {
+        run_hidden(arguments)
+    } else {
+        run_unhidden(arguments)
     }
+}
+
+fn run_unhidden(arguments: &ShimArguments) -> ExitCode {
+    status_channel::tell(
+        arguments.status_address.as_ref(),
+        Cause::NamespacesOff.name(),
+    );
+    if arguments.is_probe {
+        return ExitCode::from(Cause::NamespacesOff.exit_code());
+    }
+    // The agent still starts (A2), not hidden.
+    let error = Command::new(&arguments.program[0])
+        .args(&arguments.program[1..])
+        .exec();
+    eprintln!("office-harnessd: cannot start the program: {error}");
+    ExitCode::from(NOT_STARTED_EXIT_CODE)
+}
+
+fn run_hidden(arguments: &ShimArguments) -> ExitCode {
+    let mut files = SessionFiles::open(arguments);
     let Ok(data_folder) = arguments.data_folder.canonicalize() else {
         status_channel::tell(
             arguments.status_address.as_ref(),
@@ -68,3 +77,7 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
     eprintln!("office-harnessd: cannot start the sandbox: {error}");
     ExitCode::from(NOT_STARTED_EXIT_CODE)
 }
+
+#[cfg(test)]
+#[path = "macos.tests.rs"]
+mod tests;
