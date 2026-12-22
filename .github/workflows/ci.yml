@@ -161,6 +161,20 @@ jobs:
         if: needs.changes.outputs.rust == 'true'
         run: cargo test -p terminal-infrastructure --test terminal_runtime a_status_report_printed_in_the_pseudo_terminal_reaches_the_scanner -- --exact --show-output
 
+      # Information only: the result is the evidence for the switch of the
+      # macOS hiding (0080 A9), which is off, so a failed check stops nothing.
+      - name: Smoke set of the macOS sandbox profile
+        if: runner.os == 'macOS' && needs.changes.outputs.rust == 'true'
+        run: |
+          results="$(scripts/confine-macos-smoke.sh target/debug/office-harnessd 2>&1)" || true
+          {
+            echo "### Smoke set of the macOS sandbox profile (information only)"
+            echo '```'
+            sw_vers -productVersion
+            echo "$results"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Boundaries
         if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         run: |
@@ -194,4 +208,9 @@ jobs:
       - name: Tauri build
         if: runner.os == 'Linux'
         working-directory: src/apps/desktop
-        run: bun run tauri build --no-bundle
+        run: bun run tauri build --bundles deb
+
+      # Last, as it switches the restriction of user namespaces on again.
+      - name: AppArmor profile of the deb package
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
+        run: scripts/check-deb-apparmor.sh target/release/bundle/deb/*.deb
