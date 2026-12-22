@@ -543,13 +543,15 @@
     ondelete();
   }
 
-  // A browser lets a second Escape without a click in between close a modal
-  // dialog by itself, whatever its cancel handler says. The question takes
-  // that key first, so the page never closes without its state.
-  function keepEditingOnEscape(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || discardTarget === null) return;
+  // A browser lets a repeated Escape without a click in between close a modal
+  // dialog by itself, whatever its cancel handler says. So the page takes the
+  // key itself while a close would lose typed text. A list or an editor that
+  // used the key has prevented its default already.
+  function guardTextOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (discardTarget === null && !hasTextToLose) return;
     event.preventDefault();
-    keepEditing();
+    requestClose();
   }
 
   const STEP_KEYS: Record<string, PageStep> = {
@@ -569,7 +571,7 @@
   }
 
   function handleWindowKeys(event: KeyboardEvent): void {
-    keepEditingOnEscape(event);
+    guardTextOnEscape(event);
     stepOnKey(event);
   }
 

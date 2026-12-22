@@ -396,7 +396,9 @@ The review of 57d8eaf found places where typed text was lost or stuck. Each has 
 - At the end of a column the page keys asked to discard and then stayed. They ask nothing there.
 - Found on the way: Edit on a second comment dropped the text typed in the first. Both boxes stay open now.
 
-Run after the fixes: all board end-to-end specs, 283 passed; `bun run check`, lint, and format pass. The hands-on run was not repeated.
+Run after the fixes: all board end-to-end specs, 283 passed; `bun run check`, lint, and format pass.
+
+After the merge of main (08b1366), a short hands-on run of the delete and close paths in the real app (Linux, WebKitGTK), rebuilt with the last fix: Delete asks over a typed title and a typed comment; Edit on a second comment keeps the first text; Close asks over a typed comment edit; a card deleted elsewhere shows the question on Escape and on the X, copies the typed title and comment, and then closes. The run found one more defect: a second Escape closed the page over the typed text, because the browser closes a dialog on a repeated Escape without asking the page. The page now takes the key first. The new test failed on the old code; all board end-to-end specs pass after it (284).
 
 Left: when another window deletes a comment that the person is editing here, its typed text goes with it.
 

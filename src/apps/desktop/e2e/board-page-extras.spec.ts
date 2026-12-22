@@ -332,6 +332,32 @@ test("a card deleted elsewhere keeps the typed title and comment for Copy text, 
   await expect(pageOf(page)).toHaveCount(0);
 });
 
+test("Escape pressed many times never closes the page over typed text (0090/FR-003)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const card = await openCard(page, TITLE);
+  await typeComment(card, "typed comment");
+  await card.getByRole("heading", { level: 2 }).focus();
+
+  // The browser may close a dialog by itself on a repeated Escape.
+  for (let round = 0; round < 3; round += 1) {
+    await page.keyboard.press("Escape");
+    await expect(questionOf(card)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(questionOf(card)).toHaveCount(0);
+    await expect(commentBoxOf(card)).toHaveText("typed comment");
+  }
+
+  // Escape on an open list closes the list only.
+  await rowField(card, 0).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "Done" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(questionOf(card)).toHaveCount(0);
+});
+
 test("a card deleted elsewhere under an open question closes on Discard (0090/FR-003)", async ({
   page,
 }) => {
