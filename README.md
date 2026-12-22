@@ -76,8 +76,8 @@ For NixOS, for building the installers yourself, and for updates, see [Install](
 ## Quick start
 
 1. Start the office-harness app. If the office server is not running, choose "Start server".
-2. Choose "Create the first agent". Enter a name, pick a command preset (for example Claude Code), and choose a working folder.
-3. Select the agent and choose "Start agent". Its terminal opens on the right of the window.
+2. A new office shows a setup. Pick your CLI (for example Claude Code) and check it, name the CEO and choose its working folder, and choose "Open the Office view". The CEO starts.
+3. Select the CEO. Its terminal opens on the right of the window.
 4. Type into the terminal as usual. Press `Alt+0` (`Cmd+0` on macOS) to move focus back to the app.
 5. Close the app when you want. The agents keep running, and the app shows their output when you open it again.
 

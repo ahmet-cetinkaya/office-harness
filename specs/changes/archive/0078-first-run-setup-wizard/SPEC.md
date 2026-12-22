@@ -1,7 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: settings-and-about
+plan: specs/changes/archive/0078-first-run-setup-wizard/PLAN.md
 supersedes:
 approved_by: ahmet-cetinkaya (on the owner's behalf, after the independent plan review; the owner may overturn it)
 approved_at: 2026-12-20
@@ -192,4 +193,11 @@ On the first start the person sees an empty Office view with a few buttons and h
 
 ## Deviations
 
-None.
+- **Deviation 1 (US2, FR-006):** the independent test of US2 names the palette Plum. The palette table of 0071 no longer has it, so the test uses Nord. The step shows the 14 palettes of the table as it is.
+- **Deviation 2 (FR-010):** a setup that is in progress at the Welcome has no step number, so the card says "In progress at the welcome".
+- **Deviation 3 (FR-007, A5):** since 0079 the CEO guide is the default system prompt of a CEO and the first text of its briefing. The line of the Done step stays true: it names the guide, default or custom, that a new CEO starts with.
+- **Deviation 4 (FR-008):** "Skip setup" while Next creates something keeps what that request makes; no further request follows, so a project can be made without its team.
+- **Deviation 5 (FR-004):** when the CEO runs already, the CEO step says so in place of the start choice, and the end of the setup sends no start.
+- **Deviation 6 (SC-010, FR-003), a gap:** the checks by hand of the keyboard alone, of 200 percent zoom, and of a real CLI, signed in and signed out, did not run before the ship. The browser tests and a run of the built app with a stand-in CLI cover the rest; the steps for the owner are in the QA report of the change.
+
+Each was decided on the owner's behalf; the owner may overturn it.

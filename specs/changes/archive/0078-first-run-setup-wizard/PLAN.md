@@ -1,6 +1,6 @@
 ---
-status: draft
-spec: specs/changes/active/0078-first-run-setup-wizard/SPEC.md
+status: completed
+spec: specs/changes/archive/0078-first-run-setup-wizard/SPEC.md
 commits: per-task
 approved_by:
 approved_at:
