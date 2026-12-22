@@ -594,6 +594,8 @@ declare global {
       references: {
         /** The office ends the first waiting references entry of the agent: it leaves the queue and the settled event is sent. */
         settle(agentId: string, outcome: string, reason?: string | null): void;
+        /** The office queues the next message, but the connection goes before its answer. */
+        loseNextAnswer(): void;
       };
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
@@ -3807,6 +3809,7 @@ export async function installMockCore(
       }
       return null;
     };
+    let isNextReferencesAnswerLost = false;
     const sendReferences = (fields: Record<string, unknown>) => {
       const agent = findAgent(fields.agent_id);
       const refusal = referencesRefusal(agent, fields);
@@ -4837,6 +4840,12 @@ export async function installMockCore(
         }
         case "agent.references.send":
           takeScriptedWaitingRefusal(kind);
+          if (isNextReferencesAnswerLost) {
+            isNextReferencesAnswerLost = false;
+            sendReferences(fields);
+            push({ status: "not_reachable" });
+            return refuse("not_connected", "the server is not connected");
+          }
           return sendReferences(fields);
         case "directive.waiting.list":
           takeScriptedWaitingRefusal(kind);
@@ -6188,6 +6197,9 @@ export async function installMockCore(
             outcome: string,
             reason: string | null = null,
           ) => settleReferences(agentId, outcome, reason),
+          loseNextAnswer: () => {
+            isNextReferencesAnswerLost = true;
+          },
         },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
