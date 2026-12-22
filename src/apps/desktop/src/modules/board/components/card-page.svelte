@@ -6,6 +6,7 @@
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { FIELD_CLASS } from "$shared/ui/field-class";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import type { FieldFailure } from "../../../core/api";
@@ -16,7 +17,6 @@
   } from "../models/attachment";
   import {
     changerText,
-    columnLabel,
     COLUMNS,
     EDIT_NOT_CONFIRMED_HINT,
     timeLook,
@@ -25,7 +25,9 @@
     withoutComment,
     type ActivityEntry,
     type Card,
+    type CardStatus,
     type CardDetails,
+    type CardEdit,
     type Comment,
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
@@ -42,6 +44,7 @@
   } from "../state/board-controller";
   import ActivityList from "./activity-list.svelte";
   import AttachmentSection from "./attachment-section.svelte";
+  import CardPropertySelect from "./card-property-select.svelte";
   import CommentSection from "./comment-section.svelte";
   import MarkdownEditor from "./markdown-editor.svelte";
   import MarkdownView from "./markdown-view.svelte";
@@ -51,6 +54,8 @@
     id: string;
     name: string;
   }
+
+  type PageStep = "up" | "down";
 
   interface Props {
     controller: BoardController;
@@ -69,6 +74,8 @@
     /** The board's live region, which this dialog holds while it is open. */
     announcer: Snippet;
     ondelete: () => void;
+    /** Shows the previous ("up") or the next ("down") card of the column. */
+    onstep: (step: PageStep) => void;
     onclose: () => void;
   }
 
@@ -84,6 +91,7 @@
     assigneeName,
     announcer,
     ondelete,
+    onstep,
     onclose,
   }: Props = $props();
 
@@ -101,7 +109,7 @@
   }
 
   /** What the person was doing when the discard question came up. */
-  type DiscardTarget = "close" | "cancel" | "edit";
+  type DiscardTarget = "close" | "cancel" | "edit" | PageStep;
 
   /** One change to the comments, the attachments, or the activity that
    * arrived or was kept. */
@@ -295,6 +303,21 @@
     { value: NO_LINK, label: "No assignee" },
     ...agents.map((item) => ({ value: item.id, label: item.name })),
   ]);
+  type Option = { value: string; label: string };
+  // A link to an archived agent, or to one that left the list, is still shown
+  // by the name that the card has for it.
+  const withCurrent = (
+    options: Option[],
+    id: string | null,
+    name: string | null,
+  ): Option[] =>
+    id === null || name === null || options.some((item) => item.value === id)
+      ? options
+      : [...options, { value: id, label: name }];
+  const linkValue = (id: string | null, name: string | null): string =>
+    id === null || name === null ? NO_LINK : id;
+  const linkOf = (value: string): string | null =>
+    value === NO_LINK ? null : value;
   const errorId = (field: string): string | undefined =>
     problems.some((item) => item.field === field)
       ? `${uid}-error-${field}`
@@ -315,14 +338,30 @@
     draftBoxIds = hasDraft ? [...others, boxId] : others;
   }
 
+  /** The title while the person changes it in its place, and the version that
+   * the change started from, so a change of another window is not lost. */
+  interface TitleEdit {
+    text: string;
+    opening: string;
+    expectedVersion: number;
+  }
+  let titleEdit = $state<TitleEdit | null>(null);
+  let titleInput = $state<HTMLInputElement | null>(null);
+  let titleEditButton = $state<HTMLButtonElement | null>(null);
+
+  const hasUnsavedTitle = $derived(
+    titleEdit !== null && titleEdit.text !== titleEdit.opening,
+  );
   const hasUnsavedEdit = $derived(
-    edit !== null &&
-      Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged)).length >
-        0,
+    hasUnsavedTitle ||
+      (edit !== null &&
+        Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged))
+          .length > 0),
   );
 
   async function focusEditField(): Promise<void> {
     await tick();
+    if (titleEdit !== null) return titleInput?.focus();
     editForm?.querySelector("input")?.focus();
   }
 
@@ -338,6 +377,7 @@
       agents.map((item) => item.id),
     );
     edit = { opening, draft: { ...opening }, expectedVersion: details.version };
+    titleEdit = null;
     isBodyChanged = false;
     problems = [];
     message = null;
@@ -349,6 +389,65 @@
     problems = [];
     message = null;
     void focusEditButton();
+  }
+
+  // A change of one field in its place is one change of the card, and never
+  // sends another field (0090/FR-013).
+  async function keepField(
+    expectedVersion: number,
+    change: CardEdit,
+  ): Promise<boolean> {
+    problems = [];
+    message = null;
+    const outcome = await controller.updateCard(
+      cardId,
+      expectedVersion,
+      change,
+    );
+    if (!outcome.saved) showFailure(outcome);
+    return outcome.saved;
+  }
+
+  async function beginTitleEdit(current: Card): Promise<void> {
+    titleEdit = {
+      text: current.title,
+      opening: current.title,
+      expectedVersion: current.version,
+    };
+    await tick();
+    titleInput?.select();
+  }
+
+  async function endTitleEdit(): Promise<void> {
+    titleEdit = null;
+    problems = [];
+    message = null;
+    await tick();
+    titleEditButton?.focus();
+  }
+
+  async function keepTitle(): Promise<void> {
+    if (titleEdit === null || isSaving) return;
+    if (!hasUnsavedTitle) return void endTitleEdit();
+    isSaving = true;
+    const isKept = await keepField(titleEdit.expectedVersion, {
+      title: titleEdit.text,
+    });
+    isSaving = false;
+    if (isKept) await endTitleEdit();
+  }
+
+  function handleTitleKeys(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void keepTitle();
+    } else if (event.key === "Escape" && discardTarget === null) {
+      // The dialog would close otherwise.
+      event.preventDefault();
+      event.stopPropagation();
+      void endTitleEdit();
+    }
   }
 
   function showFailure(outcome: {
@@ -396,6 +495,7 @@
     const target = discardTarget;
     discardTarget = null;
     if (target === "close") return onclose();
+    if (target === "up" || target === "down") return onstep(target);
     if (target === "edit") {
       if (reading.kind === "ready") void beginEdit(reading.details);
       return;
@@ -420,6 +520,27 @@
     keepEditing();
   }
 
+  const STEP_KEYS: Record<string, PageStep> = {
+    PageUp: "up",
+    PageDown: "down",
+  };
+
+  function stepOnKey(event: KeyboardEvent): void {
+    const step = STEP_KEYS[event.key];
+    const isPlainAlt =
+      event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (step === undefined || !isPlainAlt) return;
+    event.preventDefault();
+    if (discardTarget !== null) return;
+    if (hasUnsavedEdit || hasCommentDraft) return void askToDiscard(step);
+    onstep(step);
+  }
+
+  function handleWindowKeys(event: KeyboardEvent): void {
+    keepEditingOnEscape(event);
+    stepOnKey(event);
+  }
+
   function requestCancel(): void {
     if (hasUnsavedEdit) return void askToDiscard("cancel");
     endEdit();
@@ -428,7 +549,7 @@
   // Opening the edit form drops the comment boxes, so a typed comment asks
   // the same question as a close.
   function requestEdit(details: CardDetails): void {
-    if (hasCommentDraft) return void askToDiscard("edit");
+    if (hasCommentDraft || hasUnsavedTitle) return void askToDiscard("edit");
     void beginEdit(details);
   }
 
@@ -533,13 +654,37 @@
 {/snippet}
 
 {#snippet readView(current: Card)}
+  {@render failures()}
   <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
     <dt class="text-mut">Status</dt>
-    <dd class="text-fg">{columnLabel(current.status)}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Status"
+        value={current.status}
+        options={statusOptions}
+        onchoose={(status) =>
+          keepField(current.version, { status: status as CardStatus })}
+      />
+    </dd>
     <dt class="text-mut">Assignee</dt>
-    <dd class="text-fg">{assigneeName ?? "No assignee"}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Assignee"
+        value={linkValue(current.assigneeId, assigneeName)}
+        options={withCurrent(assigneeOptions, current.assigneeId, assigneeName)}
+        onchoose={(id) =>
+          keepField(current.version, { assigneeId: linkOf(id) })}
+      />
+    </dd>
     <dt class="text-mut">Project</dt>
-    <dd class="text-fg">{projectName ?? "No project"}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Project"
+        value={linkValue(current.projectId, projectName)}
+        options={withCurrent(projectOptions, current.projectId, projectName)}
+        onchoose={(id) => keepField(current.version, { projectId: linkOf(id) })}
+      />
+    </dd>
     {@render timeRows(current)}
   </dl>
   {#if reading.kind === "loading"}
@@ -684,12 +829,45 @@
 {/snippet}
 
 <svelte:window
-  onkeydown={keepEditingOnEscape}
+  onkeydown={handleWindowKeys}
   ondragover={allowFileDrop}
   ondrop={dropFiles}
 />
 
-<Dialog {title} onclose={requestClose} isTitleFocused>
+{#snippet titleAction()}
+  {#if card !== null}
+    {@const current = card}
+    <Button
+      bind:element={titleEditButton}
+      variant="secondary"
+      size="compact"
+      onclick={() => void beginTitleEdit(current)}>Change title</Button
+    >
+  {/if}
+{/snippet}
+
+{#snippet titleField()}
+  {#if titleEdit !== null}
+    <input
+      bind:this={titleInput}
+      bind:value={titleEdit.text}
+      aria-label="Title"
+      aria-describedby={errorId("title")}
+      aria-invalid={errorId("title") === undefined ? undefined : "true"}
+      readonly={isSaving}
+      onkeydown={handleTitleKeys}
+      class={FIELD_CLASS}
+    />
+  {/if}
+{/snippet}
+
+<Dialog
+  {title}
+  onclose={requestClose}
+  isTitleFocused
+  titleField={titleEdit === null || card === null ? undefined : titleField}
+  titleAction={titleEdit === null && edit === null ? titleAction : undefined}
+>
   {@render announcer()}
   {#if card === null}
     <p role="status" class="text-ui text-fg">This task was deleted.</p>

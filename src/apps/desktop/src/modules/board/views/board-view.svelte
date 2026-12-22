@@ -22,10 +22,12 @@
   import {
     CARD_ITEM_ATTRIBUTE,
     CARD_TITLE_ATTRIBUTE,
+    cardAfterStep,
     cardToRefocus,
     focusAfterDelete,
     movedCardAfterFocus,
     type FocusAfterDelete,
+    type FocusStep,
   } from "../models/card-focus";
   import {
     INITIAL_BOARD,
@@ -256,12 +258,32 @@
   async function restoreFocus(): Promise<void> {
     await tick();
     const target = cardToRefocus(movedCardId, focusedCardId());
-    if (target === null) return;
+    if (target !== null) focusCard(target);
+  }
+
+  function focusCard(cardId: string): void {
     document
       .querySelector<HTMLElement>(
-        `[${CARD_TITLE_ATTRIBUTE}="${CSS.escape(target)}"]`,
+        `[${CARD_TITLE_ATTRIBUTE}="${CSS.escape(cardId)}"]`,
       )
       ?.focus();
+  }
+
+  function stepFocus(cardId: string, step: FocusStep): void {
+    const columns = COLUMNS.map((column) =>
+      cardsIn(shownCards, column.status).map((card) => card.id),
+    );
+    const target = cardAfterStep(columns, cardId, step);
+    if (target !== null) focusCard(target);
+  }
+
+  // The next or the previous card of the column where the card of the page is
+  // now; at an end of the column the page stays (0090/FR-016).
+  function stepCardPage(step: "up" | "down"): void {
+    if (pageCard === null) return;
+    const column = cardsIn(shownCards, pageCard.status).map((card) => card.id);
+    const target = cardAfterStep([column], pageCard.id, step);
+    if (target !== null) openCardPage(target, false);
   }
 
   $effect(() => {
@@ -358,6 +380,7 @@
         ondelete={(cardId) => (cardToDeleteId = cardId)}
         onmove={moveKeepingFocus}
         onshift={shiftKeepingFocus}
+        onfocusstep={stepFocus}
         onadd={() => (formStatus = column.status)}
         ondrop={moveKeepingFocus}
       />
@@ -390,23 +413,27 @@
 {/if}
 {#if openPage !== null}
   {@const page = openPage}
-  <CardPage
-    {controller}
-    cardId={page.cardId}
-    card={pageCard}
-    startsInEdit={page.startsInEdit}
-    {projects}
-    {agents}
-    {archivedAgents}
-    projectName={pageCard === null ? null : projectNameOf(pageCard)}
-    assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
-    {announcer}
-    ondelete={() => {
-      cardToDeleteId = page.cardId;
-      openPage = null;
-    }}
-    onclose={closeCardPage}
-  />
+  <!-- Another card is another page, with its own reads and its own text. -->
+  {#key page.cardId}
+    <CardPage
+      {controller}
+      cardId={page.cardId}
+      card={pageCard}
+      startsInEdit={page.startsInEdit}
+      {projects}
+      {agents}
+      {archivedAgents}
+      projectName={pageCard === null ? null : projectNameOf(pageCard)}
+      assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
+      {announcer}
+      ondelete={() => {
+        cardToDeleteId = page.cardId;
+        openPage = null;
+      }}
+      onstep={stepCardPage}
+      onclose={closeCardPage}
+    />
+  {/key}
 {/if}
 {#if cardToDelete !== null}
   <ConfirmDialog
