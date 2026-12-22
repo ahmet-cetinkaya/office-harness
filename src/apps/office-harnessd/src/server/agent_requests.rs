@@ -1004,8 +1004,9 @@ impl AgentGateway {
             return launcher.check_starts_ahead_of_session(session_id);
         }
         let agent_id = AgentId::from_str(text("agent_id")?).ok()?;
-        // The retry never asks the gate: its start runs without the options.
-        if request.kind == RETRY_START_REQUEST {
+        // A retry without the status options never asks their gate. A retry
+        // without the briefing keeps them, so it is checked as any start.
+        if request.kind == RETRY_START_REQUEST && self.retries_without_status_options(agent_id) {
             return launcher.check_retry_ahead(agent_id);
         }
         // The one new session after a refused continue (`after_session`)

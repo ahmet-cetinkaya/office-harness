@@ -378,9 +378,16 @@ impl FakeClis {
     /// without the option runs as usual.
     #[cfg(unix)]
     pub fn add_codex_refusing_options(&self, records: &Path, error_line: Option<&str>) {
+        self.add_codex_refusing_key(records, "hooks", error_line);
+    }
+
+    /// As `add_codex_refusing_options`, for a start that has the config key
+    /// `key` on its command line.
+    #[cfg(unix)]
+    pub fn add_codex_refusing_key(&self, records: &Path, key: &str, error_line: Option<&str>) {
         let print = error_line.map_or_else(String::new, |line| format!("echo '{line}'; "));
         let refusal = format!(
-            "for argument in \"$@\"; do case \"$argument\" in hooks=*) {print}exit 1;; esac; done\n"
+            "for argument in \"$@\"; do case \"$argument\" in {key}=*) {print}exit 1;; esac; done\n"
         );
         let body = session_store_body(CliShape::Codex, records).replacen(
             "id=''\n",

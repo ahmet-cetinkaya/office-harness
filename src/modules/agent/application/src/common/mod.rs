@@ -4,6 +4,7 @@ pub mod action_journal;
 pub mod actor_scope;
 pub mod additions_input;
 pub mod approval_scope;
+pub mod briefing_option;
 pub mod briefing_service;
 pub mod briefing_start;
 pub mod ceo_guide_service;

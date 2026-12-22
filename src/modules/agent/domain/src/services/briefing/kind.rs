@@ -19,7 +19,8 @@ const CLAUDE_START_OPTIONS: &[&str] = &[
 const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p", "--prompt"];
 const OPENCODE_FIRST_PROMPT_OPTIONS: &[&str] = &["--prompt"];
 const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
-const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
+/// The config key that carries the briefing into a `codex` start.
+pub const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
 
 /// A CLI that the office knows how to brief.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

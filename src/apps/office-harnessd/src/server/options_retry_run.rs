@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The one start without the status options after `codex` ended a run that
-//! had them with an error (0057 D11): the office's own `agent.retry_start`,
+//! The one start without the option that `codex` ended a run for, the status
+//! options (0057 D11) or the briefing (0068, Deviation 6): the office's own `agent.retry_start`,
 //! the owners of a pending retry in the agent gateway, and the task that
 //! runs each retry after the sweep of 0017.
 
@@ -11,6 +11,7 @@ use std::sync::{Arc, PoisonError};
 
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_option::BriefingOption;
 use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
 use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::enums::{AgentStatus, StatusEvent};
@@ -24,7 +25,8 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_requests::AgentGateway;
 use crate::bridges::{
-    PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW, take_recorded_events,
+    PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW, RefusedOption,
+    take_recorded_events,
 };
 
 /// Requests the server sends itself never reach a client.
@@ -42,14 +44,16 @@ pub struct GatewayRetries {
     pub pending: PendingRetries,
     pub change_status: ChangeAgentStatusHandler,
     pub gate: HookOptionsGate,
+    pub briefing_option: BriefingOption,
     pub agents: Arc<dyn AgentStore>,
     pub sessions: Arc<dyn SessionStore>,
 }
 
 impl GatewayRetries {
-    /// Drops what the deleted agents left: their entries, marks, and the
-    /// one-time skip of the options.
+    /// Drops what the deleted agents left: their entries, marks, the
+    /// one-time skip of the options, and the records of the briefing option.
     pub(super) fn forget_deleted_agents(&self, exists: impl Fn(AgentId) -> bool) {
+        self.briefing_option.forget_deleted_agents(&exists);
         for agent_id in self.pending.forget_deleted_agents(exists) {
             self.gate.clear_skip(agent_id);
         }
@@ -89,6 +93,11 @@ impl AgentGateway {
             Some(retries) => self.retry_start(request, retries),
             None => Response::success(request.id, json!({})),
         })
+    }
+
+    pub(super) fn retries_without_status_options(&self, agent_id: AgentId) -> bool {
+        self.retries()
+            .is_some_and(|retries| retries.pending.check_key_of(agent_id).is_some())
     }
 
     /// Drops the pending retries and marks of the agents a delete removed.
@@ -133,15 +142,17 @@ impl AgentGateway {
         let Some(pending) = self.take_retry_and_end(retries, agent_id) else {
             return done;
         };
-        // The start, and a second prepare of its claim, run without the
-        // options and with no check; the claim spends the mark.
-        retries.gate.mark_skip(
-            agent_id,
-            HookOptionsSkip {
-                check_key: pending.check_key.clone(),
-                run: pending.expected_run,
-            },
-        );
+        if let RefusedOption::Status(check_key) = &pending.refused {
+            // The start, and a second prepare of its claim, run without the
+            // options and with no check; the claim spends the mark.
+            retries.gate.mark_skip(
+                agent_id,
+                HookOptionsSkip {
+                    check_key: check_key.clone(),
+                    run: pending.expected_run,
+                },
+            );
+        }
         let start = start_request_of(agent_id, &pending);
         drop(take_recorded_events());
         let Handled {
@@ -153,8 +164,8 @@ impl AgentGateway {
         self.raise_disk_failure(disk_failure.as_deref());
         if let Response::Failure { message, .. } = &response {
             let detail = format!(
-                "{}; the start without the status options failed: {message}",
-                pending.exit_detail
+                "{}; the start without the {} failed: {message}",
+                pending.exit_detail, pending.refused
             );
             retries.gate.clear_skip(agent_id);
             self.publish_status(agent_id, AgentStatus::Failed, Some(&detail));
@@ -204,7 +215,7 @@ impl AgentGateway {
 }
 
 /// Connects the retry task: each early exit that the status bridge holds is
-/// started once more without the status options.
+/// started once more without the refused option.
 pub fn spawn_options_retries(
     gateway: AgentGateway,
     retries: GatewayRetries,
