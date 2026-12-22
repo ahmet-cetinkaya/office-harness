@@ -175,6 +175,61 @@ fn events_follow_the_child() {
     );
 }
 
+/// The events of a child that shows a question until it is answered, and
+/// whether the question stood before and after the answer.
+fn events_of_a_question(sign: &str) -> (Vec<TerminalEvent>, [Option<bool>; 2]) {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let signals = TempDir::new().expect("signal folder");
+    let answer = Release::in_folder(signals.path(), "answer");
+    let exit = Release::in_folder(signals.path(), "exit");
+    spawn_fixture(
+        &runtime,
+        agent,
+        &["question", sign, answer.argument(), exit.argument()],
+    );
+    wait_until("the question", || {
+        sink.events().contains(&TerminalEvent::QuestionShown)
+    });
+    let before = runtime.question_stands(agent);
+    answer.signal();
+    wait_until("the end of the question", || {
+        sink.events().contains(&TerminalEvent::QuestionGone)
+    });
+    let after = runtime.question_stands(agent);
+    exit.signal();
+    wait_until("the exit", || sink.has_exited());
+    (sink.events(), [before, after])
+}
+
+#[test]
+fn a_question_beside_a_moving_sign_is_shown_before_any_quiet_period() {
+    let (events, stands) = events_of_a_question("moving");
+    let position = |wanted| events.iter().position(|event| *event == wanted);
+    let shown = position(TerminalEvent::QuestionShown).expect("shown");
+    // A runner that stalls can make the child look quiet, but never before
+    // the question that stood for as long.
+    assert!(
+        position(TerminalEvent::QuietPeriod).is_none_or(|quiet| shown < quiet),
+        "{events:?}"
+    );
+    assert_eq!(stands, [Some(true), Some(false)]);
+}
+
+#[test]
+fn a_still_question_is_shown_before_the_quiet_period_that_ends_with_it() {
+    let (events, _) = events_of_a_question("still");
+    assert!(
+        events.starts_with(&[
+            TerminalEvent::FirstOutput,
+            TerminalEvent::QuestionShown,
+            TerminalEvent::QuietPeriod,
+        ]),
+        "{events:?}"
+    );
+}
+
 #[test]
 fn output_after_a_quiet_period_is_reported_once_for_the_change_not_for_each_chunk() {
     let folder = TempDir::new().expect("temp folder");

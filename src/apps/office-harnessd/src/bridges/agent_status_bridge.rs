@@ -262,6 +262,8 @@ pub(super) fn status_event(event: TerminalEvent) -> Option<(StatusEvent, Option<
         // bridge, not this machine (0053/D7).
         TerminalEvent::OutputStorageFailed
         | TerminalEvent::Bell
+        | TerminalEvent::QuestionShown
+        | TerminalEvent::QuestionGone
         | TerminalEvent::ProgramStatus { .. }
         | TerminalEvent::ProgramStatusDropped { .. } => None,
     }
