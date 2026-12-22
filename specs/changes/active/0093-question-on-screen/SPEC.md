@@ -166,7 +166,7 @@ No new view, text, or setting. The list, the item, and the notification use `ask
 
 - **A1:** `asks permission` also stands for a choice, a folder trust question, and a sign in. One event for "this agent needs an answer in its terminal" is enough, and an item with it takes no answer from the list (0055), which is right for all of them.
 - **A2:** A question without a question line stays as today. "Password:" and "Continue?" look like normal output, and a rule for them would call the person for each quiet build.
-- **A3:** Quoted dialogs can give a false call, and so can an answer of `claude` that starts with "● 1." over "2.", in a session without its reports, because `claude` draws "●" before each answer. The question lines are narrower than the words of 0012 for that reason. The cost is 1 item, and office text that waits until the quoted lines leave.
+- **A3:** Quoted dialogs can give a false call, and so can an answer of `claude` that starts with "● 1." over "2.", in a session without its reports, because `claude` draws "●" before each answer. A sentence that names both keys or two answers, such as "Enter saves, Escape cancels" or "always allow or reject", reads as a question line in every session. The question lines are narrower than the words of 0012 for that reason. The cost is 1 item, and office text that waits until the quoted lines leave.
 - **A4:** Two questions within 1 second count as one, because the person is already called and answers both in the same place.
 - **A5:** macOS and Windows, other releases, and other CLIs were not seen. The rule reads only text, so it works there as far as the texts are the same; where they are not, the behavior is that of today.
 

@@ -15,6 +15,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use super::agent_status_bridge::StatusOrder;
 use super::hook_sessions::{HookSessions, ReportOutcome, SUBMIT_GRACE};
 use super::notification_bridge::NotificationBridge;
+use super::screen_asks::ScreenAsks;
 use super::task_session_names::TaskNameChecks;
 use super::wait_tracker::WaitTracker;
 use crate::bootstrap::StorageAlerts;
@@ -58,6 +59,8 @@ pub struct HookStatusBridge {
     pub hooks: HookSessions,
     /// Records an ask that no status frame carries (0024 D7).
     pub notifications: NotificationBridge,
+    /// Follows the question on the screen once a session is exact no more.
+    pub screen_asks: ScreenAsks,
     /// Compares the session title of a task submit with its name (0052
     /// D11).
     pub name_checks: TaskNameChecks,
@@ -75,8 +78,9 @@ pub trait ProgramStatusFollower: Send + Sync {
 impl ProgramStatusFollower for HookStatusBridge {
     fn report(&self, agent_id: AgentId, run: RunId, state: ProgramState, at: Instant) {
         if self.runtime.current_run(agent_id) == Some(run) {
+            let had_screen_ask = self.hooks.screen_ask_open(agent_id);
             let outcome = self.hooks.apply_program_status(agent_id, run, state, at);
-            self.apply_outcome(agent_id, outcome);
+            self.apply_outcome(agent_id, outcome, had_screen_ask);
         }
     }
 
@@ -151,8 +155,9 @@ impl HookStatusBridge {
         let Some(run) = self.runtime.current_run(report.agent_id) else {
             return;
         };
+        let had_screen_ask = self.hooks.screen_ask_open(report.agent_id);
         let outcome = self.hooks.apply_report(report, run);
-        self.apply_outcome(report.agent_id, outcome);
+        self.apply_outcome(report.agent_id, outcome, had_screen_ask);
     }
 
     /// The submit at `submitted_at` got no report in time. The session is
@@ -167,6 +172,9 @@ impl HookStatusBridge {
         {
             return;
         }
+        if self.screen_asks.follow_screen(agent_id) {
+            return;
+        }
         let output_is_recent = self
             .runtime
             .quiet_for(agent_id)
@@ -177,15 +185,28 @@ impl HookStatusBridge {
     }
 
     /// Moves the status by what a report asked of the status machine.
-    fn apply_outcome(&self, agent_id: AgentId, outcome: Option<ReportOutcome>) {
+    /// `had_screen_ask` says whether the report found an ask that a question
+    /// on the screen had opened: the report made the session exact, which
+    /// ends such an ask (0093/FR-002).
+    fn apply_outcome(
+        &self,
+        agent_id: AgentId,
+        outcome: Option<ReportOutcome>,
+        had_screen_ask: bool,
+    ) {
         let Some(outcome) = outcome else {
             return;
         };
         let changed = self.change(agent_id, outcome.status_event, outcome.detail);
         // The status already showed `waiting for input`, so no frame will
         // tell the notification bridge of the ask.
-        if outcome.ask_opened && !changed {
+        if changed {
+            return;
+        }
+        if outcome.ask_opened {
             self.notifications.record_permission_ask(agent_id);
+        } else if had_screen_ask {
+            self.screen_asks.notices.waits_without_ask(agent_id);
         }
     }
 

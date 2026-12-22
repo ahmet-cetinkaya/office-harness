@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
-    AfterSubmit, AttentionEvent, ItemReport, NeedsYouItem, NotificationId, order, record_event,
-    record_report,
+    AfterSubmit, AttentionEvent, AttentionKind, ItemReport, NeedsYouItem, NotificationId, order,
+    record_event, record_report,
 };
 
 use super::NeedsYouClearReason;
@@ -55,6 +55,27 @@ impl NeedsYouService {
         let item = record_event(existing, agent_id, event, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
+    }
+
+    /// Records `event` on the agent's item when its latest event is a
+    /// permission ask. False when it is not, or when the agent has no item.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn replace_permission_ask(
+        &self,
+        agent_id: AgentId,
+        event: AttentionEvent,
+        session: Option<String>,
+    ) -> Result<bool, NotificationApplicationError> {
+        let Some(item) = self.store.find(agent_id)? else {
+            return Ok(false);
+        };
+        if item.latest.kind != AttentionKind::PermissionAsked {
+            return Ok(false);
+        }
+        self.record(agent_id, event, None, session)?;
+        Ok(true)
     }
 
     /// Records a report for the person: the item's latest event, kept on the

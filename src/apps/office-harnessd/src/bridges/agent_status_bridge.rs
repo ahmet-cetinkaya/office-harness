@@ -21,6 +21,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use super::hook_sessions::{HookSessions, TerminalVerdict};
 use super::hook_status_bridge::ProgramStatusFollower;
 use super::options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
+use super::screen_asks::ScreenAsks;
 use super::sign_in_watch::SignInEnds;
 use super::status_hook_launch::StatusHookLaunch;
 use super::terminal_events::AgentTerminalEvent;
@@ -69,6 +70,9 @@ pub struct AgentStatusBridge {
     /// Applies the program status reports of the terminal events as reports
     /// of the session, under the status order of this bridge (0053).
     pub program_status: Arc<dyn ProgramStatusFollower>,
+    /// Follows the question on the screen of a session without an exact status
+    /// (0093).
+    pub screen_asks: ScreenAsks,
     /// Starts a run whose status options `codex` did not accept once more
     /// without them (0057 D11); `None` ends such a run as any other.
     pub options_retry: Option<OptionsRetry>,
@@ -93,11 +97,19 @@ impl AgentStatusBridge {
                         // A missed event may be a `blocked` report.
                         self.hooks
                             .open_question_holds_of_program_status_runs(Instant::now());
+                        let bridge = self.clone();
+                        let _ =
+                            tokio::task::spawn_blocking(move || bridge.read_screens_again()).await;
                     }
                     Err(RecvError::Closed) => break,
                 }
             }
         });
+    }
+
+    fn read_screens_again(&self) {
+        let _turn = self.order.lock().unwrap_or_else(PoisonError::into_inner);
+        self.screen_asks.read_screens_again();
     }
 
     fn apply(&self, item: AgentTerminalEvent) {
@@ -115,10 +127,16 @@ impl AgentStatusBridge {
             ));
             return;
         }
-        if self.pass_program_status(&item) {
+        if self.pass_program_status(&item) || self.pass_question(&item) {
             return;
         }
         if self.hooks.judge_terminal_event(item.agent_id, item.event) == TerminalVerdict::Drop {
+            return;
+        }
+        // The quiet period can have ended an exact status while a question
+        // stands on the screen.
+        if item.event == TerminalEvent::QuietPeriod && self.screen_asks.follow_screen(item.agent_id)
+        {
             return;
         }
         let Some((mut event, mut detail)) = status_event(item.event) else {
@@ -191,6 +209,19 @@ impl AgentStatusBridge {
         true
     }
 
+    /// Follows a question that came to the screen or left it. True when the
+    /// event was one.
+    fn pass_question(&self, item: &AgentTerminalEvent) -> bool {
+        let stands = match item.event {
+            TerminalEvent::QuestionShown => true,
+            TerminalEvent::QuestionGone => false,
+            _ => return false,
+        };
+        self.screen_asks
+            .question_stands(item.agent_id, item.run, stands);
+        true
+    }
+
     /// Whether the exit of a run waits for its start without the option that
     /// `codex` refused. Every exit forgets the stop mark of its run.
     fn judge_options_exit(
@@ -259,7 +290,8 @@ pub(super) fn status_event(event: TerminalEvent) -> Option<(StatusEvent, Option<
         // bell is not a status change either: the notification bridge (0003
         // T3) subscribes to the same source and turns it into the
         // notification. The program status channel reaches the hook status
-        // bridge, not this machine (0053/D7).
+        // bridge, not this machine (0053/D7), and the questions reach the
+        // screen asks (0093).
         TerminalEvent::OutputStorageFailed
         | TerminalEvent::Bell
         | TerminalEvent::QuestionShown

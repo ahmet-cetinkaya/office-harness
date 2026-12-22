@@ -152,6 +152,13 @@ impl WaitTracker {
         }
     }
 
+    /// The next change of the agent's status is prompted, as after a wait end,
+    /// but no listener is told: the listeners clear the agent's item, and a
+    /// question on its screen keeps it (0093/FR-001).
+    pub fn mark_prompted(&self, agent_id: AgentId) {
+        self.locked().agent(agent_id).ended_since_wait = true;
+    }
+
     /// The agent's session is exact or not (0024). While it is exact every
     /// change is prompted. Leaving it ends the wait, so the first change by
     /// the quiet period is prompted too.

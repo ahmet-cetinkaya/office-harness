@@ -63,6 +63,7 @@ mod schedule_links;
 mod schedule_maker;
 mod schedule_run_job;
 mod schedule_time;
+mod screen_asks;
 mod secret_bridges;
 mod session_confinement;
 mod sign_in_watch;
@@ -162,6 +163,7 @@ pub use schedule_bridge::{RunAdoption, ScheduleBridge, ScheduleParts};
 pub use schedule_cap_source::SettingsScheduleCap;
 pub use schedule_links::{ScheduleLabels, ScheduledOutcomeRelay, lasting_agent};
 pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
+pub use screen_asks::{ScreenAskNotices, ScreenAsks};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,

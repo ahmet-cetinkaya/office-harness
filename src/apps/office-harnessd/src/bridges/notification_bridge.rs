@@ -24,6 +24,7 @@ use wire::Event;
 
 use super::NeedsYouBridge;
 use super::hook_sessions::{DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED};
+use super::screen_asks::ScreenAskNotices;
 use super::terminal_events::AgentTerminalEvent;
 use super::wait_tracker::{Change, StatusChange, WaitTracker};
 use crate::bootstrap::{ServerLog, StorageAlerts};
@@ -65,6 +66,16 @@ pub struct NotificationBridge {
     hub: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
+}
+
+impl ScreenAskNotices for NotificationBridge {
+    fn asks(&self, agent_id: AgentId) {
+        self.record_permission_ask(agent_id);
+    }
+
+    fn waits_without_ask(&self, agent_id: AgentId) {
+        self.replace_permission_ask(agent_id);
+    }
 }
 
 impl NotificationBridge {
@@ -246,6 +257,20 @@ impl NotificationBridge {
     /// the event (0024/FR-013).
     pub fn record_permission_ask(&self, agent_id: AgentId) {
         self.record(agent_id, NotificationEvent::PermissionAsked, None, None);
+    }
+
+    /// Names a plain wait on the item of an agent whose question left the
+    /// screen and that still waits (0093/FR-002).
+    fn replace_permission_ask(&self, agent_id: AgentId) {
+        let event = NotificationEvent::WaitingForInput;
+        self.needs_you.replace_permission_ask(
+            agent_id,
+            AttentionEvent {
+                kind: AttentionKind::WaitingForInput,
+                detail: self.attention_detail(event, None),
+                at: self.clock.now(),
+            },
+        );
     }
 
     /// Records a bell of the terminal's current run; an earlier run's bell is

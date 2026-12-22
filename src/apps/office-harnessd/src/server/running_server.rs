@@ -62,8 +62,9 @@ use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
     OptionsRetry, PersonRefusalJournal, ReferencesBridge, ReferencesServices, ScheduleBridge,
-    ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, StructureAgentSettings,
-    SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger, WakeRecorder,
+    ScheduleParts, ScheduleTime, ScreenAsks, SecretJournal, SharedScheduleTime,
+    StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
+    TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -85,6 +86,15 @@ fn spawn_terminal_bridges(
     events: &EventHub,
     log: &ServerLog,
 ) -> Arc<dyn HookReportSink> {
+    let screen_asks = ScreenAsks {
+        change_status: services.agent.change_status.clone(),
+        runtime: Arc::clone(&services.terminal.runtime),
+        hub: events.clone(),
+        alerts: services.storage_alerts.clone(),
+        hooks: services.terminal.hook_sessions.clone(),
+        waits: services.terminal.person_input.wait_tracker().clone(),
+        notices: Arc::new(services.notification_bridge.clone()),
+    };
     // Built first: the terminal bridge applies program status reports through it.
     let hook_bridge = HookStatusBridge {
         change_status: services.agent.change_status.clone(),
@@ -94,6 +104,7 @@ fn spawn_terminal_bridges(
         alerts: services.storage_alerts.clone(),
         hooks: services.terminal.hook_sessions.clone(),
         notifications: services.notification_bridge.clone(),
+        screen_asks: screen_asks.clone(),
         name_checks: services.hierarchy.task_name_checks.clone(),
     };
     let hook_queue = hook_bridge
@@ -114,6 +125,7 @@ fn spawn_terminal_bridges(
         hooks: services.terminal.hook_sessions.clone(),
         hook_launch: services.hook_launch.clone(),
         program_status: Arc::new(hook_bridge),
+        screen_asks,
         options_retry: Some(OptionsRetry {
             pending: services.terminal.pending_retries.clone(),
             agents: Arc::clone(&services.agent_bridge_store),
