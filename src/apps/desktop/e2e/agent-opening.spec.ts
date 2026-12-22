@@ -461,17 +461,48 @@ test.describe("unsaved settings and another agent (0031, Edge cases)", () => {
     await expect(question(page)).toBeVisible();
   });
 
-  test("a deletion from another window asks nothing", async ({ page }) => {
+  test("Cancel after the agent switcher puts focus back in the field", async ({
+    page,
+  }) => {
     await openWithUnsavedPersona(page);
+    await expect(personaField(page)).toBeFocused();
 
-    await page.evaluate(() =>
+    await page.keyboard.press(SWITCHER_KEY);
+    await page.keyboard.type("Cy");
+    await page.keyboard.press("Enter");
+    await answer(page, "Cancel");
+
+    await expect(personaField(page)).toBeFocused();
+  });
+
+  const deleteAdaElsewhere = (page: Page) =>
+    page.evaluate(() =>
       window.__mockCore.pushEvent({
         type: "agent.deleted",
         agent_id: "agent-ada",
       }),
     );
 
+  test("a deletion from another window asks nothing", async ({ page }) => {
+    await openWithUnsavedPersona(page);
+
+    await deleteAdaElsewhere(page);
+
     await expect(agentRegion(page)).toContainText("Ada was deleted.");
     await expect(question(page)).toHaveCount(0);
+  });
+
+  test("a deletion of the open agent closes the question and opens nothing", async ({
+    page,
+  }) => {
+    await openWithUnsavedPersona(page);
+    await agentTreeRow(page, "Cy").click();
+    await expect(question(page)).toBeVisible();
+
+    await deleteAdaElsewhere(page);
+
+    await expect(question(page)).toHaveCount(0);
+    await expect(agentRegion(page)).toContainText("Ada was deleted.");
+    await expect(page.locator("body")).not.toBeFocused();
   });
 });

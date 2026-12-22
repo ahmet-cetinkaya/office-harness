@@ -235,6 +235,12 @@
     else leave();
   }
 
+  // The open agent can go, or be archived, while the question shows; nothing
+  // is left to discard then.
+  $effect(() => {
+    if (!windowStore.state.hasUnsavedSettings) pendingLeave = null;
+  });
+
   function discardSettingsAndLeave(): void {
     const leave = pendingLeave;
     pendingLeave = null;
