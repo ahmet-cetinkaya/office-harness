@@ -208,7 +208,7 @@ pub(super) fn decide(input: &Input, memory: &Memory, timing: &Timing) -> Outcome
     let (row, memory) = restarted_by_someone_else(input, memory, timing);
     let (row, memory) = released(input, row, memory);
     if row.gave_up {
-        let state = state_of(StateKind::GaveUp, &row, None, None);
+        let state = given_up_state(input, &row);
         let saw_give_up_hold = memory.saw_give_up_hold || is_held_by_agent_hold(input);
         let seen = Memory {
             saw_give_up_hold,
@@ -327,7 +327,7 @@ fn not_running(input: &Input, memory: &Memory, mut row: KeepAwakeRow, timing: &T
         })
     );
     if is_held_by_office && (memory.pending_since.is_some() || memory.is_own_run) {
-        return give_up(row, &next);
+        return give_up(input, row, &next);
     }
     if let Some(since) = memory.pending_since
         && elapsed(since, input.now) < timing.check_period
@@ -363,7 +363,7 @@ fn not_running(input: &Input, memory: &Memory, mut row: KeepAwakeRow, timing: &T
         row.short_runs = if is_short { row.short_runs + 1 } else { 0 };
         row.is_in_flight = false;
         if row.short_runs >= MAX_SHORT_RUNS {
-            return give_up(row, &next);
+            return give_up(input, row, &next);
         }
         next.pending_since = None;
         next.is_own_run = false;
@@ -413,7 +413,7 @@ fn start_pass(input: &Input, mut row: KeepAwakeRow, mut next: Memory, timing: &T
         };
         row.is_in_flight = false;
         if row.short_runs >= MAX_SHORT_RUNS {
-            return give_up(row, &next);
+            return give_up(input, row, &next);
         }
     }
     if input.status == AgentStatus::Interrupted && input.may_still_run {
@@ -460,7 +460,7 @@ fn start_when_due(input: &Input, mut row: KeepAwakeRow, mut next: Memory) -> Out
     outcome(Action::Start { kind, reason }, Some(state), row, next)
 }
 
-fn give_up(mut row: KeepAwakeRow, next: &Memory) -> Outcome {
+fn give_up(input: &Input, mut row: KeepAwakeRow, next: &Memory) -> Outcome {
     row.gave_up = true;
     row.is_in_flight = false;
     let memory = Memory {
@@ -468,8 +468,19 @@ fn give_up(mut row: KeepAwakeRow, next: &Memory) -> Outcome {
         session: next.session,
         ..Memory::default()
     };
-    let state = state_of(StateKind::GaveUp, &row, None, None);
+    let state = given_up_state(input, &row);
     outcome(Action::GiveUp, Some(state), row, memory)
+}
+
+/// The resume hold can end the tries before the third short run; the CEO then
+/// shows that hold with its reason and no count that never happened (FR-005).
+fn given_up_state(input: &Input, row: &KeepAwakeRow) -> KeepAwakeState {
+    match &input.hold {
+        Some(HoldCover::Agent { reason, .. }) if row.short_runs < MAX_SHORT_RUNS => {
+            state_of(StateKind::Held, row, None, reason.clone())
+        }
+        _ => state_of(StateKind::GaveUp, row, None, None),
+    }
 }
 
 fn ran_short(row: &KeepAwakeRow, ended_at: Timestamp, timing: &Timing) -> bool {

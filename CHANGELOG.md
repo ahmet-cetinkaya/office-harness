@@ -54,6 +54,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - A CEO whose command ends right after its start is now always started again, and held when that fails too. Before, the office could miss that end and leave the CEO down with no notice.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 - The office no longer types a waiting text into a choice or a sign-in of Gemini CLI that stands in a frame, or into a question of OpenCode.
+- A CEO that is on hold because its new session failed at once now shows that hold and its reason, and no longer "stopped trying after 3 short runs".
 
 ### Security
 
