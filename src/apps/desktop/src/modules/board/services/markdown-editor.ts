@@ -10,6 +10,7 @@ import {
   editorViewCtx,
   editorViewOptionsCtx,
   parserCtx,
+  remarkStringifyOptionsCtx,
   serializerCtx,
   type Editor,
 } from "@milkdown/kit/core";
@@ -75,6 +76,8 @@ const OWN_COPY_MARK = "data-pm-slice";
 const NOT_PLAIN_ASCII = /[^\u0020-\u007E]/;
 const MIDDLE_BUTTON = 1;
 const NO_INDENT = 0;
+// The mark that people and agents write most; the library's own is "*".
+const BULLET_MARK = "-" as const;
 
 export interface MarkdownEditorOptions {
   root: HTMLElement;
@@ -553,6 +556,10 @@ function bodyRules(options: MarkdownEditorOptions, report: MarkdownReport) {
         ctx.update(indentConfig.key, (previous) => ({
           ...previous,
           size: NO_INDENT,
+        }));
+        ctx.update(remarkStringifyOptionsCtx, (previous) => ({
+          ...previous,
+          bullet: BULLET_MARK,
         }));
         // Nothing becomes a picture: the editor has no uploader.
         ctx.update(uploadConfig.key, (previous) => ({

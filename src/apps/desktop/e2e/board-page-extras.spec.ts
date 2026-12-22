@@ -85,6 +85,26 @@ test("the arrow keys, Home, and End walk a board of 3 columns with 5 cards each 
   await expect(titleButton(page, "doing 1")).toBeFocused();
 });
 
+test("walking to a card below the window scrolls the board, not the whole window (0090/FR-016)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await openBoard(page, BOARD);
+  await titleButton(page, "todo 1").focus();
+
+  await page.keyboard.press("End");
+
+  await expect(titleButton(page, "todo 5")).toBeInViewport({ ratio: 1 });
+  // Focus scrolls every box that can scroll, and the shell must not be one.
+  const shellOffset = await page.locator("main").evaluate((main) => {
+    const shell = main.closest(".h-dvh");
+    if (shell === null) return null;
+    shell.scrollTop = shell.scrollHeight;
+    return shell.scrollTop;
+  });
+  expect(shellOffset).toBe(0);
+});
+
 test("Alt+PageDown and Alt+PageUp show the next and the previous card, and closing focuses it (0090/SC-014)", async ({
   page,
 }) => {
@@ -404,7 +424,7 @@ test("/ opens the block list, speaks the active choice, and makes a task list (0
   await expect(spokenChoice(card)).toHaveText("");
   await page.keyboard.type("buy milk");
 
-  expect(await saveAndRead(page, card)).toMatch(/^[*-] \[ \] buy milk$/);
+  expect(await saveAndRead(page, card)).toBe("- [ ] buy milk");
 });
 
 test("Escape closes the block list, keeps the / and keeps the page open (0090/FR-014)", async ({
