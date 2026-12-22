@@ -25,6 +25,7 @@ import {
   BRIEFING_BAD_ANSWER_TEXT,
   type BriefingView,
 } from "../models/briefing";
+import type { SystemPromptView } from "../models/system-prompt";
 import type { DefinitionChanges } from "../models/definition";
 import type { PendingChange } from "../models/pending-change";
 import {
@@ -50,6 +51,7 @@ import {
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
   EVENT_BRIEFING_CHANGED,
+  EVENT_SYSTEM_PROMPT_CHANGED,
   EVENT_CLIENT_RESYNC,
   EVENT_DEFINITION_CHANGED,
   EVENT_HOOK_CHANGED,
@@ -63,6 +65,7 @@ import {
   readAgentDeleted,
   readAgentRestored,
   readBriefingChanged,
+  readSystemPromptChanged,
   readDefinitionChanged,
   readHookEvent,
   readKeepAwakeEvent,
@@ -98,6 +101,14 @@ export interface BriefingRead {
   view: BriefingView | null;
 }
 
+/** The system prompt of the open agent, read while its field group shows (0079). */
+export interface SystemPromptRead {
+  phase: "loading" | "ready" | "failed";
+  failure: string | null;
+  /** The last view that was read; a failed read keeps it. */
+  view: SystemPromptView | null;
+}
+
 export interface AgentDetails {
   agentId: string;
   phase: "loading" | "ready" | "failed";
@@ -106,6 +117,8 @@ export interface AgentDetails {
   sessions: Session[];
   actions: ActionEntry[];
   briefing: BriefingRead;
+  /** Null until the field group asks for it. */
+  systemPrompt: SystemPromptRead | null;
 }
 
 export interface OfficeSnapshot {
@@ -151,6 +164,12 @@ export const INITIAL_OFFICE: OfficeSnapshot = {
 };
 
 const BRIEFING_LOADING: BriefingRead = {
+  phase: "loading",
+  failure: null,
+  view: null,
+};
+
+const SYSTEM_PROMPT_LOADING: SystemPromptRead = {
   phase: "loading",
   failure: null,
   view: null,
@@ -251,6 +270,53 @@ export function createOfficeController(
     }
   }
 
+  let systemPromptReads = 0;
+
+  function showSystemPrompt(agentId: string, view: SystemPromptView): void {
+    updateDetails(agentId, {
+      systemPrompt: { phase: "ready", failure: null, view },
+    });
+  }
+
+  /** Reads the system prompt; an older answer never lands after a newer one, or after a save. */
+  async function loadSystemPrompt(agentId: string): Promise<void> {
+    const read = ++systemPromptReads;
+    try {
+      const view = await service.systemPrompt(agentId);
+      if (read === systemPromptReads) showSystemPrompt(agentId, view);
+    } catch (rejection) {
+      if (read !== systemPromptReads) return;
+      updateDetails(agentId, {
+        systemPrompt: {
+          phase: "failed",
+          failure: describe(rejection),
+          view: snapshot.details?.systemPrompt?.view ?? null,
+        },
+      });
+    }
+  }
+
+  /** Reads the system prompt again while its field group shows it. */
+  function refreshSystemPrompt(agentId: string): void {
+    const { details } = snapshot;
+    if (details?.agentId !== agentId || details.systemPrompt === null) return;
+    void loadSystemPrompt(agentId);
+  }
+
+  /** Sends a change of the system prompt and shows the kept state. */
+  function changeSystemPrompt(
+    agentId: string,
+    send: () => Promise<SystemPromptView>,
+  ): Promise<FailureText> {
+    return submit(async () => {
+      const view = await send();
+      // The person may have opened another agent, whose read must go on.
+      if (snapshot.details?.agentId !== agentId) return;
+      systemPromptReads += 1;
+      showSystemPrompt(agentId, view);
+    });
+  }
+
   function showDetails(agentId: string): void {
     update({
       selectedAgentId: agentId,
@@ -262,6 +328,7 @@ export function createOfficeController(
         sessions: [],
         actions: [],
         briefing: BRIEFING_LOADING,
+        systemPrompt: null,
       },
     });
     void loadDetails(agentId);
@@ -513,6 +580,15 @@ export function createOfficeController(
       case EVENT_BRIEFING_CHANGED: {
         const agentId = readBriefingChanged(event);
         if (snapshot.details?.agentId === agentId) void loadBriefing(agentId);
+        // A new default text shows in the briefing only (0079 contract).
+        refreshSystemPrompt(agentId);
+        return;
+      }
+      case EVENT_SYSTEM_PROMPT_CHANGED: {
+        const agentId = readSystemPromptChanged(event);
+        // An agent that never ran sends no briefing event of its own.
+        if (snapshot.details?.agentId === agentId) void loadBriefing(agentId);
+        refreshSystemPrompt(agentId);
         return;
       }
       case EVENT_PROJECT_CHANGED:
@@ -547,6 +623,7 @@ export function createOfficeController(
       );
       if (isKnown) {
         void loadBriefing(selected);
+        refreshSystemPrompt(selected);
         await loadDetails(selected);
       } else update({ selectedAgentId: null, details: null });
     } catch (rejection) {
@@ -807,6 +884,22 @@ export function createOfficeController(
         const saved = await service.setPersona(agentId, persona);
         update({ agents: withDefinition(snapshot.agents, saved) });
       }),
+
+    /** Reads the system prompt for its field group; also the retry after a failed read. */
+    loadSystemPrompt(agentId: string): void {
+      updateDetails(agentId, { systemPrompt: SYSTEM_PROMPT_LOADING });
+      void loadSystemPrompt(agentId);
+    },
+
+    /** Saves a custom text; a refusal names the rule and the earlier text stays (0079/FR-006). */
+    saveSystemPrompt: (agentId: string, text: string): Promise<FailureText> =>
+      changeSystemPrompt(agentId, () => service.setSystemPrompt(agentId, text)),
+
+    restoreSystemPrompt: (agentId: string): Promise<FailureText> =>
+      changeSystemPrompt(agentId, () => service.restoreSystemPrompt(agentId)),
+
+    setExpertMode: (agentId: string, isOn: boolean): Promise<FailureText> =>
+      changeSystemPrompt(agentId, () => service.setExpertMode(agentId, isOn)),
 
     /** The pending own change of an agent; null when the read failed. */
     readPendingChange: async (

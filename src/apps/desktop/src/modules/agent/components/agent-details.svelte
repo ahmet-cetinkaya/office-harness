@@ -82,10 +82,11 @@
     onretry,
   }: Props = $props();
 
-  // Stopping and holding are the agent region's header actions.
-  type DetailsConfirmation = Exclude<
+  // Stopping and holding are the agent region's header actions, and the
+  // system prompt is in the Settings tab.
+  type DetailsConfirmation = Extract<
     Confirmation,
-    { kind: "stop" } | { kind: "end_temp" }
+    { kind: "delete" | "new_task" | "continue" }
   >;
 
   let confirmation = $state<DetailsConfirmation | null>(null);

@@ -6,7 +6,9 @@ export type Confirmation =
   | { kind: "delete" }
   | { kind: "end_temp" }
   | { kind: "new_task"; isRunning: boolean }
-  | { kind: "continue"; sessionId: string; isRunning: boolean };
+  | { kind: "continue"; sessionId: string; isRunning: boolean }
+  | { kind: "expert_mode_on" }
+  | { kind: "restore_system_prompt"; role: string };
 
 export interface ConfirmationText {
   title: string;
@@ -66,6 +68,20 @@ export function confirmationText(
           : "The CLI starts so that it continues the session you picked.",
         confirmLabel: "Continue session",
         isDestructive: confirmation.isRunning,
+      };
+    case "expert_mode_on":
+      return {
+        title: `Turn on Expert mode for ${agentName}?`,
+        body: `An edited system prompt can make ${agentName} misread its role or the office, and stop doing what you expect. The office facts stay in its briefing, whatever you write.`,
+        confirmLabel: "Turn on Expert mode",
+        isDestructive: true,
+      };
+    case "restore_system_prompt":
+      return {
+        title: `Restore the default system prompt of ${agentName}?`,
+        body: `${agentName} (${confirmation.role}) gets the default text of its role back. Your text is not kept.`,
+        confirmLabel: "Restore default",
+        isDestructive: true,
       };
   }
 }

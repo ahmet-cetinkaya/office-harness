@@ -26,6 +26,7 @@ export const EVENT_AGENT_RESTORED = "agent.restored";
 export const EVENT_PROJECT_CHANGED = "project.changed";
 export const EVENT_ADDITIONS_CHANGED = "agent.additions.changed";
 export const EVENT_BRIEFING_CHANGED = "agent.briefing.changed";
+export const EVENT_SYSTEM_PROMPT_CHANGED = "agent.system_prompt.changed";
 export const EVENT_ACTION_RECORDED = "action.recorded";
 export const EVENT_STORAGE_ERROR = "storage.error";
 /**
@@ -258,6 +259,11 @@ export function readAdditionsChanged(event: ServerEvent) {
 
 /** The agent whose briefing was given or changed; the event carries no text (0068 D14). */
 export function readBriefingChanged(event: ServerEvent): string {
+  return event.agent_id as string;
+}
+
+/** The agent whose system prompt or Expert mode changed; the event carries no text (0079 contract). */
+export function readSystemPromptChanged(event: ServerEvent): string {
   return event.agent_id as string;
 }
 
