@@ -37,7 +37,10 @@ struct Pipe {
 impl Pipe {
     fn open(name: &str) -> Self {
         let name = format!("office-test-{name}-{}", std::process::id());
+        // An open over the network name of this computer counts as remote,
+        // and a pipe refuses remote clients unless it says otherwise.
         let server = ServerOptions::new()
+            .reject_remote_clients(false)
             .create(format!(r"\\.\pipe\{name}"))
             .expect("pipe");
         Self { server, name }
@@ -46,6 +49,10 @@ impl Pipe {
     /// The path of the pipe over the network name of this computer.
     fn network_path(&self) -> PathBuf {
         PathBuf::from(format!(r"\\localhost\pipe\{}", self.name))
+    }
+
+    fn device_path(&self) -> PathBuf {
+        PathBuf::from(format!(r"\\.\pipe\{}", self.name))
     }
 
     /// Whether anything opened the pipe. A client that already went away
@@ -57,10 +64,14 @@ impl Pipe {
     }
 }
 
-/// A working folder with a link to `pipe` in it.
+/// A working folder with a link to `pipe`, over the network name, in it.
 fn folder_with_link_to(pipe: &Pipe) -> TempDir {
+    folder_with_link(&pipe.network_path())
+}
+
+fn folder_with_link(target: &Path) -> TempDir {
     let folder = tempfile::tempdir().expect("working folder");
-    symlink_file(pipe.network_path(), folder.path().join(LINK)).expect("link");
+    symlink_file(target, folder.path().join(LINK)).expect("link");
     folder
 }
 
@@ -84,12 +95,20 @@ fn attach(working_folder: &Path, path: &str) -> Result<u64, String> {
 /// Without this, the tests below would pass for a pipe that sees nothing.
 #[tokio::test]
 async fn control_canonicalize_opens_the_pipe_behind_a_link() {
-    let pipe = Pipe::open("control");
-    let folder = folder_with_link_to(&pipe);
+    let mut seen = Vec::new();
+    for form in ["network", "device"] {
+        let pipe = Pipe::open(&format!("control-{form}"));
+        let target = match form {
+            "network" => pipe.network_path(),
+            _ => pipe.device_path(),
+        };
+        let folder = folder_with_link(&target);
+        let link = folder.path().join(LINK);
+        let answer = link.canonicalize();
+        seen.push((pipe.was_opened().await, link.read_link(), answer));
+    }
 
-    let _ = folder.path().join(LINK).canonicalize();
-
-    assert!(pipe.was_opened().await);
+    assert!(seen.iter().all(|(was_opened, ..)| *was_opened), "{seen:#?}");
 }
 
 #[tokio::test]
