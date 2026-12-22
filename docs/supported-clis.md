@@ -37,7 +37,7 @@ The setting is on by default. To turn it off, open "Status from CLI hooks" in th
 
 ## Status hooks for codex
 
-An agent whose command runs `codex` gets the same exact status. It needs `codex` 0.166.0 or later, up to the newest version that the office has checked (0.166.0 in this release). A newer version runs as before, estimated, until a later office release has checked it. A version inside that range that the office did not check itself is trusted.
+An agent whose command runs `codex` gets the same exact status. It needs `codex` 0.166.0 or later, up to the newest version that the office has checked (0.177.4 in this release). A newer version runs as before, estimated, until a later office release has checked it. A version inside that range that the office did not check itself is trusted.
 
 What the office adds to a `codex` start:
 
