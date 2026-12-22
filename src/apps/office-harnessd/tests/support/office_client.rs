@@ -352,8 +352,12 @@ impl Client {
                 let dismissed = self
                     .ask("needs_you.dismiss", json!({"agent_id": agent_id}))
                     .await;
-                assert_eq!(dismissed["ok"], true, "{dismissed}");
-                return;
+                if dismissed["ok"] == true {
+                    return;
+                }
+                // Text that reached the terminal since the list ended that
+                // wait and its item; the next wait brings another one.
+                assert_eq!(error_text(&dismissed).0, "not_found", "{dismissed}");
             }
             assert!(
                 Instant::now() < deadline,
