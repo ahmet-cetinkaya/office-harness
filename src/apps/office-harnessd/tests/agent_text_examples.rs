@@ -149,9 +149,12 @@ fn with_values_of(kind: &str, fields: &mut Map<String, Value>, targets: &Targets
 /// The `lead` of `team.create` and the `role` of `agent.create`.
 fn with_values_of_nested(name: &str, fields: &mut Map<String, Value>, targets: &Targets) {
     if name == "lead" {
-        let lead_name = json!(format!("new-lead-{}", targets.role));
-        fields.insert("name".to_owned(), lead_name);
-        fields.insert("command".to_owned(), json!("claude"));
+        if let Some(lead_name) = fields.get_mut("name") {
+            *lead_name = json!(format!("new-lead-{}", targets.role));
+        }
+        if let Some(command) = fields.get_mut("command") {
+            *command = json!("claude");
+        }
     }
     if let Some(parent) = fields.get_mut("parent_agent_id") {
         *parent = json!(targets.lead_id);
@@ -352,7 +355,7 @@ async fn every_example_of_the_default_texts_is_accepted_from_its_role() {
     let temp_create = temp_create_of(&lead_examples);
     let member_examples = examples_of_markdown(MEMBER_TEXT);
     let guide_examples = examples_of_guide(DEFAULT_CEO_GUIDE);
-    assert!(lead_examples.len() >= 14, "{}", lead_examples.len());
+    assert_eq!(lead_examples.len(), 15);
     assert!(member_examples.len() >= 5, "{}", member_examples.len());
     assert!(guide_examples.len() >= 18, "{}", guide_examples.len());
 
