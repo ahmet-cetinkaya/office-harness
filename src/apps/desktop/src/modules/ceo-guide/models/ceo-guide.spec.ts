@@ -5,6 +5,7 @@ import {
   countText,
   draftProblem,
   guideLength,
+  hasSomethingToSave,
   isNearLimit,
   resetOffReason,
   RESET_OFF_REASON,
@@ -29,6 +30,16 @@ function viewOf(change: Partial<CeoGuideView>): CeoGuideView {
 }
 
 describe("ceo guide model", () => {
+  test("only a changed text is worth a save, or an answer to a newer default", () => {
+    const custom = viewOf({ source: "custom", text: "Mine." });
+    expect(hasSomethingToSave(viewOf({}), "The guide.")).toBe(false);
+    expect(hasSomethingToSave(custom, "Mine.")).toBe(false);
+    expect(hasSomethingToSave(custom, "Mine!")).toBe(true);
+    expect(
+      hasSomethingToSave({ ...custom, has_newer_default: true }, "Mine."),
+    ).toBe(true);
+  });
+
   test("the source line reads Default, or Custom with the length", () => {
     expect(sourceText(viewOf({}))).toBe("Source: Default");
     expect(sourceText(viewOf({ source: "custom", length: 1204 }))).toBe(
