@@ -13,6 +13,7 @@
   import type { ActionEntry } from "../../../modules/audit";
   import { REDUCED_MOTION_QUERY } from "../motion";
   import type { IsometricLayout } from "./isometric-layout";
+  import { floorsOfLooks } from "./office-look-colors";
   import { signalColorOf } from "./signal-color";
   import { signalPairOf } from "./signal-events";
   import {
@@ -122,12 +123,12 @@
     return [{ ...signal, line, pulse, ...light }];
   }
 
-  /** The accent of the palette, or its nearest lighter or darker one with 3:1 on the floor. */
+  /** The accent of the palette, or its nearest lighter or darker one with 3:1 on the floor in the day and in the night look. */
   function signalColorNow(target: SVGSVGElement): string {
     const style = getComputedStyle(target);
     return signalColorOf(
       style.getPropertyValue(ACCENT_TOKEN).trim(),
-      style.getPropertyValue(FLOOR_TOKEN).trim(),
+      floorsOfLooks(style.getPropertyValue(FLOOR_TOKEN).trim()),
     );
   }
 

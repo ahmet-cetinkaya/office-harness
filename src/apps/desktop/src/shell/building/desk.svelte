@@ -67,7 +67,7 @@
   // The ring lies outside the plate, so that the plate keeps its 34 px.
   const ringTone = $derived(
     desk.hasNeedsYou
-      ? "outline-2 outline-offset-2 outline-acc outline-dashed"
+      ? "outline-2 outline-offset-2 outline-acc-ring outline-dashed"
       : "",
   );
   const statusTone = $derived(
@@ -121,7 +121,7 @@
 {#snippet needsYouSign()}
   {#if desk.hasNeedsYou}
     <span
-      class="absolute top-0 -right-3 grid h-5 w-5 place-items-center rounded-full bg-acc text-acc-ink"
+      class="absolute top-0 -right-3 grid h-5 w-5 place-items-center rounded-full bg-acc-ring text-acc-ink"
     >
       <svg
         class="h-3 w-3"

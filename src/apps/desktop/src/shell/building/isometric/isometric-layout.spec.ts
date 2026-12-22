@@ -547,12 +547,14 @@ describe("the solid scene (0051/FR-008, D18)", () => {
     );
   }
 
-  test("glass is drawn see-through and every other part solid", () => {
+  test("glass is drawn see-through, a pane shows the sky, and every other part solid", () => {
     const { boxes } = sceneContentOf(layoutOf(office(6)));
+    const shapeOfTone = (tone: string) => {
+      if (tone === "glass") return "see-through";
+      return tone === "pane" ? "sky" : "solid";
+    };
     for (const box of boxes) {
-      expect(boxShapeOf(box)).toBe(
-        box.tone === "glass" ? "see-through" : "solid",
-      );
+      expect(boxShapeOf(box)).toBe(shapeOfTone(box.tone));
     }
   });
 

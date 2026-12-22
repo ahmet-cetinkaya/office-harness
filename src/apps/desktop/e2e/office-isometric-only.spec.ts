@@ -320,7 +320,7 @@ test("SC-002: a stored Flat style value is gone from the next store, 5 of 5", as
   }
 });
 
-test("SC-003: with the scene Available, 20 starts and 20 returns put 0 Flat floors in the page", async ({
+test("SC-003: with the scene Available, 20 starts put 0 Flat floors in the page", async ({
   page,
 }) => {
   await countFlatFloorsFromStart(page);
@@ -330,6 +330,14 @@ test("SC-003: with the scene Available, 20 starts and 20 returns put 0 Flat floo
     await expect(sceneCanvas(page)).toBeVisible();
     await expect(allDesks(page)).toHaveCount(12);
   }
+  expect(await flatFloorsSeen(page)).toBe(0);
+});
+
+test("SC-003: with the scene Available, 20 returns put 0 Flat floors in the page", async ({
+  page,
+}) => {
+  await countFlatFloorsFromStart(page);
+  await openWindow(page, twelveAgents());
   for (let round = 0; round < SCENE_ROUNDS; round += 1) {
     await openView(page, "Templates");
     await openView(page, "Office");
