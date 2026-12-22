@@ -12,6 +12,7 @@
   import type { NeedsYouRow } from "../../modules/needs-you";
   import { AGENT_TABS, type AgentTab } from "../../modules/notification";
   import {
+    roleText,
     SubtreeActionDialog,
     type HierarchyController,
     type SubtreeActionResult,
@@ -109,10 +110,18 @@
 
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
+  const TEMP_ROLE_TEXT = "temp";
   const PROJECT_FOLDER_TEXT = "the project folder";
 
   const office = $derived(store.office.snapshot);
   const isRunning = $derived(isActive(agent.status));
+  const roleName = $derived(
+    agent.temp
+      ? TEMP_ROLE_TEXT
+      : hierarchy.role === null
+        ? NO_ROLE_TEXT
+        : roleText(hierarchy.role),
+  );
   const lineItems = $derived([
     { label: "Program", text: programOf(agent.command) },
     {
@@ -326,6 +335,7 @@
           {store}
           {agent}
           hasKeepAwakeSwitch={offersKeepAwakeSwitch(hierarchy)}
+          role={roleName}
           bind:isDirty={isSettingsDirty}
         />
       {/key}

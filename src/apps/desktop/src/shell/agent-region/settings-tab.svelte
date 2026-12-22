@@ -10,6 +10,7 @@
     NO_PENDING_CHANGE,
     PendingChangeNotice,
     PersonaEditor,
+    SystemPromptSection,
     type Agent,
     type PendingChange,
   } from "../../modules/agent";
@@ -22,6 +23,8 @@
     isDirty: boolean;
     /** True for the CEO, the only agent with the keep-awake switch (0088). */
     hasKeepAwakeSwitch: boolean;
+    /** The role in words, for example "team lead"; it picks the default system prompt. */
+    role: string;
   }
 
   let {
@@ -29,6 +32,7 @@
     agent,
     isDirty = $bindable(),
     hasKeepAwakeSwitch,
+    role,
   }: Props = $props();
 
   const office = $derived(store.office.snapshot);
@@ -37,6 +41,7 @@
   let isDefinitionDirty = $state(false);
   let isAdditionsDirty = $state(false);
   let isPersonaDirty = $state(false);
+  let isSystemPromptDirty = $state(false);
 
   let pendingChange = $state<PendingChange>(NO_PENDING_CHANGE);
 
@@ -58,7 +63,11 @@
   }
 
   $effect(() => {
-    isDirty = isDefinitionDirty || isAdditionsDirty || isPersonaDirty;
+    isDirty =
+      isDefinitionDirty ||
+      isAdditionsDirty ||
+      isPersonaDirty ||
+      isSystemPromptDirty;
   });
 </script>
 
@@ -84,6 +93,16 @@
   isBusy={office.isBusy}
   onsave={(persona) => controller.savePersona(agent.id, persona)}
   bind:isDirty={isPersonaDirty}
+/>
+<SystemPromptSection
+  agentName={agent.name}
+  {role}
+  prompt={details?.systemPrompt ?? null}
+  onload={() => controller.loadSystemPrompt(agent.id)}
+  onsave={(text) => controller.saveSystemPrompt(agent.id, text)}
+  onrestore={() => controller.restoreSystemPrompt(agent.id)}
+  onsetexpertmode={(isOn) => controller.setExpertMode(agent.id, isOn)}
+  bind:isDirty={isSystemPromptDirty}
 />
 
 {#if details === null || details.phase === "loading"}

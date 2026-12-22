@@ -1,13 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { HTMLInputAttributes } from "svelte/elements";
+
   interface Props {
     label: string;
     checked: boolean;
     /** The ids of the texts that explain the switch, for assistive tech. */
     describedby?: string;
+    /** For a caller that asks before the switch turns: it prevents the default. */
+    onclick?: HTMLInputAttributes["onclick"];
   }
 
-  let { label, checked = $bindable(), describedby }: Props = $props();
+  let { label, checked = $bindable(), describedby, onclick }: Props = $props();
 
   // The track is the input itself, so the window's focus mark lands on it. The
   // line token against the card is above the 3:1 that a control needs; the
@@ -24,6 +28,7 @@
     role="switch"
     aria-describedby={describedby}
     class={trackClass}
+    {onclick}
     bind:checked
   />
 </label>

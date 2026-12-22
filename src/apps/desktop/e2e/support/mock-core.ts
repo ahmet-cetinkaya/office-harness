@@ -89,6 +89,26 @@ export interface MockRefusal {
   fields?: unknown;
 }
 
+/** The own system prompt of one agent (0079), beside the default text of its role. */
+export interface SystemPromptSeed {
+  /** The custom text; the default text of the role when left out. */
+  customText?: string | null;
+  isExpertMode?: boolean;
+}
+
+/** The failures of the four system prompt requests (0079), by request kind. */
+export type SystemPromptFailures = Record<
+  string,
+  { code: string; message: string }
+>;
+
+/** The default texts of the roles in the mock office (0079). */
+export const ROLE_TEXTS = {
+  ceo: "The CEO text of the mock office.\n\nIt leads the office.",
+  lead: "The team lead text of the mock office.\n\nIt leads a team.",
+  member: "The member text of the mock office.\n\nIt does the work.",
+};
+
 /** The CEO guide of 0073: the office's three requests, kept in memory. */
 export interface CeoGuideOptions {
   /** The default guide of the app version; a short fixed text when left out. */
@@ -278,6 +298,9 @@ export interface OfficeSeed {
   briefings?: Record<string, Partial<BriefingView>>;
   /** The first reads of `agent.briefing.get` that fail, as a busy office (0068). */
   briefingFailures?: number;
+  /** The system prompt of an agent (0079), by agent id; left out, the agent
+   * uses the default text of its role with Expert mode off. */
+  systemPrompts?: Record<string, SystemPromptSeed>;
   /** The 0002 tree shape that `hierarchy.tree` answers with. Left out, the
    * office holds no tree answer at all and `hierarchy.tree` answers empty. */
   hierarchy?: HierarchyTree;
@@ -436,6 +459,8 @@ export interface MockCoreOptions {
   officeBackup?: OfficeBackupOptions;
   /** The CEO guide (0073). The default guide, read-only, when left out. */
   ceoGuide?: CeoGuideOptions;
+  /** System prompt requests that fail, until `clearSystemPromptFailures`. */
+  systemPromptFailures?: SystemPromptFailures;
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
@@ -794,6 +819,11 @@ declare global {
       /** The briefing of an agent changes (0068): its answer now holds these
        * fields, and the event that names the agent is sent. */
       setBriefing(agentId: string, changes: Partial<BriefingView>): void;
+      /** Another window changes the system prompt of an agent (0079): the
+       * event that names the agent is sent. */
+      setSystemPrompt(agentId: string, changes: SystemPromptSeed): void;
+      /** The system prompt requests of the seed succeed from now on. */
+      clearSystemPromptFailures(): void;
       /** The text on the system clipboard, as the clipboard plugin sees it. */
       readClipboard(): string;
       /** Puts text on the system clipboard, as another app does. */
@@ -809,6 +839,7 @@ declare global {
 type SeededMockCore = MockCoreOptions & {
   files: FileFixture;
   missingEditor: string;
+  roleTexts: typeof ROLE_TEXTS;
 };
 
 /** The app version of the mock build when a test sets none (0042). */
@@ -881,6 +912,7 @@ export async function installMockCore(
     appVersion,
     files: buildFileFixture(),
     missingEditor: MISSING_EDITOR,
+    roleTexts: ROLE_TEXTS,
   };
   // No test reaches the internet: the About view's release check gets "no
   // release" unless a test routes its own answer after this one (0042).
@@ -1027,6 +1059,8 @@ export async function installMockCore(
       additions: structuredClone(mock.office?.additions ?? {}),
       briefings: structuredClone(mock.office?.briefings ?? {}),
       briefingFailuresLeft: mock.office?.briefingFailures ?? 0,
+      systemPrompts: structuredClone(mock.office?.systemPrompts ?? {}),
+      systemPromptFailures: structuredClone(mock.systemPromptFailures ?? {}),
       /** The 0002 hierarchy shape, kept in step with the agents. */
       hierarchy: structuredClone(mock.office?.hierarchy ?? null),
       actions: structuredClone(mock.office?.actions ?? []) as ActionEntry[],
@@ -2306,9 +2340,60 @@ export async function installMockCore(
       return text.trim() === "" ? null : text.replaceAll("\r\n", "\n");
     };
 
+    // The system prompt of 0079: the custom text of the agent, else the
+    // default text of its role; a temp and an agent without a role get the
+    // member text.
+    const roleTextOf = (agent: Agent): string => {
+      const tree = office.hierarchy;
+      if (agent.temp) return mock.roleTexts.member;
+      if (tree?.ceo?.id === agent.id) return mock.roleTexts.ceo;
+      const isLead = tree?.teams.some((team) => team.lead.id === agent.id);
+      return isLead ? mock.roleTexts.lead : mock.roleTexts.member;
+    };
+    const systemPromptOf = (agent: Agent) => {
+      const { customText = null, isExpertMode = false } =
+        office.systemPrompts[agent.id] ?? {};
+      const text = customText ?? roleTextOf(agent);
+      return {
+        agent_id: agent.id,
+        text,
+        source: customText === null ? "default" : "custom",
+        length: [...text].length,
+        max_length: 4000,
+        is_expert_mode: isExpertMode,
+        can_restore: customText !== null,
+      };
+    };
+    const refuseSeededFailure = (kind: string): void => {
+      const failure = office.systemPromptFailures[kind];
+      if (failure !== undefined) refuse(failure.code, failure.message);
+    };
+    const changeSystemPrompt = (
+      agentId: string,
+      changes: SystemPromptSeed,
+    ): void => {
+      office.systemPrompts[agentId] = {
+        ...office.systemPrompts[agentId],
+        ...changes,
+      };
+      pushEvent({ type: "agent.system_prompt.changed", agent_id: agentId });
+    };
+    const systemPromptRule = (text: string): string | null => {
+      if (/(?!\n)\p{Cc}/u.test(text)) {
+        return "A system prompt holds line breaks and no other control character";
+      }
+      if ([...text].length > 4000) {
+        return "A system prompt has at most 4,000 characters";
+      }
+      return text.trim() === ""
+        ? "A system prompt must not be blank; restore the default instead"
+        : null;
+    };
+
+    /** The system prompt shows in the text once the agent has its own (0079). */
     const briefingOf = (agent: Agent): BriefingView => ({
       state: "never_briefed",
-      text: `You are ${agent.name}.${agent.persona ? `\n${agent.persona}` : ""}`,
+      text: `${office.systemPrompts[agent.id]?.customText ? `${office.systemPrompts[agent.id].customText}\n` : ""}You are ${agent.name}.${agent.persona ? `\n${agent.persona}` : ""}`,
       way: null,
       given_at: null,
       reason: null,
@@ -4756,6 +4841,35 @@ export async function installMockCore(
           }
           return briefingOf(agent);
         }
+        case "agent.system_prompt.get":
+          refuseSeededFailure(kind);
+          return systemPromptOf(findAnyAgent(fields.agent_id));
+        case "agent.system_prompt.set": {
+          refuseSeededFailure(kind);
+          const agent = findAgent(fields.agent_id);
+          if (!systemPromptOf(agent).is_expert_mode) {
+            refuse("refused", "Expert mode is off for this agent");
+          }
+          const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
+          const rule = systemPromptRule(text);
+          if (rule !== null) refuse("invalid", rule);
+          changeSystemPrompt(agent.id, { customText: text });
+          return systemPromptOf(agent);
+        }
+        case "agent.system_prompt.restore": {
+          refuseSeededFailure(kind);
+          const agent = findAgent(fields.agent_id);
+          if (systemPromptOf(agent).can_restore) {
+            changeSystemPrompt(agent.id, { customText: null });
+          }
+          return systemPromptOf(agent);
+        }
+        case "agent.expert_mode.set": {
+          refuseSeededFailure(kind);
+          const agent = findAgent(fields.agent_id);
+          changeSystemPrompt(agent.id, { isExpertMode: fields.is_on === true });
+          return systemPromptOf(agent);
+        }
         case "session.list":
           return sessionsWithOrigin(String(fields.agent_id));
         case "notification.list": {
@@ -6664,6 +6778,10 @@ export async function installMockCore(
             ...changes,
           };
           pushEvent({ type: "agent.briefing.changed", agent_id: agentId });
+        },
+        setSystemPrompt: changeSystemPrompt,
+        clearSystemPromptFailures: () => {
+          office.systemPromptFailures = {};
         },
         readClipboard: () => clipboardText,
         writeClipboard: (text: string) => {
