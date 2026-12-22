@@ -203,3 +203,26 @@ async fn a_first_report_that_ends_the_turn_leaves_a_plain_wait() {
     assert_eq!(asks_and_waits(&mut client).await, (1, 0));
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_first_report_of_the_same_ask_brings_no_second_item_or_notification() {
+    let office = office_with_short_times().await;
+    office.clis.add("claude", &asks_on_a_still_screen());
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+    client.start(&agent).await;
+    wait_for_item_kinds(&mut client, &["permission_asked"]).await;
+    client.dismiss_needs_you(&agent).await;
+
+    HookPoster::for_agent(&office, &agent)
+        .report("PermissionRequest", "")
+        .await;
+
+    let watch_ends = Instant::now() + WATCH;
+    while Instant::now() < watch_ends {
+        assert_eq!(items(&mut client).await, Vec::<Value>::new());
+        tokio::time::sleep(POLL).await;
+    }
+    assert_eq!(asks_and_waits(&mut client).await, (1, 0));
+    office.serving.stop().await;
+}

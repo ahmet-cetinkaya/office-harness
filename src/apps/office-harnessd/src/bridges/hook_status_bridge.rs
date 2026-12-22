@@ -203,10 +203,11 @@ impl HookStatusBridge {
         if changed {
             return;
         }
-        if outcome.ask_opened {
-            self.notifications.record_permission_ask(agent_id);
-        } else if had_screen_ask {
-            self.screen_asks.notices.waits_without_ask(agent_id);
+        match (outcome.ask_opened, had_screen_ask) {
+            (true, false) => self.notifications.record_permission_ask(agent_id),
+            (false, true) => self.screen_asks.notices.waits_without_ask(agent_id),
+            // The screen told of this ask first, so the person knows it.
+            (true, true) | (false, false) => {}
         }
     }
 
