@@ -63,12 +63,12 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
   expect(serious).toEqual([]);
 }
 
-test("the guide is the first card of the Agents group, read-only, with its source and Reset off", async ({
+test("the guide is the second card of the Agents group, after the Setup guide, read-only, with its source and Reset off", async ({
   page,
 }) => {
   const card = await openCard(page);
   const agents = page.getByRole("region", { name: "Agents", exact: true });
-  await expect(agents.getByRole("region").first()).toHaveAccessibleName(
+  await expect(agents.getByRole("region").nth(1)).toHaveAccessibleName(
     "CEO guide",
   );
   await expect(card.getByText("Source: Default")).toBeVisible();

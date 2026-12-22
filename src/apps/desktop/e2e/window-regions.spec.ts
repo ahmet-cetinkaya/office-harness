@@ -262,6 +262,7 @@ test("the Settings view holds its cards in five groups, with no open form, and s
   const groups = {
     Safety: ["Office hold", "Schedules made by agents", "Limits"],
     Agents: [
+      "Setup guide",
       "CEO guide",
       "Idle sleep",
       "Status from CLI hooks",

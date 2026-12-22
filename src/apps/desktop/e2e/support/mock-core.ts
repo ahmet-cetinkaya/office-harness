@@ -414,6 +414,13 @@ export interface MockCoreOptions {
    * keeps a pick; `null` saves nothing, which is "Follow the time of day".
    */
   officeLight?: "follow" | "day" | "night" | null;
+  /**
+   * The stored text of `setup_state` (0078 D13). A setup that is done when
+   * left out, so an empty office shows no wizard; "" is not started.
+   */
+  setupState?: string;
+  /** What `agent.cli_check` answers (0078); signed in when left out. */
+  cliCheck?: { outcome: string; reason?: string };
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -590,6 +597,22 @@ declare global {
       setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
       /** The last commit of the changes answer is now this id (0091/D15). */
       setHead(commitId: string): void;
+      /** The faked first-run setup of 0078. */
+      setup: {
+        /** What another start of this office would find. */
+        kept(): {
+          setupState: string;
+          agents: Agent[];
+          projects: Project[];
+          hierarchy: HierarchyTree;
+        };
+        /** Another window stores a setup state, and its event is sent. */
+        storeElsewhere(setupState: string): void;
+        /** The next CLI checks end with this. */
+        setCliCheck(check: { outcome: string; reason?: string }): void;
+        /** The next request of this kind is refused with the message. */
+        refuseNext(kind: string, message: string): void;
+      };
       /** The faked references queue of 0091. */
       references: {
         /** The office ends the first waiting references entry of the agent: it leaves the queue and the settled event is sent. */
@@ -1067,6 +1090,7 @@ export async function installMockCore(
         app_shortcuts: mock.office?.appShortcuts ?? "",
         terminal_appearance: mock.office?.terminalAppearance ?? "",
         last_view: mock.office?.lastView ?? null,
+        setup_state: mock.setupState ?? '{"state":"done","step":"done"}',
       } as Record<string, string | null>,
       finishedTemps: structuredClone(mock.office?.finishedTemps ?? []),
       schedules: structuredClone(mock.office?.schedules ?? []),
@@ -1543,6 +1567,17 @@ export async function installMockCore(
           : { ...session, can_continue: false, reason };
       });
     };
+    // The event of a stored setup state, as the server builds it (0078 D2).
+    const pushSetupChanged = () => {
+      const { state, step } = JSON.parse(office.settings.setup_state || "{}");
+      pushEvent({
+        type: "setup.changed",
+        state: state ?? "not_started",
+        step: step ?? null,
+      });
+    };
+    const setupRefusals = new Map<string, string>();
+
     const startSession = (agent: Agent, continuedFrom: string | null) => {
       endSessions(agent.id);
       const session: Session = {
@@ -4023,6 +4058,11 @@ export async function installMockCore(
     ): Promise<unknown> => {
       const scripted = mock.office?.refusals?.[kind];
       if (scripted !== undefined) refuse(scripted.code, scripted.message);
+      const setupRefusal = setupRefusals.get(kind);
+      if (setupRefusal !== undefined) {
+        setupRefusals.delete(kind);
+        refuse("invalid", setupRefusal);
+      }
       switch (kind) {
         case "office.protection":
           return (
@@ -5010,6 +5050,11 @@ export async function installMockCore(
             ),
           };
         }
+        case "agent.cli_check":
+          return {
+            program: String(fields.command).split(" ")[0],
+            ...(mock.cliCheck ?? { outcome: "signed_in" }),
+          };
         case "ceo_guide.get":
           if (mock.ceoGuide?.getFailure !== undefined) {
             throw mock.ceoGuide.getFailure;
@@ -5106,6 +5151,7 @@ export async function installMockCore(
           }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
+          if (key === "setup_state") pushSetupChanged();
           return { key, value: fields.value };
         }
         case "secret.list":
@@ -6236,6 +6282,25 @@ export async function installMockCore(
               payload: theme,
             }),
           ),
+        setup: {
+          kept: () =>
+            structuredClone({
+              setupState: office.settings.setup_state ?? "",
+              agents: office.agents,
+              projects: office.projects,
+              hierarchy: treeOf() as HierarchyTree,
+            }),
+          storeElsewhere: (setupState: string) => {
+            office.settings.setup_state = setupState;
+            pushSetupChanged();
+          },
+          setCliCheck: (check: { outcome: string; reason?: string }) => {
+            mock.cliCheck = check;
+          },
+          refuseNext: (kind: string, message: string) => {
+            setupRefusals.set(kind, message);
+          },
+        },
         pushNotificationTap: (agentId: string) => {
           notificationActionChannels.forEach((id) =>
             send(id, {
