@@ -695,6 +695,13 @@ async fn a_command_that_ends_before_the_loop_sees_the_ceo_is_held_too() {
 }
 
 async fn assert_held_when_the_command_ends_at_once(options: ServerOptions) {
+    // On a slow machine a command that ends at once can take over a second,
+    // and an end after the check period is no refused continue. The hold comes
+    // with the end, so a long period does not slow the test.
+    let options = ServerOptions {
+        resume_check_period: Duration::from_secs(10),
+        ..options
+    };
     let mut fixture = Fixture::open_claude(options, "exit 1", "exit 0").await;
     fixture.client.start(&fixture.ceo).await;
 
