@@ -3,12 +3,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   createFrameRedraws,
+  hasPreviewChoice,
   htmlPreviewDocument,
+  INITIAL_PREVIEW_VIEW,
   isSameRead,
   MAX_FRAME_REDRAWS,
   markdownPreviewDocument,
+  nextPreviewView,
   PREVIEW_POLICY,
   PREVIEW_SANDBOX,
+  previewViewLabel,
+  showsSourceLines,
 } from "./file-preview";
 import type { FileRead } from "./file-view";
 
@@ -100,5 +105,32 @@ describe("createFrameRedraws", () => {
     expect(mayRedraw("<p>a</p>")).toBe(true);
     expect(mayRedraw("<p>a</p>")).toBe(false);
     expect(mayRedraw("<p>b</p>")).toBe(true);
+  });
+});
+
+describe("Rendered or Source (US3/S5, PB-2)", () => {
+  test("a tab opens on Rendered, whatever the last tab showed", () => {
+    expect(INITIAL_PREVIEW_VIEW).toBe("rendered");
+    expect(previewViewLabel(INITIAL_PREVIEW_VIEW)).toBe("Rendered");
+  });
+
+  test("only a markdown or html file has the choice", () => {
+    expect(hasPreviewChoice("markdown")).toBe(true);
+    expect(hasPreviewChoice("html")).toBe(true);
+    expect(hasPreviewChoice("plain")).toBe(false);
+  });
+
+  test("Source shows numbered lines and Rendered shows the frame", () => {
+    expect(showsSourceLines("markdown", "source")).toBe(true);
+    expect(showsSourceLines("html", "source")).toBe(true);
+    expect(showsSourceLines("markdown", INITIAL_PREVIEW_VIEW)).toBe(false);
+    expect(showsSourceLines("plain", INITIAL_PREVIEW_VIEW)).toBe(true);
+  });
+
+  test("Left and Right move between the two values and wrap", () => {
+    expect(nextPreviewView("rendered", "ArrowRight")).toBe("source");
+    expect(nextPreviewView("source", "ArrowRight")).toBe("rendered");
+    expect(nextPreviewView("rendered", "ArrowLeft")).toBe("source");
+    expect(nextPreviewView("rendered", "Enter")).toBeNull();
   });
 });

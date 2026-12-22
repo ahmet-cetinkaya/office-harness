@@ -107,6 +107,7 @@ enum OriginBody {
         delivery_id: String,
     },
     Answer(Box<AnswerBody>),
+    References,
     BriefingUpdate,
 }
 
@@ -203,6 +204,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             })),
+            Origin::References => Self::References,
             Origin::BriefingUpdate => Self::BriefingUpdate,
         }
     }
@@ -244,6 +246,7 @@ impl OriginBody {
                     event_id: answer.item_state.event_id.clone(),
                 },
             }),
+            Self::References => Origin::References,
             Self::BriefingUpdate => Origin::BriefingUpdate,
         })
     }
@@ -296,6 +299,7 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::OfficeNotice { .. }
         | Origin::StartupReport { .. }
         | Origin::Answer(_)
+        | Origin::References
         | Origin::BriefingUpdate => (None, None),
     }
 }
@@ -354,10 +358,13 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
     }
     let origin = body.origin.to_origin()?;
     let sender = body.sender.to_sender()?;
-    // The person sends an answer and the office sends its notice, nothing
-    // else, and no agent sends either, so a row cannot get their exemptions
-    // (0055 data model, 0074 D4).
-    let is_person_origin = matches!(origin, Origin::Answer(_) | Origin::OfficeNotice { .. });
+    // The person sends an answer or a references message and the office sends
+    // its notice, nothing else, and no agent sends any of them, so a row
+    // cannot get their exemptions (0055 and 0091 data models, 0074 D4).
+    let is_person_origin = matches!(
+        origin,
+        Origin::Answer(_) | Origin::References | Origin::OfficeNotice { .. }
+    );
     if (sender == Sender::Person) != is_person_origin {
         return None;
     }

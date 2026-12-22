@@ -1,5 +1,5 @@
 ---
-status: approved
+status: completed
 spec: specs/changes/active/0091-workspace-references/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 505af8f on 2026-12-20, which accepted OD-1 to OD-7 as owner-proxy decisions; the owner may overturn it)

@@ -23,6 +23,7 @@ use notification_domain::{
 use notification_infrastructure::persistence::NotificationRepository;
 use notification_presentation::NeedsYouUseCases;
 
+use super::super::directive_bridges::REASON_MAX_CHARS;
 use super::*;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::SystemClock;

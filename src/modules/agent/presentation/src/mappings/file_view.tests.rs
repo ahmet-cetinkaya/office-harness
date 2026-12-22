@@ -226,6 +226,35 @@ fn changed(path: &str) -> ChangedFile {
     }
 }
 
+fn change_list(head: Option<&str>) -> ChangeList {
+    ChangeList {
+        repository: true,
+        files: vec![changed("notes.txt")],
+        more: 2,
+        read_at: AT,
+        head: head.map(str::to_owned),
+    }
+}
+
+#[test]
+fn the_changes_answer_adds_the_head_and_keeps_every_other_field() {
+    assert_eq!(
+        changes_json(&change_list(Some(TIP_ID))),
+        json!({
+            "repository": true,
+            "files": [{"path": "notes.txt", "kind": "renamed", "old_path": ".env", "secret": true}],
+            "more": 2,
+            "read_at": 1_700_000_000_000_i64,
+            "head": TIP_ID,
+        })
+    );
+}
+
+#[test]
+fn the_changes_answer_has_a_null_head_without_a_commit() {
+    assert_eq!(changes_json(&change_list(None))["head"], Value::Null);
+}
+
 #[test]
 fn a_comparison_uses_the_field_names_of_the_contract() {
     let answer = comparison_json(&BranchComparison::Compared(compared(

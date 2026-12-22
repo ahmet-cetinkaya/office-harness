@@ -693,6 +693,14 @@ fn reports_are_an_allowed_type_and_the_refusal_names_them() {
 }
 
 #[test]
+fn the_allowlist_offers_no_references_request() {
+    assert!(!ALLOWED_REQUESTS.contains(&"agent.references.send"));
+    assert!(!"agent.references.send".starts_with(BOARD_PREFIX));
+    assert!(!"agent.references.send".starts_with(SCHEDULE_PREFIX));
+    assert_eq!(ALLOWED_REQUESTS.len(), 10, "the allowlist did not change");
+}
+
+#[test]
 fn the_allowlist_offers_none_of_the_office_backup_requests() {
     let kinds = [
         "office.export.prepare",

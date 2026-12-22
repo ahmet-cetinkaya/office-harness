@@ -86,6 +86,9 @@ pub struct ChangeList {
     pub files: Vec<ChangedFile>,
     pub more: usize,
     pub read_at: Timestamp,
+    /// The full id of the last commit; `None` without a commit or outside a
+    /// repository. A reference to the old side of the list names it.
+    pub head: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

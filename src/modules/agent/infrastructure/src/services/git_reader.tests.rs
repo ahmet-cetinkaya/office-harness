@@ -96,6 +96,22 @@ fn the_changes_of_the_root_list_every_kind_and_skip_ignored_files() {
     assert_eq!(changes.more, 0);
 }
 
+#[test]
+fn the_changes_name_the_last_commit_by_its_full_id() {
+    let repo = Repo::new();
+    repo.write("a.txt", "one\n");
+    repo.commit_all("first");
+    repo.write("a.txt", "two\n");
+    repo.commit_all("second");
+    repo.write("a.txt", "three\n");
+
+    let changes = reader(&repo).changes(&repo.work).expect("changes");
+
+    assert_eq!(changes.head, Some(head_commit(&repo)));
+    assert_eq!(changes.head.as_deref().map(str::len), Some(40));
+    assert_eq!(paths(&changes.files), [("a.txt", ChangeKind::Modified)]);
+}
+
 /// A file replaced by a link; links need Unix here.
 #[cfg(unix)]
 #[test]
@@ -172,6 +188,7 @@ fn a_folder_outside_any_repository_is_not_a_repository() {
     let history = reader(&repo).history(&root, 0).expect("history");
 
     assert!(!changes.repository && changes.files.is_empty());
+    assert_eq!(changes.head, None);
     assert!(!history.repository && history.commits.is_empty());
     assert!(
         reader(&repo)
@@ -212,6 +229,7 @@ fn a_repository_without_a_commit_lists_staged_and_untracked_files_and_diffs_them
     );
     assert_eq!(diff_text(&staged), "@@ -0,0 +1 @@\n+staged\n");
     assert!(history.repository && history.commits.is_empty() && !history.more);
+    assert_eq!(changes.head, None);
 }
 
 #[test]

@@ -15,6 +15,7 @@
     type PanelStore,
   } from "../../modules/panel";
   import { PlaceDetail } from "../../modules/organization";
+  import type { TrayStore } from "../../modules/references";
   import type { AgentActions } from "../agent-actions";
   import type { WindowStore } from "../window-store.svelte";
   import { regionViewOf, type ShownAgent } from "./agent-region-model";
@@ -26,6 +27,8 @@
     hierarchy: HierarchyController;
     windowStore: WindowStore;
     actions: AgentActions;
+    /** The trays of the window, one store for every agent (0091/D9). */
+    trays: TrayStore;
     /** Moves focus to the heading of the middle view that shows. */
     focusMiddleHeading: () => void;
     /** Says a text for the window's live region to speak. */
@@ -41,6 +44,7 @@
     hierarchy,
     windowStore,
     actions,
+    trays,
     focusMiddleHeading,
     onannounce,
   }: Props = $props();
@@ -173,6 +177,7 @@
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
         onopenworkspace={() => openWorkspace(agent.id)}
+        {trays}
         onunsavedsettings={windowStore.setUnsavedSettings}
         {onannounce}
       />

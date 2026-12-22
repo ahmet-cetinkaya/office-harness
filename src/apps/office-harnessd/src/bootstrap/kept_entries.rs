@@ -354,6 +354,12 @@ impl Restore<'_> {
         run_ended || delivery_closed
     }
 
+    /// Whether a references message has an outcome in the record already:
+    /// the stop came between that record and the removal of its row (0091/D12).
+    fn is_reference_settled(&self, entry: &WaitingDirective) -> bool {
+        entry.origin.is_references() && self.services.hierarchy.reference_outcomes.is_settled(entry)
+    }
+
     /// Step 5: a row whose typing had begun was cut off, and is never typed
     /// again. One whose run or delivery ended already was typed and settled
     /// before the stop: its row only goes. Gives the untyped rows.
@@ -370,7 +376,8 @@ impl Restore<'_> {
                 .push(KeptRowKey::EntryId(row.entry.entry_id.as_uuid_text()));
             tally.answers.note(&row.entry);
             let is_recorded = self.is_settled_elsewhere(&row.entry, adoptions)
-                || self.answers.outcome_recorded(&row.entry);
+                || self.answers.outcome_recorded(&row.entry)
+                || self.is_reference_settled(&row.entry);
             if !is_recorded {
                 tally.cut_off.push(row.entry);
             }

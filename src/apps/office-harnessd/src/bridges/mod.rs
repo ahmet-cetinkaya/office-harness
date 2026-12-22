@@ -49,6 +49,8 @@ mod program_status_plan;
 mod project_teams_bridge;
 mod rate_limit_source;
 mod redacting_stores;
+mod reference_outcomes;
+mod references_bridge;
 mod role_requests;
 mod saved_output;
 mod schedule_agent_changes;
@@ -143,6 +145,10 @@ pub use process_probe_bridge::ProcessProbeBridge;
 pub use project_teams_bridge::ProjectTeamsBridge;
 pub use rate_limit_source::SettingsRateLimits;
 pub use redacting_stores::{RedactingActionLog, RedactingProcessStore};
+pub use reference_outcomes::{ReferenceOutcomesBridge, SETTLED_EVENT as REFERENCES_SETTLED_EVENT};
+pub use references_bridge::{
+    AcceptedReferences, ReferencesBridge, ReferencesFailure, ReferencesRequest, ReferencesServices,
+};
 pub use role_requests::{AgentCreatorBridge, RoleRequestsBridge};
 pub use saved_output::{SavedOutputError, SavedOutputs};
 pub use schedule_agent_changes::{AgentChange, DELETED, kind_words};

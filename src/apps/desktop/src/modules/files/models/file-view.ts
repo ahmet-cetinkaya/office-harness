@@ -91,6 +91,8 @@ export interface ChangeSet {
   files: ChangedFile[];
   more: number;
   read_at: number;
+  /** The full id of the last commit; null without a commit or outside a repository. */
+  head: string | null;
 }
 
 export type DiffState = "secret" | "too_large" | "binary" | "none" | "diff";

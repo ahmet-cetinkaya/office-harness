@@ -1,7 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { marked } from "marked";
-import type { FileRead } from "./file-view";
+import type { FileRead, PreviewKind } from "./file-view";
+
+/** How a file tab shows a markdown or html file (0091/FR-005). */
+export type PreviewView = "rendered" | "source";
+
+export const PREVIEW_VIEWS: readonly PreviewView[] = ["rendered", "source"];
+
+/** Each time a tab mounts it shows the rendered file (0039/FR-005, PB-2). */
+export const INITIAL_PREVIEW_VIEW: PreviewView = "rendered";
+
+export const PREVIEW_VIEW_GROUP_NAME = "Show the file as";
+
+const PREVIEW_VIEW_LABELS: Record<PreviewView, string> = {
+  rendered: "Rendered",
+  source: "Source",
+};
+
+export function previewViewLabel(view: PreviewView): string {
+  return PREVIEW_VIEW_LABELS[view];
+}
+
+/** Only a file that renders has a Rendered or Source choice. */
+export function hasPreviewChoice(kind: PreviewKind): boolean {
+  return kind !== "plain";
+}
+
+/** Whether the tab shows the numbered lines of the file instead of its rendering. */
+export function showsSourceLines(
+  kind: PreviewKind,
+  view: PreviewView,
+): boolean {
+  return kind === "plain" || view === "source";
+}
+
+/** The value that Left or Right selects from the current one, or null for another key. */
+export function nextPreviewView(
+  current: PreviewView,
+  key: string,
+): PreviewView | null {
+  const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+  const step = steps[key];
+  if (step === undefined) return null;
+  const count = PREVIEW_VIEWS.length;
+  const index = PREVIEW_VIEWS.indexOf(current);
+  return PREVIEW_VIEWS[(index + step + count) % count];
+}
 
 /** How often a shown file tab asks for its file again, for the live preview. */
 export const LIVE_INTERVAL_MS = 2_000;
