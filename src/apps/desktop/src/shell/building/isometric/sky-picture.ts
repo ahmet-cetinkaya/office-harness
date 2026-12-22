@@ -123,6 +123,15 @@ export function starShareOf(step: number): number {
   return Math.max(0, (step - DUSK_STEP) / DUSK_STEP);
 }
 
+/** A star at a step: the sky, lifted a little toward white. */
+export function starColorAt(step: number, colors: SkyColors): string {
+  return mixedWith(
+    skyColorAt(step, colors),
+    SKY_LIGHT,
+    starShareOf(step) * STAR_LIFT,
+  );
+}
+
 /** The part of the 2D context that the picture needs, so a test can record it. */
 export type SkyContext = Pick<
   CanvasRenderingContext2D,
@@ -157,10 +166,9 @@ export function paintSky(
   step: number,
   colors: SkyColors,
 ): void {
-  const sky = skyColorAt(step, colors);
   const cloudShare = cloudShareOf(step);
   const starShare = starShareOf(step);
-  context.fillStyle = sky;
+  context.fillStyle = skyColorAt(step, colors);
   context.fillRect(0, 0, SKY_WIDTH, SKY_HEIGHT);
   WINDOW_PICTURES.forEach(({ cloud, stars }, index) => {
     const top = index * PANE_HEIGHT;
@@ -169,7 +177,7 @@ export function paintSky(
       paintCloud(context, cloud, top);
     }
     if (starShare > 0) {
-      context.fillStyle = mixedWith(sky, SKY_LIGHT, starShare * STAR_LIFT);
+      context.fillStyle = starColorAt(step, colors);
       paintStars(context, stars, top);
     }
   });

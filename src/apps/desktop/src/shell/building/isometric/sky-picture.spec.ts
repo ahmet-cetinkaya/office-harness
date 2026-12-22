@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { channelsOf } from "../../../shared/color-mix";
-import { contrastRatio, relativeLuminance } from "../../../shared/contrast";
+import { relativeLuminance } from "../../../shared/contrast";
 import { NIGHT_STEP } from "./office-look";
 import {
   cloudShareOf,
@@ -11,6 +11,7 @@ import {
   SKY_HEIGHT,
   SKY_PICTURE_COUNT,
   SKY_WIDTH,
+  starColorAt,
   starShareOf,
   type SkyContext,
 } from "./sky-picture";
@@ -21,9 +22,6 @@ const COLORS = {
   "sky-night": "#1e2533",
   "sky-cloud": "#d6dde2",
 };
-/** A cloud or a star over the sky stays under this ratio, so it stays quiet. */
-const QUIET_CLOUD_RATIO = 1.5;
-const QUIET_STAR_RATIO = 3.5;
 const MIN_STARS = 3;
 const MAX_STARS = 5;
 
@@ -89,9 +87,6 @@ describe("the sky picture (0092/FR-009)", () => {
     expect(marksPerWindow(day.clouds)).toEqual([3, 3, 0]);
     for (const { color } of day.clouds) {
       expect(color).toBe(COLORS["sky-cloud"]);
-      expect(contrastRatio(color, COLORS["sky-day"])).toBeLessThan(
-        QUIET_CLOUD_RATIO,
-      );
     }
   });
 
@@ -102,11 +97,8 @@ describe("the sky picture (0092/FR-009)", () => {
       expect(count).toBeGreaterThanOrEqual(MIN_STARS);
       expect(count).toBeLessThanOrEqual(MAX_STARS);
     }
-    const colors = new Set(night.stars.map(({ color }) => color));
-    expect(colors.size).toBe(1);
-    const [color] = colors;
-    expect(contrastRatio(color, COLORS["sky-night"])).toBeLessThan(
-      QUIET_STAR_RATIO,
+    expect(new Set(night.stars.map(({ color }) => color))).toEqual(
+      new Set([starColorAt(NIGHT_STEP, COLORS)]),
     );
   });
 

@@ -16,6 +16,12 @@ import {
 } from "./office-look-colors";
 import { SLEEP_HALO_INK } from "../../assets/characters/eye-shapes";
 import { NIGHT_STEP, officeLookOf, type OfficeLook } from "./office-look";
+import {
+  cloudColorAt,
+  skyColorAt,
+  starColorAt,
+  type SkyColors,
+} from "./sky-picture";
 
 const TEXT_MINIMUM = 4.5;
 const PART_MINIMUM = 3;
@@ -23,6 +29,9 @@ const LOOK_COUNT = 124;
 const MAX_NIGHT_LUMINANCE_SHARE = 0.6;
 /** A cloud under this ratio against its sky cannot be made out (0092/SC-007). */
 const MIN_DAY_CLOUD_CONTRAST = 1.3;
+/** A cloud or a star over its sky stays under this ratio, so it draws no eye (0092/A6). */
+const QUIET_CLOUD_RATIO = 1.5;
+const QUIET_STAR_RATIO = 3.5;
 /** A color keeps 8 bits, so a dark mascot color rounds by a few hundredths of its ratio. */
 const RATIO_ROUNDING = 0.03;
 
@@ -224,6 +233,27 @@ describe("the cloud of the day sky (0092/FR-009, SC-007)", () => {
     expect(contrastRatio(cloud, sky)).toBeGreaterThanOrEqual(
       MIN_DAY_CLOUD_CONTRAST,
     );
+  });
+});
+
+describe("the sky stays quiet at every step (0092/FR-009, A6)", () => {
+  test.each(THEME_NAMES)("its cloud and its stars, %s theme", (theme) => {
+    const colors: SkyColors = {
+      "sky-day": tokenOf(theme, "iso-sky-day"),
+      "sky-night": tokenOf(theme, "iso-sky-night"),
+      "sky-cloud": tokenOf(theme, "iso-sky-cloud"),
+    };
+    for (let step = 0; step <= NIGHT_STEP; step += 1) {
+      const sky = skyColorAt(step, colors);
+      expect(
+        contrastRatio(cloudColorAt(step, colors), sky),
+        `cloud, step ${step}`,
+      ).toBeLessThan(QUIET_CLOUD_RATIO);
+      expect(
+        contrastRatio(starColorAt(step, colors), sky),
+        `star, step ${step}`,
+      ).toBeLessThan(QUIET_STAR_RATIO);
+    }
   });
 });
 
