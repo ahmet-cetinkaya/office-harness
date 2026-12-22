@@ -7,17 +7,19 @@
 mod ceo_guide;
 mod fit;
 mod kind;
+mod role_texts;
 mod text;
 mod who_am_i;
 
 pub use ceo_guide::{DEFAULT_CEO_GUIDE, DEFAULT_CEO_GUIDE_VERSION};
 pub use fit::{BRIEFING_MAX_CHARS, Briefing, CutPart};
 pub use kind::{
-    BriefingKind, BriefingWay, WayChoice, briefing_arguments, briefing_kind, choose_way,
-    toml_basic_string,
+    BriefingKind, BriefingWay, CODEX_INSTRUCTIONS_KEY, WayChoice, briefing_arguments,
+    briefing_kind, choose_way, toml_basic_string,
 };
+pub use role_texts::{MEMBER_TEXT, TEAM_LEAD_TEXT, default_text_of};
 pub use text::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,
-    build_briefing,
+    SystemPromptFacts, build_briefing,
 };
 pub use who_am_i::{WhoAmI, WhoAmILead, WhoAmIMember, who_am_i};

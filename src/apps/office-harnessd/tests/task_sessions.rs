@@ -572,6 +572,48 @@ async fn a_start_after_a_refused_task_run_that_lives_on_keeps_the_options_off() 
     Box::pin(office.stop()).await;
 }
 
+/// 0068, Deviation 6: a task run that `codex` ends early because of the
+/// briefing key is not restarted. The start that follows runs without the
+/// key and types the briefing.
+#[tokio::test]
+async fn a_task_run_whose_briefing_key_codex_refuses_is_not_restarted_and_the_next_start_types_it()
+{
+    const KEY: &str = "developer_instructions";
+    const REFUSAL_LINE: &str =
+        "Error: unknown configuration field developer_instructions for -c/--config.";
+    const BRIEFING_START: &str = "You are Member,";
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office =
+        TaskOffice::open_with_clis(CliShape::Codex, None, DEFAULT_QUIET_PERIOD_MS, clis).await;
+    office.office.clis.add_codex_refusing_key(
+        office.office.records_path(),
+        KEY,
+        Some(REFUSAL_LINE),
+    );
+    office.person_types().await;
+    let member = office.member.clone();
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    office.client.wait_for_status(&member, "failed").await;
+    tokio::time::sleep(NOTHING_MORE_WAIT).await;
+    assert_eq!(office.runs().len(), 2, "the refused task run is the last");
+
+    office.client.start(&member).await;
+
+    wait_for("the typed briefing", || {
+        office
+            .runs()
+            .get(2)
+            .is_some_and(|run| run.typed().contains(BRIEFING_START))
+            .then_some(())
+    })
+    .await;
+    assert_eq!(office.runs().len(), 3, "the next start is not refused");
+    Box::pin(office.stop()).await;
+}
+
 /// FR-005 failure: the CLI no longer has T-1's session, so the office starts
 /// no continue, opens a new task session, lists the earlier one as "cannot
 /// be reopened", and records why for the sender and the target.

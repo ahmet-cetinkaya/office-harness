@@ -24,7 +24,10 @@ use support::fake_cli::FakeClis;
 use support::running_office::{ServingOffice, serve_office_with};
 use support::wire_client::WireClient;
 
-const QUIET_PERIOD_MS: u64 = 400;
+/// Longer than any test here: an agent stays `working` until the test acts on
+/// it, so a slow start of the next agent cannot let an earlier one turn to
+/// `waiting for input` before the test looks.
+const QUIET_PERIOD_MS: u64 = 600_000;
 
 /// How long a client listens before it counts the silence as no tree event:
 /// the server publishes a request's events while it handles the request, so a
@@ -177,7 +180,7 @@ async fn descendant_count(client: &mut WireClient, agent_id: &str) -> u64 {
 #[tokio::test]
 async fn a_stop_and_a_delete_of_a_parent_over_the_wire_cover_the_subtree() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut observer = office.client().await;
     let ceo = create_agent(&office, &mut client, 1, "Ceo", "fake-cli").await;
@@ -266,7 +269,7 @@ async fn a_delete_of_a_parent_without_the_count_conflicts_and_deletes_nothing() 
 #[tokio::test]
 async fn an_agent_create_with_a_role_places_the_agent_in_one_step() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let _plain = create_agent(&office, &mut client, 1, "Ceo", "fake-cli").await;
     let chief = call(
@@ -524,7 +527,7 @@ async fn thirty_live_agents_in_three_levels_all_show_under_their_correct_parents
 #[tokio::test]
 async fn a_team_create_with_a_lead_object_creates_the_lead_and_the_team() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let lead = json!({
         "name": "Lea",
@@ -595,7 +598,7 @@ async fn a_team_create_with_a_lead_object_creates_the_lead_and_the_team() {
 #[tokio::test]
 async fn a_ceo_created_after_a_team_takes_the_team_lead_under_it() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let team = call(
         &mut client,
@@ -626,7 +629,7 @@ async fn next_event_of(client: &mut WireClient, kind: &str) -> Value {
 #[tokio::test]
 async fn a_team_create_with_a_lead_object_tells_every_client_of_the_new_lead() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let lead = json!({
@@ -724,7 +727,7 @@ async fn started_ceo_with_lead(
 #[tokio::test]
 async fn an_agent_create_with_a_role_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
 
@@ -741,7 +744,7 @@ async fn an_agent_create_with_a_role_tells_every_client_the_tree_changed() {
 #[tokio::test]
 async fn an_archive_of_a_placed_agent_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let ceo = create_ceo(&office, &mut client, 1).await;
@@ -759,7 +762,7 @@ async fn an_archive_of_a_placed_agent_tells_every_client_the_tree_changed() {
 #[tokio::test]
 async fn a_subtree_stop_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let (ceo, _lead) = started_ceo_with_lead(&office, &mut client, &mut watcher).await;
@@ -781,7 +784,7 @@ async fn a_subtree_stop_tells_every_client_the_tree_changed() {
 #[tokio::test]
 async fn a_subtree_archive_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let (ceo, _lead) = started_ceo_with_lead(&office, &mut client, &mut watcher).await;
@@ -808,7 +811,7 @@ async fn assert_no_tree_change(watcher: &mut WireClient) {
 #[tokio::test]
 async fn a_refused_create_with_a_role_sends_no_tree_change() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     create_ceo(&office, &mut client, 1).await;
@@ -835,7 +838,7 @@ async fn a_refused_create_with_a_role_sends_no_tree_change() {
 #[tokio::test]
 async fn a_delete_of_an_unplaced_agent_sends_no_tree_change() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let agent = create_agent(&office, &mut client, 1, "Loose", "fake-cli").await;
@@ -855,7 +858,7 @@ async fn a_delete_of_an_unplaced_agent_sends_no_tree_change() {
 #[tokio::test]
 async fn a_plain_stop_without_descendants_sends_no_tree_change() {
     let office = Office::open().await;
-    office.clis.add("fake-cli", "echo up; sleep 30");
+    office.clis.add("fake-cli", "echo up; sleep 600");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let (_ceo, lead) = started_ceo_with_lead(&office, &mut client, &mut watcher).await;

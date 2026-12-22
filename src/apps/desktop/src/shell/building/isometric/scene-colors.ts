@@ -10,6 +10,9 @@ export type TokenTone =
   | "frame"
   | "sill"
   | "pane"
+  | "sky-day"
+  | "sky-night"
+  | "sky-cloud"
   | "rug"
   | "carpet"
   | "glass"
@@ -17,7 +20,7 @@ export type TokenTone =
   | "shadow"
   | "laptop"
   | "pot"
-  | "sleep-sign";
+  | "lamp-glow";
 
 /** What a box of the scene shows; the scene picks its colors. */
 export type SceneTone = TokenTone | DecorTone;
@@ -34,6 +37,9 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   frame: "--iso-frame",
   sill: "--iso-frame",
   pane: "--pane",
+  "sky-day": "--iso-sky-day",
+  "sky-night": "--iso-sky-night",
+  "sky-cloud": "--iso-sky-cloud",
   rug: "--iso-rug",
   carpet: "--iso-carpet",
   glass: "--iso-glass",
@@ -41,7 +47,7 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   shadow: "--iso-shadow",
   laptop: "--lap-k",
   pot: "--pot-t",
-  "sleep-sign": "--fg",
+  "lamp-glow": "--iso-lamp-glow",
 };
 
 export type SceneColors = Record<SceneTone, string>;

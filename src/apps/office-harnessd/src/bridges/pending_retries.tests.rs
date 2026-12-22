@@ -9,16 +9,16 @@ use kernel::AgentId;
 use terminal_application::common::models::RunId;
 use tokio::sync::mpsc;
 
-use super::{OptionsRun, PendingRetries, PendingRetry};
+use super::{PendingRetries, PendingRetry, RefusedOption, SpawnedRun};
 
 fn retry() -> PendingRetry {
     PendingRetry {
         expected_run: SessionId::generate(),
         continued_from: None,
-        check_key: HookCheckKey {
+        refused: RefusedOption::Status(HookCheckKey {
             program: "codex".to_owned(),
             release: CheckedRelease::new(CliVersion::new(0, 166, 0), None),
-        },
+        }),
         exit_detail: "the command ended with exit code 1".to_owned(),
     }
 }
@@ -83,19 +83,20 @@ fn an_agent_with_an_entry_gets_no_stop_mark() {
 }
 
 #[test]
-fn an_options_run_is_taken_only_for_its_run() {
+fn a_spawned_run_is_taken_only_for_its_run() {
     let retries = PendingRetries::default();
     let agent = AgentId::generate();
-    let run = OptionsRun {
+    let run = SpawnedRun {
         run: RunId(3),
         session_id: SessionId::generate(),
         spawned_at: Instant::now(),
+        has_status_options: true,
     };
-    retries.options_run_started(agent, run);
+    retries.run_started(agent, run);
 
-    assert_eq!(retries.take_options_run(agent, RunId(2)), None);
-    assert_eq!(retries.take_options_run(agent, RunId(3)), Some(run));
-    assert_eq!(retries.take_options_run(agent, RunId(3)), None);
+    assert_eq!(retries.take_spawned_run(agent, RunId(2)), None);
+    assert_eq!(retries.take_spawned_run(agent, RunId(3)), Some(run));
+    assert_eq!(retries.take_spawned_run(agent, RunId(3)), None);
 }
 
 #[test]

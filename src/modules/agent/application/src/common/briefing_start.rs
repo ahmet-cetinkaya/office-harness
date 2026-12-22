@@ -2,14 +2,16 @@
 
 use agent_domain::entities::Agent;
 use agent_domain::services::{
-    Briefing, BriefingKind, BriefingWay, CutPart, briefing_arguments, briefing_kind, choose_way,
+    Briefing, BriefingKind, BriefingWay, CODEX_INSTRUCTIONS_KEY, CutPart, WayChoice,
+    briefing_arguments, briefing_kind, choose_way,
 };
 use kernel::Timestamp;
 
 use crate::common::interfaces::Briefings;
 
-/// Why a continued `claude` session gets its briefing through the queue.
+/// Why a continued `claude` or `codex` session gets its briefing through the queue.
 const FIRST_START_ONLY: &str = "The CLI keeps the instructions of its first start";
+const START_INSTRUCTIONS_REFUSED: &str = "codex did not accept the start instructions";
 
 /// What a session start does about the briefing (0068 D2, D3), decided
 /// before the spawn and carried out after it.
@@ -29,6 +31,16 @@ pub struct BriefingStart {
 }
 
 impl BriefingStart {
+    /// The start passes the briefing as the start instructions of `codex`.
+    /// The argument tells, because a changed briefing of a continued session
+    /// keeps no row.
+    #[must_use]
+    pub fn passes_codex_instructions(&self) -> bool {
+        self.arguments
+            .iter()
+            .any(|argument| argument.starts_with(CODEX_INSTRUCTIONS_KEY))
+    }
+
     /// The start submits the briefing as the first prompt, so the CLI writes
     /// its session at the spawn.
     #[must_use]
@@ -58,6 +70,9 @@ pub struct StartFacts<'a> {
     /// briefing may not contradict.
     pub user_arguments: &'a [String],
     pub is_batch_script: bool,
+    /// The CLI ended an earlier start of the agent because of its start
+    /// instructions.
+    pub are_start_instructions_refused: bool,
     /// The session that the start continues, when it continues one.
     pub continued: Option<ContinuedSession>,
 }
@@ -77,7 +92,7 @@ pub struct ContinuedSession {
 /// without a briefing and keeps the reason for the Briefing section.
 pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> BriefingStart {
     let kind = briefing_kind(facts.program);
-    let choice = choose_way(kind, facts.user_arguments, facts.is_batch_script);
+    let choice = choose_accepted_way(kind, facts);
     let Some(kind) = kind else {
         return BriefingStart {
             to_keep: Some(PlannedBriefing {
@@ -104,6 +119,19 @@ pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Brief
             BriefingStart::default()
         }
     }
+}
+
+/// The way of `choose_way`, or the queue when the CLI refused the start
+/// instructions.
+fn choose_accepted_way(kind: Option<BriefingKind>, facts: &StartFacts<'_>) -> WayChoice {
+    let choice = choose_way(kind, facts.user_arguments, facts.is_batch_script);
+    if facts.are_start_instructions_refused && choice.way == BriefingWay::StartInstructions {
+        return WayChoice {
+            way: BriefingWay::Typed,
+            reason: Some(START_INSTRUCTIONS_REFUSED),
+        };
+    }
+    choice
 }
 
 /// The current briefing, and whether the session that the start continues
@@ -145,8 +173,8 @@ fn plan_way(
         return BriefingStart::default();
     }
     match planned.way {
-        BriefingWay::StartInstructions if is_continue && kind == BriefingKind::Claude => {
-            continued_claude(kind, planned, is_given)
+        BriefingWay::StartInstructions if is_continue => {
+            continued_start_instructions(kind, planned, is_given)
         }
         BriefingWay::StartInstructions | BriefingWay::FirstPrompt => argument_start(kind, planned),
         BriefingWay::Typed | BriefingWay::None => BriefingStart {
@@ -156,11 +184,15 @@ fn plan_way(
     }
 }
 
-/// A resumed `claude` session may keep the instructions of its first start
-/// (Deviation 1), so it gets the option again, which costs no turn, and a
+/// A resumed `claude` or `codex` session keeps the instructions of its first
+/// start (0068, Deviation 1), so it gets the option again, which costs no turn, and a
 /// changed briefing also goes through the queue. The queued briefing keeps
 /// no row at the spawn: the row follows when the writer confirms it.
-fn continued_claude(kind: BriefingKind, planned: PlannedBriefing, is_given: bool) -> BriefingStart {
+fn continued_start_instructions(
+    kind: BriefingKind,
+    planned: PlannedBriefing,
+    is_given: bool,
+) -> BriefingStart {
     if is_given {
         return argument_start(kind, planned);
     }

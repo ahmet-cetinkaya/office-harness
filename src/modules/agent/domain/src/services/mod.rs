@@ -9,9 +9,10 @@ mod temp_namer;
 
 pub use briefing::{
     BRIEFING_MAX_CHARS, Briefing, BriefingFacts, BriefingKind, BriefingLead, BriefingMember,
-    BriefingRole, BriefingWay, CutPart, DEFAULT_CEO_GUIDE, DEFAULT_CEO_GUIDE_VERSION,
-    HelperVariables, MAX_LISTED_MEMBERS, WayChoice, WhoAmI, WhoAmILead, WhoAmIMember,
-    briefing_arguments, briefing_kind, build_briefing, choose_way, toml_basic_string, who_am_i,
+    BriefingRole, BriefingWay, CODEX_INSTRUCTIONS_KEY, CutPart, DEFAULT_CEO_GUIDE,
+    DEFAULT_CEO_GUIDE_VERSION, HelperVariables, MAX_LISTED_MEMBERS, MEMBER_TEXT, SystemPromptFacts,
+    TEAM_LEAD_TEXT, WayChoice, WhoAmI, WhoAmILead, WhoAmIMember, briefing_arguments, briefing_kind,
+    build_briefing, choose_way, default_text_of, toml_basic_string, who_am_i,
 };
 pub use command_line::{command_program_stem, passes_option, program_stem, split_command};
 pub use file_rules::{

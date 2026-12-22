@@ -220,7 +220,8 @@ impl CrashImage {
     }
 }
 
-const IMAGE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Generous, because the wait ends when the database is free.
+const IMAGE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Ends the server the way the stop path of the process does: the agents are
 /// interrupted, so every entry stays kept, and the server stops.

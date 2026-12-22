@@ -8,8 +8,8 @@ use crate::enums::{AgentStatus, StatusEvent};
 use crate::errors::AgentError;
 use crate::services::next_status;
 use crate::value_objects::{
-    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, MachineId, Persona, ProjectId, TaskText,
-    TempMark,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, MachineId, Persona, ProjectId,
+    SystemPrompt, TaskText, TempMark,
 };
 
 /// The version of a definition that was never changed.
@@ -43,6 +43,13 @@ pub struct Agent {
     /// How the person wants the agent to work, given in its briefing (0068).
     /// Not a definition field: a change takes no lock and no version.
     pub persona: Option<Persona>,
+    /// The custom system prompt the person gave this agent in Expert mode
+    /// (0079). `None` means the default text of its role. Not a definition
+    /// field: a change takes no lock and no version.
+    pub system_prompt: Option<SystemPrompt>,
+    /// Whether the person turned Expert mode on for this agent, which lets
+    /// them change its system prompt (0079). Off for a new agent.
+    pub is_expert_mode: bool,
     /// Whether the office keeps this agent awake while it is a CEO of the
     /// tree (0088). The agent store has no role, so the switch counts only
     /// where the hierarchy gives the agent that role. Not a definition field.
@@ -116,6 +123,8 @@ impl Agent {
             definition_version: FIRST_DEFINITION_VERSION,
             archive: None,
             persona: None,
+            system_prompt: None,
+            is_expert_mode: false,
             keep_awake: true,
         })
     }

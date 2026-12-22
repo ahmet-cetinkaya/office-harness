@@ -191,8 +191,8 @@ impl AgentStatusBridge {
         true
     }
 
-    /// Whether the exit of a run with the status options waits for its start
-    /// without them. Every exit forgets the stop mark of its run.
+    /// Whether the exit of a run waits for its start without the option that
+    /// `codex` refused. Every exit forgets the stop mark of its run.
     fn judge_options_exit(
         &self,
         item: &AgentTerminalEvent,
@@ -203,8 +203,11 @@ impl AgentStatusBridge {
             return ExitWithOptions::Ended;
         };
         let was_stopped = retry.pending.take_stop_mark(item.agent_id, item.run);
-        let Some(options_run) = retry.pending.take_options_run(item.agent_id, item.run) else {
+        let spawned = retry.pending.take_spawned_run(item.agent_id, item.run);
+        if spawned.is_none_or(|spawned| !spawned.has_status_options) {
             retry.settle_run_without_options(item.agent_id, item.at);
+        }
+        let Some(spawned) = spawned else {
             return ExitWithOptions::Ended;
         };
         if was_stopped {
@@ -212,7 +215,7 @@ impl AgentStatusBridge {
         }
         retry.judge(&OptionsExit {
             agent_id: item.agent_id,
-            options_run,
+            spawned,
             exit_code,
             at: item.at,
             exit_detail: detail.unwrap_or_default(),

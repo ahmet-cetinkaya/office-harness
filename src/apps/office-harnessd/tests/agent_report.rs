@@ -365,7 +365,7 @@ async fn a_report_item_stays_through_work_and_a_wait_and_leaves_when_the_termina
     let records = office.records_path();
     let quiet_file = records.join("go-quiet");
     let chatty = format!(
-        "while [ ! -e {} ]; do echo tick; sleep 0.1; done",
+        "while [ ! -e {} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done",
         quiet_file.display()
     );
     let ceo = running_agent(
@@ -661,7 +661,7 @@ async fn a_report_waits_while_the_parent_shows_a_question_and_is_typed_after_it(
 /// agent stays `working` and takes no report.
 fn busy_until(records: &Path, flag: &str) -> String {
     format!(
-        "while [ ! -e {}/{flag} ]; do echo tick; sleep 0.1; done",
+        "while [ ! -e {}/{flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done",
         records.display()
     )
 }

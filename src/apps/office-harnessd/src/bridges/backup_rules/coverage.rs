@@ -129,6 +129,18 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
                 ),
             ),
             (
+                "system_prompt",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
+            (
+                "is_expert_mode",
+                Coverage::NotCarried(
+                    "added after format version 1; a later format version carries it",
+                ),
+            ),
+            (
                 "keep_awake",
                 Coverage::NotCarried(
                     "backup format v1 stays unchanged; a restored CEO gets the default on",

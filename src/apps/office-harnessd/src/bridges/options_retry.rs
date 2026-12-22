@@ -4,21 +4,27 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use agent_application::common::briefing_option::BriefingOption;
 use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
 use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::entities::Session;
+use agent_domain::services::CODEX_INSTRUCTIONS_KEY;
 use kernel::AgentId;
+use terminal_application::common::interfaces::TerminalRuntime;
+use terminal_application::common::models::RunId;
 
 use super::agent_status_bridge::StoppingFlag;
 use super::hook_sessions::{HookSessions, StatusSource};
-use super::pending_retries::{OptionsRun, PendingRetries, PendingRetry, RETRY_WINDOW};
+use super::pending_retries::{
+    PendingRetries, PendingRetry, RETRY_WINDOW, RefusedOption, SpawnedRun,
+};
 use super::person_input::PersonInput;
 
-/// What the status bridge did with an early exit of a run with the status
-/// options (0057 D11).
+/// What the status bridge did with an early exit of a run with an option of
+/// the office (0057 D11; 0068, Deviation 6).
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExitWithOptions {
-    /// The exit waits for its start without the options: the bridge leaves
+    /// The exit waits for its start without the refused option: the bridge leaves
     /// the agent's status as it is and publishes nothing.
     Retried,
     /// The exit ends the run as any exit does.
@@ -26,7 +32,8 @@ pub enum ExitWithOptions {
 }
 
 /// Decides, under the status order, whether an early exit of a run with the
-/// status options is started once more without them. Only the status bridge
+/// status options or the briefing is started once more without the one that
+/// `codex` refused. Only the status bridge
 /// calls it, at the run's exit, before it changes the status.
 #[derive(Clone)]
 pub struct OptionsRetry {
@@ -34,6 +41,8 @@ pub struct OptionsRetry {
     pub agents: Arc<dyn AgentStore>,
     pub sessions: Arc<dyn SessionStore>,
     pub gate: HookOptionsGate,
+    pub briefing_option: BriefingOption,
+    pub runtime: Arc<dyn TerminalRuntime>,
     pub stopping: StoppingFlag,
     pub person_input: PersonInput,
 }
@@ -41,7 +50,7 @@ pub struct OptionsRetry {
 /// The exit that the bridge judges.
 pub struct OptionsExit<'a> {
     pub agent_id: AgentId,
-    pub options_run: OptionsRun,
+    pub spawned: SpawnedRun,
     pub exit_code: u32,
     /// When the exit was sent, not when the bridge applies it.
     pub at: Instant,
@@ -55,43 +64,68 @@ impl OptionsRetry {
     #[must_use]
     pub fn judge(&self, exit: &OptionsExit<'_>) -> ExitWithOptions {
         let agent_id = exit.agent_id;
-        let Some(check_key) = self.gate.accepted_key_of(agent_id) else {
+        let Some(refused) = self.refused_option(exit) else {
             return ExitWithOptions::Ended;
         };
-        let Some(session) = self
-            .sessions
-            .find(exit.options_run.session_id)
-            .ok()
-            .flatten()
-        else {
+        let Some(session) = self.sessions.find(exit.spawned.session_id).ok().flatten() else {
             return ExitWithOptions::Ended;
         };
         if !self.is_early_failure(exit) {
             return ExitWithOptions::Ended;
         }
+        if refused == RefusedOption::Briefing {
+            self.briefing_option.mark_refused(agent_id);
+        }
         if self.is_task_run(agent_id, &session) {
             // A run that a task delivery waits for is never started again:
             // its run id is what the delivery holds. Its next start runs
-            // without the options (part 4).
-            self.gate.mark_skip(
-                agent_id,
-                HookOptionsSkip {
-                    check_key,
-                    run: session.id,
-                },
-            );
+            // without the refused option (part 4).
+            if let RefusedOption::Status(check_key) = refused {
+                self.gate.mark_skip(
+                    agent_id,
+                    HookOptionsSkip {
+                        check_key,
+                        run: session.id,
+                    },
+                );
+            }
             return ExitWithOptions::Ended;
         }
         let retry = PendingRetry {
             expected_run: session.id,
             continued_from: session.continued_from,
-            check_key,
+            refused,
             exit_detail: exit.exit_detail.to_owned(),
         };
         if self.pending.hold(agent_id, retry) {
             return ExitWithOptions::Retried;
         }
         ExitWithOptions::Ended
+    }
+
+    /// The option that this exit blames: the briefing when the last screen
+    /// names its key, else the status options when the run had them.
+    fn refused_option(&self, exit: &OptionsExit<'_>) -> Option<RefusedOption> {
+        let agent_id = exit.agent_id;
+        let had_briefing = self
+            .briefing_option
+            .was_given(agent_id, exit.spawned.session_id);
+        if had_briefing && self.names_briefing_key(agent_id, exit.spawned.run) {
+            return Some(RefusedOption::Briefing);
+        }
+        if !exit.spawned.has_status_options {
+            return None;
+        }
+        self.gate
+            .accepted_key_of(agent_id)
+            .map(RefusedOption::Status)
+    }
+
+    fn names_briefing_key(&self, agent_id: AgentId, run: RunId) -> bool {
+        self.runtime
+            .screen_of_run(agent_id, run)
+            // One text, because a narrow screen wraps inside the key.
+            .is_some_and(|screen| screen.rows.concat().contains(CODEX_INSTRUCTIONS_KEY))
     }
 
     /// A new task run, or a run that a task delivery waits for. A wake that
@@ -124,9 +158,7 @@ impl OptionsRetry {
             .ok()
             .flatten()
             .is_some_and(|agent| agent.status.is_running());
-        let lived = exit
-            .at
-            .saturating_duration_since(exit.options_run.spawned_at);
+        let lived = exit.at.saturating_duration_since(exit.spawned.spawned_at);
         let had_report = exit
             .hooks
             .state(agent_id)
@@ -138,6 +170,6 @@ impl OptionsRetry {
             && !had_report
             && !self
                 .person_input
-                .typed_since(agent_id, exit.options_run.spawned_at)
+                .typed_since(agent_id, exit.spawned.spawned_at)
     }
 }

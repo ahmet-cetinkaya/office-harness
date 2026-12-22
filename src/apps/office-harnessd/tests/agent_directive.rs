@@ -869,7 +869,7 @@ async fn a_running_child_keeps_its_parent_awake() {
     office.clis.add("idle-cli", "echo ready; sleep 30");
     office.clis.add(
         "busy-cli",
-        "echo ready; while :; do echo tick; sleep 0.1; done",
+        "echo ready; while :; do n=$((n+1)); echo tick $n; sleep 0.1; done",
     );
     let mut client = office.client().await;
     let lead = client.create_agent(&office, "Lead", "idle-cli", None).await;

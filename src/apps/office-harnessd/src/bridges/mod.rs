@@ -106,7 +106,7 @@ pub use answer_wake::{AnswerWake, WakeStages};
 pub use archive_bridges::{ArchiveAgentsBridge, ArchiveJournalBridge};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
-pub use briefing_facts::BriefingFactsBridge;
+pub use briefing_facts::{AppliedCeoGuide, BriefingFactsBridge};
 pub use briefing_watch::{BriefingQueueBridge, spawn_briefing_watch};
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
@@ -139,7 +139,8 @@ pub use office_backup_journal::OfficeBackupJournal;
 pub use office_backup_rules_bridge::OfficeRulesBridge;
 pub use options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 pub use pending_retries::{
-    OFFICE_ONLY_RETRY, OptionsRun, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
+    OFFICE_ONLY_RETRY, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
+    RefusedOption, SpawnedRun,
 };
 pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;

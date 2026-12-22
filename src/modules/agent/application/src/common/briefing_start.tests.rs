@@ -46,17 +46,29 @@ fn plan(
     is_batch: bool,
     continued: Option<ContinuedSession>,
 ) -> BriefingStart {
+    plan_with(case, program, user, |facts| {
+        facts.is_batch_script = is_batch;
+        facts.continued = continued;
+    })
+}
+
+fn plan_with(
+    case: &Case,
+    program: &str,
+    user: &[&str],
+    change: impl FnOnce(&mut StartFacts<'_>),
+) -> BriefingStart {
     let user_arguments: Vec<String> = user.iter().map(|word| (*word).to_owned()).collect();
-    plan_briefing(
-        &*case.office.briefings,
-        &StartFacts {
-            agent: &case.agent,
-            program,
-            user_arguments: &user_arguments,
-            is_batch_script: is_batch,
-            continued,
-        },
-    )
+    let mut facts = StartFacts {
+        agent: &case.agent,
+        program,
+        user_arguments: &user_arguments,
+        is_batch_script: false,
+        are_start_instructions_refused: false,
+        continued: None,
+    };
+    change(&mut facts);
+    plan_briefing(&*case.office.briefings, &facts)
 }
 
 fn given_before(case: &Case, text: &str, way: BriefingWay) {
@@ -148,18 +160,58 @@ fn a_session_that_is_not_the_latest_or_started_after_the_row_gets_the_briefing_a
     assert_eq!(newer.arguments, ["-i", TEXT]);
 }
 
+// `codex resume` keeps the developer instructions of its first start, as a
+// hands-on run with 0.177.4 showed.
 #[test]
-fn a_continued_codex_session_passes_its_start_instructions_again() {
+fn a_continued_codex_session_gets_the_option_again_and_a_changed_briefing_also_goes_to_the_queue() {
     let case = case();
     given_before(&case, TEXT, BriefingWay::StartInstructions);
+    let same = plan(&case, "codex", &[], false, Some(continuing(true)));
+    given_before(&case, "an older text", BriefingWay::StartInstructions);
+    let changed = plan(&case, "codex", &[], false, Some(continuing(true)));
 
-    let start = plan(&case, "codex", &[], false, Some(continuing(true)));
+    for start in [&same, &changed] {
+        assert_eq!(start.arguments.len(), 2);
+        assert_eq!(start.arguments[0], "-c");
+        assert!(start.arguments[1].starts_with("developer_instructions=\""));
+        assert!(start.arguments[1].contains("\\u000A"));
+    }
+    assert_eq!(kept_way(&same), Some(BriefingWay::StartInstructions));
+    assert_eq!(same.to_queue, None);
+    assert_eq!(changed.to_keep, None);
+    let queued = changed.to_queue.expect("queued");
+    assert_eq!(
+        (queued.text.as_str(), queued.way),
+        (TEXT, BriefingWay::Typed)
+    );
+    assert_eq!(
+        queued.reason.as_deref(),
+        Some("The CLI keeps the instructions of its first start")
+    );
+}
 
-    assert_eq!(start.arguments[0], "-c");
-    assert!(start.arguments[1].starts_with("developer_instructions=\""));
-    assert!(start.arguments[1].contains("\\u000A"));
-    assert_eq!(start.arguments.len(), 2);
-    assert_eq!(kept_way(&start), Some(BriefingWay::StartInstructions));
+#[test]
+fn a_codex_that_refused_the_start_instructions_gets_the_briefing_through_the_queue() {
+    let case = case();
+    given_before(&case, "an older text", BriefingWay::StartInstructions);
+
+    for continued in [None, Some(continuing(true))] {
+        let passed = plan(&case, "codex", &[], false, continued);
+        let refused = plan_with(&case, "codex", &[], |facts| {
+            facts.are_start_instructions_refused = true;
+            facts.continued = continued;
+        });
+
+        assert!(passed.passes_codex_instructions(), "{continued:?}");
+        assert!(refused.arguments.is_empty(), "{continued:?}");
+        assert_eq!(refused.to_keep, None, "{continued:?}");
+        let queued = refused.to_queue.expect("queued");
+        assert_eq!(queued.way, BriefingWay::Typed);
+        assert_eq!(
+            queued.reason.as_deref(),
+            Some("codex did not accept the start instructions")
+        );
+    }
 }
 
 #[test]

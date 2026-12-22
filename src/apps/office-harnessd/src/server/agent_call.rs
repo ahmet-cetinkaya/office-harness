@@ -91,13 +91,16 @@ const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the per
 pub(super) const PERSON_ONLY: &str = "only the person does this";
 
 /// The requests that FR-008 keeps to the person: settings, holds, the answer
-/// to a confirmation item, every write of a secret, and the CEO guide (0073).
-const PERSON_ONLY_PREFIXES: [&str; 5] = [
+/// to a confirmation item, every write of a secret, the CEO guide (0073), and
+/// the system prompt and Expert mode of any agent (0079/FR-008).
+const PERSON_ONLY_PREFIXES: [&str; 7] = [
     "settings.",
     "hold.",
     "needs_you.",
     "secret.",
     CEO_GUIDE_PREFIX,
+    "agent.system_prompt.",
+    "agent.expert_mode.",
 ];
 
 /// What the connection of an agent says about a request it will not run.

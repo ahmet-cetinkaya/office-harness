@@ -4,13 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio } from "../../../shared/contrast";
+import { floorAtStep, floorsOfLooks } from "./office-look-colors";
 import { SIGNAL_CONTRAST_MINIMUM, signalColorOf } from "./signal-color";
 
 /*
  * The brightest point of a signal takes the theme accent (`--pri`), which
  * each icon palette sets per theme (0071), against the scene floor, which no
- * palette changes (0081/FR-008, SC-008).
+ * palette changes (0081/FR-008, SC-008), in the day look, the night look, and
+ * every step between (0092/FR-005).
  */
+const NIGHT_STEP = 60;
 
 const PALETTE_COUNT = 14;
 const HUE_LIMIT_DEGREES = 10;
@@ -66,47 +69,66 @@ const accentPairs = [...palettesSource.matchAll(ACCENT_ENTRY)].flatMap(
   ],
 );
 
+/** The floor of every step of the look, as the top face shows it. */
+function floorsOfSteps(floor: string): string[] {
+  return Array.from({ length: NIGHT_STEP + 1 }, (_, step) =>
+    floorAtStep(floor, step),
+  );
+}
+
 describe("signal color", () => {
-  test("every palette gives 3:1 on the floor in both themes, in its hue (28 of 28)", () => {
+  test("every palette gives 3:1 on the floor in both themes, in its hue, in every step of the look (28 of 28)", () => {
     expect(accentPairs).toHaveLength(PALETTE_COUNT * 2);
     const passing = accentPairs.filter(({ accent, floor }) => {
-      const color = signalColorOf(accent, floor);
+      const color = signalColorOf(accent, floorsOfLooks(floor));
       return (
-        contrastRatio(color, floor) >= SIGNAL_CONTRAST_MINIMUM &&
-        hueDistance(color, accent) <= HUE_LIMIT_DEGREES
+        floorsOfSteps(floor).every(
+          (stepFloor) =>
+            contrastRatio(color, stepFloor) >= SIGNAL_CONTRAST_MINIMUM,
+        ) && hueDistance(color, accent) <= HUE_LIMIT_DEGREES
       );
     });
     expect(passing).toHaveLength(PALETTE_COUNT * 2);
   });
 
-  test("an accent with 3:1 already stays as it is", () => {
+  test("an accent with 3:1 on the floor of every look stays as it is", () => {
     for (const { accent, floor } of accentPairs) {
-      if (contrastRatio(accent, floor) < SIGNAL_CONTRAST_MINIMUM) continue;
-      expect(signalColorOf(accent, floor)).toBe(accent);
+      const floors = floorsOfLooks(floor);
+      const isClear = floors.every(
+        (each) => contrastRatio(accent, each) >= SIGNAL_CONTRAST_MINIMUM,
+      );
+      if (!isClear) continue;
+      expect(signalColorOf(accent, floors)).toBe(accent);
     }
   });
 
-  test("a weak accent is lightened on a dark floor and darkened on a light one", () => {
+  test("a weak accent is lightened on dark floors and darkened on light ones", () => {
     const weakOnDark = "#5a4a2a";
-    const lifted = signalColorOf(weakOnDark, darkFloor);
-    expect(contrastRatio(lifted, darkFloor)).toBeGreaterThanOrEqual(
-      SIGNAL_CONTRAST_MINIMUM,
-    );
+    const lifted = signalColorOf(weakOnDark, floorsOfLooks(darkFloor));
+    for (const each of floorsOfLooks(darkFloor)) {
+      expect(contrastRatio(lifted, each)).toBeGreaterThanOrEqual(
+        SIGNAL_CONTRAST_MINIMUM,
+      );
+    }
     expect(hueDistance(lifted, weakOnDark)).toBeLessThanOrEqual(
       HUE_LIMIT_DEGREES,
     );
 
     const weakOnLight = "#d0b080";
-    const deepened = signalColorOf(weakOnLight, lightFloor);
-    expect(contrastRatio(deepened, lightFloor)).toBeGreaterThanOrEqual(
-      SIGNAL_CONTRAST_MINIMUM,
-    );
+    const deepened = signalColorOf(weakOnLight, floorsOfLooks(lightFloor));
+    for (const each of floorsOfLooks(lightFloor)) {
+      expect(contrastRatio(deepened, each)).toBeGreaterThanOrEqual(
+        SIGNAL_CONTRAST_MINIMUM,
+      );
+    }
     expect(hueDistance(deepened, weakOnLight)).toBeLessThanOrEqual(
       HUE_LIMIT_DEGREES,
     );
   });
 
   test("a color that is not #rrggbb is kept", () => {
-    expect(signalColorOf("var(--pri)", darkFloor)).toBe("var(--pri)");
+    expect(signalColorOf("var(--pri)", floorsOfLooks(darkFloor))).toBe(
+      "var(--pri)",
+    );
   });
 });

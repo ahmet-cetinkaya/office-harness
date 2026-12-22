@@ -44,6 +44,7 @@ test("US2/S1: the Theme card comes first in Appearance with Match system selecte
   });
   await expect(appearance.getByRole("heading", { level: 3 })).toHaveText([
     "Theme",
+    "Office light",
     "App icon color",
   ]);
 });

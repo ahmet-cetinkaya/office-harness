@@ -83,8 +83,3 @@ export function spriteMaterial(
     depthWrite: !isSeeThrough,
   });
 }
-
-/** Sets the color that multiplies a material's cells, such as the theme's ink for the sleep sign. */
-export function setSpriteTint(material: ShaderMaterial, color: string): void {
-  (material.uniforms.tint.value as Color).set(color);
-}

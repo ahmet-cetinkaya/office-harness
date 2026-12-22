@@ -399,9 +399,12 @@ impl Harness {
         )
     }
 
-    fn notifications_of(&self, agent: &str) -> usize {
+    /// The notifications of `agent` but its `waiting_for_input` ones: a CLI
+    /// that prints and then stays silent for a quiet period before it ends, as
+    /// on a slow machine, counts as waiting and gets that one as well.
+    fn end_notifications_of(&self, agent: &str) -> usize {
         self.count_rows(
-            "SELECT COUNT(*) FROM notification_notifications WHERE agent_id = ?1",
+            "SELECT COUNT(*) FROM notification_notifications WHERE agent_id = ?1 AND event <> 'waiting_for_input'",
             [agent],
         )
     }
@@ -603,7 +606,7 @@ async fn sc_004_ten_ends_and_ten_sign_in_refusals_withdraw_forty_directives_with
         harness.notifications_with_event("failed") + harness.notifications_with_event("exited");
     let baselines: Vec<usize> = pairs
         .iter()
-        .map(|pair| harness.notifications_of(&pair.member))
+        .map(|pair| harness.end_notifications_of(&pair.member))
         .collect();
 
     for pair in ending {
@@ -669,7 +672,7 @@ async fn sc_004_ten_ends_and_ten_sign_in_refusals_withdraw_forty_directives_with
         );
     }
     for (pair, before) in pairs.iter().zip(&baselines) {
-        let added = harness.notifications_of(&pair.member) - before;
+        let added = harness.end_notifications_of(&pair.member) - before;
         assert_eq!(
             added, 1,
             "{}: one notification for the failed wake",

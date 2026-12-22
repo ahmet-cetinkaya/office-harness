@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0042-about-screen](../changes/archive/0042-about-screen/SPEC.md)
 - [0049-settings-calm](../changes/archive/0049-settings-calm/SPEC.md)
 - [0087-about-screen-cards](../changes/archive/0087-about-screen-cards/SPEC.md)
+- [0092-office-day-night](../changes/archive/0092-office-day-night/SPEC.md) (modifies 0049/FR-001 only; its other entries are in [Office isometric](office-isometric.md))
 
 ## How to read this file
 
@@ -24,7 +25,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0042/FR-001 | 0049 | Change 0042, Requirements |
-| 0049/FR-001 | 0071, 0083, 0073 | Change 0049, Requirements |
+| 0049/FR-001 | 0071, 0083, 0073, 0092 | Change 0049, Requirements |
 | 0049/FR-011 | 0074 | Change 0049, Requirements |
 
 Requirements of other capabilities that a change here modified, with their final text there:
@@ -137,7 +138,7 @@ The Settings view shows every form open at the same time. For example, the Secre
 
 ### Requirements
 
-- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with CEO guide, Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "Light or dark, and the colors of the app icon and the window.", with Theme and App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071, 0083, 0073)
+- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with CEO guide, Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "Light or dark, the light of the office, and the colors of the app icon and the window.", with Theme, Office light, and App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071, 0083, 0073, 0092)
 - **0049/FR-002** The Secrets card shows the store status line, the reset area when the store is locked or keeps its key, the list of secrets, and an "Add secret…" button. It shows no name or value field. While the store is locked, the "Add secret…" button is disabled. With no secret saved, the card says "No secret is saved. Use Add secret to give an agent a key."
 - **0049/FR-003** "Add secret…" opens the dialog "Add a secret" with the field Name and the masked field Value, with today's hints and checks, and "Save secret" and Cancel in the footer. When the save succeeds, the dialog closes, the new secret shows in the list, and focus goes back to "Add secret…". When the server refuses, the dialog stays open, keeps the name, empties the value, and shows the failure in the dialog.
 - **0049/FR-004** Each secret has a "Replace value…" button, disabled while the store is locked as today. It opens the dialog "Replace the value of S" (S is the secret name) with the masked field "New value of S" and today's hint, and "Save new value" and Cancel in the footer. A success closes the dialog and the list shows the new version.
@@ -261,4 +262,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0074-ceo-office-control - 2026-12-18
 - 0083-theme-palettes-and-mode - 2026-12-20 - modified 0049/FR-001; removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5; its own requirements are in [App appearance](app-appearance.md)
 - 0087-about-screen-cards - 2026-12-20
+- 0092-office-day-night - 2026-12-20 - modified 0049/FR-001; its own requirements are in [Office isometric](office-isometric.md)
 - 0073-ceo-office-guide - 2026-12-21 - modified 0049/FR-001; its own requirements are in [Agent briefing](agent-briefing.md)

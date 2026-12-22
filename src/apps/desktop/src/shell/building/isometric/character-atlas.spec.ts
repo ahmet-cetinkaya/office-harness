@@ -10,7 +10,11 @@ import {
   type ArtKind,
 } from "../../assets/characters/character-kind";
 import { EYE_ANCHORS } from "../../assets/characters/eye-anchors";
-import { INK } from "../../assets/characters/eye-shapes";
+import {
+  INK,
+  SLEEP_HALO_INK,
+  SLEEP_HALO_WIDTH,
+} from "../../assets/characters/eye-shapes";
 import {
   ATLAS_CELLS,
   ATLAS_HEIGHT_PX,
@@ -36,7 +40,7 @@ const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
 const ART_KINDS: readonly ArtKind[] = [...CHARACTER_KINDS, PLACEHOLDER_KIND];
 const STROKE_HALF_WIDTH = 0.75;
 const MITER_REACH = 2.2;
-const SLEEP_STROKE_REACH = 0.8 * MITER_REACH;
+const SLEEP_STROKE_REACH = 0.8 * MITER_REACH + SLEEP_HALO_WIDTH;
 
 const sourceByKind = Object.fromEntries(
   ART_KINDS.map((kind) => [
@@ -188,10 +192,11 @@ describe("cellSvg", () => {
     expect(light).toBe(OPEN.replace(`stroke="${INK}"`, 'stroke="#ffffff"'));
   });
 
-  test("the sleep sign is two white zeds in its own box", () => {
+  test("the sleep sign is two white zeds with a dark rim in its own box", () => {
     const svg = cellSvg(ATLAS_CELLS[SLEEP_SIGN_CELL]);
     expect(svg).toContain('stroke="#ffffff"');
-    expect(svg.match(/<path/g)).toHaveLength(2);
+    expect(svg).toContain(`stroke="${SLEEP_HALO_INK}"`);
+    expect(svg.match(/<path/g)).toHaveLength(4);
     expect(svg).toContain(
       `viewBox="${SLEEP_SIGN_BOX.x} ${SLEEP_SIGN_BOX.y} ${CROP_BOX.width} ${CROP_BOX.height}"`,
     );

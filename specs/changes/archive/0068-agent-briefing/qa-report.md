@@ -85,3 +85,17 @@ Findings of the run:
 | SC-001 and SC-004 on the real programs | BLOCKED | The stub-program halves pass in the host tests of PR A and in the run above for one kind (`claude`). |
 
 A failing owner step blocks the ship of the capability's claims; these steps are open and the owner must run them. The desktop part does not depend on their result.
+
+## Real-program checks (2026-12-22)
+
+These rows replace the BLOCKED rows of "Owner steps" where they say PASS or FAIL. All ran against the real server in a scratch office with signed-in programs: the last `claude` runs on `main` at `8e8c5e4` (claude 2.1.354, Sonnet), the other rows one run earlier on `main` at `d13680b`.
+
+| Check | Result |
+| ----- | ------ |
+| SC-002: 10 hellos from a CEO to its team lead | PASS: 10 of 10 are directives of the CEO in the action record of the team lead, with 10 `directive.send` calls and 0 uses of the program's own messaging. Runs 1 to 9 each used a new session; run 10 used `/clear` in the session of run 9. |
+| SC-001: a directive to a script agent (`bash`) | PASS 1 of 1: the text was typed into its terminal and ran. |
+| SC-001: way per program, and no secret value | PASS: 10 of 10 starts of the 5 known kinds, 2 of 2 of `bash` with none and a reason; 0 hits of 3 invented secret values in start arguments and section texts. The other places that SC-001 names were not searched. |
+| SC-004: section text equals the text the program got | PASS 10 of 10 on 5 agents started twice each, not on 10 agents. |
+| A1 `codex`, `opencode` | PASS: the start option is accepted and the program waits for input. `opencode` also takes a briefing on a continued session. |
+| A1 `codex`, continued session | FAIL on `d13680b`: the session kept its old instructions. A later change on `main` (#377) addresses this; it was not run again with the real program. |
+| A1 `gemini`, `agy` | Not run: each asks to trust the folder or to sign in first. |

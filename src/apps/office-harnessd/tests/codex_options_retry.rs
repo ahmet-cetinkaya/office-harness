@@ -7,7 +7,8 @@
 //! after a start with the status options is started once more without them.
 //! Clients see no `failed` frame for the first run, the retried run keeps the
 //! start's kind, and a run without the options that lives on keeps "not
-//! accepted" for that release.
+//! accepted" for that release. A continue whose briefing key `codex` refuses
+//! (0068, Deviation 6) is retried in the same way.
 
 mod support;
 
@@ -24,6 +25,10 @@ const CODEX_VERSION: &str = "0.166.0";
 const QUIET_PERIOD_MS: u64 = 400;
 const CONFIG_OPTION: &str = "-c";
 const ERROR_LINE: &str = "Error loading config.toml: invalid hooks";
+const BRIEFING_KEY: &str = "developer_instructions";
+const BRIEFING_KEY_ERROR: &str =
+    "Error: unknown configuration field developer_instructions for -c/--config.";
+const BRIEFING_START: &str = "You are Ana,";
 const NOT_ACCEPTED: &str = "codex did not accept the status options";
 const OFFICE_ONLY_RETRY: &str = "agent.retry_start is made by the office only";
 /// "x" and Enter (byte 13), the line that makes the fake store its session.
@@ -191,6 +196,53 @@ async fn a_continue_whose_options_codex_refuses_is_continued_once_more_without_t
     let retried = run_at(&office, 2).await;
     assert!(has_option(&refused));
     assert_eq!(retried.arguments, vec!["resume".to_owned(), id]);
+    let statuses = statuses_seen(&mut client, &agent).await;
+    assert!(
+        !statuses.iter().any(|status| status == "failed"),
+        "{statuses:?}"
+    );
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_continue_whose_briefing_key_codex_refuses_is_continued_once_more_and_typed_the_briefing()
+{
+    let office = open_office().await;
+    office
+        .clis
+        .add_session_cli(CliShape::Codex, office.records_path());
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "codex", None).await;
+    client.start(&agent).await;
+    run_at(&office, 0).await;
+    let id = store_session(&mut client, &office, &agent).await;
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    client.wait_for_status(&agent, "stopped").await;
+    let session = client.sessions(&agent).await[0]["id"].clone();
+    office.clis.add_codex_refusing_key(
+        office.records_path(),
+        BRIEFING_KEY,
+        Some(BRIEFING_KEY_ERROR),
+    );
+
+    let answer = client
+        .ask("session.continue", json!({"session_id": session}))
+        .await;
+
+    assert_eq!(answer["ok"], true, "{answer}");
+    wait_for("the typed briefing", || {
+        runs_of(office.records_path())
+            .get(2)
+            .is_some_and(|run| run.typed().contains(BRIEFING_START))
+            .then_some(())
+    })
+    .await;
+    let runs = runs_of(office.records_path());
+    assert_eq!(runs.len(), 3, "one retry only: {runs:?}");
+    for run in &runs[1..] {
+        assert_eq!(run.arguments[..2], ["resume".to_owned(), id.clone()]);
+        assert!(has_option(run), "the status options stay: {run:?}");
+    }
     let statuses = statuses_seen(&mut client, &agent).await;
     assert!(
         !statuses.iter().any(|status| status == "failed"),

@@ -16,9 +16,10 @@
 #      bus, the login item falls back to an XDG autostart entry, which lands
 #      under the scratch HOME, not under your home;
 #   4. runs the app until you close it;
-#   5. stops the scratch server by its process id, found as the only process
-#      that holds the scratch database open (never by name), and runs
-#      `office-harnessd unregister` with the scratch environment;
+#   5. stops the scratch server by the process id in its server.json, after a
+#      check that this process runs the given server binary, stops with an
+#      error when the server still runs, and runs `office-harnessd unregister`
+#      with the scratch environment;
 #   6. records the two folders of your real home again and stops with an
 #      error on any difference.
 #
@@ -30,10 +31,8 @@
 set -euo pipefail
 
 readonly USAGE="usage: scripts/scratch-desktop.sh <desktop app binary> <office-harnessd binary>"
-# The database is in the private folder (0080); an office that still has the
-# old layout keeps it beside server.json.
-readonly DATABASE_FILES=("private/office.db" "office.db")
 readonly APP_FOLDER_NAME="office-harness"
+readonly STOP_LIMIT_SECONDS=20
 
 if [[ $# -ne 2 ]]; then
   echo "$USAGE" >&2
@@ -65,21 +64,45 @@ record_login_folders() {
   done
 }
 
-# The ids of the processes that hold the file open: `lsof -t` when present,
-# else a scan of /proc/*/fd. Prints ids only.
-holders_of() {
-  local file=$1
-  if command -v lsof >/dev/null 2>&1; then
-    lsof -t -- "$file" 2>/dev/null || true
+# Whether the process runs the given server binary, or the copy of it that the
+# app puts into the scratch data folder for the start at login. The server hides
+# its open files and its environment, but its command line can be read.
+is_scratch_server() {
+  local command_line
+  command_line=$(ps -ww -p "$1" -o args= 2>/dev/null) || return 1
+  [[ "$command_line" == "$server_binary" ||
+    "$command_line" == "$server_binary "* ||
+    "$command_line" == "$XDG_DATA_HOME/$APP_FOLDER_NAME/bin/"* ]]
+}
+
+# Stops the server that the server file names and waits until it is gone.
+stop_scratch_server() {
+  local server_file=$1 server_id waited
+  if [[ ! -f "$server_file" ]]; then
+    echo "no scratch server to stop: $server_file does not exist"
     return
   fi
-  local link
-  for link in /proc/[0-9]*/fd/*; do
-    if [[ "$(readlink "$link" 2>/dev/null)" == "$file" ]]; then
-      link=${link#/proc/}
-      echo "${link%%/*}"
-    fi
-  done | sort -u
+  server_id=$(sed -nE 's/.*"pid"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$server_file")
+  if [[ -z "$server_id" ]]; then
+    echo "$server_file names no process; look for a scratch server and stop it yourself" >&2
+    return 1
+  fi
+  if ! ps -p "$server_id" >/dev/null 2>&1; then
+    echo "the scratch server, process $server_id, already ended"
+    return
+  fi
+  if ! is_scratch_server "$server_id"; then
+    echo "process $server_id of $server_file does not run $server_binary; look at it and stop it yourself" >&2
+    return 1
+  fi
+  echo "stopping the scratch server, process $server_id"
+  kill "$server_id"
+  for ((waited = 0; waited < STOP_LIMIT_SECONDS; waited++)); do
+    is_scratch_server "$server_id" || return 0
+    sleep 1
+  done
+  echo "the scratch server, process $server_id, still runs after $STOP_LIMIT_SECONDS seconds; stop it yourself" >&2
+  return 1
 }
 
 scratch_folder=$(mktemp -d "${TMPDIR:-/tmp}/office-scratch.XXXXXX")
@@ -108,24 +131,8 @@ app_status=0
 "$app_binary" || app_status=$?
 echo "the app ended with code $app_status"
 
-database=""
-for candidate in "${DATABASE_FILES[@]}"; do
-  if [[ -e "$XDG_DATA_HOME/$APP_FOLDER_NAME/$candidate" ]]; then
-    database="$XDG_DATA_HOME/$APP_FOLDER_NAME/$candidate"
-    break
-  fi
-done
-if [[ -n "$database" ]]; then
-  mapfile -t server_ids < <(holders_of "$(realpath "$database")")
-  if [[ ${#server_ids[@]} -gt 1 ]]; then
-    echo "more than one process holds $database: ${server_ids[*]}; stop them yourself" >&2
-    exit 1
-  fi
-  if [[ ${#server_ids[@]} -eq 1 ]]; then
-    echo "stopping the scratch server, process ${server_ids[0]}"
-    kill "${server_ids[0]}"
-  fi
-fi
+is_server_stopped=true
+stop_scratch_server "$XDG_DATA_HOME/$APP_FOLDER_NAME/server.json" || is_server_stopped=false
 
 "$server_binary" unregister
 
@@ -136,3 +143,7 @@ if [[ "$before" != "$after" ]]; then
   exit 1
 fi
 echo "your real login folders did not change"
+
+if [[ "$is_server_stopped" == false ]]; then
+  exit 1
+fi

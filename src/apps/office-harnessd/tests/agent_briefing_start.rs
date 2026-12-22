@@ -13,6 +13,7 @@ mod support;
 
 use std::path::Path;
 
+use agent_domain::services::MEMBER_TEXT;
 use serde_json::json;
 use support::office_client::{Office, wait_for};
 
@@ -83,7 +84,8 @@ async fn each_known_kind_gets_the_briefing_in_its_own_way_and_a_script_gets_none
         assert_eq!(view["state"], "briefed", "{name}: {view}");
         assert_eq!(view["way"], way, "{name}");
         assert!(
-            text.starts_with(&format!("You are {name},")),
+            text.starts_with(MEMBER_TEXT.trim_end())
+                && text.contains(&format!("\n\nYou are {name},")),
             "{name}: {text}"
         );
         let at = arguments

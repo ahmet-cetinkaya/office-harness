@@ -7,6 +7,7 @@ use agent_application::common::models::{
     AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, SessionLine,
     SessionView, TaskSessionLine,
 };
+use agent_application::queries::get_system_prompt::{SystemPromptSource, SystemPromptView};
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
@@ -239,6 +240,25 @@ pub fn briefing_view_json(view: &BriefingView) -> Value {
         "cut_parts": view.cut_parts.iter().map(|part| part.as_str()).collect::<Vec<_>>(),
         "current_text": view.current_text,
         "delivery": view.delivery.map(briefing_delivery_word),
+    })
+}
+
+/// The answer of the four system prompt requests (0079 D9): the text in use
+/// with stored secret values replaced, where it comes from, its length and
+/// the limit, the Expert mode flag, and whether a restore has anything to do.
+#[must_use]
+pub fn system_prompt_view_json(view: &SystemPromptView) -> Value {
+    json!({
+        "agent_id": view.agent_id.to_string(),
+        "text": view.text,
+        "source": match view.source {
+            SystemPromptSource::Default => "default",
+            SystemPromptSource::Custom => "custom",
+        },
+        "length": view.length,
+        "max_length": view.max_length,
+        "is_expert_mode": view.is_expert_mode,
+        "can_restore": view.can_restore,
     })
 }
 

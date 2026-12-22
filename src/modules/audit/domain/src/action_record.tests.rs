@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 51);
+    assert_eq!(ActionKind::ALL.len(), 55);
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn the_answer_kind_has_its_wire_name_and_one_more_kind_exists() {
     assert_eq!(ActionKind::Answer.as_str(), "answer");
     assert_eq!("answer".parse::<ActionKind>(), Ok(ActionKind::Answer));
     assert!(ActionKind::ALL.contains(&ActionKind::Answer));
-    assert_eq!(ActionKind::ALL.len(), 51);
+    assert_eq!(ActionKind::ALL.len(), 55);
 }
 
 #[test]
@@ -195,11 +195,15 @@ fn the_structure_kinds_have_their_wire_names() {
 }
 
 #[test]
-fn the_briefing_and_persona_kinds_have_their_wire_names() {
+fn the_briefing_persona_and_system_prompt_kinds_have_their_wire_names() {
     for (kind, name) in [
         (ActionKind::BriefingGiven, "briefing_given"),
         (ActionKind::BriefingUpdateGiven, "briefing_update_given"),
         (ActionKind::PersonaChange, "persona_change"),
+        (ActionKind::SystemPromptChange, "system_prompt_change"),
+        (ActionKind::SystemPromptRestore, "system_prompt_restore"),
+        (ActionKind::ExpertModeOn, "expert_mode_on"),
+        (ActionKind::ExpertModeOff, "expert_mode_off"),
         (ActionKind::KeepAwakeChange, "keep_awake_change"),
     ] {
         assert_eq!(kind.as_str(), name);

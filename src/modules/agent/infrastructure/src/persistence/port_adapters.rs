@@ -5,7 +5,7 @@
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CeoGuideStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
-    SessionProcessStore, SessionStore, SettingsStore, TaskStore,
+    SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite, TaskStore,
 };
 use agent_application::common::models::{
     GivenBriefing, ProcessKind, SessionProcess, StoredCeoGuide, StoredProcess,
@@ -18,7 +18,7 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
     FinishedTempId, KeepAwakeRow, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
-    TaskDeliveryId, TaskSessionId, TaskText,
+    SystemPrompt, TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -158,6 +158,18 @@ impl AgentStore for AgentRepository {
 
     fn write_persona(&self, id: AgentId, persona: Option<&Persona>) -> Result<(), PortError> {
         Ok(Self::write_persona(self, id, persona)?)
+    }
+
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&SystemPrompt>,
+    ) -> Result<SystemPromptWrite, PortError> {
+        Ok(Self::write_system_prompt(self, id, system_prompt)?)
+    }
+
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        Ok(Self::write_expert_mode(self, id, is_on)?)
     }
 
     fn write_keep_awake(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {

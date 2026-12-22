@@ -8,6 +8,12 @@ export const WHITE = "#ffffff";
 export const EYE_STROKE_WIDTH = 1.2;
 export const CROSS_STROKE_WIDTH = 1.8;
 export const SLEEP_STROKE_WIDTH = 1.6;
+/**
+ * The dark rim that the scene draws round the sleep sign on each side, so the
+ * white zeds read over the pale day sky and the dark night sky alike (0092).
+ */
+export const SLEEP_HALO_WIDTH = 1;
+export const SLEEP_HALO_INK = "#000000";
 
 const PUPIL_SHARE = 0.5;
 const CROSS_SHARE = 0.7;

@@ -7,6 +7,7 @@
   import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
   import { IconColorSection } from "../../icon-color";
+  import { OfficeLightSection } from "../../office-light";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
@@ -47,7 +48,7 @@
       id: "settings-appearance-heading",
       title: "Appearance",
       description:
-        "Light or dark, and the colors of the app icon and the window.",
+        "Light or dark, the light of the office, and the colors of the app icon and the window.",
     },
     security: {
       id: "settings-security-heading",
@@ -122,6 +123,7 @@
 
 {#snippet appearanceGroup()}
   <ThemeChoiceSection />
+  <OfficeLightSection />
   <IconColorSection {onannounce} />
 {/snippet}
 

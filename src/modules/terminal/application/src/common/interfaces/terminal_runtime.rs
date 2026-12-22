@@ -103,6 +103,12 @@ pub trait TerminalRuntime: Send + Sync {
         None
     }
 
+    /// The screen of `run`, also after its child exited, or `None` when it is
+    /// not the agent's latest run or the runtime keeps no screen copy.
+    fn screen_of_run(&self, _agent_id: AgentId, _run: RunId) -> Option<ScreenView> {
+        None
+    }
+
     /// How long the running child has written nothing: since its last output,
     /// or since its start when it wrote nothing yet. `None` when it does not
     /// run. Only the time leaves the terminal, never the output (0014).

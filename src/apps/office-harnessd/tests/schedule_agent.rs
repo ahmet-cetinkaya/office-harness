@@ -2136,7 +2136,7 @@ async fn a_waiting_directive_of_a_schedule_whose_maker_lost_its_role_is_withdraw
     office.clis.add(
         "busy",
         &format!(
-            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {records}/typed",
+            "while [ ! -e {flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {records}/typed",
             flag = flag.display(),
             records = records.display()
         ),
@@ -2320,7 +2320,7 @@ async fn busy_member() -> BusyMember {
     office.clis.add(
         "busy",
         &format!(
-            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {typed}",
+            "while [ ! -e {flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {typed}",
             flag = flag.display(),
             typed = typed.display()
         ),

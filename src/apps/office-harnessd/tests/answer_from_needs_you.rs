@@ -590,7 +590,7 @@ fn shows_a_question_until_released(records: &Path, name: &str) -> String {
 /// The one script of the agents that the server leaves: it works
 /// until the server is killed, and a continued run takes the line. Each agent
 /// runs in its own folder, whose name with `.typed` is the file of its line.
-const WORKS_AND_TAKES_THE_LINE_WHEN_CONTINUED: &str = "if [ \"$1\" = --resume ]; then echo ready; stty raw echo; cat >> \"$PWD.typed\"; else while :; do echo tick; sleep 0.1; done; fi";
+const WORKS_AND_TAKES_THE_LINE_WHEN_CONTINUED: &str = "if [ \"$1\" = --resume ]; then echo ready; stty raw echo; cat >> \"$PWD.typed\"; else while :; do n=$((n+1)); echo tick $n; sleep 0.1; done; fi";
 
 // What the typed line holds.
 

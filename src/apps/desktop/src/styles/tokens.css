@@ -76,6 +76,16 @@
   --iso-carpet: #4a3c2f;
   --iso-shadow: #2c241c;
   --iso-glass: #5a7a88;
+  /* The window sky stays near the back wall in lightness (0092/D15). */
+  --iso-sky-day: #48627a;
+  --iso-sky-night: #1e2533;
+  --iso-sky-cloud: #5e758a;
+  /*
+   * The look of the night (0092): the glow of a lit lamp, and the ink of the
+   * Needs you ring and badge, which lies on the scene in every look.
+   */
+  --iso-lamp-glow: #ffc66b;
+  --acc-ring: #fff0cc;
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */
@@ -143,4 +153,9 @@
   --iso-carpet: #cfa982;
   --iso-shadow: #c4a886;
   --iso-glass: #a0c8d7;
+  --iso-sky-day: #b3bfc8;
+  --iso-sky-night: #5d6985;
+  --iso-sky-cloud: #d6dde2;
+  --iso-lamp-glow: #ffb347;
+  --acc-ring: #452800;
 }

@@ -194,3 +194,72 @@ export async function expectSaidOnce(page: Page, text: string): Promise<void> {
   await page.waitForTimeout(SECOND_ANNOUNCEMENT_MS);
   expect(await timesSaid(page, text)).toBe(1);
 }
+
+/** Counts the display frames in which the page drew with WebGL, with no hook in the app. */
+export async function countDrawnFrames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const counter = window as unknown as {
+      displayFrame: number;
+      drawnFrames: Set<number>;
+    };
+    counter.displayFrame = 0;
+    counter.drawnFrames = new Set();
+    const tick = () => {
+      counter.displayFrame += 1;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const drawCalls = [
+      "drawElements",
+      "drawArrays",
+      "drawElementsInstanced",
+      "drawArraysInstanced",
+    ];
+    const prototypes = [
+      WebGLRenderingContext.prototype,
+      WebGL2RenderingContext.prototype,
+    ] as unknown as Record<string, (...args: unknown[]) => unknown>[];
+    for (const prototype of prototypes) {
+      for (const name of drawCalls) {
+        const original = prototype[name];
+        if (typeof original !== "function") continue;
+        prototype[name] = function (this: unknown, ...args: unknown[]) {
+          counter.drawnFrames.add(counter.displayFrame);
+          return original.apply(this, args);
+        };
+      }
+    }
+  });
+}
+
+export const drawnFrameCount = (page: Page): Promise<number> =>
+  page.evaluate(
+    () => (window as unknown as { drawnFrames: Set<number> }).drawnFrames.size,
+  );
+
+/** The frames drawn in `windowMs` from now. */
+export async function framesDrawnIn(
+  page: Page,
+  windowMs: number,
+): Promise<number> {
+  const before = await drawnFrameCount(page);
+  await page.waitForTimeout(windowMs);
+  return (await drawnFrameCount(page)) - before;
+}
+
+/** Keeps the drawing of each WebGL canvas, so a test can read it after the frame. */
+export async function keepDrawings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      attributes?: Record<string, unknown>,
+    ) {
+      const kept = type.startsWith("webgl")
+        ? { ...attributes, preserveDrawingBuffer: true }
+        : attributes;
+      return original.call(this, type, kept);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+}

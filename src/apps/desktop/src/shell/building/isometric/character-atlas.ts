@@ -10,6 +10,8 @@ import {
 import {
   EYE_STROKE_WIDTH,
   INK,
+  SLEEP_HALO_INK,
+  SLEEP_HALO_WIDTH,
   SLEEP_STROKE_WIDTH,
   WHITE,
   marksOfEye,
@@ -134,8 +136,8 @@ export interface ArtBox {
  * with their strokes (the spec checks it against the art files).
  */
 export const CROP_BOX: ArtBox = { x: 10, y: 1, width: 44, height: 46 };
-/** The sleep signs of the anchors with their strokes. */
-export const SLEEP_SIGN_BOX: ArtBox = { x: 43, y: 4, width: 16, height: 16 };
+/** The sleep signs of the anchors with their strokes and their dark rims. */
+export const SLEEP_SIGN_BOX: ArtBox = { x: 42, y: 3, width: 18, height: 18 };
 /** Both eyes of the anchors in every form, with their strokes. */
 export const EYES_BOX: ArtBox = { x: 20, y: 21, width: 24, height: 12 };
 /** The body of the art without its feature; a solid mascot has its size on screen. */
@@ -252,7 +254,10 @@ function sleepSignSvgOf(): string {
   const paths = sleepSignPathsOf(EYE_ANCHORS.general.sleepSign)
     .map((d) => `<path d="${d}"/>`)
     .join("");
-  return `<g fill="none" stroke="${WHITE}" stroke-width="${SLEEP_STROKE_WIDTH}" stroke-linecap="round">${paths}</g>`;
+  const zeds = (ink: string, width: number) =>
+    `<g fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
+  const rimWidth = SLEEP_STROKE_WIDTH + 2 * SLEEP_HALO_WIDTH;
+  return zeds(SLEEP_HALO_INK, rimWidth) + zeds(WHITE, SLEEP_STROKE_WIDTH);
 }
 
 /**

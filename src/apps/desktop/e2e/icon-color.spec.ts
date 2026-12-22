@@ -226,7 +226,7 @@ test.describe("App icon color card", () => {
     ]);
     await expect(
       page.getByText(
-        "Light or dark, and the colors of the app icon and the window.",
+        "Light or dark, the light of the office, and the colors of the app icon and the window.",
       ),
     ).toBeVisible();
     await expect(card.getByText(INSTALLED_ICON_TEXT)).toBeVisible();

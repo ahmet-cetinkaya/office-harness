@@ -64,6 +64,12 @@ pub enum AgentError {
     PersonaControlCharacter,
     #[error("A persona has at most 2,000 characters")]
     PersonaTooLong,
+    #[error("A system prompt holds line breaks and no other control character")]
+    SystemPromptControlCharacter,
+    #[error("A system prompt has at most 4,000 characters")]
+    SystemPromptTooLong,
+    #[error("A system prompt must not be blank; restore the default instead")]
+    SystemPromptBlank,
     #[error("A guide holds line breaks and no other control character")]
     GuideControlCharacter,
     #[error("A guide has at most 4,000 characters")]

@@ -22,6 +22,7 @@ import type {
   RunRecord,
   Schedule,
 } from "../../src/modules/schedule/models/schedule";
+import { OFFICE_LIGHT_KEY } from "../../src/modules/office-light/models/office-light";
 import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import type { BriefingView } from "../../src/modules/agent/models/briefing";
@@ -421,6 +422,13 @@ export interface MockCoreOptions {
   attachmentCopyRefusal?: { code: string; message: string };
   /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
   appIconRefused?: boolean;
+  /**
+   * The Office light that the window starts with (0092/D10). "day" is the
+   * default, so a test does not meet the night look when the CI clock is in
+   * the night. A value is written only while nothing is saved, so a reload
+   * keeps a pick; `null` saves nothing, which is "Follow the time of day".
+   */
+  officeLight?: "follow" | "day" | "night" | null;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -613,6 +621,8 @@ declare global {
       references: {
         /** The office ends the first waiting references entry of the agent: it leaves the queue and the settled event is sent. */
         settle(agentId: string, outcome: string, reason?: string | null): void;
+        /** The office queues the next message, but the connection goes before its answer. */
+        loseNextAnswer(): void;
       };
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
@@ -921,6 +931,22 @@ export async function installMockCore(
       json: { message: "Not Found" },
     }),
   );
+  const officeLight =
+    options.officeLight === undefined ? "day" : options.officeLight;
+  if (officeLight !== null) {
+    await page.addInitScript(
+      ({ key, value }) => {
+        try {
+          if (window.localStorage.getItem(key) === null) {
+            window.localStorage.setItem(key, value);
+          }
+        } catch {
+          // A window without storage keeps the default look.
+        }
+      },
+      { key: OFFICE_LIGHT_KEY, value: JSON.stringify({ officeLight }) },
+    );
+  }
   await page.addInitScript((mock: SeededMockCore) => {
     const callbacks = new Map<number, (message: unknown) => void>();
     const nextIndex = new Map<number, number>();
@@ -4140,6 +4166,7 @@ export async function installMockCore(
       }
       return null;
     };
+    let isNextReferencesAnswerLost = false;
     const sendReferences = (fields: Record<string, unknown>) => {
       const agent = findAgent(fields.agent_id);
       const refusal = referencesRefusal(agent, fields);
@@ -5170,6 +5197,12 @@ export async function installMockCore(
         }
         case "agent.references.send":
           takeScriptedWaitingRefusal(kind);
+          if (isNextReferencesAnswerLost) {
+            isNextReferencesAnswerLost = false;
+            sendReferences(fields);
+            push({ status: "not_reachable" });
+            return refuse("not_connected", "the server is not connected");
+          }
           return sendReferences(fields);
         case "directive.waiting.list":
           takeScriptedWaitingRefusal(kind);
@@ -6539,6 +6572,9 @@ export async function installMockCore(
             outcome: string,
             reason: string | null = null,
           ) => settleReferences(agentId, outcome, reason),
+          loseNextAnswer: () => {
+            isNextReferencesAnswerLost = true;
+          },
         },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {

@@ -23,13 +23,23 @@ Two findings of the e2e run were fixed in the card: the text field is named by i
 - **The Details-tab check ran** after the merge of `main`, now that the 0068 desktop part is there.
 - **Not run: the real desktop app.** This machine has no GTK libraries, so the Tauri shell of the desktop app does not build here (the same limit as PR A). The card is proven in the browser build with the mock core (the e2e above) and the server is proven on the real server by the host tests above. A hands-on run of the built app needs a machine that builds the shell; `scripts/scratch-desktop.sh` runs it against a scratch office.
 - **Not run: screenshots.** None are kept in the repository. The accessibility check of each card state is in `e2e/ceo-guide.spec.ts`.
-- **Not run: the real CEO (owner only).** SC-002 and the real-program half of SC-001 and SC-004 need the owner's signed-in CLI. The exact steps are in the PR text. Until the owner has run them, those checks are not run, and the report never counts them as passed.
+- **Not run at that time: the real CEO** (see "Real-CEO checks"). SC-002 and the real-program half of SC-001 and SC-004 need the owner's signed-in CLI. The exact steps are in the PR text. Until the owner has run them, those checks are not run, and the report never counts them as passed.
 
 ## Ship step (T10)
 
 0068 shipped (#361), so the ship step ran after the merge of `main`: the four MODIFIED entries of 0068 and the entry 0049/FR-001 were compared word for word with the living text of the day (only the intended words differ) and restated in `specs/living/agent-briefing.md` and `specs/living/settings-and-about.md`; the 0073 entries were folded into `agent-briefing.md`; the spec is `shipped` and its folder is in `specs/changes/archive/`.
 
+## Real-CEO checks (2026-12-22)
+
+Signed-in `claude` CEOs against the real server in a scratch office, each in a new session, default guide.
+
+| Check | Result |
+| ----- | ------ |
+| SC-002 with the question of Deviation 3, on `main` at `8e8c5e4`, Sonnet | PASS: 5 of 5 answers hold all 5 points (what a project, team, and role are; 3 request names; what it does on its own; what it asks to confirm; what only the person does). |
+| SC-002 as first written ("what is a team here and how do you make one?"), on `d13680b`, Sonnet | FAIL: 0 of 3 answers with the default guide of that day and 0 of 10 with the changed wording that followed hold all 5 points; none says what only the person does. The question does not ask for those points. |
+| SC-004 real half, on `d13680b` | PASS: 1 of 1 briefing after a reset holds the default guide, and 1 of 1 after a custom save holds the custom guide. |
+
 ## Open
 
-- **The owner checks with a real CEO.** SC-002 (10 runs, scored on 5 points) and the real-program halves of SC-001 and SC-004 need the owner's signed-in CLI and did not run. They are recorded as a Gap in the living spec, never as passed. A failed point revises the wording of the default guide and raises its version.
+- **The real desktop app.** The card was not seen in a running desktop app.
 - **macOS and Windows.** Playwright runs on Linux only here; CI covers the Rust gates on all three systems.

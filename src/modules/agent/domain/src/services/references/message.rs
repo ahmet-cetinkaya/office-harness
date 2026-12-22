@@ -16,6 +16,11 @@ const NOTE_PREFIX: &str = " note: ";
 const SHORT_COMMIT_CHARS: usize = 7;
 const AT_FORM_PROGRAM: &str = "claude";
 const MODE_SWITCH_CHARACTERS: [char; 3] = ['!', '/', '#'];
+/// The characters that show nothing and that neither `trim` nor the visible
+/// form handles: a CLI that drops them reads the character after them first.
+const INVISIBLE_CHARACTERS: [char; 8] = [
+    '\u{00AD}', '\u{180E}', '\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{3164}', '\u{FEFF}',
+];
 const QUOTE: char = '"';
 const ESCAPE: char = '\\';
 
@@ -128,9 +133,13 @@ pub fn references_message(
 }
 
 /// The typed line begins with the message, and a CLI reads `!`, `/` or `#`
-/// there as a shell command, a slash command or a memory note.
+/// there as a shell command, a slash command or a memory note. Characters that
+/// show nothing do not hide it.
 fn starts_with_mode_switch(text: &str) -> bool {
-    text.trim_start().starts_with(MODE_SWITCH_CHARACTERS)
+    text.trim_start_matches(|character: char| {
+        character.is_whitespace() || INVISIBLE_CHARACTERS.contains(&character)
+    })
+    .starts_with(MODE_SWITCH_CHARACTERS)
 }
 
 fn check_length(line: String) -> Result<String, MessageRefusal> {
