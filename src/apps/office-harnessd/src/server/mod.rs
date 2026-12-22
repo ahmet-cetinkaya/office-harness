@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod agent_attachments;
 mod agent_board;
 mod agent_call;
 mod agent_confirmations;
@@ -58,6 +59,7 @@ mod template_requests;
 mod terminal_requests;
 mod unclean_stop;
 mod upgrade_check;
+mod upload_registry;
 mod waiting_requests;
 
 pub use agent_call::recorded_and_published;

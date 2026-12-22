@@ -21,7 +21,7 @@ export const RULE_TOO_LONG = "A guide has at most 4,000 characters";
 export const RULE_BLANK = "A guide cannot be blank";
 
 export const GUIDE_SUMMARY =
-  "What every CEO is told about the office, after the facts of its briefing.";
+  "What every CEO is told about the office, first in its briefing.";
 export const GUIDE_HELP_TEXT =
   "The guide teaches each CEO what the office is, which requests it may send, what it does on its own, what it asks you to confirm, and what only you do. Each CEO gets it at its start and each running CEO gets a change within seconds.";
 export const APPROVAL_RISK_TEXT =

@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use board_application::common::errors::BoardApplicationError;
+use std::sync::Arc;
+
+use board_application::common::interfaces::AttachmentFiles;
 use board_application::services::{
-    AddComment, AddCommentInput, ClearGoneLinks, CreateCard, CreateCardInput, DeleteCard,
-    DeleteCardInput, DeleteComment, DeleteCommentInput, EditComment, EditCommentInput, GetCard,
-    ListBoard, MoveCard, MoveCardInput, UpdateCard, UpdateCardInput,
+    AddComment, AddCommentInput, BeginUpload, ClearGoneLinks, CreateCard, CreateCardInput,
+    DeleteAttachment, DeleteCard, DeleteCardInput, DeleteComment, DeleteCommentInput, EditComment,
+    EditCommentInput, FinishUpload, GetCard, ListBoard, MoveCard, MoveCardInput, ReadAttachment,
+    RecordAttachmentCopy, UpdateCard, UpdateCardInput, WriteUploadPart,
 };
 use board_domain::{CardId, CardStatus, CommentId};
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
+use super::attachment_handlers::is_attachment_request;
 use super::handler_error::HandlerError;
+use super::open_uploads::OpenUploads;
 use super::requester::Requester;
 use crate::contracts::{
     COMMENT_ADD, COMMENT_DELETE, COMMENT_EDIT, CREATE, CommentAddFields, CommentDeleteFields,
@@ -18,9 +24,9 @@ use crate::contracts::{
     MoveFields, UPDATE, UpdateFields,
 };
 use crate::mappings::{
-    activity_added_event, activity_json, card_changed_event, card_deleted_event, card_json,
-    card_summary_for_window_json, card_summary_json, comment_changed_event, comment_deleted_event,
-    comment_json,
+    activity_added_event, activity_json, attachment_json, card_changed_event, card_deleted_event,
+    card_json, card_summary_for_window_json, card_summary_json, comment_changed_event,
+    comment_deleted_event, comment_json,
 };
 
 const AGENT_COMMENT_CHANGE_REFUSAL: &str = "an agent may not edit or delete a comment";
@@ -33,7 +39,8 @@ pub const REQUEST_PREFIX: &str = "board.";
 /// it, and the disk failure text when the disk is at fault. `kept` is true
 /// when the request changed the board: a no-change answer, a repeated create,
 /// a read, and every refusal keep nothing. `deleted_title` names the card of
-/// a kept delete.
+/// a kept delete. `warnings` are the failures that did not stop the change,
+/// for the host to log.
 #[derive(Debug)]
 pub struct Handled {
     pub response: Response,
@@ -41,6 +48,7 @@ pub struct Handled {
     pub disk_failure: Option<String>,
     pub kept: bool,
     pub deleted_title: Option<String>,
+    pub warnings: Vec<String>,
 }
 
 /// What a clear of gone links did: one event per cleared card, the disk
@@ -53,18 +61,42 @@ pub struct Cleared {
     pub failure: Option<String>,
 }
 
-struct Success {
-    result: Value,
-    events: Vec<Event>,
-    deleted_title: Option<String>,
+/// The answer of a request that ran: the success or the failure as `Handled`.
+pub(super) fn into_handled(id: u32, outcome: Result<Success, HandlerError>) -> Handled {
+    match outcome {
+        Ok(success) => Handled {
+            response: Response::success(id, success.result),
+            kept: !success.events.is_empty(),
+            events: success.events,
+            disk_failure: None,
+            deleted_title: success.deleted_title,
+            warnings: success.warnings,
+        },
+        Err(error) => Handled {
+            response: Response::failure_with_fields(id, error.code, error.message, error.fields),
+            events: Vec::new(),
+            disk_failure: error.disk_failure,
+            kept: false,
+            deleted_title: None,
+            warnings: Vec::new(),
+        },
+    }
+}
+
+pub(super) struct Success {
+    pub(super) result: Value,
+    pub(super) events: Vec<Event>,
+    pub(super) deleted_title: Option<String>,
+    pub(super) warnings: Vec<String>,
 }
 
 impl Success {
-    fn read(result: Value) -> Self {
+    pub(super) fn read(result: Value) -> Self {
         Self {
             result,
             events: Vec::new(),
             deleted_title: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -73,6 +105,7 @@ impl Success {
             result,
             events: event.into_iter().collect(),
             deleted_title: None,
+            warnings: Vec::new(),
         }
     }
 }
@@ -89,12 +122,21 @@ pub struct BoardUseCases {
     pub edit_comment: EditComment,
     pub delete_comment: DeleteComment,
     pub clear: ClearGoneLinks,
+    pub read_attachment: ReadAttachment,
+    pub begin_upload: BeginUpload,
+    pub write_upload_part: WriteUploadPart,
+    pub finish_upload: FinishUpload,
+    pub delete_attachment: DeleteAttachment,
+    pub record_copy: RecordAttachmentCopy,
+    /// The files, for the part file of an upload that the connection cannot
+    /// hold.
+    pub files: Arc<dyn AttachmentFiles>,
 }
 
 /// The handlers of the `board.*` requests. They block, so the host runs them
 /// on a blocking thread.
 pub struct BoardHandlers {
-    cases: BoardUseCases,
+    pub(super) cases: BoardUseCases,
 }
 
 impl BoardHandlers {
@@ -103,30 +145,16 @@ impl BoardHandlers {
         Self { cases }
     }
 
+    /// Answers a request. `uploads` are the uploads that the connection of
+    /// the request has open; only the attachment requests use them.
     #[must_use]
-    pub fn handle(&self, request: &Request, requester: &Requester) -> Handled {
-        let id = request.id;
-        match self.route(request, requester) {
-            Ok(success) => Handled {
-                response: Response::success(id, success.result),
-                kept: !success.events.is_empty(),
-                events: success.events,
-                disk_failure: None,
-                deleted_title: success.deleted_title,
-            },
-            Err(error) => Handled {
-                response: Response::failure_with_fields(
-                    id,
-                    error.code,
-                    error.message,
-                    error.fields,
-                ),
-                events: Vec::new(),
-                disk_failure: error.disk_failure,
-                kept: false,
-                deleted_title: None,
-            },
-        }
+    pub fn handle(
+        &self,
+        request: &Request,
+        requester: &Requester,
+        uploads: &dyn OpenUploads,
+    ) -> Handled {
+        into_handled(request.id, self.route(request, requester, uploads))
     }
 
     /// Clears the links to an agent or a project that the office no longer
@@ -166,7 +194,15 @@ impl BoardHandlers {
         }
     }
 
-    fn route(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
+    fn route(
+        &self,
+        request: &Request,
+        requester: &Requester,
+        uploads: &dyn OpenUploads,
+    ) -> Result<Success, HandlerError> {
+        if is_attachment_request(&request.kind) {
+            return self.route_attachment(request, requester, uploads);
+        }
         let refused =
             |error: BoardApplicationError| HandlerError::from_application(error, requester);
         match request.kind.as_str() {
@@ -217,6 +253,15 @@ impl BoardHandlers {
                     .collect::<Vec<_>>()
             );
             result["activity_trimmed"] = json!(page.activity.trimmed);
+            result["attachments"] = json!(
+                self.cases
+                    .read_attachment
+                    .list(page.card.id)
+                    .map_err(|error| HandlerError::from_application(error, requester))?
+                    .iter()
+                    .map(|stored| attachment_json(&stored.attachment, stored.is_missing))
+                    .collect::<Vec<_>>()
+            );
         }
         Ok(Success::read(result))
     }
@@ -323,10 +368,16 @@ impl BoardHandlers {
                 expected_version: fields.expected_version,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        let event = card_deleted_event(&removed, &requester.changer());
+        let card = removed.card;
+        let event = card_deleted_event(&card, &requester.changer());
         Ok(Success {
-            deleted_title: Some(removed.title.as_str().to_owned()),
-            ..Success::changed(json!({"card_id": removed.id.to_string()}), Some(event))
+            deleted_title: Some(card.title.as_str().to_owned()),
+            warnings: removed
+                .unremoved_files
+                .iter()
+                .map(|id| format!("the attachment file {id} of a deleted card was not removed"))
+                .collect(),
+            ..Success::changed(json!({"card_id": card.id.to_string()}), Some(event))
         })
     }
 }
@@ -338,7 +389,7 @@ impl BoardHandlers {
         requester: &Requester,
     ) -> Result<Success, HandlerError> {
         let fields = CommentAddFields::read(&request.fields).map_err(HandlerError::invalid)?;
-        let comment = self
+        let added = self
             .cases
             .add_comment
             .run(&AddCommentInput {
@@ -347,11 +398,16 @@ impl BoardHandlers {
                 author: requester.comment_author(),
                 mention_ids: Vec::new(),
                 required_assignee: requester.required_assignee(),
+                request_key: fields.request_key,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
+        let event = (!added.repeated).then(|| comment_changed_event(&added.comment));
         Ok(Success::changed(
-            json!({"comment": comment_json(&comment)}),
-            Some(comment_changed_event(&comment)),
+            json!({
+                "comment": comment_json(&added.comment),
+                "repeated": added.repeated,
+            }),
+            event,
         ))
     }
 
@@ -399,6 +455,7 @@ impl BoardHandlers {
                 activity_added_event(comment.card_id, &removed.activity),
             ],
             deleted_title: None,
+            warnings: Vec::new(),
         })
     }
 }
@@ -421,7 +478,7 @@ fn parse_comment_id(text: &str) -> Result<CommentId, HandlerError> {
 
 /// Reads a card id in its standard text only, so an id has one spelling on
 /// the wire.
-fn parse_card_id(text: &str) -> Result<CardId, HandlerError> {
+pub(super) fn parse_card_id(text: &str) -> Result<CardId, HandlerError> {
     text.parse::<CardId>()
         .ok()
         .filter(|id| id.to_string() == text)

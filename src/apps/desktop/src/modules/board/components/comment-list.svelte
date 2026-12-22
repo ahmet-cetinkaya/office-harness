@@ -16,6 +16,7 @@
     onEdit: (comment: Comment, text: string) => Promise<CommentOutcome>;
     onDelete: (comment: Comment) => Promise<CommentDeleteOutcome>;
     onOpenLink: (address: string) => void;
+    onFiles: (files: File[]) => void;
     onDraftChange: (boxId: string, hasDraft: boolean) => void;
     /** Moves focus to the box that adds a comment. */
     focusBox: () => void;
@@ -26,6 +27,7 @@
     onEdit,
     onDelete,
     onOpenLink,
+    onFiles,
     onDraftChange,
     focusBox,
   }: Props = $props();
@@ -145,6 +147,7 @@
             isFocusedOnOpen
             {onDraftChange}
             {onOpenLink}
+            {onFiles}
           />
         {:else}
           <div data-part="comment-text">

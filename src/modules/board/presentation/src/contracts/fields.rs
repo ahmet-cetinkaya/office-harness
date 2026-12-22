@@ -26,6 +26,15 @@ impl Fields<'_> {
             .ok_or_else(|| format!("{name} must be a whole number"))
     }
 
+    /// # Errors
+    /// The field is missing, is not a whole number, or is negative.
+    pub fn required_count(&self, name: &str) -> Result<u64, String> {
+        self.0
+            .get(name)
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("{name} must be a whole number that is not negative"))
+    }
+
     /// A text that may be left out: `None` when it is absent.
     ///
     /// # Errors

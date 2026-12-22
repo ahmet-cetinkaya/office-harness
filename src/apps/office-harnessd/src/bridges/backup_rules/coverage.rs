@@ -328,6 +328,13 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     // was not kept.
     ("board_comments", HISTORY),
     ("board_activity", HISTORY),
+    // The files are not in the backup either, so the rows stay with them.
+    (
+        "board_attachments",
+        TableCoverage::NotCarried(
+            "the attached files stay with this office; no row or file is exported",
+        ),
+    ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),
     ("secret_store", SECRET_TABLE),
@@ -424,6 +431,10 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
     (
         "MOVED-private-files.txt",
         Coverage::NotCarried("a note that names the private folder"),
+    ),
+    (
+        "attachments",
+        Coverage::NotCarried("the files that are attached to cards stay with this office"),
     ),
     ("hooks", OFFICE_FILE),
     ("bin", OFFICE_FILE),

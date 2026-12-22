@@ -331,7 +331,12 @@ pub fn start_with(
         Arc::clone(&agent_bridge_store),
         Arc::new(ProjectRepository::new(connection.clone())),
     );
-    let board = build_board_services(connection.handle(), Arc::new(board_directory));
+    let board = build_board_services(
+        connection.handle(),
+        Arc::new(board_directory),
+        config.attachments_folder_path(),
+        log,
+    )?;
     let backup = build_backup_services(
         &connection,
         Arc::clone(&hierarchy.holds),

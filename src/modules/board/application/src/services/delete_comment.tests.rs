@@ -41,8 +41,10 @@ fn removes_the_comment_and_returns_it_as_it_was() {
             author: CommentAuthor::Person,
             mention_ids: Vec::new(),
             required_assignee: None,
+            request_key: None,
         })
-        .expect("add");
+        .expect("add")
+        .comment;
     let removed = delete
         .run(&DeleteCommentInput {
             id: added.id,
@@ -65,8 +67,10 @@ fn a_second_delete_answers_comment_gone() {
             author: CommentAuthor::Person,
             mention_ids: Vec::new(),
             required_assignee: None,
+            request_key: None,
         })
-        .expect("add");
+        .expect("add")
+        .comment;
     let input = DeleteCommentInput {
         id: added.id,
         remover: Changer::Person,

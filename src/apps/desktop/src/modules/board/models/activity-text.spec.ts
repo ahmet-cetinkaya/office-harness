@@ -76,6 +76,35 @@ describe("activity text", () => {
     ).toBe("You removed the comment by Ada");
   });
 
+  test("an attachment added, removed, or copied by an agent names the file", () => {
+    expect(
+      activityText(
+        entry({ kind: "attachment_added", newValue: "plan.png" }),
+        NAMES,
+      ),
+    ).toBe("You added the attachment plan.png");
+    expect(
+      activityText(
+        entry({
+          kind: "attachment_removed",
+          oldValue: "plan.png",
+          actor: { kind: "agent", name: "Ada" },
+        }),
+        NAMES,
+      ),
+    ).toBe("Ada removed the attachment plan.png");
+    expect(
+      activityText(
+        entry({
+          kind: "attachment_copied",
+          newValue: "plan.png",
+          actor: { kind: "agent", name: "Ada" },
+        }),
+        NAMES,
+      ),
+    ).toBe("Ada got a copy of the attachment plan.png");
+  });
+
   test("the office and the missing history have their own words", () => {
     expect(
       activityText(

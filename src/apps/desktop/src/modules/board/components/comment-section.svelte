@@ -17,6 +17,8 @@
     onKept: (comment: Comment) => void;
     onRemoved: (commentId: string) => void;
     onOpenLink: (address: string) => void;
+    /** Called with the files that are pasted or dropped into a comment box. */
+    onFiles: (files: File[]) => void;
     onDraftChange: (boxId: string, hasDraft: boolean) => void;
   }
 
@@ -27,6 +29,7 @@
     onKept,
     onRemoved,
     onOpenLink,
+    onFiles,
     onDraftChange,
   }: Props = $props();
 
@@ -66,6 +69,7 @@
     onEdit={edit}
     onDelete={remove}
     {onOpenLink}
+    {onFiles}
     {onDraftChange}
     {focusBox}
   />
@@ -83,6 +87,7 @@
       isPostingOff={isCapReached}
       {onDraftChange}
       {onOpenLink}
+      {onFiles}
     />
   </div>
 </section>

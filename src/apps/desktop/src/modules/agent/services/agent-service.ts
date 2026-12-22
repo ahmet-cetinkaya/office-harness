@@ -19,6 +19,7 @@ import {
 import { readBriefing } from "../models/briefing";
 import type { DefinitionChanges } from "../models/definition";
 import { readPendingChange } from "../models/pending-change";
+import type { SystemPromptView } from "../models/system-prompt";
 import {
   readDeleteResult,
   type DeleteResult,
@@ -135,6 +136,25 @@ export function createAgentService(client: CoreClient) {
     /** The Briefing section of an agent; null for an answer of another shape (0068 D14). */
     briefing: async (agentId: string) =>
       readBriefing(await send("agent.briefing.get", { agent_id: agentId })),
+    /** The system prompt of an agent; each of the four requests answers with it (0079 contract). */
+    systemPrompt: async (agentId: string) =>
+      (await send("agent.system_prompt.get", {
+        agent_id: agentId,
+      })) as SystemPromptView,
+    setSystemPrompt: async (agentId: string, text: string) =>
+      (await send("agent.system_prompt.set", {
+        agent_id: agentId,
+        text,
+      })) as SystemPromptView,
+    restoreSystemPrompt: async (agentId: string) =>
+      (await send("agent.system_prompt.restore", {
+        agent_id: agentId,
+      })) as SystemPromptView,
+    setExpertMode: async (agentId: string, isOn: boolean) =>
+      (await send("agent.expert_mode.set", {
+        agent_id: agentId,
+        is_on: isOn,
+      })) as SystemPromptView,
     /** The own change that waits for the agent to stop (0074). */
     pendingChange: async (agentId: string) =>
       readPendingChange(

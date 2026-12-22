@@ -106,6 +106,23 @@ pub(super) fn get(
         .transpose()
 }
 
+pub(super) fn find_by_key(
+    connection: &Connection,
+    card_id: CardId,
+    request_key: &str,
+) -> Result<Option<Comment>, BoardApplicationError> {
+    connection
+        .query_row(
+            &format!("{SELECT_COMMENT} WHERE card_id = ?1 AND request_key = ?2"),
+            params![card_id.to_string(), request_key],
+            CommentRow::read,
+        )
+        .optional()
+        .map_err(|error| storage_failure(&error))?
+        .map(CommentRow::into_comment)
+        .transpose()
+}
+
 pub(super) fn insert(
     connection: &Connection,
     comment: &NewComment,
@@ -117,8 +134,8 @@ pub(super) fn insert(
         .execute(
             &format!(
                 "INSERT INTO board_comments (id, card_id, text, author, author_agent_id, \
-                 author_name, created_at, mention_ids) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW_MILLIS}, ?7)"
+                 author_name, created_at, mention_ids, request_key) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW_MILLIS}, ?7, ?8)"
             ),
             params![
                 id,
@@ -128,6 +145,7 @@ pub(super) fn insert(
                 comment.author.agent_id(),
                 comment.author.name(),
                 mention_ids,
+                comment.request_key,
             ],
         )
         .map_err(|error| storage_failure(&error))?;

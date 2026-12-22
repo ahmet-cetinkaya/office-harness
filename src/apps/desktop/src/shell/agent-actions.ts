@@ -11,6 +11,13 @@ export interface AgentActionsHost {
     showAgentTab: (tab: AgentTab) => void;
   };
   /**
+   * Runs `leave`, which takes the Settings tab away. With unsaved settings it
+   * runs only once the person agrees to discard them.
+   */
+  leaveSettings: (leave: () => void) => void;
+  /** Whether Needs you has an agent to take. */
+  hasNextThatNeedsYou: () => boolean;
+  /**
    * Takes the agent at the top of Needs you, or null when there is none
    * (the list then says so). The item leaves the list at once.
    */
@@ -29,11 +36,17 @@ export interface AgentActionsHost {
 /**
  * The ways to put an agent in the agent region (0031 D8). Opening reads the
  * agent's notifications, which removes its Needs you item; selecting and
- * leaving the item alone is the one difference.
+ * leaving the item alone is the one difference. Each of them is a person's
+ * act, so it asks before unsaved settings go; a restore, a deletion, and an
+ * archive change the window state themselves and never wait for an answer.
  */
 export function createAgentActions(host: AgentActionsHost) {
   /** Shows the agent's terminal with focus; the middle view stays. */
   function open(agentId: string, origin: Origin | null = null): void {
+    host.leaveSettings(() => openNow(agentId, origin));
+  }
+
+  function openNow(agentId: string, origin: Origin | null): void {
     const { selectedAgentId, agentTab } = host.window.state;
     const wasTerminalShown =
       selectedAgentId === agentId && agentTab === "terminal";
@@ -45,12 +58,23 @@ export function createAgentActions(host: AgentActionsHost) {
 
   /** The jump and "Next that needs you": opens the top agent, if any. */
   function openNextThatNeedsYou(): void {
+    // The question comes before the take, so that Cancel keeps the item.
+    if (host.hasNextThatNeedsYou()) host.leaveSettings(takeAndOpenNext);
+    else takeAndOpenNext();
+  }
+
+  function takeAndOpenNext(): void {
     const agentId = host.takeNextThatNeedsYou();
-    if (agentId !== null) open(agentId);
+    if (agentId !== null) openNow(agentId, null);
   }
 
   /** Shows the agent on the tab that shows; focus and its item stay. */
   function select(agentId: string): void {
+    if (agentId === host.window.state.selectedAgentId) selectNow(agentId);
+    else host.leaveSettings(() => selectNow(agentId));
+  }
+
+  function selectNow(agentId: string): void {
     host.window.selectAgent(agentId);
     host.selectInOffice(agentId);
   }

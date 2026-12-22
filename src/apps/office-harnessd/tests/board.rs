@@ -396,8 +396,13 @@ async fn serve_with_a_full_disk() -> ServingOffice {
     connection
         .execute_batch(&format!("PRAGMA max_page_count = {pages}"))
         .expect("cap");
-    office.services.board =
-        build_board_services(Arc::new(Mutex::new(connection)), Arc::new(EmptyOffice));
+    office.services.board = build_board_services(
+        Arc::new(Mutex::new(connection)),
+        Arc::new(EmptyOffice),
+        office.config.attachments_folder_path(),
+        &office.log,
+    )
+    .expect("board services");
     drop(office.server.take());
     let server = Server::bind(
         &office.config,
@@ -410,6 +415,29 @@ async fn serve_with_a_full_disk() -> ServingOffice {
     office.port = server.port();
     office.server = Some(server);
     serve_bound(office)
+}
+
+#[tokio::test]
+async fn the_start_sweep_removes_an_orphan_file_and_a_part_file() {
+    let office = bind_office(ServerOptions::default()).await;
+    let folder = office.config.attachments_folder_path();
+    std::fs::create_dir_all(&folder).expect("folder");
+    let orphan = folder.join("11111111-1111-4111-8111-111111111111");
+    let part = folder.join("22222222-2222-4222-8222-222222222222.part");
+    std::fs::write(&orphan, b"no row").expect("orphan");
+    std::fs::write(&part, b"unfinished").expect("part file");
+    let connection = bootstrap::open_database(&office.config.database_path()).expect("database");
+
+    build_board_services(
+        Arc::new(Mutex::new(connection)),
+        Arc::new(EmptyOffice),
+        folder,
+        &office.log,
+    )
+    .expect("board services");
+
+    assert!(!orphan.exists());
+    assert!(!part.exists());
 }
 
 #[tokio::test]

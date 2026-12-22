@@ -118,7 +118,7 @@ impl CreateCard {
     }
 }
 
-fn request_key_rule(request_key: &str) -> Option<BoardRule> {
+pub(super) fn request_key_rule(request_key: &str) -> Option<BoardRule> {
     let rule = if request_key.trim().is_empty() {
         TextRule::Blank
     } else if request_key.chars().count() > REQUEST_KEY_MAX_CHARS {

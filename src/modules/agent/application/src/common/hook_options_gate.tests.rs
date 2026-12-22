@@ -213,7 +213,7 @@ fn a_pre_release_of_the_oldest_checked_counts_as_below_it() {
 
 #[test]
 fn a_version_above_the_newest_checked_gives_the_newer_reason_and_no_second_run() {
-    let rig = Rig::new();
+    let rig = Rig::new().checked_up_to(CliVersion::new(0, 166, 0));
     rig.version_now("codex-cli 0.166.1");
 
     assert_eq!(rig.decide(), refused(NEWER_REASON));
@@ -222,7 +222,7 @@ fn a_version_above_the_newest_checked_gives_the_newer_reason_and_no_second_run()
 
 #[test]
 fn a_pre_release_of_the_next_release_is_above_the_newest_checked() {
-    let rig = Rig::new();
+    let rig = Rig::new().checked_up_to(CliVersion::new(0, 166, 0));
     rig.version_now("codex-cli 0.166.1-alpha.1");
 
     assert!(

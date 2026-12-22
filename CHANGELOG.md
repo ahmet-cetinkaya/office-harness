@@ -25,6 +25,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
 - A task board for you and for CEO and team lead agents.
 - A guide to the office for each CEO agent, the first text of its briefing. You read it in the "CEO guide" card of Settings, change it only after a confirmation, and restore the default at any time.
+- A system prompt for each agent, the first text of its briefing, with a default for the CEO, team lead, and member roles. You read it in the Settings tab of the agent, change it for that agent after you turn on Expert mode, and restore the default at any time.
 - Schedules that send a directive or start a new temporary agent at a set time.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
 - Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
@@ -46,6 +47,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 

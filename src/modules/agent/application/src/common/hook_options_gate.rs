@@ -33,7 +33,7 @@ const OLDEST_CHECKED_VERSION: CliVersion = CliVersion::new(0, 166, 0);
 /// The newest release whose status options were checked. A newer release
 /// runs without them until an office release raises this constant, after
 /// the check of the bump procedure passed on it.
-pub const CHECKED_UP_TO: CliVersion = CliVersion::new(0, 166, 0);
+pub const CHECKED_UP_TO: CliVersion = CliVersion::new(0, 177, 4);
 
 /// How long the whole check may run: the version question and the question
 /// whether the CLI loads the options.

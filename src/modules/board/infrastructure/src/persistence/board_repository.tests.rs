@@ -3,12 +3,18 @@
 use std::path::Path;
 
 use board_domain::{
-    ACTIVITY_CAP, ActivityKind, CARD_CAP, CommentAuthor, CommentText, NOTE_MAX_CHARS,
-    TITLE_MAX_CHARS,
+    ACTIVITY_CAP, ActivityKind, AttachmentKind, AttachmentName, CARD_CAP, CommentAuthor,
+    CommentText, NOTE_MAX_CHARS, TITLE_MAX_CHARS,
 };
+
+use board_application::common::models::NewAttachment;
+use board_domain::AttachmentId;
 
 use super::*;
 use crate::persistence::{LEDGER_TABLE, SCRIPTS};
+
+/// Script four, `0004_card_comments_activity.sql`, starts the history.
+const HISTORY_SCRIPT_INDEX: usize = 3;
 
 fn open(path: &Path) -> Connection {
     let connection = Connection::open(path).expect("open");
@@ -60,9 +66,9 @@ fn memory_repository() -> BoardRepository {
 }
 
 #[test]
-fn the_ledger_has_its_own_name_and_four_scripts() {
+fn the_ledger_has_its_own_name_and_six_scripts() {
     assert_eq!(LEDGER_TABLE, "board_schema_version");
-    assert_eq!(SCRIPTS.len(), 4);
+    assert_eq!(SCRIPTS.len(), 6);
 }
 
 #[test]
@@ -333,7 +339,9 @@ fn a_database_at_script_one_upgrades_with_the_person_as_changer() {
         .expect("old card");
     connection.execute_batch(SCRIPTS[1]).expect("script two");
     connection.execute_batch(SCRIPTS[2]).expect("script three");
-    connection.execute_batch(SCRIPTS[3]).expect("script four");
+    for script in &SCRIPTS[3..] {
+        connection.execute_batch(script).expect("later script");
+    }
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let card = repository
         .get(CardId::from_u128(1))
@@ -468,6 +476,14 @@ fn new_comment(card_id: CardId, text: &str) -> NewComment {
         text: CommentText::parse(text).expect("text"),
         author: CommentAuthor::Person,
         mention_ids: Vec::new(),
+        request_key: None,
+    }
+}
+
+fn keyed_comment(card_id: CardId, text: &str, key: &str) -> NewComment {
+    NewComment {
+        request_key: Some(key.to_owned()),
+        ..new_comment(card_id, text)
     }
 }
 
@@ -650,7 +666,8 @@ fn the_activity_is_newest_first() {
 #[test]
 fn a_card_made_before_the_script_starts_with_one_history_not_kept_entry() {
     let connection = Connection::open_in_memory().expect("open");
-    let (before, last) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    // The scripts before the one that starts the history, then that one.
+    let (before, from_history) = SCRIPTS.split_at(HISTORY_SCRIPT_INDEX);
     for script in before {
         connection.execute_batch(script).expect("migrate");
     }
@@ -661,7 +678,9 @@ fn a_card_made_before_the_script_starts_with_one_history_not_kept_entry() {
             params![CardId::from_u128(9).to_string()],
         )
         .expect("old row");
-    connection.execute_batch(last[0]).expect("last script");
+    connection
+        .execute_batch(from_history[0])
+        .expect("history script");
     let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
     let activity = repository.activity(CardId::from_u128(9)).expect("activity");
     assert_eq!(activity.entries.len(), 1);
@@ -866,4 +885,312 @@ fn the_list_and_the_card_carry_the_number_of_comments() {
     assert_eq!(counts, [(busy.id, 3), (quiet.id, 0)]);
     let card = repository.get(busy.id).expect("get").expect("card");
     assert_eq!(card.comment_count, 3);
+}
+
+#[test]
+fn a_comment_is_found_by_its_key_on_its_card_only() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other card");
+    let kept = repository
+        .add_comment(&keyed_comment(card.id, "first", "k1"))
+        .expect("comment");
+
+    assert_eq!(
+        repository.find_comment_by_key(card.id, "k1"),
+        Ok(Some(kept))
+    );
+    assert_eq!(repository.find_comment_by_key(other.id, "k1"), Ok(None));
+    assert_eq!(repository.find_comment_by_key(card.id, "k2"), Ok(None));
+}
+
+#[test]
+fn the_table_refuses_a_second_comment_with_one_key_on_a_card_but_not_on_another() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other card");
+    repository
+        .add_comment(&keyed_comment(card.id, "first", "k1"))
+        .expect("first");
+
+    let repeat = repository.add_comment(&keyed_comment(card.id, "again", "k1"));
+
+    assert!(matches!(repeat, Err(BoardApplicationError::Storage { .. })));
+    repository
+        .add_comment(&keyed_comment(other.id, "own", "k1"))
+        .expect("the other card keeps its own");
+    assert_eq!(repository.comments(card.id).expect("comments").len(), 1);
+}
+
+#[test]
+fn comments_without_a_key_do_not_collide() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    for text in ["one", "two"] {
+        repository
+            .add_comment(&new_comment(card.id, text))
+            .expect("comment");
+    }
+    assert_eq!(repository.comments(card.id).expect("comments").len(), 2);
+}
+
+fn new_attachment(card_id: CardId, number: u128, name: &str, size: u64) -> NewAttachment {
+    NewAttachment {
+        id: AttachmentId::from_u128(number),
+        card_id,
+        name: AttachmentName::parse(name).expect("name"),
+        kind: AttachmentKind::Png,
+        size,
+        author: CommentAuthor::Person,
+    }
+}
+
+#[test]
+fn an_attachment_is_kept_with_an_added_entry_and_leaves_the_card_as_it_was() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let by_agent = NewAttachment {
+        author: CommentAuthor::Agent {
+            agent_id: "agent-1".to_owned(),
+            name: "Lead".to_owned(),
+        },
+        ..new_attachment(card.id, 1, "../../x.png", 7)
+    };
+
+    let kept = repository.add_attachment(&by_agent).expect("keep");
+
+    assert_eq!(kept.attachment.name.as_str(), "../../x.png");
+    assert_eq!(kept.attachment.author, by_agent.author);
+    assert_eq!(kept.entry.kind, ActivityKind::AttachmentAdded);
+    assert_eq!(kept.entry.new_value.as_deref(), Some("../../x.png"));
+    assert_eq!(
+        kept.entry.actor,
+        Changer::Agent {
+            name: "Lead".to_owned()
+        }
+    );
+    let after = repository.get(card.id).expect("get").expect("card");
+    assert_eq!(
+        (after.version, after.revision, after.changer),
+        (card.version, card.revision, card.changer)
+    );
+}
+
+#[test]
+fn the_list_and_the_card_count_their_attachments_and_one_is_found_by_its_id() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other");
+    repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 7))
+        .expect("first");
+    repository
+        .add_attachment(&new_attachment(card.id, 2, "b.png", 7))
+        .expect("second");
+
+    let counts: Vec<(CardId, u32)> = repository
+        .list()
+        .expect("list")
+        .iter()
+        .map(|summary| (summary.id, summary.attachment_count))
+        .collect();
+    let found = repository
+        .attachment(AttachmentId::from_u128(2))
+        .expect("find");
+
+    assert_eq!(counts, vec![(card.id, 2), (other.id, 0)]);
+    assert_eq!(
+        repository
+            .get(card.id)
+            .expect("get")
+            .expect("card")
+            .attachment_count,
+        2
+    );
+    assert_eq!(found.expect("kept").name.as_str(), "b.png");
+    assert_eq!(repository.attachment(AttachmentId::from_u128(9)), Ok(None));
+}
+
+#[test]
+fn attachments_list_oldest_first_and_add_up_their_sizes() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let other = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("other");
+    for (number, name, size) in [(1, "a.png", 10), (2, "b.png", 20)] {
+        repository
+            .add_attachment(&new_attachment(card.id, number, name, size))
+            .expect("keep");
+    }
+    repository
+        .add_attachment(&new_attachment(other.id, 3, "c.png", 5))
+        .expect("keep");
+
+    let names: Vec<_> = repository
+        .attachments(card.id)
+        .expect("list")
+        .iter()
+        .map(|attachment| attachment.name.as_str().to_owned())
+        .collect();
+
+    assert_eq!(names, ["a.png", "b.png"]);
+    assert_eq!(repository.attachment_bytes(), Ok(35));
+    assert_eq!(
+        repository.attachment_ids(),
+        Ok(HashSet::from([
+            AttachmentId::from_u128(1),
+            AttachmentId::from_u128(2),
+            AttachmentId::from_u128(3)
+        ]))
+    );
+}
+
+#[test]
+fn removing_an_attachment_keeps_a_removed_entry_for_the_remover() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let kept = repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 10))
+        .expect("keep")
+        .attachment;
+
+    let removed = repository
+        .delete_attachment(kept.id, &Changer::Person)
+        .expect("delete")
+        .expect("it was there");
+
+    assert_eq!(removed.attachment, kept);
+    assert_eq!(removed.entry.kind, ActivityKind::AttachmentRemoved);
+    assert_eq!(removed.entry.old_value.as_deref(), Some("a.png"));
+    assert_eq!(repository.attachments(card.id), Ok(Vec::new()));
+    assert_eq!(
+        repository.delete_attachment(kept.id, &Changer::Person),
+        Ok(None)
+    );
+}
+
+/// Takes every new activity entry away, so the read of it after a write fails.
+fn lose_new_entries(repository: &BoardRepository) {
+    repository
+        .connection()
+        .execute_batch(
+            "CREATE TRIGGER lose_new_entries AFTER INSERT ON board_activity \
+             BEGIN DELETE FROM board_activity WHERE id = NEW.id; END",
+        )
+        .expect("trigger");
+}
+
+#[test]
+fn an_attachment_whose_entry_cannot_be_read_back_keeps_no_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    lose_new_entries(&repository);
+
+    let result = repository.add_attachment(&new_attachment(card.id, 1, "a.png", 10));
+
+    assert!(result.is_err());
+    assert_eq!(repository.attachments(card.id), Ok(Vec::new()));
+}
+
+#[test]
+fn a_removal_whose_entry_cannot_be_read_back_keeps_the_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let kept = repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 10))
+        .expect("keep")
+        .attachment;
+    lose_new_entries(&repository);
+
+    let result = repository.delete_attachment(kept.id, &Changer::Person);
+
+    assert!(result.is_err());
+    assert_eq!(repository.attachments(card.id), Ok(vec![kept]));
+}
+
+#[test]
+fn a_copy_of_an_attachment_keeps_a_copied_entry_for_the_copier_and_the_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let kept = repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 10))
+        .expect("keep")
+        .attachment;
+    let worker = Changer::Agent {
+        name: "Worker".to_owned(),
+    };
+
+    let copied = repository
+        .record_attachment_copy(kept.id, &worker, "copy-a.png")
+        .expect("record")
+        .expect("it was there");
+
+    assert_eq!(copied.attachment, kept);
+    assert_eq!(copied.entry.kind, ActivityKind::AttachmentCopied);
+    assert_eq!(copied.entry.new_value.as_deref(), Some("copy-a.png"));
+    assert_eq!(copied.entry.actor, worker);
+    assert_eq!(repository.attachments(card.id), Ok(vec![kept.clone()]));
+    assert_eq!(
+        repository.record_attachment_copy(AttachmentId::from_u128(9), &worker, "x"),
+        Ok(None)
+    );
+}
+
+#[test]
+fn deleting_a_card_removes_its_attachment_rows_only() {
+    let repository = memory_repository();
+    let doomed = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("doomed");
+    let kept = repository
+        .insert(&new_card(2, CardStatus::Todo))
+        .expect("kept");
+    repository
+        .add_attachment(&new_attachment(doomed.id, 1, "a.png", 10))
+        .expect("keep");
+    repository
+        .add_attachment(&new_attachment(kept.id, 2, "b.png", 10))
+        .expect("keep");
+
+    repository.delete(doomed.id).expect("delete");
+
+    assert_eq!(row_count(&repository, "board_attachments", doomed.id), 0);
+    assert_eq!(row_count(&repository, "board_attachments", kept.id), 1);
+}
+
+#[test]
+fn an_attachment_of_a_missing_card_is_refused_by_the_table() {
+    let repository = memory_repository();
+
+    let result = repository.add_attachment(&new_attachment(CardId::from_u128(9), 1, "a.png", 1));
+
+    assert!(matches!(result, Err(BoardApplicationError::Storage { .. })));
+    assert_eq!(repository.attachment_bytes(), Ok(0));
 }

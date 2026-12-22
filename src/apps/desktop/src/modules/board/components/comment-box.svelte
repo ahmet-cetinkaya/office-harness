@@ -24,6 +24,8 @@
      * the box empties after a kept post. */
     onCancel?: () => void;
     onOpenLink: (address: string) => void;
+    /** Called with the files that are pasted or dropped into the box. */
+    onFiles?: (files: File[]) => void;
     /** True turns Post off, with the reason shown by the caller. */
     isPostingOff?: boolean;
     /** True moves the caret into the box when it opens. */
@@ -40,6 +42,7 @@
     onSubmit,
     onCancel,
     onOpenLink,
+    onFiles,
     isPostingOff = false,
     isFocusedOnOpen = false,
     onDraftChange,
@@ -118,6 +121,7 @@
       isFocusedOnOpen={isFocusedOnOpen || isFocusedAfterPost}
       isReadOnly={isSending}
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
+      {onFiles}
       onChange={type}
       {onOpenLink}
     />

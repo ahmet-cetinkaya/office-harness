@@ -201,6 +201,8 @@
     );
   const actions = createAgentActions({
     window: windowStore,
+    leaveSettings,
+    hasNextThatNeedsYou: () => needsYouCount > 0,
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
     readNotifications: panel.notifications.readAgent,
@@ -221,28 +223,34 @@
     panel.notifications.subscribe((next) => (notificationSnapshot = next)),
   );
 
-  // A project or a team waits here while the window asks whether unsaved
-  // settings of the selected agent may go (0040 US2 scenario 5).
-  let pendingPlace = $state<SelectedPlace | null>(null);
+  // What the person asked for waits here while the window asks whether unsaved
+  // settings of the selected agent may go (0031 and 0040 US2 scenario 5).
+  let pendingLeave = $state.raw<(() => void) | null>(null);
   const unsavedAgentName = $derived(
     panel.office.snapshot.agents.find(
       (agent) => agent.id === windowStore.state.selectedAgentId,
     )?.name ?? "the agent",
   );
 
-  function selectPlace(place: SelectedPlace): void {
-    if (windowStore.state.hasUnsavedSettings) {
-      pendingPlace = place;
-      return;
-    }
-    windowStore.selectPlace(place);
+  function leaveSettings(leave: () => void): void {
+    if (windowStore.state.hasUnsavedSettings) pendingLeave = leave;
+    else leave();
   }
 
-  function discardSettingsAndSelectPlace(): void {
-    if (pendingPlace === null) return;
-    const place = pendingPlace;
-    pendingPlace = null;
-    windowStore.selectPlace(place);
+  // The open agent can go, or be archived, while the question shows; nothing
+  // is left to discard then.
+  $effect(() => {
+    if (!windowStore.state.hasUnsavedSettings) pendingLeave = null;
+  });
+
+  function discardSettingsAndLeave(): void {
+    const leave = pendingLeave;
+    pendingLeave = null;
+    leave?.();
+  }
+
+  function selectPlace(place: SelectedPlace): void {
+    leaveSettings(() => windowStore.selectPlace(place));
   }
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
@@ -513,7 +521,7 @@
   {#if isSetupOpen}
     <SetupWizard controller={panel.setup} />
   {/if}
-  {#if pendingPlace !== null}
+  {#if pendingLeave !== null}
     <ConfirmDialog
       text={{
         title: "Discard changes?",
@@ -521,8 +529,8 @@
         confirmLabel: "Discard changes",
         isDestructive: true,
       }}
-      onconfirm={discardSettingsAndSelectPlace}
-      oncancel={() => (pendingPlace = null)}
+      onconfirm={discardSettingsAndLeave}
+      oncancel={() => (pendingLeave = null)}
     />
   {/if}
 {:else}

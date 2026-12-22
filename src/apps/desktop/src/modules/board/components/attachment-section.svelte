@@ -1,0 +1,82 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { tick } from "svelte";
+  import Button from "$shared/ui/button.svelte";
+  import type { Attachment } from "../models/attachment";
+  import { createAttachmentCopies } from "../services/attachment-copies";
+  import type { BoardController } from "../state/board-controller";
+  import AttachmentList from "./attachment-list.svelte";
+  import UploadNotices from "./upload-notices.svelte";
+
+  interface Props {
+    controller: BoardController;
+    attachments: Attachment[];
+    /** The files that the office has not answered for yet. */
+    uploadingCount: number;
+    /** The refusals of the last files, each with the file and the rule. */
+    failures: string[];
+    onAdd: (files: File[]) => void;
+    /** Called with an attachment that the office removed. */
+    onRemoved: (attachmentId: string) => void;
+  }
+
+  let {
+    controller,
+    attachments,
+    uploadingCount,
+    failures,
+    onAdd,
+    onRemoved,
+  }: Props = $props();
+
+  const uid = $props.id();
+  const copies = createAttachmentCopies();
+  const HINT_TEXT = "You can also drop files on this page or paste an image.";
+
+  let picker = $state<HTMLInputElement | null>(null);
+  let addButton = $state<HTMLButtonElement | null>(null);
+
+  function pick(): void {
+    picker?.click();
+  }
+
+  function addPicked(): void {
+    if (picker === null) return;
+    onAdd([...(picker.files ?? [])]);
+    // The same file can be picked again after a refusal.
+    picker.value = "";
+  }
+
+  // The focus goes to the button that adds files once the row is gone, so it
+  // never falls to the page.
+  async function remove(attachment: Attachment): Promise<string | null> {
+    const outcome = await controller.removeAttachment(attachment.id);
+    if (!outcome.removed) return outcome.message;
+    onRemoved(attachment.id);
+    await tick();
+    addButton?.focus();
+    return null;
+  }
+</script>
+
+<section class="flex flex-col gap-3" aria-labelledby="{uid}-heading">
+  <h3 id="{uid}-heading" class="text-base font-semibold text-fg">
+    Attachments
+  </h3>
+  <AttachmentList {controller} {copies} {attachments} onRemove={remove} />
+  <UploadNotices {uploadingCount} {failures} />
+  <div class="flex flex-wrap items-center gap-2">
+    <input
+      bind:this={picker}
+      type="file"
+      multiple
+      hidden
+      aria-label="Files to attach"
+      onchange={addPicked}
+    />
+    <Button bind:element={addButton} variant="secondary" onclick={pick}
+      >Add files</Button
+    >
+    <span class="text-ui text-mut">{HINT_TEXT}</span>
+  </div>
+</section>

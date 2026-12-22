@@ -61,6 +61,12 @@ fn a_hook_option_after_a_subcommand_or_a_prompt_is_still_refused() {
 }
 
 #[test]
+fn the_value_of_the_cloud_environment_option_is_no_subcommand() {
+    assert_eq!(refusal(&["--env", "exec"], &[]), None);
+    assert_eq!(refusal(&["--env=exec", "fix the bug"], &[]), None);
+}
+
+#[test]
 fn a_mode_without_the_interactive_screen_is_refused() {
     for subcommand in NON_INTERACTIVE_SUBCOMMANDS {
         assert_eq!(
@@ -78,6 +84,8 @@ fn a_mode_without_the_interactive_screen_is_refused() {
         &["--remote=ws://host"],
         &["--remote-auth-token-env", "TOKEN"],
         &["--remote-auth-token-env=TOKEN"],
+        &["--cloud"],
+        &["--env", "exec", "--cloud"],
     ] {
         assert_eq!(
             refusal(command, &[]),

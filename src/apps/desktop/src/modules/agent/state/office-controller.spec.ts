@@ -9,6 +9,7 @@ import {
 import type { ActionEntry } from "../../audit";
 import type { Agent, AdditionsView, AgentHook } from "../models/agent";
 import type { ArchivedAgent } from "../models/archive";
+import type { SystemPromptView } from "../models/system-prompt";
 import {
   createOfficeController,
   type OfficeSnapshot,
@@ -1237,6 +1238,196 @@ describe("archive services (0044)", () => {
 
       expect(state().details?.briefing.phase).toBe("failed");
     });
+  });
+});
+
+describe("office controller system prompt (0079)", () => {
+  const PROMPT_KINDS = [
+    "agent.system_prompt.get",
+    "agent.system_prompt.set",
+    "agent.system_prompt.restore",
+    "agent.expert_mode.set",
+  ];
+
+  function promptView(text: string, changes = {}): SystemPromptView {
+    return {
+      agent_id: "a",
+      text,
+      source: "default",
+      length: text.length,
+      max_length: 4000,
+      is_expert_mode: false,
+      can_restore: false,
+      ...changes,
+    };
+  }
+
+  /** Answers each system prompt request with the next answer; an error is thrown. */
+  async function openPrompt(answers: unknown[]) {
+    const fake = fakeClient((kind, fields) => {
+      if (!PROMPT_KINDS.includes(kind))
+        return officeHandler([agent("a"), agent("b")])(kind, fields);
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return answer;
+    });
+    const { controller, state } = observe(fake.client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+    const prompt = () => state().details?.systemPrompt ?? null;
+    const sent = () =>
+      fake.requests.filter(({ kind }) => PROMPT_KINDS.includes(kind));
+    return { controller, push: fake.push, prompt, sent };
+  }
+
+  test("nothing is read until the field group asks", async () => {
+    const { controller, push, prompt, sent } = await openPrompt([
+      promptView("Default."),
+    ]);
+    push({ type: "agent.system_prompt.changed", agent_id: "a" });
+    await settle();
+    expect(prompt()).toBeNull();
+    expect(sent()).toEqual([]);
+
+    controller.loadSystemPrompt("a");
+    expect(prompt()?.phase).toBe("loading");
+    await settle();
+    expect(prompt()).toEqual({
+      phase: "ready",
+      failure: null,
+      view: promptView("Default."),
+    });
+  });
+
+  test("both events read it again and keep the shown text meanwhile", async () => {
+    const { controller, push, prompt } = await openPrompt([
+      promptView("First."),
+      promptView("Second."),
+      promptView("Third."),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+
+    push({ type: "agent.system_prompt.changed", agent_id: "a" });
+    expect(prompt()?.view?.text).toBe("First.");
+    await settle();
+    expect(prompt()?.view?.text).toBe("Second.");
+
+    push({ type: "agent.briefing.changed", agent_id: "a" });
+    await settle();
+    expect(prompt()?.view?.text).toBe("Third.");
+  });
+
+  test("an event of another agent reads nothing", async () => {
+    const { controller, push, sent } = await openPrompt([promptView("Mine.")]);
+    controller.loadSystemPrompt("a");
+    await settle();
+    push({ type: "agent.system_prompt.changed", agent_id: "b" });
+    await settle();
+    expect(sent()).toHaveLength(1);
+  });
+
+  test("each change sends its request and shows the answer", async () => {
+    const { controller, prompt, sent } = await openPrompt([
+      promptView("Default."),
+      promptView("Default.", { is_expert_mode: true }),
+      promptView("Mine.", { is_expert_mode: true, source: "custom" }),
+      promptView("Default.", { is_expert_mode: true }),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+
+    expect(await controller.setExpertMode("a", true)).toBeNull();
+    expect(prompt()?.view?.is_expert_mode).toBe(true);
+    expect(await controller.saveSystemPrompt("a", "Mine.")).toBeNull();
+    expect(prompt()?.view?.source).toBe("custom");
+    expect(await controller.restoreSystemPrompt("a")).toBeNull();
+    expect(prompt()?.view?.text).toBe("Default.");
+    expect(sent().slice(1)).toEqual([
+      { kind: "agent.expert_mode.set", fields: { agent_id: "a", is_on: true } },
+      {
+        kind: "agent.system_prompt.set",
+        fields: { agent_id: "a", text: "Mine." },
+      },
+      { kind: "agent.system_prompt.restore", fields: { agent_id: "a" } },
+    ]);
+  });
+
+  test("a refused change names the reason and keeps the earlier text", async () => {
+    const reason = "Expert mode is off for this agent";
+    const { controller, prompt } = await openPrompt([
+      promptView("Kept."),
+      new CoreRequestError("refused", reason),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+
+    expect(await controller.saveSystemPrompt("a", "New.")).toBe(reason);
+    expect(prompt()?.view?.text).toBe("Kept.");
+  });
+
+  test("an answer that a save overtook does not bring the old text back", async () => {
+    let answerRead: (view: SystemPromptView) => void = () => {};
+    const { controller, push, prompt } = await openPrompt([
+      promptView("Old."),
+      new Promise((resolve) => (answerRead = resolve)),
+      promptView("Saved."),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+    push({ type: "agent.briefing.changed", agent_id: "a" });
+
+    await controller.saveSystemPrompt("a", "Saved.");
+    answerRead(promptView("Old."));
+    await settle();
+
+    expect(prompt()?.view?.text).toBe("Saved.");
+  });
+
+  test("the answer of a change to an agent that is no longer open does not drop the read of the open one", async () => {
+    let answerChange: (view: SystemPromptView) => void = () => {};
+    let answerRead: (view: SystemPromptView) => void = () => {};
+    const { controller, prompt } = await openPrompt([
+      promptView("Of a."),
+      new Promise((resolve) => (answerChange = resolve)),
+      new Promise((resolve) => (answerRead = resolve)),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+    const change = controller.setExpertMode("a", true);
+    controller.select("b");
+    controller.loadSystemPrompt("b");
+
+    answerChange(promptView("Of a.", { is_expert_mode: true }));
+    await change;
+    expect(prompt()?.phase).toBe("loading");
+    answerRead(promptView("Of b.", { agent_id: "b" }));
+    await settle();
+
+    expect(prompt()?.view?.text).toBe("Of b.");
+  });
+
+  test("a failed read keeps the earlier view and sets the error, and a retry reads again", async () => {
+    const { controller, push, prompt } = await openPrompt([
+      promptView("Shown."),
+      new CoreRequestError("failed", "the office is busy"),
+      promptView("Shown again."),
+    ]);
+    controller.loadSystemPrompt("a");
+    await settle();
+    push({ type: "agent.system_prompt.changed", agent_id: "a" });
+    await settle();
+    expect(prompt()).toEqual({
+      phase: "failed",
+      failure: "the office is busy",
+      view: promptView("Shown."),
+    });
+
+    controller.loadSystemPrompt("a");
+    await settle();
+    expect(prompt()?.view?.text).toBe("Shown again.");
   });
 });
 

@@ -2,9 +2,11 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { MockCoreOptions, OfficeSeed } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openAgentTab, openView } from "./support/navigation";
 import {
   agent,
+  agentRegion,
+  agentTreeRow,
   expectNoViolations,
   openWindow,
   organizationTree,
@@ -319,6 +321,34 @@ test.describe("SC-007: the Setup guide card", () => {
       expect(await requestsOf(page, "agent.create")).toEqual([]);
     });
   }
+
+  test("keeps the unsaved settings of the open agent, and ends on the Office heading", async ({
+    page,
+  }) => {
+    await openSetup(
+      page,
+      { agents: [agent("a", "Ada")] },
+      { setupState: SKIPPED },
+    );
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Ada").click();
+    await openAgentTab(page, "Settings");
+    const name = agentRegion(page)
+      .getByRole("form", { name: "Agent definition" })
+      .getByLabel("Name");
+    await name.fill("Ada Two");
+    await openView(page, "Settings");
+
+    await card(page).getByRole("button", { name: "Continue setup" }).click();
+    await expect(wizard(page, "Command line")).toBeVisible();
+    await button(page, "Skip setup").click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Office", level: 1 }),
+    ).toBeFocused();
+    await expect(name).toHaveValue("Ada Two");
+  });
 
   test("says the step of a setup that another window started, first in its group", async ({
     page,

@@ -188,6 +188,11 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     // A comment and an activity value hold the text of a card change or of a
     // comment, which the frame replaced; the names are copied from stored
     // names (derived).
+    ("board_attachments.author_name", "derived"),
+    // The name of an attachment that an agent adds is taken from the last part
+    // of its path and cleaned before it is kept; the frame leaves that one
+    // path as sent, because it names a file on disk (0090/FR-012).
+    ("board_attachments.name", "frame"),
     ("board_activity.actor_name", "derived"),
     ("board_activity.new_value", "frame"),
     ("board_activity.old_value", "frame"),
@@ -421,11 +426,19 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_activity.actor",
     "board_activity.card_id",
     "board_activity.kind",
+    // The card and the id of the author agent (checked against the office), the
+    // kind of file (one of a few constants), and the author kind.
+    "board_attachments.author",
+    "board_attachments.author_agent_id",
+    "board_attachments.card_id",
+    "board_attachments.id",
+    "board_attachments.kind",
     "board_comments.author",
     "board_comments.author_agent_id",
     "board_comments.card_id",
     "board_comments.id",
     "board_comments.mention_ids",
+    "board_comments.request_key",
     "hierarchy_kept_entries.delivery_id",
     "hierarchy_kept_entries.entry_id",
     "hierarchy_kept_entries.target_id",
@@ -578,6 +591,58 @@ async fn a_card_that_an_agent_writes_carries_the_placeholder_in_its_title_and_no
         got["result"]["card"]["note"],
         format!("the key is {PLACEHOLDER}"),
         "{got}"
+    );
+    let folder = data_folder(&office);
+    let _running = office.serving.stop().await;
+    assert!(!contains(&data_folder_bytes(&folder), FIRST_VALUE));
+}
+
+/// A board agent adds a file whose name holds the value: the row, the answer,
+/// and the activity keep the placeholder, and the file is still found by its
+/// real name (0090/FR-012).
+#[tokio::test]
+async fn a_file_that_an_agent_adds_carries_the_placeholder_in_its_name() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let agent_id = agent_that_runs(&office, &mut client, "attacher", "sleep 60\n").await;
+    hierarchy_application::CreateTeamHandler::new(
+        team_store(&office),
+        std::sync::Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: "The Team".to_owned(),
+            project_id: None,
+            lead_agent_id: agent_id.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
+    let caller = caller_of(office.records_path(), "attacher").await;
+    let card = client
+        .ask(
+            "board.create",
+            json!({"title": "Task", "note": "", "status": "todo", "request_key": "task"}),
+        )
+        .await;
+    let file_name = format!("key-{FIRST_VALUE}.txt");
+    std::fs::write(
+        std::path::Path::new(office.work_path()).join(&file_name),
+        b"text",
+    )
+    .expect("file");
+
+    let added = call(
+        &caller,
+        "board.attachment.add",
+        &json!({"card_id": card["result"]["card"]["id"], "path": file_name}),
+    )
+    .await;
+
+    assert_eq!(added["ok"], true, "{added}");
+    assert_eq!(
+        added["result"]["attachment"]["name"],
+        format!("key-{PLACEHOLDER}.txt"),
+        "{added}"
     );
     let folder = data_folder(&office);
     let _running = office.serving.stop().await;

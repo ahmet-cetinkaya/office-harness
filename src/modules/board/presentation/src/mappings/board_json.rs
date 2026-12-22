@@ -2,7 +2,8 @@
 
 use board_application::common::models::CardSummary;
 use board_domain::{
-    Activity, BoardRule, Card, CardId, Changer, Comment, CommentAuthor, CommentId, TextRule,
+    Activity, Attachment, AttachmentId, BoardRule, Card, CardId, Changer, Comment, CommentAuthor,
+    CommentId, TextRule,
 };
 use serde_json::{Map, Value, json};
 use wire::Event;
@@ -11,6 +12,8 @@ const CARD_CHANGED_EVENT: &str = "board.card_changed";
 const CARD_DELETED_EVENT: &str = "board.card_deleted";
 const COMMENT_CHANGED_EVENT: &str = "board.comment_changed";
 const COMMENT_DELETED_EVENT: &str = "board.comment_deleted";
+const ATTACHMENT_CHANGED_EVENT: &str = "board.attachment_changed";
+const ATTACHMENT_REMOVED_EVENT: &str = "board.attachment_removed";
 const ACTIVITY_ADDED_EVENT: &str = "board.activity_added";
 
 /// The wire form of a card without its note: what the list, an answer, and an
@@ -30,6 +33,7 @@ pub fn card_summary_json(card: &CardSummary) -> Value {
         "created_at": card.created_at,
         "changed_at": card.changed_at,
         "comment_count": card.comment_count,
+        "attachment_count": card.attachment_count,
     })
 }
 
@@ -179,4 +183,39 @@ pub fn activity_added_event(card_id: CardId, entry: &Activity) -> Event {
     fields.insert("card_id".to_owned(), json!(card_id.to_string()));
     fields.insert("entry".to_owned(), activity_json(entry));
     Event::new(ACTIVITY_ADDED_EVENT, fields)
+}
+
+/// The wire form of an attachment. `is_missing` says that its file is gone
+/// from the disk; it goes out as `missing`. The name is a field of its own and
+/// never a path.
+#[must_use]
+pub fn attachment_json(attachment: &Attachment, is_missing: bool) -> Value {
+    json!({
+        "id": attachment.id.to_string(),
+        "card_id": attachment.card_id.to_string(),
+        "name": attachment.name.as_str(),
+        "kind": attachment.kind.as_text(),
+        "size": attachment.size,
+        "author": author_json(&attachment.author),
+        "created_at": attachment.created_at,
+        "missing": is_missing,
+    })
+}
+
+/// `board.attachment_changed`: an attachment that was kept.
+#[must_use]
+pub fn attachment_changed_event(attachment: &Attachment) -> Event {
+    let mut fields = Map::new();
+    fields.insert("card_id".to_owned(), json!(attachment.card_id.to_string()));
+    fields.insert("attachment".to_owned(), attachment_json(attachment, false));
+    Event::new(ATTACHMENT_CHANGED_EVENT, fields)
+}
+
+/// `board.attachment_removed`: the attachment that a kept delete removed.
+#[must_use]
+pub fn attachment_removed_event(card_id: CardId, attachment_id: AttachmentId) -> Event {
+    let mut fields = Map::new();
+    fields.insert("card_id".to_owned(), json!(card_id.to_string()));
+    fields.insert("attachment_id".to_owned(), json!(attachment_id.to_string()));
+    Event::new(ATTACHMENT_REMOVED_EVENT, fields)
 }
