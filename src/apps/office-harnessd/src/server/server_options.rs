@@ -90,8 +90,9 @@ pub struct ServerOptions {
     pub max_open_uploads: usize,
     /// How often the keep-awake loop looks; tests shorten it.
     pub keep_awake_tick: Duration,
-    /// The waits after 0, 1, and 2 short runs; tests shorten them.
-    pub keep_awake_waits: [Duration; 3],
+    /// The waits after 0, 1, and 2 short runs; tests shorten them. Borrowed,
+    /// so the options stay small enough to pass by value.
+    pub keep_awake_waits: &'static [Duration; 3],
     /// The healthy run time of a keep-awake start; tests shorten it.
     pub keep_awake_healthy_run: Duration,
 }
@@ -114,7 +115,7 @@ impl Default for ServerOptions {
             upload_idle_timeout: UPLOAD_IDLE_TIMEOUT,
             max_open_uploads: MAX_OPEN_UPLOADS,
             keep_awake_tick: KEEP_AWAKE_TICK,
-            keep_awake_waits: KEEP_AWAKE_WAITS,
+            keep_awake_waits: &KEEP_AWAKE_WAITS,
             keep_awake_healthy_run: KEEP_AWAKE_HEALTHY_RUN,
         }
     }

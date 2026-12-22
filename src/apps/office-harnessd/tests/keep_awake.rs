@@ -48,7 +48,7 @@ fn options_with_waits(keep_awake_waits: [Duration; 3]) -> ServerOptions {
     ServerOptions {
         resume_check_period: Duration::from_secs(1),
         keep_awake_tick: Duration::from_millis(100),
-        keep_awake_waits,
+        keep_awake_waits: Box::leak(Box::new(keep_awake_waits)),
         keep_awake_healthy_run: Duration::from_secs(5),
         ..ServerOptions::default()
     }

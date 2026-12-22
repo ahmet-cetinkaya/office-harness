@@ -203,7 +203,7 @@ fn keep_awake_loop(
         sweep_gate.clone(),
         options.keep_awake_tick,
         Timing {
-            waits: options.keep_awake_waits,
+            waits: *options.keep_awake_waits,
             healthy_run: options.keep_awake_healthy_run,
             check_period: options.resume_check_period,
         },
