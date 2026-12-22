@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_application::common::errors::BoardApplicationError;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -16,9 +16,7 @@ use board_domain::{
     Activity, ActivityKind, Attachment, AttachmentId, Card, CardActivity, CardPatch, Changer,
     Comment, CommentId, CommentText,
 };
-use board_infrastructure::attachments::AttachmentFolder;
 use serde_json::{Map, Value, json};
-use tempfile::TempDir;
 use wire::ErrorCode;
 
 use super::super::agent_attachment_handlers::{AgentFile, CopyFile, CopyFolder};
@@ -34,54 +32,108 @@ const DISK_FULL_TEXT: &str = "database or disk is full";
 const STORED_AT: i64 = 1_700_000_000_000;
 const MISSING_CARD: &str = "00000000-0000-4000-8000-000000000001";
 
-/// The handlers of this module do not move attachment bytes yet, so the files
-/// of a card delete are an empty folder.
-struct NoFiles;
+/// The part files and the kept files of the attachments, in memory.
+#[derive(Default)]
+struct MemoryFiles(Mutex<FilesByState>);
 
-impl AttachmentFiles for NoFiles {
-    fn start(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+#[derive(Default)]
+struct FilesByState {
+    parts: HashMap<AttachmentId, Vec<u8>>,
+    kept: HashMap<AttachmentId, Vec<u8>>,
+}
+
+impl MemoryFiles {
+    fn files(&self) -> MutexGuard<'_, FilesByState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn file_count(&self) -> usize {
+        let files = self.files();
+        files.parts.len() + files.kept.len()
+    }
+
+    /// Takes a kept file away behind the back of the board.
+    fn lose(&self, id: &str) {
+        let id = id.parse::<AttachmentId>().expect("an attachment id");
+        self.files().kept.remove(&id).expect("a kept file");
+    }
+}
+
+fn no_part_file() -> BoardApplicationError {
+    BoardApplicationError::Storage {
+        message: "no part file".to_owned(),
+        is_disk_failure: false,
+    }
+}
+
+impl AttachmentFiles for MemoryFiles {
+    fn start(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        self.files().parts.insert(id, Vec::new());
         Ok(())
     }
 
-    fn append(&self, _id: AttachmentId, bytes: &[u8]) -> Result<u64, BoardApplicationError> {
-        Ok(bytes.len() as u64)
+    fn append(&self, id: AttachmentId, bytes: &[u8]) -> Result<u64, BoardApplicationError> {
+        let mut files = self.files();
+        let part = files.parts.get_mut(&id).ok_or_else(no_part_file)?;
+        part.extend_from_slice(bytes);
+        Ok(part.len() as u64)
     }
 
-    fn part_size(&self, _id: AttachmentId) -> Result<u64, BoardApplicationError> {
-        Ok(0)
+    fn part_size(&self, id: AttachmentId) -> Result<u64, BoardApplicationError> {
+        let files = self.files();
+        let part = files.parts.get(&id).ok_or_else(no_part_file)?;
+        Ok(part.len() as u64)
     }
 
     fn part_start(
         &self,
-        _id: AttachmentId,
-        _length: usize,
+        id: AttachmentId,
+        length: usize,
     ) -> Result<Vec<u8>, BoardApplicationError> {
-        Ok(Vec::new())
+        let files = self.files();
+        let part = files.parts.get(&id).ok_or_else(no_part_file)?;
+        Ok(part.iter().copied().take(length).collect())
     }
 
-    fn commit(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+    fn commit(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        let mut files = self.files();
+        let part = files.parts.remove(&id).ok_or_else(no_part_file)?;
+        files.kept.insert(id, part);
         Ok(())
     }
 
-    fn discard_part(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+    fn discard_part(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        self.files().parts.remove(&id);
         Ok(())
     }
 
     fn read(
         &self,
-        _id: AttachmentId,
-        _offset: u64,
-        _length: usize,
+        id: AttachmentId,
+        offset: u64,
+        length: usize,
     ) -> Result<Option<Vec<u8>>, BoardApplicationError> {
-        Ok(None)
+        let skipped = usize::try_from(offset).unwrap_or(usize::MAX);
+        Ok(self
+            .files()
+            .kept
+            .get(&id)
+            .map(|bytes| bytes.iter().copied().skip(skipped).take(length).collect()))
     }
 
-    fn remove(&self, _id: AttachmentId) -> Result<(), BoardApplicationError> {
+    fn remove(&self, id: AttachmentId) -> Result<(), BoardApplicationError> {
+        let mut files = self.files();
+        files.parts.remove(&id);
+        files.kept.remove(&id);
         Ok(())
     }
 
-    fn sweep(&self, _kept: &HashSet<AttachmentId>) -> Result<usize, BoardApplicationError> {
-        Ok(0)
+    fn sweep(&self, kept: &HashSet<AttachmentId>) -> Result<usize, BoardApplicationError> {
+        let mut files = self.files();
+        let before = files.parts.len() + files.kept.len();
+        files.parts.retain(|id, _| kept.contains(id));
+        files.kept.retain(|id, _| kept.contains(id));
+        Ok(before - files.parts.len() - files.kept.len())
     }
 }
 
@@ -501,7 +553,7 @@ fn handlers_over(store: MemoryCards) -> BoardHandlers {
 }
 
 fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
-    handlers_with_files(store, office, Arc::new(NoFiles))
+    handlers_with_files(store, office, Arc::new(MemoryFiles::default()))
 }
 
 fn handlers_with_files(
@@ -1368,29 +1420,29 @@ fn the_comment_requests_take_their_own_fields_and_no_others() {
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// A board over real attachment files in a temporary folder, with the
-/// uploads of one connection.
+/// A board over attachment files in memory, with the uploads of one
+/// connection.
 struct Desk {
     handlers: BoardHandlers,
     uploads: TestUploads,
-    folder: TempDir,
+    files: Arc<MemoryFiles>,
     card_id: String,
 }
 
 impl Desk {
     fn new() -> Self {
-        let folder = tempfile::tempdir().expect("folder");
-        let files = AttachmentFolder::open(folder.path().join("attachments")).expect("files");
+        let files = Arc::new(MemoryFiles::default());
+        let attachment_files: Arc<dyn AttachmentFiles> = files.clone();
         let handlers = handlers_with_files(
             MemoryCards::default(),
             Arc::new(Office::default()),
-            Arc::new(files),
+            attachment_files,
         );
         let card_id = created_id(&handlers, "Card");
         Self {
             handlers,
             uploads: TestUploads::default(),
-            folder,
+            files,
             card_id,
         }
     }
@@ -1405,9 +1457,7 @@ impl Desk {
     }
 
     fn file_count(&self) -> usize {
-        std::fs::read_dir(self.folder.path().join("attachments"))
-            .expect("folder")
-            .count()
+        self.files.file_count()
     }
 
     fn begin(&self, name: &str, size: usize) -> Value {
@@ -1613,7 +1663,7 @@ fn a_missing_file_answers_missing_in_a_read_and_in_the_card_answer() {
     let desk = Desk::new();
     let id = desk.upload("a.png", &png_of(40))["result"]["attachment"]["id"].clone();
     let kept = id.as_str().expect("id");
-    std::fs::remove_file(desk.folder.path().join("attachments").join(kept)).expect("remove");
+    desk.files.lose(kept);
 
     let read = desk.ask(ATTACHMENT_READ, &json!({"attachment_id": id, "offset": 0}));
     let card = desk.ask(GET, &json!({"card_id": desk.card_id}));
@@ -1887,7 +1937,7 @@ fn a_copy_of_a_gone_attachment_or_of_a_file_that_is_missing_is_refused_and_disca
         .as_str()
         .expect("id")
         .to_owned();
-    std::fs::remove_file(desk.folder.path().join("attachments").join(&id)).expect("remove");
+    desk.files.lose(&id);
 
     let missing = desk.handlers.copy_agent_attachment(
         &request(ATTACHMENT_GET, &json!({"attachment_id": id})),

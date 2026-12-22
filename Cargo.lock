@@ -652,9 +652,7 @@ dependencies = [
  "base64 0.22.1",
  "board-application",
  "board-domain",
- "board-infrastructure",
  "serde_json",
- "tempfile",
  "wire",
 ]
 
