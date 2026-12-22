@@ -6,7 +6,7 @@
 //! core makes every name and path itself, so the webview names none, and it
 //! checks the first bytes of a PDF again, whatever the page says it is.
 
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -114,18 +114,35 @@ impl CopyFolder {
         self.remove_where(|_| true)
     }
 
-    /// Makes the folder owner-only, and refuses a link in its place, so a copy
-    /// never lands where a link points.
+    /// Makes the folder owner-only, after the check of what is in its place.
     fn prepare(&self) -> io::Result<()> {
-        if let Ok(known) = fs::symlink_metadata(&self.root)
-            && !known.is_dir()
-        {
+        self.is_there()?;
+        private_fs::create_private_dir_all(&self.root)
+    }
+
+    /// Whether the folder is there. Other users can write to the temporary
+    /// folder of the system, so a link in its place, or a folder of another
+    /// user, is refused: a copy never lands, and a cleanup never removes, where
+    /// a link points.
+    fn is_there(&self) -> io::Result<bool> {
+        let known = match fs::symlink_metadata(&self.root) {
+            Ok(known) => known,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        if !known.is_dir() {
             return Err(io::Error::new(
                 ErrorKind::InvalidInput,
                 "the path is not a folder",
             ));
         }
-        private_fs::create_private_dir_all(&self.root)
+        if !belongs_to_this_user(&known) {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "the folder belongs to another user",
+            ));
+        }
+        Ok(true)
     }
 
     fn write_copy(&self, bytes: &[u8]) -> io::Result<PathBuf> {
@@ -156,13 +173,11 @@ impl CopyFolder {
     }
 
     fn remove_where(&self, is_removed: impl Fn(Option<SystemTime>) -> bool) -> io::Result<()> {
-        let entries = match fs::read_dir(&self.root) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
-        };
+        if !self.is_there()? {
+            return Ok(());
+        }
         let mut last_error = None;
-        for entry in entries.flatten() {
+        for entry in fs::read_dir(&self.root)?.flatten() {
             let is_file = entry.file_type().is_ok_and(|kind| !kind.is_dir());
             let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
             if is_file
@@ -174,6 +189,19 @@ impl CopyFolder {
         }
         last_error.map_or(Ok(()), Err)
     }
+}
+
+#[cfg(unix)]
+fn belongs_to_this_user(folder: &Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    folder.uid() == nix::unistd::geteuid().as_raw()
+}
+
+/// The temporary folder of Windows is inside the profile of the user, and std
+/// does not tell the owner of a folder there.
+#[cfg(not(unix))]
+fn belongs_to_this_user(_folder: &Metadata) -> bool {
+    true
 }
 
 fn write_and_sync(file: &mut File, bytes: &[u8]) -> io::Result<()> {

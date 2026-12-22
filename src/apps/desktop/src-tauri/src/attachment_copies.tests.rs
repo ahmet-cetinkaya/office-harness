@@ -201,6 +201,39 @@ fn a_link_in_the_place_of_the_folder_is_refused() {
     assert_eq!(fs::read_dir(&target).expect("target").count(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_cleanup_never_follows_a_link_in_the_place_of_the_folder() {
+    let parent = TempDir::new().expect("temp dir");
+    let target = parent.path().join("elsewhere");
+    fs::create_dir(&target).expect("target");
+    let kept = target.join("of-the-person.txt");
+    fs::write(&kept, b"keep me").expect("file");
+    let folder = folder_in(&parent);
+    std::os::unix::fs::symlink(&target, &folder.root).expect("link");
+
+    let result = folder.remove_all();
+
+    assert!(result.is_err());
+    assert_eq!(fs::read(&kept).expect("the file stays"), b"keep me");
+}
+
+/// The device folder of the system stands for a folder of another user.
+#[cfg(unix)]
+#[test]
+fn a_folder_of_another_user_is_refused() {
+    if nix::unistd::geteuid().is_root() {
+        return;
+    }
+
+    let refusal = CopyFolder::new(PathBuf::from("/dev")).is_there();
+
+    assert_eq!(
+        refusal.expect_err("another user").kind(),
+        ErrorKind::PermissionDenied
+    );
+}
+
 #[test]
 fn the_save_dialog_offers_the_last_part_of_the_name_and_never_a_folder() {
     for (page_name, offered) in [

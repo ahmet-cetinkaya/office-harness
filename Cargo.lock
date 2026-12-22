@@ -3390,6 +3390,7 @@ dependencies = [
  "directories",
  "futures-util",
  "gethostname",
+ "nix 0.28.0",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
