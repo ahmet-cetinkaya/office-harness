@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { timeLook, type Comment, type CommentAuthor } from "../models/board";
+  import type { MentionAgent } from "../models/mention";
   import type {
     CommentDeleteOutcome,
     CommentOutcome,
@@ -14,10 +15,14 @@
   interface Props {
     comments: Comment[];
     onEdit: (comment: Comment, text: string) => Promise<CommentOutcome>;
+    /** Posts the text of an edit whose comment was deleted meanwhile. */
+    onPost: (text: string) => Promise<CommentOutcome>;
     onDelete: (comment: Comment) => Promise<CommentDeleteOutcome>;
     onOpenLink: (address: string) => void;
     onFiles: (files: File[]) => void;
-    onDraftChange: (boxId: string, hasDraft: boolean) => void;
+    onDraftChange: (boxId: string, text: string | null) => void;
+    mentionAgents: MentionAgent[];
+    agentNameOf: (agentId: string) => string | null;
     /** Moves focus to the box that adds a comment. */
     focusBox: () => void;
   }
@@ -25,17 +30,24 @@
   let {
     comments,
     onEdit,
+    onPost,
     onDelete,
     onOpenLink,
     onFiles,
     onDraftChange,
+    mentionAgents,
+    agentNameOf,
     focusBox,
   }: Props = $props();
 
   const NO_COMMENTS_TEXT = "No comments yet";
   const PERSON_NAME = "You";
+  const DELETED_TEXT = "This comment was deleted. Your text is kept here.";
 
-  let editingId = $state<string | null>(null);
+  // More than one, so Edit on another comment keeps the text of the first.
+  // Each one is kept as it was, for when it is deleted during the edit.
+  let edited = $state<Comment[]>([]);
+  let draftIds = $state<string[]>([]);
   let confirmingId = $state<string | null>(null);
   let deleteFailure = $state<{ id: string; message: string } | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
@@ -99,23 +111,53 @@
     void focusButton(comment.id, LAST_BUTTON);
   }
 
-  function leaveEdit(comment: Comment): void {
-    editingId = null;
-    void focusButton(comment.id, FIRST_BUTTON);
+  const isEdited = (comment: Comment): boolean =>
+    edited.some((known) => known.id === comment.id);
+  const isDeleted = (comment: Comment): boolean =>
+    !comments.some((known) => known.id === comment.id);
+
+  const timeOf = (comment: Comment): number => comment.createdAt ?? 0;
+
+  // A comment that another window deletes stays while its edit holds typed
+  // text, so the text is not lost.
+  const shownComments = $derived.by(() => {
+    const kept = edited.filter(
+      (comment) => isDeleted(comment) && draftIds.includes(comment.id),
+    );
+    if (kept.length === 0) return comments;
+    return [...kept, ...comments].sort((a, b) => timeOf(a) - timeOf(b));
+  });
+
+  function changeDraft(
+    comment: Comment,
+    boxId: string,
+    text: string | null,
+  ): void {
+    const others = draftIds.filter((id) => id !== comment.id);
+    draftIds = text === null ? others : [...others, comment.id];
+    onDraftChange(boxId, text);
+  }
+
+  async function leaveEdit(comment: Comment): Promise<void> {
+    edited = edited.filter((known) => known.id !== comment.id);
+    const isFocused = await focusButton(comment.id, FIRST_BUTTON);
+    if (!isFocused) focusBox();
   }
 
   async function save(comment: Comment, text: string): Promise<CommentOutcome> {
-    const outcome = await onEdit(comment, text);
-    if (outcome.saved) leaveEdit(comment);
+    const outcome = await (isDeleted(comment)
+      ? onPost(text)
+      : onEdit(comment, text));
+    if (outcome.saved) void leaveEdit(comment);
     return outcome;
   }
 </script>
 
-{#if comments.length === 0}
+{#if shownComments.length === 0}
   <p class="text-ui text-mut">{NO_COMMENTS_TEXT}</p>
 {:else}
   <ul class="flex flex-col gap-3" bind:this={listElement}>
-    {#each comments as comment (comment.id)}
+    {#each shownComments as comment (comment.id)}
       {@const name = authorName(comment.author)}
       {@const created = timeLook(comment.createdAt, Date.now())}
       <li
@@ -136,22 +178,35 @@
           {#if comment.editedAt !== null}<span class="text-mut">(edited)</span
             >{/if}
         </p>
-        {#if editingId === comment.id}
+        {#if isEdited(comment)}
+          {@const isGone = isDeleted(comment)}
+          {#if isGone}
+            <p role="status" class="text-ui text-mut">{DELETED_TEXT}</p>
+          {/if}
           <CommentBox
             label="Edit the comment"
-            submitLabel="Save"
-            failureLead="The comment was not saved."
+            submitLabel={isGone ? "Post as a new comment" : "Save"}
+            failureLead={isGone
+              ? "The comment was not posted."
+              : "The comment was not saved."}
             initialText={comment.text}
             onSubmit={(text) => save(comment, text)}
-            onCancel={() => leaveEdit(comment)}
+            onCancel={() => void leaveEdit(comment)}
             isFocusedOnOpen
-            {onDraftChange}
+            onDraftChange={(boxId, text) => changeDraft(comment, boxId, text)}
             {onOpenLink}
             {onFiles}
+            {mentionAgents}
+            mentionIds={comment.mentionIds}
           />
         {:else}
           <div data-part="comment-text">
-            <MarkdownView body={comment.text} {onOpenLink} />
+            <MarkdownView
+              body={comment.text}
+              {onOpenLink}
+              mentionIds={comment.mentionIds}
+              {agentNameOf}
+            />
           </div>
           {#if confirmingId === comment.id}
             <div
@@ -179,7 +234,7 @@
                 <Button
                   size="compact"
                   variant="secondary"
-                  onclick={() => (editingId = comment.id)}
+                  onclick={() => (edited = [...edited, comment])}
                   >Edit<span class="sr-only"> comment by {name}</span></Button
                 >
               {/if}

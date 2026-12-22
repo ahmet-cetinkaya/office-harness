@@ -6,8 +6,9 @@ use board_domain::{Comment, CommentAuthor, CommentId};
 
 use super::BoardLock;
 use super::add_comment::parse_comment_text;
+use super::kept_mentions::kept_mentions;
 use crate::common::errors::BoardApplicationError;
-use crate::common::interfaces::BoardStore;
+use crate::common::interfaces::{BoardStore, OfficeDirectory};
 
 /// The new text of a comment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,13 +21,22 @@ pub struct EditCommentInput {
 #[derive(Clone)]
 pub struct EditComment {
     store: Arc<dyn BoardStore>,
+    directory: Arc<dyn OfficeDirectory>,
     lock: BoardLock,
 }
 
 impl EditComment {
     #[must_use]
-    pub fn new(store: Arc<dyn BoardStore>, lock: BoardLock) -> Self {
-        Self { store, lock }
+    pub fn new(
+        store: Arc<dyn BoardStore>,
+        directory: Arc<dyn OfficeDirectory>,
+        lock: BoardLock,
+    ) -> Self {
+        Self {
+            store,
+            directory,
+            lock,
+        }
     }
 
     /// Keeps the new text under the same rules as a new comment. Only a
@@ -44,8 +54,9 @@ impl EditComment {
         if comment.author != CommentAuthor::Person {
             return Err(BoardApplicationError::NotOwnComment);
         }
+        let mention_ids = kept_mentions(&*self.directory, &text, &comment.mention_ids)?;
         self.store
-            .edit_comment(input.id, &text)?
+            .edit_comment(input.id, &text, &mention_ids)?
             .ok_or(BoardApplicationError::CommentGone)
     }
 }

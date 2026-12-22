@@ -9,6 +9,7 @@
     countText,
     GUIDE_HELP_TEXT,
     GUIDE_SUMMARY,
+    hasSomethingToSave,
     isNearLimit,
     NEAR_LIMIT_SPOKEN_TEXT,
     NEWER_DEFAULT_TEXT,
@@ -163,7 +164,9 @@
           </Button>
           <Button
             size="compact"
-            disabled={snapshot.problem !== null || snapshot.phase === "saving"}
+            disabled={snapshot.problem !== null ||
+              snapshot.phase === "saving" ||
+              !hasSomethingToSave(view, snapshot.draft)}
             onclick={() => void controller.save()}
           >
             Save

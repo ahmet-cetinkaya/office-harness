@@ -11,7 +11,7 @@
 
 mod support;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hierarchy_domain::Role;
 use office_harnessd::server::ServerOptions;
@@ -24,6 +24,7 @@ use support::secret_agents::{Caller, actions_of, call, kind_entries};
 const CHECK_PERIOD: Duration = Duration::from_secs(2);
 const RESULT_WAIT: Duration = Duration::from_secs(60);
 const STATUS_EVENT_WAIT: Duration = Duration::from_secs(2);
+const NOTICE_POLL: Duration = Duration::from_millis(100);
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 /// The first run of a fake CLI waits for the sleep; every later run follows
@@ -183,14 +184,35 @@ impl Fixture {
         }
     }
 
-    async fn notification_events(&mut self) -> Vec<String> {
+    async fn notifications(&mut self) -> Vec<Value> {
         let listed = self.client.ask("notification.list", json!({})).await;
-        listed["result"]
-            .as_array()
-            .expect("rows")
-            .iter()
-            .filter_map(|row| row["event"].as_str().map(str::to_owned))
-            .collect()
+        listed["result"].as_array().expect("rows").clone()
+    }
+
+    /// Neither a sleep nor a wake notifies the person.
+    async fn assert_only_waiting_notices(&mut self) {
+        let notices = self.notifications().await;
+        assert!(
+            notices
+                .iter()
+                .all(|row| row["event"] == "waiting_for_input"),
+            "{notices:?}"
+        );
+    }
+
+    /// The notices about one agent. The notice of a wait follows the status,
+    /// so this waits for the first one.
+    async fn notices_of(&mut self, agent: &str) -> Vec<Value> {
+        let deadline = Instant::now() + RESULT_WAIT;
+        loop {
+            let mut notices = self.notifications().await;
+            notices.retain(|row| row["agent_id"] == agent);
+            if !notices.is_empty() {
+                return notices;
+            }
+            assert!(Instant::now() < deadline, "no notice for {agent}");
+            tokio::time::sleep(NOTICE_POLL).await;
+        }
     }
 
     async fn holds_of(&mut self, agent: &str) -> Vec<Value> {
@@ -213,7 +235,7 @@ async fn a_ceo_puts_an_idle_member_to_sleep_as_the_actor_with_no_notification() 
     let mut fixture = fixture().await;
     let member = fixture.plain_member("Ana").await;
     let mut watcher = fixture.office.client().await;
-    let notices_before = fixture.notification_events().await;
+    let notices_before = fixture.notices_of(&member).await;
 
     let answer = fixture.ceo_asks("agent.sleep", &member).await;
 
@@ -238,7 +260,10 @@ async fn a_ceo_puts_an_idle_member_to_sleep_as_the_actor_with_no_notification() 
     assert_eq!(sleeps.len(), 1, "{entries:?}");
     assert_eq!(sleeps[0]["actor"], format!("agent:{}", fixture.ceo_id));
     assert_eq!(sleeps[0]["detail"], "put to sleep by ceo");
-    assert_eq!(fixture.notification_events().await, notices_before);
+    assert_eq!(fixture.notices_of(&member).await, notices_before);
+    // The CEO may wait again meanwhile: the office types its startup report,
+    // which names the asleep member, to the idle CEO.
+    fixture.assert_only_waiting_notices().await;
     fixture.office.serving.stop().await;
 }
 
@@ -446,14 +471,7 @@ async fn a_ceo_wakes_an_asleep_member_into_its_last_session_as_the_actor() {
                 .is_some_and(|arg| arg == "--resume")),
         "the last run continued the session"
     );
-    assert!(
-        fixture
-            .notification_events()
-            .await
-            .iter()
-            .all(|event| event == "waiting_for_input"),
-        "the sleep and the wake notify nobody"
-    );
+    fixture.assert_only_waiting_notices().await;
     fixture.office.serving.stop().await;
 }
 

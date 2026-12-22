@@ -18,6 +18,7 @@ mod card_text;
 mod changer;
 mod comment;
 mod comment_text;
+mod mention;
 mod place;
 
 pub use activity::{ACTIVITY_CAP, Activity, ActivityKind, ActivityKindError, CardActivity};
@@ -44,4 +45,5 @@ pub use comment::{
     COMMENT_CAP, Comment, CommentAuthor, CommentAuthorError, CommentId, CommentIdError,
 };
 pub use comment_text::{COMMENT_MAX_CHARS, CommentText};
+pub use mention::mentioned_agent_ids;
 pub use place::{Place, place_of};

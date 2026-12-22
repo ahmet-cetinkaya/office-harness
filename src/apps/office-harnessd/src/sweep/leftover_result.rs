@@ -49,13 +49,18 @@ impl LeftoverResult {
         }
     }
 
-    /// What `resume.plan` later reads for the identity (D8). The two `left`
-    /// reasons that cannot rule out a running process are kept apart.
+    /// What `resume.plan` later reads for the identity (D8). The `left`
+    /// reasons that cannot rule out a running process are kept apart. A
+    /// process with the same start time and another command line runs, and
+    /// may be the session's CLI, which replaced itself before a scan saw it:
+    /// the sweep could not end it.
     #[must_use]
     pub fn outcome(&self) -> SweepOutcome {
         match self {
             Self::Ended | Self::EndedByForce => SweepOutcome::Ended,
-            Self::CouldNotEnd(_) => SweepOutcome::CouldNotEnd,
+            Self::CouldNotEnd(_) | Self::Left(LeftReason::Mismatch(Mismatch::OtherCommandLine)) => {
+                SweepOutcome::CouldNotEnd
+            }
             Self::Left(LeftReason::NotReadable) => SweepOutcome::NotReadable,
             Self::Left(LeftReason::Mismatch(Mismatch::BootTimeChanged)) => {
                 SweepOutcome::BootTimeChanged

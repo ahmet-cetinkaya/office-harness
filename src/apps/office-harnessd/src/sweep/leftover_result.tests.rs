@@ -33,7 +33,7 @@ fn each_result_maps_to_the_outcome_that_resume_plan_reads() {
         ),
         (
             LeftoverResult::Left(LeftReason::Mismatch(Mismatch::OtherCommandLine)),
-            SweepOutcome::Left,
+            SweepOutcome::CouldNotEnd,
         ),
     ];
 

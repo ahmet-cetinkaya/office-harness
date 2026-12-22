@@ -23,7 +23,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Agent and team templates with import and export, and creation of a whole team in one step.
 - Temporary agents that do one job and are cleaned up when they finish.
 - Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
-- A task board for you and for CEO and team lead agents.
+- A task board for you and for CEO and team lead agents. Each card opens as a page with a markdown body, comments in which you can mention agents, its activity, and its attachments, and the board works from the keyboard.
 - A guide to the office for each CEO agent, the first text of its briefing. You read it in the "CEO guide" card of Settings, change it only after a confirmation, and restore the default at any time.
 - A system prompt for each agent, the first text of its briefing, with a default for the CEO, team lead, and member roles. You read it in the Settings tab of the agent, change it for that agent after you turn on Expert mode, and restore the default at any time.
 - Schedules that send a directive or start a new temporary agent at a set time.
@@ -46,6 +46,8 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- After a crash of the server, the "Resume interrupted" list also warns when a CLI still runs that replaced itself with another program right after its start.
+- "Save" in the CEO guide card is off until the text differs, so a click never turns the default guide into a custom one.
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.
 - Keyboard focus in "Needs you" no longer falls to the page when an item goes by itself, when Escape closes the answer field, or when you dismiss the line above a terminal or cancel a pending change. The jump shortcut no longer says that no agent needs you while a request waits, and an accepted change shows at once in an open Settings tab.
 - Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
@@ -57,3 +59,4 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 - The server accepts only local clients that hold the office token, and it keeps its files readable by your user only.
 - The app never writes the configuration files of the CLIs that it runs.
+- On Windows, a link or a mapped drive in a path that an agent chooses no longer makes the server contact another computer. A working folder that you put on a share works as before.

@@ -16,6 +16,7 @@ use agent_domain::services::{
     MAX_CONTENT_BYTES, MAX_LIST_ENTRIES, RelativePath, is_binary, is_secret_looking,
 };
 use kernel::Timestamp;
+use private_fs::agent_path::followed_inside;
 
 const GIT_FOLDER: &str = ".git";
 const OUTSIDE_REFUSAL: &str = "the path is outside the agent's working folder";
@@ -49,11 +50,10 @@ pub fn contained_path(root: &Path, path: &RelativePath) -> Result<PathBuf, FileV
         .parts()
         .iter()
         .fold(root.to_path_buf(), |joined, part| joined.join(part));
-    let resolved = resolve_through_existing_ancestor(&joined);
-    if is_inside(root, &resolved) {
-        return Ok(resolved);
-    }
-    Err(FileViewError::Refused(OUTSIDE_REFUSAL.to_owned()))
+    followed_inside(root, root, &joined)
+        .map(|followed| resolve_through_existing_ancestor(&followed))
+        .filter(|resolved| is_inside(root, resolved))
+        .ok_or_else(|| FileViewError::Refused(OUTSIDE_REFUSAL.to_owned()))
 }
 
 /// True when the requested name or the resolved name (a link named `notes`
@@ -234,7 +234,10 @@ fn visible_entries(folder: &Path) -> Result<Vec<FoundEntry>, FileViewError> {
 }
 
 fn link_target(root: &Path, link: &Path) -> LinkTarget {
-    let Ok(resolved) = link.canonicalize() else {
+    let Some(followed) = followed_inside(root, root, link) else {
+        return LinkTarget::Outside;
+    };
+    let Ok(resolved) = followed.canonicalize() else {
         return LinkTarget::Broken;
     };
     if !is_inside(root, &resolved) {

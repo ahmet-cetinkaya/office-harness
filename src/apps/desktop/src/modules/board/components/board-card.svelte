@@ -19,6 +19,8 @@
   import {
     CARD_ITEM_ATTRIBUTE,
     CARD_TITLE_ATTRIBUTE,
+    focusStepOf,
+    type FocusStep,
   } from "../models/card-focus";
 
   interface Props {
@@ -40,6 +42,8 @@
     onmove: (status: CardStatus) => void;
     /** Alt+Left (-1) and Alt+Right (1) on the focused card. */
     onshift: (step: -1 | 1) => void;
+    /** An arrow key, Home, or End on the focused card. */
+    onfocusstep: (step: FocusStep) => void;
   }
 
   let {
@@ -55,6 +59,7 @@
     ondelete,
     onmove,
     onshift,
+    onfocusstep,
   }: Props = $props();
 
   const uid = $props.id();
@@ -132,6 +137,13 @@
       remove();
       return;
     }
+    const focusStep = focusStepOf(event);
+    if (focusStep !== null && !isMenuOpen) {
+      // The page would scroll otherwise.
+      event.preventDefault();
+      onfocusstep(focusStep);
+      return;
+    }
     const step = SHIFT_KEYS[event.key];
     const isPlainAlt =
       event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
@@ -186,7 +198,7 @@
   }
 </script>
 
-<!-- The keydown is the Alt+Arrow shortcut of a focused control inside the card;
+<!-- The keydown is for the keys of a focused control inside the card;
   every key move also has a button in the Actions list. The pointer handlers
   make the whole card a click target; the title button stays the one keyboard
   stop, and Enter on it comes through the click handler. -->

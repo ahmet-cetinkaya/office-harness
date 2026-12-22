@@ -103,6 +103,7 @@ pub trait BoardStore: Send + Sync {
         &self,
         id: CommentId,
         text: &CommentText,
+        mention_ids: &[String],
     ) -> Result<Option<Comment>, BoardApplicationError>;
 
     /// Removes the comment and keeps a `comment_removed` entry in the activity

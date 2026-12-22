@@ -101,6 +101,7 @@ dependencies = [
  "agent-domain",
  "kernel",
  "nix 0.28.0",
+ "private-fs",
  "rusqlite",
  "serde",
  "serde_json",

@@ -23,13 +23,15 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use board_presentation::{AgentFile, CopyFile, CopyFolder};
+use private_fs::agent_path::followed_inside;
 
 use super::agent_named_path::may_open_agent_path;
 
 /// The one folder of the working folder where the office writes.
 pub const COPY_FOLDER_NAME: &str = ".office-attachments";
 
-const NOT_IN_WORKING_FOLDER: &str = "the path is not a file in the working folder";
+const NOT_IN_WORKING_FOLDER: &str =
+    "the path is not a file in the working folder; give a path inside the working folder";
 const NOT_REGULAR_FILE: &str = "the path is not a regular file";
 const FILE_CHANGED: &str = "the file changed while it was opened";
 const FILE_NOT_OPENED: &str = "the file could not be opened safely";
@@ -92,15 +94,17 @@ struct CheckedPath {
 
 /// A path that does not exist and a path outside the folder get the same
 /// refusal, so the answer says nothing about files outside. A path that the
-/// office must not open is refused first, because `canonicalize` opens it.
+/// office must not open is refused first, because `canonicalize` opens it and
+/// what its links lead to.
 fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String> {
     if !may_open_agent_path(path) {
         return Err(NOT_IN_WORKING_FOLDER.to_owned());
     }
     let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
     let requested = Path::new(path);
-    let canonical =
-        fs::canonicalize(working.join(requested)).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
+    let followed = followed_inside(&working, working_folder, &working.join(requested))
+        .ok_or_else(|| NOT_IN_WORKING_FOLDER.to_owned())?;
+    let canonical = fs::canonicalize(followed).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
     let relative = canonical
         .strip_prefix(&working)
         .map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?
