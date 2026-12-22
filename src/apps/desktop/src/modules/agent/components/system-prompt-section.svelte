@@ -188,13 +188,13 @@
     {/if}
   {:else}
     <p id={SOURCE_ID} class="text-ui text-fg">{systemPromptSourceText(view)}</p>
+    <label for={FIELD_ID} class="sr-only">System prompt</label>
     <!-- Read-only with a disabled state, not the disabled attribute: a
       disabled field takes no focus, so a long text could not be scrolled or
       read with the keyboard. -->
     <textarea
       bind:this={field}
       id={FIELD_ID}
-      aria-labelledby={HEADING_ID}
       aria-describedby={describedBy}
       aria-disabled={isExpertMode ? undefined : "true"}
       aria-invalid={problem === null ? undefined : "true"}
