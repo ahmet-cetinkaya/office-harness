@@ -55,3 +55,4 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 - The server accepts only local clients that hold the office token, and it keeps its files readable by your user only.
 - The app never writes the configuration files of the CLIs that it runs.
+- On Windows, a link or a mapped drive in a path that an agent chooses no longer makes the server contact another computer. A working folder that you put on a share works as before.

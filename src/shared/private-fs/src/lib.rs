@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Files and folders that only the owner can read: mode 0600/0700 on Unix and
-//! a protected access list on Windows.
+//! a protected access list on Windows. Also the check that a path stays where
+//! the office may open it (`agent_path`).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+pub mod agent_path;
 #[cfg(any(windows, test))]
 mod windows_access_list;
+#[cfg(windows)]
+mod windows_drive;
+#[cfg(any(windows, test))]
+mod windows_path;
 
 #[cfg(unix)]
 mod unix_mode;

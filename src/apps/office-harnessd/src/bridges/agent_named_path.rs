@@ -4,7 +4,12 @@
 //! opens it. On Windows an open of `\\host\share` sends a sign-in proof of
 //! the user of the office to that host, and an open of `\\.\pipe\name`
 //! reaches another program, so the office must refuse both without an open.
+//! A folder can also lead there through a mapped drive or a link; `private-fs`
+//! finds that without an open of the target.
 
+use std::path::Path;
+
+use private_fs::agent_path::is_on_local_disks;
 use serde_json::{Map, Value};
 
 /// The request fields that name a folder, at any depth of a request (the
@@ -18,10 +23,16 @@ pub fn may_open_agent_path(path: &str) -> bool {
     !cfg!(windows) || is_relative_or_on_a_drive(path)
 }
 
-/// Whether every folder that `fields` names is one the office may open.
+/// Whether every folder that `fields` names is one the office may open: a
+/// folder on a disk of this computer, also behind its links.
 #[must_use]
 pub fn may_open_agent_folders(fields: &Map<String, Value>) -> bool {
-    all_folders_pass(fields, may_open_agent_path)
+    all_folders_pass(fields, may_open_agent_folder)
+}
+
+/// An empty text names no folder: it clears the field.
+fn may_open_agent_folder(path: &str) -> bool {
+    may_open_agent_path(path) && (path.is_empty() || is_on_local_disks(Path::new(path)))
 }
 
 fn all_folders_pass(fields: &Map<String, Value>, may_open: fn(&str) -> bool) -> bool {
