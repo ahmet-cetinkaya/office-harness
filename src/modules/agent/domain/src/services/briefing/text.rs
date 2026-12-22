@@ -75,6 +75,24 @@ pub struct HelperVariables {
     pub server_file: String,
 }
 
+/// The system prompt of an agent as the briefing reads it (0079 D4): the
+/// custom text that the person gave it in Expert mode, and the default text
+/// of its role. Both come in as plain data, so the builder, the answer of
+/// "who am I", the section view, and the handlers read the one `in_use`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SystemPromptFacts {
+    pub default_text: Option<String>,
+    pub custom_text: Option<String>,
+}
+
+impl SystemPromptFacts {
+    /// The custom text when there is one, else the default text of the role.
+    #[must_use]
+    pub fn in_use(&self) -> Option<&str> {
+        self.custom_text.as_deref().or(self.default_text.as_deref())
+    }
+}
+
 /// Everything that a briefing says, as plain data. It has no field for a
 /// call credential, a hook secret, or the value of an environment variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,9 +101,8 @@ pub struct BriefingFacts {
     pub role: BriefingRole,
     pub team: Option<String>,
     pub project: String,
+    pub system_prompt: SystemPromptFacts,
     pub persona: Option<String>,
-    /// The CEO guide in force, set for a CEO and for no other role (0073).
-    pub ceo_guide: Option<String>,
     pub lead: BriefingLead,
     /// The direct members that are not archived, in tree order.
     pub members: Vec<BriefingMember>,
@@ -93,13 +110,20 @@ pub struct BriefingFacts {
     pub helper: HelperVariables,
 }
 
-/// The briefing of 0068/FR-001, cut to the limit by FR-009. Each stored
+/// The briefing of 0068/FR-001 as 0079 orders it: the system prompt, the
+/// office facts, the persona. It is cut to the limit by FR-009. Each stored
 /// secret value is replaced first, then every text is shown in visible form,
 /// so the length check counts what the agent gets.
 #[must_use]
 pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Briefing {
     let shown = |text: &str| visible_text(&redactor.redact_text(text));
     let parts = BriefingParts {
+        system_prompt: facts
+            .system_prompt
+            .in_use()
+            // The line break that ends a text file would add a blank line.
+            .map(|text| text.trim_end_matches('\n'))
+            .and_then(|text| shown_lines(text, redactor)),
         identity: identity_line(facts, &shown),
         persona: facts
             .persona
@@ -109,10 +133,6 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
         members: members_part(facts, &shown),
         rules: rule_lines(&facts.helper),
         requests: request_parts(&facts.helper.cli),
-        guide: facts
-            .ceo_guide
-            .as_deref()
-            .and_then(|text| shown_lines(text, redactor)),
     };
     fit(&parts)
 }
@@ -130,8 +150,8 @@ fn identity_line(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Strin
     )
 }
 
-/// A typed text (the persona or the CEO guide) with its line feeds kept and
-/// every other control character shown; `None` for a text that is blank.
+/// A persona or a system prompt with its line feeds kept and every other
+/// control character shown; `None` for a text that is blank.
 pub(super) fn shown_lines(text: &str, redactor: &dyn TextRedactor) -> Option<String> {
     let redacted = redactor.redact_text(text);
     if redacted.trim().is_empty() {

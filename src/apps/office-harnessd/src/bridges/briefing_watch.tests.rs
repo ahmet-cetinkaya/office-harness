@@ -8,7 +8,7 @@ use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     BriefingFactsSource, FactsByAgent, GivenBriefingStore,
 };
-use agent_domain::services::BriefingFacts;
+use agent_domain::services::{BriefingFacts, BriefingRole, SystemPromptFacts};
 use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId};
 use hierarchy_application::common::interfaces::TreeSnapshot;
 use kernel::NoRedaction;
@@ -56,6 +56,7 @@ impl CountingFacts {
             &snapshot,
             &self.agents,
             "Office".to_owned(),
+            None,
         ))
     }
 }
@@ -207,4 +208,114 @@ fn a_starting_asleep_or_stopped_agent_takes_no_update() {
 fn a_shell_or_a_script_never_takes_an_update() {
     assert!(!takes_briefing_updates(&agent_running("bash")));
     assert!(!takes_briefing_updates(&agent_running("build-script")));
+}
+
+/// Facts that a test changes between two builds, as a new default text of an
+/// app version, or a new CEO guide, would.
+struct ChangingFacts(std::sync::Mutex<HashMap<AgentId, BriefingFacts>>);
+
+impl BriefingFactsSource for ChangingFacts {
+    fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
+        Ok(self.0.lock().expect("facts").get(&agent_id).cloned())
+    }
+}
+
+fn facts_with_default(role: BriefingRole, default_text: &str) -> BriefingFacts {
+    let agent = agent_running("claude");
+    let snapshot = TreeSnapshot {
+        rows: Vec::new(),
+        teams: Vec::new(),
+    };
+    let mut facts = facts_of(
+        &agent,
+        &snapshot,
+        &HashMap::from([(agent.id, agent.clone())]),
+        "Office".to_owned(),
+        None,
+    );
+    facts.role = role;
+    facts.system_prompt = SystemPromptFacts {
+        default_text: Some(default_text.to_owned()),
+        custom_text: None,
+    };
+    facts
+}
+
+#[test]
+fn a_new_default_text_changes_the_briefing_of_the_agents_that_use_it_and_of_no_other() {
+    let members: Vec<AgentId> = (0..3).map(|_| AgentId::generate()).collect();
+    let (custom_member, lead, same_as_default) = (
+        AgentId::generate(),
+        AgentId::generate(),
+        AgentId::generate(),
+    );
+    let mut all = HashMap::new();
+    for member in &members {
+        all.insert(
+            *member,
+            facts_with_default(BriefingRole::Member, "Old member text."),
+        );
+    }
+    let mut custom = facts_with_default(BriefingRole::Member, "Old member text.");
+    custom.system_prompt.custom_text = Some("My own text.".to_owned());
+    all.insert(custom_member, custom);
+    all.insert(
+        lead,
+        facts_with_default(BriefingRole::TeamLead, "Lead text."),
+    );
+    let mut equal = facts_with_default(BriefingRole::Member, "Old member text.");
+    equal.system_prompt.custom_text = Some("Old member text.".to_owned());
+    all.insert(same_as_default, equal);
+    let source = Arc::new(ChangingFacts(std::sync::Mutex::new(all)));
+    let briefing = BriefingService::new(
+        Arc::clone(&source) as Arc<dyn BriefingFactsSource>,
+        Arc::new(NothingGiven),
+        Arc::new(NoRedaction),
+    );
+    let ids: Vec<AgentId> = members
+        .iter()
+        .copied()
+        .chain([custom_member, lead, same_as_default])
+        .collect();
+    let text_of = |built: &HashMap<AgentId, Briefing>, id: &AgentId| built[id].text.clone();
+    let before: HashMap<AgentId, Briefing> = briefing
+        .current_many(&ids)
+        .expect("before")
+        .into_iter()
+        .map(|(id, built)| (id, built.expect("built")))
+        .collect();
+
+    for facts in source.0.lock().expect("facts").values_mut() {
+        if facts.role == BriefingRole::Member {
+            facts.system_prompt.default_text = Some("New member text.".to_owned());
+        }
+    }
+    let after: HashMap<AgentId, Briefing> = briefing
+        .current_many(&ids)
+        .expect("after")
+        .into_iter()
+        .map(|(id, built)| (id, built.expect("built")))
+        .collect();
+
+    for member in &members {
+        assert_ne!(
+            text_of(&before, member),
+            text_of(&after, member),
+            "a member with the default"
+        );
+    }
+    for unchanged in [custom_member, lead] {
+        assert_eq!(text_of(&before, &unchanged), text_of(&after, &unchanged));
+    }
+    // A custom text equal to the old default is a custom text, so the new
+    // default does not reach it.
+    assert_eq!(
+        text_of(&before, &same_as_default),
+        text_of(&after, &same_as_default)
+    );
+    // Saving the text that is in use gives the same briefing.
+    assert_eq!(
+        text_of(&before, &members[0]),
+        text_of(&before, &same_as_default)
+    );
 }

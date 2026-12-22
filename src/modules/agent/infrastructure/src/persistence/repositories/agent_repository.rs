@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 
+use agent_application::common::interfaces::SystemPromptWrite;
 use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DefinitionWrite, DisplayName, KeepAwakeRow, Objective, PendingValue,
-    Persona, TaskSource, TaskText, TempMark, creator_text, parse_creator,
+    Persona, SystemPrompt, TaskSource, TaskText, TempMark, creator_text, parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
@@ -21,7 +22,8 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
                             temp_creator_label, temp_creator_maker, definition_version, \
-                            archived_at, archived_by, archive_set_id, persona, keep_awake FROM agent_agents";
+                            archived_at, archived_by, archive_set_id, persona, system_prompt, is_expert_mode, \
+                            keep_awake FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -42,6 +44,8 @@ struct AgentRow {
     definition_version: u32,
     archive: StoredArchive,
     persona: Option<String>,
+    system_prompt: Option<String>,
+    is_expert_mode: bool,
     keep_awake: bool,
 }
 
@@ -176,7 +180,9 @@ impl AgentRow {
                 set_id: row.get(22)?,
             },
             persona: row.get(23)?,
-            keep_awake: row.get(24)?,
+            system_prompt: row.get(24)?,
+            is_expert_mode: row.get(25)?,
+            keep_awake: row.get(26)?,
         })
     }
 
@@ -201,6 +207,10 @@ impl AgentRow {
         agent.persona = self
             .persona
             .and_then(|text| Persona::parse(&text).ok().flatten());
+        agent.system_prompt = self
+            .system_prompt
+            .and_then(|text| SystemPrompt::parse(&text).ok());
+        agent.is_expert_mode = self.is_expert_mode;
         agent.keep_awake = self.keep_awake;
         Ok(agent)
     }
@@ -222,9 +232,10 @@ impl AgentRepository {
                     "INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
                      project_id, machine_id, status, created_at, worktree_repository, \
                      worktree_base, worktree_branch, worktree_folder, temp_objective, \
-                     temp_creator, temp_creator_label, temp_creator_maker, persona, keep_awake) \
+                     temp_creator, temp_creator_label, temp_creator_maker, persona, system_prompt, \
+                     is_expert_mode, keep_awake) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, \
-                     ?16, ?17, ?18, ?19)",
+                     ?16, ?17, ?18, ?19, ?20, ?21)",
                     params![
                         agent.id.to_string(),
                         agent.name.as_str(),
@@ -253,6 +264,8 @@ impl AgentRepository {
                             .as_ref()
                             .and_then(|temp| temp.creator_maker.as_deref()),
                         agent.persona.as_ref().map(Persona::as_str),
+                        agent.system_prompt.as_ref().map(SystemPrompt::as_str),
+                        agent.is_expert_mode,
                         agent.keep_awake,
                     ],
                 )
@@ -374,6 +387,64 @@ impl AgentRepository {
             let changed = connection.execute(
                 "UPDATE agent_agents SET persona = ?2 WHERE id = ?1",
                 params![id.to_string(), persona.map(Persona::as_str)],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// Replaces the custom system prompt of an agent; `None` clears it, which
+    /// needs no Expert mode. A custom text is written only while Expert mode
+    /// is on, and the check and the write are one statement, so a switch
+    /// turned off in another window refuses the save exactly (0079 D7). The
+    /// custom text that was replaced is read in the same step, so the record
+    /// of the change names it. A system prompt is not a definition field, so
+    /// the definition version stays.
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&SystemPrompt>,
+    ) -> Result<SystemPromptWrite, PersistenceError> {
+        self.connection.with(|connection| {
+            let previous = read_agent(connection, id)?
+                .ok_or_else(|| PersistenceError::NotFound {
+                    what: format!("agent {id}"),
+                })?
+                .system_prompt;
+            let Some(text) = system_prompt else {
+                if previous.is_none() {
+                    return Ok(SystemPromptWrite::NothingToClear);
+                }
+                connection.execute(
+                    "UPDATE agent_agents SET system_prompt = NULL WHERE id = ?1",
+                    params![id.to_string()],
+                )?;
+                return Ok(SystemPromptWrite::Written { previous });
+            };
+            let changed = connection.execute(
+                "UPDATE agent_agents SET system_prompt = ?2 \
+                 WHERE id = ?1 AND is_expert_mode = 1",
+                params![id.to_string(), text.as_str()],
+            )?;
+            Ok(if changed == 0 {
+                SystemPromptWrite::ExpertModeOff
+            } else {
+                SystemPromptWrite::Written { previous }
+            })
+        })
+    }
+
+    /// Turns Expert mode on or off for an agent. The custom text stays.
+    ///
+    /// # Errors
+    /// `NotFound` when no agent has the id.
+    pub fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET is_expert_mode = ?2 WHERE id = ?1",
+                params![id.to_string(), is_on],
             )?;
             require_one_row(changed, id)
         })

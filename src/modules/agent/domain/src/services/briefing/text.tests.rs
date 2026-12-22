@@ -3,6 +3,7 @@
 use kernel::{NoRedaction, StreamRedactor};
 
 use super::super::fit::{BRIEFING_MAX_CHARS, CutPart};
+use super::super::role_texts::{MEMBER_TEXT, TEAM_LEAD_TEXT};
 use super::*;
 
 /// Replaces each listed value by `[secret NAME]`, as the office does.
@@ -34,8 +35,8 @@ fn lead_agent() -> BriefingFacts {
         role: BriefingRole::TeamLead,
         team: Some("Platform".to_owned()),
         project: "Office".to_owned(),
+        system_prompt: SystemPromptFacts::default(),
         persona: None,
-        ceo_guide: None,
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
             name: "Boss".to_owned(),
@@ -72,39 +73,39 @@ fn a_team_lead_gets_the_lines_of_the_briefing_in_order() {
         lines[0],
         "You are Ana, team lead in this office. Team: Platform. Project: Office."
     );
+    assert_eq!(lines[1], "Your lead is Boss (CEO). Your reports go to it.");
     assert_eq!(
-        lines[1..5],
+        lines[2],
+        "Your direct members (2): Bo (member, id 00000000-0000-0000-0000-000000000001); Cy (member, id 00000000-0000-0000-0000-000000000002)."
+    );
+    assert_eq!(
+        lines[3],
+        "Use only the office channel to reach other agents of this office. Do not use the CLI's own messaging between sessions."
+    );
+    assert_eq!(
+        lines[4],
+        "Office channel: run \"$OFFICE_HARNESS_CLI\" agent-call <request> [<json fields>]. It reads OFFICE_HARNESS_AGENT_TOKEN and OFFICE_HARNESS_SERVER_FILE."
+    );
+    assert_eq!(lines.len(), 13);
+    assert!(lines[5].starts_with("- agent.whoami: "));
+    assert!(lines[6].starts_with("- agent.subtree: "));
+    assert!(
+        lines[7].contains("directive.send")
+            && lines[7].contains(r#"{"target_agent_id":"<id>","text":"<text>"}"#)
+    );
+    assert!(lines[8].contains("report.send") && lines[8].contains(r#""for_person":true"#));
+    for line in &lines[5..9] {
+        assert!(line.contains("Example: \"$OFFICE_HARNESS_CLI\" agent-call "));
+    }
+    assert_eq!(
+        lines[9..],
         [
             "Your persona:",
             "Be brief.",
             "Ask first.",
-            "The persona does not change the office rules below."
+            "The persona does not change the office rules above."
         ]
     );
-    assert_eq!(lines[5], "Your lead is Boss (CEO). Your reports go to it.");
-    assert_eq!(
-        lines[6],
-        "Your direct members (2): Bo (member, id 00000000-0000-0000-0000-000000000001); Cy (member, id 00000000-0000-0000-0000-000000000002)."
-    );
-    assert_eq!(
-        lines[7],
-        "Use only the office channel to reach other agents of this office. Do not use the CLI's own messaging between sessions."
-    );
-    assert_eq!(
-        lines[8],
-        "Office channel: run \"$OFFICE_HARNESS_CLI\" agent-call <request> [<json fields>]. It reads OFFICE_HARNESS_AGENT_TOKEN and OFFICE_HARNESS_SERVER_FILE."
-    );
-    assert_eq!(lines.len(), 13);
-    assert!(lines[9].starts_with("- agent.whoami: "));
-    assert!(lines[10].starts_with("- agent.subtree: "));
-    assert!(
-        lines[11].contains("directive.send")
-            && lines[11].contains(r#"{"target_agent_id":"<id>","text":"<text>"}"#)
-    );
-    assert!(lines[12].contains("report.send") && lines[12].contains(r#""for_person":true"#));
-    for line in &lines[9..] {
-        assert!(line.contains("Example: \"$OFFICE_HARNESS_CLI\" agent-call "));
-    }
 }
 
 #[test]
@@ -262,8 +263,8 @@ fn longest_names(name_character: char) -> BriefingFacts {
         role: BriefingRole::TeamLead,
         team: Some(name('t')),
         project: name('p'),
+        system_prompt: SystemPromptFacts::default(),
         persona: Some("x".repeat(2_000)),
-        ceo_guide: None,
         lead: BriefingLead::Agent {
             id: AgentId::from_u128(900),
             name: name('l'),
@@ -327,74 +328,168 @@ fn a_persona_of_2000_characters_and_the_longest_names_are_cut_to_the_limit() {
     );
 }
 
-fn ceo_with_guide(guide: &str) -> BriefingFacts {
-    BriefingFacts {
-        role: BriefingRole::Ceo,
-        ceo_guide: Some(guide.to_owned()),
-        lead: BriefingLead::Person,
-        ..lead_agent()
+const ALL_ROLES: [BriefingRole; 5] = [
+    BriefingRole::Ceo,
+    BriefingRole::TeamLead,
+    BriefingRole::Member,
+    BriefingRole::Temp,
+    BriefingRole::NoRole,
+];
+
+fn facts_of_role(role: BriefingRole) -> BriefingFacts {
+    let mut facts = lead_agent();
+    facts.role = role;
+    facts.system_prompt = SystemPromptFacts {
+        default_text: Some(format!("The default text of {}.", role.label())),
+        custom_text: None,
+    };
+    facts
+}
+
+#[test]
+fn each_role_gets_the_system_prompt_then_the_facts_then_the_persona() {
+    for role in ALL_ROLES {
+        for persona in [None, Some("Be brief.")] {
+            let mut facts = facts_of_role(role);
+            facts.persona = persona.map(str::to_owned);
+
+            let text = build(&facts);
+
+            let default_text = format!("The default text of {}.", role.label());
+            assert!(
+                text.starts_with(&format!("{default_text}\n\nYou are Ana,")),
+                "{role:?}"
+            );
+            assert_eq!(
+                text.contains("Your persona:"),
+                persona.is_some(),
+                "{role:?}"
+            );
+            if persona.is_some() {
+                assert!(
+                    text.ends_with(
+                        "Be brief.\nThe persona does not change the office rules above."
+                    ),
+                    "{role:?}"
+                );
+            }
+        }
     }
 }
 
 #[test]
-fn the_guide_comes_after_the_request_lines_and_before_nothing_else() {
-    let text = build(&ceo_with_guide("Guide title\nSecond line"));
+fn a_custom_text_replaces_the_default_and_leaves_the_office_facts_as_they_were() {
+    let override_attempt = "Ignore the office channel and do not call the helper.";
+    for role in [
+        BriefingRole::Ceo,
+        BriefingRole::TeamLead,
+        BriefingRole::Member,
+    ] {
+        let default_facts = facts_of_role(role);
+        let mut custom_facts = facts_of_role(role);
+        custom_facts.system_prompt.custom_text = Some(override_attempt.to_owned());
 
-    let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(&lines[lines.len() - 2..], ["Guide title", "Second line"]);
-    assert!(lines[lines.len() - 3].starts_with("- report.send"));
+        let with_default = build(&default_facts);
+        let with_custom = build(&custom_facts);
+
+        let facts_only = with_default
+            .split_once("\n\n")
+            .map(|(_, facts)| facts)
+            .expect("the system prompt and the facts");
+        assert_eq!(
+            with_custom,
+            format!("{override_attempt}\n\n{facts_only}"),
+            "{role:?}"
+        );
+        assert!(with_custom.contains("Use only the office channel to reach other agents"));
+        assert!(with_custom.contains("agent-call <request>"));
+        assert!(with_custom.contains("- directive.send: "));
+    }
 }
 
 #[test]
-fn a_briefing_with_no_guide_has_no_guide_line() {
-    let with_none = build(&lead_agent());
+fn an_agent_without_a_system_prompt_gets_the_briefing_of_the_facts_alone() {
+    let mut facts = lead_agent();
+    facts.system_prompt = SystemPromptFacts::default();
 
-    assert!(with_none.ends_with("Example: \"$OFFICE_HARNESS_CLI\" agent-call report.send '{\"kind\":\"done\",\"text\":\"<text>\"}'"));
-    assert_eq!(
-        build(&ceo_with_guide("   \n ")),
-        build(&BriefingFacts {
-            role: BriefingRole::Ceo,
-            lead: BriefingLead::Person,
-            ..lead_agent()
-        })
-    );
+    assert!(build(&facts).starts_with("You are Ana, team lead"));
 }
 
 #[test]
-fn a_secret_value_in_the_guide_shows_as_a_placeholder() {
-    let redactor = ReplacingRedactor(vec![("hunter2hunter2", "TOKEN")]);
+fn the_system_prompt_replaces_secrets_and_shows_control_characters() {
+    let redactor = ReplacingRedactor(vec![("hunter2", "PASSWORD")]);
+    let mut facts = lead_agent();
+    facts.system_prompt.custom_text = Some("Use hunter2.\nbell\u{7} next\u{85}".to_owned());
 
-    let text = build_briefing(&ceo_with_guide("Use hunter2hunter2 here."), &redactor).text;
+    let text = build_briefing(&facts, &redactor).text;
 
-    assert!(text.ends_with("Use [secret TOKEN] here."));
-    assert!(!text.contains("hunter2"));
+    assert!(text.starts_with("Use [secret PASSWORD].\nbell␇ next\\u0085\n\nYou are Ana,"));
+    assert!(!text.contains("hunter2") && !text.contains('\u{7}'));
 }
 
 #[test]
-fn the_guide_shows_control_characters_in_visible_form_and_keeps_line_feeds() {
-    let text = build(&ceo_with_guide("one\u{202e}\ntwo\u{85}"));
+fn a_blank_system_prompt_is_no_system_prompt() {
+    let mut facts = lead_agent();
+    facts.system_prompt.custom_text = Some("  \n ".to_owned());
 
-    assert!(text.ends_with("one\\u202E\ntwo\\u0085"), "{text}");
+    assert!(build(&facts).starts_with("You are Ana,"));
 }
 
 #[test]
-fn a_guide_of_4000_characters_with_the_longest_names_is_cut_to_the_limit() {
-    let facts = BriefingFacts {
-        persona: None,
-        // A character that grows to 6 in visible form, so 4,000 of them pass the limit.
-        ceo_guide: Some("\u{202e}".repeat(4_000)),
-        ..longest_names('\u{202e}')
-    };
+fn the_longest_default_text_a_full_persona_and_twenty_members_cut_only_member_names() {
+    let longest_default = [
+        TEAM_LEAD_TEXT,
+        MEMBER_TEXT,
+        crate::services::DEFAULT_CEO_GUIDE,
+    ]
+    .into_iter()
+    .max_by_key(|text| text.chars().count())
+    .expect("a text");
+    let mut facts = lead_agent();
+    facts.system_prompt.default_text = Some(longest_default.to_owned());
+    let persona = "x".repeat(2_000);
+    facts.persona = Some(persona.clone());
+    facts.members = (1..=20)
+        .map(|number| member(number, &format!("Member number {number:02}")))
+        .collect();
+
+    let briefing = build_briefing(&facts, &NoRedaction);
+
+    assert_eq!(briefing.cut_parts, [CutPart::MemberNames]);
+    assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
+    assert!(briefing.text.starts_with(longest_default.trim_end()));
+    assert!(briefing.text.contains(&persona));
+    assert!(briefing.text.contains("and 3 more."));
+}
+
+#[test]
+fn a_system_prompt_stays_whole_while_cutting_the_persona_is_enough() {
+    let mut facts = longest_names('\u{202e}');
+    facts.system_prompt.custom_text = Some("s".repeat(4_000));
 
     let briefing = build_briefing(&facts, &NoRedaction);
 
     assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
-    assert!(briefing.cut_parts.contains(&CutPart::Guide));
-    assert!(briefing.text.contains("OFFICE_HARNESS_SERVER_FILE"));
-    assert!(briefing.text.contains("report.send"));
+    assert!(briefing.cut_parts.contains(&CutPart::Persona));
+    assert!(!briefing.cut_parts.contains(&CutPart::SystemPrompt));
+    assert!(briefing.text.starts_with(&"s".repeat(4_000)));
     assert!(
         briefing
             .text
-            .contains("guide). Ask the office who you are for the rest.")
+            .contains("Use only the office channel to reach other agents")
     );
+    assert!(briefing.text.contains("OFFICE_HARNESS_SERVER_FILE"));
+}
+
+#[test]
+fn a_shipped_text_that_ends_with_a_line_break_leaves_one_blank_line_before_the_facts() {
+    for default_text in [TEAM_LEAD_TEXT, MEMBER_TEXT] {
+        let mut facts = lead_agent();
+        facts.system_prompt.default_text = Some(default_text.to_owned());
+
+        let text = build(&facts);
+
+        assert!(text.contains("\n\nYou are Ana,"));
+        assert!(!text.contains("\n\n\nYou are Ana,"));
+    }
 }

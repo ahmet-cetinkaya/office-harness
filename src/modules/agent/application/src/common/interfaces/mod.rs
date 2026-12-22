@@ -29,10 +29,10 @@ mod worktree_manager;
 
 pub use action_recorder::ActionRecorder;
 pub use additions_store::AdditionsStore;
-pub use agent_store::AgentStore;
+pub use agent_store::{AgentStore, SystemPromptWrite};
 pub use briefing::{
-    BriefingFactsSource, BriefingQueue, Briefings, FactsByAgent, GivenBriefingStore,
-    LateBriefingQueue, LateBriefings,
+    BriefingFactsSource, BriefingQueue, Briefings, CeoGuideSource, FactsByAgent,
+    GivenBriefingStore, LateBriefingQueue, LateBriefings,
 };
 pub use ceo_guide_store::CeoGuideStore;
 pub use check_host::CheckHost;

@@ -2,7 +2,9 @@
 
 use std::sync::Mutex;
 
-use agent_domain::services::{BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables};
+use agent_domain::services::{
+    BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables, SystemPromptFacts,
+};
 use agent_domain::value_objects::AgentCommand;
 use kernel::{NoRedaction, Timestamp};
 
@@ -110,8 +112,8 @@ fn facts_named(name: &str) -> BriefingFacts {
         role: BriefingRole::Member,
         team: None,
         project: "Office".to_owned(),
+        system_prompt: SystemPromptFacts::default(),
         persona: None,
-        ceo_guide: None,
         lead: BriefingLead::Person,
         members: Vec::new(),
         may_direct: false,

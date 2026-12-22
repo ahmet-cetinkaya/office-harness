@@ -43,6 +43,17 @@ pub trait BriefingFactsSource: Send + Sync {
     }
 }
 
+/// The default text of the CEO role: the CEO guide that applies (0079 D6). A
+/// port, so the facts build and test without the change that stores the guide.
+pub trait CeoGuideSource: Send + Sync {
+    /// The guide that a CEO with no custom system prompt gets, or `None` when
+    /// there is none.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn guide(&self) -> Result<Option<String>, PortError>;
+}
+
 /// The facts of several agents, each with the outcome of its own read.
 pub type FactsByAgent = HashMap<AgentId, Result<BriefingFacts, PortError>>;
 
@@ -98,6 +109,21 @@ pub trait Briefings: Send + Sync {
     /// Keeps why the last build for the agent failed, until a briefing is
     /// given.
     fn record_failure(&self, agent_id: AgentId, reason: String);
+
+    /// The default system prompt of the agent's role now, which the agent
+    /// uses while it has no custom text; `None` for a CEO while there is no
+    /// guide (0079 D4).
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
+    /// read.
+    fn default_system_prompt(&self, agent_id: AgentId) -> Result<Option<String>, ApplicationError> {
+        // Optional capability, as the write of a persona is for a store.
+        let _ = agent_id;
+        Err(ApplicationError::Internal(
+            "this briefing service cannot read a default system prompt".to_owned(),
+        ))
+    }
 }
 
 /// The briefings that the host connects after the hierarchy is built,
@@ -148,6 +174,10 @@ impl Briefings for LateBriefings {
         if let Ok(briefings) = self.connected() {
             briefings.record_failure(agent_id, reason);
         }
+    }
+
+    fn default_system_prompt(&self, agent_id: AgentId) -> Result<Option<String>, ApplicationError> {
+        self.connected()?.default_system_prompt(agent_id)
     }
 }
 

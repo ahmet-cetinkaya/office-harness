@@ -256,6 +256,10 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     // The id of the agent, the way and the source that the office chose from
     // fixed words, the fixed reason text, and the numbers of the cut parts of
     // a given briefing (0068/D7).
+    // The custom system prompt is what the person typed in the Settings tab
+    // (0079); every text built from it (the briefing, the answers, the record)
+    // replaces a stored value.
+    "agent_agents.system_prompt",
     "agent_given_briefings.agent_id",
     "agent_given_briefings.cut_parts",
     "agent_given_briefings.reason",

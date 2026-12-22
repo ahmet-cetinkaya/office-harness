@@ -209,3 +209,72 @@ async fn a_typed_update_shows_the_secret_name_and_never_its_value() {
     assert!(!view.to_string().contains(secret_value), "{view}");
     office.serving.stop().await;
 }
+
+async fn set_system_prompt(client: &mut Client, agent_id: &str, text: &str) {
+    let answer = client
+        .ask(
+            "agent.system_prompt.set",
+            json!({"agent_id": agent_id, "text": text}),
+        )
+        .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
+/// The first words of the identity line of the facts, which the default
+/// texts never repeat.
+const OWN_IDENTITY_LINE: &str = "You are Ana,";
+
+/// The heading that the default text of the member role carries.
+const DEFAULT_TEXT_HEADING: &str = "## Where you stand in the office";
+
+#[tokio::test]
+async fn a_saved_custom_text_and_a_restore_each_reach_a_running_agent_once_and_a_save_of_the_text_in_use_none()
+ {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &typing_cli(&records, "agent"));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    let on = client
+        .ask(
+            "agent.expert_mode.set",
+            json!({"agent_id": agent, "is_on": true}),
+        )
+        .await;
+    assert_eq!(on["ok"], true, "{on}");
+    tokio::time::sleep(QUIET_SPAN).await;
+    assert!(
+        !typed(&records, "agent").contains(OWN_IDENTITY_LINE),
+        "turning Expert mode on changes no briefing"
+    );
+
+    let saved_at = Instant::now();
+    set_system_prompt(&mut client, &agent, "Own words, one.").await;
+    let save_took = typed_within(&records, "agent", "Own words, one.", saved_at).await;
+    tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+    set_system_prompt(&mut client, &agent, "Own words, one.").await;
+    tokio::time::sleep(QUIET_SPAN).await;
+    assert_eq!(
+        typed(&records, "agent").matches(OWN_IDENTITY_LINE).count(),
+        1,
+        "a save of the text in use types nothing"
+    );
+
+    let restored_at = Instant::now();
+    let restored = client
+        .ask("agent.system_prompt.restore", json!({"agent_id": agent}))
+        .await;
+    assert_eq!(restored["ok"], true, "{restored}");
+    let restore_took = typed_within(&records, "agent", DEFAULT_TEXT_HEADING, restored_at).await;
+    tokio::time::sleep(QUIET_SPAN).await;
+
+    assert_eq!(
+        typed(&records, "agent").matches(OWN_IDENTITY_LINE).count(),
+        2
+    );
+    assert!(save_took <= UPDATE_BOUND, "{save_took:?}");
+    assert!(restore_took <= UPDATE_BOUND, "{restore_took:?}");
+    office.serving.stop().await;
+}

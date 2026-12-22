@@ -4,11 +4,23 @@ use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, KeepAwakeRow, Objective,
-    PendingValue, Persona, TaskText,
+    PendingValue, Persona, SystemPrompt, TaskText,
 };
 use kernel::AgentId;
 
 use crate::common::errors::PortError;
+
+/// What a write of the custom system prompt did (0079 D7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SystemPromptWrite {
+    /// The write took effect; `previous` is the custom text that it replaced
+    /// or cleared.
+    Written { previous: Option<SystemPrompt> },
+    /// A custom text was refused because Expert mode is off.
+    ExpertModeOff,
+    /// A clear found no custom text to drop.
+    NothingToClear,
+}
 
 /// The stored agents.
 pub trait AgentStore: Send + Sync {
@@ -175,6 +187,39 @@ pub trait AgentStore: Send + Sync {
         let _ = (id, persona);
         Err(PortError::Storage {
             message: "this store cannot write a persona".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
+    /// Replaces the custom system prompt of an agent; `None` clears it and
+    /// needs no Expert mode (0079 D7). The custom text that it replaces is
+    /// read in the same step, so a record of the change names the text that
+    /// was really replaced.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&SystemPrompt>,
+    ) -> Result<SystemPromptWrite, PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, system_prompt);
+        Err(PortError::Storage {
+            message: "this store cannot write a system prompt".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
+    /// Turns Expert mode on or off for an agent; its custom text stays (0079).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        // Optional capability, as `update_definition` is.
+        let _ = (id, is_on);
+        Err(PortError::Storage {
+            message: "this store cannot write Expert mode".to_owned(),
             is_disk_failure: false,
         })
     }
