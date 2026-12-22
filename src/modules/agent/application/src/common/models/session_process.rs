@@ -38,6 +38,8 @@ pub struct StoredProcess {
 pub enum SweepOutcome {
     /// The sweep ended it, with or without force.
     Ended,
+    /// It still ran after the forced end, the OS refused, or it was left alone
+    /// because only its command line differs, which a replaced program explains.
     CouldNotEnd,
     /// Left alone because it could not be read.
     NotReadable,
