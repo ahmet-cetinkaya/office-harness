@@ -11,6 +11,7 @@ use std::sync::{Arc, PoisonError};
 
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_option::BriefingOption;
 use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
 use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::enums::{AgentStatus, StatusEvent};
@@ -43,14 +44,16 @@ pub struct GatewayRetries {
     pub pending: PendingRetries,
     pub change_status: ChangeAgentStatusHandler,
     pub gate: HookOptionsGate,
+    pub briefing_option: BriefingOption,
     pub agents: Arc<dyn AgentStore>,
     pub sessions: Arc<dyn SessionStore>,
 }
 
 impl GatewayRetries {
-    /// Drops what the deleted agents left: their entries, marks, and the
-    /// one-time skip of the options.
+    /// Drops what the deleted agents left: their entries, marks, the
+    /// one-time skip of the options, and the records of the briefing option.
     pub(super) fn forget_deleted_agents(&self, exists: impl Fn(AgentId) -> bool) {
+        self.briefing_option.forget_deleted_agents(&exists);
         for agent_id in self.pending.forget_deleted_agents(exists) {
             self.gate.clear_skip(agent_id);
         }
@@ -90,6 +93,11 @@ impl AgentGateway {
             Some(retries) => self.retry_start(request, retries),
             None => Response::success(request.id, json!({})),
         })
+    }
+
+    pub(super) fn retries_without_status_options(&self, agent_id: AgentId) -> bool {
+        self.retries()
+            .is_some_and(|retries| retries.pending.check_key_of(agent_id).is_some())
     }
 
     /// Drops the pending retries and marks of the agents a delete removed.

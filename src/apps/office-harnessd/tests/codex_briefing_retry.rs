@@ -44,6 +44,25 @@ fn codex_refusing_the_briefing(records: &Path, error_line: &str) -> String {
     )
 }
 
+/// As [`codex_refusing_the_briefing`], and its version answer waits for the
+/// file `release` once a start was made, so the retry waits in its check.
+/// The file `held` shows that it does.
+fn codex_holding_the_retry(records: &Path) -> String {
+    let folder = records.display();
+    let run = codex_refusing_the_briefing(records, KEY_REFUSED);
+    format!(
+        "if [ \"$1 $2\" = 'login status' ]; then exit 0; fi\n\
+         if [ \"$1\" = --version ]; then\n\
+         if [ -e {folder}/starts ]; then\n\
+         : > {folder}/held\n\
+         until [ -e {folder}/release ]; do sleep 0.05; done\n\
+         fi\n\
+         echo 'codex-cli {CHECKED_VERSION}'; exit 0\n\
+         fi\n\
+         {run}"
+    )
+}
+
 fn starts(office: &Office) -> Vec<String> {
     fs::read_to_string(office.records_path().join("starts"))
         .unwrap_or_default()
@@ -122,6 +141,29 @@ async fn the_next_start_of_the_agent_does_not_try_the_refused_key_again() {
     let starts = starts(&office);
     assert_eq!(starts.len(), 3, "{starts:?}");
     assert!(!starts[2].contains(BRIEFING_KEY), "{starts:?}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_stop_while_the_retry_waits_ends_the_agent_and_nothing_starts_again() {
+    let (office, mut client, agent) = open_office(CHECKED_VERSION, KEY_REFUSED).await;
+    let records = office.records_path().to_path_buf();
+    office
+        .clis
+        .add_raw("codex", &codex_holding_the_retry(&records));
+    client.start(&agent).await;
+    wait_for("the waiting retry", || {
+        records.join("held").exists().then_some(())
+    })
+    .await;
+
+    let stopped = client.ask("agent.stop", json!({"agent_id": agent})).await;
+
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    fs::write(records.join("release"), "").expect("release");
+    tokio::time::sleep(NO_RETRY_SPAN).await;
+    assert_eq!(starts(&office).len(), 1, "{:?}", starts(&office));
+    assert_eq!(client.status_of(&agent).await, "stopped");
     office.serving.stop().await;
 }
 

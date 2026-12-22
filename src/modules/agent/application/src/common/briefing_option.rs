@@ -42,7 +42,18 @@ impl BriefingOption {
         self.state().refused.contains(&agent_id)
     }
 
+    /// Drops the records of the agents that `exists` no longer knows.
+    pub fn forget_deleted_agents(&self, exists: impl Fn(AgentId) -> bool) {
+        let mut state = self.state();
+        state.given.retain(|agent_id, _| exists(*agent_id));
+        state.refused.retain(|agent_id| exists(*agent_id));
+    }
+
     fn state(&self) -> MutexGuard<'_, BriefingOptionState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
+
+#[cfg(test)]
+#[path = "briefing_option.tests.rs"]
+mod tests;
