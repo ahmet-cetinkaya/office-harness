@@ -46,17 +46,29 @@ fn plan(
     is_batch: bool,
     continued: Option<ContinuedSession>,
 ) -> BriefingStart {
+    plan_with(case, program, user, |facts| {
+        facts.is_batch_script = is_batch;
+        facts.continued = continued;
+    })
+}
+
+fn plan_with(
+    case: &Case,
+    program: &str,
+    user: &[&str],
+    change: impl FnOnce(&mut StartFacts<'_>),
+) -> BriefingStart {
     let user_arguments: Vec<String> = user.iter().map(|word| (*word).to_owned()).collect();
-    plan_briefing(
-        &*case.office.briefings,
-        &StartFacts {
-            agent: &case.agent,
-            program,
-            user_arguments: &user_arguments,
-            is_batch_script: is_batch,
-            continued,
-        },
-    )
+    let mut facts = StartFacts {
+        agent: &case.agent,
+        program,
+        user_arguments: &user_arguments,
+        is_batch_script: false,
+        are_start_instructions_refused: false,
+        continued: None,
+    };
+    change(&mut facts);
+    plan_briefing(&*case.office.briefings, &facts)
 }
 
 fn given_before(case: &Case, text: &str, way: BriefingWay) {
@@ -176,6 +188,30 @@ fn a_continued_codex_session_gets_the_option_again_and_a_changed_briefing_also_g
         queued.reason.as_deref(),
         Some("The CLI keeps the instructions of its first start")
     );
+}
+
+#[test]
+fn a_codex_that_refused_the_start_instructions_gets_the_briefing_through_the_queue() {
+    let case = case();
+    given_before(&case, "an older text", BriefingWay::StartInstructions);
+
+    for continued in [None, Some(continuing(true))] {
+        let passed = plan(&case, "codex", &[], false, continued);
+        let refused = plan_with(&case, "codex", &[], |facts| {
+            facts.are_start_instructions_refused = true;
+            facts.continued = continued;
+        });
+
+        assert!(passed.passes_codex_instructions(), "{continued:?}");
+        assert!(refused.arguments.is_empty(), "{continued:?}");
+        assert_eq!(refused.to_keep, None, "{continued:?}");
+        let queued = refused.to_queue.expect("queued");
+        assert_eq!(queued.way, BriefingWay::Typed);
+        assert_eq!(
+            queued.reason.as_deref(),
+            Some("codex did not accept the start instructions")
+        );
+    }
 }
 
 #[test]

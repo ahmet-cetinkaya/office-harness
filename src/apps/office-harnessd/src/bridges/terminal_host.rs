@@ -19,7 +19,7 @@ use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
 use super::hook_sessions::{HelperAsks, HookSessions, SessionStart, StatusChannel};
-use super::pending_retries::{OptionsRun, PendingRetries};
+use super::pending_retries::{PendingRetries, SpawnedRun};
 use super::person_input::PersonInput;
 use super::program_status_plan::{
     PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
@@ -289,13 +289,14 @@ impl TerminalHost for TerminalHostBridge {
             self.hook_sessions
                 .bind_hook_session(request.agent_id, &request.session_id.to_string());
         }
-        if let (Some(run), true) = (run, hooks.has_run_options) {
-            self.pending_retries.options_run_started(
+        if let Some(run) = run {
+            self.pending_retries.run_started(
                 request.agent_id,
-                OptionsRun {
+                SpawnedRun {
                     run,
                     session_id: request.session_id,
                     spawned_at,
+                    has_status_options: hooks.has_run_options,
                 },
             );
         }

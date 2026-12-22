@@ -14,6 +14,7 @@ use agent_domain::value_objects::{
 
 use crate::common::action_journal::ActionJournal;
 use crate::common::actor_scope::ActorScope;
+use crate::common::briefing_option::BriefingOption;
 use crate::common::briefing_start::{
     BriefingStart, ContinuedSession, PlannedBriefing, StartFacts, plan_briefing,
 };
@@ -105,6 +106,7 @@ pub struct SessionLauncher {
     sign_in: SignInChecker,
     version_gate: CliVersionGate,
     hook_options: HookOptionsGate,
+    briefing_option: BriefingOption,
     presence: Arc<dyn SessionPresence>,
     briefings: Arc<dyn Briefings>,
     /// Where a typed briefing goes after the spawn; none in a launcher that
@@ -347,6 +349,7 @@ impl SessionLauncher {
                 services.status_commands,
                 services.status_options,
             ),
+            briefing_option: BriefingOption::default(),
             presence: services.presence,
             briefings: services.briefings,
             journal: services.journal,
@@ -374,6 +377,13 @@ impl SessionLauncher {
     #[must_use]
     pub fn hook_options(&self) -> &HookOptionsGate {
         &self.hook_options
+    }
+
+    /// Which agents' CLI refused the briefing on its command line, which the
+    /// host decides from an early exit (0068, Deviation 6).
+    #[must_use]
+    pub fn briefing_option(&self) -> &BriefingOption {
+        &self.briefing_option
     }
 
     /// What the agent starts a session under now (0037/FR-007).
@@ -831,6 +841,7 @@ impl SessionLauncher {
                 program: &program,
                 user_arguments: &user_arguments,
                 is_batch_script: launch.is_batch_script,
+                are_start_instructions_refused: self.briefing_option.is_refused(agent.id),
                 continued: self.continued_session(agent, kind),
             },
         );
@@ -981,6 +992,9 @@ impl SessionLauncher {
         // Before the caller publishes the session as started (0017/FR-001).
         self.processes.record_cli(&session);
         self.keep_briefing(agent.id, prepared.briefing.to_keep.as_ref());
+        if prepared.briefing.passes_codex_instructions() {
+            self.briefing_option.record_given(agent.id, session.id);
+        }
         let is_prompted = prepared.briefing.passes_first_prompt();
         if let Some(tracking) = tracking {
             match kind {

@@ -10,9 +10,9 @@ use kernel::AgentId;
 use terminal_application::common::models::RunId;
 use tokio::sync::mpsc::UnboundedSender;
 
-/// A run with the status options that `codex` ends with an error inside this
-/// time after its spawn did not accept them, and is started once more without
-/// them (0057 D11).
+/// A run that `codex` ends with an error inside this time after its spawn may
+/// not have accepted an option of the office, and is started once more
+/// without it (0057 D11; 0068, Deviation 6).
 pub const RETRY_WINDOW: Duration = OPTIONS_RETRY_WINDOW;
 
 /// The office's own request that starts such a run again.
@@ -21,16 +21,36 @@ pub const RETRY_START_REQUEST: &str = "agent.retry_start";
 /// What a client is told when it sends the office's own retry.
 pub const OFFICE_ONLY_RETRY: &str = "agent.retry_start is made by the office only";
 
-/// A run that got the status options, from its spawn to its exit.
+/// A run from its spawn to its exit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OptionsRun {
+pub struct SpawnedRun {
     pub run: RunId,
     pub session_id: SessionId,
     pub spawned_at: Instant,
+    /// The run got the status options on its command line.
+    pub has_status_options: bool,
 }
 
-/// A run that ended early with the status options and waits for its one
-/// start without them. While it waits, the agent keeps the running status
+/// The option of the office that the CLI refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusedOption {
+    /// The status options, with what they were checked under.
+    Status(HookCheckKey),
+    /// The start instructions that carry the briefing.
+    Briefing,
+}
+
+impl std::fmt::Display for RefusedOption {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Status(_) => "status options",
+            Self::Briefing => "start instructions",
+        })
+    }
+}
+
+/// A run that ended early because of an option of the office and waits for
+/// its one start without it. While it waits, the agent keeps the running status
 /// that it had at the exit, so no reader of the store sees it end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingRetry {
@@ -39,22 +59,22 @@ pub struct PendingRetry {
     pub expected_run: SessionId,
     /// The session that the run continued, or `None` for a new start.
     pub continued_from: Option<SessionId>,
-    pub check_key: HookCheckKey,
+    pub refused: RefusedOption,
     /// What the status detail says when the retry does not start.
     pub exit_detail: String,
 }
 
 #[derive(Default)]
 struct Registry {
-    options_runs: HashMap<AgentId, OptionsRun>,
+    spawned_runs: HashMap<AgentId, SpawnedRun>,
     entries: HashMap<AgentId, PendingRetry>,
     stop_marks: HashMap<AgentId, RunId>,
     /// The run that each agent's open task delivery waits for.
     task_waits: HashMap<AgentId, SessionId>,
 }
 
-/// The pending retries of D11 and what decides them: the runs with the
-/// status options and the stop marks. The status bridge writes the entries,
+/// The pending retries of D11 and what decides them: the spawned runs and
+/// the stop marks. The status bridge writes the entries,
 /// and each entry is taken once, under the status order, by the retry, a
 /// start, a stop, a delete, or the server stop. Clones share one registry.
 #[derive(Clone, Default)]
@@ -71,9 +91,8 @@ impl PendingRetries {
         let _ = self.retries.set(retries);
     }
 
-    /// Records the spawn of a run that got the status options.
-    pub fn options_run_started(&self, agent_id: AgentId, run: OptionsRun) {
-        self.registry().options_runs.insert(agent_id, run);
+    pub fn run_started(&self, agent_id: AgentId, run: SpawnedRun) {
+        self.registry().spawned_runs.insert(agent_id, run);
     }
 
     /// A task delivery waits for the run `session`, until it is submitted or
@@ -97,12 +116,12 @@ impl PendingRetries {
         self.registry().task_waits.get(&agent_id) == Some(&session)
     }
 
-    /// Takes the record of `run`, if it got the status options.
+    /// Takes the record of `run`, if it is the agent's latest.
     #[must_use]
-    pub fn take_options_run(&self, agent_id: AgentId, run: RunId) -> Option<OptionsRun> {
+    pub fn take_spawned_run(&self, agent_id: AgentId, run: RunId) -> Option<SpawnedRun> {
         let mut registry = self.registry();
-        match registry.options_runs.get(&agent_id) {
-            Some(options_run) if options_run.run == run => registry.options_runs.remove(&agent_id),
+        match registry.spawned_runs.get(&agent_id) {
+            Some(spawned) if spawned.run == run => registry.spawned_runs.remove(&agent_id),
             _ => None,
         }
     }
@@ -170,13 +189,14 @@ impl PendingRetries {
         is_current
     }
 
-    /// The check key of the agent's pending retry, if it has one.
+    /// The check key of the status options that the agent's pending retry
+    /// leaves out, if it does.
     #[must_use]
     pub fn check_key_of(&self, agent_id: AgentId) -> Option<HookCheckKey> {
-        self.registry()
-            .entries
-            .get(&agent_id)
-            .map(|retry| retry.check_key.clone())
+        match &self.registry().entries.get(&agent_id)?.refused {
+            RefusedOption::Status(check_key) => Some(check_key.clone()),
+            RefusedOption::Briefing => None,
+        }
     }
 
     /// Drops every entry and mark: the server stop interrupted the agents.
@@ -184,7 +204,7 @@ impl PendingRetries {
         let mut registry = self.registry();
         registry.entries.clear();
         registry.stop_marks.clear();
-        registry.options_runs.clear();
+        registry.spawned_runs.clear();
         registry.task_waits.clear();
     }
 
@@ -197,7 +217,7 @@ impl PendingRetries {
             .entries
             .keys()
             .chain(registry.stop_marks.keys())
-            .chain(registry.options_runs.keys())
+            .chain(registry.spawned_runs.keys())
             .chain(registry.task_waits.keys())
             .copied()
             .filter(|agent_id| !exists(*agent_id))
@@ -205,7 +225,7 @@ impl PendingRetries {
         for agent_id in &deleted {
             registry.entries.remove(agent_id);
             registry.stop_marks.remove(agent_id);
-            registry.options_runs.remove(agent_id);
+            registry.spawned_runs.remove(agent_id);
             registry.task_waits.remove(agent_id);
         }
         deleted
