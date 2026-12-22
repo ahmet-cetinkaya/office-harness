@@ -89,6 +89,7 @@ pub(super) struct Input {
     pub(super) is_start_pass: bool,
     /// The newest session of the CEO, whoever started it.
     pub(super) latest_session: Option<SessionId>,
+    pub(super) latest_session_started_at: Option<Timestamp>,
     /// When the last session ended; for an end by a server stop.
     pub(super) last_end_at: Option<Timestamp>,
     /// The leftover mark of 0013/FR-008 on the last session.
@@ -123,6 +124,24 @@ pub(super) struct Memory {
     /// The start pass found a process that may still run: the CEO waits for
     /// the person, and the person was told once.
     pub(super) waits_for_person: bool,
+}
+
+impl Memory {
+    /// The memory of a CEO that the loop meets for the first time. A CEO that
+    /// was made, started, and ended since the last round was `stopped` before
+    /// its start, so its end counts (FR-003). Every other one keeps an empty
+    /// memory: a restore or a new role is no end.
+    pub(super) fn of_first_meeting(input: &Input, last_round_at: Option<Timestamp>) -> Self {
+        let is_started_since_last_round = last_round_at.is_some_and(|last_round_at| {
+            input
+                .latest_session_started_at
+                .is_some_and(|started_at| started_at >= last_round_at)
+        });
+        Self {
+            last_status: is_started_since_last_round.then_some(AgentStatus::Stopped),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -178,6 +197,12 @@ pub(super) fn decide(input: &Input, memory: &Memory, timing: &Timing) -> Outcome
     }
     if input.status == AgentStatus::Stopped {
         let state = state_of(StateKind::StoppedByPerson, &input.row, None, None);
+        // A session that is new while the CEO still reads `stopped` started
+        // between the two reads, so the next tick must still find it new.
+        let seen = Memory {
+            session: memory.session,
+            ..seen
+        };
         return quiet(Some(state), input.row, seen);
     }
     let (row, memory) = restarted_by_someone_else(input, memory, timing);

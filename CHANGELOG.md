@@ -46,6 +46,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- A new CEO whose command ends within the first second is now started again, and held when that fails too. Before, the office could miss that end and leave the CEO down without a word.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 

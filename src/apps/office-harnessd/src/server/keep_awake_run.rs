@@ -40,6 +40,8 @@ const LEFTOVER_NOTICE: &str =
 #[derive(Default)]
 struct Seen {
     memory: HashMap<AgentId, Memory>,
+    /// When the last round began to read.
+    last_round_at: Option<Timestamp>,
 }
 
 /// The parts the loop starts, holds, and notifies through.
@@ -134,6 +136,7 @@ impl KeepAwakeLoop {
     /// Reads every CEO and decides each one; `None` when a read failed, so
     /// no CEO is decided on a partial view.
     fn round(&self, is_start_pass: bool) -> Option<Vec<Decided>> {
+        let round_at = Timestamp::from_unix_millis(now_millis());
         let ceos = match self.ceos() {
             Ok(ceos) => ceos,
             Err(error) => {
@@ -154,7 +157,11 @@ impl KeepAwakeLoop {
         let mut decided = Vec::new();
         let mut states = HashMap::new();
         for (ceo, input) in ceos.iter().zip(inputs) {
-            let memory = seen.memory.get(&ceo.id).cloned().unwrap_or_default();
+            let memory = seen
+                .memory
+                .get(&ceo.id)
+                .cloned()
+                .unwrap_or_else(|| Memory::of_first_meeting(&input, seen.last_round_at));
             let outcome = decide(&input, &memory, &self.timing);
             if outcome.row != input.row {
                 self.save_row(ceo.id, &outcome.row);
@@ -172,6 +179,7 @@ impl KeepAwakeLoop {
                 action: outcome.action,
             });
         }
+        seen.last_round_at = Some(round_at);
         drop(seen);
         self.publish_changes(states);
         self.report_startup(&ceos, now);
@@ -248,7 +256,7 @@ impl KeepAwakeLoop {
             }
         };
         let latest_session = match self.context.sessions.latest_for_agent(ceo.id) {
-            Ok(session) => session.map(|session| session.id),
+            Ok(session) => session,
             Err(error) => {
                 self.log
                     .error(&format!("keep awake cannot read the sessions: {error}"));
@@ -280,7 +288,8 @@ impl KeepAwakeLoop {
             hold: hold_cover(holds, ceo.id),
             row,
             is_start_pass,
-            latest_session,
+            latest_session: latest_session.as_ref().map(|session| session.id),
+            latest_session_started_at: latest_session.map(|session| session.started_at),
             last_end_at: last.ended_at,
             may_still_run: last.may_still_run,
             now,
