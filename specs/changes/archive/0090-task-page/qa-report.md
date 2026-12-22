@@ -400,7 +400,7 @@ Run after the fixes: all board end-to-end specs, 283 passed; `bun run check`, li
 
 After the merge of main (08b1366), a short hands-on run of the delete and close paths in the real app (Linux, WebKitGTK), rebuilt with the last fix: Delete asks over a typed title and a typed comment; Edit on a second comment keeps the first text; Close asks over a typed comment edit; a card deleted elsewhere shows the question on Escape and on the X, copies the typed title and comment, and then closes. The run found one more defect: a second Escape closed the page over the typed text, because the browser closes a dialog on a repeated Escape without asking the page. The page now takes the key first. The new test failed on the old code; all board end-to-end specs pass after it (284).
 
-Left: when another window deletes a comment that the person is editing here, its typed text goes with it.
+Left at that time, and fixed after it: when another window deletes a comment that the person is editing here, the typed text stays and can be posted as a new comment. Two end-to-end tests cover it.
 
 ## Decisions taken for the owner
 

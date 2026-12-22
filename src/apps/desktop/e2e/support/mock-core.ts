@@ -657,6 +657,8 @@ declare global {
         commentAsAgent(cardId: string, agentName: string, text: string): string;
         /** Another window of the person comments on a card. Returns the id. */
         commentElsewhere(cardId: string, text: string): string;
+        /** Another window deletes a comment: its events are sent. */
+        deleteCommentElsewhere(commentId: string): void;
         /** Another window moves a card: the card changes and its event is sent. */
         moveElsewhere(cardId: string, status: string): void;
         /** An agent changes a card: its changer is that agent, and its event is sent. */
@@ -6672,6 +6674,9 @@ export async function installMockCore(
           },
           commentElsewhere: (cardId: string, text: string) =>
             addBoardComment(cardId, text, { kind: "person" }).id,
+          deleteCommentElsewhere: (commentId: string) => {
+            deleteCommentRequest({ comment_id: commentId });
+          },
           moveElsewhere: (cardId: string, status: string) => {
             const row = findBoardCard(cardId);
             moveBoardCard(row, status);
