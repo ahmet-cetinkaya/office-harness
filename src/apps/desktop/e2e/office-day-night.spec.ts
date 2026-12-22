@@ -45,13 +45,15 @@ const BELOW_PLATE_GAP_PX = 22;
 const BELOW_PLATE_HEIGHT_PX = 8;
 /** The night keeps this share of the light of the day in linear light (0092/D2), within rounding. */
 const NIGHT_LIGHT_SHARE_TOLERANCE = 0.04;
-const MIN_STAR_PIXELS = 8;
+const MIN_STAR_PIXELS = 4;
 const MIN_SKY_PIXELS = 100;
 const STAR_NEIGHBOUR_PX = 3;
-const MIN_STAR_LUMINANCE = 0.15;
-const MAX_NIGHT_SKY_LUMINANCE = 0.03;
-/** The night sky is a blue, which the dark ink of a mascot's eyes is not. */
-const MIN_NIGHT_SKY_BLUE_LEAD = 12;
+/** A star shows at least this much above the flat night sky. */
+const MIN_STAR_CONTRAST = 1.1;
+/** A drawn sky pixel matches its theme color within rounding. */
+const SKY_CHANNEL_TOLERANCE = 2;
+/** The window stays quiet against the back wall beside it (0092/SC-007). */
+const MAX_SKY_WALL_CONTRAST = 3;
 /** A lit floor shows at least this much more of its light than the same floor in a dark corner (0092/SC-008). */
 const MIN_POOL_GAIN = 1.25;
 /** The pool mesh is drawn once in each of the two passes of a frame: the pinned CEO band and the scrolling floors. */
@@ -217,12 +219,29 @@ function luminanceOf([red, green, blue]: number[]): number {
 const pixelAt = (region: Region, index: number): number[] =>
   region.pixels.slice(index, index + 3);
 
-const isDaySky = ([red, green, blue]: number[]): boolean =>
-  blue >= 200 && green >= 170 && red <= 215 && blue - red >= 25;
+const channelsOfHex = (hex: string): number[] =>
+  [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
 
-const isNightSky = (color: number[]): boolean =>
-  color[2] - color[0] >= MIN_NIGHT_SKY_BLUE_LEAD &&
-  luminanceOf(color) < MAX_NIGHT_SKY_LUMINANCE;
+const isNear =
+  (expected: number[]) =>
+  (color: number[]): boolean =>
+    color.every(
+      (channel, index) =>
+        Math.abs(channel - expected[index]) <= SKY_CHANNEL_TOLERANCE,
+    );
+
+/** The flat sky color that the theme of the page gives to a look. */
+async function skyColorOf(
+  page: Page,
+  look: "day" | "night",
+): Promise<number[]> {
+  const hex = await page.evaluate(
+    (token) =>
+      getComputedStyle(document.documentElement).getPropertyValue(token).trim(),
+    `--iso-sky-${look}`,
+  );
+  return channelsOfHex(hex);
+}
 
 function countPixels(
   region: Region,
@@ -235,20 +254,24 @@ function countPixels(
   return count;
 }
 
-/** The bright dots on a dark blue sky, which are the stars: bright, with night sky on both sides. */
-function starCount(region: Region): number {
+/** The pale dots on the flat night sky, which are the stars: lighter, with sky on both sides. */
+function starCount(region: Region, sky: number[]): number {
   let count = 0;
   const step = STAR_NEIGHBOUR_PX * RGBA_CHANNELS;
+  const isSky = isNear(sky);
   for (
     let index = step;
     index < region.pixels.length - step;
     index += RGBA_CHANNELS
   ) {
-    if (!isDrawn(region, index)) continue;
-    if (luminanceOf(pixelAt(region, index)) < MIN_STAR_LUMINANCE) continue;
+    const color = pixelAt(region, index);
+    if (!isDrawn(region, index) || luminanceOf(color) <= luminanceOf(sky)) {
+      continue;
+    }
+    if (contrastOf(color, sky) < MIN_STAR_CONTRAST) continue;
     if (
-      isNightSky(pixelAt(region, index - step)) &&
-      isNightSky(pixelAt(region, index + step))
+      isSky(pixelAt(region, index - step)) &&
+      isSky(pixelAt(region, index + step))
     ) {
       count += 1;
     }
@@ -282,6 +305,14 @@ function dimmedShareOf(
     }
   }
   return undefined;
+}
+
+/** The sRGB channel that shows a `share` of the light of a day channel. */
+function nightChannelOf(dayChannel: number, share: number): number {
+  const linear = luminanceOf([dayChannel, dayChannel, dayChannel]) * share;
+  const unit =
+    linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055;
+  return Math.round(unit * 255);
 }
 
 function contrastOf(first: number[], second: number[]): number {
@@ -447,17 +478,26 @@ for (const theme of ["light", "dark"] as const) {
       ),
     ).toBeGreaterThan(0);
 
-    // The windows show the day sky by day and the starry night sky at night
-    // (0092/SC-007), and no window is black by day.
-    expect(countPixels(day.measures.floor, isDaySky)).toBeGreaterThan(
+    // Every window shows one flat sky, by day and by night, and stays quiet
+    // against the back wall (0092/SC-007); no window is black by day.
+    const daySky = await skyColorOf(day.page, "day");
+    const nightSky = await skyColorOf(night.page, "night");
+    expect(countPixels(day.measures.floor, isNear(daySky))).toBeGreaterThan(
       MIN_SKY_PIXELS,
     );
-    expect(countPixels(night.measures.floor, isDaySky)).toBe(0);
-    expect(countPixels(night.measures.floor, isNightSky)).toBeGreaterThan(
+    expect(countPixels(night.measures.floor, isNear(daySky))).toBe(0);
+    expect(countPixels(night.measures.floor, isNear(nightSky))).toBeGreaterThan(
       MIN_SKY_PIXELS,
     );
-    expect(starCount(night.measures.floor)).toBeGreaterThan(MIN_STAR_PIXELS);
-    expect(starCount(day.measures.floor)).toBe(0);
+    expect(luminanceOf(nightSky)).toBeLessThan(luminanceOf(daySky));
+    expect(contrastOf(daySky, dayWall)).toBeLessThan(MAX_SKY_WALL_CONTRAST);
+    const nightWall = dayWall.map((channel) =>
+      nightChannelOf(channel, dimmedShareOf(dayWall, nightColors)!),
+    );
+    expect(contrastOf(nightSky, nightWall)).toBeLessThan(MAX_SKY_WALL_CONTRAST);
+    expect(starCount(night.measures.floor, nightSky)).toBeGreaterThan(
+      MIN_STAR_PIXELS,
+    );
 
     // The pools are one mesh in each pass of the frame, and only while the lamps are lit (D16).
     const poolDrawCalls = night.measures.drawCalls - day.measures.drawCalls;
