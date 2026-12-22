@@ -132,6 +132,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::EntriesKept { .. } => ActionKind::EntriesKept,
         AgentAction::EntriesLost { .. } => ActionKind::EntriesLost,
         AgentAction::Answer(_) => ActionKind::Answer,
+        AgentAction::References => ActionKind::References,
     }
 }
 

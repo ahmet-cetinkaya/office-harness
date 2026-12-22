@@ -84,6 +84,9 @@ pub enum AgentAction {
     /// The person saved or reset the CEO guide of the office; the detail
     /// holds the old and the new text in visible form (0073/FR-007).
     GuideChange,
+    /// The person's references message to an agent (0091/FR-008); the detail
+    /// text says which event.
+    References,
 }
 
 /// What became of an answer from Needs you, one entry of the action record

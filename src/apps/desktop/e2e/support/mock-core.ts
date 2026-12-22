@@ -580,6 +580,13 @@ declare global {
        * writes would change them; `diffs` sets the text of a diff by path.
        */
       setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
+      /** The last commit of the changes answer is now this id (0091/D15). */
+      setHead(commitId: string): void;
+      /** The faked references queue of 0091. */
+      references: {
+        /** The office ends the first waiting references entry of the agent: it leaves the queue and the settled event is sent. */
+        settle(agentId: string, outcome: string, reason?: string | null): void;
+      };
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -2897,6 +2904,9 @@ export async function installMockCore(
         }
         case "agent.files.read": {
           const path = fields.path as string;
+          // The real office answers `internal` for a path that is gone.
+          if (files.reads[path] === undefined)
+            refuse("internal", "no such file");
           return answerFileContent(files.reads[path], fields, {
             path,
             read_at: files.readAt,
@@ -2908,6 +2918,8 @@ export async function installMockCore(
             files: isRepository && !isClean ? files.changes : [],
             more: 0,
             read_at: files.readAt,
+            head:
+              isRepository && !isClean ? (files.commits[0]?.id ?? null) : null,
           };
         case "agent.files.diff": {
           const path = fields.path as string;
@@ -3548,6 +3560,7 @@ export async function installMockCore(
       end_notice: "end notice",
       scheduled_directive: "scheduled directive",
       briefing_update: "briefing update",
+      references: "references",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;
@@ -3663,6 +3676,14 @@ export async function installMockCore(
         `withdrawn by the person: ${waitingDetail(outcome.row, ` "${outcome.row.text}"`)}`,
       );
       pushWaitingChanged(agentId);
+      if (outcome.row.kind === "references") {
+        pushReferencesSettled(
+          agentId,
+          outcome.row.entry_id,
+          "withdrawn",
+          "withdrawn by the person",
+        );
+      }
       return { withdrawn: true, list: waitingList(agentId) };
     };
     const waitingEdit = (fields: Record<string, unknown>) => {
@@ -3693,6 +3714,118 @@ export async function installMockCore(
       );
       pushWaitingChanged(agentId);
       return { edited: true, version: row.version, list: waitingList(agentId) };
+    };
+
+    // The references message of 0091: one entry of kind `references` in the
+    // queue, with the refusals of contract section 3 that a test can reach.
+    const REFERENCES_LIMIT = 50;
+    const REFERENCES_QUEUE_LIMIT = 20;
+    const REFERENCES_BAD_START = /^\s*[!/#]/;
+    const pushReferencesSettled = (
+      agentId: string,
+      entryId: string,
+      outcome: string,
+      reason: string | null,
+    ) => {
+      record(
+        agentId,
+        "references",
+        "user",
+        reason === null
+          ? `${outcome} ${entryId}`
+          : `${outcome} ${entryId}: ${reason}`,
+      );
+      pushEvent({
+        type: "agent.references.settled",
+        agent_id: agentId,
+        entry_id: entryId,
+        outcome,
+        reason,
+      });
+    };
+    const referencesRefusal = (
+      agent: Agent,
+      fields: Record<string, unknown>,
+    ): { code: string; text: string } | null => {
+      const count = (fields.references as unknown[]).length;
+      if (count === 0) {
+        return { code: "invalid", text: "The tray holds no reference." };
+      }
+      if (count > REFERENCES_LIMIT) {
+        return {
+          code: "invalid",
+          text: `The tray holds ${REFERENCES_LIMIT} references`,
+        };
+      }
+      if (UNANSWERABLE_STATUSES.includes(agent.status)) {
+        return { code: "refused", text: "The agent does not run." };
+      }
+      if (REFERENCES_BAD_START.test(String(fields.message ?? ""))) {
+        return {
+          code: "invalid",
+          text: "The message cannot start with !, / or #.",
+        };
+      }
+      const excess =
+        Array.from(String(fields.message ?? "")).length -
+        WAITING_MAX_CHARACTERS;
+      if (excess > 0) {
+        return {
+          code: "invalid",
+          text: `The message is ${excess} characters too long.`,
+        };
+      }
+      if (waitingQueue(agent.id).length >= REFERENCES_QUEUE_LIMIT) {
+        return {
+          code: "refused",
+          text: `the queue of ${agent.name} is full: ${REFERENCES_QUEUE_LIMIT} directives wait`,
+        };
+      }
+      return null;
+    };
+    const sendReferences = (fields: Record<string, unknown>) => {
+      const agent = findAgent(fields.agent_id);
+      const refusal = referencesRefusal(agent, fields);
+      if (refusal !== null) {
+        record(agent.id, "references", "user", `refused: ${refusal.text}`);
+        return refuse(refusal.code, refusal.text);
+      }
+      const queue = waitingQueue(agent.id);
+      const waitsForWake = agent.status === "asleep";
+      if (waitsForWake) beginDirectiveWake(agent, false);
+      const count = (fields.references as unknown[]).length;
+      const row: WaitingRow = {
+        entry_id: `00000000-0000-4000-8000-${String(waiting.nextEntry++).padStart(12, "0")}`,
+        version: 1,
+        kind: "references",
+        report_kind: null,
+        task_id: null,
+        task_name: null,
+        sender: { kind: "person", id: null, name: "" },
+        accepted_at: Date.now(),
+        text: `References: ${count}`,
+        being_typed: false,
+      };
+      queue.push(row);
+      record(agent.id, "references", "user", `accepted ${row.entry_id}`);
+      pushWaitingChanged(agent.id);
+      return {
+        entry_id: row.entry_id,
+        position: queue.length,
+        reason: waitingReason(agent.id, row, queue.length),
+        waits_for_wake: waitsForWake,
+      };
+    };
+    const settleReferences = (
+      agentId: string,
+      outcome: string,
+      reason: string | null,
+    ) => {
+      const queue = waitingQueue(findAgent(agentId).id);
+      const index = queue.findIndex((row) => row.kind === "references");
+      const [row] = queue.splice(index, 1);
+      pushWaitingChanged(agentId);
+      pushReferencesSettled(agentId, row.entry_id, outcome, reason);
     };
 
     // The answer from Needs you (0055): one `answer` row in the agent's
@@ -4678,6 +4811,9 @@ export async function installMockCore(
           clearNeedsYou((item) => item.agent_id === agentId);
           return { items: orderedNeedsYou() };
         }
+        case "agent.references.send":
+          takeScriptedWaitingRefusal(kind);
+          return sendReferences(fields);
         case "directive.waiting.list":
           takeScriptedWaitingRefusal(kind);
           return waitingList(findAgent(fields.agent_id).id);
@@ -6018,6 +6154,16 @@ export async function installMockCore(
               content_base64: btoa(String.fromCharCode(...bytes)),
             };
           }
+        },
+        setHead: (commitId: string) => {
+          mock.files.commits[0] = { ...mock.files.commits[0], id: commitId };
+        },
+        references: {
+          settle: (
+            agentId: string,
+            outcome: string,
+            reason: string | null = null,
+          ) => settleReferences(agentId, outcome, reason),
         },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {

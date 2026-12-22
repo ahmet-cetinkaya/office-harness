@@ -12,6 +12,7 @@ Archived change specs merged here:
 - [0011-task-line](../changes/archive/0011-task-line/SPEC.md)
 - [0031-window-regions](../changes/archive/0031-window-regions/SPEC.md)
 - [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0047/FR-001 only; its other entries are in [Server and terminal](server-and-terminal.md))
+- [0091-workspace-references](../changes/archive/0091-workspace-references/SPEC.md) (modifies 0031/FR-005 only; its other entries are in [Workspace tab and line references](workspace-references.md))
 
 0031, 0032, and 0033 shipped together; their QA report is [qa-report.md](../changes/archive/0031-window-regions/qa-report.md).
 
@@ -34,7 +35,7 @@ Modified requirements:
 | 0003 Key entities, Notification | 0025 | Change 0003, Key entities |
 | 0003 Key entities, Last view | 0005, 0031, 0070 | Change 0003, Key entities |
 | 0031 Key entities, Last view | 0070 | Change 0031, Key entities |
-| 0031/FR-005 | layout fix after 0031 shipped (#206), 0068 | Change 0031, Requirements |
+| 0031/FR-005 | layout fix after 0031 shipped (#206), 0068, 0091 | Change 0031, Requirements |
 | 0031/FR-001 | 0040, 0042, 0049 | Change 0031, Requirements |
 | 0031/SC-001 | 0040, 0049 | Change 0031, Success criteria |
 | 0031/SC-005 | 0049 | Change 0031, Success criteria |
@@ -58,6 +59,7 @@ Changes of other capabilities that this file names:
 - 0017: [Leftover processes and ended commands](process-cleanup.md)
 - 0025: [Scheduled directives](scheduled-directives.md)
 - 0068: [Agent briefing](agent-briefing.md)
+- 0091: [Workspace tab and line references](workspace-references.md)
 - 0001: [Server and terminal](server-and-terminal.md)
 - 0020: [Temporary agents](temporary-agents.md)
 - 0036: [Keyboard shortcuts](keyboard-shortcuts.md)
@@ -193,7 +195,7 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 | Middle view | One of: Office (the office scene of 0005, drawn as 0032 says), Agents (the agent list of 0003), Needs you (the queue of 0008), Tasks (the board of 0027), Team (the hierarchy view of 0002/FR-004), Templates (the templates of 0009), Temps (the temps view of 0020/FR-009), Schedules (the schedules view of 0025), Notifications (the notification list of 0003/FR-006), Settings (the office settings, the idle sleep of 0018 and, in its Safety group, the hold and the limits of 0007 included, 0049), and About (0042). Where an earlier spec says "the agent list", it means the Agents view. Where it says "the office scene" or "the scene", it means the Office view. |
 | View tab | A tab above the middle region for one open middle view. |
 | Agent region | The column at the right edge of the window. It shows the selected agent. |
-| Agent tab | One of the four tabs of the agent region: Terminal, Details, Settings, and Files. |
+| Agent tab | One of the three tabs of the agent region: Terminal, Details, and Settings. The files of an agent open in a workspace tab of the middle region (0091). |
 | Selected agent | The agent that the agent region shows. A window has one selected agent or none. |
 | Open an agent | Make an agent the selected agent and show its terminal with keyboard focus (FR-004). |
 | Select an agent | Make an agent the selected agent without opening it: keyboard focus stays where it is (FR-004). |
@@ -213,7 +215,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 - **0031/FR-002** (US3): WHILE Needs you has items and the navigation region shows its rows with labels (not in the icon layout of 0033/FR-004), THE SYSTEM SHALL show in the navigation region a short Needs you list, with the items grouped by latest event in the order of 0008/FR-003, each group under a heading with the group's name and its number of items, no heading for a group with no items, and each item with the agent's name and its wait time as text and with the agent's project and the latest event in its accessible name; WHILE Needs you has no items, THE SYSTEM SHALL say there that no agent needs the user; and WHEN the user activates an item, THE SYSTEM SHALL open that agent.
 - **0031/FR-003** (US2): WHEN the user shows a middle view, THE SYSTEM SHALL show a view tab for it above the middle region, keep the view tabs in the tab order (0082/FR-007), which is the order of the navigation region until the user moves a tab, give every view tab except Office a close control, show above the middle view its name, the project switcher of 0003/FR-005 for the Office, Agents, and Tasks views (the board filter of 0029), and the search for an agent by name for the Office and Agents views; and WHEN the user closes the view tab of the middle view that shows, THE SYSTEM SHALL show the Office view. (modified by 0082)
 - **0031/FR-004** (US1): WHEN the user opens an agent by a click or Enter on its row or desk, by a short Needs you item, by its agent shortcut, by the switcher, by the jump shortcut, or by "Next that needs you", THE SYSTEM SHALL make it the selected agent, show it in the agent region on the Terminal tab with keyboard focus in its live terminal, keep the middle view that shows and the project choice, and, WHILE the middle view shows the agent's row or desk, show the row or desk as selected and scroll it into view; and WHEN the user presses Space on an agent's row in the Agents view or on its desk in the Office view, THE SYSTEM SHALL select the agent, show it in the agent region on the agent tab that shows, and keep keyboard focus on the row or desk.
-- **0031/FR-005** (US1, US3): WHILE an agent is selected, THE SYSTEM SHALL show in the agent region a header on one row with the agent's name, its status as text, and the hold and stop actions that the agent has today (0007, 0001); WHILE the agent has a Needs you item, a banner on one row with the wait time, the latest event, and a Dismiss action (0008/FR-004); and the agent tabs Terminal (the live terminal of 0001, with a line that names the agent that receives the typing and the current focus shortcut), Details (a line with the program of its command, its project, its role and parent, and its working folder, then the details of 0003 and 0011, then the briefing section of 0068/FR-005), Settings (the agent definition of 0001 and the persona of 0068/FR-006), and Files (the file view of 0016); and WHILE no agent is selected, THE SYSTEM SHALL ask the user there to select an agent and, WHILE Needs you has items, offer "Next that needs you". (modified after 0031 shipped, #206: the line with the program, project, role and parent, and working folder moved from the header into the Details tab, so that the Terminal tab grows from 572 to 692 CSS px at 1440x900; modified by 0068: the Details tab gains the briefing section and the Settings tab the persona)
+- **0031/FR-005** (US1, US3): WHILE an agent is selected, THE SYSTEM SHALL show in the agent region a header on one row with the agent's name, its status as text, and the hold and stop actions that the agent has today (0007, 0001), and, for an agent that is not archived, the "Files" action that shows its workspace tab (0091/FR-001); WHILE the agent has a Needs you item, a banner on one row with the wait time, the latest event, and a Dismiss action (0008/FR-004); WHILE its tray holds a reference, the tray bar of 0091/FR-006; and the agent tabs Terminal (the live terminal of 0001, with a line that names the agent that receives the typing and the current focus shortcut), Details (a line with the program of its command, its project, its role and parent, and its working folder, then the details of 0003 and 0011, then the briefing section of 0068/FR-005), and Settings (the agent definition of 0001 and the persona of 0068/FR-006); and WHILE no agent is selected, THE SYSTEM SHALL ask the user there to select an agent and, WHILE Needs you has items, offer "Next that needs you". (modified after 0031 shipped, #206: the line with the program, project, role and parent, and working folder moved from the header into the Details tab, so that the Terminal tab grows from 572 to 692 CSS px at 1440x900; modified by 0068: the Details tab gains the briefing section and the Settings tab the persona; modified by 0091: the Files agent tab is gone, and the header gets the "Files" action and the tray bar, so the file view opens as a workspace tab of the middle region, see [Workspace tab and line references](workspace-references.md))
 - **0031/FR-006** (US3): THE SYSTEM SHALL show a status bar with, as text, the name of the machine that runs the office, the state of the background server, which says while the sweep of 0017 runs that the office ends processes left from the last run (0017/FR-007), the number of agents of the office, the number of Needs you items, and whether the office is on hold (0007), and, as shortcut hints, only app shortcuts that exist with their current keys, and SHALL show each change of these values within 2 seconds.
 
 ### Preserved behaviors
@@ -312,5 +314,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0049-settings-calm - 2026-12-17 - new capability, folded into [Settings and About](settings-and-about.md); modified 0031/FR-001, 0031/SC-001, 0031/SC-005, 0031 Terms, and 0031/A6
 - 0070-isometric-only - 2026-12-14
 - 0053-pi-agent-kind - 2026-12-13 (0047/FR-001 only)
+- 0091-workspace-references - 2026-12-21 (0031/FR-005 only; its other entries are in [Workspace tab and line references](workspace-references.md))
 - 0082-view-tab-reorder - 2026-12-18 - new capability, folded into [View tabs](view-tabs.md); modified 0031/FR-003 and 0031/A3
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

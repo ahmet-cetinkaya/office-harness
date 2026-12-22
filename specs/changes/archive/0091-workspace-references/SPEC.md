@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: workspace-references
 supersedes:
@@ -278,3 +278,5 @@ Accessibility:
 None. The five owner questions are resolved under Clarifications.
 
 ## Deviations
+
+- **D11 refusal of a message that starts with `!`, `/` or `#` (2026-12-21).** The form of the line in D11 is unchanged. One refusal is added to the builder: a message whose first character that is not blank (after the visible form) is `!`, `/` or `#` gets "The message cannot start with !, / or #.", because the typed line begins with the message and Claude Code or Gemini CLI would read it as a shell command, a slash command, or a memory note. Decided by the owner proxy at the plan gate, 2026-12-21. Contract: `contracts/references-request.md` section 3.

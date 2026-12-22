@@ -96,6 +96,7 @@ impl GitReader {
                 files: Vec::new(),
                 more: 0,
                 read_at: now(),
+                head: None,
             });
         };
         let output = repository
@@ -110,6 +111,7 @@ impl GitReader {
             files,
             more,
             read_at: now(),
+            head: repository.head_commit()?,
         })
     }
 
@@ -249,13 +251,18 @@ impl<'a> Repository<'a> {
     }
 
     fn has_head(&self) -> Result<bool, FileViewError> {
+        Ok(self.head_commit()?.is_some())
+    }
+
+    /// The full id of the last commit, `None` while there is none.
+    fn head_commit(&self) -> Result<Option<String>, FileViewError> {
         let head_commit = format!("{HEAD}^{{commit}}");
         match self.run_bytes(
             &["rev-parse", "--verify", "--quiet", &head_commit],
             STDOUT_LIMIT_BYTES,
         ) {
-            Ok(_) => Ok(true),
-            Err(GitFailure::Exit(_)) => Ok(false),
+            Ok(output) => Ok(Some(String::from_utf8_lossy(&output).trim().to_owned())),
+            Err(GitFailure::Exit(_)) => Ok(None),
             Err(failure) => Err(failure.into()),
         }
     }

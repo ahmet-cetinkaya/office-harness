@@ -45,10 +45,10 @@ use crate::bridges::{
     DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes, DirectiveWriterBridge,
     HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices,
     PendingApplyHook, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
-    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock,
-    SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
-    spawn_briefing_watch, spawn_waiting_list_watch,
+    ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay,
+    SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks,
+    TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge,
+    TempObjectiveBridge, WakeBook, spawn_briefing_watch, spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -105,6 +105,9 @@ pub struct HierarchyServices {
     /// Writes the records of an answer from Needs you; the acceptance and
     /// the delivery share it (0055/D10).
     pub answer_outcomes: AnswerOutcomesBridge,
+    /// Writes the records and the events of a references message; the send,
+    /// the delivery, and the start step share it (0091/D13).
+    pub reference_outcomes: ReferenceOutcomesBridge,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
     pub briefing: BriefingService,
 }
@@ -276,6 +279,11 @@ pub fn build_hierarchy_services(
         needs_you.clone(),
         read_agent.clone(),
     );
+    let reference_outcomes = ReferenceOutcomesBridge::new(
+        directive_journal.as_ref().clone(),
+        events.clone(),
+        agent.actions.clone(),
+    );
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -308,6 +316,7 @@ pub fn build_hierarchy_services(
         .with_receiver_wakes(Arc::new(directive_wakes.clone()))
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
         .with_answer_outcomes(Arc::new(answer_outcomes.clone()))
+        .with_reference_outcomes(Arc::new(reference_outcomes.clone()))
         .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
@@ -376,6 +385,7 @@ pub fn build_hierarchy_services(
         kept_store,
         task_registry,
         answer_outcomes,
+        reference_outcomes,
         briefing,
     })
 }
