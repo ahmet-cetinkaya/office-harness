@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  CORE_UNAVAILABLE,
+  NOT_CONNECTED,
   toCoreRequestError,
   type CoreClient,
   type ServerEvent,
@@ -20,6 +22,7 @@ import {
   readSettled,
   sendQueued,
   sendRefused,
+  sendUnanswered,
   SETTLE_GRACE_MS,
   settle,
   unlockUnknown,
@@ -29,6 +32,8 @@ import {
 import { createReferencesService } from "../services/references-service";
 
 const EVENT_RESYNC = "client.resync";
+/** The failures that come without an answer of the office, which may have queued the message. */
+const UNANSWERED_CODES = [NOT_CONNECTED, CORE_UNAVAILABLE];
 
 /** Starts a timer and returns the function that cancels it. */
 export type Schedule = (callback: () => void, delayMs: number) => () => void;
@@ -195,21 +200,24 @@ export function createSendController(deps: SendControllerDeps) {
       const before = stateOf(agentId);
       if (before.isSending || before.pending?.isLocked) return;
       publish(agentId, beginSend(before));
+      const ids = references.map(({ id }) => id);
       try {
         const answer = await referencesService.send(
           agentId,
           messageOf(before),
           references,
         );
-        const ids = references.map(({ id }) => id);
         publish(agentId, sendQueued(stateOf(agentId), answer, ids));
         applyEventsWhileSending(agentId);
       } catch (rejection) {
         eventsWhileSending.delete(agentId);
-        const refused = sendRefused(
-          stateOf(agentId),
-          toCoreRequestError(rejection).message,
-        );
+        const failure = toCoreRequestError(rejection);
+        if (UNANSWERED_CODES.includes(failure.code)) {
+          publish(agentId, sendUnanswered(stateOf(agentId), ids));
+          await recheck(agentId);
+          return;
+        }
+        const refused = sendRefused(stateOf(agentId), failure.message);
         publish(agentId, refused);
         if (refused.outcome !== null) deps.onannounce(refused.outcome);
       }

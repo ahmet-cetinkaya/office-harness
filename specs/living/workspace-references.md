@@ -140,7 +140,8 @@ Residual risk: a file name can hold words that read as an instruction to the age
 | One line is selected. | Boundary | The reference holds one line; the form is `path:10` or `@path#L10` (A5). |
 | 50 references are in the tray. | Boundary | The 51st is refused with "The tray holds 50 references" (FR-006). |
 | The message passes 8,192 characters. | Boundary | Send is refused with the number of characters over; the tray stays (FR-007). |
-| The message starts with `!`, `/` or `#`. | Invalid | Send is refused with "The message cannot start with !, / or #."; the tray stays (FR-007). |
+| The message starts with `!`, `/` or `#`, also after blanks or characters that show nothing. | Invalid | Send is refused with "The message cannot start with !, / or #."; the tray stays (FR-007). |
+| The connection goes after Send and before its answer. | Failure | The references stay locked, because the office may hold the message. With the connection back, the tray follows the message in the waiting list, or, when no references message waits, unlocks them with "The outcome is not known" (FR-008). |
 | The person switches the selected agent while the workspace tab of A shows. | Concurrent | The tab stays bound to A; a reference goes to A's tray, and the announcement names A (FR-002, FR-004). The tray bar of A shows when A is selected again. |
 | The person adds a reference while a message of the same tray waits. | Concurrent | The new reference goes after the locked ones and is not part of the waiting message (FR-008). |
 | The agent writes the file while the person selects lines in its file tab. | Concurrent | The file tab follows 0039/FR-007; the reference holds the text that showed when the person added it, and FR-009 marks it stale if that text is gone. |
