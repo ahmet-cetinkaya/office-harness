@@ -45,7 +45,7 @@ A stub drew the approval of `opencode` with a sign that moved every 80 ms.
 ## Not done, or seen with less than the spec asks
 
 - The 10 minutes of SC-006 ran on the check of the screen lines with made times. The whole server ran for 60 seconds, not 10 minutes.
-- The counts below come from one run with tests that are not in the repository. The tests in the repository show each behavior once.
+- The counts above come from one run with tests that are not in the repository. The tests in the repository show each behavior once.
 - `codex` and `agy` screens were made from the texts of the programs, not recorded.
 - macOS, Windows, other releases of the CLIs, and a real CLI with this build were not seen.
 - Known gaps: "Password:" and "Continue?" are not found (A2), and quoted dialogs or sentences that name both keys can give a false call (A3).
