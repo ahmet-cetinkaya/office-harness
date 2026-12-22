@@ -8,7 +8,7 @@ use kernel::Timestamp;
 
 use crate::common::interfaces::Briefings;
 
-/// Why a continued `claude` session gets its briefing through the queue.
+/// Why a continued `claude` or `codex` session gets its briefing through the queue.
 const FIRST_START_ONLY: &str = "The CLI keeps the instructions of its first start";
 
 /// What a session start does about the briefing (0068 D2, D3), decided
@@ -145,8 +145,8 @@ fn plan_way(
         return BriefingStart::default();
     }
     match planned.way {
-        BriefingWay::StartInstructions if is_continue && kind == BriefingKind::Claude => {
-            continued_claude(kind, planned, is_given)
+        BriefingWay::StartInstructions if is_continue => {
+            continued_start_instructions(kind, planned, is_given)
         }
         BriefingWay::StartInstructions | BriefingWay::FirstPrompt => argument_start(kind, planned),
         BriefingWay::Typed | BriefingWay::None => BriefingStart {
@@ -156,11 +156,15 @@ fn plan_way(
     }
 }
 
-/// A resumed `claude` session may keep the instructions of its first start
-/// (Deviation 1), so it gets the option again, which costs no turn, and a
+/// A resumed `claude` or `codex` session keeps the instructions of its first
+/// start (0068, Deviation 1), so it gets the option again, which costs no turn, and a
 /// changed briefing also goes through the queue. The queued briefing keeps
 /// no row at the spawn: the row follows when the writer confirms it.
-fn continued_claude(kind: BriefingKind, planned: PlannedBriefing, is_given: bool) -> BriefingStart {
+fn continued_start_instructions(
+    kind: BriefingKind,
+    planned: PlannedBriefing,
+    is_given: bool,
+) -> BriefingStart {
     if is_given {
         return argument_start(kind, planned);
     }
