@@ -1,0 +1,14 @@
+     → Asked 1 question
+
+  ┃  Questions
+  ┃
+  ┃  Which one?
+  ┃
+  ┃  1. First
+  ┃     the first one
+  ┃  2. Second
+  ┃     the second one
+  ┃  3. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃

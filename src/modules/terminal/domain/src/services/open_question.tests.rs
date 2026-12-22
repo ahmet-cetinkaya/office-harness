@@ -450,7 +450,7 @@ fn the_idle_working_finished_and_error_screens_of_pi_are_not_questions() {
 fn a_dialog_that_only_the_pi_markers_know_stays_open_for_the_standard_markers() {
     let (_, input) = pi_dialog_screens()
         .into_iter()
-        .find(|(name, _)| *name == "ext-input")
+        .find(|(name, _)| *name == "signin-providers")
         .expect("the fixture exists");
     assert!(!shows_open_question_with(&input, QuestionMarkers::Standard));
     assert!(!shows_open_question(&input));
@@ -484,5 +484,12 @@ fn the_standard_markers_judge_screens_of_other_clis_as_before() {
             expected
         );
         assert_eq!(shows_open_question(&screen(rows)), expected);
+    }
+}
+
+#[test]
+fn the_held_screens_of_pi_without_a_dialog_have_no_question_line() {
+    for (name, screen) in pi_quiet_screens() {
+        assert_eq!(question_lines(&screen), Vec::<String>::new(), "{name}");
     }
 }
