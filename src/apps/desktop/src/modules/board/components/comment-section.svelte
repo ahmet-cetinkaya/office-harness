@@ -74,6 +74,7 @@
   <CommentList
     {comments}
     onEdit={edit}
+    onPost={post}
     onDelete={remove}
     {onOpenLink}
     {onFiles}

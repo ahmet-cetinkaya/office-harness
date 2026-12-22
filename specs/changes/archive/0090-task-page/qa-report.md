@@ -398,7 +398,7 @@ The review of 57d8eaf found places where typed text was lost or stuck. Each has 
 
 Run after the fixes: all board end-to-end specs, 283 passed; `bun run check`, lint, and format pass. The hands-on run was not repeated.
 
-Left: when another window deletes a comment that the person is editing here, its typed text goes with it.
+Left at that time, and fixed after it: when another window deletes a comment that the person is editing here, the typed text stays and can be posted as a new comment. Two end-to-end tests cover it.
 
 ## Decisions taken for the owner
 
