@@ -155,7 +155,7 @@ impl World {
         let records = self.office.records_path().display().to_string();
         let flag = self.flag().display().to_string();
         let body = format!(
-            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {records}/typed-{name}"
+            "while [ ! -e {flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {records}/typed-{name}"
         );
         let command = format!("cli-{name}");
         self.office.clis.add(&command, &body);

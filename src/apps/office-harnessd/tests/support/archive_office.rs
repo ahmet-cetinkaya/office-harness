@@ -204,7 +204,7 @@ pub fn credential_body(records: &Path, name: &str, rest: &str) -> String {
 /// agent stays `working` and takes no report or directive.
 pub fn busy_until(records: &Path, flag: &str) -> String {
     format!(
-        "while [ ! -e {}/{flag} ]; do echo tick; sleep 0.1; done",
+        "while [ ! -e {}/{flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done",
         records.display()
     )
 }

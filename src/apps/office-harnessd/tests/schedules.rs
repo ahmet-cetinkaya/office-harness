@@ -913,7 +913,7 @@ async fn run_now_twice_waits_the_first_and_skips_the_second_for_the_previous_run
     let mut world = World::open().await;
     let flag = world.records().join("go");
     let body = format!(
-        "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\n{}",
+        "while [ ! -e {flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\n{}",
         world.typing_body("Ana"),
         flag = flag.display()
     );
@@ -958,7 +958,7 @@ impl World {
     async fn waiting_run(&mut self) -> (String, String, i64, PathBuf) {
         let flag = self.records().join("go");
         let body = format!(
-            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\n{}",
+            "while [ ! -e {flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\n{}",
             self.typing_body("Ana"),
             flag = flag.display()
         );
@@ -1155,7 +1155,7 @@ async fn a_delete_of_a_schedule_whose_directive_waits_leaves_the_directive_to_be
     let mut world = World::open().await;
     let flag = world.records().join("go");
     let body = format!(
-        "while [ ! -e {} ]; do echo tick; sleep 0.1; done\n{}",
+        "while [ ! -e {} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\n{}",
         flag.display(),
         world.typing_body("Ana"),
     );
@@ -1202,7 +1202,7 @@ async fn an_edit_while_the_directive_waits_leaves_the_waiting_text_and_changes_t
     let mut world = World::open().await;
     let flag = world.records().join("go");
     let body = format!(
-        "while [ ! -e {} ]; do echo tick; sleep 0.1; done\n{}",
+        "while [ ! -e {} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\n{}",
         flag.display(),
         world.typing_body("Ana"),
     );
@@ -1282,7 +1282,7 @@ async fn an_unsubmitted_directive_is_recorded_once_in_the_targets_record_and_not
 #[tokio::test]
 async fn a_waiting_directive_whose_target_stops_is_withdrawn_and_recorded_once() {
     let mut world = World::open().await;
-    let body = "while true; do echo tick; sleep 0.1; done";
+    let body = "while true; do n=$((n+1)); echo tick $n; sleep 0.1; done";
     let agent = world.agent_running_working("Ana", body).await;
     let id = world.saved("busy", &agent, "pending", every_hours(1)).await;
     world.time.advance(HOUR + SECOND);
@@ -1801,7 +1801,10 @@ async fn a_hold_on_an_ancestor_of_a_target_that_was_moved_refuses_the_run_with_t
     let mut world = World::open().await;
     let member = world.ready_agent("Member").await;
     let ceo = world
-        .agent_running_working("Chief", "while true; do echo tick; sleep 0.1; done")
+        .agent_running_working(
+            "Chief",
+            "while true; do n=$((n+1)); echo tick $n; sleep 0.1; done",
+        )
         .await;
     let id = world.saved("moved", &member, "once", every_hours(24)).await;
     world

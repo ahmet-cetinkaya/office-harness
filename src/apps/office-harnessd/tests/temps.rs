@@ -56,7 +56,7 @@ const TAKES_OBJECTIVE_THEN_SILENT: &str = "echo ready\nread line";
 /// agent stays `working` and takes no report.
 fn busy_until(records: &Path, flag: &str) -> String {
     format!(
-        "while [ ! -e {}/{flag} ]; do echo tick; sleep 0.1; done",
+        "while [ ! -e {}/{flag} ]; do n=$((n+1)); echo tick $n; sleep 0.1; done",
         records.display()
     )
 }
@@ -845,8 +845,9 @@ async fn a_silent_temp_ends_for_the_idle_limit_and_a_busy_one_and_one_under_a_ho
     let held = fixture
         .agent_temp_running(&sender, "held", "stay quiet", TAKES_OBJECTIVE_THEN_SILENT)
         .await;
-    let busy_tail =
-        format!("{TAKES_OBJECTIVE_THEN_SILENT}\nwhile true; do echo tick; sleep 0.1; done");
+    let busy_tail = format!(
+        "{TAKES_OBJECTIVE_THEN_SILENT}\nwhile true; do n=$((n+1)); echo tick $n; sleep 0.1; done"
+    );
     let busy = fixture
         .agent_temp_running(&sender, "busy", "keep writing", &busy_tail)
         .await;

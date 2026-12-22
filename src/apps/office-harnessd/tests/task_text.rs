@@ -60,7 +60,7 @@ fn typing_member(typed: &Path) -> String {
 }
 
 /// A member that prints output until the test ends.
-const PRINTING_MEMBER: &str = "while true; do echo tick; sleep 0.1; done";
+const PRINTING_MEMBER: &str = "while true; do n=$((n+1)); echo tick $n; sleep 0.1; done";
 
 /// A member that sets its own terminal title and shows a prompt, again and
 /// again, as a CLI does.
