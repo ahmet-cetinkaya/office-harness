@@ -411,7 +411,9 @@ export function createSetupController(
           status === "not_started" && (await service.isOfficeEmpty());
         if (!showsByItself(status, isEmpty ? "empty" : "in_use")) return;
         await readStep();
-        publish({ isOpen: true });
+        // Another window can end the setup during these reads (FR-009).
+        follow(await service.readState());
+        if (!hasEnded(current())) publish({ isOpen: true });
       } catch (rejection) {
         publish({ loadFailure: describe(rejection) });
       }

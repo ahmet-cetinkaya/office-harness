@@ -15,7 +15,7 @@ use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{CheckHost, CliAdapters, StatusCommandRunner};
 use crate::common::models::StatusRun;
 use crate::common::sign_in_check::{
-    NoAnswerReason, NotSignedInSource, SignInAnswer, answer, not_signed_in_reason,
+    NoAnswerReason, NotSignedInSource, SignInAnswer, answer, not_signed_in_reason_at_setup,
 };
 
 const REASON_NO_KNOWN_CHECK: &str = "no_known_check";
@@ -143,7 +143,7 @@ impl CliCheck {
             SignInAnswer::NotSignedIn { line } => CliCheckResult::new(
                 CliCheckOutcome::NotSignedIn,
                 &program,
-                Some(not_signed_in_reason(
+                Some(not_signed_in_reason_at_setup(
                     &sign_in,
                     NotSignedInSource::StatusCommand(&status),
                     &line,

@@ -351,9 +351,9 @@ test("SC-008: a refused CEO shows the reason under its field and makes nothing",
   await goToCeoStep(page);
   const refusals = [
     ["Name", "name must not be empty"],
-    ["Name", "name Ada is already used"],
+    ["Name", "name Folder is already used"],
     ["Name", "name must be at most 64 characters"],
-    ["Working folder", "working_folder must be an absolute path"],
+    ["Working folder", "working folder must be an absolute path"],
   ];
   for (const [label, message] of refusals) {
     await page.evaluate(

@@ -30,7 +30,7 @@ The CLI was a stand-in script, given by its full path with the Custom preset. No
 
 ## Seen
 
-- The reason of "Found, not signed in" is the sentence of a start (0019/FR-007), so it ends with "then start the agent again", although no agent exists yet at this step. The requirement asks for that reason, so the text stays.
+- The reason of "Found, not signed in" ended with "then start the agent again", although no agent exists yet at this step. It says "then choose "Check again"" since this run (Deviation 7).
 
 ## Steps for the owner
 

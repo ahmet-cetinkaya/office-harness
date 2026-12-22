@@ -5,6 +5,7 @@
   import TextField from "$shared/ui/text-field.svelte";
   import { pickFolder } from "../../../core/api";
   import { isActive } from "../../agent";
+  import { isFolderRefusal } from "../models/ceo-refusal";
   import { ceoOf } from "../models/made-things";
   import { emptySetup } from "../models/setup-state";
   import type {
@@ -27,7 +28,7 @@
   );
   // The office sends one sentence; it names the folder when that is refused.
   const isFolderRefused = $derived(
-    /folder/i.test(snapshot.failure?.message ?? ""),
+    isFolderRefusal(snapshot.failure?.message ?? ""),
   );
   // A fixed text of the controller, never one of the office (0072/FR-005).
   const failureLead = $derived(snapshot.failure?.lead ?? "");

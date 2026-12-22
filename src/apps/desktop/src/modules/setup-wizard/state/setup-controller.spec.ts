@@ -170,6 +170,26 @@ describe("when the setup shows", () => {
       expect(controller.snapshot.isOpen).toBe(false);
   });
 
+  test("a setup that another window ends during the first reads does not show", async () => {
+    for (const start of ["", setupAt({ step: "ceo" })]) {
+      for (const status of ["done", "skipped"] as const) {
+        const { office, client } = fakeOffice(start);
+        let release = () => {};
+        office.gates["hierarchy.tree"] = new Promise(
+          (resolve) => (release = resolve),
+        );
+        const controller = createSetupController(client, async () => {});
+        const connecting = controller.connect();
+        await settle();
+        office.settings[SETUP_STATE_KEY] = setupAt({ status });
+        release();
+        await connecting;
+        expect(controller.snapshot.isOpen).toBe(false);
+        expect(controller.snapshot.state?.status).toBe(status);
+      }
+    }
+  });
+
   test("a setup in progress opens at its step with its values", async () => {
     const { controller } = await connected(
       setupAt({ step: "ceo", values: VALUES }),
