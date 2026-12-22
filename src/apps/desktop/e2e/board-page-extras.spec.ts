@@ -391,6 +391,10 @@ test("/ opens the block list, speaks the active choice, and makes a task list (0
   await expect(list).toBeVisible();
   await expect(list.getByRole("option", { selected: true })).toHaveText("Text");
   await expect(spokenChoice(card)).toHaveText("Text");
+  // The dialog must not cut the list.
+  await expect(list.getByRole("option", { selected: true })).toBeInViewport({
+    ratio: 1,
+  });
   await page.keyboard.press("ArrowDown");
   await expect(spokenChoice(card)).toHaveText("Heading 1");
   await page.keyboard.type("task");

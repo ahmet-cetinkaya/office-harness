@@ -655,7 +655,9 @@
 
 {#snippet readView(current: Card)}
   {@render failures()}
-  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
+  <dl
+    class="grid items-center grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui"
+  >
     <dt class="text-mut">Status</dt>
     <dd class="text-fg">
       <CardPropertySelect
