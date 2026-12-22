@@ -268,8 +268,10 @@ async fn the_whole_sequence_makes_a_ceo_a_project_and_a_team_under_the_ceo_and_s
         .await["result"]
         .clone();
     let text = briefing["text"].as_str().expect("text");
+    // The system prompt of the CEO role (the guide) comes first, then the
+    // office facts (0079/FR-001).
     assert!(
-        text.starts_with(&format!("You are {CEO_NAME}, CEO")),
+        text.contains(&format!("\n\nYou are {CEO_NAME}, CEO")),
         "{text}"
     );
     assert!(text.contains(LEAD_NAME), "{text}");
