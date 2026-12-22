@@ -71,6 +71,32 @@ fn a_file_is_written_to_a_part_file_and_takes_its_place_at_the_commit() {
     assert_eq!(folder.read(id, 8, 3), Ok(Some(Vec::new())));
 }
 
+/// A folder that allows a rename but not a read cannot be synced.
+#[cfg(unix)]
+#[test]
+fn a_commit_whose_folder_sync_fails_leaves_no_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let parent = TempDir::new().expect("temp");
+    let folder = folder_in(&parent);
+    let id = AttachmentId::generate();
+    folder.start(id).expect("start");
+    folder.append(id, b"abcd").expect("append");
+    let set_mode = |mode| {
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(mode)).expect("mode");
+    };
+    set_mode(0o300);
+    if File::open(folder.path()).is_ok() {
+        // The superuser reads every folder, so the sync cannot fail.
+        return;
+    }
+
+    let result = folder.commit(id);
+
+    set_mode(0o700);
+    assert!(result.is_err());
+    assert_eq!(names_in(&folder), Vec::<String>::new());
+}
+
 #[test]
 fn a_write_never_brings_back_a_part_file_that_was_removed() {
     let parent = TempDir::new().expect("temp");

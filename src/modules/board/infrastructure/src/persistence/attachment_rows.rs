@@ -8,10 +8,10 @@ use std::collections::HashSet;
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::models::{AttachmentChange, NewAttachment};
 use board_domain::{
-    ActivityKind, Attachment, AttachmentId, AttachmentKind, AttachmentName, CardId, Changer,
-    CommentAuthor,
+    Activity, ActivityKind, Attachment, AttachmentId, AttachmentKind, AttachmentName, CardId,
+    Changer, CommentAuthor,
 };
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
 use super::activity_rows::{self, FieldChange};
 use super::board_repository::{NOW_MILLIS, corrupt, storage_failure};
@@ -144,30 +144,57 @@ pub(super) fn total_bytes(connection: &Connection) -> Result<u64, BoardApplicati
     u64::try_from(total).map_err(|_| corrupt("attachment total", &total.to_string()))
 }
 
+/// Starts a change of the attachments. The caller reads what it answers
+/// before the commit, so a read that fails leaves the board as it was.
+fn begin(connection: &mut Connection) -> Result<Transaction<'_>, BoardApplicationError> {
+    connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| storage_failure(&error))
+}
+
+/// Records the change and answers its entry as kept.
+fn record_entry(
+    transaction: &Transaction<'_>,
+    card_id: &str,
+    change: FieldChange,
+    actor: &Changer,
+) -> Result<Activity, BoardApplicationError> {
+    activity_rows::record(transaction, card_id, &[change], actor)
+        .map_err(|error| storage_failure(&error))?;
+    activity_rows::entry(transaction, transaction.last_insert_rowid())
+}
+
 /// Keeps the row and the entry that says so, in one step.
 pub(super) fn insert(
     connection: &mut Connection,
     attachment: &NewAttachment,
 ) -> Result<AttachmentChange, BoardApplicationError> {
-    let entry_id =
-        insert_with_entry(connection, attachment).map_err(|error| storage_failure(&error))?;
-    let kept = find(connection, &attachment.id.to_string())
-        .map_err(|error| storage_failure(&error))?
-        .ok_or_else(|| corrupt("attachment", "missing after insert"))?
-        .into_attachment()?;
+    let transaction = begin(connection)?;
+    insert_row(&transaction, attachment).map_err(|error| storage_failure(&error))?;
+    let kept = get(&transaction, attachment.id)?
+        .ok_or_else(|| corrupt("attachment", "missing after insert"))?;
+    let addition = FieldChange::between(
+        ActivityKind::AttachmentAdded,
+        None,
+        Some(attachment.name.as_str()),
+    );
+    let entry = record_entry(
+        &transaction,
+        &attachment.card_id.to_string(),
+        addition,
+        &Changer::from(&attachment.author),
+    )?;
+    transaction
+        .commit()
+        .map_err(|error| storage_failure(&error))?;
     Ok(AttachmentChange {
         attachment: kept,
-        entry: activity_rows::entry(connection, entry_id)?,
+        entry,
     })
 }
 
-fn insert_with_entry(
-    connection: &mut Connection,
-    attachment: &NewAttachment,
-) -> rusqlite::Result<i64> {
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let card_id = attachment.card_id.to_string();
-    transaction.execute(
+fn insert_row(connection: &Connection, attachment: &NewAttachment) -> rusqlite::Result<usize> {
+    connection.execute(
         &format!(
             "INSERT INTO board_attachments (id, card_id, name, kind, size, author, \
              author_agent_id, author_name, created_at) \
@@ -175,7 +202,7 @@ fn insert_with_entry(
         ),
         params![
             attachment.id.to_string(),
-            card_id,
+            attachment.card_id.to_string(),
             attachment.name.as_str(),
             attachment.kind.as_text(),
             i64::try_from(attachment.size).unwrap_or(i64::MAX),
@@ -183,21 +210,7 @@ fn insert_with_entry(
             attachment.author.agent_id(),
             attachment.author.name(),
         ],
-    )?;
-    let addition = FieldChange::between(
-        ActivityKind::AttachmentAdded,
-        None,
-        Some(attachment.name.as_str()),
-    );
-    activity_rows::record(
-        &transaction,
-        &card_id,
-        &[addition],
-        &Changer::from(&attachment.author),
-    )?;
-    let entry_id = transaction.last_insert_rowid();
-    transaction.commit()?;
-    Ok(entry_id)
+    )
 }
 
 /// Keeps the entry that says the attachment was copied; `None` when the
@@ -208,32 +221,16 @@ pub(super) fn record_copy(
     copier: &Changer,
     copy_name: &str,
 ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
-    let Some((row, entry_id)) = record_copy_entry(connection, id, copier, copy_name)
-        .map_err(|error| storage_failure(&error))?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(AttachmentChange {
-        attachment: row.into_attachment()?,
-        entry: activity_rows::entry(connection, entry_id)?,
-    }))
-}
-
-fn record_copy_entry(
-    connection: &mut Connection,
-    id: AttachmentId,
-    copier: &Changer,
-    copy_name: &str,
-) -> rusqlite::Result<Option<(AttachmentRow, i64)>> {
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let Some(row) = find(&transaction, &id.to_string())? else {
+    let transaction = begin(connection)?;
+    let Some(attachment) = get(&transaction, id)? else {
         return Ok(None);
     };
     let copy = FieldChange::between(ActivityKind::AttachmentCopied, None, Some(copy_name));
-    activity_rows::record(&transaction, &row.card_id, &[copy], copier)?;
-    let entry_id = transaction.last_insert_rowid();
-    transaction.commit()?;
-    Ok(Some((row, entry_id)))
+    let entry = record_entry(&transaction, &attachment.card_id.to_string(), copy, copier)?;
+    transaction
+        .commit()
+        .map_err(|error| storage_failure(&error))?;
+    Ok(Some(AttachmentChange { attachment, entry }))
 }
 
 /// Removes the row and keeps the entry that says so, in one step; `None` when
@@ -243,33 +240,29 @@ pub(super) fn remove(
     id: AttachmentId,
     remover: &Changer,
 ) -> Result<Option<AttachmentChange>, BoardApplicationError> {
-    let Some((row, entry_id)) =
-        remove_with_entry(connection, id, remover).map_err(|error| storage_failure(&error))?
-    else {
+    let transaction = begin(connection)?;
+    let Some(attachment) = get(&transaction, id)? else {
         return Ok(None);
     };
-    Ok(Some(AttachmentChange {
-        attachment: row.into_attachment()?,
-        entry: activity_rows::entry(connection, entry_id)?,
-    }))
-}
-
-fn remove_with_entry(
-    connection: &mut Connection,
-    id: AttachmentId,
-    remover: &Changer,
-) -> rusqlite::Result<Option<(AttachmentRow, i64)>> {
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let Some(row) = find(&transaction, &id.to_string())? else {
-        return Ok(None);
-    };
-    transaction.execute(
-        "DELETE FROM board_attachments WHERE id = ?1",
-        params![row.id],
+    transaction
+        .execute(
+            "DELETE FROM board_attachments WHERE id = ?1",
+            params![id.to_string()],
+        )
+        .map_err(|error| storage_failure(&error))?;
+    let removal = FieldChange::between(
+        ActivityKind::AttachmentRemoved,
+        Some(attachment.name.as_str()),
+        None,
+    );
+    let entry = record_entry(
+        &transaction,
+        &attachment.card_id.to_string(),
+        removal,
+        remover,
     )?;
-    let removal = FieldChange::between(ActivityKind::AttachmentRemoved, Some(&row.name), None);
-    activity_rows::record(&transaction, &row.card_id, &[removal], remover)?;
-    let entry_id = transaction.last_insert_rowid();
-    transaction.commit()?;
-    Ok(Some((row, entry_id)))
+    transaction
+        .commit()
+        .map_err(|error| storage_failure(&error))?;
+    Ok(Some(AttachmentChange { attachment, entry }))
 }

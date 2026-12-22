@@ -1090,6 +1090,49 @@ fn removing_an_attachment_keeps_a_removed_entry_for_the_remover() {
     );
 }
 
+/// Takes every new activity entry away, so the read of it after a write fails.
+fn lose_new_entries(repository: &BoardRepository) {
+    repository
+        .connection()
+        .execute_batch(
+            "CREATE TRIGGER lose_new_entries AFTER INSERT ON board_activity \
+             BEGIN DELETE FROM board_activity WHERE id = NEW.id; END",
+        )
+        .expect("trigger");
+}
+
+#[test]
+fn an_attachment_whose_entry_cannot_be_read_back_keeps_no_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    lose_new_entries(&repository);
+
+    let result = repository.add_attachment(&new_attachment(card.id, 1, "a.png", 10));
+
+    assert!(result.is_err());
+    assert_eq!(repository.attachments(card.id), Ok(Vec::new()));
+}
+
+#[test]
+fn a_removal_whose_entry_cannot_be_read_back_keeps_the_row() {
+    let repository = memory_repository();
+    let card = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("card");
+    let kept = repository
+        .add_attachment(&new_attachment(card.id, 1, "a.png", 10))
+        .expect("keep")
+        .attachment;
+    lose_new_entries(&repository);
+
+    let result = repository.delete_attachment(kept.id, &Changer::Person);
+
+    assert!(result.is_err());
+    assert_eq!(repository.attachments(card.id), Ok(vec![kept]));
+}
+
 #[test]
 fn a_copy_of_an_attachment_keeps_a_copied_entry_for_the_copier_and_the_row() {
     let repository = memory_repository();

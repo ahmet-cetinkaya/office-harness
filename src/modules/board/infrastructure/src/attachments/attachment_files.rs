@@ -126,7 +126,14 @@ impl AttachmentFiles for AttachmentFolder {
         self.open_part(id)?
             .sync_all()
             .and_then(|()| fs::rename(self.part_path(id), &kept))
-            .and_then(|()| sync_parent_folder(&kept))
+            .and_then(|()| {
+                sync_parent_folder(&kept).inspect_err(|_| {
+                    // No row names the file yet, and the caller removes only
+                    // a part file after a failed commit. The sweep at the
+                    // next start removes a file that stays.
+                    let _unremoved = fs::remove_file(&kept);
+                })
+            })
             .map_err(|error| storage_failure(&error))
     }
 
