@@ -8,7 +8,7 @@ import {
   MISSING_EDITOR,
   type OfficeSeed,
 } from "./support/mock-core";
-import { navigationRow, openView } from "./support/navigation";
+import { navigationRow, openFilesAction, openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
 import { agentTreeRow } from "./support/window-fixtures";
 
@@ -51,7 +51,7 @@ async function openSettings(page: Page, office: OfficeSeed = {}) {
   return page.getByRole("region", { name: "Code editor" });
 }
 
-/** Opens the Files tab of Ada, with or without a project. */
+/** Opens the workspace tab of Ada, with or without a project. */
 async function openFiles(
   page: Page,
   office: OfficeSeed,
@@ -71,10 +71,7 @@ async function openFiles(
   await page.goto("/");
   await openView(page, "Organization");
   await agentTreeRow(page, "Ada").click();
-  await page
-    .getByRole("tablist", { name: "Agent parts" })
-    .getByRole("tab", { name: "Files" })
-    .click();
+  await openFilesAction(page);
   const files = page.getByRole("region", { name: "Files" });
   await expect(files).toBeVisible();
   return files;

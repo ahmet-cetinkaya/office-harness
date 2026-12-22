@@ -191,6 +191,38 @@ fn an_agent_that_is_not_interrupted_is_a_conflict_and_nothing_starts() {
 }
 
 #[test]
+fn only_the_office_resumes_an_agent_whose_cli_ended_by_itself() {
+    for status in [AgentStatus::Exited, AgentStatus::Failed] {
+        for actor in [Actor::User, Actor::Agent(AgentId::generate())] {
+            let office = Office::new();
+            let (agent, _) = agent_after(&office, "claude", &ExitResult::Code(1), status);
+
+            let _scope = ActorScope::enter(actor);
+            let error = office
+                .resume_agent()
+                .resume(agent.id)
+                .expect_err("conflict");
+
+            assert_eq!(
+                error,
+                ApplicationError::Conflict("the agent is no longer interrupted".to_owned()),
+                "{status:?} {actor:?}"
+            );
+            assert_eq!(office.terminals.started().len(), 1, "{status:?} {actor:?}");
+        }
+        let office = Office::new();
+        let (agent, _) = agent_after(&office, "claude", &ExitResult::Code(1), status);
+
+        let _scope = ActorScope::enter(Actor::Office);
+        let outcome = office.resume_agent().resume(agent.id).expect("resume");
+
+        assert!(outcome.start.agent.status.is_running(), "{status:?}");
+        assert_eq!(office.terminals.started().len(), 2, "{status:?}");
+        assert_eq!(last_entry(&office).actor, Actor::Office, "{status:?}");
+    }
+}
+
+#[test]
 fn an_unknown_agent_is_not_found() {
     let office = Office::new();
 

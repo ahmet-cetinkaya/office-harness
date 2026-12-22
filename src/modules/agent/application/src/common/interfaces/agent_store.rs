@@ -3,8 +3,8 @@
 use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, Objective, PendingValue,
-    Persona, TaskText,
+    ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, KeepAwakeRow, Objective,
+    PendingValue, Persona, TaskText,
 };
 use kernel::AgentId;
 
@@ -177,6 +177,34 @@ pub trait AgentStore: Send + Sync {
             message: "this store cannot write a persona".to_owned(),
             is_disk_failure: false,
         })
+    }
+
+    /// Replaces the keep-awake switch of an agent (0088).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn write_keep_awake(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        let _ = (id, is_on);
+        Err(unsupported("write the keep-awake switch"))
+    }
+
+    /// The keep-awake state of a CEO; `None` when the office never started
+    /// it by keep-awake.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn keep_awake_row(&self, id: AgentId) -> Result<Option<KeepAwakeRow>, PortError> {
+        let _ = id;
+        Err(unsupported("read the keep-awake state"))
+    }
+
+    /// Stores the keep-awake state of a CEO, replacing an earlier one.
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist.
+    fn save_keep_awake_row(&self, id: AgentId, row: &KeepAwakeRow) -> Result<(), PortError> {
+        let _ = (id, row);
+        Err(unsupported("save the keep-awake state"))
     }
 
     /// # Errors

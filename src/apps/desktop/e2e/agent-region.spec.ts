@@ -106,8 +106,10 @@ test("a selected agent shows its header, tabs, and terminal", async ({
     "Terminal",
     "Details",
     "Settings",
-    "Files",
   ]);
+  await expect(
+    region(page).getByRole("button", { name: "Files of this agent" }),
+  ).toBeVisible();
   await expect(
     region(page).getByRole("tab", { name: "Terminal" }),
   ).toHaveAttribute("aria-selected", "true");
@@ -184,7 +186,10 @@ test("the tab list moves with the arrow keys and shows each body", async ({
     region(page).getByRole("heading", { name: "Office additions" }),
   ).toBeVisible();
   await page.keyboard.press("ArrowRight");
-  await expect(region(page).getByRole("tree")).toBeVisible();
+  await expect(terminalTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    region(page).getByRole("group", { name: "Live terminal of Ada" }),
+  ).toBeVisible();
   await expectNoSeriousViolations(page);
 });
 
@@ -294,7 +299,7 @@ test("the Settings prompt keeps the agent, the tab, and the changes on Cancel", 
   await region(page).getByText("Edit additions").click();
   await region(page).getByLabel("Flags").fill("--verbose");
 
-  await region(page).getByRole("tab", { name: "Files" }).click();
+  await region(page).getByRole("tab", { name: "Details" }).click();
   const dialog = page.getByRole("dialog", { name: "Discard changes?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -307,7 +312,7 @@ test("the Settings prompt keeps the agent, the tab, and the changes on Cancel", 
     region(page).getByRole("heading", { name: "Ada", level: 2 }),
   ).toBeVisible();
 
-  await region(page).getByRole("tab", { name: "Files" }).click();
+  await region(page).getByRole("tab", { name: "Details" }).click();
   await page
     .getByRole("dialog", { name: "Discard changes?" })
     .getByRole("button", { name: "Discard changes" })
@@ -315,6 +320,6 @@ test("the Settings prompt keeps the agent, the tab, and the changes on Cancel", 
   await expect(
     region(page)
       .getByRole("tablist", { name: "Agent parts" })
-      .getByRole("tab", { name: "Files" }),
+      .getByRole("tab", { name: "Details" }),
   ).toHaveAttribute("aria-selected", "true");
 });

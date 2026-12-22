@@ -221,6 +221,15 @@ impl TaskOffice {
             .await;
         place(&office, &lead, Role::Ceo, None);
         place(&office, &member, Role::Lead, Some(&lead));
+        // The test starts the lead itself after a restart, so the office must
+        // not keep it awake (0088).
+        let switched_off = client
+            .ask(
+                "agent.keep_awake.set",
+                json!({"agent_id": lead, "on": false}),
+            )
+            .await;
+        assert_eq!(switched_off["ok"], true, "{switched_off}");
         client.start(&member).await;
         client.wait_for_status(&member, "waiting_for_input").await;
         client.start(&lead).await;

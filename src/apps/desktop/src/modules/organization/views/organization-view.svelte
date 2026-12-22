@@ -7,6 +7,8 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import {
+    agentKeepAwakeText,
+    createCountdownClock,
     taskLabel,
     taskRowText,
     type Agent,
@@ -167,6 +169,12 @@
     return () => clearInterval(timer);
   });
 
+  const countdown = createCountdownClock(() =>
+    office.agents.some(
+      (agent) => agent.keep_awake_state?.state === "retry_wait",
+    ),
+  );
+
   function nameOf(agentId: string): string {
     return agentById.get(agentId)?.name ?? agentId;
   }
@@ -217,6 +225,7 @@
         ? (projectNameById.get(agent.project_id ?? "") ?? "No project")
         : null,
       secondLine: secondLineOf(agent),
+      keepAwakeText: agentKeepAwakeText(agent, countdown.now),
       archived: null,
     };
   }

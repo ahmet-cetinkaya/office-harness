@@ -81,6 +81,23 @@ describe("organization row text", () => {
     );
   });
 
+  test("names a kept-awake agent row with its keep-awake text right after the status (0088)", () => {
+    expect(
+      agentRowName({
+        agent: AGENT,
+        place: "ceo",
+        isStopping: false,
+        holdMark: null,
+        needsYouEvent: null,
+        parentName: null,
+        otherProjectName: null,
+        secondLine: null,
+        keepAwakeText: "stopped by you",
+        archived: null,
+      }),
+    ).toBe("web-2, CEO, working, stopped by you");
+  });
+
   test("names a place row with its kind, name, and counts", () => {
     const row = {
       kind: "team",

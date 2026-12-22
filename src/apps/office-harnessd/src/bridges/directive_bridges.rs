@@ -850,6 +850,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::OfficeNotice { .. }
+            | Origin::StartupReport { .. }
             | Origin::BriefingUpdate,
             _,
         ) => None,
@@ -936,6 +937,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Objective { .. } => TEMP_OBJECTIVE_LABEL.to_owned(),
         Origin::EndNotice { .. } => "end notice".to_owned(),
         Origin::OfficeNotice { .. } => "office notice".to_owned(),
+        Origin::StartupReport { .. } => "startup report".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),

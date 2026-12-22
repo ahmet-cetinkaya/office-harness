@@ -251,6 +251,27 @@ fn every_origin_kind_and_every_field_round_trips() {
     assert_eq!(entries, expected);
 }
 
+/// 0088 D7: a restart drops the startup report and keeps the other rows.
+#[test]
+fn a_startup_report_is_dropped_at_the_load_and_its_row_goes() {
+    let fixture = Fixture::new();
+    fixture
+        .repository
+        .insert(&directive(FIRST_TARGET, 1))
+        .expect("insert");
+    let report = entry(
+        FIRST_TARGET,
+        2,
+        Origin::StartupReport {
+            text: "the report".to_owned(),
+        },
+    );
+    fixture.repository.insert(&report).expect("insert");
+
+    assert_eq!(loaded_ids(&fixture), [EntryId::from_u128(1)]);
+    assert_eq!(fixture.count(), 1);
+}
+
 #[test]
 fn a_new_row_has_no_typing_no_count_and_no_kept_since() {
     let fixture = Fixture::new();

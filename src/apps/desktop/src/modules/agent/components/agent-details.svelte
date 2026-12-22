@@ -12,6 +12,7 @@
     type SleepController,
   } from "../../sleep";
   import {
+    agentKeepAwakeText,
     isActive,
     sessionNoteText,
     statusSourceText,
@@ -23,6 +24,7 @@
     needsConfirmation,
     type Confirmation,
   } from "../services/confirmations";
+  import { createCountdownClock } from "../state/countdown-clock.svelte";
   import type { AgentDetails, FailureText } from "../state/office-controller";
   import TaskEditor from "./task-editor.svelte";
   import ConfirmDialog from "./confirm-dialog.svelte";
@@ -90,6 +92,10 @@
   const isRunning = $derived(isActive(agent.status));
   const sourceText = $derived(statusSourceText(agent));
   const noteText = $derived(sessionNoteText(agent));
+  const countdown = createCountdownClock(
+    () => agent.keep_awake_state?.state === "retry_wait",
+  );
+  const keepAwakeText = $derived(agentKeepAwakeText(agent, countdown.now));
   const isAsleep = $derived(agent.status === ASLEEP_STATUS);
   let sleepSnapshot = $state(INITIAL_SLEEP);
   $effect(() => sleep.subscribe((next) => (sleepSnapshot = next)));
@@ -138,6 +144,10 @@
       {#if isOnHold}
         <dt class="font-semibold">Hold</dt>
         <dd>{AGENT_ON_HOLD_TEXT}{holdNote === null ? "" : `. ${holdNote}`}</dd>
+      {/if}
+      {#if keepAwakeText !== null}
+        <dt class="font-semibold">Keep awake</dt>
+        <dd>{keepAwakeText}</dd>
       {/if}
       {#if projectName !== null}
         <dt class="font-semibold">Project</dt>

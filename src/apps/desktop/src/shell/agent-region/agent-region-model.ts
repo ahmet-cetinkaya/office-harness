@@ -20,10 +20,9 @@ export const TAB_LABELS: Record<AgentTab, string> = {
   terminal: "Terminal",
   details: "Details",
   settings: "Settings",
-  files: "Files",
 };
 
-/** The parts of an archived agent: it has no settings and no files to edit (0044/FR-005). */
+/** The parts of an archived agent: it has no settings to edit (0044/FR-005). */
 export const ARCHIVED_AGENT_TABS: readonly AgentTab[] = ["terminal", "details"];
 
 /** The tab an archived agent shows for the tab that was open; Details when that part is gone. */

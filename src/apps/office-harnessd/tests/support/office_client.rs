@@ -396,6 +396,17 @@ pub fn error_text(answer: &Value) -> (&str, &str) {
     )
 }
 
+/// The sweep settles the processes of a session at the same time, and the end
+/// of the CLI takes the helper of its PID namespace with it. The helper is then
+/// "ended" or, when the CLI went first, "not running", so an `ended` finding of
+/// the plan counts one process or two.
+pub fn finding_matches(actual: &Value, expected: &Value) -> bool {
+    match expected["ended"].as_u64() {
+        Some(most) => (1..=most).any(|count| *actual == json!({ "ended": count })),
+        None => actual == expected,
+    }
+}
+
 /// Waits until `check` gives a value.
 pub async fn wait_for<T>(what: &str, mut check: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + WAIT_LIMIT;

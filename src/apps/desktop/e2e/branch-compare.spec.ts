@@ -20,13 +20,12 @@ import {
   SCRIPT_FLAG,
 } from "./support/file-fixture";
 import { installMockCore } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openFilesAction, openView } from "./support/navigation";
 import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
 const ZOOMED_200_PERCENT = { width: 640, height: 720 };
-const AGENT_PARTS = "Agent parts";
 const FILE_VIEW_PARTS = "File view parts";
 const SINCE_LAST_COMMIT = "Since last commit";
 const AGAINST_BASE = "Against base";
@@ -74,11 +73,7 @@ async function openFileView(
   await page.goto("/");
   await openView(page, "Organization");
   await agentTreeRow(page, "Ada").click();
-  await page
-    .getByRole("tablist", { name: AGENT_PARTS })
-    .getByRole("tab", { name: "Files" })
-    .focus();
-  await page.keyboard.press("Enter");
+  await openFilesAction(page);
   const fileView = page.getByRole("region", { name: "Files" });
   await expect(fileView).toBeVisible();
   return fileView;

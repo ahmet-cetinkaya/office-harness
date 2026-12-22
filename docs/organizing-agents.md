@@ -55,7 +55,7 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **Hold one agent.** Select the agent and choose "Hold agent" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release agent" in the same place to end it. Releasing the office does not release agent holds.
 
-**What a hold refuses.** While the office is on hold, the office refuses every agent-made `directive.send`, `agent.create`, `agent.start`, `agent.stop`, and `agent.new_task`. While one agent is on hold, the office refuses these actions when the held agent or an agent under it asks for them, and when the held agent or an agent under it is the target. The parent and the CEO of a held agent are refused too when they act on it. Each refusal reaches the asking agent as the answer to its request, and the action record keeps it.
+**What a hold refuses.** While the office is on hold, the office refuses every agent-made `directive.send`, `agent.create`, `agent.start`, `agent.stop`, `agent.new_task`, `agent.sleep`, and `agent.wake`. While one agent is on hold, the office refuses these actions when the held agent or an agent under it asks for them, and when the held agent or an agent under it is the target. The parent and the CEO of a held agent are refused too when they act on it. Each refusal reaches the asking agent as the answer to its request, and the action record keeps it.
 
 **Agents changing the office structure.** A CEO or team lead agent can read the office structure, create and reorganize projects and teams in its own subtree, continue an interrupted descendant, and ask you to confirm deletes, archives, restores, grants, and changes of its own command or folder. Those requests come to Needs you as confirmation items with Accept and Decline. Turn the "Agents may change the office structure" switch of the "Safety" group in the "Settings" view off, or set `agents_change_structure` to `off`, to refuse all of this; it is on by default. A hold refuses these requests like any agent-made action. See [Running the office structure](agent-api.md#running-the-office-structure).
 
@@ -65,17 +65,17 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **Limits.** An agent that acts too fast is refused. The office counts each limit over a rolling 60 seconds:
 
-| Limit                                     | Default |
-| ----------------------------------------- | ------- |
-| Directives sent by one agent              | 10      |
-| Directives sent to one target agent       | 3       |
-| Agents created by one agent               | 5       |
-| Starts, stops, and new tasks by one agent | 10      |
-| Reports sent by one agent                 | 5       |
-| Reads of secrets by one agent             | 20      |
-| Board changes by one agent                | 20      |
-| Schedule changes by one agent             | 10      |
-| Structure changes by one agent            | 20      |
+| Limit                                                    | Default |
+| -------------------------------------------------------- | ------- |
+| Directives sent by one agent                             | 10      |
+| Directives sent to one target agent                      | 3       |
+| Agents created by one agent                              | 5       |
+| Starts, stops, new tasks, sleeps, and wakes by one agent | 10      |
+| Reports sent by one agent                                | 5       |
+| Reads of secrets by one agent                            | 20      |
+| Board changes by one agent                               | 20      |
+| Schedule changes by one agent                            | 10      |
+| Structure changes by one agent                           | 20      |
 
 A limit is a whole number from 1 to 1000, except structure changes by one agent, from 1 to 100. The "Limits" section of the "Safety" group in the "Settings" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, `limit_schedule_changes_per_agent`, and `limit_structure_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
