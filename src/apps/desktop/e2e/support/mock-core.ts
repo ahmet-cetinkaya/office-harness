@@ -1056,6 +1056,16 @@ export async function installMockCore(
     };
     const TINY_PNG_BASE64 =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    /** As the server reads them, for ids that no bracket or escape splits. The
+     * mock keeps the id of a gone agent too, as a comment of before its delete
+     * does. */
+    const mentionedAgentIds = (text: string): string[] => [
+      ...new Set(
+        [...text.matchAll(/\[@[^\]]*\]\(mention:([^)]+)\)/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    ];
     const attachmentKindOf = (name: string): string | null => {
       const dot = name.lastIndexOf(".");
       if (dot <= 0) return null;
@@ -1197,7 +1207,7 @@ export async function installMockCore(
                 },
           created_at: comment.createdAt ?? Date.now(),
           edited_at: comment.editedAt ?? null,
-          mention_ids: [],
+          mention_ids: mentionedAgentIds(comment.text),
         });
       }
       for (const attachment of seed.attachments ?? []) {
@@ -3464,7 +3474,7 @@ export async function installMockCore(
         author,
         created_at: Date.now(),
         edited_at: null,
-        mention_ids: [],
+        mention_ids: mentionedAgentIds(text),
       };
       office.boardComments.push(comment);
       keepCommentCount(row);
@@ -3490,6 +3500,7 @@ export async function installMockCore(
       }
       comment.text = String(fields.text);
       comment.edited_at = Date.now();
+      comment.mention_ids = mentionedAgentIds(comment.text);
       publishBoardComment(comment);
       return { comment };
     };

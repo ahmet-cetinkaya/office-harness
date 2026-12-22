@@ -10,6 +10,7 @@ import {
   ADA,
   BOB,
   cardIdOf,
+  expectNoSeriousViolations,
   keptCards,
   openBoard,
   sentFields,
@@ -225,4 +226,298 @@ test("the title changes in its place: Enter keeps it and Escape restores it (009
     card.getByRole("listitem").filter({ hasText: "title must not be blank" }),
   ).toBeVisible();
   await expect(card.getByLabel("Title")).toBeFocused();
+});
+
+const editorOf = (card: Locator): Locator =>
+  card.getByRole("textbox", { name: "Description" });
+const commentBoxOf = (card: Locator): Locator =>
+  card.getByRole("textbox", { name: "Add a comment" });
+const spokenChoice = (card: Locator): Locator =>
+  card.locator("[data-part=active-choice]");
+
+async function openEditor(page: Page, note = ""): Promise<Locator> {
+  await openBoard(page, [{ title: TITLE, status: "todo", note }]);
+  const card = await openCard(page, TITLE);
+  await card.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+  await expect(card.getByRole("button", { name: "Bold" })).toBeEnabled();
+  await editorOf(card).focus();
+  return card;
+}
+
+async function saveAndRead(page: Page, card: Locator): Promise<string> {
+  await card.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect(
+    card.getByRole("button", { name: "Edit", exact: true }),
+  ).toBeVisible();
+  return (await keptCards(page))[0].note;
+}
+
+test("the toolbar makes a word bold with the keyboard alone, and Ctrl+B does the same (0090/SC-011)", async ({
+  page,
+}) => {
+  const card = await openEditor(page);
+  const toolbar = card.getByRole("toolbar", { name: "Formatting" });
+  const bold = toolbar.getByRole("button", { name: "Bold" });
+
+  await page.keyboard.type("word");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Shift+Tab");
+  await expect(bold).toBeFocused();
+  await expect(bold).toHaveAttribute("aria-keyshortcuts", "Control+B");
+  await page.keyboard.press("Enter");
+  await expect(editorOf(card)).toBeFocused();
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+B");
+  await page.keyboard.type(" plain ");
+  await page.keyboard.press("Control+B");
+  await page.keyboard.type("key");
+
+  expect(await saveAndRead(page, card)).toBe("**word** plain **key**");
+});
+
+test("the toolbar is one Tab stop that the arrow keys, Home, and End walk (0090/FR-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page);
+  const button = (name: string) =>
+    card.getByRole("toolbar").getByRole("button", { name, exact: true });
+
+  await page.keyboard.press("Shift+Tab");
+  for (const [key, name] of [
+    ["ArrowRight", "Italic"],
+    ["End", "Code block"],
+    ["ArrowRight", "Bold"],
+    ["ArrowLeft", "Code block"],
+    ["Home", "Bold"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(button(name), key).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(editorOf(card)).toBeFocused();
+});
+
+test("each block action of the toolbar writes its markdown, and a second use takes it back (0090/FR-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page, "line");
+  const toolbar = card.getByRole("toolbar");
+
+  for (const [name, markdown] of [
+    ["H1 heading", "# line"],
+    ["H2 heading", "## line"],
+    ["H3 heading", "### line"],
+    ["Bullet list", /^[*-] line$/],
+    ["Numbered list", "1. line"],
+    ["Task list", /^[*-] \[ \] line$/],
+    ["Quote", "> line"],
+    ["Code block", "```\nline\n```"],
+  ] as const) {
+    const action = toolbar.getByRole("button", { name, exact: true });
+    await editorOf(card).getByText("line").click();
+    await action.press("Enter");
+    await expect(action, name).toHaveAttribute("aria-pressed", "true");
+    const kept = await saveAndRead(page, card);
+    if (typeof markdown === "string") expect(kept, name).toBe(markdown);
+    else expect(kept, name).toMatch(markdown);
+
+    await card.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(action).toBeEnabled();
+    await editorOf(card).getByText("line").click();
+    await expect(action, name).toHaveAttribute("aria-pressed", "true");
+    await action.press("Enter");
+    await expect(action, name).toHaveAttribute("aria-pressed", "false");
+    expect(await saveAndRead(page, card), name).toBe("line");
+    await card.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(action).toBeEnabled();
+  }
+});
+
+test("a list changes its kind from the toolbar (0090/FR-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page, "- line");
+  const action = (name: string) =>
+    card.getByRole("toolbar").getByRole("button", { name, exact: true });
+
+  await editorOf(card).getByText("line").click();
+  await action("Numbered list").press("Enter");
+  await expect(action("Numbered list")).toHaveAttribute("aria-pressed", "true");
+  await action("Task list").press("Enter");
+  await expect(action("Task list")).toHaveAttribute("aria-pressed", "true");
+
+  expect(await saveAndRead(page, card)).toMatch(/^[*-] \[ \] line$/);
+});
+
+test("Ctrl+K asks for an address, refuses one that is not web or mail, and makes and removes a link (0090/FR-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page);
+  const address = card.getByLabel("Link address");
+
+  await page.keyboard.type("docs");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Control+K");
+  await expect(address).toBeFocused();
+  await page.keyboard.type("javascript:alert(1)");
+  await page.keyboard.press("Enter");
+  await expect(card.getByText("Only a web address")).toBeVisible();
+  await address.fill("https://example.invalid/a");
+  await page.keyboard.press("Enter");
+  await expect(editorOf(card)).toBeFocused();
+  expect(await saveAndRead(page, card)).toBe(
+    "[docs](https://example.invalid/a)",
+  );
+
+  await card.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+  const link = card.getByRole("toolbar").getByRole("button", { name: "Link" });
+  await expect(link).toBeEnabled();
+  await editorOf(card).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await expect(link).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Control+K");
+  expect(await saveAndRead(page, card)).toBe("docs");
+});
+
+test("/ opens the block list, speaks the active choice, and makes a task list (0090/SC-011, 0090/SC-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page);
+
+  await page.keyboard.type("/");
+  const list = card.getByRole("listbox", { name: "Blocks" });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("option", { selected: true })).toHaveText("Text");
+  await expect(spokenChoice(card)).toHaveText("Text");
+  await page.keyboard.press("ArrowDown");
+  await expect(spokenChoice(card)).toHaveText("Heading 1");
+  await page.keyboard.type("task");
+  await expect(spokenChoice(card)).toHaveText("Task List");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(spokenChoice(card)).toHaveText("");
+  await page.keyboard.type("buy milk");
+
+  expect(await saveAndRead(page, card)).toMatch(/^[*-] \[ \] buy milk$/);
+});
+
+test("Escape closes the block list, keeps the / and keeps the page open (0090/FR-014)", async ({
+  page,
+}) => {
+  const card = await openEditor(page);
+
+  await page.keyboard.type("/");
+  const list = card.getByRole("listbox", { name: "Blocks" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(list).toBeHidden();
+  await expect(card).toBeVisible();
+  expect(await saveAndRead(page, card)).toBe("/");
+});
+
+test("@ offers the agents by the typed letters, and the posted comment keeps the mention (0090/SC-011)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const cardId = await cardIdOf(page, TITLE);
+  const card = await openCard(page, TITLE);
+  const agents = card.getByRole("listbox", { name: "Agents" });
+
+  await expect(
+    card.getByRole("button", { name: "Bold" }).first(),
+  ).toBeEnabled();
+  await commentBoxOf(card).focus();
+  await page.keyboard.type("ask @");
+  await expect(agents.getByRole("option")).toHaveText(["Ada", "Bob"]);
+  await expect(spokenChoice(card)).toHaveText("Ada");
+  await page.keyboard.press("ArrowDown");
+  await expect(spokenChoice(card)).toHaveText("Bob");
+  await expect(commentBoxOf(card)).toHaveAttribute(
+    "aria-activedescendant",
+    /-agents-1$/,
+  );
+  await page.keyboard.press("Enter");
+  await expect(agents).toHaveCount(0);
+  await page.keyboard.type("and @ad");
+  await expect(agents.getByRole("option")).toHaveText(["Ada"]);
+  await page.keyboard.press("Tab");
+  await expect(commentBoxOf(card).locator(".mention")).toHaveText([
+    "@Bob",
+    "@Ada",
+  ]);
+  await page.keyboard.type("now");
+  await card.getByRole("button", { name: "Post comment" }).press("Enter");
+
+  const comment = card.locator("[data-part=comment]");
+  await expect(comment.locator("[data-part=mention]")).toHaveText([
+    "@Bob",
+    "@Ada",
+  ]);
+  const [kept] = await page.evaluate(
+    (id) => window.__mockCore.board.comments(id),
+    cardId,
+  );
+  expect(kept.text).toBe(
+    `ask [@Bob](mention:${BOB.id}) and [@Ada](mention:${ADA.id}) now`,
+  );
+  expect(kept.mention_ids).toEqual([BOB.id, ADA.id]);
+});
+
+test("Escape closes the list of agents and keeps the typed text and the page (0090/FR-015)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const card = await openCard(page, TITLE);
+  const agents = card.getByRole("listbox", { name: "Agents" });
+
+  await expect(
+    card.getByRole("button", { name: "Bold" }).first(),
+  ).toBeEnabled();
+  await commentBoxOf(card).focus();
+  await page.keyboard.type("me@host @a");
+  await expect(agents).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(agents).toHaveCount(0);
+  await page.keyboard.type("d");
+  await expect(agents).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await expect(commentBoxOf(card)).toHaveText("me@host @ad");
+});
+
+test("a mention shows the name that the agent has now, and a deleted agent keeps its name with a note (0090/FR-015)", async ({
+  page,
+}) => {
+  const text = `[@Old name](mention:${ADA.id}) [@Gone](mention:agent-gone)`;
+  await openBoard(page, [
+    { title: TITLE, status: "todo", comments: [{ text }] },
+  ]);
+  const card = await openCard(page, TITLE);
+
+  await expect(card.locator("[data-part=mention]")).toHaveText([
+    "@Ada",
+    "@Gone (deleted)",
+  ]);
+});
+
+test("the page with its toolbar, its lists, and a mention has no serious accessibility violation (0090/SC-014)", async ({
+  page,
+}) => {
+  await openBoard(page, [
+    {
+      title: TITLE,
+      status: "todo",
+      comments: [{ text: `[@Ada](mention:${ADA.id})` }],
+    },
+  ]);
+  const card = await openCard(page, TITLE);
+  await expect(
+    card.getByRole("button", { name: "Bold" }).first(),
+  ).toBeEnabled();
+  await commentBoxOf(card).focus();
+  await page.keyboard.type("@");
+  await expect(card.getByRole("listbox", { name: "Agents" })).toBeVisible();
+  await expectNoSeriousViolations(page);
 });

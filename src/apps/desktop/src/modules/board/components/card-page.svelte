@@ -732,6 +732,8 @@
       onOpenLink={openBodyLink}
       onFiles={(files) => void addFiles(files)}
       onDraftChange={changeCommentDraft}
+      mentionAgents={agents}
+      agentNameOf={activityNames.assignee}
     />
     <ActivityList
       entries={activity}

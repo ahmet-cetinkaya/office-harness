@@ -7,10 +7,6 @@ import { listItem } from "@milkdown/crepe/feature/list-item";
 import { placeholder } from "@milkdown/crepe/feature/placeholder";
 import { table } from "@milkdown/crepe/feature/table";
 import {
-  toolbar,
-  type ToolbarFeatureConfig,
-} from "@milkdown/crepe/feature/toolbar";
-import {
   editorViewCtx,
   editorViewOptionsCtx,
   parserCtx,
@@ -42,8 +38,17 @@ import {
 import type { MarkdownNode, SerializerState } from "@milkdown/kit/transformer";
 import { $prose } from "@milkdown/kit/utils";
 import { allowedAddress, imageAsText } from "../models/markdown";
+import type { EditorAction } from "../models/editor-action";
 import { judgePaste, type ClipboardSnapshot } from "../models/markdown-paste";
+import { mentionedAgentId, type MentionAgent } from "../models/mention";
 import { hiddenCharacters, visibleBodyText } from "../models/visible-body-text";
+import { actionKeys, addLink, removeLink, runAction } from "./editor-actions";
+import { describeBlockList } from "./editor-block-list";
+import {
+  insertMention,
+  mentionTyping,
+  type MentionHooks,
+} from "./editor-mentions";
 import "@milkdown/crepe/theme/common/prosemirror.css";
 import "@milkdown/crepe/theme/common/reset.css";
 import "@milkdown/crepe/theme/common/block-edit.css";
@@ -51,11 +56,11 @@ import "@milkdown/crepe/theme/common/cursor.css";
 import "@milkdown/crepe/theme/common/list-item.css";
 import "@milkdown/crepe/theme/common/placeholder.css";
 import "@milkdown/crepe/theme/common/table.css";
-import "@milkdown/crepe/theme/common/toolbar.css";
 import "@milkdown/crepe/theme/classic.css";
 import "../components/markdown-editor.css";
 
 const BLOCKED_LINK_CLASS = "blocked-link";
+const MENTION_CLASS = "mention";
 const IMAGE_TEXT_CLASS = "image-text";
 const HIDDEN_CHARACTER_CLASS = "hidden-character";
 const PLACEHOLDER_TEXT = "Write the description";
@@ -97,11 +102,34 @@ export interface MarkdownEditorOptions {
   onPicture: (files: File[]) => void;
   /** Called with an allowed address that the person activated. */
   onOpenLink: (address: string) => void;
+  /** Called with the formatting actions that hold at the selection. */
+  onActiveActions: (active: EditorAction[]) => void;
+  /** Called when the person asks for a link by its key. */
+  onAskLink: () => void;
+  /** Called with the active choice of the block list, or null when closed. */
+  onActiveBlock: (label: string | null) => void;
+  /** Given for a text that can mention agents. */
+  mentions?: MentionHooks & {
+    /** Tells whether the id is one that this text may show as a mention. */
+    isKnown: (agentId: string) => boolean;
+  };
+}
+
+/** What the attributes of the text box say besides its name. */
+export interface FieldState {
+  /** The message that refuses the text. */
+  errorId?: string;
+  /** The open list of agents and its active choice. */
+  listId?: string;
+  activeOptionId?: string;
 }
 
 export interface MarkdownEditor {
-  /** Names the message that refuses the text, or none. */
-  setErrorId: (errorId: string | undefined) => void;
+  setFieldState: (state: FieldState) => void;
+  runAction: (action: Exclude<EditorAction, "link">) => void;
+  addLink: (address: string) => void;
+  removeLink: () => void;
+  insertMention: (agent: MentionAgent) => void;
   /** Moves the caret into the editor. */
   focus: () => void;
   /** False makes the text read-only, as while a comment is sent. */
@@ -286,18 +314,32 @@ function guardDrops(
   return () => root.removeEventListener("drop", guard, true);
 }
 
-// A link makes an anchor only for an allowed address; any other address is
-// shown as the text it was written as (research check 2).
-const safeLinkRendering = linkSchema.extendSchema((previous) => (ctx) => {
-  const spec = previous(ctx);
-  return {
-    ...spec,
-    toDOM: (mark, isInline) =>
-      allowedAddress(String(mark.attrs.href)) === null
-        ? ["span", { class: BLOCKED_LINK_CLASS }, 0]
-        : spec.toDOM!(mark, isInline),
+type IsMention = (address: string) => boolean;
+
+function mentionTest(options: MarkdownEditorOptions): IsMention {
+  return (address) => {
+    const agentId = mentionedAgentId(address);
+    return agentId !== null && options.mentions?.isKnown(agentId) === true;
   };
-});
+}
+
+// A link makes an anchor only for an allowed address, and a mention of a known
+// agent is a marked name; any other address is shown as the text it was
+// written as (research check 2).
+const safeLinkRendering = (isMention: IsMention) =>
+  linkSchema.extendSchema((previous) => (ctx) => {
+    const spec = previous(ctx);
+    return {
+      ...spec,
+      toDOM: (mark, isInline) => {
+        const address = String(mark.attrs.href);
+        if (allowedAddress(address) !== null)
+          return spec.toDOM!(mark, isInline);
+        const name = isMention(address) ? MENTION_CLASS : BLOCKED_LINK_CLASS;
+        return ["span", { class: name }, 0];
+      },
+    };
+  });
 
 // An image is its text and its address, never a picture.
 const textImageRendering = imageSchema.extendSchema((previous) => (ctx) => ({
@@ -410,52 +452,54 @@ function blockedAddressWidget(address: string): () => HTMLElement {
   };
 }
 
-const blockedLinkOf = (node: ProseNode | null | undefined) =>
-  node?.marks.find(
+const blockedLinkOf = (node: ProseNode, isMention: IsMention) =>
+  node.marks.find(
     (mark) =>
       mark.type.name === LINK_MARK_NAME &&
-      allowedAddress(String(mark.attrs.href)) === null,
+      allowedAddress(String(mark.attrs.href)) === null &&
+      !isMention(String(mark.attrs.href)),
   );
 
 // The address of a link that is not made is shown as text after its label,
 // as the page shows it; the kept markdown is not changed (0090/FR-005).
-const blockedLinkAddresses = $prose(
-  () =>
-    new Plugin({
-      key: new PluginKey("BODY_BLOCKED_ADDRESSES"),
-      props: {
-        decorations: ({ doc }) => {
-          const widgets: Decoration[] = [];
-          doc.descendants((parent, parentPosition) => {
-            if (!parent.isTextblock) return;
-            parent.forEach((child, offset, index) => {
-              const mark = blockedLinkOf(child);
-              if (mark === undefined) return;
-              if (mark.isInSet(parent.maybeChild(index + 1)?.marks ?? [])) {
-                return;
-              }
-              widgets.push(
-                Decoration.widget(
-                  parentPosition + 1 + offset + child.nodeSize,
-                  blockedAddressWidget(String(mark.attrs.href)),
-                  // No marks, so the address is not drawn inside the next anchor.
-                  {
-                    side: 1,
-                    marks: [],
-                    // A key keeps the widget through a transaction, so a
-                    // composition in progress is not cut.
-                    key: `${BLOCKED_ADDRESS_CLASS}:${String(mark.attrs.href)}`,
-                  },
-                ),
-              );
+const blockedLinkAddresses = (isMention: IsMention) =>
+  $prose(
+    () =>
+      new Plugin({
+        key: new PluginKey("BODY_BLOCKED_ADDRESSES"),
+        props: {
+          decorations: ({ doc }) => {
+            const widgets: Decoration[] = [];
+            doc.descendants((parent, parentPosition) => {
+              if (!parent.isTextblock) return;
+              parent.forEach((child, offset, index) => {
+                const mark = blockedLinkOf(child, isMention);
+                if (mark === undefined) return;
+                if (mark.isInSet(parent.maybeChild(index + 1)?.marks ?? [])) {
+                  return;
+                }
+                widgets.push(
+                  Decoration.widget(
+                    parentPosition + 1 + offset + child.nodeSize,
+                    blockedAddressWidget(String(mark.attrs.href)),
+                    // No marks, so the address is not drawn inside the next anchor.
+                    {
+                      side: 1,
+                      marks: [],
+                      // A key keeps the widget through a transaction, so a
+                      // composition in progress is not cut.
+                      key: `${BLOCKED_ADDRESS_CLASS}:${String(mark.attrs.href)}`,
+                    },
+                  ),
+                );
+              });
+              return false;
             });
-            return false;
-          });
-          return DecorationSet.create(doc, widgets);
+            return DecorationSet.create(doc, widgets);
+          },
         },
-      },
-    }),
-);
+      }),
+  );
 
 // Called after each update of the view that changed the document, so a save
 // made at once after a keystroke still sees the change.
@@ -478,27 +522,31 @@ function documentChanges(report: MarkdownReport) {
 
 function fieldAttributes(
   labelledBy: string,
-  errorId: string | undefined,
+  { errorId, listId, activeOptionId }: FieldState,
 ): Record<string, string> {
   const attributes: Record<string, string> = {
     "aria-labelledby": labelledBy,
     "aria-multiline": "true",
   };
-  if (errorId === undefined) return attributes;
-  return {
-    ...attributes,
-    "aria-describedby": errorId,
-    "aria-invalid": "true",
-  };
+  if (errorId !== undefined) {
+    attributes["aria-describedby"] = errorId;
+    attributes["aria-invalid"] = "true";
+  }
+  if (listId !== undefined) attributes["aria-controls"] = listId;
+  if (activeOptionId !== undefined) {
+    attributes["aria-activedescendant"] = activeOptionId;
+  }
+  return attributes;
 }
 
 function bodyRules(options: MarkdownEditorOptions, report: MarkdownReport) {
+  const isMention = mentionTest(options);
   return (editor: Editor): void => {
     editor
       .config((ctx) => {
         ctx.update(editorViewOptionsCtx, (previous) => ({
           ...previous,
-          attributes: fieldAttributes(options.labelledBy, undefined),
+          attributes: fieldAttributes(options.labelledBy, {}),
           handlePaste: pasteHandler(ctx, options.onPicture),
         }));
         // Tab leaves the editor: the indent shortcut has nothing to insert.
@@ -512,26 +560,19 @@ function bodyRules(options: MarkdownEditorOptions, report: MarkdownReport) {
           uploader: async () => [],
         }));
       })
-      .use(safeLinkRendering)
+      .use(safeLinkRendering(isMention))
       .use(textImageRendering)
       .use(visibleHtmlRendering)
       .use(emptyLineAsEmptyText)
       .use(hiddenCharacterSigns)
-      .use(blockedLinkAddresses)
+      .use(blockedLinkAddresses(isMention))
+      .use(actionKeys(options.onActiveActions, options.onAskLink))
       .use(documentChanges(report));
+    if (options.mentions !== undefined) {
+      editor.use(mentionTyping(options.mentions));
+    }
   };
 }
-
-// The toolbar has no link button: the link tooltip of the library draws an
-// anchor with a `target` that the rules of the window do not allow (0090/D6).
-type ToolbarBuilder = Parameters<
-  NonNullable<ToolbarFeatureConfig["buildToolbar"]>
->[0];
-
-const withoutLinkButton = (builder: ToolbarBuilder): void => {
-  const { group } = builder.getGroup("function");
-  group.items = group.items.filter((item) => item.key !== "link");
-};
 
 /**
  * The markdown editor of the card body (0090/D6): the Crepe editor with only
@@ -557,7 +598,6 @@ export async function createMarkdownEditor(
     .addFeature(placeholder, { text: options.placeholder ?? PLACEHOLDER_TEXT });
   const hasBlocks = options.isCompact !== true;
   if (hasBlocks) builder.addFeature(table);
-  builder.addFeature(toolbar, { buildToolbar: withoutLinkButton });
   if (hasBlocks) builder.addFeature(blockEdit);
   builder.addFeature(bodyRules(options, report));
   // A `<br>` alone in a paragraph stays HTML text, as the body wrote it; the
@@ -569,21 +609,32 @@ export async function createMarkdownEditor(
   const releaseDrops = builder.editor.action((ctx) =>
     guardDrops(options.root, ctx.get(editorViewCtx), ctx, options.onPicture),
   );
+  const releaseBlockList = describeBlockList(
+    options.root,
+    options.onActiveBlock,
+  );
   return {
+    runAction: (action) =>
+      builder.editor.action((ctx) => runAction(ctx, action)),
+    addLink: (address) => builder.editor.action((ctx) => addLink(ctx, address)),
+    removeLink: () => builder.editor.action(removeLink),
+    insertMention: (agent) =>
+      builder.editor.action((ctx) => insertMention(ctx, agent)),
     focus: () => builder.editor.action((ctx) => ctx.get(editorViewCtx).focus()),
     setEditable: (isEditable) =>
       builder.editor.action((ctx) =>
         ctx.get(editorViewCtx).setProps({ editable: () => isEditable }),
       ),
-    setErrorId: (errorId) =>
+    setFieldState: (state) =>
       builder.editor.action((ctx) =>
         ctx.get(editorViewCtx).setProps({
-          attributes: fieldAttributes(options.labelledBy, errorId),
+          attributes: fieldAttributes(options.labelledBy, state),
         }),
       ),
     destroy: async () => {
       releaseAnchors();
       releaseDrops();
+      releaseBlockList();
       await builder.destroy();
     },
   };

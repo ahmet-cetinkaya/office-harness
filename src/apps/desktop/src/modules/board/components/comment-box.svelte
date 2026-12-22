@@ -7,6 +7,7 @@
     COMMENT_NOT_CONFIRMED_HINT,
     COMMENT_PICTURE_REFUSAL,
   } from "../models/board";
+  import type { MentionAgent } from "../models/mention";
   import type { CommentOutcome } from "../state/board-controller";
   import MarkdownEditor from "./markdown-editor.svelte";
 
@@ -26,6 +27,10 @@
     onOpenLink: (address: string) => void;
     /** Called with the files that are pasted or dropped into the box. */
     onFiles?: (files: File[]) => void;
+    /** The agents that `@` offers. */
+    mentionAgents: MentionAgent[];
+    /** The agents that the opened text mentions. */
+    mentionIds?: string[];
     /** True turns Post off, with the reason shown by the caller. */
     isPostingOff?: boolean;
     /** True moves the caret into the box when it opens. */
@@ -43,6 +48,8 @@
     onCancel,
     onOpenLink,
     onFiles,
+    mentionAgents,
+    mentionIds,
     isPostingOff = false,
     isFocusedOnOpen = false,
     onDraftChange,
@@ -123,6 +130,8 @@
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
       {onFiles}
       onChange={type}
+      {mentionAgents}
+      {mentionIds}
       {onOpenLink}
     />
   {/key}

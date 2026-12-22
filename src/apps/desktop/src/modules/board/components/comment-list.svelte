@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { timeLook, type Comment, type CommentAuthor } from "../models/board";
+  import type { MentionAgent } from "../models/mention";
   import type {
     CommentDeleteOutcome,
     CommentOutcome,
@@ -18,6 +19,8 @@
     onOpenLink: (address: string) => void;
     onFiles: (files: File[]) => void;
     onDraftChange: (boxId: string, hasDraft: boolean) => void;
+    mentionAgents: MentionAgent[];
+    agentNameOf: (agentId: string) => string | null;
     /** Moves focus to the box that adds a comment. */
     focusBox: () => void;
   }
@@ -29,6 +32,8 @@
     onOpenLink,
     onFiles,
     onDraftChange,
+    mentionAgents,
+    agentNameOf,
     focusBox,
   }: Props = $props();
 
@@ -148,10 +153,17 @@
             {onDraftChange}
             {onOpenLink}
             {onFiles}
+            {mentionAgents}
+            mentionIds={comment.mentionIds}
           />
         {:else}
           <div data-part="comment-text">
-            <MarkdownView body={comment.text} {onOpenLink} />
+            <MarkdownView
+              body={comment.text}
+              {onOpenLink}
+              mentionIds={comment.mentionIds}
+              {agentNameOf}
+            />
           </div>
           {#if confirmingId === comment.id}
             <div
