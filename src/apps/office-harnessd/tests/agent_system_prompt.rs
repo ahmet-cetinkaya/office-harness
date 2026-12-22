@@ -12,8 +12,8 @@
 //! argument, answer, record, or log, and the office writes nothing into the
 //! configuration folder of a CLI.
 //!
-//! The CEO has a custom text, because the office binds no CEO guide until the
-//! guide of 0073 is built.
+//! The CEO has a custom text, so that the CEO guide does not take the place of
+//! the text under test.
 
 mod support;
 

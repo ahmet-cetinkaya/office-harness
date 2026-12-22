@@ -436,24 +436,30 @@ fn a_blank_system_prompt_is_no_system_prompt() {
 }
 
 #[test]
-fn the_longest_default_text_a_full_persona_and_twenty_members_leave_nothing_cut() {
+fn the_longest_default_text_a_full_persona_and_twenty_members_cut_only_member_names() {
+    let longest_default = [
+        TEAM_LEAD_TEXT,
+        MEMBER_TEXT,
+        crate::services::DEFAULT_CEO_GUIDE,
+    ]
+    .into_iter()
+    .max_by_key(|text| text.chars().count())
+    .expect("a text");
     let mut facts = lead_agent();
-    facts.system_prompt.default_text = Some(
-        [TEAM_LEAD_TEXT, MEMBER_TEXT]
-            .into_iter()
-            .max_by_key(|text| text.chars().count())
-            .expect("a text")
-            .to_owned(),
-    );
-    facts.persona = Some("x".repeat(2_000));
+    facts.system_prompt.default_text = Some(longest_default.to_owned());
+    let persona = "x".repeat(2_000);
+    facts.persona = Some(persona.clone());
     facts.members = (1..=20)
         .map(|number| member(number, &format!("Member number {number:02}")))
         .collect();
 
     let briefing = build_briefing(&facts, &NoRedaction);
 
-    assert_eq!(briefing.cut_parts, []);
+    assert_eq!(briefing.cut_parts, [CutPart::MemberNames]);
     assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
+    assert!(briefing.text.starts_with(longest_default.trim_end()));
+    assert!(briefing.text.contains(&persona));
+    assert!(briefing.text.contains("and 2 more."));
 }
 
 #[test]

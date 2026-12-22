@@ -110,7 +110,7 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 ## CEO guide
 
-The "CEO guide" card is the first card of the "Agents" group of the "Settings" view. The guide is the text that the office tells each CEO agent after the facts of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A team lead, a member, and a temporary agent get no guide. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
+The "CEO guide" card is the first card of the "Agents" group of the "Settings" view. The guide is the system prompt of each CEO agent, the first text of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A CEO with a system prompt of its own gets that text in place of the guide. A team lead, a member, and a temporary agent get no guide; each gets the text of its own role. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
 
 To change the guide, choose "Edit". A dialog says that a wrong edit can make every CEO misread the office. The text becomes editable only after "I understand, edit", and the approval ends when you save or cancel, so the next edit asks again. A custom guide has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. "Save" is off while the text breaks a rule, and the card names the rule. The office hides a stored secret value in the guide as `[secret NAME]`.
 
