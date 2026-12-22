@@ -7,6 +7,7 @@ mod action_recorder;
 mod agent_attachment_files;
 mod agent_definition_bridge;
 mod agent_line_bridge;
+mod agent_named_path;
 mod agent_status_bridge;
 mod answer_bridge;
 mod answer_outcomes;
@@ -93,6 +94,7 @@ pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_attachment_files::{COPY_FOLDER_NAME, WorkingFolder, open_agent_file};
 pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
+pub use agent_named_path::{may_open_agent_folders, may_open_agent_path};
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};
 pub use answer_bridge::{
     AcceptedAnswer, AnswerBridge, AnswerFailure, AnswerRequest, AnswerServices,

@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 
 use board_presentation::{AgentFile, CopyFile, CopyFolder};
 
+use super::agent_named_path::may_open_agent_path;
+
 /// The one folder of the working folder where the office writes.
 pub const COPY_FOLDER_NAME: &str = ".office-attachments";
 
@@ -89,8 +91,12 @@ struct CheckedPath {
 }
 
 /// A path that does not exist and a path outside the folder get the same
-/// refusal, so the answer says nothing about files outside.
+/// refusal, so the answer says nothing about files outside. A path that the
+/// office must not open is refused first, because `canonicalize` opens it.
 fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String> {
+    if !may_open_agent_path(path) {
+        return Err(NOT_IN_WORKING_FOLDER.to_owned());
+    }
     let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
     let requested = Path::new(path);
     let canonical =
@@ -218,8 +224,10 @@ mod platform {
         WORKING_FOLDER_UNSAFE,
     };
 
-    const COPY_FOLDER_MODE: u32 = 0o700;
-    const COPY_FILE_MODE: u32 = 0o600;
+    /// 0700.
+    const COPY_FOLDER_MODE: Mode = Mode::S_IRWXU;
+    /// 0600.
+    const COPY_FILE_MODE: Mode = Mode::S_IRUSR.union(Mode::S_IWUSR);
     /// A handle of an open file reached by its number, which is how a file
     /// that `openat` made becomes a `File` without unsafe code.
     #[cfg(target_os = "linux")]
@@ -336,11 +344,7 @@ mod platform {
         let working_folder = open_working_folder(working)?;
         between_open_and_create();
         let working_fd = working_folder.as_raw_fd();
-        match mkdirat(
-            Some(working_fd),
-            COPY_FOLDER_NAME,
-            Mode::from_bits_truncate(COPY_FOLDER_MODE),
-        ) {
+        match mkdirat(Some(working_fd), COPY_FOLDER_NAME, COPY_FOLDER_MODE) {
             Ok(()) | Err(Errno::EEXIST) => {}
             Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
         }
@@ -394,7 +398,7 @@ mod platform {
                     | OFlag::O_EXCL
                     | OFlag::O_NOFOLLOW
                     | OFlag::O_CLOEXEC,
-                Mode::from_bits_truncate(COPY_FILE_MODE),
+                COPY_FILE_MODE,
             )
             .map_err(|error| match error {
                 Errno::EEXIST => COPY_EXISTS.to_owned(),

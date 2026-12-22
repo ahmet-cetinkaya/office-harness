@@ -279,7 +279,8 @@ Not run here: every Windows part of T17. The `cfg(windows)` code and its tests w
 Independent reviews (read-only, fresh context):
 
 - T16 (storage): changes requested. A failed or repeated finish, or a late part, could delete a file that was already saved. Fixed in 6fc8a0b with tests, with six smaller findings. The fixes were not reviewed again.
-- T17 (agent files): changes requested. A folder swapped for a link after the path check let the office read a file outside the working folder. Fixed in 5b83d07 with a test that swaps the folder at that moment. A second review approved the fix and left two low findings, both for Windows only: they are in the Risks of the plan.
+- T17 (agent files): changes requested. A folder swapped for a link after the path check let the office read a file outside the working folder. Fixed in 5b83d07 with a test that swaps the folder at that moment. A second review approved the fix and left two low findings, both for Windows only: they were in the Risks of the plan. The first one, a network path opened once, is now fixed as the next line says.
+- Network paths on Windows, after the reviews: a path of an agent that is not relative or on a drive is refused by its text before any open, in `board.attachment.add` and for the folder in every other agent request. The rule itself is tested on Linux (`agent_named_path`, 5 tests; with `agent_attachment_files` 25 passed; clippy for the server crate passes). The refusal by a running server happens only on Windows: one new Windows test covers the attachment path, and no test covers the other requests end to end. A link on a drive that points to a network path is still followed once (Risks of the plan). This change had no independent review yet.
 - T18 (page) had no independent review; the plan does not ask for one.
 
 ## P2 attachments: hands-on

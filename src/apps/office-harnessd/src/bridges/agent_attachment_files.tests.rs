@@ -421,6 +421,27 @@ mod windows_cases {
         open_agent_file(folder, path, &plain_name)
     }
 
+    #[test]
+    fn a_network_device_or_pipe_path_gets_the_refusal_of_a_path_outside_the_folder() {
+        let working = tempfile::tempdir().expect("working");
+        let inside = working.path().join("f.txt");
+        fs::write(&inside, b"x").expect("file");
+        let long_form = format!(r"\\?\{}", inside.display());
+
+        for path in [
+            r"\\127.0.0.1\none\f.txt",
+            r"\\.\pipe\none",
+            long_form.as_str(),
+        ] {
+            assert_eq!(
+                open(working.path(), path).err().as_deref(),
+                Some(NOT_IN_WORKING_FOLDER),
+                "{path}"
+            );
+        }
+        assert!(open(working.path(), &inside.display().to_string()).is_ok());
+    }
+
     /// A file link needs a privilege or developer mode; the case is skipped
     /// when it cannot be made.
     #[test]

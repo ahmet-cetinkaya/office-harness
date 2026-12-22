@@ -22,7 +22,7 @@ use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
-use super::agent_board::answer_board_request;
+use super::agent_board::{answer_board_request, refuse};
 use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
@@ -33,7 +33,7 @@ use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
 use super::server_state::ServerState;
-use crate::bridges::{EndOrder, EndReason, take_recorded_events};
+use crate::bridges::{EndOrder, EndReason, may_open_agent_folders, take_recorded_events};
 
 /// The only request types an agent connection answers (0002, plan D3). Any
 /// other type is refused, so no agent reaches `terminal.*`, `agent.delete`,
@@ -77,6 +77,10 @@ pub(super) const KEEP_AWAKE_PERSON_ONLY: &str = "only the person changes the kee
 /// The request that names a file by its path, and the field that holds it.
 const ATTACHMENT_ADD: &str = "board.attachment.add";
 const ATTACHMENT_PATH_FIELD: &str = "path";
+
+/// The refusal of a folder that the office must not open for an agent. It is
+/// fixed text and never holds the folder.
+const FOLDER_NOT_LOCAL: &str = "an agent may name only a folder on a drive of this computer";
 
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
@@ -180,6 +184,9 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
     };
     if let Some(response) = refuse_archived_caller(state, grant, &request).await {
         return response;
+    }
+    if !may_open_agent_folders(&request.fields) {
+        return refuse(state, grant.agent_id, &request, FOLDER_NOT_LOCAL.to_owned());
     }
     let refusal = if request.kind == KEEP_AWAKE_SET {
         Refusal::KeepAwakePersonOnly
