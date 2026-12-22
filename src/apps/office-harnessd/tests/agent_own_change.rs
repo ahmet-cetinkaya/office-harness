@@ -209,6 +209,28 @@ async fn a_stopped_asker_takes_the_values_at_once() {
     assert_eq!(fixture.command().await, NEW_COMMAND);
 }
 
+/// An asker that starts during the accept takes the values at once or at its
+/// next start, and the accept is never refused for the start (FR-004).
+#[tokio::test]
+async fn an_asker_that_starts_during_the_accept_keeps_the_change() {
+    let mut fixture = fixture().await;
+    let item_id = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    fixture.stop_ceo().await;
+    let mut other_window = fixture.office.client().await;
+    let ceo_id = fixture.ceo_id.clone();
+
+    let (accepted, started) = tokio::join!(
+        fixture.confirm(&item_id),
+        other_window.ask("agent.start", json!({"agent_id": ceo_id})),
+    );
+
+    assert_eq!(started["ok"], true, "{started}");
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+    fixture.stop_ceo().await;
+    fixture.client.start(&ceo_id).await;
+    assert_eq!(fixture.command().await, NEW_COMMAND);
+}
+
 /// A secret holder's own change is refused with no item, and a CEO that
 /// became a holder while its change waited loses the change at the start.
 #[tokio::test]

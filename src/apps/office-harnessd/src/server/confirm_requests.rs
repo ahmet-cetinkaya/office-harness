@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use agent_application::commands::update_definition::DefinitionError;
 use agent_domain::value_objects::ApprovedField;
 use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant};
 use kernel::AgentId;
@@ -269,10 +270,14 @@ fn store_own_change(agents: &AgentGateway, item: &ConfirmationItem) -> Outcome {
         Err(error) => return Outcome::ended(ConfirmationState::Refused, error),
     };
     if !is_locked {
-        return match agents.save_approved(asker, &change_of(command, folder)) {
-            Ok(_) => accepted_outcome(),
-            Err(error) => Outcome::ended(ConfirmationState::Refused, refusal_text(&error)),
-        };
+        match agents.save_approved(asker, &change_of(command, folder)) {
+            Ok(_) => return accepted_outcome(),
+            // The asker started after the read above, so the change waits.
+            Err(DefinitionError::Refused(_)) if agents.locks_definition(asker) == Ok(true) => {}
+            Err(error) => {
+                return Outcome::ended(ConfirmationState::Refused, refusal_text(&error));
+            }
+        }
     }
     let waiting = [
         (ApprovedField::Command, command),
