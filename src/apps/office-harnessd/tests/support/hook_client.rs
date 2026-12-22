@@ -16,6 +16,10 @@ use tokio::net::TcpStream;
 
 use super::office_client::Office;
 
+/// Generous, because the server closes the connection after its answer and that
+/// ends the wait.
+const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+
 /// The session id that a test gives its agent's hook secret.
 pub const HOOK_SESSION: &str = "00000000-0000-0000-0000-00000000aaaa";
 
@@ -82,7 +86,7 @@ impl HookPoster {
         let mut stream = TcpStream::connect(address).await.expect("connect");
         stream.write_all(request.as_bytes()).await.expect("request");
         let mut answer = Vec::new();
-        let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer)).await;
+        let _ = tokio::time::timeout(ANSWER_LIMIT, stream.read_to_end(&mut answer)).await;
         String::from_utf8_lossy(&answer)
             .split_whitespace()
             .nth(1)
