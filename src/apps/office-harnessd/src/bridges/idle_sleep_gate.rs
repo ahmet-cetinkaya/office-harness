@@ -201,8 +201,7 @@ impl SleepGate for IdleSleepGate {
 impl GateInputs {
     /// The conditions of FR-002 that do not depend on the idle time.
     fn check_conditions(&self, agent_id: AgentId) -> Result<(), String> {
-        self.check_attention_for_sleep(agent_id)?;
-        self.check_permission_ask(agent_id)?;
+        self.check_person_asked(agent_id)?;
         self.check_input_line(agent_id)?;
         self.check_tree(agent_id)?;
         self.check_keep_awake(agent_id)
@@ -242,10 +241,9 @@ impl GateInputs {
         item_blocks_idle_end(&items, agent_id)
     }
 
-    /// FR-002 b for a sleep: an item in Needs you, unless it only records
-    /// waits and the screen is readable and shows no open question (0022 D7).
-    fn check_attention_for_sleep(&self, agent_id: AgentId) -> Result<(), String> {
-        let items = self.needs_you.list().map_err(|error| error.to_string())?;
+    /// FR-002 b and g for a sleep, with one reason for a question on the
+    /// screen from its first moment to its end.
+    fn check_person_asked(&self, agent_id: AgentId) -> Result<(), String> {
         let markers = self
             .agents
             .find(agent_id)
@@ -253,6 +251,24 @@ impl GateInputs {
             .map_or(QuestionMarkers::Standard, |agent| {
                 question_markers(&agent.command)
             });
+        let verdict = self
+            .check_attention_for_sleep(agent_id, markers)
+            .and_then(|()| self.check_permission_ask(agent_id));
+        question_comes_first(verdict, || {
+            self.runtime
+                .screen(agent_id)
+                .is_some_and(|screen| shows_open_question_with(&screen, markers))
+        })
+    }
+
+    /// FR-002 b for a sleep: an item in Needs you, unless it only records
+    /// waits and the screen is readable and shows no open question (0022 D7).
+    fn check_attention_for_sleep(
+        &self,
+        agent_id: AgentId,
+        markers: QuestionMarkers,
+    ) -> Result<(), String> {
+        let items = self.needs_you.list().map_err(|error| error.to_string())?;
         item_allows_sleep(&items, self.runtime.as_ref(), agent_id, markers)
     }
 
@@ -337,6 +353,19 @@ impl GateInputs {
         Ok(agents
             .iter()
             .any(|agent| children.contains(&agent.id) && agent.status.is_running()))
+    }
+}
+
+/// Names the question on the screen as the reason of a refusal, whatever
+/// refused: the same question is first a wait, then an item that asks, then
+/// an ask without an item when the person dismissed it (0093/FR-001).
+fn question_comes_first(
+    verdict: Result<(), String>,
+    shows_question: impl FnOnce() -> bool,
+) -> Result<(), String> {
+    match verdict {
+        Err(_) if shows_question() => Err(QUESTION_SHOWS.to_owned()),
+        other => other,
     }
 }
 
