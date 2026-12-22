@@ -25,7 +25,7 @@ use kernel::AgentId;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
-use support::office_client::{Client, Office, wait_for};
+use support::office_client::{Client, ENDLESS_TYPING_PAUSE, Office, QUEUE_KEEPS_AWAKE, wait_for};
 
 /// The real server binary that the fake CLIs run as the helper.
 const HELPER: &str = env!("CARGO_BIN_EXE_office-harnessd");
@@ -798,6 +798,7 @@ async fn office_with_fast_idle_sleep() -> Office {
         ServerOptions {
             idle_sleep_tick: std::time::Duration::from_millis(50),
             idle_sleep_minute: std::time::Duration::from_millis(100),
+            person_typing_pause: ENDLESS_TYPING_PAUSE,
             ..ServerOptions::default()
         },
     )
@@ -833,19 +834,23 @@ async fn a_directive_to_an_asleep_member_that_cannot_continue_is_refused_and_rec
 #[tokio::test]
 async fn a_waiting_directive_keeps_its_target_awake() {
     let office = office_with_fast_idle_sleep().await;
-    let cli = "echo 'Do you want to proceed? (y/n)'; sleep 30";
     let (_lead, member, token, server_file) =
-        office_with_member_cli(&office, Some(Role::Lead), cli).await;
+        office_with_member_cli(&office, Some(Role::Lead), "echo ready; sleep 30").await;
     let mut client = office.client().await;
     client.wait_for_status(&member, "waiting_for_input").await;
+    client.dismiss_needs_you(&member).await;
+    client.press_enter(&member).await;
     let request = json!({"target_agent_id": member, "text": DIRECTIVE});
     let answer = answer_of(&send_directive(&token, &server_file, &request).await);
     assert_eq!(answer["result"]["delivery"], "waiting", "{answer}");
-    client.dismiss_needs_you(&member).await;
 
     client.set_setting("idle_sleep_minutes", "5").await;
     tokio::time::sleep(AWAKE_WATCH).await;
 
+    assert_eq!(
+        office.sleep_refusal(&member).as_deref(),
+        Some(QUEUE_KEEPS_AWAKE)
+    );
     assert_eq!(client.status_of(&member).await, "waiting_for_input");
     office.serving.stop().await;
 }
