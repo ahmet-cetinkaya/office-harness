@@ -51,6 +51,23 @@ impl FileViewHandler {
         }
     }
 
+    /// Checks one path of a reference (0091/D13): the path form of every
+    /// file read, and that the path stays inside the root through its links.
+    /// A path that does not exist passes, so an old-side reference to a file
+    /// that the working tree no longer holds can be sent.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent; `Invalid` for a path of a refused
+    /// form; `Refused` for a path outside the root; `Internal` from the view.
+    pub fn check_reference_path(
+        &self,
+        agent_id: AgentId,
+        path: &str,
+    ) -> Result<(), ApplicationError> {
+        let path = RelativePath::parse("path", path)?;
+        Ok(self.view.check_contained(&self.root_of(agent_id)?, &path)?)
+    }
+
     /// # Errors
     /// `NotFound` for an unknown agent; `Invalid`, `Refused`, `Internal`
     /// from the view.

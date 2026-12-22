@@ -13,7 +13,9 @@ use kernel::{Actor, AgentId, Timestamp};
 use notification_application::commands::needs_you::AnswerOutcome;
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
-use super::directive_bridges::{DirectiveJournalBridge, capped_at, escape_control_characters};
+use super::directive_bridges::{
+    DirectiveJournalBridge, bounded_reason, capped_at, escape_control_characters,
+};
 use super::needs_you_bridge::NeedsYouBridge;
 
 /// The most characters that one character of the answer text takes in its
@@ -24,11 +26,6 @@ const VISIBLE_FORM_MAX_FACTOR: usize = 6;
 /// the reason, the quoted kind and time, and the place. The longest of them
 /// stays below it, which a test checks.
 pub(super) const ANSWER_FRAME_MAX_CHARS: usize = 512;
-
-/// The most characters of a reason in a detail; a reason may carry an
-/// outside error message, and the cut of a long one must never reach the
-/// text after it (0055/D10).
-const REASON_MAX_CHARS: usize = 256;
 
 /// An answer record keeps the text whole in its visible form, so its bound
 /// is that form's longest length plus the frame, not the cut of the
@@ -172,10 +169,6 @@ impl AnswerOutcomes for AnswerOutcomesBridge {
         };
         self.settle(entry.target, entry.entry_id, outcome);
     }
-}
-
-fn bounded_reason(reason: &str) -> String {
-    capped_at(&escape_control_characters(reason), REASON_MAX_CHARS)
 }
 
 /// The detail of an accepted answer (contracts section 4).

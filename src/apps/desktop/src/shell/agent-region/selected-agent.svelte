@@ -24,7 +24,8 @@
     type PanelStore,
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
-  import { getContext, untrack } from "svelte";
+  import { TrayBar, TrayList, type TrayStore } from "../../modules/references";
+  import { getContext, tick, untrack } from "svelte";
   import AgentHeader from "./agent-header.svelte";
   import AgentTabs, {
     agentTabId,
@@ -57,6 +58,8 @@
     needsYouRow: NeedsYouRow | null;
     /** Opens the workspace tab of this agent in the window (0091). */
     onopenworkspace: () => void;
+    /** The trays of the window; this agent's tray shows while it holds a reference (0091/FR-006). */
+    trays: TrayStore;
     /** Says whether the Settings tab has changes that are not saved. The
      * window state drops them when a team, a project, or a deletion takes
      * this agent's place, so leaving says nothing here. */
@@ -77,6 +80,7 @@
     hasDescendants,
     needsYouRow,
     onopenworkspace,
+    trays,
     onunsavedsettings,
     onannounce,
   }: Props = $props();
@@ -85,6 +89,22 @@
   $effect(() => {
     const isDirty = isSettingsDirty;
     untrack(() => onunsavedsettings(isDirty));
+  });
+
+  const TRAY_LIST_ID = "reference-tray-list";
+  let isTrayOpen = $state(false);
+  const referenceCount = $derived(trays.trayOf(agent.id).length);
+  let tray = $state<HTMLElement | null>(null);
+
+  // A sent message empties the tray, which then goes. The focus that was in it
+  // moves to the agent's heading, not to the top of the window.
+  $effect.pre(() => {
+    if (referenceCount > 0) return;
+    if (!untrack(() => tray)?.contains(document.activeElement)) return;
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>("#agent-heading")?.focus();
+    });
   });
 
   const NO_PROJECT_TEXT = "none";
@@ -221,6 +241,42 @@
   {/if}
   {#if needsYouRow !== null}
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
+  {/if}
+  {#if referenceCount > 0}
+    {@const sendQuestion = trays.sendQuestionOf(agent.id)}
+    <div bind:this={tray} class="contents">
+      <TrayBar
+        count={referenceCount}
+        isOpen={isTrayOpen}
+        listId={TRAY_LIST_ID}
+        refusal={trays.refusalOf(agent.id)}
+        bind:message={
+          () => trays.sendOf(agent.id).message,
+          (message) => trays.setMessage(agent.id, message)
+        }
+        sendBlock={trays.sendBlockOf(agent.id, agent.status)}
+        waitingText={trays.waitingTextOf(agent.id)}
+        outcome={trays.sendOf(agent.id).outcome}
+        ontoggle={() => (isTrayOpen = !isTrayOpen)}
+        onsend={() => void trays.send(agent.id)}
+      />
+      {#if sendQuestion !== null}
+        <ConfirmDialog
+          text={sendQuestion}
+          onconfirm={() => void trays.confirmSend(agent.id)}
+          oncancel={() => trays.cancelSend(agent.id)}
+        />
+      {/if}
+      {#if isTrayOpen}
+        <TrayList
+          id={TRAY_LIST_ID}
+          agentId={agent.id}
+          agentName={agent.name}
+          {trays}
+          {onannounce}
+        />
+      {/if}
+    </div>
   {/if}
 
   {#if tabsHost?.isInTopBar !== true}

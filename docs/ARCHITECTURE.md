@@ -437,6 +437,17 @@ The person answers an agent from its Needs you item. The answer is one more entr
 
 **Rollback.** See the Rollback section of the plan of 0055: an older binary reads an answer row as unreadable and counts it lost, and cannot list the audit word `answer` until it is changed back to `directive`.
 
+### References flow (0091)
+
+The person sends the tray of an agent as one more entry kind in the queue of that agent, so delivery, the waiting list, and the kept entries serve it without a new path, as for an answer.
+
+1. **Tray.** `modules/references/` of the desktop app owns the trays of the window (`state/trays.svelte.ts`), the send and the stale check (`models/send.ts`, `models/stale.ts`), and the tray bar and list. A tray is not stored.
+2. **Accept.** `server/references_requests.rs` runs `agent.references.send` on the connection of the person only and calls `ReferencesBridge` (`bridges/references_bridge.rs`). It checks every path again, builds the one line with `services/references/` in `agent-domain` (the form of each reference follows the CLI of the agent), and puts the entry of kind `references` at the end of the queue.
+3. **Outcomes.** `bridges/reference_outcomes.rs` is the one writer of what became of the entry: submitted, unsubmitted, withdrawn, or cut off. It writes the one action record entry and publishes `agent.references.settled`. The desktop removes or unlocks the locked references from it.
+4. **Restart.** The entry is in the kept table of 0063 and keeps its entry id.
+
+The request and the event are in [the references contract](../specs/changes/archive/0091-workspace-references/contracts/references-request.md).
+
 ### Wake on directive flow (0059)
 
 A directive or a report to an asleep agent, or to one that is going to sleep, is accepted instead of refused. The office wakes the receiver in its last session and then delivers the entry through the queue. One in-memory wake book makes sure that an agent has at most one wake, whatever caused it.
@@ -529,7 +540,7 @@ src/apps/desktop/src/
 ├── app.svelte                  # connection state, then the window
 ├── shell/                      # the window: regions, navigation, view tabs, status bar,
 │   │                           # window state, layout modes, separator
-│   ├── agent-region/           # header, line, banner, and the four agent tabs
+│   ├── agent-region/           # header, tray bar, line, banner, and the three agent tabs
 │   ├── building/               # the office building: floors, desks, motion, floors list
 │   ├── focus/                  # region order, F6 and focus shortcut keys, focus return
 │   └── theme/                  # system theme follower, contrast pairs, raw colour check
@@ -540,7 +551,7 @@ src/apps/desktop/src/
 │   │                           # its search and filter, row menus, and the place dialogs
 │   ├── panel/                  # the Needs you and Settings views, which were panel dialogs
 │   ├── needs-you/  hold/  template/  schedule/  secrets/
-│   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/  waiting/
+│   ├── files/  references/  worktree-dependencies/  temps/  sleep/  sweep/  resume/  waiting/
 │   ├── ceo-guide/              # the CEO guide card of the Settings view
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
 ├── core/
@@ -571,7 +582,7 @@ The window has four regions: the navigation, the middle region, the agent region
 - **Schedules view (0034):** the form has a target kind (Existing agent or New temp). For New temp it shows the parent (team leads with their team), the CLI command, the working folder, and the own worktree choice, and says that a team lead is needed when none exists. The row shows "New temp under" the parent, and a control that opens the last temp, or its finished temp entry after it ended; a row whose parent is gone shows the off reason. The temps view, the details, and the finished entry show the creator label.
 - **Schedules view, agent access (0035):** a row names its maker and its last changer as text, also in its accessible description, and shows an office off reason as text with the note that only the person switches it on. The history lists each agent change with who, what, the fields, and when. A save or switch sends the version that the form or row showed, and a refusal for an old version says that the schedule changed or was deleted and reads the list again. The Safety group of the Settings view has a section for "Agents may manage schedules" (`modules/hold/components/agent-schedules-section.svelte`) and two limit rows.
 - **Middle views:** each view reuses the controller and service of its module. The two former dialogs, status from CLI hooks and worktree dependencies, are sections of the Settings view.
-- **Agent region:** `shell/agent-region/` shows the selected agent in four tabs (Terminal, Details, Settings, Files). Above the tabs sit only the one-row header (name, status, Stop, Hold) and, when the agent needs the user, a one-row Needs you banner; the agent summary line is in the Details tab. So the terminal fills most of the height of the region and refits by `ResizeObserver`.
+- **Agent region:** `shell/agent-region/` shows the selected agent in three tabs (Terminal, Details, Settings). The "Files" action of its header opens the file view as a workspace tab of the middle region (0091). Above the tabs sit only the one-row header (name, status, Stop, Hold, Files), when the agent has references, a one-row tray bar, and, when the agent needs the user, a one-row Needs you banner; the agent summary line is in the Details tab. So the terminal fills most of the height of the region and refits by `ResizeObserver`.
 - **Last view:** the `last_view` setting stores `view` (`office` or `agents`), `agent`, `agent_tab`, and `terminal_open`. An older value `scene` reads as `office` and `panel` as `agents`. It also stores `scene_check` (the speed check result of the Isometric scene with the app version that ran it; another version checks again). An `office_style` that a version before 0070 stored is ignored and dropped at the next store. The server checks only the documented keys and ignores the rest.
 - **Layout modes:** `shell/layout-mode.ts` picks three regions at 1300 px and wider, icon navigation from 960 to 1299 px, and one region below 960 px. `shell/separator.svelte` sets the width of the agent region (0031).
 - **Office building:** `shell/building/` draws floors and desks from the agents, teams, and projects. Each desk has an accessible name with status, role, team, and project. Motion follows the reduce motion setting (0032).

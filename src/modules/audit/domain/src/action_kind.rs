@@ -119,10 +119,13 @@ pub enum ActionKind {
     /// The person saved or reset the CEO guide of the office; the detail
     /// holds the old and the new text in visible form (0073/FR-007).
     GuideChange,
+    /// The person sent the references of a tray to an agent, or the message
+    /// was refused, typed, or taken back; the detail says which (0091).
+    References,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -177,6 +180,7 @@ impl ActionKind {
         Self::PrivateFilesNotHidden,
         Self::KeepAwakeChange,
         Self::GuideChange,
+        Self::References,
     ];
 
     /// The stored and wire name.
@@ -237,6 +241,7 @@ impl ActionKind {
             Self::PrivateFilesNotHidden => "private_files_not_hidden",
             Self::KeepAwakeChange => "keep_awake_change",
             Self::GuideChange => "guide_change",
+            Self::References => "references",
         }
     }
 }

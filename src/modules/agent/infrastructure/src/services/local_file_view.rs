@@ -53,6 +53,10 @@ impl FileView for LocalFileView {
         read_file(root, path, reveal)
     }
 
+    fn check_contained(&self, root: &Path, path: &RelativePath) -> Result<(), FileViewError> {
+        contained_path(&canonical_root(root)?, path).map(drop)
+    }
+
     fn changes(&self, root: &Path) -> Result<ChangeList, FileViewError> {
         self.git.changes(&canonical_root(root)?)
     }

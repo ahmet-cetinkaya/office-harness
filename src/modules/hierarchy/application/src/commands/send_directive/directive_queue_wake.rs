@@ -33,7 +33,8 @@ impl WaitingDirective {
             | Origin::TaskDirective(_)
             | Origin::Report { .. }
             | Origin::Scheduled { .. }
-            | Origin::Answer(_) => true,
+            | Origin::Answer(_)
+            | Origin::References => true,
             Origin::Objective { by } => *by == Actor::User,
             Origin::EndNotice { .. }
             | Origin::OfficeNotice { .. }
@@ -47,7 +48,7 @@ impl WaitingDirective {
     pub(in crate::commands::send_directive) fn is_person_entry(&self) -> bool {
         matches!(
             self.origin,
-            Origin::Answer(_) | Origin::Objective { by: Actor::User }
+            Origin::Answer(_) | Origin::References | Origin::Objective { by: Actor::User }
         )
     }
 }

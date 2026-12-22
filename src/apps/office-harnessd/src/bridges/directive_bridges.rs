@@ -78,6 +78,7 @@ const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_F
 const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
 
 const ANSWER_LABEL: &str = "answer";
+const REFERENCES_LABEL: &str = "references";
 
 /// How many characters of a schedule's id its short form in a detail keeps,
 /// as the desktop shows it.
@@ -849,6 +850,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::EndNotice { .. }
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
+            | Origin::References
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate,
@@ -940,6 +942,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::StartupReport { .. } => "startup report".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
+        Origin::References => REFERENCES_LABEL.to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
     }
 }
@@ -1138,6 +1141,16 @@ pub(super) fn capped_at(escaped: &str, max_chars: usize) -> String {
     capped.push('…');
     capped.push_str(&text_hash(escaped));
     capped
+}
+
+/// The most characters of a reason in a detail or an event; a reason may
+/// carry an outside error message, and the cut of a long one must never reach
+/// the text after it (0055/D10).
+pub(super) const REASON_MAX_CHARS: usize = 256;
+
+/// A reason as the records and events of answers and references carry it.
+pub(super) fn bounded_reason(reason: &str) -> String {
+    capped_at(&escape_control_characters(reason), REASON_MAX_CHARS)
 }
 
 /// Control characters cannot travel the record as themselves, so each

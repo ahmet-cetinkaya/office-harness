@@ -59,6 +59,14 @@ impl FileView for RecordingView {
         Err(FileViewError::Failed("unused".to_owned()))
     }
 
+    fn check_contained(&self, root: &Path, path: &RelativePath) -> Result<(), FileViewError> {
+        self.record(root);
+        if path.name() == Some("escape") {
+            return Err(FileViewError::Refused("outside".to_owned()));
+        }
+        Ok(())
+    }
+
     fn changes(&self, _: &Path) -> Result<ChangeList, FileViewError> {
         Err(FileViewError::Failed("unused".to_owned()))
     }
@@ -134,6 +142,34 @@ fn an_agent_without_a_working_folder_is_viewed_at_its_project_folder() {
     handler.history(agent.id, 0).expect("history");
 
     assert_eq!(view.roots(), [project.folder]);
+}
+
+#[test]
+fn a_reference_path_is_checked_against_the_root_of_the_agent() {
+    let office = Office::new();
+    let folder = absolute_folder("work");
+    let agent = office.add_agent("Ana", "claude", &folder, AgentStatus::Stopped);
+    let (handler, view) = handler(&office);
+
+    handler
+        .check_reference_path(agent.id, "src/a.rs")
+        .expect("inside");
+    let outside = handler
+        .check_reference_path(agent.id, "escape")
+        .expect_err("outside");
+    let malformed = handler
+        .check_reference_path(agent.id, "../x")
+        .expect_err("parent");
+
+    assert!(
+        matches!(outside, ApplicationError::Refused(_)),
+        "{outside:?}"
+    );
+    assert!(
+        matches!(malformed, ApplicationError::Invalid(_)),
+        "{malformed:?}"
+    );
+    assert_eq!(view.roots(), [folder.clone(), folder]);
 }
 
 #[test]
