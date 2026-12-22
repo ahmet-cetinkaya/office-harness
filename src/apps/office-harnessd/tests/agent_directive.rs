@@ -899,11 +899,23 @@ async fn a_running_child_keeps_its_parent_awake() {
     client.start(&lead).await;
     client.wait_for_status(&lead, "waiting_for_input").await;
     client.dismiss_needs_you(&lead).await;
+    // The keep-awake switch would keep a CEO awake on its own.
+    let switched = client
+        .ask(
+            "agent.keep_awake.set",
+            json!({"agent_id": lead, "on": false}),
+        )
+        .await;
+    assert_eq!(switched["ok"], true, "{switched}");
 
     client.set_setting("idle_sleep_minutes", "5").await;
     tokio::time::sleep(AWAKE_WATCH).await;
 
     assert_eq!(client.status_of(&member).await, "working");
+    assert_eq!(
+        office.sleep_refusal(&lead).as_deref(),
+        Some("one of its children runs")
+    );
     assert_eq!(client.status_of(&lead).await, "waiting_for_input");
     office.serving.stop().await;
 }
