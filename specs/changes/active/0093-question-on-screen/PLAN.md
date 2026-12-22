@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0093-question-on-screen/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-22
 ---
 
 # Plan: A question on the screen shows as asks permission (0093)
@@ -30,6 +30,7 @@ The check that keeps office text out of a question learns four marks of a live d
 - **D5, opening:** `HookSessions` stores that a question stands. In a session that is not exact it sets `ask_open`; the bridge then applies `QuietPeriodElapsed` with the detail `permission_asked`, or calls `record_permission_ask` when the status does not change. In an exact session only the fact is stored. When an exact session turns late or estimated while a question stands, the ask opens at that moment.
 - **D6, while open:** `OutputResumed` and `QuietPeriod` are dropped. The first accepted report makes the session exact and clears the ask, as today.
 - **D7, ending:** `QuestionGone` clears `ask_open`. When the terminal has been quiet for less than the quiet period, the bridge applies `Output`; otherwise the status stays, and an item that still says `asks permission` gets the event of a plain wait, with no notification. A dismissed item does not come back.
+- **D7b, lost events:** the terminal also answers on request whether a question stands now. When the status bridge missed events (`RecvError::Lagged`), it asks for every running session and opens or ends the ask from the answer.
 - **D8, prompted:** `WaitTracker` gets `mark_prompted`, which does what a wait end does but calls no listener, because the listeners clear the item.
 - **D9, test data:** one small text file per case under `src/modules/terminal/domain/tests/fixtures/questions/`: only the bottom rows, with invented commands and names, and no path, session name, or id. The moving sign and the times are made by the test. No raw recording enters the repo.
 - **Constitution check:** the domain stays free of I/O; module boundaries, SPDX headers, and the public text rules hold; no new dependency.
@@ -42,7 +43,7 @@ In: the requirements of the spec. Out: its Out of scope list, the desktop app, t
 
 ### T1: The check finds framed and unmarked choices (D1, D9; FR-003, 0012/FR-002)
 
-Files: `open_question.rs`, its tests, the fixtures. **Acceptance:** one test per row of the Context table says what `question_lines` and the check find; the choice and sign in of `gemini` and the question of `opencode` fail on the old code; all old tests pass, with one change: the test that says that only the marks of `pi` find its input dialog now finds it by its key hint too; the screens of SC-007 give 0 question lines; a server test keeps a directive out of a framed choice and types it after the choice is gone. **Can ship alone** as a fix.
+Files: `open_question.rs`, its tests, the fixtures. **Acceptance:** one test per row of the Context table says what `question_lines` and the check find; the choice and sign in of `gemini` and the question of `opencode` fail on the old code; an answer that starts with "● 1." over "2." is written as a known match (A3); all old tests pass, with one change: the test that says that only the marks of `pi` find its input dialog now finds it by its key hint too; the screens of SC-007 give 0 question lines; a server test keeps a directive out of a framed choice and types it after the choice is gone. **Can ship alone** as a fix.
 
 ### T2: The terminal reports a standing question (D2, D3, D4)
 
@@ -50,7 +51,7 @@ Files: `standing_question.rs` and tests (new), `terminal_event.rs`, `terminal_se
 
 ### T3: The bridge opens and ends the ask (D5 to D8; FR-001, FR-002, the other MODIFIED entries)
 
-Files: `hook_sessions.rs`, `agent_status_bridge.rs`, `hook_status_bridge.rs`, `notification_bridge.rs`, `wait_tracker.rs`, and their tests. **Acceptance:** unit tests for estimated, late, exact, turned late with a question on the screen, first report during an ask, exit during an ask, dismissed item, and an end with and without work. Before the commit an independent read-only review of the diff, because it moves gates of typing and sleep.
+Files: `hook_sessions.rs`, `agent_status_bridge.rs`, `hook_status_bridge.rs`, `notification_bridge.rs`, `wait_tracker.rs`, and their tests. **Acceptance:** unit tests for estimated, late, exact, turned late with a question on the screen, first report during an ask, exit during an ask, dismissed item, an end with and without work, a lost `QuestionShown`, and a lost `QuestionGone`. Before the commit an independent read-only review of the diff, because it moves gates of typing and sleep.
 
 ### T4: Tests with a stub CLI
 
