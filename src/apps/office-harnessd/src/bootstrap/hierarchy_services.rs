@@ -40,15 +40,16 @@ use notification_application::commands::read_agent_notifications::ReadAgentNotif
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    AgentCreatorBridge, AnswerOutcomesBridge, ArchiveAgentsBridge, ArchiveJournalBridge,
-    BriefingFactsBridge, BriefingTextsBridge, CurrentSessions, DirectiveJournalBridge,
-    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes, DirectiveWriterBridge,
-    HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices,
-    PendingApplyHook, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
-    ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay,
-    SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks,
-    TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge,
-    TempObjectiveBridge, WakeBook, spawn_briefing_watch, spawn_waiting_list_watch,
+    AgentCreatorBridge, AnswerOutcomesBridge, AppliedCeoGuide, ArchiveAgentsBridge,
+    ArchiveJournalBridge, BriefingFactsBridge, BriefingTextsBridge, CurrentSessions,
+    DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes,
+    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
+    NotificationBridge, OpenerServices, PendingApplyHook, PersonReportsBridge,
+    PlaceChangeJournalBridge, ProjectsBridge, ReferenceOutcomesBridge, RoleRequestsBridge,
+    ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge,
+    SystemClock, TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    TempAgentsBridge, TempObjectiveBridge, WakeBook, spawn_briefing_watch,
+    spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -188,7 +189,10 @@ pub fn build_hierarchy_services(
             Arc::clone(&store),
             Arc::clone(&agents),
             Arc::new(ProjectRepository::new(connection.clone())),
-            agent.handlers.use_cases().ceo_guide.clone(),
+            Arc::new(AppliedCeoGuide(
+                agent.handlers.use_cases().ceo_guide.clone(),
+            )),
+            log.clone(),
         )),
         Arc::new(GivenBriefingRepository::new(connection.clone())),
         Arc::clone(redactor),

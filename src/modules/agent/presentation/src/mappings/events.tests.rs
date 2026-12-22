@@ -122,6 +122,17 @@ fn a_briefing_changed_event_names_the_agent_and_carries_no_text() {
 }
 
 #[test]
+fn a_system_prompt_changed_event_names_the_agent_and_carries_no_text() {
+    let agent_id = AgentId::generate();
+
+    let event = frame(&system_prompt_changed_event(agent_id));
+
+    assert_eq!(event["type"], "agent.system_prompt.changed");
+    assert_eq!(event["agent_id"], agent_id.to_string());
+    assert_eq!(event.as_object().expect("object").len(), 2);
+}
+
+#[test]
 fn a_setup_event_names_the_state_and_the_step() {
     let started = frame(&setup_changed_event(
         r#"{"state": "in_progress", "step": "ceo"}"#,

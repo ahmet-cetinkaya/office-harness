@@ -15,11 +15,14 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::{
     RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
 };
+use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
+use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
+use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::{StartAgentHandler, StartOutcome};
@@ -35,6 +38,7 @@ use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
 use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
+use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
@@ -51,12 +55,12 @@ use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CliCheckRequest, CreateAgentRequest,
-    CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, Fields, FilesCommitRequest,
-    FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest, FilesListRequest,
-    FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody,
-    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
-    SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest, Fields,
+    FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest,
+    FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest,
+    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
+    SettingRequest, SleepAgentRequest, SystemPromptAgentRequest, SystemPromptSetRequest,
+    TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
@@ -64,7 +68,8 @@ use crate::mappings::{
     briefing_view_json, ceo_guide_json, changes_json, cli_check_json, commit_json, comparison_json,
     content_json, definition_changed_event, diff_json, history_json, listing_json,
     project_changed_event, project_json, session_json, session_line_json, setting_json,
-    setup_changed_event, worktree_info_json, worktree_outcome_json, worktree_status_json,
+    setup_changed_event, system_prompt_changed_event, system_prompt_view_json, worktree_info_json,
+    worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -100,9 +105,13 @@ pub struct AgentUseCases {
     pub set_task_text: SetTaskTextHandler,
     pub set_keep_awake: SetKeepAwakeHandler,
     pub set_persona: SetPersonaHandler,
+    pub set_expert_mode: SetExpertModeHandler,
+    pub set_system_prompt: SetSystemPromptHandler,
+    pub restore_system_prompt: RestoreSystemPromptHandler,
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub get_briefing: GetBriefingHandler,
+    pub get_system_prompt: GetSystemPromptHandler,
     pub ceo_guide: CeoGuideService,
     pub list_sessions: ListSessionsHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
@@ -279,6 +288,10 @@ impl AgentHandlers {
             "agent.briefing.get" => self.get_briefing(request),
             "agent.task.set" => self.set_task_text(request),
             "agent.persona.set" => self.set_persona(request),
+            "agent.system_prompt.get" => self.get_system_prompt(request),
+            "agent.system_prompt.set" => self.set_system_prompt(request),
+            "agent.system_prompt.restore" => self.restore_system_prompt(request),
+            "agent.expert_mode.set" => self.set_expert_mode(request),
             "agent.keep_awake.set" => self.set_keep_awake(request),
             "agent.update" => self.update_definition(request),
             "agent.cli_check" => self.cli_check(request),
@@ -612,6 +625,64 @@ impl AgentHandlers {
             is_persona_changed: true,
             ..success.with_event(definition_changed_event(&saved.agent, task.as_ref()))
         })
+    }
+
+    /// `agent.system_prompt.get` (0079 D9).
+    fn get_system_prompt(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = SystemPromptAgentRequest::read("agent.system_prompt.get", &request.fields)
+            .map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        self.system_prompt_answer(agent_id)
+    }
+
+    /// `agent.system_prompt.set` (0079 D9). A kept save sends
+    /// `agent.system_prompt.changed`; a refused one sends nothing.
+    fn set_system_prompt(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = SystemPromptSetRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        self.use_cases
+            .set_system_prompt
+            .handle(agent_id, &body.text)?;
+        Ok(self
+            .system_prompt_answer(agent_id)?
+            .with_event(system_prompt_changed_event(agent_id)))
+    }
+
+    /// `agent.system_prompt.restore` (0079 D9): no event when the agent had
+    /// no custom text to drop.
+    fn restore_system_prompt(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = SystemPromptAgentRequest::read("agent.system_prompt.restore", &request.fields)
+            .map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let restored = self.use_cases.restore_system_prompt.handle(agent_id)?;
+        let answer = self.system_prompt_answer(agent_id)?;
+        Ok(if restored.is_changed {
+            answer.with_event(system_prompt_changed_event(agent_id))
+        } else {
+            answer
+        })
+    }
+
+    /// `agent.expert_mode.set` (0079 D9): no event when the flag already had
+    /// the asked value.
+    fn set_expert_mode(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = ExpertModeRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let set = self
+            .use_cases
+            .set_expert_mode
+            .handle(agent_id, body.is_on)?;
+        let answer = self.system_prompt_answer(agent_id)?;
+        Ok(if set.is_changed {
+            answer.with_event(system_prompt_changed_event(agent_id))
+        } else {
+            answer
+        })
+    }
+
+    fn system_prompt_answer(&self, agent_id: AgentId) -> Result<Success, HandlerError> {
+        let view = self.use_cases.get_system_prompt.handle(agent_id)?;
+        Ok(Success::result(system_prompt_view_json(&view)))
     }
 
     /// `agent.keep_awake.set` (0088). A change sends

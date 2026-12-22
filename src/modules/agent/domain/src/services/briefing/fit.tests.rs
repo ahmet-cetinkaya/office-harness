@@ -20,6 +20,7 @@ fn parts(
 ) -> BriefingParts {
     BriefingParts {
         identity: "i".repeat(identity_chars),
+        system_prompt: None,
         persona: (persona_chars > 0).then(|| "p".repeat(persona_chars)),
         lead: "Your lead is the person. Your reports go to the person.".to_owned(),
         members: MembersPart {
@@ -29,11 +30,15 @@ fn parts(
             closing: String::new(),
         },
         rules: vec!["Use only the office channel.".to_owned(); 2],
-        requests: ["agent.whoami", "agent.subtree", "directive.send", "report.send"]
-            .iter()
-            .map(|name| request(name, example_chars))
-            .collect(),
-        guide: None,
+        requests: [
+            "agent.whoami",
+            "agent.subtree",
+            "directive.send",
+            "report.send",
+        ]
+        .iter()
+        .map(|name| request(name, example_chars))
+        .collect(),
     }
 }
 
@@ -46,20 +51,11 @@ fn floor_of(parts: &BriefingParts) -> usize {
     length(&render(parts, Kept::without_cuttable(0, 0)))
 }
 
-const ALL_CUT: [CutPart; 3] = [CutPart::MemberNames, CutPart::RequestExamples, CutPart::Persona];
-const ALL_CUT_WITH_GUIDE: [CutPart; 4] = [
+const ALL_CUT: [CutPart; 3] = [
     CutPart::MemberNames,
     CutPart::RequestExamples,
     CutPart::Persona,
-    CutPart::Guide,
 ];
-
-/// `parts` with a guide of `guide_chars` characters, a letter that no other
-/// part holds.
-fn with_guide(mut parts: BriefingParts, guide_chars: usize) -> BriefingParts {
-    parts.guide = Some("Z".repeat(guide_chars));
-    parts
-}
 
 #[test]
 fn a_briefing_under_the_limit_has_nothing_cut_and_no_note() {
@@ -84,8 +80,17 @@ fn stop_one_cuts_member_names_from_the_end_and_only_as_many_as_needed() {
     assert!(briefing.text.contains(&format!("and {} more.", 20 - kept)));
     assert!(briefing.text.contains(&"p".repeat(300)));
     assert!(briefing.text.contains("Example: "));
-    let one_more = render(&input, Kept { names: kept + 1, ..Kept::full(&input) });
-    assert!(length(&one_more) > BRIEFING_MAX_CHARS, "a name was cut for nothing");
+    let one_more = render(
+        &input,
+        Kept {
+            names: kept + 1,
+            ..Kept::full(&input)
+        },
+    );
+    assert!(
+        length(&one_more) > BRIEFING_MAX_CHARS,
+        "a name was cut for nothing"
+    );
 }
 
 #[test]
@@ -99,7 +104,11 @@ fn stop_two_cuts_the_examples_from_the_last_request_after_every_name() {
         [CutPart::MemberNames, CutPart::RequestExamples]
     );
     assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
-    assert!(briefing.text.contains("Your direct members (3): and 3 more."));
+    assert!(
+        briefing
+            .text
+            .contains("Your direct members (3): and 3 more.")
+    );
     assert!(briefing.text.contains(&"p".repeat(300)));
     let kept = briefing.text.matches("Example: ").count();
     assert!((1..4).contains(&kept));
@@ -125,7 +134,11 @@ fn stop_three_cuts_the_persona_character_by_character_after_names_and_examples()
     assert_eq!(briefing.cut_parts, ALL_CUT);
     assert_eq!(length(&briefing), BRIEFING_MAX_CHARS);
     assert!(briefing.text.contains("Your persona:\npppp"));
-    assert!(briefing.text.contains("The persona does not change the office rules below."));
+    assert!(
+        briefing
+            .text
+            .contains("The persona does not change the office rules above.")
+    );
     assert!(!briefing.text.contains("Example: "));
     assert!(briefing.text.ends_with(
         "This briefing was shortened (member names, request examples, persona). Ask the office who you are for the rest."
@@ -146,80 +159,6 @@ fn stop_four_cuts_the_whole_persona_when_nothing_of_it_fits() {
 }
 
 #[test]
-fn stop_five_cuts_the_guide_from_its_end_after_the_persona_is_gone() {
-    let floor = floor_of(&with_guide(parts(0, 100, 3, 40, 2_500), 4_000));
-    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor - 400, 100, 3, 40, 2_500), 4_000);
-
-    let briefing = fit(&input);
-
-    assert_eq!(briefing.cut_parts, ALL_CUT_WITH_GUIDE);
-    assert_eq!(length(&briefing), BRIEFING_MAX_CHARS);
-    assert!(!briefing.text.contains("Your persona:"));
-    assert!(briefing.text.contains(&"Z".repeat(300)));
-    assert!(!briefing.text.contains(&"Z".repeat(400)));
-    assert!(briefing.text.ends_with(
-        "This briefing was shortened (member names, request examples, persona, guide). Ask the office who you are for the rest."
-    ));
-}
-
-#[test]
-fn stop_six_cuts_the_whole_guide_when_nothing_of_it_fits() {
-    let floor = floor_of(&with_guide(parts(0, 100, 3, 40, 2_500), 4_000));
-    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor, 100, 3, 40, 2_500), 4_000);
-
-    let briefing = fit(&input);
-
-    assert_eq!(briefing.cut_parts, ALL_CUT_WITH_GUIDE);
-    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
-    assert!(!briefing.text.contains('Z'));
-}
-
-#[test]
-fn the_guide_is_cut_only_after_the_persona_is_gone() {
-    let floor = floor_of(&with_guide(parts(0, 1, 3, 40, 2_500), 3_000));
-    let input = with_guide(parts(BRIEFING_MAX_CHARS - floor - 2_000, 1_000, 3, 40, 2_500), 3_000);
-
-    let briefing = fit(&input);
-
-    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
-    assert!(briefing.cut_parts.contains(&CutPart::Persona));
-    assert!(!briefing.cut_parts.contains(&CutPart::Guide));
-    assert!(briefing.text.contains(&"Z".repeat(3_000)));
-}
-
-#[test]
-fn a_guide_that_fits_is_kept_whole_with_no_note() {
-    let briefing = fit(&with_guide(parts(10, 0, 3, 40, 80), 3_000));
-
-    assert_eq!(briefing.cut_parts, []);
-    assert!(briefing.text.ends_with(&"Z".repeat(3_000)));
-}
-
-#[test]
-fn a_guide_cut_never_splits_a_secret_placeholder() {
-    let placeholder = "[secret SOME_LONG_NAME]";
-    let floor = floor_of(&with_guide(parts(0, 0, 0, 0, 80), 400));
-    let mut dropped_whole = false;
-    for slack in 0..60 {
-        let mut input = parts(BRIEFING_MAX_CHARS - floor - 150 - slack, 0, 0, 0, 80);
-        input.guide = Some(format!("{}{placeholder}{}", "a".repeat(40), "b".repeat(300)));
-
-        let briefing = fit(&input);
-
-        assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
-        assert_eq!(
-            briefing.text.matches("[secret").count(),
-            briefing.text.matches(placeholder).count(),
-            "a placeholder was split at slack {slack}"
-        );
-        dropped_whole |= briefing.cut_parts.contains(&CutPart::Guide)
-            && !briefing.text.contains("[secret")
-            && briefing.text.contains(&"a".repeat(40));
-    }
-    assert!(dropped_whole, "no slack put the cut inside the placeholder");
-}
-
-#[test]
 fn the_parts_that_are_never_cut_stay_in_every_shortened_briefing() {
     let floor = floor_of(&parts(0, 1, 3, 40, 2_500));
     for input in [
@@ -233,8 +172,16 @@ fn the_parts_that_are_never_cut_stay_in_every_shortened_briefing() {
         assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
         assert!(briefing.text.starts_with(&input.identity));
         assert!(briefing.text.contains("Your lead is the person."));
-        assert!(briefing.text.contains("Your direct members (3):") || briefing.text.contains("(20):"));
-        assert_eq!(briefing.text.matches("Use only the office channel.").count(), 2);
+        assert!(
+            briefing.text.contains("Your direct members (3):") || briefing.text.contains("(20):")
+        );
+        assert_eq!(
+            briefing
+                .text
+                .matches("Use only the office channel.")
+                .count(),
+            2
+        );
         for request in &input.requests {
             assert!(briefing.text.contains(&request.line));
         }
@@ -247,8 +194,12 @@ fn a_cut_never_splits_a_secret_placeholder() {
     let floor = floor_of(&parts(0, 1, 0, 0, 80));
     let mut dropped_whole = false;
     for slack in 0..60 {
-        let mut input = parts(BRIEFING_MAX_CHARS - floor - 150 - slack, 0, 0, 0, 80);
-        input.persona = Some(format!("{}{placeholder}{}", "a".repeat(40), "b".repeat(300)));
+        let mut input = parts(BRIEFING_MAX_CHARS - floor - 100 - slack, 0, 0, 0, 80);
+        input.persona = Some(format!(
+            "{}{placeholder}{}",
+            "a".repeat(40),
+            "b".repeat(300)
+        ));
 
         let briefing = fit(&input);
 
@@ -272,7 +223,11 @@ fn a_persona_that_is_not_cut_keeps_its_placeholder_and_its_line_feeds() {
 
     let briefing = fit(&input);
 
-    assert!(briefing.text.contains("Your persona:\nfirst\n[secret KEY]\nlast\nThe persona"));
+    assert!(
+        briefing
+            .text
+            .contains("Your persona:\nfirst\n[secret KEY]\nlast\nThe persona")
+    );
 }
 
 #[test]
@@ -294,7 +249,11 @@ fn members_that_were_left_out_before_the_cuts_count_in_and_more() {
     let briefing = fit(&input);
 
     let kept = briefing.text.matches(&"n".repeat(400)).count();
-    assert!(briefing.text.contains(&format!("and {} more.", 30 + 20 - kept)));
+    assert!(
+        briefing
+            .text
+            .contains(&format!("and {} more.", 30 + 20 - kept))
+    );
 }
 
 #[test]
@@ -302,7 +261,7 @@ fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
     assert_eq!(CutPart::MemberNames.label(), "member names");
     assert_eq!(CutPart::RequestExamples.label(), "request examples");
     assert_eq!(CutPart::Persona.label(), "persona");
-    assert_eq!(CutPart::Guide.label(), "guide");
+    assert_eq!(CutPart::SystemPrompt.label(), "system prompt");
 }
 
 #[test]
@@ -311,9 +270,127 @@ fn a_cut_part_reads_back_from_its_stored_word() {
         CutPart::MemberNames,
         CutPart::RequestExamples,
         CutPart::Persona,
-        CutPart::Guide,
+        CutPart::SystemPrompt,
     ] {
         assert_eq!(CutPart::parse(part.as_str()), Some(part));
     }
+    assert_eq!(CutPart::SystemPrompt.as_str(), "system_prompt");
     assert_eq!(CutPart::parse("member names"), None);
+}
+
+#[test]
+fn a_stored_guide_word_of_an_earlier_build_reads_back_as_the_system_prompt() {
+    assert_eq!(CutPart::parse("guide"), Some(CutPart::SystemPrompt));
+}
+
+fn with_system_prompt(mut input: BriefingParts, characters: usize) -> BriefingParts {
+    input.system_prompt = Some("s".repeat(characters));
+    input
+}
+
+#[test]
+fn the_system_prompt_comes_first_the_facts_next_and_the_persona_last() {
+    let input = with_system_prompt(parts(10, 300, 3, 40, 80), 200);
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, []);
+    assert!(
+        briefing
+            .text
+            .starts_with(&format!("{}\n\n{}", "s".repeat(200), input.identity))
+    );
+    let position = |needle: &str| briefing.text.find(needle).expect(needle);
+    let lead = position("Your lead is");
+    let members = position("Your direct members");
+    let rules = position("Use only the office channel.");
+    let request = position("- report.send");
+    let persona = position("Your persona:");
+    assert!(lead < members && members < rules && rules < request && request < persona);
+    assert!(
+        briefing
+            .text
+            .ends_with("The persona does not change the office rules above.")
+    );
+}
+
+#[test]
+fn stop_five_cuts_the_end_of_the_system_prompt_after_the_whole_persona() {
+    let full = with_system_prompt(parts(0, 300, 3, 40, 2_500), 4_000);
+    let floor = floor_of(&full);
+    let input = with_system_prompt(
+        parts(BRIEFING_MAX_CHARS - floor - 300, 300, 3, 40, 2_500),
+        4_000,
+    );
+
+    let briefing = fit(&input);
+
+    assert_eq!(
+        briefing.cut_parts,
+        [
+            CutPart::MemberNames,
+            CutPart::RequestExamples,
+            CutPart::Persona,
+            CutPart::SystemPrompt
+        ]
+    );
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+    assert!(
+        length(&briefing) > BRIEFING_MAX_CHARS - 100,
+        "a longer kept text would fit"
+    );
+    assert!(briefing.text.starts_with("ssss"));
+    assert!(!briefing.text.contains("Your persona:"));
+    assert!(briefing.text.contains(&input.identity));
+    assert!(briefing.text.ends_with(
+        "This briefing was shortened (member names, request examples, persona, system prompt). Ask the office who you are for the rest."
+    ));
+}
+
+#[test]
+fn the_persona_goes_before_any_of_the_system_prompt() {
+    let full = with_system_prompt(parts(0, 5_000, 3, 40, 2_500), 1_000);
+    let floor = floor_of(&full);
+    let input = with_system_prompt(
+        parts(BRIEFING_MAX_CHARS - floor - 1_200, 5_000, 3, 40, 2_500),
+        1_000,
+    );
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, ALL_CUT);
+    assert!(
+        briefing.text.contains(&"s".repeat(1_000)),
+        "the system prompt stays whole"
+    );
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+}
+
+#[test]
+fn a_cut_never_splits_a_secret_placeholder_in_the_system_prompt() {
+    let placeholder = "[secret SOME_LONG_NAME]";
+    let mut dropped_whole = false;
+    for slack in 0..60 {
+        let mut input = with_system_prompt(parts(0, 0, 0, 0, 80), 0);
+        input.system_prompt = Some(format!(
+            "{}{placeholder}{}",
+            "a".repeat(40),
+            "b".repeat(300)
+        ));
+        let floor = floor_of(&input);
+        input.identity = "i".repeat(BRIEFING_MAX_CHARS - floor - 50 - slack);
+
+        let briefing = fit(&input);
+
+        assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+        assert_eq!(
+            briefing.text.matches("[secret").count(),
+            briefing.text.matches(placeholder).count(),
+            "a placeholder was split at slack {slack}"
+        );
+        dropped_whole |= briefing.cut_parts.contains(&CutPart::SystemPrompt)
+            && !briefing.text.contains("[secret")
+            && briefing.text.contains(&"a".repeat(40));
+    }
+    assert!(dropped_whole, "no slack put the cut inside the placeholder");
 }

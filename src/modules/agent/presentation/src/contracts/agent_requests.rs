@@ -575,6 +575,68 @@ impl PersonaRequest {
     }
 }
 
+/// `agent.system_prompt.get` and `agent.system_prompt.restore` (0079 D9):
+/// the agent and nothing else.
+#[derive(Debug)]
+pub struct SystemPromptAgentRequest {
+    pub agent_id: String,
+}
+
+impl SystemPromptAgentRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(request: &str, body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than(request, &["agent_id"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+        })
+    }
+}
+
+/// `agent.system_prompt.set` (0079 D9). The text is required; a blank text is
+/// refused by the rules of the text, so a restore is the way back.
+#[derive(Debug)]
+pub struct SystemPromptSetRequest {
+    pub agent_id: String,
+    pub text: String,
+}
+
+impl SystemPromptSetRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.system_prompt.set", &["agent_id", "text"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            text: fields.required_text("text")?,
+        })
+    }
+}
+
+/// `agent.expert_mode.set` (0079 D9).
+#[derive(Debug)]
+pub struct ExpertModeRequest {
+    pub agent_id: String,
+    pub is_on: bool,
+}
+
+impl ExpertModeRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.expert_mode.set", &["agent_id", "is_on"])?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            is_on: fields
+                .optional_bool("is_on")?
+                .ok_or_else(|| "is_on is required".to_owned())?,
+        })
+    }
+}
+
 /// `agent.keep_awake.set` (0088): `on` is true or false.
 #[derive(Debug)]
 pub struct KeepAwakeRequest {

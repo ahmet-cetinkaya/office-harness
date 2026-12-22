@@ -8,11 +8,14 @@ use agent_application::commands::create_project::CreateProjectHandler;
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
+use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
+use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
@@ -26,13 +29,13 @@ use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::cli_check::CliCheck;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
-use agent_application::common::interfaces::Briefings;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CeoGuideStore, CliAdapter, CliAdapters, Clock,
     DiffRequest, FailureReporter, FileView, FileViewError, OfficeActionRecorder, Presence,
     PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence, SessionProcessStore,
     SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
 };
+use agent_application::common::interfaces::{Briefings, SystemPromptWrite};
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, BriefingState, BriefingView, ChangeDelivery, ChangeList,
     CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, OfficeActionEntry,
@@ -48,6 +51,7 @@ use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_briefing::GetBriefingHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
+use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
@@ -197,6 +201,40 @@ impl AgentStore for FakeAgents {
                 what: "agent".to_owned(),
             })?;
         stored.task = task.cloned();
+        Ok(())
+    }
+
+    fn write_system_prompt(
+        &self,
+        id: AgentId,
+        system_prompt: Option<&agent_domain::value_objects::SystemPrompt>,
+    ) -> Result<SystemPromptWrite, PortError> {
+        let mut agents = locked(&self.agents);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        if system_prompt.is_some() && !agent.is_expert_mode {
+            return Ok(SystemPromptWrite::ExpertModeOff);
+        }
+        if system_prompt.is_none() && agent.system_prompt.is_none() {
+            return Ok(SystemPromptWrite::NothingToClear);
+        }
+        let previous = std::mem::replace(&mut agent.system_prompt, system_prompt.cloned());
+        Ok(SystemPromptWrite::Written { previous })
+    }
+
+    fn write_expert_mode(&self, id: AgentId, is_on: bool) -> Result<(), PortError> {
+        let mut agents = locked(&self.agents);
+        let stored = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: "agent".to_owned(),
+            })?;
+        stored.is_expert_mode = is_on;
         Ok(())
     }
 
@@ -811,6 +849,10 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     GetBriefingHandler::new(Arc::clone(&stores.agents_trait), Arc::new(ChangedBriefing))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one struct literal wires every use case of the agent module"
+)]
 fn cli_check_of(stores: &FakeStores) -> CliCheck {
     CliCheck::new(
         Arc::clone(&stores.adapters),
@@ -830,8 +872,13 @@ fn sessions_lister(stores: &FakeStores) -> ListSessionsHandler {
     )
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one struct literal wires every use case of the agent module"
+)]
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
+    let briefings: Arc<dyn Briefings> = Arc::new(ChangedBriefing);
     let ender = SessionEnder::new(
         Arc::clone(&stores.agents_trait),
         Arc::clone(&stores.settings),
@@ -898,6 +945,22 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
         set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
+        set_expert_mode: SetExpertModeHandler::new(
+            Arc::clone(&stores.agents_trait),
+            journal.clone(),
+        ),
+        set_system_prompt: SetSystemPromptHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&briefings),
+            journal.clone(),
+            Arc::new(kernel::NoRedaction),
+        ),
+        restore_system_prompt: RestoreSystemPromptHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&briefings),
+            journal.clone(),
+            Arc::new(kernel::NoRedaction),
+        ),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.projects),
@@ -908,6 +971,11 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.additions),
         ),
         get_briefing: briefing_handler(stores),
+        get_system_prompt: GetSystemPromptHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&briefings),
+            Arc::new(kernel::NoRedaction),
+        ),
         ceo_guide: guide_service(stores),
         list_sessions: sessions_lister(stores),
         current_task: current_task_handler(stores),
@@ -1058,6 +1126,13 @@ impl Briefings for ChangedBriefing {
 
     fn record_failure(&self, _agent_id: AgentId, _reason: String) {
         never_called()
+    }
+
+    fn default_system_prompt(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<Option<String>, agent_application::common::errors::ApplicationError> {
+        Ok(Some("Role text.".to_owned()))
     }
 }
 
@@ -2195,6 +2270,239 @@ fn result_of(handled: &Handled) -> &Value {
         panic!("expected success, got {:?}", handled.response);
     };
     result
+}
+
+#[test]
+fn the_system_prompt_of_an_agent_with_no_custom_text_is_the_default_of_its_role() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&request(
+        "agent.system_prompt.get",
+        &agent_id_field(agent_id),
+    ));
+
+    assert_eq!(
+        result_of(&handled),
+        &json!({
+            "agent_id": agent_id.as_uuid_text(),
+            "text": "Role text.",
+            "source": "default",
+            "length": 10,
+            "max_length": 4_000,
+            "is_expert_mode": false,
+            "can_restore": false,
+        })
+    );
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn a_save_with_expert_mode_on_answers_the_custom_text_and_sends_one_event() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+    let _ = handlers.handle(&request(
+        "agent.expert_mode.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "is_on": true}),
+    ));
+
+    let saved = handlers.handle(&request(
+        "agent.system_prompt.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "text": "Mine.\r\nTwo."}),
+    ));
+
+    let answer = result_of(&saved);
+    assert_eq!(answer["text"], "Mine.\nTwo.");
+    assert_eq!(answer["source"], "custom");
+    assert_eq!(answer["length"], 10);
+    // Expert mode off keeps the text and the restore.
+    let off = handlers.handle(&request(
+        "agent.expert_mode.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "is_on": false}),
+    ));
+    assert_eq!(result_of(&off)["can_restore"], true);
+    assert_eq!(result_of(&off)["is_expert_mode"], false);
+    let events = event_jsons(&saved);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "agent.system_prompt.changed");
+    assert_eq!(events[0]["agent_id"], agent_id.as_uuid_text());
+    assert_eq!(events[0].as_object().expect("object").len(), 2);
+}
+
+#[test]
+fn a_save_with_expert_mode_off_is_refused_with_the_reason_and_sends_no_event() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let refused = handlers.handle(&request(
+        "agent.system_prompt.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "text": "Mine."}),
+    ));
+
+    assert_eq!(
+        failure_of(&refused),
+        ("refused", "Expert mode is off for this agent".to_owned())
+    );
+    assert_eq!(refused.events.len(), 0);
+}
+
+#[test]
+fn an_invalid_text_is_invalid_with_the_rule_named_and_sends_no_event() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+    let _ = handlers.handle(&request(
+        "agent.expert_mode.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "is_on": true}),
+    ));
+    let cases = [
+        ("a".repeat(4_001), "at most 4,000 characters"),
+        ("bell\u{7}".to_owned(), "no other control character"),
+        ("  ".to_owned(), "must not be blank"),
+    ];
+
+    for (text, rule) in cases {
+        let handled = handlers.handle(&request(
+            "agent.system_prompt.set",
+            &json!({"agent_id": agent_id.as_uuid_text(), "text": text}),
+        ));
+
+        let (code, message) = failure_of(&handled);
+        assert_eq!(code, "invalid");
+        assert!(message.contains(rule), "{message}");
+        assert_eq!(handled.events.len(), 0);
+    }
+}
+
+#[test]
+fn a_restore_clears_the_custom_text_and_a_second_restore_sends_no_event() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+    let _ = handlers.handle(&request(
+        "agent.expert_mode.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "is_on": true}),
+    ));
+    let _ = handlers.handle(&request(
+        "agent.system_prompt.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "text": "Mine."}),
+    ));
+
+    let first = handlers.handle(&request(
+        "agent.system_prompt.restore",
+        &agent_id_field(agent_id),
+    ));
+    let second = handlers.handle(&request(
+        "agent.system_prompt.restore",
+        &agent_id_field(agent_id),
+    ));
+
+    assert_eq!(result_of(&first)["source"], "default");
+    assert_eq!(result_of(&first)["text"], "Role text.");
+    assert_eq!(event_jsons(&first).len(), 1);
+    assert_eq!(second.events.len(), 0);
+}
+
+#[test]
+fn turning_expert_mode_on_twice_sends_one_event() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+    let on = json!({"agent_id": agent_id.as_uuid_text(), "is_on": true});
+
+    let first = handlers.handle(&request("agent.expert_mode.set", &on));
+    let second = handlers.handle(&request("agent.expert_mode.set", &on));
+
+    assert_eq!(result_of(&first)["is_expert_mode"], true);
+    assert_eq!(event_jsons(&first).len(), 1);
+    assert_eq!(second.events.len(), 0);
+}
+
+#[test]
+fn the_system_prompt_requests_refuse_an_unknown_agent_a_bad_id_and_a_field_they_do_not_take() {
+    let (_agents, handlers) = single_agent_office();
+    let unknown = AgentId::generate().as_uuid_text();
+    let cases = [
+        (
+            "agent.system_prompt.get",
+            json!({"agent_id": unknown}),
+            "not_found",
+        ),
+        (
+            "agent.system_prompt.set",
+            json!({"agent_id": unknown, "text": "Mine."}),
+            "not_found",
+        ),
+        (
+            "agent.system_prompt.restore",
+            json!({"agent_id": unknown}),
+            "not_found",
+        ),
+        (
+            "agent.expert_mode.set",
+            json!({"agent_id": unknown, "is_on": true}),
+            "not_found",
+        ),
+        (
+            "agent.system_prompt.get",
+            json!({"agent_id": "not-an-id"}),
+            "invalid",
+        ),
+        ("agent.system_prompt.get", json!({}), "invalid"),
+        (
+            "agent.system_prompt.get",
+            json!({"agent_id": unknown, "text": "x"}),
+            "invalid",
+        ),
+        (
+            "agent.system_prompt.set",
+            json!({"agent_id": unknown, "text": "x", "is_expert_mode": true}),
+            "invalid",
+        ),
+        (
+            "agent.system_prompt.set",
+            json!({"agent_id": unknown}),
+            "invalid",
+        ),
+        (
+            "agent.expert_mode.set",
+            json!({"agent_id": unknown}),
+            "invalid",
+        ),
+        (
+            "agent.expert_mode.set",
+            json!({"agent_id": unknown, "is_on": "yes"}),
+            "invalid",
+        ),
+    ];
+
+    for (kind, fields, code) in cases {
+        let handled = handlers.handle(&request(kind, &fields));
+        assert_eq!(failure_of(&handled).0, code, "{kind} {fields}");
+        assert_eq!(handled.events.len(), 0);
+    }
+}
+
+#[test]
+fn an_archived_agent_refuses_a_change_and_still_answers_a_read() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_archived(agent_id);
+
+    let read = handlers.handle(&request(
+        "agent.system_prompt.get",
+        &agent_id_field(agent_id),
+    ));
+    let switch = handlers.handle(&request(
+        "agent.expert_mode.set",
+        &json!({"agent_id": agent_id.as_uuid_text(), "is_on": true}),
+    ));
+
+    assert_eq!(result_of(&read)["source"], "default");
+    assert_eq!(failure_of(&switch).0, "refused");
 }
 
 #[test]

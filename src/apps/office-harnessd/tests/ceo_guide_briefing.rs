@@ -24,7 +24,7 @@ use support::office_client::{Client, Office, error_text, wait_for};
 use support::secret_agents::{call, running_agent, save};
 
 const GUIDE_TITLE: &str = "CEO guide to this office";
-const BRIEFING_START: &str = "You are ";
+const BRIEFING_START: &str = "You are Ceo,";
 const CUSTOM_GUIDE: &str = "The custom guide of the person.";
 /// The bound of 0073/FR-007 between a change and the typed update.
 const UPDATE_BOUND: Duration = Duration::from_secs(2);
@@ -108,10 +108,13 @@ async fn a_ceo_gets_the_guide_at_its_start_and_no_other_agent_does() {
     agents.push(unplaced);
 
     let ceo = given_text(&mut client, &agents[0]).await;
-    let guide_at = ceo.find(GUIDE_TITLE).expect("the guide is in the briefing");
-    let last_request = ceo.find("- report.send").expect("the request lines");
-    assert!(last_request < guide_at, "the guide follows the facts");
-    assert!(ceo.ends_with(DEFAULT_CEO_GUIDE), "{ceo}");
+    // The guide is the default system prompt of the CEO role (0079): it comes
+    // first, then the office facts.
+    let guide = DEFAULT_CEO_GUIDE.trim_end_matches('\n');
+    assert!(
+        ceo.starts_with(&format!("{guide}\n\nYou are claude,")),
+        "{ceo}"
+    );
     for agent_id in &agents[1..] {
         let text = given_text(&mut client, agent_id).await;
         assert!(!text.contains(GUIDE_TITLE), "{text}");
@@ -130,14 +133,17 @@ async fn a_saved_guide_replaces_the_default_at_the_next_start_and_a_reset_brings
     client.start(&ceo).await;
 
     let first = given_text(&mut client, &ceo).await;
-    assert!(first.ends_with(CUSTOM_GUIDE), "{first}");
+    assert!(first.starts_with(CUSTOM_GUIDE), "{first}");
     assert!(!first.contains(GUIDE_TITLE));
 
     reset_guide(&mut client).await;
     restart(&mut client, &ceo).await;
 
     let second = given_text(&mut client, &ceo).await;
-    assert!(second.ends_with(DEFAULT_CEO_GUIDE), "{second}");
+    assert!(
+        second.starts_with(DEFAULT_CEO_GUIDE.trim_end_matches('\n')),
+        "{second}"
+    );
     office.serving.stop().await;
 }
 
@@ -182,7 +188,7 @@ async fn a_save_and_a_reset_each_reach_a_running_ceo_as_one_update_and_a_lead_ge
     let reset_at = Instant::now();
     reset_guide(&mut client).await;
     wait_for("the default guide to be typed", || {
-        typed(&records, "ceo").contains(GUIDE_TITLE).then_some(())
+        (updates_typed(&records, "ceo") == 2).then_some(())
     })
     .await;
     assert!(
@@ -234,7 +240,7 @@ async fn a_stored_secret_value_in_the_guide_shows_as_its_name_and_the_stored_gui
 }
 
 #[tokio::test]
-async fn a_persona_and_a_guide_past_the_limit_are_cut_and_the_note_names_the_guide() {
+async fn a_persona_and_a_guide_past_the_limit_are_cut_and_the_note_names_the_system_prompt() {
     let office = Office::open().await;
     let mut client = office.client().await;
     office.clis.add("claude", "sleep 60");
@@ -264,7 +270,7 @@ async fn a_persona_and_a_guide_past_the_limit_are_cut_and_the_note_names_the_gui
     }
     assert!(
         text.ends_with(
-            "(request examples, persona, guide). Ask the office who you are for the rest."
+            "(request examples, persona, system prompt). Ask the office who you are for the rest."
         ),
         "{}",
         &text[text.len().saturating_sub(120)..]

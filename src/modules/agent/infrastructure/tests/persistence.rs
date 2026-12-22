@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use agent_application::common::interfaces::SystemPromptWrite;
 use agent_application::common::models::{ProcessKind, SessionProcess, SweepOutcome, SweepSummary};
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionField, DefinitionOutcome, FinishedReport, FinishedTemp,
@@ -13,8 +14,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, KeepAwakeRow, MachineId,
-    Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, TaskSource,
-    TaskText, TempMark,
+    Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt,
+    TaskSource, TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -242,6 +243,110 @@ fn the_keep_awake_row_round_trips_and_goes_with_its_agent() {
     );
     office.agents.delete(agent.id).expect("delete");
     assert_eq!(office.agents.keep_awake_row(agent.id).expect("read"), None);
+}
+
+#[test]
+fn a_system_prompt_needs_expert_mode_and_survives_a_restart_and_an_archive() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let agent = agent_named(&first, "Ana", None);
+    first.agents.insert(&agent).expect("agent");
+    let text = SystemPrompt::parse("Be brief.\nAsk first.").expect("text");
+
+    assert!(!agent.is_expert_mode);
+    assert_eq!(
+        first
+            .agents
+            .write_system_prompt(agent.id, Some(&text))
+            .expect("write while off"),
+        SystemPromptWrite::ExpertModeOff,
+        "a text is refused while Expert mode is off"
+    );
+    first.agents.write_expert_mode(agent.id, true).expect("on");
+    assert_eq!(
+        first
+            .agents
+            .write_system_prompt(agent.id, Some(&text))
+            .expect("write while on"),
+        SystemPromptWrite::Written { previous: None }
+    );
+    first
+        .agents
+        .write_expert_mode(agent.id, false)
+        .expect("off");
+    archive_in_database(&database, agent.id, ArchiveSetId::generate());
+    drop(first);
+
+    let second = open_office(&database);
+    let stored = second.agents.find(agent.id).expect("find").expect("agent");
+    assert_eq!(stored.system_prompt.as_ref(), Some(&text));
+    assert!(!stored.is_expert_mode);
+    assert!(stored.is_archived());
+    assert_eq!(stored.definition_version, agent.definition_version);
+    assert_eq!(
+        second
+            .agents
+            .write_system_prompt(agent.id, None)
+            .expect("clear needs no Expert mode"),
+        SystemPromptWrite::Written {
+            previous: Some(text)
+        }
+    );
+    assert_eq!(
+        second
+            .agents
+            .write_system_prompt(agent.id, None)
+            .expect("a second clear"),
+        SystemPromptWrite::NothingToClear
+    );
+    let cleared = second.agents.find(agent.id).expect("find").expect("agent");
+    assert_eq!(cleared.system_prompt, None);
+}
+
+#[test]
+fn an_unknown_agent_is_not_found_by_the_system_prompt_writes() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let text = SystemPrompt::parse("Be brief.").expect("text");
+
+    assert!(matches!(
+        office
+            .agents
+            .write_system_prompt(AgentId::generate(), Some(&text)),
+        Err(PersistenceError::NotFound { .. })
+    ));
+    assert!(matches!(
+        office.agents.write_expert_mode(AgentId::generate(), true),
+        Err(PersistenceError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn a_definition_change_leaves_the_system_prompt_and_expert_mode() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office.agents.write_expert_mode(agent.id, true).expect("on");
+    let text = SystemPrompt::parse("Be brief.").expect("text");
+    office
+        .agents
+        .write_system_prompt(agent.id, Some(&text))
+        .expect("write");
+    let current = office.agents.find(agent.id).expect("find").expect("agent");
+    let mut next = current.clone();
+    next.name = DisplayName::parse("agent name", "Anita").expect("name");
+
+    office
+        .agents
+        .update_definition(&current, &next)
+        .expect("definition change");
+
+    let stored = office.agents.find(agent.id).expect("find").expect("agent");
+    assert_eq!(stored.name.as_str(), "Anita");
+    assert_eq!(stored.system_prompt, Some(text));
+    assert!(stored.is_expert_mode);
 }
 
 /// An import may bring folders of another system (0061): the office keeps
