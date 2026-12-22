@@ -92,7 +92,7 @@ Common conventions shaped the choice: tabbed apps and terminal emulators open ta
 
 ### Out of scope
 
-- Keys inside one widget (arrow keys in lists, `F2` and `Delete` on a board card, `Alt+Arrow` to move a card, `Enter`, `Esc`) stay fixed; they follow the platform's widget conventions.
+- Keys inside one widget (arrow keys in lists, `F2` and `Delete` on a board card, the arrow keys, `Home`, and `End` to move between cards, `Alt+Arrow` to move a card, `Alt+PageDown` and `Alt+PageUp` for the next and the previous card in the card page, the formatting keys of the markdown editor, `Enter`, `Esc`) stay fixed; they follow the platform's widget conventions.
 - Two-step shortcuts (a prefix key, then a key).
 
 ### Notes from Deviations

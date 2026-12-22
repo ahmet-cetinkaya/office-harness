@@ -6,9 +6,9 @@ A card of the task board opens from anywhere on it, reads well at a glance, and 
 
 ## Sources
 
-Change specs merged here, in part:
+Change specs merged here:
 
-- [0090-task-page](../changes/active/0090-task-page/SPEC.md), phase P1 (US1 to US4, FR-001 to FR-006) and phase P2 for comments, activity, and attachments (US5 to US7, FR-007 to FR-012). P1 is merged. The phase P3 (page extras) follows, and the change stays under `changes/active/` until the last one.
+- [0090-task-page](../changes/archive/0090-task-page/SPEC.md), whole.
 
 0090 modifies entries of [Task board](task-board.md); the final text of each is there.
 
@@ -16,7 +16,7 @@ Change specs merged here, in part:
 
 - An id such as `0090/FR-001` names the requirement `FR-001` of change 0090.
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
-- A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry. Ids of 0090 that this file does not hold yet (FR-013 and the later ones, US8 and the later stories, and A10) come with the later phases, and a text here that names one is to be read with that in mind.
+- A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
 - Modified requirements: none in this file. The entries that 0090 modifies in other files are in [Task board](task-board.md).
 
@@ -32,15 +32,25 @@ Changes of other capabilities that this file names:
 - 0076: [Office mascots in the small icons](office-scene.md)
 - 0083: [Theme palettes](app-appearance.md)
 
-## Change 0090: The task as a page, with a markdown body, comments, activity, and attachments (phases P1 and P2)
+## Change 0090: The task as a page, with a markdown body, comments, activity, and attachments
 
 ### Intent
 
-A card of the task board (0027 to 0030) holds a title, a plain-text note, a status, a project, and an assignee. It opens only from its title, in a dialog that reads like a form. This part of the change gives the board a card that opens from anywhere on it and reads well at a glance, a task that opens as a page (title, property rows, body), and a body that is markdown and is edited with a markdown editor, and keeps every safety rule of the board as it is. The comments, the activity, and the attachments of a card come with phase P2.
+A card of the task board (0027 to 0030) holds a title, a plain-text note, a status, a project, and an assignee. It opens only from its title, in a dialog that reads like a form. This part of the change gives the board a card that opens from anywhere on it and reads well at a glance, a task that opens as a page (title, property rows, body), and a body that is markdown and is edited with a markdown editor, and keeps every safety rule of the board as it is. The page holds the comments, the activity, and the attachments of the card, its fields change in their place, and the board works from the keyboard.
 
-### User story 7
+### User stories 7 to 11
 
-**US7: Files are attached to a task (Priority: P2).** Screenshots, logs, and documents that belong to a task live in folders and chats today. The person adds files to a card by the file picker, a drop, or a paste, and sees each one with its name, type, size, author, and time. An image shows inside the page, and a text file shows as plain text. A PDF opens with the system program or is saved as a copy, and a zip file is only saved as a copy. A file that breaks a rule is refused with the rule named. The person removes an attachment after a confirmation. A board agent or the card assignee agent adds a file from its working folder and gets a copy of an attachment in the copy folder of that working folder. Deleting a card names the comments and attachments that go with it. The scenarios are in the change spec.
+**US7: Files are attached to a task (Priority: P2).** Screenshots, logs, and documents that belong to a task live in folders and chats today. The person adds files to a card by the file picker, a drop, or a paste, and sees each one with its name, type, size, author, and time. An image shows inside the page, and a text file shows as plain text. A PDF opens with the system program or is saved as a copy, and a zip file is only saved as a copy. A file that breaks a rule is refused with the rule named. The person removes an attachment after a confirmation. A board agent or the card assignee agent adds a file from its working folder and gets a copy of an attachment in the copy folder of that working folder. Deleting a card names the comments and attachments that go with it.
+
+**US8: Properties are changed in place (Priority: P3).** On the card page the person changes Status, Assignee, and Project in their rows, and the title in its place, with no Edit step. Each choice is one change. Escape restores the value.
+
+**US9: The editor has a formatting toolbar and slash commands (Priority: P3).** The person formats with a toolbar, with its keys, or with the list of blocks that opens on `/`, all with the keyboard alone.
+
+**US10: The person mentions an agent in a comment (Priority: P3).** `@` offers the agents by name. The kept comment shows each mention as the name of the agent and answers its id to agents. Nothing is sent, and a mention gives no access.
+
+**US11: The board works fully from the keyboard (Priority: P3).** The arrow keys, Home, and End move the focus between cards, and the page goes to the next and the previous card of the column.
+
+The scenarios of each story are in the change spec.
 
 ### Requirements
 
@@ -57,8 +67,12 @@ A card of the task board (0027 to 0030) holds a title, a plain-text note, a stat
 - **0090/FR-010** (US7): WHEN the person adds files to a card by the file picker, a drop, or a paste, THE SYSTEM SHALL keep each file only IF it is a regular file, its type is an allowed type by its name and, for images and PDF, by its content, it is at most 10 MB, the card then holds at most 20 attachments, and the office then holds at most 1 GB of attachments; IF a rule breaks, THEN THE SYSTEM SHALL keep nothing of that file and name the file and the rule; THE SYSTEM SHALL list each attachment with its name in visible form, type, size, author, and time; SHALL show an image inside the app with no script and nothing loaded from elsewhere, a text file (a `.md` file included) as plain text under 0016/FR-009 and never in the markdown frame of 0039, offer for a PDF to open it with the system program for its type or to save a copy, and offer for a zip file only to save a copy; SHALL NOT read or check the content of a text or zip file beyond its type; SHALL let the person remove an attachment after a confirmation; and SHALL NOT let an attachment added or removed change the card version or the changer of the card.
 - **0090/FR-011** (US7): THE SYSTEM SHALL keep each attachment in the data folder of the office, readable only by the OS user who owns the office, never in a working folder of an agent or in a repository (a copy that an agent gets under FR-012 is the agent's file, not the kept attachment); SHALL keep the place of a file independent of its name, so that no name, path part, or link in it changes where the file is kept; SHALL keep either the whole file or nothing; WHEN a card is deleted, SHALL delete its comments, activity, and attachment files, and the confirmation of 0029/FR-004 SHALL name the number of comments and attachments; and IF a kept file is missing, THEN THE SYSTEM SHALL show that the file is missing and let the person remove the entry.
 - **0090/FR-012** (US7): THE SYSTEM SHALL let a board agent, and the card assignee agent whatever its role, list the attachments of the card, add a regular file from inside its own working folder as an attachment under the rules of FR-010, and get a copy of an attachment, each under the holds of 0007 and the rate limit for board changes (each kept attachment and each copy one board change); THE SYSTEM SHALL put a copy only in the copy folder of the agent's working folder, which it makes when it is missing, under a name that it makes from the attachment id and the name in visible form with every path separator and every leading dot replaced, and SHALL answer the path; THE SYSTEM SHALL write nothing else in a working folder and nothing in a CLI's configuration (0001/FR-021); IF the file to add resolves outside the agent's working folder or is not a regular file, a part of the path to the copy (the copy folder included) is a link or is not a folder, a file of the copy's name exists, or the agent may not read the card (FR-008), THEN THE SYSTEM SHALL refuse it, write nothing, tell the agent the reason, and record the refusal. Every board agent and the card assignee agent can read every attachment of the card; the office does not scan an attachment for secret values.
+- **0090/FR-013** (US8): WHEN the person activates the value of the Status, Assignee, or Project row or the title in the card page, THE SYSTEM SHALL let the person change it in place, and SHALL keep each choice as one change under the rules of 0027/FR-007, 0029/FR-001, 0029/FR-002, and 0029/FR-005, with Escape restoring the value before the change.
+- **0090/FR-014** (US9): THE SYSTEM SHALL give the markdown editor a formatting toolbar for bold, italic, strikethrough, inline code, link, headings, lists, task list, quote, and code block, each with a keyboard shortcut and an accessible name, and a block list that opens on `/` at the start of a line, works with the arrow keys, Enter, and Escape, and announces the active choice.
+- **0090/FR-015** (US10): WHEN the person types `@` in a comment, THE SYSTEM SHALL offer the agents of the office by name; WHEN a comment with mentions is kept, by the person or by an agent, THE SYSTEM SHALL show each mention as the agent's name, keep the ids of the mentioned agents with the comment, and answer them in the agent read of the card (FR-008); and SHALL send nothing to a mentioned agent: no directive, no terminal input, no task text, no Needs you item, and no notification, and a mention SHALL give no access to a card.
+- **0090/FR-016** (US11): WHILE a card has focus, THE SYSTEM SHALL move focus with Up and Down to the previous and next card of the column, with Left and Right to the card at the nearest place of the previous and next column, and with Home and End to the first and last card of the column; and in the card page SHALL offer keys to show the previous and next card of the column, listed with the fixed widget keys of 0036.
 
-0090 also modifies entries of 0002, 0007, 0026, 0027, 0028, 0029, 0030, and 0061; the final text of those of the task board is in [Task board](task-board.md), and the others are in their own living files. The requirements FR-013 to FR-016 of 0090 (page extras) come with the later phase.
+0090 also modifies entries of 0002, 0007, 0026, 0027, 0028, 0029, 0030, and 0061; the final text of those of the task board is in [Task board](task-board.md), and the others are in their own living files.
 
 ### Preserved behaviors
 
@@ -130,7 +144,10 @@ The card keeps a comment count and an attachment count.
 - **0090/SC-008:** After a card is made, moved, its assignee changed by a board agent, its body edited, an attachment added and removed, and a comment removed, Activity holds 7 entries, newest first, each with the change, the actor, and the time, and the body entry holds no body text; a card made before this change starts with the "not kept" entry (1 of 1).
 - **0090/SC-009:** Of 6 attachments (PNG, JPEG, PDF, text, log, zip), 6 of 6 are kept and listed; the PNG and JPEG show inside the app, the text and log as plain text; a file of 10 MB plus 1 byte, a `.sh` file, an SVG, a `.png` whose content is not an image, the 21st file of a card, and a file past the office total are refused with the rule named (6 of 6) and leave 0 files in the data folder; a file named `../../x.png` is kept inside the attachment place (1 of 1).
 - **0090/SC-010:** An agent adds a file from its working folder (kept), and from a path outside it, through a link that points outside it, and from a named pipe (3 of 3 refused and recorded), and gets a copy of an attachment (1 of 1, in the copy folder, path in the answer, one activity entry); copies of attachments named `../x`, `.git/hooks/pre-commit`, and `.claude/settings.json` land in the copy folder under names with no separator and no leading dot (3 of 3), and 0 files change outside the copy folder; a copy that would overwrite a file and a copy whose copy folder is a link are refused (2 of 2); of 21 comments, attachments, and copies of one agent in 60 seconds the 21st is refused by the rate limit (1 of 1). Deleting a card with 3 comments and 2 attachments names "3 comments and 2 attachments" in the confirmation and leaves 0 of its files in the data folder.
+- **0090/SC-011:** With the keyboard alone, the person changes Status, Assignee, and Project in place (US8), makes a word bold with the toolbar and a line a task list with `/` (US9; the kept markdown holds `**word**` and a line that starts with `- [ ] `), mentions an agent (US10), and walks the board with the arrow keys, Home, and End (US11), each with 0 pointer actions; a posted comment that mentions 2 agents sends 0 directives, 0 terminal inputs, and 0 task text changes, and the agent read of the card answers both ids (2 of 2).
+- **0090/SC-012:** The tests of 0027, 0028, 0029, and 0030 pass with the modified entries, and the tests of 0002, 0007, 0026, 0039, and 0061 pass unchanged except for the rows of the modified entries; an agent comment and an agent body that hold a granted secret value are kept and answered with `[secret NAME]` (2 of 2); the export and the import results name comments, activity, and attachments as not carried (2 of 2).
 - **0090/SC-013:** A change of an open card by another window and by an agent shows in the page within 2 seconds (10 of 10 each); a file whose keeping fails half way (the disk full) leaves 0 bytes of it in the data folder (1 of 1); a kept file removed by hand shows as missing and its entry can be removed (1 of 1).
+- **0090/SC-014:** With a screen reader, the toolbar actions, the block list on `/`, and its active choice are announced by name (3 of 3 kinds); on a board of 3 columns with 5 cards each, Up, Down, Left, Right, Home, and End move focus as FR-016 says (6 of 6 keys), and the next and previous keys of the page show the next and previous card (2 of 2).
 
 ### Edge cases
 
@@ -162,12 +179,13 @@ The card keeps a comment count and an attachment count.
 | A card is deleted after an agent got copies of its attachments. | Boundary | The copies in the agent's copy folder stay; they are the agent's files, and the office does not delete them. |
 | The server is not reachable when the person posts a comment or adds a file. | Failure | The comment or file is not shown as kept; the typed text stays and the reason shows (0028/FR-002). |
 | The office restores a backup. | Boundary | Comments, activity, and attachments are not carried in this change, and the export and import results say so; the attachment total starts at 0 (A8, 0061/FR-008 as modified). |
+| A mentioned agent is renamed or deleted. | Boundary | The mention shows the name that the agent has now, or the name that it had with a note that it was deleted; nothing is sent (FR-015). |
 
 ### Assumptions
 
 - **0090/A1:** The body keeps the text rules of a note, with at most 8,192 characters, so the agent requests and the limits of 0027 stay. Long progress talk goes into comments.
 - **0090/A2:** A single line break shows as a line break (as on common code hosts), so that plain notes made before this change read as before without a rewrite (FR-006).
-- **0090/A3:** The editor shows formatting while the person types (a what-you-see editor) and keeps markdown text; a markdown source view is not part of this change. The library choice is in [research.md](../changes/active/0090-task-page/research.md). The plan checks that the editor keeps the marks of lines that the person did not touch; it cannot, and Notes from Deviations records that as a deviation of FR-004.
+- **0090/A3:** The editor shows formatting while the person types (a what-you-see editor) and keeps markdown text; a markdown source view is not part of this change. The library choice is in [research.md](../changes/archive/0090-task-page/research.md). The plan checks that the editor keeps the marks of lines that the person did not touch; it cannot, and Notes from Deviations records that as a deviation of FR-004.
 - **0090/A4:** The card page opens in the middle of the window over the board, as the dialogs of the app do (0045); the owner picks the final place from the mockup of the plan.
 - **0090/A5:** The card assignee agent may list the cards of which it is the assignee, and read only those cards and their comments, and add comments; it may not edit, move, or delete a card. Its comments reach every board agent, outside the agent tree of 0002; this is accepted, because the work of a task belongs on the task and the member still cannot change the card. Decision Q1.
 
@@ -175,6 +193,7 @@ The card keeps a comment count and an attachment count.
 - **0090/A7:** Comments, activity, and attachments of a card are read when its page opens, like the note today (0027 D6); `board.list` adds only the two counts and, for the person's windows, the start of the note (Notes from Deviations).
 - **0090/A8:** The office backup of 0061 does not carry comments, activity, or attachments in this change; a restored office has cards without them, and the export and import results tell the person so (0061/FR-008 as modified), so nothing is lost without notice. A later format version of the backup carries them; it is a follow-up item of this change.
 - **0090/A9:** An attached image shows in the Attachments section, not inside the body; a link from the body to an attachment is a later change.
+- **0090/A10:** A mention sends nothing to the mentioned agent. A directive from a comment would set the agent's task text (0011/FR-002) and would need a person sender that the directive rules of 0012 do not have, and a directive from an agent's comment would pass the tree rules of 0002. The person who wants an agent to act sends a directive as today.
 - **0090/A11:** Times show as relative text ("5 minutes ago") with the full date and time for assistive technology and on hover.
 - **0090/A12:** Text that an agent writes on the board is cleaned of secret values before it is kept (0026/FR-012 as modified).
 - **0090/A13:** The copy folder is a fixed folder of the working folder, so that a copy never lands in a CLI's configuration, a repository's own data, or a file that the agent did not ask for; the agent asks for the copy, and the copy is the agent's file from then on.
@@ -192,10 +211,12 @@ The card keeps a comment count and an attachment count.
 - Notifications and Needs you items for comments (PB-2; decision Q4).
 - Split: proposed 0090 (card, page, and markdown body: US1 to US4), 0091 (comments and activity: US5, US6), 0092 (attachments: US7), and 0093 (page extras: US8 to US11), shipped in that order; kept as one at the owner's request for one spec with stories that ship in phases. The plan ships one phase per pull request in the order P1 (US1 to US4), P2 (US5, US6), P2 (US7), P3 (US8 to US11).
 
-The Out of scope lines of the later phases are added with them.
+- A directive, a notification, or access to a card from a mention (FR-015, A10).
 
 ### Notes from Deviations
 
+- **Deviation 5 (FR-015):** an edit of a comment keeps the mention of an agent that was deleted since, as the edge case of a deleted agent asks; the plan kept only the ids of agents that exist. A new comment still keeps only the ids of agents that exist.
+- The formatting toolbar and its keys: Bold `Ctrl+B`, Italic `Ctrl+I`, Strikethrough `Ctrl+Alt+X`, Inline code `Ctrl+E`, Link `Ctrl+K`, H1 to H3 heading `Ctrl+Alt+1` to `Ctrl+Alt+3`, Numbered list `Ctrl+Alt+7`, Bullet list `Ctrl+Alt+8`, Task list `Ctrl+Alt+9`, Quote `Ctrl+Shift+B`, Code block `Ctrl+Alt+C`; on macOS `Cmd` stands for `Ctrl`. A comment has the toolbar and no list on `/`.
 - **0090/FR-004, Deviation 1:** an edit of the body may rewrite the marks of lines that the person did not touch; an untouched body is never sent and stays byte for byte. Found by the plan checks: the pinned editor has no `preserveSource` option. The rewrite covers marks only: in the round trip of 30 texts, no run of letters was lost.
 - **0090/FR-002, A7, Deviation 4:** the board list and the card change event carry `body_start`, the first 300 characters of the note, cut on a character boundary, for the person's windows only; the full note stays out of the list, and the agent `board.list` and its answers do not change (0090/PB-5: a field is only added). Reason: FR-002 asks for an excerpt on each card, and the list carried no note to make it from. Decided on the owner's behalf, 2026-12-20.
 - **0090/FR-009, Deviation 3:** the activity of a card keeps only its last 500 entries; older entries, its creation entry included, are removed, and the card page says "Older entries were removed; the last 500 are shown." when that happened. Accepted by the plan gate on the owner's behalf, 2026-12-20. Reason: storage stays bounded under the rate limit for agent board changes, and the page shows at most 500 entries anyway.
@@ -206,4 +227,4 @@ The Out of scope lines of the later phases are added with them.
 
 Each line is a change that was folded into this file, with the date its spec was archived.
 
-- 0090-task-page - 2026-12-20 - phase P1 (FR-001 to FR-006) and phase P2 for comments, activity, and attachments (FR-007 to FR-012); the change is not archived yet, and the phase P3 follows; modified entries of 0027, 0028, 0029, and 0030, whose final text is in [Task board](task-board.md), and of 0002, 0007, 0026, and 0061, in their own living files
+- 0090-task-page - 2026-12-22 - all requirements (FR-001 to FR-016); modified entries of 0027, 0028, 0029, and 0030, whose final text is in [Task board](task-board.md), and of 0002, 0007, 0026, and 0061, in their own living files

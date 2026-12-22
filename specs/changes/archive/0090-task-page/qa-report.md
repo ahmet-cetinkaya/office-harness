@@ -332,3 +332,72 @@ Notes:
 - The first run showed the PDF copy still there after the app ended. The harness had killed the app. A normal close of the window removes the copy, so this was a harness fault; a killed app leaves the copy until the next start.
 - The Activity entry of an agent copy shows the name of the copy, which starts with the long id. It is correct but hard to read.
 - Only the Light theme was looked at.
+
+## P3 page extras: automated checks (T20)
+
+Run on the tree of the commit that adds this section, unless the row names another state. The Rust code did not change after 6ba722d.
+
+| Check | Status | Observable |
+| --- | --- | --- |
+| `cargo fmt --all --check` | PASS | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` (1.100) | PASS | exit 0 |
+| `scripts/check-boundaries.sh` | PASS | exit 0 |
+| Tests of the four board crates on 6ba722d | PASS | 94, 51, 63, and 57 passed |
+| `board_agent_comments` on 6ba722d | PASS | 12 passed; holds the mention that is kept, the one that is dropped, and the one that gives no access |
+| `bun run check`, `bun run lint`, `bun run format:check` | PASS | 0 errors, 0 warnings |
+| `bun test src` | PASS | 0 fail |
+| Board end-to-end specs, before the last fix | PASS but one | 273 passed, 1 failed: the new test of the window that shifts, whose first fix did not work |
+| End-to-end specs of the page extras, the markdown, the comments, and the window, after the last fix | PASS | 257 passed |
+
+Not run here: `cargo test --workspace` and one full desktop end-to-end run on this state. CI runs both.
+
+## P3 page extras: hands-on (T21)
+
+Hands-on in the real desktop app, a development build of this state, started through WebDriver on a private virtual display, with scratch home and data folders, a private server, and stub agent programs. No real agent ran. The stories US1 to US7 were run by hand in the phases above and not again here. The harness is private and not committed.
+
+**Result: 14 PASS, 0 FAIL.**
+
+| Row | Result | Observable |
+| --- | --- | --- |
+| US11/S1 Down, Up, Right, Left, Home, End | PASS | 6 of 6 keys focus the expected card |
+| US11/S2 next and previous card in the page | PASS | `Alt+PageDown` and `Alt+PageUp` change the card; after Close the shown card has the focus |
+| End on a long column | PASS | The board scrolls, the window stays in place |
+| Unsaved comment, title, and body | PASS | The page asks before it steps to another card or closes; Escape keeps the text; Discard goes on |
+| US8/S1 Status, Assignee, Project in their rows | PASS | Three changes, version 1 to 4, body unchanged, one activity entry each |
+| US8 Escape on the list of a row | PASS | The value and the page stay |
+| US8/S2 title | PASS | Enter keeps it, Escape restores it |
+| US9/S1 bold | PASS | By the toolbar and by `Ctrl+B`, keyboard alone; kept `**word** plain **key**` |
+| US9/S2 block list | PASS | Active choice spoken; Escape keeps `/` and the page; `/task` keeps `- [ ] buy milk` |
+| US10/S1 list on `@` | PASS | 4 of 4 agents offered; "oth" leaves "Other Member" |
+| US10/S2 posted mention | PASS | Names shown; the assignee reads 2 ids; 0 changed task texts, Needs you items, notifications, and agent actions |
+| US10/S3 no access | PASS | The mentioned member is refused on the board as before |
+| Renamed agent | PASS | The kept mentions show the name of now |
+| Edit form at 365 px, Dark | PASS | No sideways scroll |
+
+Found by this run and fixed:
+
+- A list line was kept as `* [ ] buy milk`; SC-011 asks for `- [ ] `. The end-to-end test accepted both marks. The editor now writes `-`, and the test asks for it.
+- Focus on a card below the window scrolled the whole window and hid its top. Hidden labels stretched the frame of the window, which script and focus could still scroll. The fault is older than this phase, but the new keys make it easy to reach. The frame can no longer scroll; the new test failed on the old code.
+
+Found and left:
+
+- The scroll bar of the board is drawn over the open card page in the Linux web view. It was there before this phase (it shows in the pictures of P2), and only the drawing is affected. It was seen with software rendering on a virtual display; a real display was not checked.
+
+One run in between failed in 7 rows because the driver clicked the wrong card: it does not count the zoom of the page. That was a fault of the harness; the run above clicks at the drawn place.
+
+## Decisions taken for the owner
+
+Each was decided on the owner's behalf; the owner may overturn any of them.
+
+| Decision | What it means |
+| --- | --- |
+| Who may post (Q1) | CEO and team lead agents on every card; another agent only on the card that is assigned to it |
+| Files (Q2) | Images, PDF, text files, and zip; 10 MiB each, 20 for a card, 1 GiB for the office; a zip can only be saved |
+| Editor (Q3) | The person sees the formatted text; the office keeps markdown |
+| Agent comments (Q4) | They never reach Needs you |
+| Old notes (Q5) | Read as markdown, not rewritten |
+| Backup (A8) | Comments, activity, and attachments are not in the backup, and the export and the import say so; carrying them is a follow-up |
+| Marks of untouched lines (Deviation 1) | An edit of the body may change list marks and blank lines of other lines; no text is lost |
+| Activity (Deviation 3) | The last 500 entries of a card are kept |
+| Excerpt (Deviation 4) | The board list carries the first 300 characters of a body, for the person only |
+| Mention of a deleted agent (Deviation 5) | It stays when the comment is edited, with a note that the agent was deleted |
