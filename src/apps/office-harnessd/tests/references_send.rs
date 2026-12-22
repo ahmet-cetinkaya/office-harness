@@ -53,7 +53,7 @@ const OUTCOME_LIMIT: Duration = Duration::from_secs(60);
 
 /// A run that works until the marker `go` exists, then shows its input line
 /// and keeps what is typed to it.
-const WORKS_THEN_TAKES_THE_LINE: &str = "R=RECORDS\nwhile [ ! -e \"$R/go\" ]; do echo tick; sleep 0.1; done\necho ready; stty raw echo; cat >> \"$R/typed\"\n";
+const WORKS_THEN_TAKES_THE_LINE: &str = "R=RECORDS\nwhile [ ! -e \"$R/go\" ]; do n=$((n+1)); echo tick $n; sleep 0.1; done\necho ready; stty raw echo; cat >> \"$R/typed\"\n";
 
 /// A run that shows a yes-or-no question until `go` exists, notes what
 /// reached it meanwhile, then clears the question and shows its input line.
@@ -613,7 +613,7 @@ async fn a_restart_keeps_the_entry_and_its_outcome_names_the_same_entry() {
     let body = recording_body(
         office.records_path(),
         &format!(
-            "cd {}\nif [ \"$1\" = --resume ]; then echo ready; stty raw echo; cat >> typed; else while :; do echo tick; sleep 0.1; done; fi\n",
+            "cd {}\nif [ \"$1\" = --resume ]; then echo ready; stty raw echo; cat >> typed; else while :; do n=$((n+1)); echo tick $n; sleep 0.1; done; fi\n",
             office.records_path().display()
         ),
     );
