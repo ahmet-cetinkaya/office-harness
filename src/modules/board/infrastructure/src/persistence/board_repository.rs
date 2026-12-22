@@ -503,8 +503,9 @@ impl BoardStore for BoardRepository {
         &self,
         id: CommentId,
         text: &CommentText,
+        mention_ids: &[String],
     ) -> Result<Option<Comment>, BoardApplicationError> {
-        comment_rows::edit(&self.connection(), id, text)
+        comment_rows::edit(&self.connection(), id, text, mention_ids)
     }
 
     fn delete_comment(

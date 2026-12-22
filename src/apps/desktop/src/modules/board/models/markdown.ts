@@ -4,6 +4,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { LINE_BREAKS } from "../../agent";
+import { mentionedAgentId } from "./mention";
 import { visibleBodyText } from "./visible-body-text";
 
 type Tree = ReturnType<typeof fromMarkdown>;
@@ -32,6 +33,8 @@ export type PageNode =
       children: PageNode[];
     }
   | { type: "link"; address: string; children: PageNode[] }
+  // An agent by its id and the name that the text holds for it.
+  | { type: "mention"; agentId: string; name: string }
   | { type: "list"; ordered: boolean; start: number; children: PageNode[] }
   // The marker of a task list item as written (`[ ]`, `[x]`, or `[X]`), or null.
   | { type: "listItem"; marker: string | null; children: PageNode[] }
@@ -70,18 +73,37 @@ export function allowedAddress(address: string): string | null {
   return hasAllowedScheme(stripped) ? stripped : null;
 }
 
+/** The text that a tree was parsed from, and the agents that it mentions. */
+interface Source {
+  text: string;
+  mentionIds: readonly string[];
+}
+
+const NAME_SIGN = /^@/;
+
+function mentionNode(
+  address: string,
+  label: PageNode[],
+  source: Source,
+): PageNode | null {
+  const agentId = mentionedAgentId(address);
+  if (agentId === null || !source.mentionIds.includes(agentId)) return null;
+  const name = plainTextOf(label).replace(NAME_SIGN, "");
+  return { type: "mention", agentId, name };
+}
+
 function text(value: string): PageNode {
   return { type: "text", value };
 }
 
 function sourceText(
   node: SyntaxNode | InlineSyntaxNode,
-  source: string,
+  source: Source,
 ): PageNode {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
   if (start === undefined || end === undefined) return text("");
-  return text(source.slice(start, end));
+  return text(source.text.slice(start, end));
 }
 
 // A single line break shows as a line break (0090/A2).
@@ -122,12 +144,12 @@ function withoutLinks(nodes: PageNode[]): PageNode[] {
   });
 }
 
-function taskMarkerOf(node: SyntaxNode, source: string): string | null {
+function taskMarkerOf(node: SyntaxNode, source: Source): string | null {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
   if (node.type !== "listItem" || node.checked == null) return null;
   if (start === undefined || end === undefined) return null;
-  return TASK_MARKER.exec(source.slice(start, end))?.[1] ?? null;
+  return TASK_MARKER.exec(source.text.slice(start, end))?.[1] ?? null;
 }
 
 function codeInfo(
@@ -138,11 +160,11 @@ function codeInfo(
   return info === "" ? null : info;
 }
 
-function inlineNodes(nodes: InlineSyntaxNode[], source: string): PageNode[] {
+function inlineNodes(nodes: InlineSyntaxNode[], source: Source): PageNode[] {
   return nodes.flatMap((node) => inlineNode(node, source));
 }
 
-function inlineNode(node: InlineSyntaxNode, source: string): PageNode[] {
+function inlineNode(node: InlineSyntaxNode, source: Source): PageNode[] {
   switch (node.type) {
     case "text":
       return textWithBreaks(node.value);
@@ -165,6 +187,8 @@ function inlineNode(node: InlineSyntaxNode, source: string): PageNode[] {
       if (address !== null) {
         return [{ type: "link", address, children: withoutLinks(children) }];
       }
+      const mention = mentionNode(node.url, children, source);
+      if (mention !== null) return [mention];
       // An autolink literal has no position: its children are its text.
       return node.position === undefined
         ? children
@@ -179,13 +203,13 @@ function inlineNode(node: InlineSyntaxNode, source: string): PageNode[] {
 
 function blockNodes(
   nodes: SyntaxNode[],
-  source: string,
+  source: Source,
   depth: number,
 ): PageNode[] {
   return nodes.map((node) => blockNode(node, source, depth));
 }
 
-function blockNode(node: SyntaxNode, source: string, depth: number): PageNode {
+function blockNode(node: SyntaxNode, source: Source, depth: number): PageNode {
   if (depth >= MAX_NESTING) {
     return { type: "paragraph", children: [sourceText(node, source)] };
   }
@@ -246,17 +270,25 @@ function blockNode(node: SyntaxNode, source: string, depth: number): PageNode {
  * source is the text the tree was parsed from: a node outside the allowlist
  * shows as the text it was written as.
  */
-export function toPageNodes(tree: Tree, source: string): PageNode[] {
-  return blockNodes(tree.children, source, 0);
+export function toPageNodes(
+  tree: Tree,
+  text: string,
+  mentionIds: readonly string[] = [],
+): PageNode[] {
+  return blockNodes(tree.children, { text, mentionIds }, 0);
 }
 
-/** The page nodes of a body. */
-export function parseMarkdown(body: string): PageNode[] {
+/** The page nodes of a body or a comment. Only an id in `mentionIds`, which
+ * the office keeps with a comment, makes a mention (0090/D15). */
+export function parseMarkdown(
+  body: string,
+  mentionIds: readonly string[] = [],
+): PageNode[] {
   const tree = fromMarkdown(body, {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
   });
-  return toPageNodes(tree, body);
+  return toPageNodes(tree, body, mentionIds);
 }
 
 function plainText(node: PageNode): string {
@@ -265,6 +297,8 @@ function plainText(node: PageNode): string {
     case "inlineCode":
     case "codeBlock":
       return node.value;
+    case "mention":
+      return `@${node.name}`;
     case "break":
       return " ";
     case "thematicBreak":

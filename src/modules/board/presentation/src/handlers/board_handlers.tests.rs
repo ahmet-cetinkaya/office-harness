@@ -368,12 +368,14 @@ impl BoardStore for MemoryCards {
         &self,
         id: CommentId,
         text: &CommentText,
+        mention_ids: &[String],
     ) -> Result<Option<Comment>, BoardApplicationError> {
         let mut comments = self.comments.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(comment) = comments.iter_mut().find(|comment| comment.id == id) else {
             return Ok(None);
         };
         comment.text = text.clone();
+        comment.mention_ids = mention_ids.to_vec();
         comment.edited_at = Some(STORED_AT);
         Ok(Some(comment.clone()))
     }
@@ -571,8 +573,8 @@ fn handlers_with_files(
         update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
         delete: DeleteCard::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),
-        add_comment: AddComment::new(Arc::clone(&store), lock.clone()),
-        edit_comment: EditComment::new(Arc::clone(&store), lock.clone()),
+        add_comment: AddComment::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
+        edit_comment: EditComment::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
         delete_comment: DeleteComment::new(Arc::clone(&store), lock.clone()),
         read_attachment: ReadAttachment::new(Arc::clone(&store), Arc::clone(&files)),
         begin_upload: BeginUpload::new(Arc::clone(&store), Arc::clone(&files), lock.clone()),

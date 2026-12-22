@@ -1,0 +1,11 @@
+     + 1 command
+
+     The build is done.
+
+     Build · model · 16.0s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · model
+  ~/work                       shift+tab agents  ctrl+p commands

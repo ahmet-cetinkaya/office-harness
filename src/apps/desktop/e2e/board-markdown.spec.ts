@@ -556,7 +556,7 @@ test("the toolbar formats the selected text as markdown (0090/FR-004)", async ({
   await editor.click();
   await page.keyboard.type("strong");
   await page.keyboard.press("Shift+Home");
-  await page.locator('.milkdown-toolbar [aria-label="Bold"]').click();
+  await card.getByRole("button", { name: "Bold" }).click();
   await save(card);
 
   expect(await keptNote(page)).toBe("**strong**");

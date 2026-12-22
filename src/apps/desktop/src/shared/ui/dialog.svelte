@@ -15,6 +15,11 @@
     /** "large" is for a dialog of several steps; "wide" is for one that holds
      * a working view, such as a file tree. */
     size?: "normal" | "large" | "wide";
+    /** Shown in the place of the title while the person changes it; the title
+     * stays the name of the dialog. */
+    titleField?: Snippet;
+    /** A control beside the title, such as the one that changes it. */
+    titleAction?: Snippet;
     /** The body; its actions go in a `DialogFooter` at its end (0045). */
     children: Snippet;
   }
@@ -25,6 +30,8 @@
     initialFocus = null,
     isTitleFocused = false,
     size = "normal",
+    titleField,
+    titleAction,
     children,
   }: Props = $props();
 
@@ -124,10 +131,16 @@ the whole dialog scrolls as one (0045/FR-003). -->
         bind:this={heading}
         id={titleId}
         tabindex={isTitleFocused ? -1 : undefined}
-        class="flex-1 text-[17px] outline-none! font-[650] [overflow-wrap:anywhere]"
+        class={titleField === undefined
+          ? "flex-1 text-[17px] outline-none! font-[650] [overflow-wrap:anywhere]"
+          : "sr-only"}
       >
         {title}
       </h2>
+      {#if titleField !== undefined}
+        <div class="flex-1">{@render titleField()}</div>
+      {/if}
+      {@render titleAction?.()}
       {#if onclose !== undefined}
         <button
           type="button"

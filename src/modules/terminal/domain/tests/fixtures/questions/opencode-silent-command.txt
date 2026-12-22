@@ -1,0 +1,12 @@
+  ┃  go on
+  ┃
+
+     ⠦ Running command…
+
+     Press ctrl+b to move running work to the background
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · model
+   ⬝⬝⬝⬝⬝⬝⬝⬝ esc interrupt

@@ -9,8 +9,9 @@ use board_domain::{
 
 use super::BoardLock;
 use super::create_card::request_key_rule;
+use super::kept_mentions::kept_mentions;
 use crate::common::errors::BoardApplicationError;
-use crate::common::interfaces::BoardStore;
+use crate::common::interfaces::{BoardStore, OfficeDirectory};
 use crate::common::models::NewComment;
 
 /// A comment that the person or an agent adds to a card.
@@ -19,7 +20,6 @@ pub struct AddCommentInput {
     pub card_id: CardId,
     pub text: String,
     pub author: CommentAuthor,
-    pub mention_ids: Vec<String>,
     /// The agent that must hold the card as its assignee when the comment is
     /// kept, checked under the board lock; `None` binds no one.
     pub required_assignee: Option<String>,
@@ -41,13 +41,22 @@ pub struct Added {
 #[derive(Clone)]
 pub struct AddComment {
     store: Arc<dyn BoardStore>,
+    directory: Arc<dyn OfficeDirectory>,
     lock: BoardLock,
 }
 
 impl AddComment {
     #[must_use]
-    pub fn new(store: Arc<dyn BoardStore>, lock: BoardLock) -> Self {
-        Self { store, lock }
+    pub fn new(
+        store: Arc<dyn BoardStore>,
+        directory: Arc<dyn OfficeDirectory>,
+        lock: BoardLock,
+    ) -> Self {
+        Self {
+            store,
+            directory,
+            lock,
+        }
     }
 
     /// A key that the card already holds answers with that comment and keeps
@@ -83,12 +92,13 @@ impl AddComment {
         if card.comment_count >= COMMENT_CAP {
             return Err(BoardApplicationError::CommentCapReached { cap: COMMENT_CAP });
         }
+        let mention_ids = kept_mentions(&*self.directory, &text, &[])?;
         let comment = self.store.add_comment(&NewComment {
             id: CommentId::generate(),
             card_id: input.card_id,
             text,
             author: input.author.clone(),
-            mention_ids: input.mention_ids.clone(),
+            mention_ids,
             request_key: input.request_key.clone(),
         })?;
         Ok(Added {

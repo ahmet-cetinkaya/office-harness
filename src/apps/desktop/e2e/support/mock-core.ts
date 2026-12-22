@@ -705,6 +705,8 @@ declare global {
         commentAsAgent(cardId: string, agentName: string, text: string): string;
         /** Another window of the person comments on a card. Returns the id. */
         commentElsewhere(cardId: string, text: string): string;
+        /** Another window deletes a comment: its events are sent. */
+        deleteCommentElsewhere(commentId: string): void;
         /** Another window moves a card: the card changes and its event is sent. */
         moveElsewhere(cardId: string, status: string): void;
         /** An agent changes a card: its changer is that agent, and its event is sent. */
@@ -1137,6 +1139,16 @@ export async function installMockCore(
     };
     const TINY_PNG_BASE64 =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    /** As the server reads them, for ids that no bracket or escape splits. The
+     * mock keeps the id of a gone agent too, as a comment of before its delete
+     * does. */
+    const mentionedAgentIds = (text: string): string[] => [
+      ...new Set(
+        [...text.matchAll(/\[@[^\]]*\]\(mention:([^)]+)\)/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    ];
     const attachmentKindOf = (name: string): string | null => {
       const dot = name.lastIndexOf(".");
       if (dot <= 0) return null;
@@ -1281,7 +1293,7 @@ export async function installMockCore(
                 },
           created_at: comment.createdAt ?? Date.now(),
           edited_at: comment.editedAt ?? null,
-          mention_ids: [],
+          mention_ids: mentionedAgentIds(comment.text),
         });
       }
       for (const attachment of seed.attachments ?? []) {
@@ -3610,7 +3622,7 @@ export async function installMockCore(
         author,
         created_at: Date.now(),
         edited_at: null,
-        mention_ids: [],
+        mention_ids: mentionedAgentIds(text),
       };
       office.boardComments.push(comment);
       keepCommentCount(row);
@@ -3636,6 +3648,7 @@ export async function installMockCore(
       }
       comment.text = String(fields.text);
       comment.edited_at = Date.now();
+      comment.mention_ids = mentionedAgentIds(comment.text);
       publishBoardComment(comment);
       return { comment };
     };
@@ -6840,6 +6853,9 @@ export async function installMockCore(
           },
           commentElsewhere: (cardId: string, text: string) =>
             addBoardComment(cardId, text, { kind: "person" }).id,
+          deleteCommentElsewhere: (commentId: string) => {
+            deleteCommentRequest({ comment_id: commentId });
+          },
           moveElsewhere: (cardId: string, status: string) => {
             const row = findBoardCard(cardId);
             moveBoardCard(row, status);

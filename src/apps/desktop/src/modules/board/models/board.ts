@@ -193,6 +193,8 @@ export interface Comment {
   createdAt: number | null;
   /** When the person last edited it, or null when it was never edited. */
   editedAt: number | null;
+  /** The agents that the text mentions, as the office keeps them. */
+  mentionIds: string[];
 }
 
 export type ActivityKind =
@@ -277,7 +279,13 @@ export function readComment(value: unknown): Comment | null {
     author,
     createdAt: timeOf(value.created_at),
     editedAt: timeOf(value.edited_at),
+    mentionIds: readIds(value.mention_ids),
   };
+}
+
+function readIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is string => typeof id === "string");
 }
 
 /** The comments of a list, in the order sent; malformed ones are left out. */
