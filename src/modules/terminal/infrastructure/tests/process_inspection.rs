@@ -17,6 +17,7 @@ use terminal_infrastructure::services::SystemProcessInspector;
 
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 const SHORT_WAIT: Duration = Duration::from_millis(200);
+const FIXTURE: &str = env!("CARGO_BIN_EXE_terminal-fixture");
 /// Longer than a whole second, the start time unit on macOS, so two children
 /// with the same command never start in the same tick.
 const START_GAP: Duration = Duration::from_millis(1_100);
@@ -28,7 +29,7 @@ struct Sleeper(Child);
 
 impl Sleeper {
     fn start() -> Self {
-        let child = Command::new(env!("CARGO_BIN_EXE_terminal-fixture"))
+        let child = Command::new(FIXTURE)
             .arg("sleep")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -39,16 +40,17 @@ impl Sleeper {
         sleeper
     }
 
-    /// A new process has an empty command line for a moment while the kernel
-    /// sets up its image, and an empty line is not readable. The sweep never
-    /// meets this on a leftover; a test that reads a child at once does.
+    /// While the kernel sets up the image of a new process, its command line
+    /// is empty, which is not readable, or still holds the text of its parent.
+    /// The sweep never meets this on a leftover; a test that reads a child at
+    /// once does.
     fn wait_until_readable(&self) {
         let inspector = SystemProcessInspector::new();
         let deadline = Instant::now() + READABLE_WAIT;
         while inspector
             .open(self.pid())
             .and_then(|handle| handle.identity())
-            .is_err()
+            .map_or(true, |identity| !shows_the_fixture(&identity))
         {
             assert!(Instant::now() < deadline, "the child never became readable");
             thread::sleep(POLL_INTERVAL);
@@ -106,6 +108,11 @@ fn open(inspector: &SystemProcessInspector, child: &Sleeper) -> Box<dyn ProcessH
     inspector
         .open(child.pid())
         .expect("the child can be opened")
+}
+
+fn shows_the_fixture(identity: &ProcessIdentity) -> bool {
+    let line = identity.command_display.trim_start_matches('"');
+    line.starts_with(FIXTURE)
 }
 
 fn identity_of(handle: &dyn ProcessHandle) -> ProcessIdentity {
