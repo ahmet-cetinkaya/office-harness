@@ -61,13 +61,16 @@ fn the_page_holds_the_card_and_its_comments_oldest_first() {
         request_key: "key-1".to_owned(),
     })
     .expect("create");
-    let add = AddComment::new(store.clone(), BoardLock::default());
+    let add = AddComment::new(
+        store.clone(),
+        MemoryDirectory::shared(),
+        BoardLock::default(),
+    );
     for text in ["first", "second"] {
         add.run(&AddCommentInput {
             card_id: created.card.id,
             text: text.to_owned(),
             author: CommentAuthor::Person,
-            mention_ids: Vec::new(),
             required_assignee: None,
             request_key: None,
         })

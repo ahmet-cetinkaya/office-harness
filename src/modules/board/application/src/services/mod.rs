@@ -12,6 +12,7 @@ mod delete_comment;
 mod edit_comment;
 mod finish_upload;
 mod get_card;
+mod kept_mentions;
 mod leftover_files;
 mod link_check;
 mod list_board;

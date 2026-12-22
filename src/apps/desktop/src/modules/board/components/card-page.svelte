@@ -6,6 +6,7 @@
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { FIELD_CLASS } from "$shared/ui/field-class";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import type { FieldFailure } from "../../../core/api";
@@ -16,7 +17,6 @@
   } from "../models/attachment";
   import {
     changerText,
-    columnLabel,
     COLUMNS,
     EDIT_NOT_CONFIRMED_HINT,
     timeLook,
@@ -25,7 +25,9 @@
     withoutComment,
     type ActivityEntry,
     type Card,
+    type CardStatus,
     type CardDetails,
+    type CardEdit,
     type Comment,
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
@@ -42,6 +44,7 @@
   } from "../state/board-controller";
   import ActivityList from "./activity-list.svelte";
   import AttachmentSection from "./attachment-section.svelte";
+  import CardPropertySelect from "./card-property-select.svelte";
   import CommentSection from "./comment-section.svelte";
   import MarkdownEditor from "./markdown-editor.svelte";
   import MarkdownView from "./markdown-view.svelte";
@@ -51,6 +54,8 @@
     id: string;
     name: string;
   }
+
+  type PageStep = "up" | "down";
 
   interface Props {
     controller: BoardController;
@@ -69,6 +74,10 @@
     /** The board's live region, which this dialog holds while it is open. */
     announcer: Snippet;
     ondelete: () => void;
+    /** Tells whether the column has a card that way. */
+    canStep: (step: PageStep) => boolean;
+    /** Shows the previous ("up") or the next ("down") card of the column. */
+    onstep: (step: PageStep) => void;
     onclose: () => void;
   }
 
@@ -84,6 +93,8 @@
     assigneeName,
     announcer,
     ondelete,
+    canStep,
+    onstep,
     onclose,
   }: Props = $props();
 
@@ -101,7 +112,7 @@
   }
 
   /** What the person was doing when the discard question came up. */
-  type DiscardTarget = "close" | "cancel" | "edit";
+  type DiscardTarget = "close" | "cancel" | "edit" | "delete" | PageStep;
 
   /** One change to the comments, the attachments, or the activity that
    * arrived or was kept. */
@@ -162,6 +173,7 @@
   let editForm = $state<HTMLFormElement | null>(null);
   let editButton = $state<HTMLButtonElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
+  let copyButton = $state<HTMLButtonElement | null>(null);
 
   // The body is read when the page opens (0027 D6) and again when the card
   // changed elsewhere. A late answer of an earlier read is dropped.
@@ -295,6 +307,21 @@
     { value: NO_LINK, label: "No assignee" },
     ...agents.map((item) => ({ value: item.id, label: item.name })),
   ]);
+  type Option = { value: string; label: string };
+  // A link to an archived agent, or to one that left the list, is still shown
+  // by the name that the card has for it.
+  const withCurrent = (
+    options: Option[],
+    id: string | null,
+    name: string | null,
+  ): Option[] =>
+    id === null || name === null || options.some((item) => item.value === id)
+      ? options
+      : [...options, { value: id, label: name }];
+  const linkValue = (id: string | null, name: string | null): string =>
+    id === null || name === null ? NO_LINK : id;
+  const linkOf = (value: string): string | null =>
+    value === NO_LINK ? null : value;
   const errorId = (field: string): string | undefined =>
     problems.some((item) => item.field === field)
       ? `${uid}-error-${field}`
@@ -305,24 +332,49 @@
   // True only after the person changed the document of the editor, so a body
   // that was not touched is never sent and stays byte for byte (0090/FR-004).
   let isBodyChanged = $state(false);
-  // The boxes of the comment section that hold typed text. They unmount with
-  // the read view, so none is left once the edit form opens.
-  let draftBoxIds = $state<string[]>([]);
-  const hasCommentDraft = $derived(draftBoxIds.length > 0);
+  // The typed text of the comment boxes that hold any. They unmount with the
+  // read view, so none is left once the edit form opens.
+  let commentDrafts = $state<{ boxId: string; text: string }[]>([]);
+  const hasCommentDraft = $derived(commentDrafts.length > 0);
 
-  function changeCommentDraft(boxId: string, hasDraft: boolean): void {
-    const others = draftBoxIds.filter((known) => known !== boxId);
-    draftBoxIds = hasDraft ? [...others, boxId] : others;
+  function changeCommentDraft(boxId: string, text: string | null): void {
+    // A card that was deleted elsewhere takes the boxes with it; their text
+    // stays here for "Copy text".
+    if (card === null) return;
+    const others = commentDrafts.filter((known) => known.boxId !== boxId);
+    commentDrafts = text === null ? others : [...others, { boxId, text }];
   }
 
+  /** The title while the person changes it in its place, and the version that
+   * the change started from, so a change of another window is not lost. */
+  interface TitleEdit {
+    text: string;
+    opening: string;
+    expectedVersion: number;
+  }
+  let titleEdit = $state<TitleEdit | null>(null);
+  let titleInput = $state<HTMLInputElement | null>(null);
+  let titleEditButton = $state<HTMLButtonElement | null>(null);
+
+  const hasUnsavedTitle = $derived(
+    titleEdit !== null && titleEdit.text !== titleEdit.opening,
+  );
   const hasUnsavedEdit = $derived(
-    edit !== null &&
-      Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged)).length >
-        0,
+    hasUnsavedTitle ||
+      (edit !== null &&
+        Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged))
+          .length > 0),
+  );
+  const isTextCopied = $derived(copyStatus === COPIED_TEXT);
+  // The text of a deleted card is safe once the clipboard has it.
+  const hasTextToLose = $derived(
+    (hasUnsavedEdit || hasCommentDraft) && !(card === null && isTextCopied),
   );
 
   async function focusEditField(): Promise<void> {
     await tick();
+    if (card === null) return copyButton?.focus();
+    if (titleEdit !== null) return titleInput?.focus();
     editForm?.querySelector("input")?.focus();
   }
 
@@ -338,6 +390,7 @@
       agents.map((item) => item.id),
     );
     edit = { opening, draft: { ...opening }, expectedVersion: details.version };
+    titleEdit = null;
     isBodyChanged = false;
     problems = [];
     message = null;
@@ -349,6 +402,76 @@
     problems = [];
     message = null;
     void focusEditButton();
+  }
+
+  // A change of one field in its place is one change of the card, and never
+  // sends another field (0090/FR-013).
+  async function keepField(
+    expectedVersion: number,
+    change: CardEdit,
+  ): Promise<boolean> {
+    problems = [];
+    message = null;
+    const outcome = await controller.updateCard(
+      cardId,
+      expectedVersion,
+      change,
+    );
+    if (outcome.saved) followOwnChange(outcome.card.version);
+    else showFailure(outcome);
+    return outcome.saved;
+  }
+
+  // A row that the person changes while the title is open must not make the
+  // title a conflict. Only the version right after the one that the title saw
+  // is followed, so a change of another window is still refused.
+  function followOwnChange(version: number): void {
+    if (titleEdit?.expectedVersion !== version - 1) return;
+    titleEdit.expectedVersion = version;
+  }
+
+  async function beginTitleEdit(current: Card): Promise<void> {
+    // The person chose the title over the edit form that waits for the read.
+    isEditWanted = false;
+    titleEdit = {
+      text: current.title,
+      opening: current.title,
+      expectedVersion: current.version,
+    };
+    await tick();
+    titleInput?.select();
+  }
+
+  async function endTitleEdit(): Promise<void> {
+    titleEdit = null;
+    problems = [];
+    message = null;
+    await tick();
+    titleEditButton?.focus();
+  }
+
+  async function keepTitle(): Promise<void> {
+    if (titleEdit === null || isSaving) return;
+    if (!hasUnsavedTitle) return void endTitleEdit();
+    isSaving = true;
+    const isKept = await keepField(titleEdit.expectedVersion, {
+      title: titleEdit.text,
+    });
+    isSaving = false;
+    if (isKept) await endTitleEdit();
+  }
+
+  function handleTitleKeys(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void keepTitle();
+    } else if (event.key === "Escape" && discardTarget === null) {
+      // The dialog would close otherwise.
+      event.preventDefault();
+      event.stopPropagation();
+      void endTitleEdit();
+    }
   }
 
   function showFailure(outcome: {
@@ -395,7 +518,10 @@
   function discard(): void {
     const target = discardTarget;
     discardTarget = null;
-    if (target === "close") return onclose();
+    // Every other way on needs a card.
+    if (target === "close" || card === null) return onclose();
+    if (target === "delete") return ondelete();
+    if (target === "up" || target === "down") return onstep(target);
     if (target === "edit") {
       if (reading.kind === "ready") void beginEdit(reading.details);
       return;
@@ -407,17 +533,46 @@
   // the question keeps the edit.
   function requestClose(): void {
     if (discardTarget !== null) return keepEditing();
-    if (hasUnsavedEdit || hasCommentDraft) return void askToDiscard("close");
+    if (hasTextToLose) return void askToDiscard("close");
     onclose();
   }
 
-  // A browser lets a second Escape without a click in between close a modal
-  // dialog by itself, whatever its cancel handler says. The question takes
-  // that key first, so the page never closes without its state.
-  function keepEditingOnEscape(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || discardTarget === null) return;
+  // The confirmation takes the place of the page.
+  function requestDelete(): void {
+    if (hasTextToLose) return void askToDiscard("delete");
+    ondelete();
+  }
+
+  // A browser lets a repeated Escape without a click in between close a modal
+  // dialog by itself, whatever its cancel handler says. So the page takes the
+  // key itself while a close would lose typed text. A list or an editor that
+  // used the key has prevented its default already.
+  function guardTextOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (discardTarget === null && !hasTextToLose) return;
     event.preventDefault();
-    keepEditing();
+    requestClose();
+  }
+
+  const STEP_KEYS: Record<string, PageStep> = {
+    PageUp: "up",
+    PageDown: "down",
+  };
+
+  function stepOnKey(event: KeyboardEvent): void {
+    const step = STEP_KEYS[event.key];
+    const isPlainAlt =
+      event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (step === undefined || !isPlainAlt) return;
+    event.preventDefault();
+    if (discardTarget !== null || !canStep(step)) return;
+    if (hasTextToLose) return void askToDiscard(step);
+    onstep(step);
+  }
+
+  function handleWindowKeys(event: KeyboardEvent): void {
+    guardTextOnEscape(event);
+    stepOnKey(event);
   }
 
   function requestCancel(): void {
@@ -428,17 +583,19 @@
   // Opening the edit form drops the comment boxes, so a typed comment asks
   // the same question as a close.
   function requestEdit(details: CardDetails): void {
-    if (hasCommentDraft) return void askToDiscard("edit");
+    if (hasCommentDraft || hasUnsavedTitle) return void askToDiscard("edit");
     void beginEdit(details);
   }
 
   function textToCopy(): string {
     const details = reading.kind === "ready" ? reading.details : null;
     const shown = edit?.draft ?? {
-      title,
+      title: titleEdit?.text ?? title,
       note: details?.note ?? "",
     };
-    return shown.note === "" ? shown.title : `${shown.title}\n\n${shown.note}`;
+    return [shown.title, shown.note, ...commentDrafts.map(({ text }) => text)]
+      .filter((text) => text !== "")
+      .join("\n\n");
   }
 
   async function copyText(): Promise<void> {
@@ -533,13 +690,39 @@
 {/snippet}
 
 {#snippet readView(current: Card)}
-  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
+  {@render failures()}
+  <dl
+    class="grid items-center grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui"
+  >
     <dt class="text-mut">Status</dt>
-    <dd class="text-fg">{columnLabel(current.status)}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Status"
+        value={current.status}
+        options={statusOptions}
+        onchoose={(status) =>
+          keepField(current.version, { status: status as CardStatus })}
+      />
+    </dd>
     <dt class="text-mut">Assignee</dt>
-    <dd class="text-fg">{assigneeName ?? "No assignee"}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Assignee"
+        value={linkValue(current.assigneeId, assigneeName)}
+        options={withCurrent(assigneeOptions, current.assigneeId, assigneeName)}
+        onchoose={(id) =>
+          keepField(current.version, { assigneeId: linkOf(id) })}
+      />
+    </dd>
     <dt class="text-mut">Project</dt>
-    <dd class="text-fg">{projectName ?? "No project"}</dd>
+    <dd class="text-fg">
+      <CardPropertySelect
+        label="Project"
+        value={linkValue(current.projectId, projectName)}
+        options={withCurrent(projectOptions, current.projectId, projectName)}
+        onchoose={(id) => keepField(current.version, { projectId: linkOf(id) })}
+      />
+    </dd>
     {@render timeRows(current)}
   </dl>
   {#if reading.kind === "loading"}
@@ -587,6 +770,8 @@
       onOpenLink={openBodyLink}
       onFiles={(files) => void addFiles(files)}
       onDraftChange={changeCommentDraft}
+      mentionAgents={agents}
+      agentNameOf={activityNames.assignee}
     />
     <ActivityList
       entries={activity}
@@ -603,7 +788,7 @@
       >
         Edit
       </Button>
-      <Button variant="danger" onclick={ondelete}>Delete</Button>
+      <Button variant="danger" onclick={requestDelete}>Delete</Button>
       <Button variant="secondary" onclick={requestClose}>Close</Button>
     {:else}
       {@render discardQuestion()}
@@ -617,7 +802,7 @@
   </p>
   <Button variant="danger" onclick={discard}>Discard</Button>
   <Button bind:element={keepButton} variant="secondary" onclick={keepEditing}>
-    Keep editing
+    {card === null ? "Keep the text" : "Keep editing"}
   </Button>
 {/snippet}
 
@@ -684,12 +869,45 @@
 {/snippet}
 
 <svelte:window
-  onkeydown={keepEditingOnEscape}
+  onkeydown={handleWindowKeys}
   ondragover={allowFileDrop}
   ondrop={dropFiles}
 />
 
-<Dialog {title} onclose={requestClose} isTitleFocused>
+{#snippet titleAction()}
+  {#if card !== null}
+    {@const current = card}
+    <Button
+      bind:element={titleEditButton}
+      variant="secondary"
+      size="compact"
+      onclick={() => void beginTitleEdit(current)}>Change title</Button
+    >
+  {/if}
+{/snippet}
+
+{#snippet titleField()}
+  {#if titleEdit !== null}
+    <input
+      bind:this={titleInput}
+      bind:value={titleEdit.text}
+      aria-label="Title"
+      aria-describedby={errorId("title")}
+      aria-invalid={errorId("title") === undefined ? undefined : "true"}
+      readonly={isSaving}
+      onkeydown={handleTitleKeys}
+      class={FIELD_CLASS}
+    />
+  {/if}
+{/snippet}
+
+<Dialog
+  {title}
+  onclose={requestClose}
+  isTitleFocused
+  titleField={titleEdit === null || card === null ? undefined : titleField}
+  titleAction={titleEdit === null && edit === null ? titleAction : undefined}
+>
   {@render announcer()}
   {#if card === null}
     <p role="status" class="text-ui text-fg">This task was deleted.</p>
@@ -697,8 +915,14 @@
       <p role="status" class="text-ui text-mut">{copyStatus}</p>
     {/if}
     <DialogFooter>
-      <Button onclick={() => void copyText()}>Copy text</Button>
-      <Button variant="secondary" onclick={onclose}>Close</Button>
+      {#if discardTarget === null}
+        <Button bind:element={copyButton} onclick={() => void copyText()}
+          >Copy text</Button
+        >
+        <Button variant="secondary" onclick={requestClose}>Close</Button>
+      {:else}
+        {@render discardQuestion()}
+      {/if}
     </DialogFooter>
   {:else if edit !== null}
     {@render editView(card, edit)}

@@ -25,7 +25,7 @@ fn board() -> (DeleteComment, AddComment, CardId, Arc<MemoryStore>) {
         .id;
     (
         DeleteComment::new(store.clone(), lock.clone()),
-        AddComment::new(store.clone(), lock),
+        AddComment::new(store.clone(), MemoryDirectory::shared(), lock),
         card_id,
         store,
     )
@@ -39,7 +39,6 @@ fn removes_the_comment_and_returns_it_as_it_was() {
             card_id,
             text: "remove me".to_owned(),
             author: CommentAuthor::Person,
-            mention_ids: Vec::new(),
             required_assignee: None,
             request_key: None,
         })
@@ -65,7 +64,6 @@ fn a_second_delete_answers_comment_gone() {
             card_id,
             text: "remove me".to_owned(),
             author: CommentAuthor::Person,
-            mention_ids: Vec::new(),
             required_assignee: None,
             request_key: None,
         })

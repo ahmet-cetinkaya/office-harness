@@ -487,4 +487,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0028-safe-board-changes - 2026-11-29
 - 0029-card-editing - 2026-11-30
 - 0030-board-agent-access - 2026-11-30
-- 0090-task-page - 2026-12-20 - phases P1 and P2, change not yet archived: modified the entries named under Modified requirements; its new entries are in [Task page](task-page.md)
+- 0090-task-page - 2026-12-22 - modified the entries named under Modified requirements; its new entries are in [Task page](task-page.md)

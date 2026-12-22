@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { COMMENT_CAP, type Comment } from "../models/board";
+  import type { MentionAgent } from "../models/mention";
   import type {
     BoardController,
     CommentDeleteOutcome,
@@ -19,7 +20,11 @@
     onOpenLink: (address: string) => void;
     /** Called with the files that are pasted or dropped into a comment box. */
     onFiles: (files: File[]) => void;
-    onDraftChange: (boxId: string, hasDraft: boolean) => void;
+    onDraftChange: (boxId: string, text: string | null) => void;
+    /** The agents of the office, which a comment can mention. */
+    mentionAgents: MentionAgent[];
+    /** The name that an agent has now, or null when it is not in the office. */
+    agentNameOf: (agentId: string) => string | null;
   }
 
   let {
@@ -31,6 +36,8 @@
     onOpenLink,
     onFiles,
     onDraftChange,
+    mentionAgents,
+    agentNameOf,
   }: Props = $props();
 
   const uid = $props.id();
@@ -67,10 +74,13 @@
   <CommentList
     {comments}
     onEdit={edit}
+    onPost={post}
     onDelete={remove}
     {onOpenLink}
     {onFiles}
     {onDraftChange}
+    {mentionAgents}
+    {agentNameOf}
     {focusBox}
   />
   {#if isCapReached}
@@ -88,6 +98,7 @@
       {onDraftChange}
       {onOpenLink}
       {onFiles}
+      {mentionAgents}
     />
   </div>
 </section>
