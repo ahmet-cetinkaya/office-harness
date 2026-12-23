@@ -27,7 +27,8 @@
     /** The flags and the variables of the office additions, where there are. */
     flags?: readonly string[];
     environment?: readonly EnvironmentEntry[];
-    isExistingAgent?: boolean;
+    /** The agent of the form, when it exists already. */
+    agentId?: string;
   }
 
   let {
@@ -38,7 +39,7 @@
     hasModelFields = true,
     flags,
     environment,
-    isExistingAgent,
+    agentId,
   }: Props = $props();
 
   const CUSTOM_HINT = "The CLI program and its fixed arguments.";
@@ -153,7 +154,7 @@
     levelLabel={labelOf("Thinking level")}
     {flags}
     {environment}
-    {isExistingAgent}
+    {agentId}
   />
 {/if}
 <!-- The live region stays in the page, so that its text is announced. -->

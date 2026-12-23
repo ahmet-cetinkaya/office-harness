@@ -284,6 +284,21 @@ export interface WaitingReason {
   stage?: string;
 }
 
+/** The answer of one program; a held one waits for `modelLists.release`. */
+export interface ModelListSeed {
+  models?: {
+    name: string;
+    label?: string;
+    levels?: string[];
+    default_level?: string;
+  }[];
+  read_at?: number;
+  failure?: string;
+  isHeld?: boolean;
+  /** The office refuses the request, as without a connection. */
+  isOfficeGone?: boolean;
+}
+
 export interface OfficeSeed {
   /** The cards of the board, in board order. None when left out (0027). */
   board?: BoardCardSeed[];
@@ -462,6 +477,8 @@ export interface MockCoreOptions {
   setupState?: string;
   /** What `agent.cli_check` answers (0078); signed in when left out. */
   cliCheck?: { outcome: string; reason?: string };
+  /** What each preset answers to `agent.model_list` (0103). */
+  modelLists?: Record<string, ModelListSeed>;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -672,6 +689,13 @@ declare global {
         setCliCheck(check: { outcome: string; reason?: string }): void;
         /** The next request of this kind is refused with the message. */
         refuseNext(kind: string, message: string): void;
+      };
+      /** The faked model lists of 0103. */
+      modelLists: {
+        /** The program of the preset answers this from now on. */
+        set(preset: string, answer: ModelListSeed): void;
+        /** Every held answer arrives. */
+        release(): void;
       };
       /** The faked references queue of 0091. */
       references: {
@@ -1790,6 +1814,10 @@ export async function installMockCore(
       if (unknown !== undefined)
         refuse("invalid", `setup_state: "${unknown}" is not a setup value`);
     };
+    const heldLists: (() => void)[] = [];
+    const modelLists = { ...mock.modelLists };
+    const modelListOf = (preset: string): ModelListSeed =>
+      modelLists[preset] ?? { failure: "not_found" };
     const setupRefusals = new Map<string, string>();
 
     const startSession = (agent: Agent, continuedFrom: string | null) => {
@@ -5654,6 +5682,15 @@ export async function installMockCore(
             program: String(fields.command).split(" ")[0],
             ...(mock.cliCheck ?? { outcome: "signed_in" }),
           };
+        case "agent.model_list": {
+          const { isHeld, isOfficeGone, ...answer } = modelListOf(
+            String(fields.preset),
+          );
+          if (isHeld)
+            await new Promise<void>((resolve) => heldLists.push(resolve));
+          if (isOfficeGone) refuse("not_connected", "not connected");
+          return answer;
+        }
         case "ceo_guide.get":
           if (mock.ceoGuide?.getFailure !== undefined) {
             throw mock.ceoGuide.getFailure;
@@ -6911,6 +6948,14 @@ export async function installMockCore(
           },
           refuseNext: (kind: string, message: string) => {
             setupRefusals.set(kind, message);
+          },
+        },
+        modelLists: {
+          set: (preset: string, answer: ModelListSeed) => {
+            modelLists[preset] = answer;
+          },
+          release: () => {
+            for (const resolve of heldLists.splice(0)) resolve();
           },
         },
         pushNotificationTap: (agentId: string) => {

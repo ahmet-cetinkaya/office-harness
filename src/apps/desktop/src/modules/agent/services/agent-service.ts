@@ -10,6 +10,7 @@ import type {
   Project,
   Session,
 } from "../models/agent";
+import { readModelListAnswer, type ModelListQuery } from "../models/model-list";
 import {
   readArchivedAgents,
   readArchiveResult,
@@ -43,6 +44,15 @@ export function createAgentService(client: CoreClient) {
     /** The archived agents, each with `archive.last_place` (0044). */
     listArchivedAgents: async () =>
       readArchivedAgents(await send("agent.list_archived")),
+    /** Asks a program for its models, or for the list the office has (0103). */
+    listModels: async ({ preset, agentId, isRefresh }: ModelListQuery) =>
+      readModelListAnswer(
+        await send("agent.model_list", {
+          preset,
+          ...(agentId === undefined ? {} : { agent_id: agentId }),
+          ...(isRefresh ? { refresh: true } : {}),
+        }),
+      ),
     listProjects: async () => asList<Project>(await send("project.list")),
     createAgent: async (agent: NewAgent) =>
       (await send("agent.create", { ...agent })) as Agent,

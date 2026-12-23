@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
+import { NOT_ASKED, type ModelListing } from "./model-list";
 import {
   choiceTextsOf,
   levelNotes,
@@ -22,6 +23,7 @@ function settings(
     flags: [],
     environment: [],
     isExistingAgent: false,
+    listing: NOT_ASKED,
     ...other,
   };
 }
@@ -49,12 +51,15 @@ describe("the closed fields", () => {
 });
 
 describe("the levels that need no ask (0103/FR-005)", () => {
+  const offered = (program: string) =>
+    levelsOf(settings(program, "")).map(({ level }) => level);
+
   test("follow the order of each program", () => {
-    expect(levelsOf("claude").join()).toBe("low,medium,high,xhigh,max");
-    expect(levelsOf("agy").join()).toBe("none,low,medium,high,xhigh,max");
-    expect(levelsOf("pi").join()).toBe("off,minimal,low,medium,high,xhigh,max");
-    expect(levelsOf("codex")).toEqual([]);
-    expect(levelsOf("opencode")).toEqual([]);
+    expect(offered("claude").join()).toBe("low,medium,high,xhigh,max");
+    expect(offered("agy").join()).toBe("none,low,medium,high,xhigh,max");
+    expect(offered("pi").join()).toBe("off,minimal,low,medium,high,xhigh,max");
+    expect(offered("codex")).toEqual([]);
+    expect(offered("opencode")).toEqual([]);
   });
 
   test("a level that is not offered is named, but not for OpenCode", () => {
@@ -136,5 +141,63 @@ describe("the model of OpenCode (0103/FR-009)", () => {
     expect(modelNotes(inFlags)[0]).toContain("may ignore the model");
     const noModel = settings("opencode", "--server http://x");
     expect(modelNotes(noModel)).toHaveLength(1);
+  });
+});
+
+describe("the levels of Codex (0103/FR-005)", () => {
+  const listed = (listing: Partial<ModelListing> = {}): ModelListing => ({
+    ...NOT_ASKED,
+    list: {
+      readAt: 1,
+      models: [
+        {
+          name: "a",
+          label: null,
+          levels: ["low", "high"],
+          defaultLevel: "low",
+        },
+        { name: "b", label: null, levels: ["high", "max"], defaultLevel: null },
+        { name: "c", label: null, levels: [], defaultLevel: null },
+      ],
+    },
+    ...listing,
+  });
+  const codex = (argumentsText: string, listing = listed()) =>
+    settings("codex", argumentsText, { listing });
+
+  test("are those of the chosen model, with its default", () => {
+    expect(levelsOf(codex("-m a"))).toEqual([
+      { level: "low", isDefault: true },
+      { level: "high", isDefault: false },
+    ]);
+    expect(levelNotes(codex("-m a"))).toEqual(["The levels of a."]);
+  });
+
+  test("are those of every model while the model is not in the list", () => {
+    for (const argumentsText of ["", "-m other"]) {
+      const levels = levelsOf(codex(argumentsText)).map(({ level }) => level);
+      expect(levels).toEqual(["low", "high", "max"]);
+      expect(levelNotes(codex(argumentsText))).toEqual([
+        "Not every model has each level.",
+      ]);
+    }
+    expect(modelNotes(codex("-m other"))).toEqual([
+      "other is not in the list.",
+    ]);
+    expect(modelNotes(codex("-m a"))).toEqual([]);
+  });
+
+  test("a level that the new model does not have stays and is named", () => {
+    const notes = levelNotes(codex("-m b -c model_reasoning_effort=low"));
+    expect(notes[0]).toBe("low is not in the list.");
+  });
+
+  test("a model without a level and a missing list are said", () => {
+    expect(levelNotes(codex("-m c"))).toEqual(["c has no thinking level."]);
+    expect(levelNotes(codex("", NOT_ASKED))[0]).toContain("is known yet");
+    const failed = { ...NOT_ASKED, failure: "not_found" };
+    expect(levelNotes(codex("", failed))[0]).toStartWith(
+      "codex was not found.",
+    );
   });
 });
