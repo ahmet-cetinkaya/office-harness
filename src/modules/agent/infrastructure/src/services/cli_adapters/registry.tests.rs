@@ -343,3 +343,41 @@ fn only_claude_and_codex_take_status_hooks() {
         );
     }
 }
+
+/// `opencode` has no such option; its model goes into the environment of the
+/// run (`opencode_model.rs`).
+#[test]
+fn a_new_and_a_continued_session_get_the_model_and_the_level_of_the_command() {
+    for (program, options) in [
+        ("claude", ["--model", "m", "--effort", "high"]),
+        ("codex", ["-m", "m", "-c", "model_reasoning_effort=high"]),
+        ("agy", ["--model", "m", "--effort", "high"]),
+        ("pi", ["--model", "p/m", "--thinking", "high"]),
+    ] {
+        let fixed_arguments = options.map(str::to_owned);
+        let plan = SessionPlan {
+            fixed_arguments: &fixed_arguments,
+            flags: &[],
+            startup_prompt: None,
+            proposed_cli_session_id: "id-1",
+            session_name: None,
+            briefing_arguments: &[],
+        };
+        let adapter = registry().for_program(program);
+
+        let new = adapter.new_session(&plan).arguments;
+        let continued = adapter
+            .continue_session(&plan, "cli-9")
+            .expect("continues")
+            .arguments;
+
+        for arguments in [new, continued] {
+            assert!(
+                arguments
+                    .windows(options.len())
+                    .any(|words| words == options),
+                "{program}: {arguments:?}"
+            );
+        }
+    }
+}

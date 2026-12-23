@@ -215,6 +215,9 @@ test("SC-002, SC-007: the 4 ways to the New agent dialog differ only in the plac
       labels = await fieldLabels(page);
       expect(presets.length).toBeGreaterThan(1);
       expect(labels).toContain("Temporary agent (one job)");
+      expect(labels).toEqual(
+        expect.arrayContaining(["Model", "Thinking level"]),
+      );
     }
     expect(await presetNames(page)).toEqual(presets);
     expect(await fieldLabels(page)).toEqual(

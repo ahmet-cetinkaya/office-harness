@@ -25,6 +25,9 @@ pub struct StatusCommand {
     /// Variables that sign the CLI in where the status command may not see
     /// it; when one is set, no check runs (0019/FR-010, A11).
     pub key_variables: &'static [&'static str],
+    /// An argument that names a provider or settings of the person, as an
+    /// example of one that keeps the office from asking.
+    pub own_settings_example: &'static str,
 }
 
 /// One run of a status command, with what the agent's session would get:

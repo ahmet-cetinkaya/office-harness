@@ -4,10 +4,16 @@
   import FolderField from "$shared/ui/folder-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import { pickFolder } from "../../../core/api";
-  import { isActive } from "../../agent";
+  import {
+    argumentsOf,
+    composeCommand,
+    isActive,
+    ModelChoiceFields,
+    presetOfCommand,
+  } from "../../agent";
   import { isFolderRefusal } from "../models/ceo-refusal";
   import { ceoOf } from "../models/made-things";
-  import { emptySetup } from "../models/setup-state";
+  import { ceoCommandOf, emptySetup } from "../models/setup-state";
   import type {
     SetupController,
     SetupSnapshot,
@@ -23,6 +29,8 @@
 
   const ERROR_ID = "setup-ceo-error";
   const values = $derived((snapshot.state ?? emptySetup()).values);
+  const ceoCommand = $derived(ceoCommandOf(values));
+  const program = $derived(presetOfCommand(ceoCommand).program);
   const ceo = $derived(
     snapshot.office === null ? null : ceoOf(snapshot.office),
   );
@@ -72,8 +80,20 @@
   />
   {#if isFolderRefused}{@render refusal()}{/if}
   <p class="text-ui text-fg [overflow-wrap:anywhere]">
-    Command: <code class="font-mono">{values.command}</code>
+    Command: <code class="font-mono">{ceoCommand}</code>
   </p>
+  {#if program !== null}
+    <ModelChoiceFields
+      {program}
+      bind:argumentsText={
+        () => argumentsOf(ceoCommand),
+        (argumentsText) =>
+          controller.changeValues({
+            ceoCommand: composeCommand(program, argumentsText),
+          })
+      }
+    />
+  {/if}
 {/if}
 {#if ceo !== null && isActive(ceo.status)}
   <p class="text-ui text-mut">It runs already.</p>

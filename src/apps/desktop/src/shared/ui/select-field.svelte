@@ -24,6 +24,11 @@
      *  assistive technology only. "quiet" is a compact field without a
      *  box, for a property row. */
     size?: "default" | "compact" | "quiet";
+    /** The id of the text that describes the field. */
+    descriptionId?: string;
+    /** What the closed field shows for a value that is not an option. */
+    unlistedText?: string;
+    isDisabled?: boolean;
   }
 
   let {
@@ -33,6 +38,9 @@
     onchange,
     errorId,
     size = "default",
+    descriptionId,
+    unlistedText = "",
+    isDisabled = false,
   }: Props = $props();
 
   const TRIGGER_CLASS = {
@@ -46,7 +54,11 @@
   let trigger = $state<HTMLButtonElement | null>(null);
 
   const chosenLabel = $derived(
-    options.find((option) => option.value === value)?.label ?? "",
+    options.find((option) => option.value === value)?.label ?? unlistedText,
+  );
+  const describedBy = $derived(
+    [descriptionId, errorId].filter((reference) => reference).join(" ") ||
+      undefined,
   );
   // A modal dialog makes the rest of the window inert, so a list opened from
   // a field in a dialog must open inside that dialog to take input (0046/FR-005).
@@ -64,13 +76,14 @@
     type="single"
     bind:value
     items={options}
+    disabled={isDisabled}
     onValueChange={(next) => onchange?.(next)}
   >
     <Select.Trigger
       bind:ref={trigger}
       {id}
       data-value={value}
-      aria-describedby={errorId}
+      aria-describedby={describedBy}
       aria-invalid={errorId === undefined ? undefined : "true"}
       class={TRIGGER_CLASS[size]}>{chosenLabel}</Select.Trigger
     >

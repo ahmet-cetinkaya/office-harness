@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { onMount, setContext, tick, untrack, type Snippet } from "svelte";
   import {
     createTauriCoreClient,
     readAppVersion,
@@ -22,7 +22,13 @@
     NeedsYouView,
     SettingsView,
   } from "./modules/panel";
-  import { ConfirmDialog, isActive, type Agent } from "./modules/agent";
+  import {
+    ConfirmDialog,
+    isActive,
+    MODEL_SOURCE,
+    type Agent,
+    type ModelSource,
+  } from "./modules/agent";
   import { reportSystemLanguage } from "./modules/agent-language";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import {
@@ -56,7 +62,7 @@
     createHierarchyController,
     INITIAL_HIERARCHY,
   } from "./modules/hierarchy";
-  import { TemplatesView } from "./modules/template";
+  import { commandsOf, TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
   import { refuseFileDrag } from "./shell/file-drop-guard";
   import { agentKindsOf } from "./shell/agent-kinds";
@@ -88,6 +94,15 @@
     client,
     panel.office.controller.markOwnDeletes,
   );
+  // Read when a Model list opens, so a name goes with its last agent or
+  // template (0103/A16).
+  setContext<ModelSource>(MODEL_SOURCE, {
+    usedCommands: () => [
+      ...panel.office.snapshot.agents.map((agent) => agent.command),
+      ...panel.office.snapshot.archivedAgents.map((agent) => agent.command),
+      ...panel.templates.snapshot.templates.flatMap(commandsOf),
+    ],
+  });
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
 

@@ -737,6 +737,7 @@ pub const FAKE_SIGN_IN: SignIn = SignIn {
         arguments: &["auth", "status"],
         not_signed_in_words: &["not logged in"],
         key_variables: &["SIGNIN_API_KEY"],
+        own_settings_example: "--settings <file>",
     }),
     screen_words: &["please sign in"],
 };

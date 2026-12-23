@@ -6,6 +6,11 @@ const COMMAND: StatusCommand = StatusCommand {
     arguments: &["auth", "status"],
     not_signed_in_words: &["not logged in"],
     key_variables: &["SIGNIN_API_KEY"],
+    own_settings_example: "--settings <file>",
+};
+const STATUS_ANSWER: NotSignedInSource<'static> = NotSignedInSource::StatusCommand {
+    command: &COMMAND,
+    has_model_options: false,
 };
 
 const CLAUDE: SignIn = SignIn {
@@ -111,7 +116,7 @@ fn the_quoted_line_is_the_one_with_the_word_and_nothing_else() {
         panic!("expected not signed in");
     };
     assert_eq!(line, "NOT LOGGED IN");
-    let reason = not_signed_in_reason(&CLAUDE, NotSignedInSource::StatusCommand(&COMMAND), &line);
+    let reason = not_signed_in_reason(&CLAUDE, STATUS_ANSWER, &line);
     assert!(!reason.contains("sk-secret-value"));
     assert!(!reason.contains("another line"));
 }
@@ -119,11 +124,7 @@ fn the_quoted_line_is_the_one_with_the_word_and_nothing_else() {
 #[test]
 fn the_reason_names_the_cli_how_it_was_found_and_what_to_do() {
     assert_eq!(
-        not_signed_in_reason(
-            &CLAUDE,
-            NotSignedInSource::StatusCommand(&COMMAND),
-            "Not logged in"
-        ),
+        not_signed_in_reason(&CLAUDE, STATUS_ANSWER, "Not logged in"),
         "claude is not signed in: `claude auth status` said so. Sign in to claude in your own \
          terminal, then start the agent again. It showed: Not logged in"
     );
@@ -131,6 +132,22 @@ fn the_reason_names_the_cli_how_it_was_found_and_what_to_do() {
         not_signed_in_reason(&CLAUDE, NotSignedInSource::SignInScreen, "Select"),
         "claude is not signed in: its first screen asks to sign in. Sign in to claude in your \
          own terminal, then start the agent again. It showed: Select"
+    );
+}
+
+#[test]
+fn the_reason_of_a_command_with_a_model_also_names_the_way_out() {
+    let source = NotSignedInSource::StatusCommand {
+        command: &COMMAND,
+        has_model_options: true,
+    };
+
+    assert_eq!(
+        not_signed_in_reason(&CLAUDE, source, "Not logged in"),
+        "claude is not signed in: `claude auth status` said so. Sign in to claude in your own \
+         terminal, then start the agent again. This answer can be wrong when claude takes its \
+         provider or its key from its own settings: then add another argument to the command, \
+         such as `--settings <file>`, and the office does not ask. It showed: Not logged in"
     );
 }
 
