@@ -117,7 +117,7 @@ impl PlaceChangeJournal for PlaceChangeJournalBridge {
 
     fn team_moved(
         &self,
-        lead_agent_id: AgentId,
+        agent_id: AgentId,
         team_name: &str,
         from: Option<ProjectId>,
         to: Option<ProjectId>,
@@ -127,6 +127,6 @@ impl PlaceChangeJournal for PlaceChangeJournalBridge {
             self.projects.name_of(from),
             self.projects.name_of(to)
         );
-        self.record_entry(lead_agent_id, detail);
+        self.record_entry(agent_id, detail);
     }
 }

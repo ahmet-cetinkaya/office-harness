@@ -22,8 +22,8 @@ use hierarchy_application::common::interfaces::{
 use hierarchy_application::common::ports::{
     AgentCreator, AnswerSessions, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal,
     DirectiveTarget, HoldClock, HoldJournal, HoldNotifier, KeptEntryStore, KeptStoreAlerts,
-    PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder,
-    SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry, WorktreeReport,
+    PlaceChangeJournal, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
+    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry, WorktreeReport,
 };
 use hierarchy_application::{
     ArchiveService, ArchivingList, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
@@ -78,6 +78,8 @@ pub struct HierarchyServices {
     /// bridge joins under the same tree exclusion (0009 D5).
     pub store: Arc<dyn HierarchyStore>,
     pub creator: Arc<dyn AgentCreator>,
+    /// The action record of each change of place (0040 D7).
+    pub place_journal: Arc<dyn PlaceChangeJournal>,
     /// The names of schedules for the action record (0025 D7).
     pub schedule_labels: ScheduleLabels,
     /// Where the queue tells what became of a scheduled directive; the
@@ -225,9 +227,11 @@ pub fn build_hierarchy_services(
         agent.handlers.use_cases().create_agent.clone(),
         agent.handlers.use_cases().delete_agent.clone(),
     ));
+    let place_journal = place_change_journal(agent, events, alerts);
     agent.handlers.with_roles(Arc::new(RoleRequestsBridge::new(
         CreateRoleAgentHandler::new(Arc::clone(&store), Arc::clone(&creator))
-            .with_archive(Arc::clone(&archive)),
+            .with_archive(Arc::clone(&archive))
+            .with_journal(Arc::clone(&place_journal)),
         Arc::clone(&store),
     )));
     let holds = build_hold_service(
@@ -246,7 +250,13 @@ pub fn build_hierarchy_services(
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
         create_team: team_creation(&store, &archive, &creator, agent),
-        place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
+        place_change: place_change_service(
+            &repository,
+            &holds,
+            &agents,
+            agent,
+            Arc::clone(&place_journal),
+        ),
         archive: archive_use_case,
         restore: restore_service(&repository, &agents, agent, events, alerts),
         rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
@@ -382,6 +392,7 @@ pub fn build_hierarchy_services(
         archiving,
         store,
         creator,
+        place_journal,
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
@@ -429,8 +440,7 @@ fn place_change_service(
     holds: &Arc<HoldService>,
     agents: &Arc<dyn AgentStore>,
     agent: &AgentServices,
-    events: &EventHub,
-    alerts: &StorageAlerts,
+    journal: Arc<dyn PlaceChangeJournal>,
 ) -> PlaceChangeService {
     let projects = ProjectsBridge::new(agent.handlers.use_cases().list_projects.clone());
     PlaceChangeService::new(
@@ -439,15 +449,24 @@ fn place_change_service(
         Arc::clone(holds),
         PlaceChangePorts {
             temps: Arc::new(TempAgentsBridge::new(Arc::clone(agents))),
-            projects: Arc::new(projects.clone()),
-            journal: Arc::new(PlaceChangeJournalBridge::new(
-                agent.record_action.clone(),
-                projects,
-                events.clone(),
-                alerts.clone(),
-            )),
+            projects: Arc::new(projects),
+            journal,
         },
     )
+}
+
+/// The person's entries for each change of place (0040 D7).
+fn place_change_journal(
+    agent: &AgentServices,
+    events: &EventHub,
+    alerts: &StorageAlerts,
+) -> Arc<dyn PlaceChangeJournal> {
+    Arc::new(PlaceChangeJournalBridge::new(
+        agent.record_action.clone(),
+        ProjectsBridge::new(agent.handlers.use_cases().list_projects.clone()),
+        events.clone(),
+        alerts.clone(),
+    ))
 }
 
 /// The archive use case (0044 D5): the same repository and holds as the place
