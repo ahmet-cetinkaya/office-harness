@@ -25,6 +25,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
 - A task board for you and for CEO and team lead agents. Each card opens as a page with a markdown body, comments in which you can mention agents, its activity, and its attachments, and the board works from the keyboard.
 - A guide to the office for each CEO agent, the first text of its briefing. You read it in the "CEO guide" card of Settings, change it only after a confirmation, and restore the default at any time.
+- A language for the talk with your agents. Each briefing tells the agent to talk to you in the language of your system, or in the one of 30 languages that you pick in the "Agent language" card of Settings. The first start after the update changes the briefing of every agent, also on an English system: an agent whose briefing is typed takes one turn for it, and sometimes a second one when the window reports the language later.
 - A system prompt for each agent, the first text of its briefing, with a default for the CEO, team lead, and member roles. You read it in the Settings tab of the agent, change it for that agent after you turn on Expert mode, and restore the default at any time.
 - Schedules that send a directive or start a new temporary agent at a set time.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
@@ -47,6 +48,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Fixed
 
+- Two settings that are saved at the same moment no longer undo each other.
 - After a crash of the server, the "Resume interrupted" list also warns when a CLI still runs that replaced itself with another program right after its start.
 - "Save" in the CEO guide card is off until the text differs, so a click never turns the default guide into a custom one.
 - When you accept a change that a CEO or team lead agent asked for itself while that agent starts, the change waits for its next start and is not refused.

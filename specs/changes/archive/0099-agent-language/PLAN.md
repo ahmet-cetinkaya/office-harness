@@ -1,8 +1,8 @@
 ---
-status: approved
+status: completed
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-23
-spec: specs/changes/active/0099-agent-language/SPEC.md
+spec: specs/changes/archive/0099-agent-language/SPEC.md
 commits: per-task
 ---
 
@@ -21,13 +21,13 @@ Two new office settings, one new line in the office facts of a briefing, and one
 - **D4 Briefing.** `BriefingFacts` gets `language: Option<AgentLanguage>`; `rule_lines` adds the line. The facts bridge reads the settings once in a pass, not once for each agent. A failed read of the settings fails the build as a failed read of the tree does, so no agent gets a briefing without its line by accident.
 - **D5 Report.** The desktop writes `system_language` once after it connects, and only when it differs from the stored value.
 - **D6 Backup.** `agent_language` is listed as not yet carried, as the switch of 0074 is, because the file format has no line for it. `system_language` belongs to the machine.
-- **D7 The lost save.** `SetSettingHandler` loads all settings, changes one, and writes all of them back with no lock, so on main today two saves at the same time can undo one of them without a word. One lock from load to save, shared by the clones of the handler, fixes it for every setting. It is the only writer of settings in the server. A write of the changed key alone would not do, because some keys are checked against others (shortcuts).
+- **D7 The lost save.** `SetSettingHandler` loads all settings, changes one, and writes all of them back with no lock, so on main today two saves at the same time can undo one of them without a word. The store changes one setting in one transaction with the read of the others, which fixes it for every setting and for an office import that writes settings at the same time. A write of the changed key alone would not do, because some keys are checked against others (shortcuts).
 
 ## Tasks
 
 | Task | Content | Depends on | Proof |
 |---|---|---|---|
-| T0 | D7: red test with two saves that meet between load and save, then the lock | none | SC-009; the test fails on main |
+| T0 | D7: red test with two writers that save at the same time, then the one transaction | none | SC-009; the test fails on main |
 | T1 | D1, D2: the keys, the list, the refusals, the backup rows | T0 | unit tests, SC-005 |
 | T2 | D4: the line in the briefing, whoami, the cut stops | T1 | SC-001, SC-003, SC-004, SC-006 |
 | T3 | Server tests with a running and a stopped agent | T2 | SC-002, the edge case of a start before the first window |

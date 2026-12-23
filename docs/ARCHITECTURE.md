@@ -555,6 +555,7 @@ src/apps/desktop/src/
 │   ├── needs-you/  hold/  template/  schedule/  secrets/
 │   ├── files/  references/  worktree-dependencies/  temps/  sleep/  sweep/  resume/  waiting/
 │   ├── ceo-guide/              # the CEO guide card of the Settings view
+│   ├── agent-language/         # the Agent language card, and the report of the system language
 │   ├── setup-wizard/           # the first-run welcome and setup of the office
 │   ├── office-light/           # the Office light choice of the Settings view
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
