@@ -443,7 +443,6 @@ test("0040/SC-002: in 20 samples the filter counts equal the status bar and the 
 const TEAM_LEADS = ["Lead A", "Lead B"];
 const MEMBERS_PER_TEAM = 6;
 const CEO_NAME = "Ada";
-const CLI_COMMAND = "claude";
 
 /** Types into each labelled field with the keys, and sends the form with Enter in the last one. */
 async function fillDialogByKeys(
@@ -482,17 +481,19 @@ test("0040/SC-003: 1 CEO, 2 team leads, and 12 members are built from the Organi
   const startedAt = Date.now();
 
   await pressHeaderButtonByKeys(page, "Create CEO");
-  await fillDialogByKeys(page, "New CEO", [
-    ["Name", CEO_NAME],
-    ["Command", CLI_COMMAND],
-  ]);
+  await fillDialogByKeys(page, "New agent", [["Name", CEO_NAME]]);
   for (const leadName of TEAM_LEADS) {
     await pressHeaderButtonByKeys(page, "New team");
-    await fillDialogByKeys(page, "New team", [
-      ["Team name", `Team ${leadName}`],
-      ["Team lead name", leadName],
-      ["Team lead command", CLI_COMMAND],
-    ]);
+    await fillDialogByKeys(page, "New team", [["Name", `Team ${leadName}`]]);
+    await runMenuAction(
+      page,
+      organizationTree(page).getByRole("treeitem", {
+        name: new RegExp(`^Team Team ${leadName},`),
+      }),
+      `Actions for team Team ${leadName}`,
+      "Add lead",
+    );
+    await fillDialogByKeys(page, "New agent", [["Name", leadName]]);
   }
   for (const leadName of TEAM_LEADS) {
     const team = organizationTree(page).getByRole("treeitem", {
@@ -503,11 +504,10 @@ test("0040/SC-003: 1 CEO, 2 team leads, and 12 members are built from the Organi
         page,
         team,
         `Actions for team Team ${leadName}`,
-        "New member",
+        "Add member",
       );
-      await fillDialogByKeys(page, `New member of team Team ${leadName}`, [
+      await fillDialogByKeys(page, "New agent", [
         ["Name", `${leadName} member ${member}`],
-        ["Command", CLI_COMMAND],
       ]);
     }
   }
@@ -895,11 +895,7 @@ test("0040/SC-006: every action of the CEO row runs with the keys alone and 0 po
   await openStep(ada);
   await renameAndRestore(ada);
   await pick(ada, "New team");
-  await fillDialogByKeys(page, "New team", [
-    ["Team name", "Ops"],
-    ["Team lead name", "Lia"],
-    ["Team lead command", CLI_COMMAND],
-  ]);
+  await fillDialogByKeys(page, "New team", [["Name", "Ops"]]);
   await expect(
     organizationTree(page).getByRole("treeitem", { name: /^Team Ops,/ }),
   ).toBeVisible();
@@ -926,11 +922,7 @@ test("0040/SC-006: every action of a project row runs with the keys alone and 0 
 
   await renameAndRestore(docs);
   await pick(docs, "New team");
-  await fillDialogByKeys(page, "New team", [
-    ["Team name", "Docs crew"],
-    ["Team lead name", "Dora"],
-    ["Team lead command", CLI_COMMAND],
-  ]);
+  await fillDialogByKeys(page, "New team", [["Name", "Docs crew"]]);
   await expect(
     organizationTree(page).getByRole("treeitem", { name: /^Team Docs crew,/ }),
   ).toBeVisible();
@@ -961,7 +953,7 @@ test("0040/SC-006: every action of a team row runs with the keys alone and 0 poi
     "Rename",
     "Move to",
     "Change lead",
-    "New member",
+    "Add member",
     "From template",
     "Delete team",
   ]);
@@ -970,11 +962,8 @@ test("0040/SC-006: every action of a team row runs with the keys alone and 0 poi
   await renameAndRestore(web);
   await moveStep(web);
   await changeLeadStep(web, "Change the lead of team Web", "Change lead");
-  await pick(web, "New member");
-  await fillDialogByKeys(page, "New member of team Web", [
-    ["Name", "Newcomer"],
-    ["Command", CLI_COMMAND],
-  ]);
+  await pick(web, "Add member");
+  await fillDialogByKeys(page, "New agent", [["Name", "Newcomer"]]);
   await expect(agentTreeRow(page, "Newcomer")).toBeVisible();
   await createFromTemplateStep(web);
   await pick(web, "Delete team");

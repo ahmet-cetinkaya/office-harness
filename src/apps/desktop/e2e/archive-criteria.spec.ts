@@ -790,7 +790,7 @@ test("0044/SC-005 states 6 and 7: the Restore question names what comes back and
   await pickFromMenuByKeys(page, "Orla", "Restore");
   const orla = dialog(page, "Restore Orla?");
   await expect(orla).toContainText(
-    "Orla: no team, because its lead is not active.",
+    "Orla: no team, because its team is not active.",
   );
   await answerByKeys(page, orla, "Restore");
   const orlaResult =

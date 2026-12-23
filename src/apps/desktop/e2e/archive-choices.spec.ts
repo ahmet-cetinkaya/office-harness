@@ -350,7 +350,7 @@ test("0044/FR-003: the team choice of the create dialog offers the active teams,
   expectNoArchivedName(teams);
 });
 
-test("0044/FR-003: the New team form takes a new lead by name and offers no agent to pick", async ({
+test("0044/FR-003: the New team form asks for no lead and offers no agent to pick", async ({
   page,
 }) => {
   await openOrganization(page);
@@ -360,7 +360,7 @@ test("0044/FR-003: the New team form takes a new lead by name and offers no agen
     .click();
 
   const dialog = page.getByRole("dialog", { name: "New team" });
-  await expect(dialog.getByLabel("Team lead name")).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(1);
   const choices = await optionNames(dialog.getByLabel("Project"));
   expect(choices).toEqual(["No project", "Site"]);
   await expect(dialog.getByRole("radio")).toHaveCount(0);

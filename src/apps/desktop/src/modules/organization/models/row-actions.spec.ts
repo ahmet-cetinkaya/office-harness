@@ -7,7 +7,13 @@ import { removeAction, rowActions, withAddedEntries } from "./row-actions";
 
 function agentRow(place: AgentPlace, status: string) {
   const agent = { id: "a", name: "Ada", status } as Agent;
-  return { kind: "agent" as const, agent, place, archive: null };
+  return {
+    kind: "agent" as const,
+    agent,
+    place,
+    archive: null,
+    hasNoLead: false,
+  };
 }
 
 const ARCHIVE: ArchiveMark = {
@@ -31,6 +37,7 @@ function archivedRow() {
     agent,
     place: "member" as const,
     archive: ARCHIVE,
+    hasNoLead: false,
   };
 }
 
@@ -40,7 +47,13 @@ const labelsOf = (row: Parameters<typeof rowActions>[0]) =>
 describe("rowActions", () => {
   test("a project row offers the project actions (FR-007)", () => {
     expect(
-      labelsOf({ kind: "project", agent: null, place: null, archive: null }),
+      labelsOf({
+        kind: "project",
+        agent: null,
+        place: null,
+        archive: null,
+        hasNoLead: false,
+      }),
     ).toEqual([
       "Rename",
       "New team",
@@ -52,12 +65,37 @@ describe("rowActions", () => {
 
   test("a team row offers the team actions", () => {
     expect(
-      labelsOf({ kind: "team", agent: null, place: null, archive: null }),
+      labelsOf({
+        kind: "team",
+        agent: null,
+        place: null,
+        archive: null,
+        hasNoLead: false,
+      }),
     ).toEqual([
       "Rename",
       "Move to",
       "Change lead",
-      "New member",
+      "Add member",
+      "From template",
+      "Delete team",
+    ]);
+  });
+
+  test("a team without a lead offers Add lead and no Change lead (0098)", () => {
+    expect(
+      labelsOf({
+        kind: "team",
+        agent: null,
+        place: null,
+        archive: null,
+        hasNoLead: true,
+      }),
+    ).toEqual([
+      "Rename",
+      "Move to",
+      "Add lead",
+      "Add member",
       "From template",
       "Delete team",
     ]);
@@ -66,7 +104,13 @@ describe("rowActions", () => {
   test("a group row has no menu, the Archived group too", () => {
     for (const kind of ["no_team", "archived"] as const) {
       expect(
-        rowActions({ kind, agent: null, place: null, archive: null }),
+        rowActions({
+          kind,
+          agent: null,
+          place: null,
+          archive: null,
+          hasNoLead: false,
+        }),
       ).toEqual([]);
     }
   });
@@ -165,6 +209,7 @@ describe("rowActions", () => {
       agent: null,
       place: null,
       archive: null,
+      hasNoLead: false,
     }).map((action) => action.group);
     expect(groups).toEqual(["place", "add", "add", "add", "remove"]);
   });
@@ -175,6 +220,7 @@ describe("rowActions", () => {
       agent: null,
       place: null,
       archive: null,
+      hasNoLead: false,
     })
       .filter((action) => action.isDanger)
       .map((action) => action.id);
@@ -190,10 +236,17 @@ describe("removeAction", () => {
         agent: null,
         place: null,
         archive: null,
+        hasNoLead: false,
       }),
     ).toBe("delete_project");
     expect(
-      removeAction({ kind: "team", agent: null, place: null, archive: null }),
+      removeAction({
+        kind: "team",
+        agent: null,
+        place: null,
+        archive: null,
+        hasNoLead: false,
+      }),
     ).toBe("delete_team");
     expect(removeAction(agentRow("member", "working"))).toBe("archive_agent");
     expect(removeAction(archivedRow())).toBe("delete_permanently");
@@ -204,20 +257,21 @@ describe("removeAction", () => {
         agent: null,
         place: null,
         archive: null,
+        hasNoLead: false,
       }),
     ).toBe(null);
   });
 });
 
 describe("withAddedEntries", () => {
-  const ADDED = [{ id: "new_member", label: "New member" }];
+  const ADDED = [{ id: "add_member", label: "Add member" }];
 
   test("keeps the row actions first and adds the entries after them", () => {
     const actions = rowActions(agentRow("member", "working"));
     const items = withAddedEntries(actions, ADDED);
     expect(items.map((item) => item.label)).toEqual([
       ...actions.map((action) => action.label),
-      "New member",
+      "Add member",
     ]);
   });
 

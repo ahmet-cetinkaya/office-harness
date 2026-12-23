@@ -1,13 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import {
-    agentName,
-    ceoOf,
-    madeProject,
-    madeTeam,
-  } from "../models/made-things";
+  import { ceoOf, madeProject, madeTeam } from "../models/made-things";
   import { emptySetup } from "../models/setup-state";
-  import { guideText } from "../models/setup-texts";
+  import { guideText, TEAM_NEXT_TEXT } from "../models/setup-texts";
   import type { SetupSnapshot } from "../state/setup-controller";
   import StructureLine from "./structure-line.svelte";
 
@@ -32,13 +27,11 @@
   {#if project !== null}
     <li>Project: <strong>{project.name}</strong></li>
   {/if}
-  {#if team !== null && office !== null}
-    <li>
-      Team: <strong>{team.name}</strong>, led by
-      <strong>{agentName(office, team.lead.id)}</strong>
-    </li>
-  {/if}
+  {#if team !== null}<li>Team: <strong>{team.name}</strong></li>{/if}
 </ul>
+{#if team !== null}
+  <p class="text-ui text-mut">{TEAM_NEXT_TEXT}</p>
+{/if}
 {#if snapshot.guideSource !== null}
   <p class="text-ui text-mut">{guideText(snapshot.guideSource)}</p>
 {/if}

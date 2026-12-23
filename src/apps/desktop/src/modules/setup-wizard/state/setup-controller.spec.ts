@@ -79,16 +79,15 @@ function fakeOffice(stored = "") {
       case "project.create":
         return add(office.projects, fields);
       case "team.create": {
-        const lead = add(office.agents, fields.lead as Fields);
         const team = {
           ...fields,
           id: `id-${nextId++}`,
           created_at: 1,
-          lead: { id: lead.id, role: "lead" },
+          lead: null,
           members: [],
         };
         office.teams.push(team);
-        return { id: team.id, name: fields.name, lead_agent_id: lead.id };
+        return { id: team.id, name: fields.name, lead: null };
       }
       default:
         throw new Error(`unexpected request ${kind}`);
@@ -143,7 +142,6 @@ async function atProjectStep(): Promise<Setup> {
     projectName: "Site",
     projectFolder: "/site",
     teamName: "Web",
-    leadName: "Bo",
   });
   return setup;
 }
@@ -247,17 +245,35 @@ describe("the creates", () => {
       name: "Web",
       project_id: office.projects[0].id,
     });
-    expect(office.agents[1]).toMatchObject({ name: "Bo", command: "claude" });
+    expect(office.agents).toHaveLength(1);
     expect(storedOf(office)).toMatchObject({
       status: "done",
       made: {
         ceoId: office.agents[0].id,
         projectId: office.projects[0].id,
         teamId: office.teams[0].id,
-        leadId: office.agents[1].id,
       },
     });
     expect(started).toEqual([office.agents[0].id]);
+  });
+
+  test("a state that an older version stored with a lead name opens and makes no lead", async () => {
+    const values = {
+      ...VALUES,
+      projectName: "Site",
+      projectFolder: "/site",
+      teamName: "Web",
+      leadName: "Bo",
+    };
+    const made = { ceoId: "ceo", projectId: null, teamId: null, leadId: null };
+    const setup = await connected(
+      JSON.stringify({ state: "in_progress", step: "project", values, made }),
+    );
+    expect(stepOf(setup)).toBe("project");
+    expect(setup.controller.snapshot.state?.values.teamName).toBe("Web");
+    await setup.controller.next();
+    expect(setup.office.teams).toHaveLength(1);
+    expect(setup.office.agents).toHaveLength(0);
   });
 
   test("a refused CEO keeps the step with the reason and makes nothing", async () => {
@@ -298,7 +314,7 @@ describe("the creates", () => {
     await again.next();
 
     expect(again.snapshot.state?.step).toBe("look");
-    expect(first.office.agents).toHaveLength(2);
+    expect(first.office.agents).toHaveLength(1);
     expect(first.office.projects).toHaveLength(1);
     expect(first.office.teams).toHaveLength(1);
   });

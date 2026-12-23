@@ -12,9 +12,12 @@
     type PlaceCounts,
     type SelectedPlace,
   } from "../models/organization-tree";
-  import { countsText } from "../models/row-text";
+  import { countsText, NO_LEAD_TEXT } from "../models/row-text";
   import { renameTarget } from "../state/rename-target";
-  import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
+  import PlaceDialogs, {
+    type CreatedItem,
+    type PlaceRequest,
+  } from "./place-dialogs.svelte";
   import PlaceIcon from "./place-icon.svelte";
   import RenameField from "./rename-field.svelte";
 
@@ -26,10 +29,18 @@
     needsYouItems: readonly NeedsYouItem[];
     /** True while one region shows at a time: the heading takes focus. */
     isOneRegion: boolean;
+    onselectplace: (place: SelectedPlace) => void;
   }
 
-  let { place, store, hierarchy, tree, needsYouItems, isOneRegion }: Props =
-    $props();
+  let {
+    place,
+    store,
+    hierarchy,
+    tree,
+    needsYouItems,
+    isOneRegion,
+    onselectplace,
+  }: Props = $props();
 
   const HEADING_ID = "agent-heading";
   const HEADING_CLASS = "text-[13px] font-semibold text-fg";
@@ -84,7 +95,7 @@
       : tree.teams.filter((known) => known.project_id === project.id),
   );
   const lead = $derived(
-    team === null ? null : (agentById.get(team.lead.id) ?? null),
+    team?.lead == null ? null : (agentById.get(team.lead.id) ?? null),
   );
 
   // Asked again for each folder that the project gets. A failed read shows
@@ -134,6 +145,27 @@
   function showPlaceResult(text: string): void {
     placeResult = text;
     announce(text);
+  }
+
+  /**
+   * Shows what a dialog made (0098): a new team is the selected item, and
+   * focus goes to the new row, or to the row of this item while it is
+   * collapsed. Without the tree, focus stays on the button.
+   */
+  async function showCreated(item: CreatedItem): Promise<void> {
+    const rowKeys = [`${item.kind}:${item.id}`, `${place.kind}:${place.id}`];
+    if (item.kind === "team") onselectplace({ kind: "team", id: item.id });
+    await tick();
+    // The closed dialog gives focus back to its opener first.
+    await Promise.resolve();
+    rowKeys
+      .map((key) =>
+        document.querySelector<HTMLElement>(
+          `[data-row-key="${CSS.escape(key)}"]`,
+        ),
+      )
+      .find((row) => row !== null)
+      ?.focus();
   }
 
   // The rename of FR-005 in the detail region; Rename takes focus back.
@@ -209,16 +241,23 @@
         </dd>
         <dt class={LABEL_CLASS}>Lead</dt>
         <dd class="flex flex-wrap items-center gap-2">
-          {lead === null
-            ? team.lead.id
-            : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+          {#if team.lead === null}
+            {NO_LEAD_TEXT}
+          {:else}
+            {lead === null
+              ? team.lead.id
+              : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+          {/if}
           <Button
             variant="secondary"
             size="compact"
             onclick={() =>
-              (placeRequest = { kind: "change_lead", teamId: team.id })}
+              (placeRequest = {
+                kind: team.lead === null ? "add_lead" : "change_lead",
+                teamId: team.id,
+              })}
           >
-            Change lead
+            {team.lead === null ? "Add lead" : "Change lead"}
           </Button>
         </dd>
       {:else if project !== null}
@@ -267,9 +306,9 @@
           variant="secondary"
           size="compact"
           onclick={() =>
-            (placeRequest = { kind: "new_member", teamId: team.id })}
+            (placeRequest = { kind: "add_member", teamId: team.id })}
         >
-          New member
+          Add member
         </Button>
       {:else if project !== null}
         <Button
@@ -343,6 +382,7 @@
     {hierarchy}
     {tree}
     onresult={showPlaceResult}
+    oncreated={(item) => void showCreated(item)}
     onclose={() => (placeRequest = null)}
   />
 {/if}

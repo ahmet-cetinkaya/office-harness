@@ -173,7 +173,7 @@ test("0040/US2 scenario 1: Space or a click on a team row shows the team detail 
   await expect(detail.getByText("Bo, stopped")).toBeVisible();
   await expect(detail.getByText("2 agents, 1 running")).toBeVisible();
   await expect(
-    detail.getByRole("button", { name: "New member" }),
+    detail.getByRole("button", { name: "Add member" }),
   ).toBeVisible();
   await expect(detail.getByRole("textbox", { name: /Terminal/ })).toHaveCount(
     0,
@@ -344,7 +344,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
     "Rename",
     "Move to",
     "Change lead",
-    "New member",
+    "Add member",
     "From template",
     "Delete team",
   ]);
@@ -393,18 +393,27 @@ test("0040/US3 scenario 1: New team in a project row's menu opens the team form 
   ).toHaveText("Site");
 });
 
-test("0040/US3 scenario 2: New member in a team row's menu opens the member form for that team", async ({
+test("0040/FR-003: the tabs of an agent go away when a team is selected after it", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  const tabs = page.getByRole("tablist", { name: "Agent parts" });
+  await row(page, /^Bo,/).click();
+  await expect(tabs).toBeVisible();
+  await row(page, /^Team Web,/).click();
+  await expect(tabs).toHaveCount(0);
+});
+
+test("0040/US3 scenario 2: Add member in a team row's menu opens the New agent form for that team", async ({
   page,
 }) => {
   await openOrganization(page);
   await row(page, /^Team Web,/).focus();
 
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "New member" }).click();
+  await page.getByRole("menuitem", { name: "Add member" }).click();
 
-  await expect(
-    page.getByRole("dialog", { name: "New member of team Web" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
 });
 
 test("0040/US3 scenario 3: F2 on an agent row renames the agent and it keeps running", async ({

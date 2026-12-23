@@ -459,3 +459,32 @@ fn the_ceo_cannot_become_a_lead() {
         Err(HierarchyError::Cycle)
     );
 }
+
+#[test]
+fn a_member_of_a_team_without_a_lead_sits_under_the_ceo() {
+    let ids = fixed_ids();
+    let joins = Placement {
+        agent_id: AgentId::from_u128(9),
+        role: Role::Member,
+        parent_agent_id: Some(ids.ceo),
+        team_id: Some(TeamId::from_u128(12)),
+    };
+
+    assert_eq!(check_placement(&tree(), joins), Ok(()));
+}
+
+#[test]
+fn a_member_of_a_team_without_a_lead_has_no_parent_while_no_ceo_exists() {
+    let joins = Placement {
+        agent_id: AgentId::from_u128(9),
+        role: Role::Member,
+        parent_agent_id: None,
+        team_id: Some(TeamId::from_u128(12)),
+    };
+
+    assert_eq!(check_placement(&[], joins), Ok(()));
+    assert_eq!(
+        check_placement(&tree(), joins),
+        Err(HierarchyError::LeadMissing)
+    );
+}

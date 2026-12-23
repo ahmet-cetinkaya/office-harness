@@ -116,7 +116,7 @@ A new, empty office shows a welcome and then five steps above the Office view:
 
 1. **Command line.** Pick the CLI that your agents run and choose "Check". "Next" turns on when the CLI is found and signed in, or when the office cannot check the sign-in. If the CLI is not signed in, sign in to it in your own terminal and choose "Check again". The check starts no session.
 2. **CEO.** Enter the name and the working folder of the CEO. "Start the CEO when setup ends" is on by default.
-3. **Project and team.** Both are optional. A team needs a project and the name of its lead. "Skip this step" creates nothing.
+3. **Project and team.** Both are optional. A team needs a project. It starts without a lead: you, or the CEO, add a lead and members later in the "Organization" view. "Skip this step" creates nothing.
 4. **Look.** Pick the theme and the app icon color.
 5. **Done.** The step shows what the setup made. "Open the Office view" ends the setup and starts the CEO.
 

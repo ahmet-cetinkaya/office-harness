@@ -4,7 +4,7 @@
   import FolderField from "$shared/ui/folder-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import { pickFolder } from "../../../core/api";
-  import { agentName, madeProject, madeTeam } from "../models/made-things";
+  import { madeProject, madeTeam } from "../models/made-things";
   import { emptySetup } from "../models/setup-state";
   import type {
     SetupController,
@@ -66,10 +66,9 @@
 </fieldset>
 <fieldset class={GROUP_CLASS} disabled={!hasProject}>
   <legend class={LEGEND_CLASS}>Team</legend>
-  {#if team !== null && office !== null}
+  {#if team !== null}
     <p class="text-ui text-fg [overflow-wrap:anywhere]">
-      Team <strong>{team.name}</strong> is made, led by
-      <strong>{agentName(office, team.lead.id)}</strong>.
+      Team <strong>{team.name}</strong> is made.
     </p>
   {:else}
     {#if !hasProject}
@@ -80,14 +79,6 @@
       bind:value={
         () => values.teamName,
         (teamName) => controller.changeValues({ teamName })
-      }
-    />
-    <TextField
-      label="Team lead name"
-      hint={`The lead runs ${values.command} in the project folder.`}
-      bind:value={
-        () => values.leadName,
-        (leadName) => controller.changeValues({ leadName })
       }
     />
   {/if}

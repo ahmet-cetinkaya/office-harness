@@ -8,7 +8,11 @@ import {
   type LastRole,
   type Project,
 } from "../../agent";
-import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
+import {
+  teamAgentIds,
+  type HierarchyTree,
+  type HierarchyTreeTeam,
+} from "../../hierarchy";
 import { matchesAgentName } from "../../panel";
 
 /** The status filter above the tree (FR-002). */
@@ -60,7 +64,9 @@ export interface OrganizationRow {
   archive: ArchiveMark | null;
   /** A lead or member whose own project differs from its team's project. */
   isCrossProject: boolean;
-  /** The agent above an agent in the hierarchy (0002/FR-004): a lead's CEO, a member's lead, a temp's maker. */
+  /** True on the row of a team that has no lead yet (0098/FR-003). */
+  hasNoLead: boolean;
+  /** The agent above an agent in the hierarchy (0002/FR-004): a lead's CEO, a member's lead or its CEO, a temp's maker. */
   parentAgentId: string | null;
   needsYou: boolean;
   /** Set on every row that is not an agent row. */
@@ -114,6 +120,7 @@ interface TreeNode {
   place: AgentPlace | null;
   archive: ArchiveMark | null;
   isCrossProject: boolean;
+  hasNoLead: boolean;
   parentAgentId: string | null;
   /** A project or team row of the project choice, shown while browsing. */
   isKeptWhileBrowsing: boolean;
@@ -257,7 +264,8 @@ function treeNodes(
         children: placeChildren(project.id, isKept),
       };
     });
-  const noProjectChildren = placeChildren(null, false);
+  // A team without agents shows here too, as it does under a project.
+  const noProjectChildren = placeChildren(null, choice === null);
   return [
     ...(ceo === null ? [] : [agentNode(ceo, "ceo", places, NO_PARENT)]),
     ...projectNodes,
@@ -344,33 +352,32 @@ function teamNode(
       parentAgentId,
       isCrossProject: agent.project_id !== team.project_id,
     });
-  const lead = placedAgent(team.lead.id, places);
+  const lead = team.lead === null ? null : placedAgent(team.lead.id, places);
+  const memberParent = team.lead?.id ?? places.ceoId;
   const members = team.members
     .map((member) => placedAgent(member.id, places))
     .filter((member) => member !== null)
     .sort(byCreation);
   return {
     ...baseNode(`team:${team.id}`, "team", team.id, team.name),
+    hasNoLead: team.lead === null,
     isKeptWhileBrowsing: isKept,
     children: [
       ...(lead === null ? [] : [teamAgentNode(lead, "lead", places.ceoId)]),
-      ...members.map((member) => teamAgentNode(member, "member", team.lead.id)),
+      ...members.map((member) => teamAgentNode(member, "member", memberParent)),
     ],
   };
 }
 
 /** The agents of the No team groups: those outside every team, and the temps without a parent. */
 function looseAgents(input: OrganizationInput, places: Places): Agent[] {
-  const teamAgentIds = new Set([
+  const placedAgentIds = new Set([
     ...(input.tree.ceo === null ? [] : [input.tree.ceo.id]),
-    ...input.tree.teams.flatMap((team) => [
-      team.lead.id,
-      ...team.members.map((member) => member.id),
-    ]),
+    ...input.tree.teams.flatMap(teamAgentIds),
   ]);
   return [
     ...input.agents.filter(
-      (agent) => !agent.temp && !teamAgentIds.has(agent.id),
+      (agent) => !agent.temp && !placedAgentIds.has(agent.id),
     ),
     ...(places.tempsByParent.get(PARENTLESS) ?? []),
   ].sort(byCreation);
@@ -505,6 +512,7 @@ function flatten(
       place: node.place,
       archive: node.archive,
       isCrossProject: node.isCrossProject,
+      hasNoLead: node.hasNoLead,
       parentAgentId: node.parentAgentId,
       needsYou:
         node.agent !== null && rules.needsYouAgentIds.has(node.agent.id),
@@ -531,6 +539,7 @@ function baseNode(
     place: null,
     archive: null,
     isCrossProject: false,
+    hasNoLead: false,
     parentAgentId: null,
     isKeptWhileBrowsing: false,
     children: [],

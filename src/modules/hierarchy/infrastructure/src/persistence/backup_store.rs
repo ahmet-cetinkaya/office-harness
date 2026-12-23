@@ -21,7 +21,7 @@ pub struct TeamBackupRow {
     pub id: String,
     pub name: String,
     pub project_id: Option<String>,
-    pub lead_agent_id: String,
+    pub lead_agent_id: Option<String>,
     pub created_at: i64,
 }
 

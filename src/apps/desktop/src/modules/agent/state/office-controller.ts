@@ -148,6 +148,10 @@ export interface OfficeSnapshot {
 /** The text of a refused or failed request, or null when it succeeded. */
 export type FailureText = string | null;
 
+/** What a create form made, or the office's reason for refusing it. */
+export type CreateOutcome =
+  { kind: "created"; id: string } | { kind: "refused"; reason: string };
+
 /** The answer to a definition save: kept, or refused with the failing fields and the reason. */
 export type DefinitionOutcome =
   { saved: true } | { saved: false; problems: FieldFailure[]; message: string };
@@ -720,12 +724,18 @@ export function createOfficeController(
       void loadDetails(agentId);
     },
 
-    createAgent: (input: NewAgent): Promise<FailureText> =>
-      submit(async () => {
+    createAgent: async (input: NewAgent): Promise<CreateOutcome> => {
+      let createdId = "";
+      const reason = await submit(async () => {
         const agent = await service.createAgent(input);
+        createdId = agent.id;
         update({ agents: upsertAgent(snapshot.agents, agent) });
         showDetails(agent.id);
-      }),
+      });
+      return reason === null
+        ? { kind: "created", id: createdId }
+        : { kind: "refused", reason };
+    },
 
     createProject: (input: NewProject): Promise<FailureText> =>
       submit(async () => {

@@ -89,7 +89,9 @@ nix = { workspace = true, features = [
 
 # The agent file steps open every path part as itself, never through a link
 # (0090 D13); the constants come from the version that private-fs uses.
+# `same-file` tells folders apart by file index (0090/FR-012).
 [target.'cfg(windows)'.dependencies]
+same-file = "1.0.6"
 windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
 
 [dev-dependencies]

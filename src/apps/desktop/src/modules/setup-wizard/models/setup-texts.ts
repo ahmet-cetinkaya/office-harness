@@ -39,6 +39,10 @@ export function structureText(isOn: boolean): string {
   return `${STRUCTURE_TEXT} ${now}`;
 }
 
+/** Said in the Done step after a team was made without a lead (FR-007). */
+export const TEAM_NEXT_TEXT =
+  "Add a lead and members to the team in the Organization view, or let the CEO do it.";
+
 export type GuideSource = "default" | "custom";
 
 /** Which CEO guide applies to the CEO of the setup (FR-007). */

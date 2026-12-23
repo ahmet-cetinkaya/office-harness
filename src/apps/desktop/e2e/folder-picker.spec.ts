@@ -92,7 +92,7 @@ const FORMS: FolderForm[] = [
     name: "hierarchy agent",
     label: "Working folder",
     open: (page) =>
-      openDialogFrom(page, "Organization", "Create CEO", "New CEO"),
+      openDialogFrom(page, "Organization", "Create CEO", "New agent"),
     fillRest: fillNameAndCommand,
     submit: "Create agent",
     requestKind: "agent.create",

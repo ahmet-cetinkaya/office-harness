@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { shownStatusText, type Agent } from "../../modules/agent";
-import type { HierarchyTree, HierarchyTreeTeam } from "../../modules/hierarchy";
+import {
+  teamAgentIds,
+  type HierarchyTree,
+  type HierarchyTreeTeam,
+} from "../../modules/hierarchy";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import { matchesAgentName, visibleAgents } from "../../modules/panel";
 
@@ -69,6 +73,8 @@ export interface Floor {
   lead: Desk | null;
   others: Desk[];
   note: FloorNote | null;
+  /** True on the floor of a team that has no lead yet (0098/FR-003). */
+  hasNoLead: boolean;
   needsYouCount: number;
 }
 
@@ -109,7 +115,9 @@ function treePlacements(tree: HierarchyTree): Map<string, Placement> {
     placements.set(tree.ceo.id, { floorId: CEO_FLOOR_ID, tag: "CEO" });
   }
   for (const team of tree.teams) {
-    placements.set(team.lead.id, { floorId: team.id, tag: "lead" });
+    if (team.lead !== null) {
+      placements.set(team.lead.id, { floorId: team.id, tag: "lead" });
+    }
     for (const member of team.members) {
       placements.set(member.id, { floorId: team.id, tag: null });
     }
@@ -179,13 +187,15 @@ function needsYouCountOf(
 }
 
 function floorOf(
-  base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note">,
+  base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note"> &
+    Partial<Pick<Floor, "hasNoLead">>,
   lead: Desk | null,
   others: Desk[],
   items: readonly NeedsYouItem[],
 ): Floor {
   const shown = lead === null ? others : [lead, ...others];
   return {
+    hasNoLead: false,
     ...base,
     lead,
     others,
@@ -218,7 +228,8 @@ export function floorCaption(floor: Floor): FloorCaption {
  * The building of 0032: the CEO floor, the team floors numbered by the
  * creation time of their team (oldest is 1, newest on top, D14), and the No
  * team floor. The CEO floor always shows; any other floor shows only while at
- * least one of its desks matches the project choice and the search.
+ * least one of its desks matches the project choice and the search, and the
+ * floor of a team without agents while the choice has it and no search runs.
  */
 export function buildBuilding(input: BuildingInput): Building {
   const {
@@ -284,9 +295,14 @@ export function buildBuilding(input: BuildingInput): Building {
     .map((team, index) => ({ team, number: index + 1 }))
     .reverse()
     .flatMap(({ team, number }) => {
-      const lead = takeLead(team.id, team.lead.id);
-      const others = takeOthers(team.id, team.lead.id);
-      if (lead === null && others.length === 0) return [];
+      const leadId = team.lead?.id ?? null;
+      const lead = takeLead(team.id, leadId);
+      const others = takeOthers(team.id, leadId);
+      const isShownEmpty =
+        teamAgentIds(team).length === 0 &&
+        !isSearchActive(search) &&
+        (projectChoice === null || team.project_id === projectChoice);
+      if (lead === null && others.length === 0 && !isShownEmpty) return [];
       return [
         floorOf(
           {
@@ -296,6 +312,7 @@ export function buildBuilding(input: BuildingInput): Building {
             label: `${number} · ${team.name}`,
             teamName: team.name,
             note: hasMember.has(team.id) ? null : "no-members",
+            hasNoLead: team.lead === null,
           },
           lead,
           others,

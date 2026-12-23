@@ -12,7 +12,7 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, SeqAccess, Visito
 use serde_json::error::Category;
 use serde_json::value::RawValue;
 
-use crate::format::{FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES};
+use crate::format::{FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, TEAM_WITHOUT_LEAD_VERSION};
 use crate::records::{Counts, OfficeDocument};
 use crate::refusal::{Refusal, shown_name};
 
@@ -73,11 +73,11 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| Refusal::new("file", "content", "the file is not text"))?;
     let mut sections = read_sections(text)?;
-    check_header(&sections)?;
+    let version = check_header(&sections)?;
     refuse_unknown_sections(&sections)?;
     let document = OfficeDocument {
         format: FORMAT_NAME.to_owned(),
-        version: FORMAT_VERSION,
+        version,
         counts: read_record(take(&mut sections, "counts")?, || "counts".to_owned())?,
         settings: read_record(take(&mut sections, "settings")?, || "settings".to_owned())?,
         projects: read_list(&mut sections, "projects")?,
@@ -90,6 +90,7 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
         task_sessions: read_list(&mut sections, "task_sessions")?,
     };
     check_counts(&document)?;
+    check_leads(&document)?;
     Ok(document)
 }
 
@@ -113,7 +114,7 @@ fn read_sections(text: &str) -> Result<Sections<'_>, Refusal> {
 
 /// The header is judged before any other key, so a newer version is refused as
 /// a newer version and not as an unknown field.
-fn check_header(sections: &Sections<'_>) -> Result<(), Refusal> {
+fn check_header(sections: &Sections<'_>) -> Result<u32, Refusal> {
     let format = sections
         .get("format")
         .and_then(|raw| serde_json::from_str::<String>(raw.get()).ok());
@@ -134,14 +135,35 @@ fn check_header(sections: &Sections<'_>) -> Result<(), Refusal> {
             "the format version is not a whole number",
         ));
     };
-    if version != u64::from(FORMAT_VERSION) {
-        return Err(Refusal::new(
-            DOCUMENT,
-            "version",
-            format!("format version {version}; this build reads {FORMAT_VERSION}"),
-        ));
+    [FORMAT_VERSION, TEAM_WITHOUT_LEAD_VERSION]
+        .into_iter()
+        .find(|known| u64::from(*known) == version)
+        .ok_or_else(|| {
+            Refusal::new(
+                DOCUMENT,
+                "version",
+                format!(
+                    "format version {version}; this build reads {FORMAT_VERSION} \
+                     and {TEAM_WITHOUT_LEAD_VERSION}"
+                ),
+            )
+        })
+}
+
+/// Only the newer version may hold a team without a lead: in the old one a
+/// lead that is not there is a damaged file.
+fn check_leads(document: &OfficeDocument) -> Result<(), Refusal> {
+    if document.version != FORMAT_VERSION {
+        return Ok(());
     }
-    Ok(())
+    match document.teams.iter().position(|team| team.lead.is_none()) {
+        Some(index) => Err(Refusal::new(
+            format!("teams[{index}]"),
+            "lead",
+            "missing field",
+        )),
+        None => Ok(()),
+    }
 }
 
 fn refuse_unknown_sections(sections: &Sections<'_>) -> Result<(), Refusal> {

@@ -25,7 +25,6 @@ export interface SetupValues {
   projectName: string;
   projectFolder: string;
   teamName: string;
-  leadName: string;
 }
 
 /** The ids of what the setup made or found, so it makes nothing twice. */
@@ -33,7 +32,6 @@ export interface SetupMade {
   ceoId: string | null;
   projectId: string | null;
   teamId: string | null;
-  leadId: string | null;
 }
 
 export interface SetupState {
@@ -57,9 +55,8 @@ export function emptySetup(): SetupState {
       projectName: "",
       projectFolder: "",
       teamName: "",
-      leadName: "",
     },
-    made: { ceoId: null, projectId: null, teamId: null, leadId: null },
+    made: { ceoId: null, projectId: null, teamId: null },
   };
 }
 

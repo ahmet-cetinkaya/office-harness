@@ -2,9 +2,7 @@
 
 import type { HierarchyTree } from "./hierarchy";
 
-/** The three roles of the company (FR-001). A team lead is created with its
- * team in one request (`team.create`), so the lead role's dialog is the team
- * dialog (FR-002). */
+/** The three roles of the company (FR-001). */
 export type RoleKind = "ceo" | "lead" | "member";
 
 /**
@@ -24,7 +22,7 @@ export function placeOf(
 ): CreatePlace {
   if (selectedAgentId === null) return { kind: "office" };
   if (tree.ceo?.id === selectedAgentId) return { kind: "under-ceo" };
-  const team = tree.teams.find((team) => team.lead.id === selectedAgentId);
+  const team = tree.teams.find((team) => team.lead?.id === selectedAgentId);
   if (team !== undefined) return { kind: "under-lead", teamId: team.id };
   return { kind: "office" };
 }

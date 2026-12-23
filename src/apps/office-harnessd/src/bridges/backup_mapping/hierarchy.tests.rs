@@ -44,7 +44,7 @@ fn team_row(id: &str, name: &str, lead: u128) -> TeamBackupRow {
         id: id.to_owned(),
         name: name.to_owned(),
         project_id: Some("project-old".to_owned()),
-        lead_agent_id: text(lead),
+        lead_agent_id: Some(text(lead)),
         created_at: 10,
     }
 }
@@ -123,7 +123,7 @@ fn a_team_with_a_temp_lead_is_not_written_and_the_others_get_refs_in_order() {
             reference: "t1".to_owned(),
             name: "Alpha".to_owned(),
             project: Some("p1".to_owned()),
-            lead: "a1".to_owned(),
+            lead: Some("a1".to_owned()),
             members: vec!["a1".to_owned(), "a2".to_owned()],
             created_at: 10,
         }]
@@ -168,7 +168,7 @@ fn an_import_gives_the_rows_the_new_ids_and_keeps_holds_and_times() {
         reference: "t1".to_owned(),
         name: "Alpha".to_owned(),
         project: Some("p1".to_owned()),
-        lead: "a1".to_owned(),
+        lead: Some("a1".to_owned()),
         members: vec!["a1".to_owned(), "a2".to_owned()],
         created_at: 10,
     };
@@ -185,7 +185,7 @@ fn an_import_gives_the_rows_the_new_ids_and_keeps_holds_and_times() {
             id: "team-new-1".to_owned(),
             name: "Alpha".to_owned(),
             project_id: Some("project-new".to_owned()),
-            lead_agent_id: text(11),
+            lead_agent_id: Some(text(11)),
             created_at: 10,
         }]
     );
@@ -221,7 +221,7 @@ fn an_agent_whose_parent_is_not_carried_joins_no_team() {
         reference: "t1".to_owned(),
         name: "Alpha".to_owned(),
         project: None,
-        lead: "a1".to_owned(),
+        lead: Some("a1".to_owned()),
         members: vec!["a1".to_owned(), "a2".to_owned()],
         created_at: 10,
     };
