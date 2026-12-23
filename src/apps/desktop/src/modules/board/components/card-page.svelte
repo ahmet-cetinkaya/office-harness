@@ -375,20 +375,31 @@
     if (copyStatus === COPIED_TEXT) store.textCopied();
   }
 
+  // The editor of a comment box is built after the page is drawn.
+  function focusCommentBox(boxId: string): void {
+    const selector = `[data-box-id="${CSS.escape(boxId)}"] [contenteditable]`;
+    const focus = (): boolean => {
+      const editor = pageElement?.querySelector<HTMLElement>(selector);
+      editor?.focus();
+      return editor != null;
+    };
+    if (pageElement === null || focus()) return;
+    const built = new MutationObserver(() => {
+      if (focus()) built.disconnect();
+    });
+    built.observe(pageElement, { childList: true, subtree: true });
+  }
+
   // "Keep writing" goes back to the text that was asked about.
   function focusPart(part: UnsavedPart): void {
     if (part === "title") return void titlePart?.edit();
     if (part === "description") return descriptionPart?.start();
-    const boxId = store.snapshot.comments[0]?.boxId ?? "";
-    pageElement
-      ?.querySelector<HTMLElement>(
-        `[data-box-id="${CSS.escape(boxId)}"] [contenteditable]`,
-      )
-      ?.focus();
+    focusCommentBox(store.snapshot.comments[0]?.boxId ?? "");
   }
 
+  // A page that was drawn again has its texts once the card is read.
   $effect(() => {
-    if (page.question !== null) return;
+    if (page.question !== null || reading.kind !== "ready") return;
     const part = store.takeFocusRequest();
     // After the question gave the focus back to the control that had it.
     if (part !== null) setTimeout(() => focusPart(part), 0);

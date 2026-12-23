@@ -840,6 +840,14 @@ declare global {
       setWindowFocus(isFocused: boolean): void;
       /** Sends the window's theme event, as the Tauri window reports a system change. */
       pushThemeChanged(theme: "light" | "dark"): void;
+      appWindow: {
+        state(): {
+          hasUnsavedText: boolean;
+          confirmations: number;
+          closes: number;
+        };
+        requestClose(): void;
+      };
       /** Taps an OS notification of the agent, as the notification plugin reports it. */
       pushNotificationTap(agentId: string): void;
       /** Creates one notification, as the bridge does, with its event. */
@@ -1020,6 +1028,9 @@ export async function installMockCore(
     const notificationActionChannels: number[] = [];
     const terminalChannels: number[] = [];
     const themeHandlers: number[] = [];
+    // The shell's side of a window close with unsaved text (0104).
+    const closeHandlers: number[] = [];
+    const appWindow = { hasUnsavedText: false, confirmations: 0, closes: 0 };
     const calls: RecordedCall[] = [];
     const settings: RecordedSetting[] = [];
     let clipboardText = "";
@@ -6547,7 +6558,19 @@ export async function installMockCore(
             if (args.event === "tauri://theme-changed") {
               themeHandlers.push(args.handler as number);
             }
+            if (args.event === "office://close-requested") {
+              closeHandlers.push(args.handler as number);
+            }
             return themeHandlers.length;
+          case "set_unsaved_text":
+            appWindow.hasUnsavedText = args.hasUnsavedText as boolean;
+            return undefined;
+          case "confirm_close_question":
+            appWindow.confirmations += 1;
+            return undefined;
+          case "close_window":
+            appWindow.closes += 1;
+            return undefined;
           case "plugin:notification|is_permission_granted":
             return mock.osNotifications === true;
           case "plugin:notification|register_listener": {
@@ -6788,6 +6811,24 @@ export async function installMockCore(
         },
         pushAgentLine,
         pushNotificationCreated,
+        appWindow: {
+          state: () => ({ ...appWindow }),
+          /** A close of the window as the shell takes it: with unsaved text it
+           * stops and tells the page. */
+          requestClose: () => {
+            if (!appWindow.hasUnsavedText) {
+              appWindow.closes += 1;
+              return;
+            }
+            closeHandlers.forEach((id) =>
+              callbacks.get(id)?.({
+                event: "office://close-requested",
+                id,
+                payload: null,
+              }),
+            );
+          },
+        },
         pushThemeChanged: (theme: "light" | "dark") =>
           themeHandlers.forEach((id) =>
             callbacks.get(id)?.({

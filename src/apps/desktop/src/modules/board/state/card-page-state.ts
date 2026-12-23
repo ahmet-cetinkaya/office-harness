@@ -344,6 +344,16 @@ export function createCardPageStore(save: SaveCard) {
     }
   }
 
+  /** A close of the app window asks at once, and nothing is sent before the
+   * person chooses. With nothing to lose it goes on. */
+  function askToClose(next: () => void): void {
+    wayOut = next;
+    isClosing = true;
+    if (unsavedParts().length === 0) return goOn();
+    question = questionNow();
+    publish();
+  }
+
   function goOn(): void {
     const next = wayOut;
     wayOut = null;
@@ -373,6 +383,7 @@ export function createCardPageStore(save: SaveCard) {
     open,
     sendComment,
     leave,
+    askToClose,
     typeTitle(seen: { version: number; title: string }, text: string): void {
       type("title", { version: seen.version, text: seen.title }, text);
     },

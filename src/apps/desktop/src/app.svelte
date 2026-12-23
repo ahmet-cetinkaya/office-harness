@@ -206,6 +206,14 @@
     panel.office.snapshot.agents.some(
       (agent) => agent.id === agentId && isActive(agent.status),
     );
+  // "Keep writing" shows the card that the question named (0104/FR-010).
+  function showOpenCard(): void {
+    const { middleView, shownFileTab } = windowStore.state;
+    if (middleView !== "tasks" || shownFileTab !== null) {
+      windowStore.openView("tasks");
+    }
+  }
+
   // Opening an agent closes the card page, which holds the same place
   // (0104/FR-003).
   function leaveCardPage(then: () => void): void {
@@ -604,7 +612,11 @@
 {/if}
 <!-- Outside the window and the connection states, so that it can ask from
   every view and without a connection (0104/FR-010). -->
-<CardLeaveQuestion store={panel.cardPage} controller={panel.board} />
+<CardLeaveQuestion
+  store={panel.cardPage}
+  controller={panel.board}
+  onkeep={showOpenCard}
+/>
 <!-- One Report window for every Report button of the app (0072/FR-004). -->
 {#if shownReport() !== null}
   <ReportWindow request={shownReport()!} onclose={closeReport} />
