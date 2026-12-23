@@ -10,7 +10,6 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ReportButton from "$shared/ui/report-button.svelte";
-  import { AgentFormDialog } from "../../modules/agent";
   import {
     INITIAL_HIERARCHY,
     type HierarchyController,
@@ -147,8 +146,6 @@
   // are what a user of a terminal or a form reaches for (0075/D7).
   const OWN_MENU_SELECTOR =
     '[data-region="agent"], dialog, [role="dialog"], [role="alertdialog"]';
-
-  let isCreatingAgent = $state(false);
 
   // Tests set this window global before the page loads to show the scene
   // without room props (0064/A14); nothing in the app writes it.
@@ -390,6 +387,10 @@
   // A click outside the menu puts focus where the click went; the desk
   // takes it back only for Escape and after an action (FR-004).
   let isMenuLeftByPointer = false;
+
+  function openNewAgentForm(): void {
+    actionHost?.requestPlace({ kind: "new_agent", projectId: null });
+  }
 
   const rowKeyOf = (agentId: string): string => `${ROW_KEY_PREFIX}${agentId}`;
   const agentIdOfKey = (key: string): string =>
@@ -960,18 +961,14 @@
             />
           </div>
           {#if office.agents.length === 0}
-            <Button size="compact" onclick={() => (isCreatingAgent = true)}>
-              New agent
-            </Button>
+            <Button size="compact" onclick={openNewAgentForm}>New agent</Button>
           {/if}
         </div>
       {:else if officeShow === "preparing"}
         <div class="flex flex-col items-start gap-3" data-scene-preparing>
           <p class="text-mut">{PREPARING_TEXT}</p>
           {#if office.agents.length === 0}
-            <Button size="compact" onclick={() => (isCreatingAgent = true)}>
-              New agent
-            </Button>
+            <Button size="compact" onclick={openNewAgentForm}>New agent</Button>
           {/if}
         </div>
       {/if}
@@ -1053,16 +1050,5 @@
     store={panel}
     {hierarchy}
     onclose={closeRename}
-  />
-{/if}
-
-{#if isCreatingAgent}
-  <AgentFormDialog
-    projects={office.projects}
-    isBusy={office.isBusy}
-    onsubmit={controller.createAgent}
-    oncreateproject={controller.createProject}
-    onworktreeinfo={controller.worktreeInfo}
-    onclose={() => (isCreatingAgent = false)}
   />
 {/if}

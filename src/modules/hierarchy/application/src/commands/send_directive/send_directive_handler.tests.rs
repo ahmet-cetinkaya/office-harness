@@ -1813,7 +1813,7 @@ fn a_waiting_report_of_a_removed_non_temp_sender_is_withdrawn() {
     assert!(harness.writer.lines().is_empty());
     assert_eq!(
         harness.failures(),
-        ["withdrawn before typing: the sender is no longer a child of Lead"]
+        ["withdrawn before typing: the sender is no longer below Lead"]
     );
 }
 
@@ -2848,4 +2848,27 @@ mod hold_guard {
         assert!(guarded.harness.journal.attempts().is_empty());
         assert_eq!(guarded.harness.journal.scheduled().len(), 0);
     }
+}
+
+/// A lead that arrives puts itself between the sender and the CEO, which is
+/// still above the sender, so the report that waits for the CEO stays (0098).
+#[test]
+fn a_waiting_report_stays_when_a_lead_arrives_between_sender_and_receiver() {
+    let family = family();
+    let ceo = AgentId::from_u128(1);
+    let harness = temp_harness(&family, false);
+    let report = ParentReport {
+        parent: ceo,
+        ..parent_report(&family)
+    };
+    harness
+        .handler
+        .send_report(&report, &family.rows)
+        .expect("queued");
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    assert_eq!(harness.texts_written(), [report.line]);
 }

@@ -105,13 +105,13 @@ const ENTER: &[u8] = b"\r";
 /// shows for a session that is gone.
 const MISSING_AGENT_STATUS_WORD: &str = "stopped";
 
-/// Tells whether the last session of an asleep agent can be continued, for the
-/// check at sending (0059/FR-001). The agent module answers it.
+/// Tells whether a directive or a report can wake an asleep agent, for the
+/// check at sending (0059/FR-001, 0097/FR-004). The agent module answers it.
 pub trait ContinueCheck: Send + Sync {
     /// # Errors
     /// The reason why the session cannot be continued, as text to show, or
     /// the failed lookup.
-    fn can_continue_last(
+    fn can_wake_for_entry(
         &self,
         agent_id: AgentId,
         going_to_sleep: bool,
@@ -119,12 +119,12 @@ pub trait ContinueCheck: Send + Sync {
 }
 
 impl ContinueCheck for ResumeAgentHandler {
-    fn can_continue_last(
+    fn can_wake_for_entry(
         &self,
         agent_id: AgentId,
         going_to_sleep: bool,
     ) -> Result<(), ContinueRefusal> {
-        Self::can_continue_last(self, agent_id, going_to_sleep)
+        Self::can_wake_for_entry(self, agent_id, going_to_sleep)
     }
 }
 
@@ -230,7 +230,7 @@ impl DirectiveTarget for DirectiveTargetBridge {
     }
 
     /// A receiver that runs takes the entry now; one that is asleep or going to
-    /// sleep takes it after a wake when its last session can be continued.
+    /// sleep takes it after a wake, unless its last session cannot be continued.
     fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
         let status = self.stored_status(agent_id)?;
         let is_asleep = status == Some(AgentStatus::Asleep);
@@ -248,7 +248,7 @@ impl DirectiveTarget for DirectiveTargetBridge {
         else {
             return Ok(Receiving::NotRunning);
         };
-        match continuation.can_continue_last(agent_id, going_to_sleep) {
+        match continuation.can_wake_for_entry(agent_id, going_to_sleep) {
             Ok(()) => Ok(Receiving::Wakes { going_to_sleep }),
             Err(ContinueRefusal::Reason(reason)) => Ok(Receiving::CannotContinue { reason }),
             Err(ContinueRefusal::Unreadable(error)) => Err(error),
@@ -365,7 +365,7 @@ impl DirectiveTargetBridge {
 
     /// The first condition that holds the target, in the order of the spec
     /// (0058/FR-002), one check per cause. With `ignore_waiting_startup_prompt`,
-    /// the office text that waits in a run that had no other input does not
+    /// the office text that waits in a run that had no other typing does not
     /// hold the target, because a task joins that prompt (0052 D5, D8).
     fn wait_cause_of_target(
         &self,
@@ -392,7 +392,8 @@ impl DirectiveTargetBridge {
             Some(DirectiveHold::PersonTyped) => return Ok(WaitCause::PersonTyped),
             Some(DirectiveHold::UnsentPersonText) => return Ok(WaitCause::UnsentPersonText),
             Some(DirectiveHold::PendingOfficeText)
-                if !(ignore_waiting_startup_prompt && self.person_input.had_no_input(agent_id)) =>
+                if !(ignore_waiting_startup_prompt
+                    && self.person_input.had_no_typing(agent_id)) =>
             {
                 return Ok(WaitCause::PendingOfficeText);
             }

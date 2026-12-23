@@ -324,6 +324,15 @@ export interface OfficeSeed {
   neverRunAgentIds?: string[];
   /** The `focus_shortcut` setting. The server's default when left out. */
   focusShortcut?: string;
+  /** The `agent_language` setting (0099). The system language when left out. */
+  agentLanguage?: string;
+  /** Each save of the agent language fails with this. */
+  agentLanguageFailure?: string;
+  /** The `system_language` setting. The one of the test browser when left out,
+   *  so that the window has nothing to report. */
+  systemLanguage?: string;
+  /** The folders that do not exist on the machine of the mock (0097). */
+  missingFolders?: string[];
   /** The `code_editor` setting (0043). No editor when left out. */
   codeEditor?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
@@ -596,6 +605,8 @@ export interface ConfirmationSeed {
   folder_mark?: "none" | "changed_by_agent" | "never_approved";
   mark_detail?: string | null;
   new_command?: string | null;
+  current_folder?: string | null;
+  new_folder?: string | null;
   reason?: string | null;
 }
 
@@ -644,6 +655,8 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /** The office reads another folder for the agent from now on (0097). */
+      setFilesRoot(root: string): void;
       /**
        * From now on `agent.files.changes` answers these files, as the agent's
        * writes would change them; `diffs` sets the text of a diff by path.
@@ -738,6 +751,8 @@ declare global {
          * links of the cards that named it, as the real server does. */
         deleteAgentElsewhere(agentId: string): Promise<void>;
         deleteProjectElsewhere(projectId: string): Promise<void>;
+        /** Another window gives a project another folder (0097). */
+        moveProjectElsewhere(projectId: string, folder: string): Promise<void>;
         /** Another window ends a temp: the office clears its cards' assignee. */
         endTempElsewhere(agentId: string): Promise<void>;
         /** Another window adds a card: the card exists and its event is sent. */
@@ -829,8 +844,10 @@ declare global {
        */
       agentMade: {
         project(name: string, folder: string): string;
-        /** Makes a team with a new lead; answers the team id. */
-        team(name: string, leadName: string): string;
+        /** Makes a team, with a new lead unless it is null; answers the team id. */
+        team(name: string, leadName: string | null): string;
+        /** Gives a team without a lead a new one; answers the lead id. */
+        lead(teamId: string, name: string): string;
         /** Adds a new member to a team; answers the member id. */
         member(teamId: string, name: string): string;
       };
@@ -1242,6 +1259,8 @@ export async function installMockCore(
         ...mock.office?.limits,
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
         code_editor: mock.office?.codeEditor ?? "",
+        agent_language: mock.office?.agentLanguage ?? "",
+        system_language: mock.office?.systemLanguage ?? "en",
         app_shortcuts: mock.office?.appShortcuts ?? "",
         terminal_appearance: mock.office?.terminalAppearance ?? "",
         last_view: mock.office?.lastView ?? null,
@@ -1454,6 +1473,15 @@ export async function installMockCore(
       "The default CEO guide of the mock office.\n\nIt teaches the office.";
     const GUIDE_MAX_CHARS = 4000;
     let guideCustom: string | null = mock.ceoGuide?.customText ?? null;
+    /** The values that `secret.set` got, which the office replaces in the
+     * texts for the agents (0096). */
+    const secretValues = new Map<string, string>();
+    const withPlaceholders = (text: string): string =>
+      [...secretValues].reduce(
+        (replaced, [name, value]) =>
+          replaced.replaceAll(value, `[secret ${name}]`),
+        text,
+      );
     let guideHasNewerDefault = mock.ceoGuide?.hasNewerDefault ?? false;
     let guideSavedAt: number | null = guideCustom === null ? null : 1;
     const guideView = () => ({
@@ -1813,7 +1841,8 @@ export async function installMockCore(
       name: string;
       project_id: string | null;
       created_at: number;
-      lead: TreeAgentRow;
+      /** Null for a team without a lead (0098). */
+      lead: TreeAgentRow | null;
       members: TreeAgentRow[];
     }
     interface TreeRow {
@@ -1843,15 +1872,23 @@ export async function installMockCore(
       }
     };
 
+    /** The agents of a team, its lead first while it has one. */
+    const teamRows = (team: TreeTeamRow): TreeAgentRow[] => [
+      ...(team.lead === null ? [] : [team.lead]),
+      ...team.members,
+    ];
     /** Every agent's parent as the tree holds it: the CEO has none, a lead's
-     * is the CEO, a member's is its lead. */
+     * is the CEO, a member's is its lead, or the CEO while there is none. */
     const parentOf = (): Map<string, string | null> => {
       const tree = treeOf();
       const up = new Map<string, string | null>();
       if (tree.ceo !== null) up.set(tree.ceo.id, null);
       for (const team of tree.teams) {
-        up.set(team.lead.id, tree.ceo?.id ?? null);
-        for (const member of team.members) up.set(member.id, team.lead.id);
+        const ceoId = tree.ceo?.id ?? null;
+        if (team.lead !== null) up.set(team.lead.id, ceoId);
+        for (const member of team.members) {
+          up.set(member.id, team.lead?.id ?? ceoId);
+        }
       }
       for (const agent of tree.unassigned) up.set(agent.id, null);
       return up;
@@ -1864,7 +1901,9 @@ export async function installMockCore(
       const tree = treeOf();
       if (tree.ceo?.id === agentId) return { role: "ceo", teamId: null };
       for (const team of tree.teams) {
-        if (team.lead.id === agentId) return { role: "lead", teamId: team.id };
+        if (team.lead?.id === agentId) {
+          return { role: "lead", teamId: team.id };
+        }
         if (team.members.some((member) => member.id === agentId)) {
           return { role: "member", teamId: team.id };
         }
@@ -1943,7 +1982,7 @@ export async function installMockCore(
       changePlaces("team.deleted", () => {
         const tree = treeOf();
         tree.teams = tree.teams.filter((known) => known !== team);
-        for (const row of [team.lead, ...team.members]) {
+        for (const row of teamRows(team)) {
           tree.unassigned.push({ id: row.id, role: null });
         }
       });
@@ -1973,7 +2012,9 @@ export async function installMockCore(
       for (const team of tree.teams) {
         team.members = team.members.filter((member) => !gone.has(member.id));
       }
-      tree.teams = tree.teams.filter((team) => !gone.has(team.lead.id));
+      tree.teams = tree.teams.filter(
+        (team) => team.lead === null || !gone.has(team.lead.id),
+      );
       tree.unassigned = tree.unassigned.filter((agent) => !gone.has(agent.id));
     };
 
@@ -2017,7 +2058,7 @@ export async function installMockCore(
         }
       }
       const teamIds = treeOf()
-        .teams.filter((team) => agentIds.includes(team.lead.id))
+        .teams.filter(({ lead }) => lead !== null && agentIds.includes(lead.id))
         .map((team) => team.id);
       return { agentIds, tempIds, teamIds };
     };
@@ -2184,7 +2225,7 @@ export async function installMockCore(
           name: team.name,
           project_id: team.project_id,
           created_at: team.created_at,
-          lead_id: team.lead.id,
+          lead_id: team.lead?.id ?? "",
           member_ids: team.members.map((member) => member.id),
         });
       }
@@ -2219,7 +2260,7 @@ export async function installMockCore(
       if (keptHolds.length > 0) pushHoldChanged();
       for (const id of set.agentIds) {
         const held = keptHolds.find((hold) => hold.agent_id === id);
-        const team = teams.find((known) => known.lead.id === id);
+        const team = teams.find((known) => known.lead?.id === id);
         record(
           id,
           "archive",
@@ -2289,15 +2330,14 @@ export async function installMockCore(
         const isLeadActive =
           office.agents.some((known) => known.id === leadId) ||
           restoredLeads.has(leadId);
-        const team = tree.teams.find(
-          (known) => known.lead.id === leadId && known.id === last.team_id,
-        );
-        if (!isLeadActive || team === undefined) {
+        // A member follows its team, whoever leads it now (0044/FR-006).
+        const team = tree.teams.find((known) => known.id === last.team_id);
+        if (team === undefined) {
           reason = isLeadActive ? "team_gone" : "lead_not_active";
           role = null;
         } else {
           team.members.push({ id, role: "member" });
-          parentId = leadId;
+          parentId = team.lead?.id ?? tree.ceo?.id ?? null;
           teamId = team.id;
         }
       }
@@ -2546,7 +2586,7 @@ export async function installMockCore(
       const tree = office.hierarchy;
       if (agent.temp) return mock.roleTexts.member;
       if (tree?.ceo?.id === agent.id) return mock.roleTexts.ceo;
-      const isLead = tree?.teams.some((team) => team.lead.id === agent.id);
+      const isLead = tree?.teams.some((team) => team.lead?.id === agent.id);
       return isLead ? mock.roleTexts.lead : mock.roleTexts.member;
     };
     const systemPromptOf = (agent: Agent) => {
@@ -2929,8 +2969,23 @@ export async function installMockCore(
             "invalid: the parent is not an agent of the office",
           );
         }
-        tree.teams = tree.teams.filter((known) => known !== team);
-        tree.teams.push({ ...team, lead: { id: agentId, role: "lead" } });
+        if (team.lead !== null) {
+          return refuse(
+            "conflict",
+            `the team already has a lead: ${nameOfAgent(team.lead.id)}`,
+          );
+        }
+        changePlaces("lead.placed", () => {
+          team.lead = { id: agentId, role: "lead" };
+        });
+        return;
+      }
+      if (kind === "member" && role.team_id != null) {
+        const team = tree.teams.find((known) => known.id === role.team_id);
+        if (team === undefined) {
+          return refuse("not_found", "not found: the team does not exist");
+        }
+        team.members.push({ id: agentId, role: "member" });
         return;
       }
       if (kind === "member") {
@@ -2945,7 +3000,7 @@ export async function installMockCore(
             "invalid: the parent is not an agent of the office",
           );
         }
-        const team = tree.teams.find((known) => known.lead.id === leadId);
+        const team = tree.teams.find((known) => known.lead?.id === leadId);
         if (team === undefined) {
           // Exact server shape (tree_rules.role_not_allowed): the refusal
           // names the role the chosen parent holds and what it allows.
@@ -3139,7 +3194,7 @@ export async function installMockCore(
       const tree = treeOf();
       if (tree.ceo?.id === agentId) return "ceo";
       for (const team of tree.teams) {
-        if (team.lead.id === agentId) return "lead";
+        if (team.lead?.id === agentId) return "lead";
         if (team.members.some((member) => member.id === agentId)) {
           return "member";
         }
@@ -4587,6 +4642,42 @@ export async function installMockCore(
           });
           return project;
         }
+        case "project.folder_state":
+          return {
+            exists: !(mock.office?.missingFolders ?? []).includes(
+              office.projects.find((known) => known.id === fields.project_id)
+                ?.folder ?? "",
+            ),
+          };
+        case "project.set_folder": {
+          const project = office.projects.find(
+            (known) => known.id === fields.project_id,
+          );
+          if (project === undefined) {
+            return refuse("not_found", "not found: the project does not exist");
+          }
+          const folder = String(fields.folder);
+          if (project.folder !== fields.expected_folder) {
+            refuse(
+              "conflict",
+              `the folder of the project is now ${project.folder}`,
+            );
+          }
+          if (folder === project.folder) return project;
+          if (!folder.startsWith("/")) {
+            refuse("invalid", "the folder must be an absolute path");
+          }
+          if (mock.office?.missingFolders?.includes(folder)) {
+            refuse("invalid", "this folder does not exist on this machine");
+          }
+          project.folder = folder;
+          pushEvent({
+            type: "project.changed",
+            cause: "folder_changed",
+            project_id: project.id,
+          });
+          return { ...project };
+        }
         case "project.delete": {
           const usingAgents = office.agents
             .filter((agent) => agent.project_id === fields.project_id)
@@ -4669,26 +4760,17 @@ export async function installMockCore(
           );
           if (clash)
             refuse("conflict", `conflict: a team named ${name} already exists`);
-          const lead = (fields.lead ?? {}) as Record<string, unknown>;
-          if (!lead.name) refuse("invalid", "name is required");
-          const leadAgent = createAgentRow(lead);
           const team: TreeTeamRow = {
             id: `team-${office.nextId++}`,
             name,
             project_id: (fields.project_id as string) ?? null,
             created_at: Date.now(),
-            lead: { id: leadAgent.id, role: "lead" },
+            lead: null,
             members: [],
           };
           tree.teams.push(team);
-          pushEvent({ type: "agent.changed", agent: leadAgent });
           pushEvent({ type: "hierarchy.changed", cause: "team.created" });
-          record(leadAgent.id, "create");
-          return {
-            id: team.id,
-            name: team.name,
-            lead_agent_id: leadAgent.id,
-          };
+          return { id: team.id, name: team.name, lead: null };
         }
         case "team.rename": {
           const tree = treeOf();
@@ -4721,7 +4803,7 @@ export async function installMockCore(
             return refuse("not_found", "not found: the team does not exist");
           }
           const answer = deleteTeamRow(team);
-          record(team.lead.id, "team_delete");
+          if (team.lead !== null) record(team.lead.id, "team_delete");
           return answer;
         }
         case "agent.move": {
@@ -4774,10 +4856,13 @@ export async function installMockCore(
           if (team === undefined) {
             return refuse("not_found", "not found: the team does not exist");
           }
-          if (team.lead.id !== fields.expected_lead_id) {
+          const oldLead = team.lead;
+          if ((oldLead?.id ?? null) !== fields.expected_lead_id) {
             refuse(
               "conflict",
-              `the team's lead is now ${nameOfAgent(team.lead.id)}`,
+              oldLead === null
+                ? "the team has no lead now"
+                : `the team's lead is now ${nameOfAgent(oldLead.id)}`,
             );
           }
           const newLeadId = String(fields.new_lead_id);
@@ -4793,12 +4878,12 @@ export async function installMockCore(
           }
           return changePlaces("lead.changed", () => {
             removeFromPlace(newLeadId);
-            const oldLeadId = team.lead.id;
             team.lead = { id: newLeadId, role: "lead" };
+            if (oldLead === null) return;
             if (fields.old_lead_stays === true) {
-              team.members.unshift({ id: oldLeadId, role: "member" });
+              team.members.unshift({ id: oldLead.id, role: "member" });
             } else {
-              treeOf().unassigned.push({ id: oldLeadId, role: null });
+              treeOf().unassigned.push({ id: oldLead.id, role: null });
             }
           });
         }
@@ -4807,10 +4892,16 @@ export async function installMockCore(
           // unreachable on this branch: the real core drops `role` until S5
           // slice 2 wires create_role_agent onto agent.create.
           const agent = createAgentRow(fields);
-          placeByRole(
-            agent.id,
-            fields.role as Record<string, unknown> | undefined,
-          );
+          try {
+            placeByRole(
+              agent.id,
+              fields.role as Record<string, unknown> | undefined,
+            );
+          } catch (refusal) {
+            // A refused place leaves no agent behind (0002/FR-003).
+            office.agents = office.agents.filter((known) => known !== agent);
+            throw refusal;
+          }
           pushEvent({ type: "agent.changed", agent });
           if (agent.temp) pushEvent({ type: "temp.changed" });
           treeChanged("agent.placed");
@@ -5243,7 +5334,11 @@ export async function installMockCore(
         case "agent.persona.set": {
           const agent = findAgent(fields.agent_id);
           const before = agent.persona ?? null;
-          agent.persona = personaOf(fields.persona);
+          agent.persona = personaOf(
+            typeof fields.persona === "string"
+              ? withPlaceholders(fields.persona)
+              : fields.persona,
+          );
           if (agent.persona === before) return structuredClone(agent);
           pushEvent({
             type: "agent.definition.changed",
@@ -5277,7 +5372,7 @@ export async function installMockCore(
           const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
           const rule = systemPromptRule(text);
           if (rule !== null) refuse("invalid", rule);
-          changeSystemPrompt(agent.id, { customText: text });
+          changeSystemPrompt(agent.id, { customText: withPlaceholders(text) });
           return systemPromptOf(agent);
         }
         case "agent.system_prompt.restore": {
@@ -5585,7 +5680,7 @@ export async function installMockCore(
           const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
           const rule = mock.ceoGuide?.saveRefusal ?? guideRule(text);
           if (rule !== null) refuse("invalid", rule);
-          guideCustom = text;
+          guideCustom = withPlaceholders(text);
           guideHasNewerDefault = false;
           guideSavedAt = Date.now();
           return guideView();
@@ -5667,6 +5762,10 @@ export async function installMockCore(
           ) {
             refuse("invalid", AGENTS_CHANGE_STRUCTURE_INVALID);
           }
+          const languageFailure = mock.office?.agentLanguageFailure;
+          if (key === "agent_language" && languageFailure !== undefined) {
+            refuse("internal", languageFailure);
+          }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
           if (key === "setup_state") pushSetupChanged();
@@ -5700,6 +5799,8 @@ export async function installMockCore(
           if (value.length < 8) {
             refuse("invalid", "the secret value is shorter than 8 bytes");
           }
+          secretValues.set(name, value);
+          if (guideCustom !== null) guideCustom = withPlaceholders(guideCustom);
           const known = office.secrets.find((secret) => secret.name === name);
           if (known === undefined) {
             office.secrets.push({
@@ -5727,6 +5828,13 @@ export async function installMockCore(
         }
         case "secret.delete": {
           const name = String(fields.name);
+          if (office.secretStore.state === "locked") {
+            refuse(
+              "refused",
+              `the secret store is locked: ${String(office.secretStore.locked_reason)}`,
+            );
+          }
+          secretValues.delete(name);
           if (!office.secrets.some((secret) => secret.name === name)) {
             refuse("not_found", `no secret named ${name}`);
           }
@@ -6326,7 +6434,9 @@ export async function installMockCore(
         rule,
         message,
       });
-      const leadIds = treeOf().teams.map((team) => team.lead.id);
+      const leadIds = treeOf().teams.flatMap(({ lead }) =>
+        lead === null ? [] : [lead.id],
+      );
       const parentId = fields.parent_agent_id;
       const command = String(fields.cli_command ?? "").trim();
       const folder = String(fields.working_folder ?? "").trim();
@@ -6754,6 +6864,9 @@ export async function installMockCore(
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
         },
+        setFilesRoot: (root: string) => {
+          mock.files.root = root;
+        },
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
@@ -7068,6 +7181,15 @@ export async function installMockCore(
           deleteProjectElsewhere: async (projectId: string) => {
             await answer("project.delete", { project_id: projectId });
           },
+          moveProjectElsewhere: async (projectId: string, folder: string) => {
+            await answer("project.set_folder", {
+              project_id: projectId,
+              folder,
+              expected_folder: office.projects.find(
+                (known) => known.id === projectId,
+              )?.folder,
+            });
+          },
           endTempElsewhere: async (agentId: string) => {
             await answer("temp.end", { agent_id: agentId });
           },
@@ -7235,20 +7357,30 @@ export async function installMockCore(
             });
             return project.id;
           },
-          team: (name: string, leadName: string) => {
-            const lead = createAgentRow({ name: leadName, command: "claude" });
+          team: (name: string, leadName: string | null) => {
+            const lead =
+              leadName === null
+                ? null
+                : createAgentRow({ name: leadName, command: "claude" });
             const team: TreeTeamRow = {
               id: `team-${office.nextId++}`,
               name,
               project_id: null,
               created_at: Date.now(),
-              lead: { id: lead.id, role: "lead" },
+              lead: lead === null ? null : { id: lead.id, role: "lead" },
               members: [],
             };
             treeOf().teams.push(team);
-            pushEvent({ type: "agent.changed", agent: lead });
+            if (lead !== null)
+              pushEvent({ type: "agent.changed", agent: lead });
             pushEvent({ type: "hierarchy.changed", cause: "team.created" });
             return team.id;
+          },
+          lead: (teamId: string, name: string) => {
+            const lead = createAgentRow({ name, command: "claude" });
+            placeByRole(lead.id, { kind: "lead", team_id: teamId });
+            pushEvent({ type: "agent.changed", agent: lead });
+            return lead.id;
           },
           member: (teamId: string, name: string) => {
             const team = treeOf().teams.find((known) => known.id === teamId);

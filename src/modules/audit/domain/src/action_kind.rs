@@ -116,6 +116,9 @@ pub enum ActionKind {
     /// The person switched the keep-awake switch of a CEO; the detail is `on`
     /// or `off` (0088).
     KeepAwakeChange,
+    /// The project of an agent that starts in the folder of its project got
+    /// another folder; the detail holds the old and the new one (0097).
+    ProjectFolderChange,
     /// The person saved or reset the CEO guide of the office; the detail
     /// holds the old and the new text in visible form (0073/FR-007).
     GuideChange,
@@ -125,7 +128,7 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 56] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -179,6 +182,7 @@ impl ActionKind {
         Self::ExpertModeOff,
         Self::PrivateFilesNotHidden,
         Self::KeepAwakeChange,
+        Self::ProjectFolderChange,
         Self::GuideChange,
         Self::References,
     ];
@@ -240,6 +244,7 @@ impl ActionKind {
             Self::ExpertModeOff => "expert_mode_off",
             Self::PrivateFilesNotHidden => "private_files_not_hidden",
             Self::KeepAwakeChange => "keep_awake_change",
+            Self::ProjectFolderChange => "project_folder_change",
             Self::GuideChange => "guide_change",
             Self::References => "references",
         }

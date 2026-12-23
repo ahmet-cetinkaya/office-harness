@@ -32,7 +32,7 @@ pub use services::restore::{
 };
 pub use services::tree_rules::{
     Placement, TreeRow, check_placement, descendants_in_tree_order, descendants_of,
-    is_descendant_of, resolved_parent,
+    is_descendant_of, lead_in_team, parent_in_team, resolved_parent,
 };
 pub use services::visible_text;
 pub use value_objects::{

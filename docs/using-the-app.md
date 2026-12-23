@@ -58,7 +58,7 @@ Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini
 - **Persona.** A persona is text that you write for one agent: who it is, how it works, its tone. Write it in the "Persona" field of the new agent form, or change it in the "Persona" block of the Settings tab, in any status of the agent. The field shows a count, for example "300 of 2,000 characters". A persona has at most 2,000 characters, with line breaks and no other control character. A save that breaks a rule names the rule and keeps the old persona. An empty persona is no persona. "Save persona" does not touch the agent definition form.
 - **System prompt.** The system prompt says what the role of the agent is in the office. The office ships one text for a CEO (the [CEO guide](#ceo-guide)), one for a team lead, and one for a member; a temporary agent and an agent without a role get the text for a member. The Settings tab shows the text below the persona, with its source ("Default" or "Custom") and its length. The text is read-only until you turn on "Expert mode" for that agent. A dialog warns that an edited text can make the agent misread its role or the office, and "Turn on Expert mode" confirms it. You can then edit the text and choose "Save". A text has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. When you turn Expert mode off, your text stays in use. "Restore default" brings the text of the role back after a confirmation, also while Expert mode is off. The office always adds the facts about the agent and the office channel after the system prompt, whatever the text says. A stored secret value in the text shows as `[secret NAME]`; if you save the text then, the placeholder is saved in place of the value.
 - **Briefing section.** The Details tab has a "Briefing" section under the waiting list. It shows the way that the briefing reached the agent and the time, then the text, which you can copy with "Copy briefing". For an agent that never ran, it shows the briefing that the agent gets at its next start. When the tree or a persona changes after the agent got its briefing, the section says so and says when the agent gets the new one: with the next briefing update, or at its next start. For a briefing that was shortened, it names the cut parts. For an agent that gets none, it says "This agent gets no briefing" and why.
-- **Secrets.** A saved secret value in a persona or a name shows as `[secret NAME]` in the briefing. The stored persona does not change.
+- **Secrets.** A saved secret value in a persona, a system prompt, or the CEO guide is stored as `[secret NAME]`, and the agent gets that text and not the value. The office also replaces it when you save, replace, or delete a secret later, and it cannot bring the value back into the text. A value in a name shows as `[secret NAME]` in the briefing; the stored name does not change.
 
 The shapes of the requests and the events are in [the briefing requests](../specs/changes/archive/0068-agent-briefing/contracts/desktop-requests.md) and [the system prompt requests](../specs/changes/archive/0079-system-prompt-and-brief/contracts/desktop-requests.md).
 
@@ -115,7 +115,7 @@ A new, empty office shows a welcome and then five steps above the Office view:
 
 1. **Command line.** Pick the CLI that your agents run and choose "Check". "Next" turns on when the CLI is found and signed in, or when the office cannot check the sign-in. If the CLI is not signed in, sign in to it in your own terminal and choose "Check again". The check starts no session.
 2. **CEO.** Enter the name and the working folder of the CEO. "Start the CEO when setup ends" is on by default.
-3. **Project and team.** Both are optional. A team needs a project and the name of its lead. "Skip this step" creates nothing.
+3. **Project and team.** Both are optional. A team needs a project. It starts without a lead: you, or the CEO, add a lead and members later in the "Organization" view. "Skip this step" creates nothing.
 4. **Look.** Pick the theme and the app icon color.
 5. **Done.** The step shows what the setup made. "Open the Office view" ends the setup and starts the CEO.
 
@@ -130,6 +130,14 @@ The "CEO guide" card is in the "Agents" group of the "Settings" view. The guide 
 To change the guide, choose "Edit". A dialog says that a wrong edit can make every CEO misread the office. The text becomes editable only after "I understand, edit", and the approval ends when you save or cancel, so the next edit asks again. A custom guide has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. "Save" is off while the text breaks a rule, and the card names the rule. The office hides a stored secret value in the guide as `[secret NAME]`.
 
 A saved or reset guide reaches each running CEO within seconds and each new CEO at its start. "Reset to default" asks for a confirmation and is off while the guide is the default. When a new version of the app brings a newer default guide, a custom guide stays and the card says "A newer default guide exists", with "Read it" to show the new text. The backup of the office does not carry a custom guide: a restored office has the default guide until you save yours again.
+
+## Agent language
+
+The "Agent language" card is in the "Agents" group of the "Settings" view. It sets the language that your agents use when they talk to you: in their replies, and in their questions and reports for you. Code, commit messages, and documents follow the rules of the project.
+
+"System language" is the default: the window tells the office the language of your system each time it connects. Pick another language from the list and choose "Save" to change it. The card names the language in use. When your system language is not one of the 30 languages of the list, the agents get no language until you pick one.
+
+Each running agent gets a briefing update after a change, which takes one turn of it. A stopped agent gets the language at its next start. If you ask an agent for another language, it uses that one. A program that is not a known CLI gets no briefing, so it gets no language either. An office backup does not hold the language.
 
 ## Office token and private files
 

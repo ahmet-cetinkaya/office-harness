@@ -17,7 +17,7 @@ use super::event_hub::EventHub;
 use super::server_options::ServerOptions;
 use super::upload_registry::ConnectionUploads;
 use crate::bootstrap::{ServerLog, StorageAlerts};
-use crate::bridges::{WorkingFolder, open_agent_file};
+use crate::bridges::{DataFolderGuard, WorkingFolder, open_agent_file};
 
 /// The answer to a board request, and what it did to the board.
 pub struct Answered {
@@ -57,6 +57,8 @@ impl OpenUploads for NoUploads {
 pub struct BoardGateway {
     handlers: Arc<BoardHandlers>,
     files: Arc<dyn AttachmentFiles>,
+    /// The data folder, closed to the attachment steps of every agent.
+    data_folder: DataFolderGuard,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -67,6 +69,7 @@ impl BoardGateway {
     pub fn new(
         handlers: Arc<BoardHandlers>,
         files: Arc<dyn AttachmentFiles>,
+        data_folder: DataFolderGuard,
         events: EventHub,
         alerts: StorageAlerts,
         log: ServerLog,
@@ -74,6 +77,7 @@ impl BoardGateway {
         Self {
             handlers,
             files,
+            data_folder,
             events,
             alerts,
             log,
@@ -271,7 +275,7 @@ impl BoardGateway {
             Err(message) => return not_kept(request, ErrorCode::Invalid, message),
         };
         let clean_name = |name: &str| redactor.redact_text(name);
-        match open_agent_file(working_folder, &fields.path, &clean_name) {
+        match open_agent_file(working_folder, &self.data_folder, &fields.path, &clean_name) {
             Ok(file) => {
                 let handled = self.handlers.add_agent_file(request, requester, file);
                 self.publish(handled, None)
@@ -289,7 +293,7 @@ impl BoardGateway {
         if let Err(message) = refuse_unknown_fields(request) {
             return not_kept(request, ErrorCode::Invalid, message);
         }
-        let folder = WorkingFolder::new(working_folder);
+        let folder = WorkingFolder::new(working_folder, self.data_folder.clone());
         let handled = self
             .handlers
             .copy_agent_attachment(request, requester, &folder);

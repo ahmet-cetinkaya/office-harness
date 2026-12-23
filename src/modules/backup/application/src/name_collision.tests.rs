@@ -11,7 +11,7 @@ fn team(reference: &str, name: &str) -> Team {
         reference: reference.to_owned(),
         name: name.to_owned(),
         project: None,
-        lead: "a1".to_owned(),
+        lead: Some("a1".to_owned()),
         members: Vec::new(),
         created_at: 0,
     }

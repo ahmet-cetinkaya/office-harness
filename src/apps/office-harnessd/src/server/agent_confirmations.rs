@@ -2,15 +2,18 @@
 
 //! The confirmed actions of a CEO or a team lead agent (0074/FR-004, FR-005,
 //! FR-010): an archive, a restore, a permanent delete, a team or project
-//! delete, and a secret grant change nothing at the request. Each one passes
+//! delete, another folder for a project (0097), and a secret grant change
+//! nothing at the request. Each one passes
 //! the role, subtree, hold, and limit rules and becomes one confirmation item
 //! that waits for the person. A revoke runs at once.
 
 use std::fmt::Write;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_domain::entities::DefinitionChange;
+use agent_domain::services::is_network_path;
 use agent_domain::value_objects::AgentChangeMark;
 use agent_presentation::contracts::DefinitionRequest;
 use hierarchy_domain::{Role, TreeRow};
@@ -26,7 +29,8 @@ use super::agent_call::journal_refusal;
 use super::agent_requests::refusal_text;
 use super::agent_structure::{SWITCH_OFF_REFUSAL, listed};
 use super::agent_structure_changes::{
-    LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_lead_in_subtree,
+    LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_in_reach,
+    teams_without_lead,
 };
 use super::server_state::ServerState;
 
@@ -35,17 +39,19 @@ const AGENT_RESTORE: &str = "agent.restore";
 const AGENT_DELETE: &str = "agent.delete";
 const TEAM_DELETE: &str = "team.delete";
 const PROJECT_DELETE: &str = "project.delete";
+pub(super) const PROJECT_SET_FOLDER: &str = "project.set_folder";
 const SECRET_GRANT: &str = "secret.grant";
 const SECRET_REVOKE: &str = "secret.revoke";
 const CONFIRMATION_LIST: &str = "confirmation.list";
 
 /// The requests of this file on the agent connection.
-pub(super) const CONFIRMED_REQUESTS: [&str; 8] = [
+pub(super) const CONFIRMED_REQUESTS: [&str; 9] = [
     AGENT_ARCHIVE,
     AGENT_RESTORE,
     AGENT_DELETE,
     TEAM_DELETE,
     PROJECT_DELETE,
+    PROJECT_SET_FOLDER,
     SECRET_GRANT,
     SECRET_REVOKE,
     CONFIRMATION_LIST,
@@ -62,6 +68,10 @@ const NOT_ARCHIVED_REFUSAL: &str = "the agent is not archived";
 const ARCHIVED_OUTSIDE_REFUSAL: &str =
     "the archived agent had its last place outside the subtree of this agent";
 const PROJECT_NOT_FOUND: &str = "the project does not exist";
+const FOLDER_NOT_ABSOLUTE: &str = "folder must be an absolute path";
+const FOLDER_ON_NETWORK: &str = "an agent cannot ask for a folder on another machine";
+const FOLDER_NOT_THERE: &str = "this folder does not exist on this machine";
+const FOLDER_IS_CURRENT: &str = "the project has this folder already";
 
 const MAX_SECRET_NAME_CHARS: usize = 128;
 
@@ -80,7 +90,7 @@ pub(super) async fn answer_confirmed(
     match request.kind.as_str() {
         CONFIRMATION_LIST => return answer_list(state, caller, &request).await,
         SECRET_REVOKE => return answer_revoke(state, caller, request, &rows).await,
-        TEAM_DELETE | PROJECT_DELETE if caller_role != Some(Role::Ceo) => {
+        TEAM_DELETE | PROJECT_DELETE | PROJECT_SET_FOLDER if caller_role != Some(Role::Ceo) => {
             return refuse(state, caller, &request, LEAD_REFUSAL.to_owned());
         }
         _ => {}
@@ -130,6 +140,7 @@ async fn requested_item(
         AGENT_DELETE => archived_target_item(state, caller, request).await?,
         TEAM_DELETE => team_delete_item(state, caller, request, &rows).await?,
         PROJECT_DELETE => project_delete_item(state, caller, request).await?,
+        PROJECT_SET_FOLDER => project_folder_item(state, caller, request).await?,
         _ => grant_item(state, caller, request, rows.clone()).await?,
     };
     item.asker_name = asker_name;
@@ -341,12 +352,14 @@ async fn team_delete_item(
     request: &Request,
     rows: &[TreeRow],
 ) -> Result<ConfirmationItem, Rejection> {
-    let lead = team_lead_in_subtree(request, caller, rows)?;
-    if let Some(reason) = state.hold_service.refusal(caller, lead, rows) {
+    let without_lead = teams_without_lead(state)
+        .await
+        .map_err(Rejection::Unreadable)?;
+    let reach = team_in_reach(request, caller, rows, &without_lead)?;
+    if let Some(reason) = state.hold_service.refusal(caller, reach.hold_target, rows) {
         return Err(Rejection::Refused(reason));
     }
-    let lead_row = rows.iter().find(|row| row.agent_id == lead);
-    let team = lead_row.and_then(|row| row.team_id);
+    let team = Some(reach.team);
     let tree = Arc::clone(&state.hierarchy_tree);
     let teams = spawn_blocking(move || tree.fetch())
         .await
@@ -406,6 +419,126 @@ async fn project_delete_item(
         project_id,
         name,
     ))
+}
+
+/// Another folder for a project: the item shows both folders and every agent
+/// that starts there. The folder that the agent read is checked in the form
+/// in which `structure.read` shows it.
+async fn project_folder_item(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Result<ConfirmationItem, Rejection> {
+    let project_id = text_field(request, "project_id")?;
+    let folder = text_field(request, "folder")?;
+    let expected_folder = text_field(request, "expected_folder")?;
+    let reader = state.clone();
+    let (wanted_project, wanted_folder) = (project_id.clone(), folder.clone());
+    let (users, rejection) = spawn_blocking(move || {
+        let users = folder_users(&reader, &wanted_project)?;
+        Ok((users, new_folder_rejection(&wanted_folder)))
+    })
+    .await
+    .map_err(|error| Rejection::Unreadable(error.to_string()))?
+    .map_err(Rejection::Unreadable)?;
+    let Some(users) = users else {
+        return Err(Rejection::NotFound(PROJECT_NOT_FOUND.to_owned()));
+    };
+    let current_folder = shown(&*state.redactor, &users.folder);
+    if expected_folder != users.folder && expected_folder != current_folder {
+        return Err(Rejection::Refused(format!(
+            "the folder of the project is now {current_folder}"
+        )));
+    }
+    if folder == users.folder {
+        return Err(Rejection::Invalid(FOLDER_IS_CURRENT.to_owned()));
+    }
+    if let Some(rejection) = rejection {
+        return Err(rejection);
+    }
+    let mut item = new_item(
+        caller,
+        ConfirmationAction::ChangeProjectFolder,
+        ConfirmationTargetKind::Project,
+        project_id,
+        users.project_name.clone(),
+    );
+    item.current_folder = Some(current_folder);
+    item.new_folder = Some(shown(&*state.redactor, &folder));
+    item.raw_new_folder = Some(folder);
+    item.target_fingerprint = Some(users.fingerprint());
+    item.expected_agent_ids = users.agent_ids;
+    item.expected_temp_ids = users.temp_ids;
+    Ok(item)
+}
+
+fn text_field(request: &Request, field: &str) -> Result<String, Rejection> {
+    request
+        .fields
+        .get(field)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| Rejection::Invalid(format!("{field} is not a text")))
+}
+
+/// Why an agent may not ask for `folder`. A network path is refused before
+/// anything looks at it, so no agent makes this machine contact a host.
+fn new_folder_rejection(folder: &str) -> Option<Rejection> {
+    let path = Path::new(folder);
+    if is_network_path(path) {
+        return Some(Rejection::Refused(FOLDER_ON_NETWORK.to_owned()));
+    }
+    if !path.is_absolute() {
+        return Some(Rejection::Invalid(FOLDER_NOT_ABSOLUTE.to_owned()));
+    }
+    (!path.is_dir()).then(|| Rejection::Invalid(FOLDER_NOT_THERE.to_owned()))
+}
+
+/// The folder of a project and the agents that start in it, archived ones
+/// and temps included.
+pub(super) struct FolderUsers {
+    pub(super) project_name: String,
+    pub(super) folder: String,
+    pub(super) agent_ids: Vec<String>,
+    pub(super) temp_ids: Vec<String>,
+}
+
+impl FolderUsers {
+    pub(super) fn fingerprint(&self) -> String {
+        hex_digest(&[&self.folder])
+    }
+}
+
+/// `None` when the project does not exist.
+pub(super) fn folder_users(
+    state: &ServerState,
+    project_id: &str,
+) -> Result<Option<FolderUsers>, String> {
+    let projects = listed(state, "project.list")?;
+    let Some(project) = projects.iter().find(|entry| entry["id"] == project_id) else {
+        return Ok(None);
+    };
+    let (temps, agents): (Vec<Value>, Vec<Value>) = listed(state, "agent.list")?
+        .into_iter()
+        .chain(listed(state, "agent.list_archived")?)
+        .filter(|agent| {
+            agent["project_id"] == project_id
+                && agent["working_folder"].is_null()
+                && agent["worktree"].is_null()
+        })
+        .partition(|agent| !agent["temp"].is_null());
+    Ok(Some(FolderUsers {
+        project_name: text_of(project, "name"),
+        folder: text_of(project, "folder"),
+        agent_ids: sorted_ids(&agents),
+        temp_ids: sorted_ids(&temps),
+    }))
+}
+
+fn sorted_ids(agents: &[Value]) -> Vec<String> {
+    let mut ids: Vec<String> = agents.iter().map(|agent| text_of(agent, "id")).collect();
+    ids.sort();
+    ids
 }
 
 /// The project's name and the person's refusal when agents or teams use it,
@@ -560,9 +693,15 @@ fn shown(redactor: &dyn TextRedactor, text: &str) -> String {
 /// SHA-256 of the raw command, working folder, and project of an agent
 /// entry: a grant or an own change runs only for the values it showed.
 pub(super) fn fingerprint_of(entry: &Value) -> String {
+    let texts = ["command", "working_folder", "project_id"].map(|field| text_of(entry, field));
+    hex_digest(&texts.each_ref().map(String::as_str))
+}
+
+/// SHA-256 of the texts in order, each closed with a zero byte.
+fn hex_digest(texts: &[&str]) -> String {
     let mut hasher = Sha256::new();
-    for field in ["command", "working_folder", "project_id"] {
-        hasher.update(text_of(entry, field).as_bytes());
+    for text in texts {
+        hasher.update(text.as_bytes());
         hasher.update([0]);
     }
     hasher
@@ -673,6 +812,9 @@ pub(super) fn request_detail(item: &ConfirmationItem) -> String {
         ConfirmationAction::DeleteAgent => format!("asks to delete {name} permanently"),
         ConfirmationAction::DeleteTeam => format!("asks to delete the team {name}"),
         ConfirmationAction::DeleteProject => format!("asks to delete the project {name}"),
+        ConfirmationAction::ChangeProjectFolder => {
+            format!("asks to change the folder of the project {name}")
+        }
         ConfirmationAction::GrantSecret => format!(
             "asks to grant the secret {} to {name}",
             item.secret_name.as_deref().unwrap_or_default()

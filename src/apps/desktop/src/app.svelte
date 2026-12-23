@@ -23,6 +23,7 @@
     SettingsView,
   } from "./modules/panel";
   import { ConfirmDialog, isActive, type Agent } from "./modules/agent";
+  import { reportSystemLanguage } from "./modules/agent-language";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import {
     BoardAnnouncer,
@@ -319,6 +320,7 @@
     void panel.sweep.watch();
     void panel.sleep.watch();
     void panel.secrets.watch();
+    void panel.ceoGuide.watch();
     void panel.temps.watch();
     void panel.schedules.watch();
     void panel.needsYou.watch();
@@ -355,6 +357,9 @@
       // The person's shortcuts apply in the scene too, so the one shared
       // copy loads before any view needs it.
       void loadShortcuts(client);
+      // A report that fails goes again at the next connection; until then the
+      // agents keep the language that the office knows (0099/FR-001).
+      reportSystemLanguage(client, navigator.language).catch(() => {});
     }
   });
 

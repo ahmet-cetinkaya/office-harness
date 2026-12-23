@@ -143,6 +143,13 @@ impl Agent {
             .or_else(|| project_folder.map(Path::to_path_buf))
     }
 
+    /// Whether the agent starts in the folder of its project: it has neither
+    /// a working folder nor a worktree of its own (0097 Terms, folder agent).
+    #[must_use]
+    pub const fn starts_in_project_folder(&self) -> bool {
+        self.working_folder.is_none() && self.worktree.is_none() && self.project_id.is_some()
+    }
+
     /// Moves the agent along the status state machine.
     ///
     /// # Errors

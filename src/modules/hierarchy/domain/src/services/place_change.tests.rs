@@ -279,7 +279,7 @@ fn lead_change_with_a_member_old_lead_stays() {
     assert_eq!(r_old.parent_agent_id, Some(f.w1));
 
     let team_w = new_teams.iter().find(|t| t.id() == f.web_team).unwrap();
-    assert_eq!(team_w.lead_agent_id(), f.w1);
+    assert_eq!(team_w.lead_agent_id(), Some(f.w1));
 }
 
 #[test]
@@ -585,4 +585,81 @@ fn covered_by_moved_under_held_lead() {
     let (new_rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
     let cov = covered_by(&f.rows, &new_rows, &holds);
     assert!(cov.contains(&(f.u, f.a_lead)));
+}
+
+/// The fixture with its web team left without a lead: the lead row is gone
+/// and the members sit under the CEO (0098).
+fn web_without_a_lead() -> Fixture {
+    let mut f = fixture();
+    f.rows.retain(|row| row.agent_id != f.w_lead);
+    for row in &mut f.rows {
+        if row.agent_id == f.w1 || row.agent_id == f.w2 {
+            row.parent_agent_id = Some(f.ceo);
+        }
+    }
+    let web = &f.teams[0];
+    f.teams[0] = Team::stored(
+        web.id(),
+        web.name().clone(),
+        web.project_id(),
+        None,
+        web.created_at(),
+    );
+    f
+}
+
+#[test]
+fn a_lead_of_a_team_without_one_takes_every_member_and_keeps_their_temps() {
+    let f = web_without_a_lead();
+    let change = PlaceChange::LeadChange {
+        team: f.web_team,
+        new_lead: f.u,
+        old_lead_stays: true,
+    };
+
+    let (rows, teams) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let row_of = |id| rows.iter().find(|row| row.agent_id == id).unwrap();
+    assert_eq!(row_of(f.u).role, Some(Role::Lead));
+    assert_eq!(row_of(f.u).parent_agent_id, Some(f.ceo));
+    assert_eq!(row_of(f.w1).parent_agent_id, Some(f.u));
+    assert_eq!(row_of(f.w2).parent_agent_id, Some(f.u));
+    assert_eq!(row_of(f.t).parent_agent_id, Some(f.w1));
+    assert_eq!(teams[0].lead_agent_id(), Some(f.u));
+}
+
+#[test]
+fn a_move_into_a_team_without_a_lead_puts_the_agent_under_the_ceo() {
+    let f = web_without_a_lead();
+    let change = PlaceChange::AgentMove {
+        agent: f.a1,
+        to_team: Some(f.web_team),
+    };
+
+    let (rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let moved = rows.iter().find(|row| row.agent_id == f.a1).unwrap();
+    assert_eq!(moved.parent_agent_id, Some(f.ceo));
+    assert_eq!(moved.team_id, Some(f.web_team));
+}
+
+#[test]
+fn a_hold_on_the_ceo_needs_no_kept_hold_when_a_lead_arrives_under_it() {
+    let f = web_without_a_lead();
+    let change = PlaceChange::LeadChange {
+        team: f.web_team,
+        new_lead: f.u,
+        old_lead_stays: true,
+    };
+    let holds = [Hold {
+        scope: HoldScope::Agent(f.ceo),
+        set_by: HoldSetter::User,
+        since: Timestamp::from_unix_millis(1),
+        reason: None,
+    }];
+
+    let (rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let kept = kept_holds(&f.rows, &rows, &holds, Timestamp::from_unix_millis(2));
+    assert_eq!(kept, []);
 }

@@ -4,7 +4,7 @@ use agent_domain::enums::AgentStatus;
 use tempfile::TempDir;
 
 use super::*;
-use crate::test_support::Office;
+use crate::test_support::{ForgettingRedactor, Office};
 
 const DEFAULT_TEXT: &str = "The default text of the role.";
 
@@ -155,4 +155,30 @@ fn an_unknown_agent_is_not_found_and_an_archived_agent_is_refused() {
         Err(ApplicationError::Archived(_))
     ));
     assert_eq!(stored(&office, agent.id).as_deref(), Some("Mine."));
+}
+
+#[test]
+fn a_secret_that_changes_during_a_restore_leaves_no_value_in_the_record() {
+    let office = Office::new();
+    office.briefings.default_system_prompt_is(DEFAULT_TEXT);
+    let agent = with_custom_text(&office, "Ana", "Use hunter22.");
+    let handler = RestoreSystemPromptHandler::new(
+        office.agents.clone(),
+        office.briefings.clone(),
+        office.journal(),
+        ForgettingRedactor::gate_of("hunter22"),
+    );
+
+    handler.handle(agent.id).expect("restored");
+
+    assert_eq!(
+        office
+            .recorder
+            .entries()
+            .last()
+            .expect("entry")
+            .detail
+            .as_deref(),
+        Some("from \"Use [secret API_KEY].\" to \"The default text of the role.\"")
+    );
 }

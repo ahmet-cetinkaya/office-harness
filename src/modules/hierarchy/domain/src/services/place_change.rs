@@ -8,7 +8,9 @@ use kernel::{AgentId, ProjectId, Timestamp};
 use crate::entities::{Team, TeamId};
 use crate::errors::HierarchyError;
 use crate::services::hold::{Hold, HoldScope, HoldSetter};
-use crate::services::tree_rules::{Placement, TreeRow, check_placement, resolved_parent};
+use crate::services::tree_rules::{
+    Placement, TreeRow, check_placement, lead_in_team, parent_in_team, resolved_parent,
+};
 use crate::value_objects::Role;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -314,11 +316,10 @@ fn move_agent<S: BuildHasher>(
         return Ok(new_rows);
     };
     team_of(teams, team_id)?;
-    let lead_id = lead_of(rows, team_id)?;
     let placement = Placement {
         agent_id,
         role: Role::Member,
-        parent_agent_id: Some(lead_id),
+        parent_agent_id: parent_in_team(rows, team_id),
         team_id: Some(team_id),
     };
     check_placement(&rows_without(rows, &[agent_id]), placement)?;
@@ -359,7 +360,8 @@ fn change_lead<S: BuildHasher>(
             row_of(rows, new_lead).map_or_else(|_| new_lead.to_string(), |row| row.name.clone());
         return Err(HierarchyError::NoSuchLeadCandidate { name });
     }
-    let old_lead = lead_of(rows, team_id)?;
+    team_of(teams, team_id)?;
+    let old_lead = lead_in_team(rows, team_id);
     let ceo = rows
         .iter()
         .find(|row| row.role == Some(Role::Ceo))
@@ -370,7 +372,8 @@ fn change_lead<S: BuildHasher>(
         parent_agent_id: ceo,
         team_id: Some(team_id),
     };
-    let rows_without_leads = rows_without(rows, &[new_lead, old_lead]);
+    let leaving: Vec<AgentId> = old_lead.into_iter().chain([new_lead]).collect();
+    let rows_without_leads = rows_without(rows, &leaving);
     check_placement(&rows_without_leads, lead_placement)?;
     let mut new_rows = rows.to_vec();
     place(
@@ -392,10 +395,12 @@ fn change_lead<S: BuildHasher>(
     for member in members {
         place(&mut new_rows, member_under(member, new_lead, team_id));
     }
-    if old_lead_stays {
-        place(&mut new_rows, member_under(old_lead, new_lead, team_id));
-    } else {
-        unplace(&mut new_rows, old_lead);
+    if let Some(old_lead) = old_lead {
+        if old_lead_stays {
+            place(&mut new_rows, member_under(old_lead, new_lead, team_id));
+        } else {
+            unplace(&mut new_rows, old_lead);
+        }
     }
     let new_teams = with_team(teams, team_id, |team| {
         Team::stored(
@@ -463,13 +468,6 @@ fn team_of(teams: &[Team], team_id: TeamId) -> Result<&Team, HierarchyError> {
         .iter()
         .find(|team| team.id() == team_id)
         .ok_or(HierarchyError::TeamNotFound)
-}
-
-fn lead_of(rows: &[TreeRow], team_id: TeamId) -> Result<AgentId, HierarchyError> {
-    rows.iter()
-        .find(|row| row.team_id == Some(team_id) && row.role == Some(Role::Lead))
-        .map(|row| row.agent_id)
-        .ok_or(HierarchyError::LeadMissing)
 }
 
 fn rows_without(rows: &[TreeRow], left_out: &[AgentId]) -> Vec<TreeRow> {

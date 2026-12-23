@@ -31,5 +31,5 @@ pub use report_rules::{
 pub use restore::{NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set};
 pub use tree_rules::{
     Placement, TreeRow, check_placement, descendants_in_tree_order, descendants_of,
-    is_descendant_of, resolved_parent,
+    is_descendant_of, lead_in_team, parent_in_team, resolved_parent,
 };

@@ -21,7 +21,51 @@ pub const USER_REQUESTS: [&str; 6] = [
     "secret.reset",
 ];
 
-type Failure = (ErrorCode, String);
+/// Texts for the agents changed while the secret did not (0096/FR-002), so
+/// the clients read again.
+const TEXTS_CHANGED_CAUSE: &str = "store";
+
+/// Why a request fails, and whether it changed texts before that.
+struct Failure {
+    code: ErrorCode,
+    message: String,
+    has_changed_texts: bool,
+}
+
+impl Failure {
+    /// The refusal goes into the record and to the clients only when texts
+    /// changed: any other failed request changed nothing. `attempt` names the
+    /// request and its secret in the record.
+    fn into_handled(self, id: u32, attempt: &str) -> Handled {
+        let response = Response::failure(id, self.code, self.message.clone());
+        if !self.has_changed_texts {
+            return Handled::answer(response);
+        }
+        Handled {
+            response,
+            entry: Some(JournalEntry::Change {
+                target: None,
+                text: format!("{attempt} failed: {}", self.message),
+                failed: true,
+            }),
+            event: Some(ChangeEvent {
+                cause: TEXTS_CHANGED_CAUSE,
+                name: None,
+                agent_id: None,
+            }),
+        }
+    }
+}
+
+impl From<(ErrorCode, String)> for Failure {
+    fn from((code, message): (ErrorCode, String)) -> Self {
+        Self {
+            code,
+            message,
+            has_changed_texts: false,
+        }
+    }
+}
 
 /// Answers one user request. It reads the fields it takes and refuses any
 /// other (`<field> is not a field of <request>`); the value is moved out of
@@ -31,9 +75,25 @@ pub fn answer_user_request(service: &SecretService, mut request: Request) -> Han
         return Handled::answer(Response::failure(request.id, ErrorCode::Invalid, message));
     }
     let id = request.id;
+    let attempt = attempt_of(&request);
     match run(service, &mut request) {
         Ok(handled) => handled,
-        Err((code, message)) => Handled::answer(Response::failure(id, code, message)),
+        Err(failure) => failure.into_handled(id, &attempt),
+    }
+}
+
+/// The request and its secret in the words of the record, such as
+/// `delete API_KEY`.
+fn attempt_of(request: &Request) -> String {
+    let action = match request.kind.as_str() {
+        "secret.set" => "save",
+        "secret.delete" => "delete",
+        "secret.reset" => "reset",
+        other => other,
+    };
+    match name_field(&request.fields) {
+        Ok(name) => format!("{action} {name}"),
+        Err(_) => action.to_owned(),
     }
 }
 
@@ -60,7 +120,11 @@ fn run(service: &SecretService, request: &mut Request) -> Result<Handled, Failur
 }
 
 fn failure(error: &SecretServiceError) -> Failure {
-    (code_of(error), error.to_string())
+    Failure {
+        code: code_of(error),
+        message: error.to_string(),
+        has_changed_texts: matches!(error, SecretServiceError::OnlyTextsChanged { .. }),
+    }
 }
 
 fn list(service: &SecretService, id: u32) -> Result<Handled, Failure> {
@@ -78,11 +142,12 @@ fn set(service: &SecretService, request: &mut Request) -> Result<Handled, Failur
         Some(Value::String(text)) => {
             SecretValue::parse(text).map_err(|error| (ErrorCode::Invalid, error.to_string()))?
         }
-        _ => return Err((ErrorCode::Invalid, "value is not a text".to_owned())),
+        _ => return Err((ErrorCode::Invalid, "value is not a text".to_owned()).into()),
     };
-    let summary = service
+    let saved = service
         .save(name.clone(), &value)
         .map_err(|error| failure(&error))?;
+    let summary = saved.outcome;
     let (cause, text) = if summary.version.number() == 1 {
         ("saved", format!("saved {name} v1"))
     } else {
@@ -100,13 +165,19 @@ fn set(service: &SecretService, request: &mut Request) -> Result<Handled, Failur
             agent_id: None,
         },
         None,
-        text,
+        with_texts(&text, saved.changed_texts),
     ))
+}
+
+/// The text of a record entry with the number of texts for the agents that
+/// the change rewrote (0096/FR-002).
+fn with_texts(text: &str, changed_texts: usize) -> String {
+    format!("{text}, {changed_texts} texts changed")
 }
 
 fn delete(service: &SecretService, request: &Request) -> Result<Handled, Failure> {
     let name = name_field(&request.fields)?;
-    service.delete(&name).map_err(|error| failure(&error))?;
+    let deleted = service.delete(&name).map_err(|error| failure(&error))?;
     Ok(changed(
         request.id,
         json!({}),
@@ -116,7 +187,7 @@ fn delete(service: &SecretService, request: &Request) -> Result<Handled, Failure
             agent_id: None,
         },
         None,
-        format!("deleted {name}"),
+        with_texts(&format!("deleted {name}"), deleted.changed_texts),
     ))
 }
 
@@ -158,16 +229,18 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
             ErrorCode::Invalid,
             "confirm_count is not a whole number".to_owned(),
         ))?;
-    let outcome = match service.reset(confirmed) {
-        Ok(outcome) => outcome,
+    let reset = match service.reset(confirmed) {
+        Ok(reset) => reset,
         Err(SecretServiceError::ConfirmCountDiffers { current }) => {
             return Err((
                 ErrorCode::Conflict,
                 format!("the store holds {current} secrets, not {confirmed}"),
-            ));
+            )
+                .into());
         }
         Err(error) => return Err(failure(&error)),
     };
+    let outcome = reset.outcome;
     let removed = outcome.removed;
     let event = ChangeEvent {
         cause: "reset",
@@ -187,6 +260,7 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
                 format!("reset {removed} secrets"),
             ),
         };
+        let text = with_texts(&text, reset.changed_texts);
         return Ok(changed(request.id, result, event, None, text));
     };
     // The secrets are gone, so the clients refresh and the record keeps the
@@ -196,7 +270,8 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
         response: Response::failure(request.id, ErrorCode::Internal, message.clone()),
         entry: Some(JournalEntry::Change {
             target: None,
-            text: message,
+            text: with_texts(&message, reset.changed_texts),
+            failed: false,
         }),
         event: Some(event),
     })
@@ -216,7 +291,11 @@ fn changed(
 ) -> Handled {
     Handled {
         response: Response::success(id, result),
-        entry: Some(JournalEntry::Change { target, text }),
+        entry: Some(JournalEntry::Change {
+            target,
+            text,
+            failed: false,
+        }),
         event: Some(event),
     }
 }
@@ -234,7 +313,7 @@ fn name_field(fields: &Map<String, Value>) -> Result<SecretName, Failure> {
         .get("name")
         .and_then(Value::as_str)
         .ok_or((ErrorCode::Invalid, "name is not a text".to_owned()))?;
-    SecretName::parse(text).map_err(|error| (ErrorCode::Invalid, error.to_string()))
+    SecretName::parse(text).map_err(|error| (ErrorCode::Invalid, error.to_string()).into())
 }
 
 fn name_and_agent(fields: &Map<String, Value>) -> Result<(SecretName, AgentId), Failure> {

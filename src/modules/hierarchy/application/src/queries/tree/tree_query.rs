@@ -18,11 +18,11 @@ pub struct TreeAgent {
     pub team_id: Option<TeamId>,
 }
 
-/// One team branch: the lead and its members, in creation order.
+/// One team branch: the lead, when the team has one, and its members.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeTeam {
     pub team: Team,
-    pub lead: TreeAgent,
+    pub lead: Option<TreeAgent>,
     pub members: Vec<TreeAgent>,
 }
 
@@ -241,7 +241,7 @@ pub fn assemble(rows: &[TreeRow], teams: &[Team]) -> Tree {
                 if let Some(team) = teams.iter().find(|team| Some(team.id()) == row.team_id) {
                     tree.teams.push(TreeTeam {
                         team: team.clone(),
-                        lead: TreeAgent::of(row),
+                        lead: Some(TreeAgent::of(row)),
                         members: rows
                             .iter()
                             .filter(|member| {
@@ -257,7 +257,36 @@ pub fn assemble(rows: &[TreeRow], teams: &[Team]) -> Tree {
             None => tree.unassigned.push(TreeAgent::of(row)),
         }
     }
+    tree.teams.extend(teams_without_lead(rows, teams));
     tree
+}
+
+/// The teams that have no lead, each with its members, which sit under the
+/// CEO or under no agent (0098).
+fn teams_without_lead<'a>(
+    rows: &'a [TreeRow],
+    teams: &'a [Team],
+) -> impl Iterator<Item = TreeTeam> + 'a {
+    let ceo_id = rows
+        .iter()
+        .find(|row| row.role == Some(Role::Ceo))
+        .map(|row| row.agent_id);
+    teams
+        .iter()
+        .filter(|team| team.lead_agent_id().is_none())
+        .map(move |team| TreeTeam {
+            team: team.clone(),
+            lead: None,
+            members: rows
+                .iter()
+                .filter(|member| {
+                    member.team_id == Some(team.id())
+                        && member.role == Some(Role::Member)
+                        && member.parent_agent_id == ceo_id
+                })
+                .map(TreeAgent::of)
+                .collect(),
+        })
 }
 
 impl TreeAgent {

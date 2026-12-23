@@ -392,6 +392,8 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("agents_change_structure", NOT_YET_CARRIED),
     ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
     ("setup_state", MACHINE_SETTING),
+    ("agent_language", NOT_YET_CARRIED),
+    ("system_language", MACHINE_SETTING),
 ];
 
 const OFFICE_FILE: Coverage = Coverage::NotCarried("a file of this office on this machine");

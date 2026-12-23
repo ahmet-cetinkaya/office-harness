@@ -20,6 +20,7 @@ import {
   renameCard,
   descriptionOf,
 } from "./support/board-page";
+import { PREVIEW_URL } from "./support/preview-address";
 
 const TITLE = "Notes";
 const HOSTILE_FLAG = "__hostileRan";
@@ -88,7 +89,7 @@ function recordOutsideRequests(page: Page): string[] {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    const isOwn = url.startsWith(`${test.info().project.use.baseURL}/`);
+    const isOwn = url.startsWith(`${PREVIEW_URL}/`);
     if (!isOwn && !url.startsWith("data:")) outside.push(url);
   });
   return outside;

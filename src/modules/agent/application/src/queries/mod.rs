@@ -9,4 +9,5 @@ pub mod get_system_prompt;
 pub mod list_agents;
 pub mod list_projects;
 pub mod list_sessions;
+pub mod project_folder_state;
 pub mod worktrees;

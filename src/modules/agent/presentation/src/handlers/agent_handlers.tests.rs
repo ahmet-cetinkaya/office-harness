@@ -14,6 +14,7 @@ use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
+use agent_application::commands::set_project_folder::SetProjectFolderHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
@@ -25,15 +26,16 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::cli_check::CliCheck;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CeoGuideStore, CliAdapter, CliAdapters, Clock,
-    DiffRequest, FailureReporter, FileView, FileViewError, OfficeActionRecorder, Presence,
-    PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence, SessionProcessStore,
-    SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
+    DiffRequest, FailureReporter, FileView, FileViewError, FolderCheck, OfficeActionRecorder,
+    Presence, PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence,
+    SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
 };
 use agent_application::common::interfaces::{Briefings, SystemPromptWrite};
 use agent_application::common::models::{
@@ -55,6 +57,7 @@ use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
+use agent_application::queries::project_folder_state::ProjectFolderStateHandler;
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, Task, TaskDelivery, TaskSession,
 };
@@ -308,6 +311,15 @@ impl ProjectStore for FakeProjects {
         _id: ProjectId,
         _name: &agent_domain::value_objects::DisplayName,
     ) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn set_folder(
+        &self,
+        _id: ProjectId,
+        _current: &std::path::Path,
+        _folder: &std::path::Path,
+    ) -> Result<bool, PortError> {
         never_called()
     }
 
@@ -841,8 +853,12 @@ fn guide_service(stores: &FakeStores) -> CeoGuideService {
         Arc::new(MemoryGuide::default()),
         Arc::new(DroppingOfficeRecorder),
         Arc::clone(&stores.clock),
-        Arc::new(NoRedaction),
+        unreplaced_texts(),
     )
+}
+
+fn unreplaced_texts() -> BriefingTextGate {
+    BriefingTextGate::new(Arc::new(NoRedaction))
 }
 
 fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
@@ -896,6 +912,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.settings),
             journal.clone(),
             MachineId::generate(),
+            unreplaced_texts(),
         ),
         delete_agent: DeleteAgentHandler::new(
             Arc::clone(&stores.agents_trait),
@@ -944,7 +961,11 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             journal.clone(),
         ),
         set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
-        set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
+        set_persona: SetPersonaHandler::new(
+            Arc::clone(&stores.agents_trait),
+            journal.clone(),
+            unreplaced_texts(),
+        ),
         set_expert_mode: SetExpertModeHandler::new(
             Arc::clone(&stores.agents_trait),
             journal.clone(),
@@ -953,13 +974,13 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.agents_trait),
             Arc::clone(&briefings),
             journal.clone(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         ),
         restore_system_prompt: RestoreSystemPromptHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&briefings),
             journal.clone(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         ),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),
@@ -982,6 +1003,16 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
+        set_project_folder: SetProjectFolderHandler::new(
+            Arc::clone(&stores.projects),
+            Arc::clone(&stores.agents_trait),
+            Arc::new(NoFolders),
+            journal.clone(),
+        ),
+        project_folder_state: ProjectFolderStateHandler::new(
+            Arc::clone(&stores.projects),
+            Arc::new(NoFolders),
+        ),
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
         cli_check: cli_check_of(stores),
@@ -997,8 +1028,18 @@ fn file_view_handler(stores: &FakeStores) -> FileViewHandler {
     FileViewHandler::new(
         Arc::clone(&stores.agents_trait),
         Arc::clone(&stores.projects),
+        Arc::clone(&stores.sessions),
         Arc::new(FakeFileView),
     )
+}
+
+/// A machine without a folder.
+struct NoFolders;
+
+impl FolderCheck for NoFolders {
+    fn is_folder(&self, _folder: &std::path::Path) -> bool {
+        false
+    }
 }
 
 /// Lists an empty folder, refuses the path `escape`, and reads nothing else.

@@ -169,7 +169,11 @@ async fn a_ceo_reads_the_office_with_definitions_of_its_subtree_only_and_a_lead_
     let answer = call(&fixture.ceo, "structure.read", &json!({})).await;
 
     let result = read_result(&answer);
-    assert_eq!(result["projects"].as_array().map(Vec::len), Some(2));
+    let projects = result["projects"].as_array().expect("projects");
+    assert_eq!(projects.len(), 2);
+    for project in projects {
+        assert_eq!(project["folder"], fixture.office.work_path(), "{project}");
+    }
     assert_eq!(result["teams"].as_array().map(Vec::len), Some(2));
     let coder = agent_entry(result, &fixture.ids.coder).expect("coder");
     let command = coder["command"].as_str().expect("command");
@@ -203,6 +207,10 @@ async fn a_ceo_reads_the_office_with_definitions_of_its_subtree_only_and_a_lead_
     assert_eq!(
         ids_in(result, "projects"),
         HashSet::from([fixture.ids.alpha.clone()])
+    );
+    assert!(
+        result["projects"][0].get("folder").is_none(),
+        "only a CEO reads the folder of a project"
     );
     assert_eq!(
         ids_in(result, "agents"),

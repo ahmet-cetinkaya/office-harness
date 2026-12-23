@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import type { CoreClient } from "../../../core/api";
+import type { CoreClient, ServerEvent } from "../../../core/api";
 import {
   RULE_BLANK,
   RULE_TOO_LONG,
@@ -236,5 +236,54 @@ describe("ceo guide controller", () => {
     unsubscribe();
     controller.cancelApproval();
     expect(phases).toEqual(["reading", "approving"]);
+  });
+});
+
+describe("a change of a secret", () => {
+  async function watched(texts: string[]) {
+    const { client, requests } = fakeClient((kind) =>
+      kind === "ceo_guide.get" ? customView(texts.shift() ?? "") : {},
+    );
+    let push: (event: ServerEvent) => void = () => {};
+    client.watchEvents = async (listener) => {
+      push = listener;
+    };
+    const controller = createCeoGuideController(client);
+    await controller.watch();
+    await controller.load();
+    const secretChanges = async (): Promise<void> => {
+      push({ type: "secret.changed", cause: "saved" });
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    return { controller, requests, secretChanges };
+  }
+
+  test("reads the guide again while the person reads it", async () => {
+    const { controller, secretChanges } = await watched(["old", "new"]);
+
+    await secretChanges();
+
+    expect(controller.snapshot.phase).toBe("reading");
+    expect(controller.snapshot.view?.text).toBe("new");
+  });
+
+  test("keeps the typed text, and reads the guide after the edit", async () => {
+    const { controller, requests, secretChanges } = await watched([
+      "old",
+      "new",
+    ]);
+    controller.requestEdit();
+    controller.approveEdit();
+    controller.changeDraft("typed");
+
+    await secretChanges();
+    expect(controller.snapshot.draft).toBe("typed");
+    expect(requests).toHaveLength(1);
+
+    controller.cancelEdit();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(controller.snapshot.view?.text).toBe("new");
   });
 });

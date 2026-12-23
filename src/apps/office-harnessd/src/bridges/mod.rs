@@ -38,6 +38,7 @@ mod office_backup_bridge;
 mod office_backup_fixtures;
 mod office_backup_journal;
 mod office_backup_rules_bridge;
+mod office_data_folder;
 mod office_import_plan;
 mod options_retry;
 mod pending_retries;
@@ -71,6 +72,7 @@ mod status_command_bridge;
 mod status_hook_files;
 mod status_hook_launch;
 mod status_hook_options;
+mod stored_texts_bridge;
 mod structure_agent_settings_source;
 mod subtree_requests;
 mod system_clock;
@@ -138,6 +140,7 @@ pub use office_backup_bridge::{
 };
 pub use office_backup_journal::OfficeBackupJournal;
 pub use office_backup_rules_bridge::OfficeRulesBridge;
+pub use office_data_folder::DataFolderGuard;
 pub use options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 pub use pending_retries::{
     OFFICE_ONLY_RETRY, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
@@ -174,6 +177,7 @@ pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
 pub use status_hook_launch::{HOOK_SECRET_VARIABLE, HOOK_URL_VARIABLE, HookPlan, StatusHookLaunch};
 pub use status_hook_options::status_options_offer;
+pub use stored_texts_bridge::{SecretValuesBridge, StoredTextsBridge};
 pub use structure_agent_settings_source::StructureAgentSettings;
 pub use subtree_requests::{
     SubtreeRequestsBridge, delete_worktrees, subtree_worktrees, worktree_report,

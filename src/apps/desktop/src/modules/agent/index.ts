@@ -8,6 +8,8 @@ export { createCountdownClock } from "./state/countdown-clock.svelte";
 export { default as KeepAwakeSwitch } from "./components/keep-awake-switch.svelte";
 export { default as CommandField } from "./components/command-field.svelte";
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
+export type { AgentFormPlace } from "./models/agent-form-place";
+export type { CreateOutcome } from "./state/office-controller";
 export { default as AgentDetails } from "./components/agent-details.svelte";
 export { default as BriefingSection } from "./components/briefing-section.svelte";
 export { default as PersonaEditor } from "./components/persona-editor.svelte";
@@ -27,6 +29,7 @@ export type {
   EnvironmentEntry,
   KeepAwakeState,
   NewAgent,
+  NewAgentRole,
   Project,
 } from "./models/agent";
 export type {
@@ -45,6 +48,7 @@ export {
   isActive,
   listStatusText,
   shownStatusText,
+  startsInProjectFolder,
   sessionNoteText,
   statusSourceText,
   statusText,

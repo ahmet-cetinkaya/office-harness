@@ -183,7 +183,7 @@ impl OfficeView {
                         .as_str()
                         .is_some_and(|id| project_ids.contains(id))
             })
-            .map(|project| json!({"id": project["id"], "name": project["name"]}))
+            .map(|project| self.project_answer(project, redactor))
             .collect();
         json!({
             "projects": projects,
@@ -192,19 +192,34 @@ impl OfficeView {
         })
     }
 
-    /// Every team whose lead is active; a lead sees its own team only.
+    /// A CEO also reads the folder, which it names when it asks for another
+    /// one (0097).
+    fn project_answer(&self, project: &Value, redactor: &dyn TextRedactor) -> Value {
+        let mut answer = json!({"id": project["id"], "name": project["name"]});
+        if !self.is_lead() {
+            answer["folder"] = shown_text(&project["folder"], redactor);
+        }
+        answer
+    }
+
+    /// Every team without a lead or with an active one; a lead sees its own team
+    /// only.
     fn teams(&self) -> Vec<Value> {
         let active: HashSet<AgentId> = self.rows.iter().map(|row| row.agent_id).collect();
         self.tree
             .teams
             .iter()
-            .filter(|team| active.contains(&team.lead.agent_id))
+            .filter(|team| {
+                team.lead
+                    .as_ref()
+                    .is_none_or(|lead| active.contains(&lead.agent_id))
+            })
             .map(|team| {
                 json!({
                     "id": team.team.id().as_uuid_text(),
                     "name": team.team.name().display(),
                     "project_id": team.team.project_id().map(|id| id.as_uuid_text()),
-                    "lead_agent_id": team.lead.agent_id.as_uuid_text(),
+                    "lead_agent_id": team.lead.as_ref().map(|lead| lead.agent_id.as_uuid_text()),
                 })
             })
             .filter(|team| !self.is_lead() || team["id"].as_str() == self.caller_team.as_deref())
@@ -279,11 +294,16 @@ fn add_own_fields(
         return;
     }
     for field in ["command", "working_folder"] {
-        let shown = agent[field].as_str().map_or(Value::Null, |text| {
-            Value::String(visible_text(&redactor.redact_text(text)))
-        });
-        entry.insert(field.to_owned(), shown);
+        entry.insert(field.to_owned(), shown_text(&agent[field], redactor));
     }
+}
+
+/// A text of the office as an agent reads it: with no secret value and in
+/// visible form.
+fn shown_text(value: &Value, redactor: &dyn TextRedactor) -> Value {
+    value.as_str().map_or(Value::Null, |text| {
+        Value::String(visible_text(&redactor.redact_text(text)))
+    })
 }
 
 /// The array answer of a person's list request, read under no actor.

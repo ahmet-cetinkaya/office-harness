@@ -4,7 +4,7 @@ use kernel::AgentId;
 
 use crate::entities::{Team, TeamId};
 use crate::services::archive::{ArchiveSet, ArchivedRow, rows_of_set_of};
-use crate::services::tree_rules::{TreeRow, descendants_in_tree_order};
+use crate::services::tree_rules::{TreeRow, descendants_in_tree_order, lead_in_team};
 use crate::value_objects::Role;
 
 /// Why a restored agent comes back without a role in the No team group
@@ -113,7 +113,7 @@ fn led_archived_team<'teams>(row: &TreeRow, teams: &'teams [Team]) -> Option<&'t
     let team_id = row.team_id.filter(|_| row.role == Some(Role::Lead))?;
     teams
         .iter()
-        .find(|team| team.id() == team_id && team.lead_agent_id() == row.agent_id)
+        .find(|team| team.id() == team_id && team.lead_agent_id() == Some(row.agent_id))
 }
 
 /// The place of each agent of `set`, in the order of the set, so that a lead
@@ -168,7 +168,7 @@ fn place_of(
         Some(Role::Ceo) if active_ceo.is_some() => return Err(RestoreRefusal::CeoExists),
         Some(Role::Ceo) => RestoredPlace::at(row, None),
         Some(Role::Lead) => lead_place(row, active_ceo, active_teams, archived_teams),
-        Some(Role::Member) => member_place(row, office, &[active_teams, archived_teams]),
+        Some(Role::Member) => member_place(row, office, active_teams, archived_teams),
     })
 }
 
@@ -194,28 +194,43 @@ fn lead_place(
     RestoredPlace::without_place(row.agent_id, Some(reason))
 }
 
-/// A member goes back while its team exists and its lead is active and leads
-/// it. A team that is gone is the reason before the lead, because the team
-/// delete leaves the lead active without a place.
-fn member_place(row: &TreeRow, office: &[TreeRow], team_lists: &[&[Team]]) -> RestoredPlace {
-    let team_is_gone = row.team_id.is_some_and(|team_id| {
-        !team_lists
-            .iter()
-            .any(|teams| teams.iter().any(|team| team.id() == team_id))
-    });
-    if team_is_gone {
+/// A member goes back to its team under the lead that the team has now, or,
+/// while an active team has none, under the CEO or no agent (0098). A team
+/// that is gone is the reason before the lead, because the team delete leaves
+/// the lead active without a place.
+fn member_place(
+    row: &TreeRow,
+    office: &[TreeRow],
+    active_teams: &[Team],
+    archived_teams: &[Team],
+) -> RestoredPlace {
+    let team_in = |teams: &[Team]| {
+        row.team_id
+            .and_then(|team_id| teams.iter().find(|team| team.id() == team_id).cloned())
+    };
+    let active_team = team_in(active_teams);
+    if row.team_id.is_some() && active_team.is_none() && team_in(archived_teams).is_none() {
         return RestoredPlace::without_place(row.agent_id, Some(NoPlaceReason::TeamGone));
     }
-    let lead = row
-        .parent_agent_id
-        .and_then(|parent| office.iter().find(|other| other.agent_id == parent))
-        .filter(|lead| lead.role == Some(Role::Lead));
-    let reason = match lead {
-        Some(lead) if lead.team_id == row.team_id => {
-            return RestoredPlace::at(row, row.parent_agent_id);
-        }
-        Some(_) => NoPlaceReason::TeamGone,
-        None => NoPlaceReason::LeadNotActive,
+    if let Some(lead) = row
+        .team_id
+        .and_then(|team_id| lead_in_team(office, team_id))
+    {
+        return RestoredPlace::at(row, Some(lead));
+    }
+    if active_team.is_some_and(|team| team.lead_agent_id().is_none()) {
+        let ceo = office.iter().find(|other| other.role == Some(Role::Ceo));
+        return RestoredPlace::at(row, ceo.map(|ceo| ceo.agent_id));
+    }
+    let is_parent_a_lead = row.parent_agent_id.is_some_and(|parent| {
+        office
+            .iter()
+            .any(|other| other.agent_id == parent && other.role == Some(Role::Lead))
+    });
+    let reason = if is_parent_a_lead {
+        NoPlaceReason::TeamGone
+    } else {
+        NoPlaceReason::LeadNotActive
     };
     RestoredPlace::without_place(row.agent_id, Some(reason))
 }

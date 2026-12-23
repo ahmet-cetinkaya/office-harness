@@ -23,6 +23,7 @@ import {
   deleteFromPage,
   titleOf,
 } from "./support/board-page";
+import { PREVIEW_URL } from "./support/preview-address";
 import { agent } from "./support/window-fixtures";
 
 const TITLE = "Plan the notes";
@@ -91,7 +92,7 @@ function recordOutsideRequests(page: Page): string[] {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    const isOwn = url.startsWith(`${test.info().project.use.baseURL}/`);
+    const isOwn = url.startsWith(`${PREVIEW_URL}/`);
     if (!isOwn && !url.startsWith("data:")) outside.push(url);
   });
   return outside;

@@ -3,7 +3,10 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Barrier};
+use std::thread;
 
+use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::common::interfaces::SystemPromptWrite;
 use agent_application::common::models::{ProcessKind, SessionProcess, SweepOutcome, SweepSummary};
 use agent_domain::entities::{
@@ -12,7 +15,7 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentChangeMark, AgentCommand, ApprovedField, ApprovedSettings, ArchiveMark,
+    AgentChangeMark, AgentCommand, AgentLanguage, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, KeepAwakeRow, MachineId,
     Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt,
     TaskSource, TaskText, TempMark,
@@ -379,6 +382,64 @@ fn settings_default_until_saved() {
         office.settings.load().expect("settings"),
         Settings::default()
     );
+}
+
+/// A later list can lose a language; the office still starts (0099).
+#[test]
+fn a_stored_language_that_the_list_no_longer_has_reads_as_none() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let office = open_office(&database);
+    Connection::open(&database)
+        .expect("open")
+        .execute_batch(
+            "INSERT INTO agent_settings (key, value) \
+             VALUES ('agent_language', 'xx'), ('system_language', 'tr');",
+        )
+        .expect("stored");
+
+    let settings = office.settings.load().expect("settings");
+
+    assert_eq!(settings.agent_language, "");
+    assert_eq!(
+        settings.language_in_use().map(AgentLanguage::tag),
+        Some("tr")
+    );
+}
+
+/// Two writers save one setting each, again and again and at the same time.
+/// Only its own writer changes a setting, so a value that is not the last one
+/// it saved was undone by the other writer.
+#[test]
+fn two_settings_saved_at_the_same_time_are_both_kept() {
+    const SAVES: usize = 100;
+    let folder = tempfile::tempdir().expect("folder");
+    let store = Arc::new(open_office(&database_in(&folder)).settings);
+    let handler = SetSettingHandler::new(store.clone());
+    let start = Arc::new(Barrier::new(2));
+
+    let writers = [
+        (SettingKey::AgentLanguage, ["de", "fr"]),
+        (SettingKey::OutputLineLimit, ["100", "200"]),
+    ]
+    .map(|(key, values)| {
+        let (handler, store, start) = (handler.clone(), store.clone(), start.clone());
+        thread::spawn(move || {
+            start.wait();
+            values
+                .iter()
+                .cycle()
+                .take(SAVES)
+                .filter(|value| {
+                    handler.handle(key.as_str(), value).expect("saved");
+                    store.load().expect("settings").value_of(key) != **value
+                })
+                .count()
+        })
+    });
+
+    let undone = writers.map(|writer| writer.join().expect("writer"));
+    assert_eq!(undone, [0, 0]);
 }
 
 #[test]
@@ -1986,6 +2047,62 @@ fn the_fill_uses_the_project_folder_of_an_agent_without_a_working_folder() {
 
     let filled = office.sessions.find(old.id).expect("find").expect("old");
     assert_eq!(filled.folder, Some(project.folder));
+}
+
+#[test]
+fn a_new_project_folder_first_fills_the_sessions_that_started_in_the_old_one() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let mut folder_agent = agent_named(&office, "Ana", Some(project.id));
+    folder_agent.working_folder = None;
+    office.agents.insert(&folder_agent).expect("agent");
+    let own_folder_agent = agent_named(&office, "Bo", Some(project.id));
+    office.agents.insert(&own_folder_agent).expect("agent");
+    let old = session_without_origin(&office, &folder_agent, 10);
+    let other = session_without_origin(&office, &own_folder_agent, 10);
+    let new_folder = PathBuf::from("/work/new-site");
+
+    let is_kept = office
+        .projects
+        .set_folder(project.id, &project.folder, &new_folder)
+        .expect("set");
+
+    assert!(is_kept);
+    let stored_project = office.projects.find(project.id).expect("find");
+    assert_eq!(stored_project.map(|it| it.folder), Some(new_folder));
+    let filled = office.sessions.find(old.id).expect("find").expect("old");
+    assert_eq!(filled.folder, Some(project.folder));
+    assert_eq!(office.sessions.find(other.id).expect("find"), Some(other));
+}
+
+#[test]
+fn a_project_folder_that_moved_meanwhile_keeps_the_newer_one_and_fills_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = None;
+    office.agents.insert(&agent).expect("agent");
+    let old = session_without_origin(&office, &agent, 10);
+
+    let is_kept = office
+        .projects
+        .set_folder(
+            project.id,
+            std::path::Path::new("/work/older"),
+            std::path::Path::new("/work/new-site"),
+        )
+        .expect("set");
+
+    assert!(!is_kept);
+    assert_eq!(
+        office.projects.find(project.id).expect("find"),
+        Some(project)
+    );
+    assert_eq!(office.sessions.find(old.id).expect("find"), Some(old));
 }
 
 #[test]

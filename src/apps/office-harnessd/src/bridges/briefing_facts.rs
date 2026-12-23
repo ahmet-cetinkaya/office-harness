@@ -7,13 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
-    AgentStore, BriefingFactsSource, CeoGuideSource, FactsByAgent, ProjectStore,
+    AgentStore, BriefingFactsSource, CeoGuideSource, FactsByAgent, ProjectStore, SettingsStore,
 };
 use agent_domain::entities::Agent;
 use agent_domain::services::{
     BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts,
     default_text_of,
 };
+use agent_domain::value_objects::AgentLanguage;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
 use hierarchy_domain::{Role, TreeRow};
 use kernel::AgentId;
@@ -74,6 +75,7 @@ pub struct BriefingFactsBridge {
     tree: Arc<dyn HierarchyStore>,
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
+    settings: Arc<dyn SettingsStore>,
     guide: GuideReader,
 }
 
@@ -83,6 +85,7 @@ impl BriefingFactsBridge {
         tree: Arc<dyn HierarchyStore>,
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
+        settings: Arc<dyn SettingsStore>,
         guide: Arc<dyn CeoGuideSource>,
         log: ServerLog,
     ) -> Self {
@@ -90,6 +93,7 @@ impl BriefingFactsBridge {
             tree,
             agents,
             projects,
+            settings,
             guide: GuideReader {
                 source: guide,
                 log,
@@ -117,6 +121,10 @@ impl BriefingFactsBridge {
             .collect())
     }
 
+    fn language(&self) -> Result<Option<AgentLanguage>, PortError> {
+        Ok(self.settings.load()?.language_in_use())
+    }
+
     fn snapshot(&self) -> Result<TreeSnapshot, PortError> {
         self.tree.snapshot().map_err(|error| PortError::Storage {
             message: error.to_string(),
@@ -140,10 +148,11 @@ impl BriefingFactsSource for BriefingFactsBridge {
             &agents,
             project,
             guide.as_deref(),
+            self.language()?,
         )))
     }
 
-    /// One read of the agents and one of the tree for all of `agent_ids`, so
+    /// One read of the agents, the tree, and the settings for all of `agent_ids`, so
     /// the cost of a pass of the briefing watch does not grow with the
     /// number of agents that it builds for.
     fn facts_many(&self, agent_ids: &[AgentId]) -> Result<FactsByAgent, PortError> {
@@ -157,13 +166,21 @@ impl BriefingFactsSource for BriefingFactsBridge {
             agent_ids.iter().filter_map(|agent_id| agents.get(agent_id)),
             &snapshot,
         );
+        let language = self.language()?;
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
             .map(|agent| {
-                let facts = self
-                    .project_name(agent)
-                    .map(|project| facts_of(agent, &snapshot, &agents, project, guide.as_deref()));
+                let facts = self.project_name(agent).map(|project| {
+                    facts_of(
+                        agent,
+                        &snapshot,
+                        &agents,
+                        project,
+                        guide.as_deref(),
+                        language,
+                    )
+                });
                 (agent.id, facts)
             })
             .collect())
@@ -192,6 +209,7 @@ pub(crate) fn facts_of(
     agents: &HashMap<AgentId, Agent>,
     project: String,
     ceo_guide: Option<&str>,
+    language: Option<AgentLanguage>,
 ) -> BriefingFacts {
     let row = snapshot.rows.iter().find(|row| row.agent_id == agent.id);
     let role = role_of(agent, row.and_then(|row| row.role));
@@ -227,6 +245,7 @@ pub(crate) fn facts_of(
             agent_token: AGENT_TOKEN_VARIABLE.to_owned(),
             server_file: SERVER_FILE_VARIABLE.to_owned(),
         },
+        language,
     }
 }
 

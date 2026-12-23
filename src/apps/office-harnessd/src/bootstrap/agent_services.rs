@@ -17,6 +17,7 @@ use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
+use agent_application::commands::set_project_folder::SetProjectFolderHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
@@ -29,6 +30,7 @@ use agent_application::commands::start_task_session::{
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::cli_check::CliCheck;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
@@ -52,6 +54,7 @@ use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
+use agent_application::queries::project_folder_state::ProjectFolderStateHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
 use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
@@ -59,7 +62,7 @@ use agent_infrastructure::persistence::{
     ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
     SharedConnection, TaskRepository,
 };
-use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
+use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, LocalFolderCheck};
 use agent_presentation::{AgentHandlers, AgentUseCases};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_application::common::interfaces::ActionLog;
@@ -141,6 +144,9 @@ pub struct AgentServices {
     /// Asks whether a CLI still stores a session; the task session opener
     /// uses it after a submit (0053 D10).
     pub presence: Arc<dyn SessionPresence>,
+    /// Held by every writer of a briefing text and by every change of a
+    /// secret (0096); the host connects the secret store to it later.
+    pub briefing_texts: BriefingTextGate,
 }
 
 /// The stores and services that the use cases share.
@@ -170,6 +176,7 @@ struct Wiring {
     briefing_queue: Arc<LateBriefingQueue>,
     status_options: StatusOptionsOffer,
     redactor: Arc<dyn TextRedactor>,
+    briefing_texts: BriefingTextGate,
     ceo_guide: CeoGuideService,
 }
 
@@ -199,19 +206,27 @@ fn process_recorder_of(
     )
 }
 
+/// The action record, whose texts hold no secret value.
+fn action_log_of(connection: &SharedConnection, terminal: &TerminalServices) -> Arc<dyn ActionLog> {
+    Arc::new(RedactingActionLog::new(
+        Arc::new(ActionRepository::new(connection.handle())),
+        Arc::clone(&terminal.redactor),
+    ))
+}
+
 /// The service that keeps the one CEO guide of the office and records each
 /// change of it.
 fn ceo_guide_of(
     connection: &SharedConnection,
-    terminal: &TerminalServices,
     recorder: &Arc<ActionRecorderBridge>,
     clock: &Arc<dyn Clock>,
+    briefing_texts: &BriefingTextGate,
 ) -> CeoGuideService {
     CeoGuideService::new(
         Arc::new(CeoGuideRepository::new(connection.clone())),
         Arc::clone(recorder) as Arc<dyn OfficeActionRecorder>,
         Arc::clone(clock),
-        Arc::clone(&terminal.redactor),
+        briefing_texts.clone(),
     )
 }
 
@@ -233,17 +248,15 @@ pub fn build_agent_services(
     agent_calls: AgentCalls,
 ) -> AgentServices {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let action_log: Arc<dyn ActionLog> = Arc::new(RedactingActionLog::new(
-        Arc::new(ActionRepository::new(connection.handle())),
-        Arc::clone(&terminal.redactor),
-    ));
+    let action_log = action_log_of(connection, terminal);
     let record_action = RecordActionHandler::new(Arc::clone(&action_log));
     let recorder = Arc::new(ActionRecorderBridge::new(
         record_action.clone(),
         alerts.clone(),
     ));
     let sessions: Arc<dyn SessionStore> = Arc::new(SessionRepository::new(connection.clone()));
-    let ceo_guide = ceo_guide_of(connection, terminal, &recorder, &clock);
+    let briefing_texts = BriefingTextGate::new(Arc::clone(&terminal.redactor));
+    let ceo_guide = ceo_guide_of(connection, &recorder, &clock, &briefing_texts);
     let journal = ActionJournal::new(recorder, Arc::clone(&clock));
     let process_recorder = process_recorder_of(
         connection,
@@ -282,6 +295,7 @@ pub fn build_agent_services(
         briefing_queue: Arc::new(LateBriefingQueue::default()),
         status_options,
         redactor: Arc::clone(&terminal.redactor),
+        briefing_texts,
         ceo_guide,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
@@ -305,6 +319,7 @@ pub fn build_agent_services(
         agent_reader: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         sign_in_checks: launcher.clone(),
         presence: Arc::clone(&wiring.presence),
+        briefing_texts: wiring.briefing_texts.clone(),
         start_task_session: task_session_handler(&wiring, launcher),
         current_sessions: Arc::clone(&wiring.current_sessions),
         change_status: ChangeAgentStatusHandler::new(Arc::clone(&wiring.agents)),
@@ -500,6 +515,7 @@ fn use_cases(
             Arc::clone(&wiring.settings),
             journal.clone(),
             machine_id,
+            wiring.briefing_texts.clone(),
         )
         .with_worktrees(Arc::clone(&wiring.worktrees)),
         delete_agent: DeleteAgentHandler::new(
@@ -545,19 +561,23 @@ fn use_cases(
             journal.clone(),
         ),
         set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&wiring.agents), journal.clone()),
-        set_persona: SetPersonaHandler::new(Arc::clone(&wiring.agents), journal.clone()),
+        set_persona: SetPersonaHandler::new(
+            Arc::clone(&wiring.agents),
+            journal.clone(),
+            wiring.briefing_texts.clone(),
+        ),
         set_expert_mode: SetExpertModeHandler::new(Arc::clone(&wiring.agents), journal.clone()),
         set_system_prompt: SetSystemPromptHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
             journal.clone(),
-            Arc::clone(&wiring.redactor),
+            wiring.briefing_texts.clone(),
         ),
         restore_system_prompt: RestoreSystemPromptHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.briefings) as Arc<dyn Briefings>,
             journal.clone(),
-            Arc::clone(&wiring.redactor),
+            wiring.briefing_texts.clone(),
         ),
         update_definition: definition_updater(wiring),
         get_office_additions: GetOfficeAdditionsHandler::new(
@@ -582,6 +602,16 @@ fn use_cases(
         list_agents: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         create_project: CreateProjectHandler::new(Arc::clone(&wiring.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&wiring.projects)),
+        set_project_folder: SetProjectFolderHandler::new(
+            Arc::clone(&wiring.projects),
+            Arc::clone(&wiring.agents),
+            Arc::new(LocalFolderCheck),
+            wiring.journal.clone(),
+        ),
+        project_folder_state: ProjectFolderStateHandler::new(
+            Arc::clone(&wiring.projects),
+            Arc::new(LocalFolderCheck),
+        ),
         delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects))
             .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),
@@ -605,6 +635,7 @@ fn file_view_handler(wiring: &Wiring) -> FileViewHandler {
     FileViewHandler::new(
         Arc::clone(&wiring.agents),
         Arc::clone(&wiring.projects),
+        Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.file_view),
     )
 }

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent, ArchivedAgent } from "../../agent";
 import {
-  agentsWithoutActiveLead,
+  agentsWithoutActiveTeam,
   archiveExpectationOf,
   restoreExpectationOf,
 } from "./archive-question";
@@ -110,21 +110,29 @@ describe("the set that a restore question names", () => {
   });
 });
 
-describe("the agents that come back without a lead", () => {
-  const orphan = archived("orla", { role: "member", parent_id: "gil" });
-  const sibling = archived("max", { role: "member", parent_id: "lia" });
-  const lead = archived("lia", { role: "lead" });
+describe("the members that come back without a team", () => {
+  const member = (id: string, teamId: string) =>
+    archived(id, { role: "member", parent_id: "gil", team_id: teamId });
 
-  test("a member whose lead is neither active nor restored with it is named", () => {
-    expect(agentsWithoutActiveLead([orphan], [], ["orla"])).toEqual(["orla"]);
+  test("a member whose team is neither active nor restored with it is named", () => {
+    expect(
+      agentsWithoutActiveTeam([member("orla", "team-ops")], TREE, ["orla"]),
+    ).toEqual(["orla"]);
   });
 
-  test("a member whose lead is active or restored with it is not named", () => {
-    expect(agentsWithoutActiveLead([orphan], [agent("gil")], ["orla"])).toEqual(
-      [],
-    );
+  test("a member of an active team is not named, whoever leads it now", () => {
     expect(
-      agentsWithoutActiveLead([lead, sibling], [], ["lia", "max"]),
+      agentsWithoutActiveTeam([member("orla", "team-web")], TREE, ["orla"]),
+    ).toEqual([]);
+  });
+
+  test("a member that comes back with its team is not named", () => {
+    const lead = archived("lia", { role: "lead", team_id: "team-ops" });
+    expect(
+      agentsWithoutActiveTeam([lead, member("max", "team-ops")], TREE, [
+        "lia",
+        "max",
+      ]),
     ).toEqual([]);
   });
 });

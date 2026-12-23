@@ -140,13 +140,16 @@ fn a_checked_file_gives_a_preview_text_that_parses_back() {
 
 #[test]
 fn a_newer_format_version_is_refused_with_the_versions_this_build_reads() {
-    let text = text_of(one_agent_document()).replace("\"version\": 1", "\"version\": 2");
+    let text = text_of(one_agent_document()).replace("\"version\": 1", "\"version\": 3");
 
     let refusal = refusal_of(service(None).preview(text.as_bytes(), NOW_MS));
 
     assert_eq!(refusal.record(), "document");
     assert_eq!(refusal.field(), "version");
-    assert_eq!(refusal.reason(), "format version 2; this build reads 1");
+    assert_eq!(
+        refusal.reason(),
+        "format version 3; this build reads 1 and 2"
+    );
 }
 
 #[test]

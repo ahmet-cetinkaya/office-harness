@@ -9,7 +9,8 @@
   export interface LeadAnswer {
     teamId: string;
     newLeadId: string;
-    oldLeadStays: boolean;
+    /** Null for a team without a lead, which has no old lead. */
+    oldLeadStays: boolean | null;
   }
 </script>
 
@@ -34,7 +35,8 @@
     candidatesOf: (teamId: string) => readonly PlaceChoice[];
     /** Make lead: the title names the new lead, so no lead choice shows. */
     isLeadFixed: boolean;
-    leadNameOf: (teamId: string) => string;
+    /** The lead of a team by name, or null while it has none. */
+    leadNameOf: (teamId: string) => string | null;
     onconfirm: (answer: LeadAnswer) => Promise<string | null>;
     onclose: () => void;
   }
@@ -85,7 +87,7 @@
       failure = await onconfirm({
         teamId,
         newLeadId,
-        oldLeadStays: oldLead === STAYS,
+        oldLeadStays: leadName === null ? null : oldLead === STAYS,
       });
     } finally {
       isBusy = false;
@@ -110,11 +112,13 @@
           bind:value={newLeadId}
         />
       {/if}
-      <RadioChoices
-        legend="The old lead"
-        choices={oldLeadChoices}
-        bind:value={oldLead}
-      />
+      {#if leadName !== null}
+        <RadioChoices
+          legend="The old lead"
+          choices={oldLeadChoices}
+          bind:value={oldLead}
+        />
+      {/if}
     {/if}
   {/if}
   {#if failure !== null}
@@ -123,7 +127,7 @@
   <DialogFooter>
     {#if canConfirm}
       <Button disabled={isBusy} onclick={() => void confirm()}>
-        Change lead
+        {leadName === null ? "Make lead" : "Change lead"}
       </Button>
     {/if}
     <Button variant="secondary" onclick={onclose}>Cancel</Button>
