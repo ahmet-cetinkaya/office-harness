@@ -7,32 +7,44 @@ const SGR_MOUSE_START: &[u8] = b"\x1b[<";
 const X10_MOUSE_START: &[u8] = b"\x1b[M";
 const CSI_START: &[u8] = b"\x1b[";
 const OSC_START: &[u8] = b"\x1b]";
+const PASTE_START: &[u8] = b"\x1b[200~";
+const PASTE_END: &[u8] = b"\x1b[201~";
 const BELL: u8 = 0x07;
 const STRING_TERMINATOR: &[u8] = b"\x1b\\";
-/// What a colour answer holds after its colour number: `rgb:` and the value.
-const COLOUR_VALUE_START: &[u8] = b";rgb:";
+/// What a colour answer holds after its colour number, before the value.
+const COLOUR_VALUE_START: &[u8] = b"rgb:";
+/// The status string answer of a terminal that knows no such setting.
+const STATUS_REFUSAL: &[u8] = b"\x1bP0$r\x1b\\";
+const STATUS_ANSWER_START: &[u8] = b"\x1bP1$r";
+/// The last bytes of each setting that a status string answer names.
+const STATUS_SETTINGS: [&[u8]; 5] = [b"\"q", b"\"p", b" q", b"r", b"m"];
 /// A mouse report of the oldest form: its start, then button, column, row.
 const X10_MOUSE_BYTES: usize = X10_MOUSE_START.len() + 3;
 
 /// True when the input holds more than the reports that a terminal sends on
 /// its own: focus and mouse reports when it gains or loses focus or the
 /// pointer moves, and its answers to the CLI's queries for device
-/// attributes, a mode, or a colour. Anything else, a key, a paste, or a
-/// report cut short, is typing (0050/FR-002). Cursor position answers count
-/// as typing: Ctrl+F3 sends the same bytes.
+/// attributes, a mode, a colour, or a status string. Anything else, a key, a
+/// paste, or a report cut short, is typing (0050/FR-002). Cursor position
+/// answers count as typing: Ctrl+F3 sends the same bytes.
 #[must_use]
 pub fn is_typing(input: &[u8]) -> bool {
-    !without_viewer_reports(input).is_empty()
+    !without_reports(input, viewer_report_length).is_empty()
 }
 
-/// The input without the reports that `is_typing` names: the bytes that are
-/// typing.
+/// The input without the reports that `report_length` finds. Nothing is taken
+/// out of a paste: a terminal sends a paste as one piece with no report in it,
+/// and pasted text may look like one.
 #[must_use]
-pub fn without_viewer_reports(input: &[u8]) -> Vec<u8> {
+pub fn without_reports(input: &[u8], report_length: impl Fn(&[u8]) -> Option<usize>) -> Vec<u8> {
     let mut typed = Vec::with_capacity(input.len());
     let mut rest = input;
     while let Some(first) = rest.first() {
-        if let Some(length) = viewer_report_length(rest) {
+        if rest.starts_with(PASTE_START) {
+            let (paste, after) = rest.split_at(paste_length(rest));
+            typed.extend_from_slice(paste);
+            rest = after;
+        } else if let Some(length) = report_length(rest) {
             rest = &rest[length..];
         } else {
             typed.push(*first);
@@ -42,9 +54,19 @@ pub fn without_viewer_reports(input: &[u8]) -> Vec<u8> {
     typed
 }
 
+/// The length of the paste at the start of `input`; the whole input when its
+/// end mark is missing.
+fn paste_length(input: &[u8]) -> usize {
+    input
+        .windows(PASTE_END.len())
+        .position(|window| window == PASTE_END)
+        .map_or(input.len(), |end| end + PASTE_END.len())
+}
+
 /// The length of the focus or mouse report or the query answer at the start
 /// of `input`, if one starts there.
-fn viewer_report_length(input: &[u8]) -> Option<usize> {
+#[must_use]
+pub fn viewer_report_length(input: &[u8]) -> Option<usize> {
     if input.first() != Some(&ESCAPE) {
         return None;
     }
@@ -60,37 +82,56 @@ fn viewer_report_length(input: &[u8]) -> Option<usize> {
     if input.starts_with(OSC_START) {
         return colour_answer_length(input);
     }
+    if input.starts_with(STATUS_REFUSAL) {
+        return Some(STATUS_REFUSAL.len());
+    }
+    if input.starts_with(STATUS_ANSWER_START) {
+        return status_answer_length(input);
+    }
     query_answer_length(input)
 }
 
-/// `ESC ]` then a colour number, `;rgb:` and the value, ended by BEL or
-/// `ESC \`: the answer to an OSC 4, 10, 11, or 12 colour query.
+/// `ESC ]` then a colour number, `;rgb:` and a value of hex digits and `/`,
+/// ended by BEL or `ESC \`: the answer to an OSC 4, 10, 11, or 12 colour
+/// query. It reads forward only, so many cut answers cost no more than one.
 fn colour_answer_length(input: &[u8]) -> Option<usize> {
     let body = &input[OSC_START.len()..];
-    let (body_length, terminator_length) = string_end(body)?;
-    let body = &body[..body_length];
-    let value_start = body
-        .windows(COLOUR_VALUE_START.len())
-        .position(|window| window == COLOUR_VALUE_START)?;
-    let colour_number = &body[..value_start];
-    let is_colour_number = !colour_number.is_empty()
-        && colour_number
-            .iter()
-            .all(|byte| byte.is_ascii_digit() || *byte == b';');
-    is_colour_number.then_some(OSC_START.len() + body_length + terminator_length)
+    let number_length = body
+        .iter()
+        .position(|byte| !(byte.is_ascii_digit() || *byte == b';'))?;
+    let (number, rest) = body.split_at(number_length);
+    if number.len() < 2 || !number.ends_with(b";") {
+        return None;
+    }
+    let value = rest.strip_prefix(COLOUR_VALUE_START)?;
+    let value_length = value
+        .iter()
+        .position(|byte| !(byte.is_ascii_hexdigit() || *byte == b'/'))?;
+    let end = &value[value_length..];
+    let end_mark_length = if end.first() == Some(&BELL) {
+        1
+    } else if end.starts_with(STRING_TERMINATOR) {
+        STRING_TERMINATOR.len()
+    } else {
+        return None;
+    };
+    Some(input.len() - end.len() + end_mark_length)
 }
 
-/// Where a string sequence ends: the length of its body and of its end mark.
-fn string_end(body: &[u8]) -> Option<(usize, usize)> {
-    body.iter()
-        .enumerate()
-        .find_map(|(index, byte)| match *byte {
-            BELL => Some((index, 1)),
-            ESCAPE => body[index..]
-                .starts_with(STRING_TERMINATOR)
-                .then_some((index, STRING_TERMINATOR.len())),
-            _ => None,
-        })
+/// `ESC P 1 $ r`, numbers, the end of a setting name, and `ESC \`: the answer
+/// to a status string query (DECRQSS).
+fn status_answer_length(input: &[u8]) -> Option<usize> {
+    let answer = &input[STATUS_ANSWER_START.len()..];
+    let numbers_length = answer
+        .iter()
+        .position(|byte| !(byte.is_ascii_digit() || *byte == b';'))?;
+    let setting = &answer[numbers_length..];
+    let name = STATUS_SETTINGS
+        .iter()
+        .find(|name| setting.starts_with(name))?;
+    let end = &setting[name.len()..];
+    end.starts_with(STRING_TERMINATOR)
+        .then_some(input.len() - end.len() + STRING_TERMINATOR.len())
 }
 
 /// A device attributes answer (`ESC [ ?` or `ESC [ >`, digits and

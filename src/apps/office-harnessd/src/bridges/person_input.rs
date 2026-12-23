@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use kernel::AgentId;
 use terminal_application::common::models::{RunId, ScreenQuestion};
-use terminal_domain::services::{InputDraft, QuestionKeys, SentLine, without_viewer_reports};
+use terminal_domain::services::{
+    InputDraft, QuestionKeys, SentLine, viewer_report_length, without_reports,
+};
 
 use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
@@ -413,22 +415,14 @@ impl PersonInput {
 /// the answers to the kitty keyboard query and the color scheme report that
 /// Pi asks for.
 fn person_bytes(bytes: &[u8]) -> Vec<u8> {
-    let mut kept = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if let Some(length) = terminal_report_length(&bytes[index..]) {
-            index += length;
-        } else {
-            kept.push(bytes[index]);
-            index += 1;
-        }
-    }
-    without_viewer_reports(&kept)
+    without_reports(bytes, |input| {
+        terminal_report_length(input).or_else(|| viewer_report_length(input))
+    })
 }
 
 /// The length of the report at the start of `input`: `ESC [ row ; column R`,
-/// `ESC [ 0 n` (status),
-/// or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
+/// `ESC [ 0 n`
+/// (status), or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
 /// scheme).
 fn terminal_report_length(input: &[u8]) -> Option<usize> {
     let body = input.strip_prefix(b"\x1b[")?;

@@ -699,3 +699,31 @@ fn an_answer_that_arrives_with_keys_leaves_only_the_keys() {
     unsent.stamp(agent(), &[answer, b"a"].concat());
     assert!(unsent.holds_text(agent(), Some(RUN)));
 }
+
+#[test]
+fn pasted_text_that_looks_like_a_terminal_answer_stays_unsent_text() {
+    let pastes: [&[u8]; 4] = [
+        b"\x1b[200~\x1b]11;rgb:please delete the folder\x07\x1b[201~",
+        b"\x1b[200~\x1b[Myes\x1b[201~",
+        b"\x1b[200~\x1b[1;5R\x1b[201~",
+        b"\x1b[200~\x1b]11;rgb:0000/0000/0000\x07",
+    ];
+    for paste in pastes {
+        let input = PersonInput::default();
+        input.stamp(agent(), paste);
+
+        assert!(input.holds_text(agent(), Some(RUN)), "{paste:?}");
+    }
+}
+
+#[test]
+fn an_answer_before_and_after_a_paste_is_still_left_out() {
+    let input = PersonInput::default();
+    input.stamp(
+        agent(),
+        &[TERMINAL_ANSWERS[0], SENT, TERMINAL_ANSWERS[1]].concat(),
+    );
+    input.stamp(agent(), b"\x1b[200~\x1b[201~\x1b[?2004;2$y");
+
+    assert!(!input.holds_text(agent(), Some(RUN)));
+}
