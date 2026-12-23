@@ -103,7 +103,7 @@ describe("the restore question and result", () => {
     name: "Lia",
     belowCount: 0,
     teamName: null,
-    withoutLeadNames: [],
+    withoutTeamNames: [],
   };
 
   test("an agent alone comes back stopped", () => {
@@ -126,8 +126,8 @@ describe("the restore question and result", () => {
 
   test("an agent whose lead is not active is named with the reason", () => {
     expect(
-      restoreQuestionText({ ...FACTS, withoutLeadNames: ["Orla"] }).paragraphs,
-    ).toContain("Orla: no team, because its lead is not active.");
+      restoreQuestionText({ ...FACTS, withoutTeamNames: ["Orla"] }).paragraphs,
+    ).toContain("Orla: no team, because its team is not active.");
   });
 
   test("the result adds one sentence for each agent that moved to No team", () => {

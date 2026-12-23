@@ -301,7 +301,53 @@ test("FR-004: a template fills the place of the lead", async ({ page }) => {
     /^Web-lead, lead,/,
   );
   await runRowAction(page, teamRow(page), "From template");
-  await expect(dialog).toContainText("Every team has a lead.");
+  await expect(dialog).toContainText("The team Web has a lead.");
+});
+
+test("From template on a team keeps that team when the template changes", async ({
+  page,
+}) => {
+  const memberTemplate = {
+    ...LEAD_TEMPLATE,
+    id: "template-member",
+    name: "Tester",
+    body: { ...LEAD_TEMPLATE.body, name_pattern: "Tia", role: "member" },
+  };
+  const api = {
+    id: "team-api",
+    name: "Api",
+    project_id: SITE.id,
+    created_at: 2,
+    lead: { id: "agent-gil", role: "lead" as const },
+    members: [],
+  };
+  await openOrganization(page, {
+    ...OFFICE,
+    agents: [
+      ...OFFICE.agents!,
+      agent("agent-gil", "Gil", "working", { project_id: SITE.id }),
+    ],
+    hierarchy: {
+      ...OFFICE.hierarchy!,
+      teams: [...OFFICE.hierarchy!.teams, api],
+    },
+    templates: [LEAD_TEMPLATE, memberTemplate],
+  });
+  const apiRow = organizationTree(page).getByRole("treeitem", {
+    name: /^Team Api,/,
+  });
+  await runRowAction(page, apiRow, "From template");
+  const dialog = page.getByRole("dialog", { name: "Create from template" });
+  await expect(dialog).toContainText("The team Api has a lead.");
+
+  await dialog.getByRole("combobox", { name: "Template" }).click();
+  await page.getByRole("option", { name: /^Tester/ }).click();
+  await expect(dialog.getByRole("combobox", { name: "Team" })).toHaveText(
+    "Api",
+  );
+  await dialog.getByRole("button", { name: "Create agent" }).press("Enter");
+
+  await expect(agentTreeRow(page, "Tia")).toHaveAccessibleName(/parent Gil$/);
 });
 
 test("FR-003, 0075/FR-003: the Office view shows the empty lead office, and its floor menu adds the lead", async ({

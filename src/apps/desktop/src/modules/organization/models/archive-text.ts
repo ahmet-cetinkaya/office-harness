@@ -106,7 +106,7 @@ export interface RestoreFacts {
   belowCount: number;
   teamName: string | null;
   /** The agents that the office will most likely place without a role. */
-  withoutLeadNames: readonly string[];
+  withoutTeamNames: readonly string[];
 }
 
 /** The title and the paragraphs of the restore question. */
@@ -126,8 +126,8 @@ export function restoreQuestionText(facts: RestoreFacts): {
       ...(facts.teamName === null
         ? []
         : [`The team ${facts.teamName} comes back with its lead.`]),
-      ...facts.withoutLeadNames.map(
-        (name) => `${name}: no team, because its lead is not active.`,
+      ...facts.withoutTeamNames.map(
+        (name) => `${name}: no team, because its team is not active.`,
       ),
       RESTORE_HOLDS_TEXT,
     ],

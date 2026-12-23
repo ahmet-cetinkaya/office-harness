@@ -70,7 +70,7 @@
           ? null
           : (archivedAgents.find((known) => known.id === agentId)?.archive
               .last_place.team_name ?? UNNAMED_TEAM),
-      withoutLeadNames: agentsWithoutActiveTeam(
+      withoutTeamNames: agentsWithoutActiveTeam(
         archivedAgents,
         tree,
         expected.agentIds,
