@@ -92,4 +92,12 @@
   dialog::backdrop {
     background-color: rgba(0, 0, 0, 0.6);
   }
+
+  /*
+   * WebKitGTK draws an overlay scroll bar above a modal dialog until the bar
+   * fades. Only for overlay bars: a bar with a width would move the page.
+   */
+  :root:has(dialog[data-hides-bars-behind][open]) :not(dialog, dialog *) {
+    scrollbar-width: none;
+  }
 }
