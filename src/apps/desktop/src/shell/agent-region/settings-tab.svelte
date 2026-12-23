@@ -96,6 +96,7 @@
 <section bind:this={definition} class="flex flex-col gap-2">
   <DefinitionEditor
     {agent}
+    additions={details?.additions}
     projects={office.projects}
     isBusy={office.isBusy}
     onsave={(changes) => controller.saveDefinition(agent.id, changes)}

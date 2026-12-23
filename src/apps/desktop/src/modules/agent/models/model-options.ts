@@ -94,7 +94,24 @@ export function readModelChoice(
   argumentsText: string,
 ): ModelChoice | null {
   const words = commandWords(argumentsText);
-  if (words === null) return null;
+  return words === null ? null : choiceOf(program, words);
+}
+
+/** As `readModelChoice`, for arguments that are separate words already. */
+export function readFlagsChoice(
+  program: string,
+  flags: readonly string[],
+): ModelChoice {
+  const words = flags.map((text) => ({
+    text,
+    start: 0,
+    end: 0,
+    positions: [],
+  }));
+  return choiceOf(program, words);
+}
+
+function choiceOf(program: string, words: CommandWord[]): ModelChoice {
   const rules = RULES[program];
   if (rules === undefined) return { model: null, level: null };
   const found = findOptions(rules, words);
@@ -175,6 +192,14 @@ export function withLevel(
   return isFirstOption(words, model, program)
     ? insertAfter(single, words[model.lastWord], written)
     : insertFirst(single, words, program, written);
+}
+
+/** The arguments without every model and level option. */
+export function withoutModelChoice(
+  program: string,
+  argumentsText: string,
+): string {
+  return withModel(program, withLevel(program, argumentsText, null), null);
 }
 
 /**

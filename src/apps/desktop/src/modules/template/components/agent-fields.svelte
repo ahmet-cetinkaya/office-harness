@@ -4,6 +4,7 @@
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import { pickFolder } from "../../../core/api";
+  import { CommandField, parseEnvironment, parseFlags } from "../../agent";
   import { ROLE_OPTIONS, type AgentDraft } from "../models/template-form";
   import type { TemplateRole } from "../models/template";
 
@@ -16,6 +17,12 @@
   }
 
   let { draft = $bindable(), hasRole, title }: Props = $props();
+
+  const flags = $derived(parseFlags(draft.flagsText));
+  const environment = $derived.by(() => {
+    const parsed = parseEnvironment(draft.environmentText);
+    return parsed.ok ? parsed.entries : [];
+  });
 
   // The select works on text; the empty text is "no role".
   function roleValue(): string {
@@ -33,11 +40,7 @@
     hint="{'{n}'} is the lowest free number, {'{team}'} is the team name."
     bind:value={draft.namePattern}
   />
-  <TextField
-    label={`${title}: command`}
-    hint="The CLI program and its fixed arguments, for example claude."
-    bind:value={draft.command}
-  />
+  <CommandField {title} {flags} {environment} bind:value={draft.command} />
   <FolderField
     label={`${title}: working folder`}
     hint="An absolute path. Leave it empty to use the project folder."

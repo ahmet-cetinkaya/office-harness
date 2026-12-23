@@ -120,21 +120,19 @@ test.describe("command presets", () => {
     expect(await createdAgent(page)).toMatchObject({ command: "claude" });
   });
 
-  test("another preset keeps the arguments and swaps the program", async ({
+  test("another preset keeps the arguments but the model, and swaps the program (0047/US1/S3)", async ({
     page,
   }) => {
     const dialog = await openForm(page);
-    await dialog.getByLabel("Command", { exact: true }).fill("--model m1");
+    await dialog.getByLabel("Command", { exact: true }).fill("--x --model m1");
     await chooseOption(dialog.getByLabel("Command preset"), {
       label: "Codex",
     });
 
     await expect(dialog.getByLabel("Command", { exact: true })).toHaveValue(
-      "--model m1",
+      "--x",
     );
-    expect(await createdAgent(page)).toMatchObject({
-      command: "codex --model m1",
-    });
+    expect(await createdAgent(page)).toMatchObject({ command: "codex --x" });
   });
 
   test("Antigravity CLI starts agy (0066/SC-001)", async ({ page }) => {

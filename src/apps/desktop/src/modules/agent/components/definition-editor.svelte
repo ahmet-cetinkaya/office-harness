@@ -7,7 +7,8 @@
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import { pickFolder, type FieldFailure } from "../../../core/api";
-  import type { Agent, Project } from "../models/agent";
+  import type { Additions, Agent, Project } from "../models/agent";
+  import { choiceTextsOf } from "../models/model-field-texts";
   import {
     type DefinitionChanges,
     definitionChanges,
@@ -23,9 +24,12 @@
     DefinitionOutcome,
     FailureText,
   } from "../state/office-controller";
+  import CommandField from "./command-field.svelte";
 
   interface Props {
     agent: Agent;
+    /** The saved office additions, or null until they are read. */
+    additions?: Additions | null;
     projects: Project[];
     isBusy: boolean;
     onsave: (changes: DefinitionChanges) => Promise<DefinitionOutcome>;
@@ -35,6 +39,7 @@
 
   let {
     agent,
+    additions = null,
     projects,
     isBusy,
     onsave,
@@ -183,6 +188,7 @@
   <div data-field={field} class="flex flex-col gap-0.5">
     <p class="text-ui font-semibold text-fg">{label}</p>
     <p class="font-mono text-xs break-all text-fg">{savedValueText(field)}</p>
+    {#if field === "command"}{@render lockedChoice()}{/if}
     <p class="text-xs text-mut">{reason}</p>
     {#if unsaved !== null}
       <p class="text-xs text-fg">
@@ -192,6 +198,16 @@
     {/if}
     {@render fieldProblem(field)}
   </div>
+{/snippet}
+
+{#snippet lockedChoice()}
+  {@const choice = choiceTextsOf(agent.command)}
+  {#if choice !== null}
+    <p class="mt-2 text-ui font-semibold text-fg">Model</p>
+    <p class="font-mono text-xs break-all text-fg">{choice.model}</p>
+    <p class="mt-2 text-ui font-semibold text-fg">Thinking level</p>
+    <p class="font-mono text-xs break-all text-fg">{choice.level}</p>
+  {/if}
 {/snippet}
 
 {#snippet fieldProblem(field: DefinitionField)}
@@ -259,11 +275,12 @@
       lockReason(agent, "command") ?? "",
     )}
   {:else}
-    <div data-field="command">
-      <TextField
-        label="Command"
+    <div data-field="command" class="flex flex-col gap-3">
+      <CommandField
         hint="The CLI that starts in the terminal. It applies from the next start."
-        isMono
+        isExistingAgent
+        flags={additions?.flags}
+        environment={additions?.env}
         errorId={errorIdOf("command")}
         bind:value={draft.command}
       />
@@ -324,7 +341,7 @@
         Discard
       </Button>
     {/if}
-    {#if isSaved}
+    {#if isSaved && !canSave}
       <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
     {/if}
   </div>

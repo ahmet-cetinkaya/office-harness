@@ -21,6 +21,7 @@ import {
   type OfficeView,
 } from "../models/made-things";
 import {
+  ceoCommandOf,
   emptySetup,
   type SetupMade,
   type SetupState,
@@ -278,8 +279,12 @@ export function createSetupController(
       await keepMade({ ceoId: existing.id });
       return;
     }
-    const { ceoName, command, folder } = current().values;
-    const input: NewAgent = { name: ceoName.trim(), command: command.trim() };
+    const { values } = current();
+    const { ceoName, folder } = values;
+    const input: NewAgent = {
+      name: ceoName.trim(),
+      command: ceoCommandOf(values).trim(),
+    };
     if (folder.trim() !== "") input.working_folder = folder.trim();
     const created = await createOrRefuse("The CEO was not created.", () =>
       service.createCeo(input),
@@ -431,7 +436,12 @@ export function createSetupController(
     },
 
     changeValues(values: Partial<SetupValues>): void {
-      change({ values: { ...current().values, ...values } });
+      const held = current().values;
+      // The CEO starts again from a new command of the CLI step (0078/FR-004).
+      const isNewCommand =
+        values.command !== undefined && values.command !== held.command;
+      const reset = isNewCommand ? { ceoCommand: "" } : {};
+      change({ values: { ...held, ...values, ...reset } });
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => void save(), SAVE_DELAY_MS);
     },
