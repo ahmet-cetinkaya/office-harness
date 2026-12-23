@@ -77,11 +77,9 @@
     outline-offset: 2px;
   }
 
-  /* The header of a middle view stays at the top while the view scrolls. A
-     control below it that takes the focus scrolls to a place clear of it. */
-  [data-view-header]
-    ~ *
-    :is(a, button, input, select, textarea, summary, [tabindex]) {
+  /* The header of a middle view stays at the top while the view scrolls. What
+     scrolls into view below it, by the focus or by code, stops clear of it. */
+  [data-view-header] ~ * * {
     scroll-margin-top: var(--view-header-height, 0px);
   }
 

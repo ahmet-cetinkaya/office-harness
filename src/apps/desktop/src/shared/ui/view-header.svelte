@@ -36,8 +36,8 @@
     height = $bindable(0),
   }: Props = $props();
 
-  // app.css keeps a control that takes the focus clear of the header with this
-  // height. Only the content gets that margin: on the scroll area it would also
+  // app.css keeps what scrolls into view clear of the header with this height.
+  Only the content gets that margin: on the scroll area it would also
   // hold for the header's own controls, and a focus there would scroll the view.
   $effect(() => {
     element?.parentElement?.style.setProperty(
