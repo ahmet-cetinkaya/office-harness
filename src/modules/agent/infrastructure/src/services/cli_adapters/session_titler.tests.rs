@@ -132,7 +132,7 @@ fn the_title_is_set_and_shown() {
     let recorded = calls(root.path());
     assert_eq!(
         recorded.first().map(String::as_str),
-        Some("session list --format json")
+        Some("session list --format json --standalone")
     );
     assert!(
         recorded
