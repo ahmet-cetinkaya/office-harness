@@ -331,7 +331,9 @@ test("opening an agent closes the panel and shows the agent (US1/S6)", async ({
   await page.keyboard.press(JUMP_KEY);
 
   await expect(cardPage(page)).toBeHidden();
-  await expect(page.locator("[data-region='agent']")).toBeVisible();
+  const agentRegion = page.locator("[data-region='agent']");
+  await expect(agentRegion).toBeVisible();
+  await expect(agentRegion.locator(":focus")).toHaveCount(1);
 });
 
 test("an agent does not open over text that is not saved (SC-006)", async ({

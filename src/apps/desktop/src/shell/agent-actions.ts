@@ -62,9 +62,11 @@ export function createAgentActions(host: AgentActionsHost) {
 
   /** The jump and "Next that needs you": opens the top agent, if any. */
   function openNextThatNeedsYou(): void {
-    // The question comes before the take, so that Cancel keeps the item.
-    if (host.hasNextThatNeedsYou()) host.leaveSettings(takeAndOpenNext);
-    else takeAndOpenNext();
+    // With no item nothing opens, so nothing is left and nothing is asked.
+    if (!host.hasNextThatNeedsYou()) return takeAndOpenNext();
+    // The questions come before the take, so that keeping the text or the
+    // settings keeps the item.
+    host.leaveCardPage(() => host.leaveSettings(takeAndOpenNext));
   }
 
   function takeAndOpenNext(): void {
