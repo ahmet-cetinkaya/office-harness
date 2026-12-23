@@ -1026,6 +1026,7 @@ impl SessionLauncher {
                 .or_else(|| prepared.launch.hook_note.clone()),
             session_note: prepared.command.note.clone(),
             without_terminal_interface: prepared.command.without_terminal_interface,
+            works_outside_session: prepared.command.works_outside_session,
             reports_program_status: prepared.adapter.reports_program_status(),
             sign_in: prepared.adapter.sign_in(),
         });

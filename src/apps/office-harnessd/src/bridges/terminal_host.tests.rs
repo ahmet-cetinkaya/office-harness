@@ -121,6 +121,7 @@ mod spawn_hooks_of_a_start {
             hook_note: Some(NOTE_FIRST_REPORT.to_owned()),
             session_note: None,
             without_terminal_interface: false,
+            works_outside_session: false,
             reports_program_status: false,
             sign_in: agent_application::common::models::SignIn::default(),
         }

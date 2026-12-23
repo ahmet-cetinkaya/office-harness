@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
+use super::opencode_server::options_of;
 use super::pi_sessions;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -210,7 +211,10 @@ impl CliSessionPresence {
         let mut command = self.helpers.command(query.program)?;
         command
             .args(["session", "export"])
-            .args(opencode_global_arguments(query.fixed_arguments))
+            .args(opencode_global_arguments(
+                query.fixed_arguments,
+                query.flags,
+            ))
             .arg(query.cli_session_id)
             .current_dir(query.working_folder)
             .env_clear()
@@ -241,21 +245,29 @@ impl CliSessionPresence {
     }
 }
 
-/// The options that choose which `opencode` server answers, as the agent's
-/// command gave them. Both are global options, so the CLI accepts them after
-/// the subcommand.
-pub(super) fn opencode_global_arguments(fixed_arguments: &[String]) -> Vec<&str> {
+/// The options that choose which `opencode` server answers a helper command:
+/// the server that the agent's command or additions name, else one of the
+/// command's own, so that it runs inside the office's hiding (0080/FR-010).
+/// Both are global options, so the CLI accepts them after the subcommand.
+pub(super) fn opencode_global_arguments<'a>(
+    fixed_arguments: &'a [String],
+    flags: &'a [String],
+) -> Vec<&'a str> {
     let mut selected = Vec::new();
-    let mut arguments = fixed_arguments.iter().map(String::as_str);
+    let mut arguments = options_of(fixed_arguments)
+        .iter()
+        .chain(options_of(flags))
+        .map(String::as_str);
     while let Some(argument) = arguments.next() {
-        if argument == OPENCODE_STANDALONE_FLAG {
-            selected.push(argument);
-        } else if argument == OPENCODE_SERVER_FLAG {
+        if argument == OPENCODE_SERVER_FLAG {
             selected.push(argument);
             selected.extend(arguments.next());
         } else if argument.starts_with("--server=") {
             selected.push(argument);
         }
+    }
+    if selected.is_empty() {
+        selected.push(OPENCODE_STANDALONE_FLAG);
     }
     selected
 }

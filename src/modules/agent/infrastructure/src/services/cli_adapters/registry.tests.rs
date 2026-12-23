@@ -79,7 +79,7 @@ fn opencode_starts_and_records_a_session_id_in_its_own_ses_shape() {
         .cli_session_id
         .as_deref()
         .expect("an id is recorded");
-    assert_eq!(command.arguments, ["--session", recorded]);
+    assert_eq!(command.arguments, ["--session", recorded, "--standalone"]);
     assert_eq!(recorded.len(), 4 + 26);
     assert!(recorded.starts_with("ses_"));
     assert!(recorded.ends_with("938ebc04e4ff7b"), "{recorded}");
@@ -119,7 +119,11 @@ fn each_adapter_builds_its_documented_continue_command_line() {
     );
     assert_eq!(
         continue_arguments("opencode"),
-        Some(vec!["--session".into(), "cli-9".into()])
+        Some(vec![
+            "--session".into(),
+            "cli-9".into(),
+            "--standalone".into()
+        ])
     );
     assert_eq!(
         continue_arguments("agy"),
@@ -261,7 +265,7 @@ fn a_task_run_of_a_cli_without_a_name_option_has_its_new_session_line_and_types_
         assert_eq!(command.typed_input, None, "{program}");
     }
     let opencode = task_run_command("opencode", "web fix login T-1");
-    assert_eq!(opencode.arguments.len(), 2, "{:?}", opencode.arguments);
+    assert_eq!(opencode.arguments.len(), 3, "{:?}", opencode.arguments);
     assert_eq!(opencode.arguments[0], "--session");
     assert!(opencode.arguments[1].starts_with("ses_"));
     assert_eq!(opencode.typed_input, None);

@@ -32,12 +32,22 @@ The model and the thinking level of an agent are options in its command, so each
 | OpenCode        | `--model <name>` | after the name, as in `--model provider/name#high`         |
 | Pi              | `--model <name>` | `--thinking <level>`, or after the name, as in `name:high` |
 
-The interactive program of OpenCode has no option for the model. The office takes `--model` out of the command line and passes the model in the environment variable `OPENCODE_CONFIG_CONTENT` for that run. It adds `--standalone`, because a background service of OpenCode that already runs ignores the variable.
+The interactive program of OpenCode has no option for the model. The office takes `--model` out of the command line and passes the model in the environment variable `OPENCODE_CONFIG_CONTENT` for that run.
 
 - When you set `OPENCODE_CONFIG_CONTENT` yourself, the office changes only its model for the run. When the value is not a JSON object, the agent does not start, and the reason names the variable.
 - A continued session of OpenCode keeps the model and the level that it began with. An agent of OpenCode's own configuration that has a model keeps that model.
-- The name of a task session and the new name of a renamed session stay in the office only, because no other process can reach a session with `--standalone`.
-- With `--server` in the command or the additions, the office adds no `--standalone`, and that server can ignore the model.
+- With `--server` in the command or the additions, that server can ignore the model.
+
+## OpenCode runs on a server of its own
+
+The office adds `--standalone` to every start and continue of an OpenCode agent, on all systems. The agent then works on a server of its own inside its session, not on the background service of OpenCode that you may run yourself. A session that you began through that service continues the same way.
+
+- The name of a task session and the new name of a renamed session still reach OpenCode. The open screen of a running agent can show the old name until you open the session again.
+- With `--server`, `--no-standalone`, or `--standalone=false` in the command or the additions, the office leaves your choice as it is. The work of that agent can then happen outside its session, so the office does not call the session hidden from agent file reads. The same holds for a command that starts a subcommand other than `run` or `mini`.
+- OpenCode must take `--standalone`: version 2.2.5 or newer (checked with 2.2.5 and 2.5.1). Older versions were not checked; when such an agent ends at its start, its terminal shows what OpenCode answered.
+- A `--` in the command puts the office's option where OpenCode reads no option, so such an agent is not called hidden.
+- The office knows OpenCode by the name of the program. A wrapper script, or the program under another name, gets no `--standalone`, and the office cannot tell where its work happens.
+- After an update of the office, restart the server once. Agents that started before keep running as they did until then.
 
 ## Sign-in check
 

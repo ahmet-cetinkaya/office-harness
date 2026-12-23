@@ -37,6 +37,7 @@ fn every_reason_has_the_words_of_the_card_and_a_cause() {
         NotHiddenReason::CheckTimedOut,
         NotHiddenReason::Windows,
         NotHiddenReason::SystemCannot,
+        NotHiddenReason::WorksOutsideSession,
     ];
     for reason in reasons {
         assert_ne!(reason.words(), "");

@@ -6,9 +6,8 @@ use agent_application::common::interfaces::CliAdapter;
 use agent_application::common::models::{RenameWay, SessionCommand, SessionNaming, SessionPlan};
 
 use super::command_builder::{continue_command, new_session_command};
-use super::opencode_model::{
-    INLINE_CONFIGURATION, ModelRun, configuration_with_model, needs_own_server,
-};
+use super::opencode_model::{INLINE_CONFIGURATION, ModelRun, configuration_with_model};
+use super::opencode_server::{needs_own_server, works_outside_session};
 use super::session_presence::OPENCODE_STANDALONE_FLAG;
 
 /// `opencode` refuses a session id that does not start with this prefix
@@ -40,11 +39,12 @@ impl CliAdapter for OpencodeAdapter {
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
         let cli_session_id = opencode_session_id(plan.proposed_cli_session_id, now_millis());
         let run = ModelRun::of(plan.fixed_arguments);
-        new_session_command(
+        let command = new_session_command(
             &plan_of(plan, &run),
             &session_arguments(plan, &cli_session_id),
             Some(cli_session_id.clone()),
-        )
+        );
+        with_server_of(plan, command)
     }
 
     fn continue_session(
@@ -53,10 +53,11 @@ impl CliAdapter for OpencodeAdapter {
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
         let run = ModelRun::of(plan.fixed_arguments);
-        Some(continue_command(
+        let command = continue_command(
             &plan_of(plan, &run),
             &session_arguments(plan, cli_session_id),
-        ))
+        );
+        Some(with_server_of(plan, command))
     }
 
     fn run_variables(
@@ -100,6 +101,13 @@ fn session_arguments<'a>(plan: &SessionPlan<'_>, cli_session_id: &'a str) -> Vec
         arguments.push(OPENCODE_STANDALONE_FLAG);
     }
     arguments
+}
+
+fn with_server_of(plan: &SessionPlan<'_>, command: SessionCommand) -> SessionCommand {
+    SessionCommand {
+        works_outside_session: works_outside_session(plan.fixed_arguments, plan.flags),
+        ..command
+    }
 }
 
 fn now_millis() -> u64 {
