@@ -579,7 +579,7 @@ fn a_waiting_report_of_a_moved_sender_is_withdrawn_untyped() {
         refusal_reasons(&harness.recorder)
             .iter()
             .any(|reason| reason
-                .starts_with("withdrawn before typing: the sender is no longer a child")),
+                .starts_with("withdrawn before typing: the sender is no longer below")),
         "{:?}",
         refusal_reasons(&harness.recorder)
     );

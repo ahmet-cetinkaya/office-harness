@@ -61,7 +61,10 @@ impl HierarchyRepository {
     /// `Storage` on a SQLite error.
     pub fn repair_parentless_places(&self) -> Result<usize, HierarchyApplicationError> {
         let places = &self.places;
-        self.locked(|connection| places.adopt_parentless_places_into_the_only_ceo(connection))
+        self.locked(|connection| {
+            places.clear_deleted_leads(connection)?;
+            places.adopt_parentless_places_into_the_only_ceo(connection)
+        })
     }
 
     /// The teams of the active tree (`archived` false) or the archived teams,

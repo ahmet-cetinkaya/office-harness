@@ -143,8 +143,11 @@ fn team_creation(
     store: &Arc<dyn HierarchyStore>,
     archive: &Arc<dyn ArchiveStore>,
     creator: &Arc<dyn AgentCreator>,
+    agent: &AgentServices,
 ) -> CreateTeamHandler {
+    let projects = ProjectsBridge::new(agent.handlers.use_cases().list_projects.clone());
     CreateTeamHandler::new(Arc::clone(store), Arc::new(SystemClock))
+        .with_projects(Arc::new(projects))
         .with_creator(Arc::clone(creator))
         .with_archive(Arc::clone(archive))
 }
@@ -242,7 +245,7 @@ pub fn build_hierarchy_services(
     let archiving = archive_use_case.archiving();
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
-        create_team: team_creation(&store, &archive, &creator),
+        create_team: team_creation(&store, &archive, &creator, agent),
         place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
         archive: archive_use_case,
         restore: restore_service(&repository, &agents, agent, events, alerts),
@@ -557,7 +560,7 @@ fn build_hold_service(
 fn repair_parentless_places(repository: &HierarchyRepository, log: &ServerLog) {
     match repository.repair_parentless_places() {
         Ok(0) => {}
-        Ok(moved) => log.info(&format!("{moved} team leads moved under the CEO (0002 A5)")),
+        Ok(moved) => log.info(&format!("{moved} agents moved under the CEO (0002 A5)")),
         Err(error) => log.error(&format!(
             "the team leads were not moved under the CEO: {error}"
         )),

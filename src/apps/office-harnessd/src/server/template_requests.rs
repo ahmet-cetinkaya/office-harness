@@ -204,7 +204,11 @@ fn parse_project_id(text: &str) -> Result<ProjectId, TemplateCreateError> {
 
 fn direct_place(place: &PlaceFields) -> Result<DirectPlace, TemplateCreateError> {
     Ok(DirectPlace {
-        parent_agent_id: parse_agent_id("place.parent_agent_id", &place.parent_agent_id)?,
+        parent_agent_id: place
+            .parent_agent_id
+            .as_deref()
+            .map(|parent| parse_agent_id("place.parent_agent_id", parent))
+            .transpose()?,
         team_id: TeamId::from_uuid_text(&place.team_id)
             .ok_or_else(|| invalid_identifier("place.team_id", &place.team_id))?,
     })

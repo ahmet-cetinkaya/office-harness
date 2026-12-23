@@ -2309,7 +2309,7 @@ impl SendDirectiveHandler {
                     head.from_temp && !rows.iter().any(|row| row.agent_id == sender);
                 (!is_below && !is_removed_temp).then(|| {
                     format!(
-                        "the sender is no longer a child of {}",
+                        "the sender is no longer below {}",
                         self.name_of(head.target)
                     )
                 })
