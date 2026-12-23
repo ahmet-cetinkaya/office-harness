@@ -2,9 +2,7 @@
 
 import type { HierarchyTree } from "./hierarchy";
 
-/** The three roles of the company (FR-001). A team lead is created with its
- * team in one request (`team.create`), so the lead role's dialog is the team
- * dialog (FR-002). */
+/** The three roles of the company (FR-001). */
 export type RoleKind = "ceo" | "lead" | "member";
 
 /**

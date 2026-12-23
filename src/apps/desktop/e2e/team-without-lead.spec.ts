@@ -163,7 +163,9 @@ function fieldLabels(page: Page): Promise<string[]> {
 }
 
 async function presetNames(page: Page): Promise<string[]> {
-  await newAgentDialog(page).getByLabel("Command preset").click();
+  await newAgentDialog(page)
+    .getByRole("combobox", { name: "Command preset" })
+    .click();
   const names = await page.getByRole("option").allTextContents();
   await page.keyboard.press("Escape");
   return names.map((name) => name.trim());
@@ -268,7 +270,7 @@ test("FR-004: a team that got a lead after the dialog opened makes no agent and 
   await page.keyboard.press("Enter");
 
   await expect(newAgentDialog(page).getByRole("alert")).toContainText(
-    "the team Web has a lead now: Gil",
+    "the team already has a lead: Gil",
   );
   await expect(agentTreeRow(page, "Bo")).toHaveCount(0);
 });

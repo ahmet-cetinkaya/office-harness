@@ -2942,7 +2942,7 @@ export async function installMockCore(
         if (team.lead !== null) {
           return refuse(
             "conflict",
-            `the team ${team.name} has a lead now: ${nameOfAgent(team.lead.id)}`,
+            `the team already has a lead: ${nameOfAgent(team.lead.id)}`,
           );
         }
         changePlaces("lead.placed", () => {
