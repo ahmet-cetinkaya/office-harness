@@ -1,7 +1,9 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: task-page
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-23
 ---
 
 # 0105: Attachments for an agent that works in its project folder
