@@ -126,26 +126,15 @@ fn the_time_since_the_last_input_is_known_only_after_an_input() {
 }
 
 #[test]
-fn a_fresh_session_had_no_input() {
-    assert!(PersonInput::default().had_no_input(agent()));
-}
-
-#[test]
-fn a_person_input_or_a_typed_directive_ends_had_no_input() {
-    let stamped = PersonInput::default();
-    stamped.stamp(agent(), SENT);
-    assert!(!stamped.had_no_input(agent()));
-
-    let directed = PersonInput::default();
-    directed.directive_typed(agent());
-    assert!(!directed.had_no_input(agent()));
+fn a_fresh_session_had_no_typing() {
+    assert!(PersonInput::default().had_no_typing(agent()));
 }
 
 #[test]
 fn a_terminal_reply_is_input_but_not_typing() {
     let replied = PersonInput::default();
     replied.stamp(agent(), b"\x1b[?0u\x1b[?62;4c");
-    assert!(!replied.had_no_input(agent()));
+    assert!(replied.since_last_input(agent()).is_some());
     assert!(replied.had_no_typing(agent()));
 
     let typed = PersonInput::default();
@@ -161,11 +150,11 @@ fn a_terminal_reply_is_input_but_not_typing() {
 fn waiting_office_text_is_not_input_and_a_new_session_resets_it() {
     let input = PersonInput::default();
     input.office_text_left(agent(), RUN);
-    assert!(input.had_no_input(agent()));
+    assert!(input.had_no_typing(agent()));
 
     input.stamp(agent(), SENT);
     input.session_started(agent());
-    assert!(input.had_no_input(agent()));
+    assert!(input.had_no_typing(agent()));
 }
 
 #[test]

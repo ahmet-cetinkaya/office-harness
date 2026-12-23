@@ -365,7 +365,7 @@ impl DirectiveTargetBridge {
 
     /// The first condition that holds the target, in the order of the spec
     /// (0058/FR-002), one check per cause. With `ignore_waiting_startup_prompt`,
-    /// the office text that waits in a run that had no other input does not
+    /// the office text that waits in a run that had no other typing does not
     /// hold the target, because a task joins that prompt (0052 D5, D8).
     fn wait_cause_of_target(
         &self,

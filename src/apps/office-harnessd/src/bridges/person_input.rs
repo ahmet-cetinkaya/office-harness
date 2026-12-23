@@ -321,21 +321,11 @@ impl PersonInput {
         }
     }
 
-    /// True when, since the agent's session started, no person's input
-    /// reached its terminal and the office typed no directive into it. Office
-    /// text that waits there (the startup prompt) is not input: a task joins
-    /// it (0052 D5).
-    #[must_use]
-    pub fn had_no_input(&self, agent_id: AgentId) -> bool {
-        self.locked().get(&agent_id).is_none_or(|terminal| {
-            terminal.last_input.is_none() && terminal.last_directive.is_none()
-        })
-    }
-
     /// True when, since the agent's session started, no person typed or
     /// pasted into its terminal and the office typed no directive into it.
-    /// Unlike `had_no_input`, the terminal's own replies to the program's
-    /// queries do not count.
+    /// The terminal's own replies to the program's queries do not count, and
+    /// office text that waits there (the startup prompt) is not input: a task
+    /// joins it (0052 D5).
     #[must_use]
     pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
         self.locked().get(&agent_id).is_none_or(|terminal| {
