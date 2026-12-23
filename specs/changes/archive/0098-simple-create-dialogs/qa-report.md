@@ -35,7 +35,7 @@ An empty office with the setup guide:
 - The step asked for a project and a team only. The last step said where to add a lead and members.
 - Both views showed the team with "no lead", and it was the same after a restart of the server.
 
-Each row menu and form was used with the keyboard.
+The row menus and the forms of the team, the member, and the lead were used with the keyboard. The other buttons, those of the setup guide included, were pressed by a script.
 
 ## Going back to an older build
 
