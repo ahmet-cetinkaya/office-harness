@@ -1569,3 +1569,66 @@ describe("board controller attachments", () => {
     ]);
   });
 });
+
+// 0104: the card page keeps the version at which the person saw a text.
+describe("board controller and the seen version", () => {
+  test("a save that takes its own version does not take the answered one", async () => {
+    const move = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.move"
+        ? move.promise
+        : { card: card({ version: 7 }), changed: true },
+    );
+    void controller.moveCard("c1", "doing");
+    const saving = controller.updateCard("c1", () => 4, { note: "mine" });
+    move.resolve(moved({ version: 6 }));
+    await saving;
+
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 4 });
+  });
+
+  test("a kept change of this window is reported with its version", async () => {
+    const { controller } = await loaded((kind) =>
+      kind === "board.move"
+        ? moved({})
+        : { card: card({ version: 3 }), changed: true },
+    );
+    const own: [string, number][] = [];
+    controller.subscribeOwnChanges((id, version) => own.push([id, version]));
+    await controller.moveCard("c1", "doing");
+    await controller.updateCard("c1", 2, { title: "New" });
+
+    expect(own).toEqual([
+      ["c1", 2],
+      ["c1", 3],
+    ]);
+  });
+
+  // The answer may carry a version that another made.
+  test("an answer that changed nothing is not reported", async () => {
+    const { controller } = await loaded(() => ({
+      card: card({ version: 5 }),
+      changed: false,
+    }));
+    const own: number[] = [];
+    controller.subscribeOwnChanges((_id, version) => own.push(version));
+    await controller.updateCard("c1", 5, { title: "Fix it" });
+
+    expect(own).toEqual([]);
+  });
+
+  test("a refusal says whether another changed the card", async () => {
+    const answers = [refusal, new CoreRequestError("unreachable", "gone")];
+    const { controller } = await loaded(() => {
+      const answer = answers.shift();
+      if (answer !== undefined) throw answer;
+      return {};
+    });
+
+    const conflict = await controller.updateCard("c1", 1, { title: "New" });
+    const failed = await controller.updateCard("c1", 1, { title: "New" });
+
+    expect(conflict).toMatchObject({ saved: false, isConflict: true });
+    expect(failed).toMatchObject({ saved: false, isConflict: false });
+  });
+});

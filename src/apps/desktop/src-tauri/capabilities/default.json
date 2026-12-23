@@ -32,6 +32,9 @@
     "allow-import-office-file",
     "allow-preview-office-import",
     "allow-confirm-office-import",
+    "allow-set-unsaved-text",
+    "allow-confirm-close-question",
+    "allow-close-window",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"

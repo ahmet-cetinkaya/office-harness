@@ -59,7 +59,9 @@ export const column = (page: Page, status: Status): Locator =>
   page.getByRole("region", { name: new RegExp(`^${COLUMN_LABELS[status]}`) });
 
 export const titleButton = (page: Page, title: string): Locator =>
-  page.getByRole("button", { name: title, exact: true });
+  page
+    .locator("[data-board-columns]")
+    .getByRole("button", { name: title, exact: true });
 
 export async function expectCounts(
   page: Page,
@@ -276,3 +278,72 @@ export async function sendCardToSecondWindow(
   if (row === undefined) throw new Error(`no card titled ${title}`);
   await second.evaluate((kept) => window.__mockCore.board.receive(kept), row);
 }
+
+/** The card page: the panel beside the board, or the full page. */
+export const cardPage = (page: Page, title?: string): Locator => {
+  const region = page.locator("[data-region='card']");
+  return title === undefined
+    ? region.locator("> section")
+    : region.getByRole("region", { name: title, exact: true });
+};
+
+/** The description of the card page, where a click or focus starts writing. */
+export const descriptionOf = (card: Locator): Locator =>
+  card.locator("[data-part=description]");
+
+/** The title of the card page: a button that starts the change of it. */
+export const titleOf = (card: Locator): Locator =>
+  card.getByRole("heading", { level: 2 }).getByRole("button");
+
+/** The page has read the card: its description shows. */
+export async function expectCardRead(card: Locator): Promise<void> {
+  await expect(descriptionOf(card)).toBeVisible();
+}
+
+/** Starts writing in the description and waits for the editor. */
+export async function startDescription(card: Locator): Promise<void> {
+  const editor = card.getByRole("textbox", { name: "Description" });
+  // Focus on the group of an open editor would take the caret out of it.
+  if (await editor.isVisible()) await editor.focus();
+  else await descriptionOf(card).focus();
+  await expect(editor).toBeFocused();
+}
+
+/** Saves the description when it is changed, then leaves it, so that it shows
+ * as text again. */
+export async function keepDescription(card: Locator): Promise<void> {
+  const save = descriptionOf(card).getByRole("button", {
+    name: "Save",
+    exact: true,
+  });
+  if ((await save.count()) > 0) await save.press("Enter");
+  await expect(save).toHaveCount(0);
+  await titleOf(card).focus();
+  await expect(card.getByRole("textbox", { name: "Description" })).toHaveCount(
+    0,
+  );
+}
+
+/** Types a title in its place and presses Enter. */
+export async function enterTitle(card: Locator, title: string): Promise<void> {
+  await titleOf(card).press("Enter");
+  const field = card.getByRole("textbox", { name: "Title" });
+  await field.fill(title);
+  await field.press("Enter");
+}
+
+/** Changes the title and waits until the office kept it. */
+export async function renameCard(card: Locator, title: string): Promise<void> {
+  await enterTitle(card, title);
+  await expect(card.getByRole("textbox", { name: "Title" })).toHaveCount(0);
+}
+
+/** Picks Delete in the menu of the card page. */
+export async function deleteFromPage(card: Locator): Promise<void> {
+  await card.getByRole("button", { name: "Task actions" }).click();
+  await card.page().getByRole("menuitem", { name: "Delete" }).click();
+}
+
+/** The question about text that is not saved. */
+export const leaveQuestion = (page: Page): Locator =>
+  page.getByRole("dialog", { name: /^Unsaved text in / });

@@ -13,6 +13,9 @@ const REGION_ATTRIBUTE = "data-region";
 const MIDDLE_REGION = `[${REGION_ATTRIBUTE}="middle"]`;
 const OWN_HEADING = "[data-view-heading]";
 const VIEW_HEADING = "h1[tabindex='-1']";
+/** The control of a region that takes focus first, when it is not the first
+ * one by Tab, such as the title of the card page. */
+const REGION_FOCUS = "[data-region-focus]";
 const TABBABLE =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 const TERMINAL = ".xterm";
@@ -61,7 +64,8 @@ export function focusNextRegion(direction: Direction): void {
   const region = regionAfter(currentRegion(), direction, canTakeFocus);
   if (region === null) return;
   const root = regionRoot(region) as HTMLElement;
-  (firstTabbable(root) ?? root).focus();
+  const preferred = root.querySelector<HTMLElement>(REGION_FOCUS);
+  (preferred ?? firstTabbable(root) ?? root).focus();
 }
 
 /**

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, setContext, tick, untrack } from "svelte";
+  import { onMount, setContext, tick, untrack, type Snippet } from "svelte";
   import {
     createTauriCoreClient,
     readAppVersion,
@@ -31,7 +31,12 @@
   } from "./modules/agent";
   import { reportSystemLanguage } from "./modules/agent-language";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
-  import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
+  import {
+    BoardAnnouncer,
+    BoardView,
+    CardLeaveQuestion,
+    INITIAL_BOARD,
+  } from "./modules/board";
   import {
     INITIAL_NOTIFICATIONS,
     NotificationsView,
@@ -59,6 +64,7 @@
   } from "./modules/hierarchy";
   import { commandsOf, TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { refuseFileDrag } from "./shell/file-drop-guard";
   import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
@@ -208,6 +214,8 @@
 
   const shownView = $derived(windowStore.state.middleView);
   let agentRegion = $state<HTMLElement | null>(null);
+  // The board owns the open card page; the window gives it its region (0104).
+  let cardPage = $state.raw<Snippet | null>(null);
 
   const isKnownAgent = (agentId: string) =>
     panel.office.snapshot.agents.some((agent) => agent.id === agentId);
@@ -215,9 +223,28 @@
     panel.office.snapshot.agents.some(
       (agent) => agent.id === agentId && isActive(agent.status),
     );
+  // "Keep writing" shows the card that the question named (0104/FR-010).
+  function showOpenCard(): void {
+    const { middleView, shownFileTab } = windowStore.state;
+    if (middleView !== "tasks" || shownFileTab !== null) {
+      windowStore.openView("tasks");
+    }
+  }
+
+  // Opening an agent closes the card page, which holds the same place
+  // (0104/FR-003).
+  function leaveCardPage(then: () => void): void {
+    if (!windowStore.state.isCardPageShown) return then();
+    void panel.cardPage.leave(() => {
+      panel.cardPage.open(null);
+      void tick().then(then);
+    }, true);
+  }
+
   const actions = createAgentActions({
     window: windowStore,
     leaveSettings,
+    leaveCardPage,
     hasNextThatNeedsYou: () => needsYouCount > 0,
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
@@ -474,6 +501,7 @@
   {:else if shownView === "tasks"}
     <BoardView
       controller={panel.board}
+      page={panel.cardPage}
       projects={panel.office.snapshot.projects}
       agents={panel.office.snapshot.agents}
       archivedAgents={panel.office.snapshot.archivedAgents}
@@ -483,6 +511,7 @@
         panel.projectChoice,
       )}
       onprojectchoice={panel.setProjectChoice}
+      oncardpage={(page) => (cardPage = page)}
     />
   {:else if shownView === "needs-you"}
     <NeedsYouView
@@ -523,6 +552,7 @@
     {actions}
     {needsYouCount}
     {middle}
+    {cardPage}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
@@ -591,6 +621,14 @@
     count={boardSnapshot.announcementCount}
   />
 {/if}
+<svelte:window ondragover={refuseFileDrag} ondrop={refuseFileDrag} />
+<!-- Outside the window and the connection states, so that it can ask from
+  every view and without a connection (0104/FR-010). -->
+<CardLeaveQuestion
+  store={panel.cardPage}
+  controller={panel.board}
+  onkeep={showOpenCard}
+/>
 <!-- One Report window for every Report button of the app (0072/FR-004). -->
 {#if shownReport() !== null}
   <ReportWindow request={shownReport()!} onclose={closeReport} />

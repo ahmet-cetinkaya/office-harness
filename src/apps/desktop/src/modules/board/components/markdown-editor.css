@@ -88,3 +88,18 @@
 .milkdown .milkdown-slash-menu .menu-groups {
   max-height: 11rem;
 }
+
+/* A new comment is one line until it has focus or text (0090/FR-007). */
+[data-quiet]:not(:focus-within) .milkdown .ProseMirror {
+  min-height: 0;
+  border-color: transparent;
+}
+
+[data-quiet]:not(:focus-within) .milkdown {
+  background: transparent;
+}
+
+[data-quiet]:not(:focus-within) [role="toolbar"],
+[data-quiet]:not(:focus-within) [data-part="comment-submit"] {
+  display: none;
+}

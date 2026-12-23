@@ -14,6 +14,10 @@ import {
   openBoard,
   sentFields,
   titleButton,
+  cardPage,
+  expectCardRead,
+  startDescription,
+  keepDescription,
 } from "./support/board-page";
 import { installMockCore, type BoardAttachmentSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
@@ -26,12 +30,18 @@ const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const PNG_SEED: BoardAttachmentSeed = { name: "shot.png" };
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const itemsOf = (card: Locator): Locator =>
   card.locator("[data-part='attachment']");
 const itemNamed = (card: Locator, name: string): Locator =>
   itemsOf(card).filter({ hasText: name });
 const pickerOf = (card: Locator): Locator => card.locator("input[type='file']");
+
+/** Activates the chip of an attachment, which shows the rest of it. */
+async function openChip(item: Locator): Promise<Locator> {
+  await item.locator("button[aria-expanded]").click();
+  return item;
+}
 
 async function openCard(
   page: Page,
@@ -43,9 +53,7 @@ async function openCard(
   ]);
   await titleButton(page, TITLE).click();
   const card = pageOf(page);
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
   return card;
 }
 
@@ -105,8 +113,10 @@ test("a card with no attachment says so and offers the picker (0090/FR-010)", as
   await expect(
     card.getByRole("heading", { name: "Attachments" }),
   ).toBeVisible();
-  await expect(card.getByText("No attachments yet")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Add files" })).toBeVisible();
+  await expect(itemsOf(card)).toHaveCount(0);
+  await expect(
+    card.getByRole("button", { name: "Attach", exact: true }),
+  ).toBeVisible();
 });
 
 test("the picker adds a PNG and a log file, listed with name, type, size, author, and time (0090/SC-009)", async ({
@@ -125,7 +135,7 @@ test("the picker adds a PNG and a log file, listed with name, type, size, author
 
   const items = itemsOf(card);
   await expect(items).toHaveCount(2);
-  const png = itemNamed(card, "shot.png");
+  const png = await openChip(itemNamed(card, "shot.png"));
   await expect(png.locator("[data-part='attachment-kind']")).toHaveText(
     "PNG image",
   );
@@ -136,9 +146,10 @@ test("the picker adds a PNG and a log file, listed with name, type, size, author
     "You",
   );
   await expect(png.locator("time")).toHaveText("just now");
-  await expect(
-    itemNamed(card, "run.log").locator("[data-part='attachment-kind']"),
-  ).toHaveText("Text file");
+  const log = await openChip(itemNamed(card, "run.log"));
+  await expect(log.locator("[data-part='attachment-kind']")).toHaveText(
+    "Text file",
+  );
   expect((await keptAttachments(page)).map((row) => row.name)).toEqual([
     "shot.png",
     "run.log",
@@ -172,7 +183,7 @@ test("a pasted image goes to the attachment flow from the description editor and
   page,
 }) => {
   const card = await openCard(page, [], { note: "Kept text" });
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await startDescription(card);
   const editor = card.getByRole("textbox", { name: "Description" });
   await editor.click();
 
@@ -183,7 +194,7 @@ test("a pasted image goes to the attachment flow from the description editor and
     .toBe(1);
   await expect(editor).toHaveText("Kept text");
   await expect(editor.locator("img[src]")).toHaveCount(0);
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await keepDescription(card);
   expect(await sentFields(page, "board.update")).toHaveLength(0);
 });
 
@@ -281,7 +292,9 @@ test("an image shows inside the page from a data address with no other source an
   const card = await openCard(page, [PNG_SEED]);
   const outside = recordOutsideRequests(page, baseURL ?? "");
 
-  await itemNamed(card, "shot.png")
+  await (
+    await openChip(itemNamed(card, "shot.png"))
+  )
     .getByRole("button", { name: /^Show/ })
     .click();
 
@@ -314,10 +327,14 @@ test("a text file and a markdown file show as plain text in a pre, never rendere
     { name: "readme.md", text: "# Title\n\n[link](https://example.com)" },
   ]);
 
-  await itemNamed(card, "notes.txt")
+  await (
+    await openChip(itemNamed(card, "notes.txt"))
+  )
     .getByRole("button", { name: /^Show/ })
     .click();
-  await itemNamed(card, "readme.md")
+  await (
+    await openChip(itemNamed(card, "readme.md"))
+  )
     .getByRole("button", { name: /^Show/ })
     .click();
 
@@ -342,7 +359,9 @@ test("a text file over 512 KiB is not read and says why", async ({ page }) => {
     { name: "big.log", text: "x".repeat(600_000) },
   ]);
 
-  await itemNamed(card, "big.log")
+  await (
+    await openChip(itemNamed(card, "big.log"))
+  )
     .getByRole("button", { name: /^Show/ })
     .click();
 
@@ -356,7 +375,7 @@ test("a PDF offers to open with the system program and to save a copy, and opens
   page,
 }) => {
   const card = await openCard(page, [{ name: "spec.pdf" }]);
-  const item = itemNamed(card, "spec.pdf");
+  const item = await openChip(itemNamed(card, "spec.pdf"));
   await expect(item.getByRole("button", { name: /^Show/ })).toHaveCount(0);
 
   await item
@@ -391,7 +410,9 @@ test("a PDF offers to open with the system program and to save a copy, and opens
 test("a refusal of the core to open a PDF shows its text", async ({ page }) => {
   await installRefusingCore(page);
   const card = pageOf(page);
-  await itemNamed(card, "spec.pdf")
+  await (
+    await openChip(itemNamed(card, "spec.pdf"))
+  )
     .getByRole("button", { name: /^Open with the system program/ })
     .click();
   await expect(card.getByRole("alert")).toContainText(
@@ -415,14 +436,12 @@ async function installRefusingCore(page: Page): Promise<void> {
   await page.goto("/");
   await openView(page, "Tasks");
   await titleButton(page, TITLE).click();
-  await expect(
-    pageOf(page).getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(pageOf(page));
 }
 
 test("a zip file offers only to save a copy", async ({ page }) => {
   const card = await openCard(page, [{ name: "logs.zip" }]);
-  const item = itemNamed(card, "logs.zip");
+  const item = await openChip(itemNamed(card, "logs.zip"));
 
   await expect(
     item.getByRole("button", { name: /^Save a copy/ }),
@@ -442,7 +461,9 @@ test("a missing file shows missing with Remove and nothing else to open", async 
   await expect(item.locator("[data-part='attachment-missing']")).toHaveText(
     "missing",
   );
-  await expect(item.getByRole("button")).toHaveCount(1);
+  await openChip(item);
+  // The chip and Remove, and nothing to open.
+  await expect(item.getByRole("button")).toHaveCount(2);
   await item.getByRole("button", { name: /^Remove/ }).click();
   await item.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(itemsOf(card)).toHaveCount(0);
@@ -452,7 +473,7 @@ test("a remove asks first, Keep keeps the file, and Remove records it in Activit
   page,
 }) => {
   const card = await openCard(page, [PNG_SEED, { name: "run.log", text: "x" }]);
-  const item = itemNamed(card, "shot.png");
+  const item = await openChip(itemNamed(card, "shot.png"));
 
   await item.getByRole("button", { name: /^Remove/ }).click();
   const question = card.getByRole("group", {
@@ -468,7 +489,9 @@ test("a remove asks first, Keep keeps the file, and Remove records it in Activit
   await question.getByRole("button", { name: "Remove", exact: true }).click();
 
   await expect(itemsOf(card)).toHaveCount(1);
-  await expect(card.getByRole("button", { name: "Add files" })).toBeFocused();
+  await expect(
+    card.getByRole("button", { name: "Attach", exact: true }),
+  ).toBeFocused();
   expect(await sentFields(page, "board.attachment.delete")).toEqual([
     { attachment_id: "attachment-1" },
   ]);
@@ -491,7 +514,9 @@ test("an attachment of an agent shows live within 2 seconds with the agent as au
     timeout: LIVE_UPDATE_LIMIT_MS,
   });
   await expect(
-    itemNamed(card, "notes.txt").locator("[data-part='attachment-author']"),
+    (await openChip(itemNamed(card, "notes.txt"))).locator(
+      "[data-part='attachment-author']",
+    ),
   ).toHaveText("Ada");
   await expect(card.locator("[data-part='activity']")).toContainText(
     "Ada added the attachment notes.txt",
@@ -511,7 +536,7 @@ test("a name with a control or direction character shows in visible form and nev
   page,
 }) => {
   const card = await openCard(page, [{ name: "a‮cod.txt", text: "x" }]);
-  const item = itemsOf(card).first();
+  const item = await openChip(itemsOf(card).first());
 
   await expect(item.locator("[data-part='attachment-name']")).not.toHaveText(
     /‮/,

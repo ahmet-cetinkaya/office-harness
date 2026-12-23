@@ -36,6 +36,7 @@
     type BoardController,
     type Removal,
   } from "../state/board-controller";
+  import type { CardPageStore, OpenCard } from "../state/card-page-state";
 
   interface Named {
     id: string;
@@ -44,6 +45,8 @@
 
   interface Props {
     controller: BoardController;
+    /** The open card and its typed text, which outlive this view. */
+    page: CardPageStore;
     /** The projects and agents of the office, for the form and the names. */
     projects: Named[];
     agents: (Named & AssigneeLook)[];
@@ -55,16 +58,20 @@
      * All projects (0029/FR-007). */
     projectChoice: string | null;
     onprojectchoice: (choice: string | null) => void;
+    /** Hands the open card page to the window, which gives it its region. */
+    oncardpage: (page: Snippet | null) => void;
   }
 
   let {
     controller,
+    page: pageStore,
     projects,
     agents,
     archivedAgents,
     assigneePicture,
     projectChoice,
     onprojectchoice,
+    oncardpage,
   }: Props = $props();
 
   const HEADING_ID = "board-heading";
@@ -112,21 +119,34 @@
     }),
   );
 
-  /** The card page that is open: its card, whether it opens ready to edit,
-   * and where the card stood in its column, as shown when the page opened,
-   * for the focus rule when it closes. */
-  interface OpenPage {
-    cardId: string;
-    startsInEdit: boolean;
-    status: CardStatus;
-    columnIds: string[];
-  }
-
   // The column that the open new-card form starts in, or null while it is
   // closed.
   let formStatus = $state<CardStatus | null>(null);
-  let openPage = $state<OpenPage | null>(null);
+  // svelte-ignore state_referenced_locally
+  let openPage = $state.raw<OpenCard | null>(pageStore.snapshot.open);
+  $effect(() => pageStore.subscribe((next) => (openPage = next.open)));
+  let cardPagePart = $state<CardPage | null>(null);
   let cardToDeleteId = $state<string | null>(null);
+  const isCardPageOpen = $derived(openPage !== null);
+  $effect(() => {
+    if (!isCardPageOpen) return;
+    oncardpage(cardPage);
+    return () => oncardpage(null);
+  });
+  // The board scrolls only as far as the newly shown card needs; a change of
+  // that card does not scroll it (0104/FR-004, FR-012).
+  const openCardId = $derived(openPage?.cardId ?? null);
+  $effect(() => {
+    const cardId = openCardId;
+    if (cardId === null) return;
+    // After the panel took its place and the board got narrower.
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector(`[${CARD_ITEM_ATTRIBUTE}="${CSS.escape(cardId)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   // Null once the card left the board: the page then shows the deleted state.
   const pageCard = $derived(
     openPage === null
@@ -140,15 +160,29 @@
   const isShown = (cardId: string): boolean =>
     shownCards.some((card) => card.id === cardId);
 
-  function openCardPage(cardId: string, startsInEdit: boolean): void {
-    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
-    if (card === undefined) return;
-    openPage = {
-      cardId,
+  function openCardOf(card: Card, startsInEdit: boolean): OpenCard {
+    return {
+      cardId: card.id,
+      title: card.title,
       startsInEdit,
       status: card.status,
       columnIds: cardsIn(shownCards, card.status).map((item) => item.id),
     };
+  }
+
+  // Showing another card is a way out of the open one (0104/FR-010).
+  function openCardPage(cardId: string, startsInEdit: boolean): void {
+    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
+    if (card === undefined) return;
+    if (openPage === null) {
+      return pageStore.open(openCardOf(card, startsInEdit));
+    }
+    if (openPage.cardId === cardId) {
+      if (startsInEdit) cardPagePart?.startEdit();
+      else cardPagePart?.focusTitle();
+      return;
+    }
+    void pageStore.leave(() => pageStore.open(openCardOf(card, startsInEdit)));
   }
 
   // A saved edit may draw the card in another column, and a card that was
@@ -156,16 +190,37 @@
   // the view puts focus on the card or its neighbour after the page closes.
   function closeCardPage(): void {
     const page = openPage;
-    openPage = null;
     if (page === null) return;
-    void focusCardOrNeighbour(page.cardId, page.status, page.columnIds);
+    void pageStore.leave(() => {
+      pageStore.open(null);
+      void focusCardOrNeighbour(page.cardId, page.status, page.columnIds);
+    }, true);
   }
+
+  const placeText = $derived.by(() => {
+    if (pageCard === null) return "";
+    const column = cardsIn(shownCards, pageCard.status);
+    const place = column.findIndex((card) => card.id === pageCard.id) + 1;
+    const label = COLUMNS.find((item) => item.status === pageCard.status);
+    const name = label?.label ?? "";
+    // The project choice can hide the open card from its column.
+    return place === 0 ? name : `${place} of ${column.length} in ${name}`;
+  });
 
   function cancelDelete(): void {
     const cardId = cardToDeleteId;
     cardToDeleteId = null;
     if (cardId === null) return;
+    // A delete from the card page leaves the page as it was (0029/FR-004).
+    if (openPage?.cardId === cardId) return focusPageIfLost();
     void focusCardOrNeighbour(cardId, null, []);
+  }
+
+  // The menu that asked for the delete is gone, so focus may have no place.
+  function focusPageIfLost(): void {
+    setTimeout(() => {
+      if (document.activeElement === document.body) cardPagePart?.focusTitle();
+    }, 0);
   }
 
   // The card whose delete the person confirmed keeps the focus rule until the
@@ -220,8 +275,11 @@
 
   async function moveFocusAfter(removal: Removal): Promise<void> {
     // The open page keeps its own region and shows the deleted state, so it
-    // stays; focus moves when the person closes it.
-    if (openPage?.cardId === removal.cardId) {
+    // stays; focus moves when the person closes it. A delete of this window
+    // closes the page.
+    if (openPage?.cardId === removal.cardId && removal.isOwn) {
+      pageStore.open(null);
+    } else if (openPage?.cardId === removal.cardId) {
       announceIfDeletedElsewhere(removal);
       return;
     }
@@ -380,12 +438,42 @@
           onshift={shiftKeepingFocus}
           onfocusstep={stepFocus}
           onadd={() => (formStatus = column.status)}
+          openCardId={openPage?.cardId ?? null}
           ondrop={moveKeepingFocus}
         />
       {/each}
     </BoardColumns>
   </div>
 </section>
+
+{#snippet cardPage()}
+  {#if openPage !== null}
+    {@const page = openPage}
+    {#if formStatus === null && cardToDelete === null}
+      {@render announcer()}
+    {/if}
+    <!-- Another card is another page, with its own reads and its own text. -->
+    {#key page.cardId}
+      <CardPage
+        bind:this={cardPagePart}
+        {controller}
+        store={pageStore}
+        cardId={page.cardId}
+        card={pageCard}
+        place={placeText}
+        {projects}
+        {agents}
+        {archivedAgents}
+        projectName={pageCard === null ? null : projectNameOf(pageCard)}
+        assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
+        ondelete={() => (cardToDeleteId = page.cardId)}
+        canStep={(step) => cardBesidePage(step) !== null}
+        onstep={stepCardPage}
+        onclose={closeCardPage}
+      />
+    {/key}
+  {/if}
+{/snippet}
 
 <!-- A modal dialog hides the page behind it from a screen reader, so the one
   region is mounted in the open dialog, or here when no dialog is open. -->
@@ -410,37 +498,16 @@
     onclose={() => (formStatus = null)}
   />
 {/if}
-{#if openPage !== null}
-  {@const page = openPage}
-  <!-- Another card is another page, with its own reads and its own text. -->
-  {#key page.cardId}
-    <CardPage
-      {controller}
-      cardId={page.cardId}
-      card={pageCard}
-      startsInEdit={page.startsInEdit}
-      {projects}
-      {agents}
-      {archivedAgents}
-      projectName={pageCard === null ? null : projectNameOf(pageCard)}
-      assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
-      {announcer}
-      ondelete={() => {
-        cardToDeleteId = page.cardId;
-        openPage = null;
-      }}
-      canStep={(step) => cardBesidePage(step) !== null}
-      onstep={stepCardPage}
-      onclose={closeCardPage}
-    />
-  {/key}
-{/if}
 {#if cardToDelete !== null}
   <ConfirmDialog
     {announcer}
     text={{
       title: `Delete ${cardToDelete.title}?`,
-      body: deleteBodyText(cardToDelete),
+      body:
+        openPage?.cardId === cardToDelete.id &&
+        pageStore.unsavedParts().length > 0
+          ? `${deleteBodyText(cardToDelete)} The text that you have not saved goes too.`
+          : deleteBodyText(cardToDelete),
       confirmLabel: "Delete",
       isDestructive: true,
     }}
