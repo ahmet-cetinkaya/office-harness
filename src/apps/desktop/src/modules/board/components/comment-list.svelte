@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick } from "svelte";
+  import type { CommentDraft } from "../state/card-page-state";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { watchFocusLeaving } from "$shared/ui/focus-watch";
@@ -17,11 +18,17 @@
     comments: Comment[];
     onEdit: (comment: Comment, text: string) => Promise<CommentOutcome>;
     /** Posts the text of an edit whose comment was deleted meanwhile. */
-    onPost: (text: string) => Promise<CommentOutcome>;
+    onPost: (text: string, boxId: string) => Promise<CommentOutcome>;
     onDelete: (comment: Comment) => Promise<CommentDeleteOutcome>;
     onOpenLink: (address: string) => void;
     onFiles: (files: File[]) => void;
-    onDraftChange: (boxId: string, text: string | null) => void;
+    /** The typed texts that the page holds. */
+    drafts: CommentDraft[];
+    onDraftChange: (
+      boxId: string,
+      text: string | null,
+      comment?: Comment,
+    ) => void;
     mentionAgents: MentionAgent[];
     agentNameOf: (agentId: string) => string | null;
     /** Moves focus to the box that adds a comment. */
@@ -35,6 +42,7 @@
     onDelete,
     onOpenLink,
     onFiles,
+    drafts,
     onDraftChange,
     mentionAgents,
     agentNameOf,
@@ -47,8 +55,11 @@
 
   // More than one, so Edit on another comment keeps the text of the first.
   // Each one is kept as it was, for when it is deleted during the edit.
-  let edited = $state<Comment[]>([]);
-  let draftIds = $state<string[]>([]);
+  // An edit with typed text is open again when the page is drawn anew.
+  // svelte-ignore state_referenced_locally
+  let edited = $state<Comment[]>(
+    drafts.flatMap((draft) => draft.comment ?? []),
+  );
   let confirmingId = $state<string | null>(null);
   let deleteFailure = $state<{ id: string; message: string } | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
@@ -130,24 +141,17 @@
   // text, so the text is not lost.
   const shownComments = $derived.by(() => {
     const kept = edited.filter(
-      (comment) => isDeleted(comment) && draftIds.includes(comment.id),
+      (comment) =>
+        isDeleted(comment) &&
+        drafts.some((draft) => draft.boxId === comment.id),
     );
     if (kept.length === 0) return comments;
     return [...kept, ...comments].sort((a, b) => timeOf(a) - timeOf(b));
   });
 
-  function changeDraft(
-    comment: Comment,
-    boxId: string,
-    text: string | null,
-  ): void {
-    const others = draftIds.filter((id) => id !== comment.id);
-    draftIds = text === null ? others : [...others, comment.id];
-    onDraftChange(boxId, text);
-  }
-
   function closeEdit(comment: Comment): void {
     edited = edited.filter((known) => known.id !== comment.id);
+    onDraftChange(comment.id, null);
   }
 
   async function leaveEdit(comment: Comment): Promise<void> {
@@ -159,7 +163,7 @@
   async function save(comment: Comment, text: string): Promise<CommentOutcome> {
     const endFocusWatch = watchFocusLeaving(() => itemOf(comment.id));
     const outcome = await (isDeleted(comment)
-      ? onPost(text)
+      ? onPost(text, comment.id)
       : onEdit(comment, text));
     const hasPersonMovedOn = endFocusWatch();
     if (!outcome.saved) return outcome;
@@ -206,10 +210,16 @@
               ? "The comment was not posted."
               : "The comment was not saved."}
             initialText={comment.text}
+            boxId={comment.id}
+            keptText={drafts.find((draft) => draft.boxId === comment.id)?.text}
+            isSendingElsewhere={drafts.find(
+              (draft) => draft.boxId === comment.id,
+            )?.isSending}
+            onKeptElsewhere={() => closeEdit(comment)}
             onSubmit={(text) => save(comment, text)}
             onCancel={() => void leaveEdit(comment)}
             isFocusedOnOpen
-            onDraftChange={(boxId, text) => changeDraft(comment, boxId, text)}
+            onDraftChange={(text) => onDraftChange(comment.id, text, comment)}
             {onOpenLink}
             {onFiles}
             {mentionAgents}

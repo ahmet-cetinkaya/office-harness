@@ -24,7 +24,12 @@
   } from "./modules/panel";
   import { ConfirmDialog, isActive, type Agent } from "./modules/agent";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
-  import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
+  import {
+    BoardAnnouncer,
+    BoardView,
+    CardLeaveQuestion,
+    INITIAL_BOARD,
+  } from "./modules/board";
   import {
     INITIAL_NOTIFICATIONS,
     NotificationsView,
@@ -201,9 +206,20 @@
     panel.office.snapshot.agents.some(
       (agent) => agent.id === agentId && isActive(agent.status),
     );
+  // Opening an agent closes the card page, which holds the same place
+  // (0104/FR-003).
+  function leaveCardPage(then: () => void): void {
+    if (!windowStore.state.isCardPageShown) return then();
+    void panel.cardPage.leave(() => {
+      panel.cardPage.open(null);
+      void tick().then(then);
+    }, true);
+  }
+
   const actions = createAgentActions({
     window: windowStore,
     leaveSettings,
+    leaveCardPage,
     hasNextThatNeedsYou: () => needsYouCount > 0,
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
@@ -464,6 +480,7 @@
       {#if shownView === "tasks"}
         <BoardView
           controller={panel.board}
+          page={panel.cardPage}
           projects={panel.office.snapshot.projects}
           agents={panel.office.snapshot.agents}
           archivedAgents={panel.office.snapshot.archivedAgents}
@@ -585,6 +602,9 @@
     count={boardSnapshot.announcementCount}
   />
 {/if}
+<!-- Outside the window and the connection states, so that it can ask from
+  every view and without a connection (0104/FR-010). -->
+<CardLeaveQuestion store={panel.cardPage} controller={panel.board} />
 <!-- One Report window for every Report button of the app (0072/FR-004). -->
 {#if shownReport() !== null}
   <ReportWindow request={shownReport()!} onclose={closeReport} />

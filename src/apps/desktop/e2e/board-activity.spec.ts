@@ -12,6 +12,9 @@ import {
   openBoard,
   titleButton,
   cardPage,
+  expectCardRead,
+  startDescription,
+  keepDescription,
 } from "./support/board-page";
 
 const TITLE = "Release notes";
@@ -33,9 +36,7 @@ async function openCard(
   });
   await titleButton(page, TITLE).click();
   const card = pageOf(page);
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
   return card;
 }
 
@@ -67,18 +68,13 @@ test("Activity holds the 5 entries of the card newest first, and the body entry 
   );
   await titleButton(page, TITLE).click();
   const card = pageOf(page);
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
 
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await startDescription(card);
   const editor = card.getByRole("textbox", { name: "Description" });
   await editor.click();
   await page.keyboard.type(BODY_TEXT);
-  await card.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeVisible();
+  await keepDescription(card);
 
   await card.getByLabel("Add a comment").click();
   await page.keyboard.type("Remove me");

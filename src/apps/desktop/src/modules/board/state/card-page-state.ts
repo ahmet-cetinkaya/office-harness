@@ -4,7 +4,12 @@
 // the one rule for leaving the card (0104 design). It outlives the components,
 // so a view change or a lost connection drops nothing.
 
-import type { CardEdit } from "../models/board";
+import {
+  EDIT_NOT_CONFIRMED_HINT,
+  type CardEdit,
+  type CardStatus,
+  type Comment,
+} from "../models/board";
 import type { UpdateOutcome } from "./board-controller";
 
 /** Sends an edit; `version` is asked at send time, after any earlier change. */
@@ -31,8 +36,25 @@ export interface TextDraft {
 }
 
 export interface CommentDraft {
+  /** "new" for the box that adds a comment, else the id of the comment. */
   boxId: string;
   text: string;
+  /** The edited comment as it was, for when it is deleted during the edit. */
+  comment?: Comment;
+  /** True while a post or a save of this box waits for its answer. */
+  isSending?: boolean;
+}
+
+/** The card that the page shows, and where it stood when it opened, for the
+ * focus rule when the page closes. */
+export interface OpenCard {
+  cardId: string;
+  /** The title when the page opened, for a card that left the board. */
+  title: string;
+  /** True opens the page with focus in the description (Edit). */
+  startsInEdit: boolean;
+  status: CardStatus;
+  columnIds: string[];
 }
 
 export type UnsavedPart = "title" | "description" | "comment";
@@ -49,31 +71,50 @@ export interface LeaveQuestion {
   parts: UnsavedPart[];
   /** True when saving again can keep all of the unsaved text. */
   canSaveAndGo: boolean;
+  /** True when the way out closes the page or the window. */
+  isClose: boolean;
 }
 
 export interface CardPageSnapshot {
-  cardId: string | null;
+  open: OpenCard | null;
   title: TextDraft | null;
   description: TextDraft | null;
   comments: CommentDraft[];
   saveState: SaveState;
+  isSavingTitle: boolean;
   question: LeaveQuestion | null;
+  /** The description that the last save of this page kept, which the page
+   * shows until it has read the card again. */
+  keptDescription: { note: string; version: number } | null;
 }
 
 type Field = "title" | "description";
 
 const EDIT_KEYS = { title: "title", description: "note" } as const;
+const RULE_LABELS: Record<string, string> = { note: "description" };
 
 function failureOf(
   outcome: Extract<UpdateOutcome, { saved: false }>,
 ): SaveFailure {
-  const reason = outcome.message;
-  if (outcome.isConflict) return { kind: "conflict", reason };
-  return { kind: outcome.problems.length > 0 ? "rule" : "not_stored", reason };
+  if (outcome.isConflict) {
+    return { kind: "conflict", reason: outcome.message };
+  }
+  if (outcome.problems.length > 0) {
+    const reason = outcome.problems
+      .map((item) => `${RULE_LABELS[item.field] ?? item.field} ${item.message}`)
+      .join(", ");
+    return { kind: "rule", reason };
+  }
+  const hint = outcome.isNotConfirmed ? ` ${EDIT_NOT_CONFIRMED_HINT}` : "";
+  return { kind: "not_stored", reason: `${outcome.message}${hint}` };
 }
 
 export function createCardPageStore(save: SaveCard) {
-  let cardId: string | null = null;
+  let openCard: OpenCard | null = null;
+  // The page takes the focus once after the person shows a card, not each time
+  // that it is drawn again.
+  let isFocusWanted = false;
+  let isClosing = false;
   const drafts: Record<Field, TextDraft | null> = {
     title: null,
     description: null,
@@ -83,12 +124,17 @@ export function createCardPageStore(save: SaveCard) {
     description: null,
   };
   let comments: CommentDraft[] = [];
+  // The boxes whose post waits, by card and box.
+  const sendingBoxes = new Set<string>();
   // Versions that changes of this window made on the open card.
   const ownVersions = new Set<number>();
   let hasSaved = false;
   let isDeleted = false;
   let isCopied = false;
   let question: LeaveQuestion | null = null;
+  let keptDescription: CardPageSnapshot["keptDescription"] = null;
+  // The text that "Keep writing" goes back to, until a page takes it.
+  let focusRequest: UnsavedPart | null = null;
   // Where the person wants to go: the last choice counts while a save runs.
   let wayOut: (() => void) | null = null;
   let isLeaving = false;
@@ -107,13 +153,43 @@ export function createCardPageStore(save: SaveCard) {
 
   function takeSnapshot(): CardPageSnapshot {
     return {
-      cardId,
+      open: openCard,
       title: drafts.title && { ...drafts.title },
       description: drafts.description && { ...drafts.description },
-      comments: comments.map((item) => ({ ...item })),
+      comments: comments.map((item) => ({
+        ...item,
+        isSending: sendingBoxes.has(sendingKey(openCard?.cardId, item.boxId)),
+      })),
       saveState: saveStateNow(),
+      isSavingTitle: saving.title !== null,
       question,
+      keptDescription,
     };
+  }
+
+  const sendingKey = (cardId: string | undefined, boxId: string): string =>
+    `${cardId}\n${boxId}`;
+
+  /** Sends the text of a comment box. A kept text is no longer a draft, also
+   * when the box is gone by the time the answer comes. */
+  async function sendComment<Outcome extends { saved: boolean }>(
+    boxId: string,
+    text: string,
+    send: () => Promise<Outcome>,
+  ): Promise<Outcome> {
+    const sentCardId = openCard?.cardId;
+    const key = sendingKey(sentCardId, boxId);
+    sendingBoxes.add(key);
+    publish();
+    const outcome = await send();
+    sendingBoxes.delete(key);
+    if (outcome.saved && openCard?.cardId === sentCardId) {
+      comments = comments.filter(
+        (item) => item.boxId !== boxId || item.text !== text,
+      );
+    }
+    publish();
+    return outcome;
   }
 
   function publish(): void {
@@ -136,10 +212,13 @@ export function createCardPageStore(save: SaveCard) {
     question = null;
   }
 
-  function open(nextCardId: string | null): void {
-    cardId = nextCardId;
+  function open(card: OpenCard | null): void {
+    openCard = card;
+    isFocusWanted = card !== null;
     dropAll();
     ownVersions.clear();
+    keptDescription = null;
+    focusRequest = null;
     hasSaved = false;
     isDeleted = false;
     isCopied = false;
@@ -167,26 +246,31 @@ export function createCardPageStore(save: SaveCard) {
       followOwnVersions(drafts[field] as TextDraft);
     } else {
       draft.text = text;
+      // A changed text may be kept now; only the choice of a conflict stays.
+      if (draft.failure?.kind !== "conflict") draft.failure = null;
     }
     publish();
   }
 
   async function send(field: Field): Promise<void> {
     const draft = drafts[field];
-    if (draft === null || cardId === null) return;
-    const sentCardId = cardId;
+    if (draft === null || openCard === null) return;
+    const sentCardId = openCard.cardId;
     const sentText = draft.text;
     draft.failure = null;
     const outcome = await save(sentCardId, () => draft.version, {
       [EDIT_KEYS[field]]: sentText,
     });
     // The person discarded the text or left the card while the save ran.
-    if (cardId !== sentCardId || drafts[field] !== draft) return;
+    if (openCard?.cardId !== sentCardId || drafts[field] !== draft) return;
     if (!outcome.saved) {
       draft.failure = failureOf(outcome);
       return;
     }
     hasSaved = true;
+    if (field === "description") {
+      keptDescription = { note: sentText, version: outcome.card.version };
+    }
     ownChangeKept(sentCardId, outcome.card.version);
     if (draft.text === sentText) drafts[field] = null;
     else {
@@ -207,10 +291,18 @@ export function createCardPageStore(save: SaveCard) {
     await saving[field];
   }
 
-  /** Saves by itself: never over an open choice after a change by another. */
+  /** Saves by itself: never over an open choice after a change by another,
+   * never a text that broke a rule, and not a second time when the save that
+   * just ran failed. */
   async function saveByItself(field: Field): Promise<void> {
-    while (saving[field] !== null) await saving[field];
-    if (drafts[field]?.failure?.kind === "conflict") return;
+    let hasWaited = false;
+    while (saving[field] !== null) {
+      hasWaited = true;
+      await saving[field];
+    }
+    const kind = drafts[field]?.failure?.kind;
+    if (kind === "conflict" || kind === "rule") return;
+    if (hasWaited && kind === "not_stored") return;
     await startSave(field);
   }
 
@@ -229,12 +321,14 @@ export function createCardPageStore(save: SaveCard) {
     return {
       parts: unsavedParts(),
       canSaveAndGo: !isDeleted && !isRefused && comments.length === 0,
+      isClose: isClosing,
     };
   }
 
   /** Leaves the card: saves what can be saved, then goes, or asks (FR-010). */
-  async function leave(next: () => void): Promise<void> {
+  async function leave(next: () => void, isClose = false): Promise<void> {
     wayOut = next;
+    isClosing = isClose;
     if (isLeaving) return;
     isLeaving = true;
     question = null;
@@ -257,11 +351,13 @@ export function createCardPageStore(save: SaveCard) {
   }
 
   function ownChangeKept(changedCardId: string, version: number): void {
-    if (changedCardId !== cardId) return;
+    if (changedCardId !== openCard?.cardId) return;
     ownVersions.add(version);
+    hasSaved = true;
     for (const draft of [drafts.title, drafts.description]) {
       if (draft !== null) followOwnVersions(draft);
     }
+    publish();
   }
 
   return {
@@ -275,25 +371,22 @@ export function createCardPageStore(save: SaveCard) {
     },
     unsavedParts,
     open,
+    sendComment,
     leave,
     typeTitle(seen: { version: number; title: string }, text: string): void {
       type("title", { version: seen.version, text: seen.title }, text);
     },
-    /** `markdown` is null when the editor's document is as it was opened. */
     typeDescription(
       seen: { version: number; note: string },
-      markdown: string | null,
+      text: string,
     ): void {
-      const start = drafts.description?.start ?? seen.note;
-      type(
-        "description",
-        { version: seen.version, text: seen.note },
-        markdown ?? start,
-      );
+      type("description", { version: seen.version, text: seen.note }, text);
     },
-    typeComment(boxId: string, text: string | null): void {
+    typeComment(boxId: string, text: string | null, comment?: Comment): void {
+      const known = comments.find((item) => item.boxId === boxId);
+      if (text === (known?.text ?? null)) return;
       const others = comments.filter((item) => item.boxId !== boxId);
-      comments = text === null ? others : [...others, { boxId, text }];
+      comments = text === null ? others : [...others, { boxId, text, comment }];
       isCopied = false;
       publish();
     },
@@ -316,10 +409,27 @@ export function createCardPageStore(save: SaveCard) {
       drafts.description = null;
       publish();
     },
+    /** The text to focus after "Keep writing", once. */
+    takeFocusRequest(): UnsavedPart | null {
+      const part = focusRequest;
+      focusRequest = null;
+      return part;
+    },
     keepWriting(): void {
+      focusRequest = question?.parts[0] ?? null;
       question = null;
       wayOut = null;
       publish();
+    },
+    /** True once, for the page that the person just showed. */
+    takeFocusWish(): boolean {
+      const isWanted = isFocusWanted;
+      isFocusWanted = false;
+      return isWanted;
+    },
+    saveAndGo(): Promise<void> {
+      const next = wayOut;
+      return next === null ? Promise.resolve() : leave(next, isClosing);
     },
     discardAndGo(): void {
       dropAll();
@@ -328,7 +438,7 @@ export function createCardPageStore(save: SaveCard) {
     },
     ownChangeKept,
     cardDeleted(deletedCardId: string): void {
-      if (deletedCardId !== cardId) return;
+      if (deletedCardId !== openCard?.cardId) return;
       isDeleted = true;
       publish();
     },

@@ -35,6 +35,7 @@ function setup(
         state = showAgentTab(state, tab);
       },
     },
+    leaveCardPage: (then) => then(),
     leaveSettings: (leave) => {
       if (state.hasUnsavedSettings) asked.push(leave);
       else leave();

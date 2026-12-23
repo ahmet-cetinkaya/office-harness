@@ -17,6 +17,7 @@ import {
   recordAnnouncements,
   titleButton,
   cardPage,
+  titleOf,
 } from "./support/board-page";
 import { openAgentTab, openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
@@ -130,13 +131,14 @@ test("a save over an agent's change is refused with the text that names the agen
 
   await chooseAction(page, "Plan", "Edit");
   const dialog = cardPage(page);
-  await dialog.getByLabel("Title").fill("Mine");
+  await titleOf(dialog).press("Enter");
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Mine");
   await page.evaluate(
     (id) =>
       window.__mockCore.board.changeAsAgent(id, "Lead", { title: "Theirs" }),
     planId,
   );
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
 
   await expect(
     dialog

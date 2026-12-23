@@ -7,6 +7,7 @@
     CommentDeleteOutcome,
     CommentOutcome,
   } from "../state/board-controller";
+  import type { CardPageStore, CommentDraft } from "../state/card-page-state";
   import CommentBox from "./comment-box.svelte";
   import CommentList from "./comment-list.svelte";
 
@@ -20,7 +21,15 @@
     onOpenLink: (address: string) => void;
     /** Called with the files that are pasted or dropped into a comment box. */
     onFiles: (files: File[]) => void;
-    onDraftChange: (boxId: string, text: string | null) => void;
+    /** The typed texts that the page holds. */
+    drafts: CommentDraft[];
+    onDraftChange: (
+      boxId: string,
+      text: string | null,
+      comment?: Comment,
+    ) => void;
+    /** Sends the text of a box and drops its draft when it was kept. */
+    sendDraft: CardPageStore["sendComment"];
     /** The agents of the office, which a comment can mention. */
     mentionAgents: MentionAgent[];
     /** The name that an agent has now, or null when it is not in the office. */
@@ -35,7 +44,9 @@
     onRemoved,
     onOpenLink,
     onFiles,
+    drafts,
     onDraftChange,
+    sendDraft,
     mentionAgents,
     agentNameOf,
   }: Props = $props();
@@ -50,14 +61,18 @@
     boxArea?.querySelector<HTMLElement>("[contenteditable]")?.focus();
   }
 
-  async function post(text: string): Promise<CommentOutcome> {
-    const outcome = await controller.postComment(cardId, text);
+  async function post(text: string, boxId = "new"): Promise<CommentOutcome> {
+    const outcome = await sendDraft(boxId, text, () =>
+      controller.postComment(cardId, text),
+    );
     if (outcome.saved) onKept(outcome.comment);
     return outcome;
   }
 
   async function edit(comment: Comment, text: string): Promise<CommentOutcome> {
-    const outcome = await controller.editComment(comment.id, text);
+    const outcome = await sendDraft(comment.id, text, () =>
+      controller.editComment(comment.id, text),
+    );
     if (outcome.saved) onKept(outcome.comment);
     return outcome;
   }
@@ -78,6 +93,7 @@
     onDelete={remove}
     {onOpenLink}
     {onFiles}
+    {drafts}
     {onDraftChange}
     {mentionAgents}
     {agentNameOf}
@@ -93,9 +109,13 @@
       label="Add a comment"
       submitLabel="Post comment"
       failureLead="The comment was not posted."
-      onSubmit={post}
+      onSubmit={(text) => post(text)}
       isPostingOff={isCapReached}
-      {onDraftChange}
+      boxId="new"
+      keptText={drafts.find((draft) => draft.boxId === "new")?.text}
+      isSendingElsewhere={drafts.find((draft) => draft.boxId === "new")
+        ?.isSending}
+      onDraftChange={(text) => onDraftChange("new", text)}
       {onOpenLink}
       {onFiles}
       {mentionAgents}

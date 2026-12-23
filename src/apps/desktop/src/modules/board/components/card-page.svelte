@@ -1,13 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, tick, type Snippet } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import Button from "$shared/ui/button.svelte";
-  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { FIELD_CLASS } from "$shared/ui/field-class";
-  import SelectField from "$shared/ui/select-field.svelte";
-  import TextField from "$shared/ui/text-field.svelte";
   import type { FieldFailure } from "../../../core/api";
   import {
     withAttachment,
@@ -15,39 +11,34 @@
     type Attachment,
   } from "../models/attachment";
   import {
-    changerText,
-    COLUMNS,
     EDIT_NOT_CONFIRMED_HINT,
-    timeLook,
     withActivityEntry,
     withComment,
     withoutComment,
     type ActivityEntry,
     type Card,
-    type CardStatus,
     type CardDetails,
     type CardEdit,
     type Comment,
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
-  import {
-    cardEditOf,
-    draftOf,
-    NO_LINK,
-    type PageDraft,
-  } from "../models/page-draft";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
     CommentEvent,
   } from "../state/board-controller";
+  import type {
+    CardPageSnapshot,
+    CardPageStore,
+    UnsavedPart,
+  } from "../state/card-page-state";
   import ActivityList from "./activity-list.svelte";
   import AttachmentSection from "./attachment-section.svelte";
-  import CardPropertySelect from "./card-property-select.svelte";
+  import CardDescription from "./card-description.svelte";
+  import CardProperties from "./card-properties.svelte";
+  import CardTitle from "./card-title.svelte";
+  import CardTopBar from "./card-top-bar.svelte";
   import CommentSection from "./comment-section.svelte";
-  import MarkdownEditor from "./markdown-editor.svelte";
-  import MarkdownView from "./markdown-view.svelte";
-  import UploadNotices from "./upload-notices.svelte";
 
   interface Named {
     id: string;
@@ -58,11 +49,13 @@
 
   interface Props {
     controller: BoardController;
+    /** Holds the open card and every typed text. */
+    store: CardPageStore;
     cardId: string;
     /** The card as the board shows it now, or null once it left the board. */
     card: Card | null;
-    /** True when the page opens ready to edit, from the Edit action. */
-    startsInEdit: boolean;
+    /** "n of m in" and the column of the card. */
+    place: string;
     projects: Named[];
     agents: Named[];
     /** The archived agents, which a card and its activity still name. */
@@ -82,9 +75,10 @@
 
   let {
     controller,
+    store,
     cardId,
     card,
-    startsInEdit,
+    place,
     projects,
     agents,
     archivedAgents,
@@ -102,17 +96,6 @@
     | { kind: "failed"; message: string }
     | { kind: "ready"; details: CardDetails };
 
-  /** What an open edit holds: the text it started from, the typed text, and
-   * the version it saw, so a save after another change is refused (0028/FR-001). */
-  interface Edit {
-    opening: PageDraft;
-    draft: PageDraft;
-    expectedVersion: number;
-  }
-
-  /** What the person was doing when the discard question came up. */
-  type DiscardTarget = "close" | "cancel" | "edit" | "delete" | PageStep;
-
   /** One change to the comments, the attachments, or the activity that
    * arrived or was kept. */
   type PageChange =
@@ -122,31 +105,33 @@
     | { kind: "attachment_removed"; attachmentId: string }
     | { kind: "entry"; entry: ActivityEntry };
 
-  // The links of the edit form name what the person types; the texts keep the
-  // server's own field names for the rest.
+  // The words that the person knows for the server's field names.
   const FIELD_LABELS: Record<string, string> = {
     project_id: "project",
     assignee_id: "assignee",
     note: "description",
   };
-  const NOT_KNOWN_TEXT = "Not known";
   const COPIED_TEXT = "The text is on the clipboard.";
   const NOT_COPIED_TEXT =
     "The clipboard could not be used. The system refused it or has none.";
-
-  const uid = $props.id();
-  const titleId = `${uid}-title`;
-  const CLOSE_ICON_PATH = "M5 5l10 10M15 5L5 15";
   // Escape ends the page only from the page and from the board (0104/FR-006).
   const PAGE_REGIONS = "[data-region='card'], [data-region='middle']";
+  const TEXT_FIELDS = "input, textarea, [contenteditable='true']";
+
+  const uid = $props.id();
+  const headingId = `${uid}-title`;
   const openLink = createLinkOpener();
+
+  // svelte-ignore state_referenced_locally
+  let page = $state.raw<CardPageSnapshot>(store.snapshot);
+  $effect(() => store.subscribe((next) => (page = next)));
 
   // svelte-ignore state_referenced_locally
   let lastCard = $state(card);
   $effect(() => {
     if (card !== null) lastCard = card;
   });
-  const title = $derived(lastCard?.title ?? "");
+  const title = $derived(lastCard?.title ?? page.open?.title ?? "");
 
   let reading = $state<Reading>({ kind: "loading" });
   let comments = $state<Comment[]>([]);
@@ -163,24 +148,43 @@
   // another window or an agent keeps is read once and not again.
   // svelte-ignore state_referenced_locally
   let readRevision = card?.revision ?? 0;
-  // svelte-ignore state_referenced_locally
-  let isEditWanted = startsInEdit;
+  let isEditWanted = false;
 
-  let edit = $state<Edit | null>(null);
-  let discardTarget = $state<DiscardTarget | null>(null);
   let problems = $state<FieldFailure[]>([]);
   let message = $state<string | null>(null);
-  let isSaving = $state(false);
   let linkFailure = $state<string | null>(null);
   let copyStatus = $state<string | null>(null);
-  let heading = $state<HTMLHeadingElement | null>(null);
-  let editForm = $state<HTMLFormElement | null>(null);
+  let deletedBy = $state<string | null>(null);
+  let titlePart = $state<CardTitle | null>(null);
+  let descriptionPart = $state<CardDescription | null>(null);
+  let pageElement = $state<HTMLElement | null>(null);
+
+  export function focusTitle(): void {
+    titlePart?.focus();
+  }
+
+  /** The Edit action: focus in the description, once the card is read. */
+  export function startEdit(): void {
+    if (descriptionPart === null) isEditWanted = true;
+    else descriptionPart.start();
+  }
 
   // The title takes focus without starting an edit (0104/FR-005).
-  onMount(() => heading?.focus());
-  let editButton = $state<HTMLButtonElement | null>(null);
-  let keepButton = $state<HTMLButtonElement | null>(null);
-  let copyButton = $state<HTMLButtonElement | null>(null);
+  onMount(() => {
+    if (!store.takeFocusWish()) return;
+    focusTitle();
+    isEditWanted = page.open?.startsInEdit === true;
+  });
+
+  // The person who moved the focus before the read keeps it.
+  async function startWantedEdit(): Promise<void> {
+    if (!isEditWanted) return;
+    isEditWanted = false;
+    await tick();
+    const focused = document.activeElement;
+    if (document.getElementById(headingId)?.contains(focused) !== true) return;
+    descriptionPart?.start();
+  }
 
   // The body is read when the page opens (0027 D6) and again when the card
   // changed elsewhere. A late answer of an earlier read is dropped.
@@ -208,10 +212,7 @@
     attachments = lists.attachments;
     activity = lists.activity;
     isActivityTrimmed = outcome.isActivityTrimmed;
-    if (isEditWanted) {
-      isEditWanted = false;
-      void beginEdit(outcome.card);
-    }
+    void startWantedEdit();
   }
 
   function retry(): void {
@@ -220,7 +221,7 @@
   }
 
   $effect(() => {
-    void read();
+    untrack(() => void read());
   });
 
   // A comment that the person or an agent keeps shows within 2 seconds. An
@@ -302,124 +303,37 @@
     void read();
   });
 
-  const statusOptions = COLUMNS.map((column) => ({
-    value: column.status,
-    label: column.label,
-  }));
-  const projectOptions = $derived([
-    { value: NO_LINK, label: "No project" },
-    ...projects.map((item) => ({ value: item.id, label: item.name })),
-  ]);
-  const assigneeOptions = $derived([
-    { value: NO_LINK, label: "No assignee" },
-    ...agents.map((item) => ({ value: item.id, label: item.name })),
-  ]);
-  type Option = { value: string; label: string };
-  // A link to an archived agent, or to one that left the list, is still shown
-  // by the name that the card has for it.
-  const withCurrent = (
-    options: Option[],
-    id: string | null,
-    name: string | null,
-  ): Option[] =>
-    id === null || name === null || options.some((item) => item.value === id)
-      ? options
-      : [...options, { value: id, label: name }];
-  const linkValue = (id: string | null, name: string | null): string =>
-    id === null || name === null ? NO_LINK : id;
-  const linkOf = (value: string): string | null =>
-    value === NO_LINK ? null : value;
-  const errorId = (field: string): string | undefined =>
-    problems.some((item) => item.field === field)
-      ? `${uid}-error-${field}`
-      : undefined;
-  const problemText = (item: FieldFailure): string =>
-    `${FIELD_LABELS[item.field] ?? item.field} ${item.message}`;
-
-  // True only after the person changed the document of the editor, so a body
-  // that was not touched is never sent and stays byte for byte (0090/FR-004).
-  let isBodyChanged = $state(false);
-  // The typed text of the comment boxes that hold any. They unmount with the
-  // read view, so none is left once the edit form opens.
-  let commentDrafts = $state<{ boxId: string; text: string }[]>([]);
-  const hasCommentDraft = $derived(commentDrafts.length > 0);
-
-  function changeCommentDraft(boxId: string, text: string | null): void {
-    // A card that was deleted elsewhere takes the boxes with it; their text
-    // stays here for "Copy text".
-    if (card === null) return;
-    const others = commentDrafts.filter((known) => known.boxId !== boxId);
-    commentDrafts = text === null ? others : [...others, { boxId, text }];
-  }
-
-  /** The title while the person changes it in its place, and the version that
-   * the change started from, so a change of another window is not lost. */
-  interface TitleEdit {
-    text: string;
-    opening: string;
-    expectedVersion: number;
-  }
-  let titleEdit = $state<TitleEdit | null>(null);
-  let titleInput = $state<HTMLInputElement | null>(null);
-  let titleEditButton = $state<HTMLButtonElement | null>(null);
-
-  const hasUnsavedTitle = $derived(
-    titleEdit !== null && titleEdit.text !== titleEdit.opening,
-  );
-  const hasUnsavedEdit = $derived(
-    hasUnsavedTitle ||
-      (edit !== null &&
-        Object.keys(cardEditOf(edit.opening, edit.draft, isBodyChanged))
-          .length > 0),
-  );
-  const isTextCopied = $derived(copyStatus === COPIED_TEXT);
-  // The text of a deleted card is safe once the clipboard has it.
-  const hasTextToLose = $derived(
-    (hasUnsavedEdit || hasCommentDraft) && !(card === null && isTextCopied),
+  // The description as the office keeps it: a save of this page counts until
+  // the card is read again.
+  const kept = $derived.by(() => {
+    if (reading.kind !== "ready") return null;
+    const { note, version } = reading.details;
+    const saved = page.keptDescription;
+    return saved !== null && saved.version > version
+      ? saved
+      : { note, version };
+  });
+  const unsavedTexts = $derived(
+    [page.title, page.description, ...page.comments]
+      .map((draft) => draft?.text ?? "")
+      .filter((text) => text !== ""),
   );
 
-  async function focusEditField(): Promise<void> {
-    await tick();
-    if (card === null) return copyButton?.focus();
-    if (titleEdit !== null) return titleInput?.focus();
-    // Focus stays in the page, so that Escape still reaches it (0104/FR-006).
-    (editForm?.querySelector("input") ?? heading)?.focus();
-  }
+  $effect(() =>
+    controller.subscribeRemovals((removal) => {
+      if (removal.cardId !== cardId || removal.changer.kind !== "agent") return;
+      deletedBy = removal.changer.name;
+    }),
+  );
 
   // A card that was deleted elsewhere takes the control with focus with it
   // (0104/FR-012).
   $effect(() => {
     if (card !== null) return;
     void tick().then(() => {
-      if (document.activeElement === document.body) heading?.focus();
+      if (document.activeElement === document.body) focusTitle();
     });
   });
-
-  async function focusEditButton(): Promise<void> {
-    await tick();
-    editButton?.focus();
-  }
-
-  async function beginEdit(details: CardDetails): Promise<void> {
-    const opening = draftOf(
-      details,
-      projects.map((item) => item.id),
-      agents.map((item) => item.id),
-    );
-    edit = { opening, draft: { ...opening }, expectedVersion: details.version };
-    titleEdit = null;
-    isBodyChanged = false;
-    problems = [];
-    message = null;
-    await focusEditField();
-  }
-
-  function endEdit(): void {
-    edit = null;
-    problems = [];
-    message = null;
-    void focusEditButton();
-  }
 
   // A change of one field in its place is one change of the card, and never
   // sends another field (0090/FR-013).
@@ -434,140 +348,71 @@
       expectedVersion,
       change,
     );
-    if (outcome.saved) followOwnChange(outcome.card.version);
-    else showFailure(outcome);
-    return outcome.saved;
-  }
-
-  // A row that the person changes while the title is open must not make the
-  // title a conflict. Only the version right after the one that the title saw
-  // is followed, so a change of another window is still refused.
-  function followOwnChange(version: number): void {
-    if (titleEdit?.expectedVersion !== version - 1) return;
-    titleEdit.expectedVersion = version;
-  }
-
-  async function beginTitleEdit(current: Card): Promise<void> {
-    // The person chose the title over the edit form that waits for the read.
-    isEditWanted = false;
-    titleEdit = {
-      text: current.title,
-      opening: current.title,
-      expectedVersion: current.version,
-    };
-    await tick();
-    titleInput?.select();
-  }
-
-  async function endTitleEdit(): Promise<void> {
-    titleEdit = null;
-    problems = [];
-    message = null;
-    await tick();
-    titleEditButton?.focus();
-  }
-
-  async function keepTitle(): Promise<void> {
-    if (titleEdit === null || isSaving) return;
-    if (!hasUnsavedTitle) return void endTitleEdit();
-    isSaving = true;
-    const isKept = await keepField(titleEdit.expectedVersion, {
-      title: titleEdit.text,
-    });
-    isSaving = false;
-    if (isKept) await endTitleEdit();
-  }
-
-  function handleTitleKeys(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void keepTitle();
-    } else if (event.key === "Escape" && discardTarget === null) {
-      // The page would close otherwise.
-      event.preventDefault();
-      event.stopPropagation();
-      void endTitleEdit();
-    }
-  }
-
-  function showFailure(outcome: {
-    problems: FieldFailure[];
-    message: string;
-    isNotConfirmed: boolean;
-  }): void {
+    if (outcome.saved) return true;
     problems = outcome.problems;
     message = outcome.isNotConfirmed
       ? `${outcome.message} ${EDIT_NOT_CONFIRMED_HINT}`
       : outcome.message;
+    return false;
   }
 
-  async function save(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (edit === null) return;
-    problems = [];
-    message = null;
-    const patch = cardEditOf(edit.opening, edit.draft, isBodyChanged);
-    // Nothing changed: nothing is sent.
-    if (Object.keys(patch).length === 0) return endEdit();
-    isSaving = true;
-    const outcome = await controller.updateCard(
-      cardId,
-      edit.expectedVersion,
-      patch,
-    );
-    isSaving = false;
-    if (outcome.saved) return endEdit();
-    showFailure(outcome);
-  }
+  const errorId = (field: string): string | undefined =>
+    problems.some((item) => item.field === field)
+      ? `${uid}-error-${field}`
+      : undefined;
 
-  async function askToDiscard(target: DiscardTarget): Promise<void> {
-    discardTarget = target;
-    await tick();
-    keepButton?.focus();
-  }
-
-  function keepEditing(): void {
-    discardTarget = null;
-    void focusEditField();
-  }
-
-  function discard(): void {
-    const target = discardTarget;
-    discardTarget = null;
-    // Every other way on needs a card.
-    if (target === "close" || card === null) return onclose();
-    if (target === "delete") return ondelete();
-    if (target === "up" || target === "down") return onstep(target);
-    if (target === "edit") {
-      if (reading.kind === "ready") void beginEdit(reading.details);
-      return;
+  async function copy(text: string): Promise<void> {
+    try {
+      await writeText(text);
+      copyStatus = COPIED_TEXT;
+    } catch {
+      copyStatus = NOT_COPIED_TEXT;
     }
-    endEdit();
   }
 
-  // Escape and Close ask first when a typed change would be lost; Escape on
-  // the question keeps the edit.
-  function requestClose(): void {
-    if (discardTarget !== null) return keepEditing();
-    if (hasTextToLose) return void askToDiscard("close");
-    onclose();
+  async function copyUnsaved(): Promise<void> {
+    await copy(unsavedTexts.join("\n\n"));
+    if (copyStatus === COPIED_TEXT) store.textCopied();
   }
 
-  // The confirmation takes the place of the page.
-  function requestDelete(): void {
-    if (hasTextToLose) return void askToDiscard("delete");
-    ondelete();
+  // "Keep writing" goes back to the text that was asked about.
+  function focusPart(part: UnsavedPart): void {
+    if (part === "title") return void titlePart?.edit();
+    if (part === "description") return descriptionPart?.start();
+    const boxId = store.snapshot.comments[0]?.boxId ?? "";
+    pageElement
+      ?.querySelector<HTMLElement>(
+        `[data-box-id="${CSS.escape(boxId)}"] [contenteditable]`,
+      )
+      ?.focus();
   }
 
-  // A dialog, a list, or an editor that used the key keeps it for itself.
+  $effect(() => {
+    if (page.question !== null) return;
+    const part = store.takeFocusRequest();
+    // After the question gave the focus back to the control that had it.
+    if (part !== null) setTimeout(() => focusPart(part), 0);
+  });
+
+  // The editor takes Escape also when it has nothing to do with it, so an open
+  // list is noted before the key reaches the editor.
+  let hadOpenList = false;
+  function noteOpenList(): void {
+    const lists = pageElement?.querySelectorAll("[role='listbox']") ?? [];
+    hadOpenList = [...lists].some((list) => list.checkVisibility());
+  }
+
+  // A dialog, a list, or a field that used the key keeps it for itself.
   function closeOnEscape(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.key !== "Escape") return;
     const origin = event.target as Element | null;
+    const isEditorKey =
+      !hadOpenList && origin?.closest("[contenteditable='true']") != null;
+    if (event.defaultPrevented && !isEditorKey) return;
     if (origin?.closest("dialog") != null) return;
     if (origin?.closest(PAGE_REGIONS) == null) return;
     event.preventDefault();
-    requestClose();
+    onclose();
   }
 
   const STEP_KEYS: Record<string, PageStep> = {
@@ -580,53 +425,15 @@
     const isPlainAlt =
       event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     if (step === undefined || !isPlainAlt) return;
+    const origin = event.target as Element | null;
+    if (origin?.closest(TEXT_FIELDS) != null) return;
     event.preventDefault();
-    if (discardTarget !== null || !canStep(step)) return;
-    if (hasTextToLose) return void askToDiscard(step);
-    onstep(step);
+    if (page.question === null && canStep(step)) onstep(step);
   }
 
   function handleWindowKeys(event: KeyboardEvent): void {
     closeOnEscape(event);
     stepOnKey(event);
-  }
-
-  function requestCancel(): void {
-    if (hasUnsavedEdit) return void askToDiscard("cancel");
-    endEdit();
-  }
-
-  // Opening the edit form drops the comment boxes, so a typed comment asks
-  // the same question as a close.
-  function requestEdit(details: CardDetails): void {
-    if (hasCommentDraft || hasUnsavedTitle) return void askToDiscard("edit");
-    void beginEdit(details);
-  }
-
-  function textToCopy(): string {
-    const details = reading.kind === "ready" ? reading.details : null;
-    const shown = edit?.draft ?? {
-      title: titleEdit?.text ?? title,
-      note: details?.note ?? "",
-    };
-    return [shown.title, shown.note, ...commentDrafts.map(({ text }) => text)]
-      .filter((text) => text !== "")
-      .join("\n\n");
-  }
-
-  async function copyText(): Promise<void> {
-    try {
-      await writeText(textToCopy());
-      copyStatus = COPIED_TEXT;
-    } catch {
-      copyStatus = NOT_COPIED_TEXT;
-    }
-  }
-
-  function changeBody(markdown: string | null): void {
-    if (edit === null) return;
-    isBodyChanged = markdown !== null;
-    edit.draft.note = markdown ?? edit.opening.note;
   }
 
   // The files of a pick, a drop, or a paste go up one after another; each one
@@ -665,317 +472,138 @@
   }
 </script>
 
-{#snippet timeRows(current: Card)}
-  {@const changed = timeLook(current.changedAt, Date.now())}
-  {@const created = timeLook(current.createdAt, Date.now())}
-  <dt class="text-mut">Last changed</dt>
-  <dd class="text-fg">
-    {changerText(current.changer)}{#if changed !== null}, <time
-        datetime={changed.iso}
-        title={changed.full}>{changed.relative}</time
-      >{/if}
-  </dd>
-  <dt class="text-mut">Created</dt>
-  <dd class="text-fg">
-    {#if created === null}
-      {NOT_KNOWN_TEXT}
-    {:else}
-      <time datetime={created.iso} title={created.full}>{created.relative}</time
-      >
-    {/if}
-  </dd>
-{/snippet}
-
-{#snippet failures()}
-  {#if problems.length > 0}
-    <div class="rounded-md border border-bad bg-bad-bg p-3 text-ui text-bad">
-      <strong>The card was not saved.</strong>
-      <ul class="mt-1 list-disc pl-5">
-        {#each problems as item (item.field + item.rule)}
-          <li id={`${uid}-error-${item.field}`}>{problemText(item)}</li>
-        {/each}
-      </ul>
-    </div>
-  {:else if message !== null}
-    <FailureMessage
-      lead="The card was not saved."
-      {message}
-      isAnnounced={false}
-    />
-  {/if}
-{/snippet}
-
-{#snippet readView(current: Card)}
-  {@render failures()}
-  <dl
-    class="grid items-center grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui"
-  >
-    <dt class="text-mut">Status</dt>
-    <dd class="text-fg">
-      <CardPropertySelect
-        label="Status"
-        value={current.status}
-        options={statusOptions}
-        onchoose={(status) =>
-          keepField(current.version, { status: status as CardStatus })}
-      />
-    </dd>
-    <dt class="text-mut">Assignee</dt>
-    <dd class="text-fg">
-      <CardPropertySelect
-        label="Assignee"
-        value={linkValue(current.assigneeId, assigneeName)}
-        options={withCurrent(assigneeOptions, current.assigneeId, assigneeName)}
-        onchoose={(id) =>
-          keepField(current.version, { assigneeId: linkOf(id) })}
-      />
-    </dd>
-    <dt class="text-mut">Project</dt>
-    <dd class="text-fg">
-      <CardPropertySelect
-        label="Project"
-        value={linkValue(current.projectId, projectName)}
-        options={withCurrent(projectOptions, current.projectId, projectName)}
-        onchoose={(id) => keepField(current.version, { projectId: linkOf(id) })}
-      />
-    </dd>
-    {@render timeRows(current)}
-  </dl>
-  {#if reading.kind === "loading"}
-    <p role="status" class="text-ui text-mut">Loading the task</p>
-  {:else if reading.kind === "failed"}
-    <FailureMessage
-      lead="The task could not be read."
-      message={reading.message}
-    />
-    <div><Button variant="secondary" onclick={retry}>Retry</Button></div>
-  {:else}
-    {@const details = reading.details}
-    {#if details.note === ""}
-      <p class="text-ui text-mut">
-        No description.
-        <button
-          type="button"
-          class="text-acc underline"
-          onclick={() => requestEdit(details)}>Add one</button
-        >
-      </p>
-    {:else}
-      <div data-part="body">
-        <MarkdownView body={details.note} onOpenLink={openBodyLink} />
-      </div>
-    {/if}
-    {#if linkFailure !== null}
-      <FailureMessage lead="The link did not open." message={linkFailure} />
-    {/if}
-    <AttachmentSection
-      {controller}
-      {attachments}
-      {uploadingCount}
-      failures={uploadFailures}
-      onAdd={(files) => void addFiles(files)}
-      onRemoved={(attachmentId) =>
-        show({ kind: "attachment_removed", attachmentId })}
-    />
-    <CommentSection
-      {controller}
-      {cardId}
-      {comments}
-      onKept={(comment) => show({ kind: "kept", comment })}
-      onRemoved={(commentId) => show({ kind: "removed", commentId })}
-      onOpenLink={openBodyLink}
-      onFiles={(files) => void addFiles(files)}
-      onDraftChange={changeCommentDraft}
-      mentionAgents={agents}
-      agentNameOf={activityNames.assignee}
-    />
-    <ActivityList
-      entries={activity}
-      isTrimmed={isActivityTrimmed}
-      names={activityNames}
-    />
-  {/if}
-  <DialogFooter>
-    {#if discardTarget === null}
-      <Button
-        bind:element={editButton}
-        disabled={reading.kind !== "ready"}
-        onclick={() => reading.kind === "ready" && requestEdit(reading.details)}
-      >
-        Edit
-      </Button>
-      <Button variant="danger" onclick={requestDelete}>Delete</Button>
-      <Button variant="secondary" onclick={requestClose}>Close</Button>
-    {:else}
-      {@render discardQuestion()}
-    {/if}
-  </DialogFooter>
-{/snippet}
-
-{#snippet discardQuestion()}
-  <p role="alert" class="w-full text-ui font-semibold text-fg">
-    Discard your changes?
-  </p>
-  <Button variant="danger" onclick={discard}>Discard</Button>
-  <Button bind:element={keepButton} variant="secondary" onclick={keepEditing}>
-    {card === null ? "Keep the text" : "Keep editing"}
-  </Button>
-{/snippet}
-
-{#snippet editView(current: Card, open: Edit)}
-  {@const draft = open.draft}
-  <form
-    bind:this={editForm}
-    class="flex flex-col gap-4"
-    onsubmit={save}
-    novalidate
-  >
-    {@render failures()}
-    <TextField
-      label="Title"
-      errorId={errorId("title")}
-      bind:value={draft.title}
-    />
-    <SelectField
-      label="Status"
-      options={statusOptions}
-      bind:value={draft.status}
-    />
-    <SelectField
-      label="Assignee"
-      options={assigneeOptions}
-      errorId={errorId("assignee_id")}
-      bind:value={draft.assignee}
-    />
-    <SelectField
-      label="Project"
-      options={projectOptions}
-      errorId={errorId("project_id")}
-      bind:value={draft.project}
-    />
-    <div class="flex flex-col gap-1">
-      <span id={`${uid}-note-label`} class="text-ui font-semibold text-fg"
-        >Description</span
-      >
-      <MarkdownEditor
-        markdown={open.opening.note}
-        labelId={`${uid}-note-label`}
-        errorId={errorId("note")}
-        onChange={changeBody}
-        onFiles={(files) => void addFiles(files)}
-        onOpenLink={openBodyLink}
-      />
-    </div>
-    <UploadNotices {uploadingCount} failures={uploadFailures} />
-    {#if linkFailure !== null}
-      <FailureMessage lead="The link did not open." message={linkFailure} />
-    {/if}
-    <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
-      {@render timeRows(current)}
-    </dl>
-    <DialogFooter>
-      {#if discardTarget === null}
-        <Button type="submit" disabled={isSaving}>Save</Button>
-        <Button variant="secondary" onclick={requestCancel}>Cancel</Button>
-      {:else}
-        {@render discardQuestion()}
-      {/if}
-    </DialogFooter>
-  </form>
-{/snippet}
-
 <svelte:window
+  onkeydowncapture={noteOpenList}
   onkeydown={handleWindowKeys}
   ondragover={allowFileDrop}
   ondrop={dropFiles}
 />
 
-{#snippet titleAction()}
-  {#if card !== null}
-    {@const current = card}
-    <Button
-      bind:element={titleEditButton}
-      variant="secondary"
-      size="compact"
-      onclick={() => void beginTitleEdit(current)}>Change title</Button
-    >
-  {/if}
-{/snippet}
-
-{#snippet titleField()}
-  {#if titleEdit !== null}
-    <input
-      bind:this={titleInput}
-      bind:value={titleEdit.text}
-      aria-label="Title"
-      aria-describedby={errorId("title")}
-      aria-invalid={errorId("title") === undefined ? undefined : "true"}
-      readonly={isSaving}
-      onkeydown={handleTitleKeys}
-      class={FIELD_CLASS}
-    />
-  {/if}
-{/snippet}
-
-<section aria-labelledby={titleId} class="flex min-h-0 flex-1 flex-col">
-  <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
-    <!-- The title takes focus only by script and takes no input, so it has no
-    focus mark, which would look like a field; each control keeps its mark. -->
-    <h2
-      bind:this={heading}
-      id={titleId}
-      tabindex="-1"
-      class={titleEdit === null || card === null
-        ? "flex-1 text-[17px] font-[650] outline-none! [overflow-wrap:anywhere]"
-        : "sr-only"}
-    >
-      {title}
-    </h2>
-    {#if titleEdit !== null && card !== null}
-      <div class="flex-1">{@render titleField()}</div>
-    {:else if edit === null}
-      {@render titleAction()}
-    {/if}
-    <button
-      type="button"
-      class="-mt-0.5 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-mut hover:bg-s2 hover:text-fg"
-      onclick={requestClose}
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        class="h-4 w-4 fill-none stroke-current stroke-[1.8]"
-        stroke-linecap="round"
-      >
-        <path d={CLOSE_ICON_PATH} />
-      </svg>
-      <span class="sr-only">Close</span>
-    </button>
-  </div>
+<section
+  bind:this={pageElement}
+  aria-labelledby={headingId}
+  class="flex min-h-0 flex-1 flex-col"
+>
+  <CardTopBar
+    place={card === null ? "" : place}
+    saveState={page.saveState}
+    canStepUp={card !== null && canStep("up")}
+    canStepDown={card !== null && canStep("down")}
+    {onstep}
+    ondelete={card === null ? null : ondelete}
+    {onclose}
+  />
   <div
-    data-dialog-body
-    class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0"
+    data-part="page-scroll"
+    class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-12 max-[500px]:px-4"
   >
     {@render announcer()}
+    <CardTitle
+      bind:this={titlePart}
+      {store}
+      {headingId}
+      {card}
+      {title}
+      draft={page.title}
+      isSaving={page.isSavingTitle}
+    />
+    {#if copyStatus !== null}
+      <p role="status" class="text-ui text-mut">{copyStatus}</p>
+    {/if}
     {#if card === null}
-      <p role="status" class="text-ui text-fg">This task was deleted.</p>
-      {#if copyStatus !== null}
-        <p role="status" class="text-ui text-mut">{copyStatus}</p>
+      <p role="status" class="text-ui text-fg">
+        This task was deleted.{deletedBy === null
+          ? ""
+          : ` ${deletedBy} deleted it.`}
+      </p>
+      {#if unsavedTexts.length > 0}
+        <div>
+          <Button onclick={() => void copyUnsaved()}>Copy text</Button>
+        </div>
       {/if}
-      <DialogFooter>
-        {#if discardTarget === null}
-          <Button bind:element={copyButton} onclick={() => void copyText()}
-            >Copy text</Button
-          >
-          <Button variant="secondary" onclick={requestClose}>Close</Button>
-        {:else}
-          {@render discardQuestion()}
-        {/if}
-      </DialogFooter>
-    {:else if edit !== null}
-      {@render editView(card, edit)}
     {:else}
-      {@render readView(card)}
+      {#if problems.length > 0}
+        <div
+          class="rounded-md border border-bad bg-bad-bg p-3 text-ui text-bad"
+        >
+          <strong>The card was not saved.</strong>
+          <ul class="mt-1 list-disc pl-5">
+            {#each problems as item (item.field + item.rule)}
+              <li id={`${uid}-error-${item.field}`}>
+                {FIELD_LABELS[item.field] ?? item.field}
+                {item.message}
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {:else if message !== null}
+        <FailureMessage
+          lead="The card was not saved."
+          {message}
+          isAnnounced={false}
+        />
+      {/if}
+      <CardProperties
+        {card}
+        {projects}
+        {agents}
+        {projectName}
+        {assigneeName}
+        onchange={keepField}
+        {errorId}
+      />
+      {#if reading.kind === "loading"}
+        <p role="status" class="text-ui text-mut">Loading the task</p>
+      {:else if reading.kind === "failed"}
+        <FailureMessage
+          lead="The task could not be read."
+          message={reading.message}
+        />
+        <div><Button variant="secondary" onclick={retry}>Retry</Button></div>
+      {:else if kept !== null}
+        <CommentSection
+          {controller}
+          {cardId}
+          {comments}
+          drafts={page.comments}
+          onKept={(comment) => show({ kind: "kept", comment })}
+          onRemoved={(commentId) => show({ kind: "removed", commentId })}
+          onOpenLink={openBodyLink}
+          onFiles={(files) => void addFiles(files)}
+          onDraftChange={store.typeComment}
+          sendDraft={store.sendComment}
+          mentionAgents={agents}
+          agentNameOf={activityNames.assignee}
+        />
+        <CardDescription
+          bind:this={descriptionPart}
+          {store}
+          note={kept.note}
+          version={kept.version}
+          isNewestRead={kept.version >= card.version}
+          draft={page.description}
+          onFiles={(files) => void addFiles(files)}
+          onOpenLink={openBodyLink}
+          oncopy={(text) => void copy(text)}
+        />
+        {#if linkFailure !== null}
+          <FailureMessage lead="The link did not open." message={linkFailure} />
+        {/if}
+        <AttachmentSection
+          {controller}
+          {attachments}
+          {uploadingCount}
+          failures={uploadFailures}
+          onAdd={(files) => void addFiles(files)}
+          onRemoved={(attachmentId) =>
+            show({ kind: "attachment_removed", attachmentId })}
+        />
+        <ActivityList
+          entries={activity}
+          isTrimmed={isActivityTrimmed}
+          names={activityNames}
+        />
+      {/if}
     {/if}
   </div>
 </section>

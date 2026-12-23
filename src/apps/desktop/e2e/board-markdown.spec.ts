@@ -14,6 +14,11 @@ import {
   sentFields,
   titleButton,
   cardPage,
+  expectCardRead,
+  startDescription,
+  keepDescription,
+  renameCard,
+  descriptionOf,
 } from "./support/board-page";
 
 const TITLE = "Notes";
@@ -44,16 +49,15 @@ async function openEditor(
   await openBoard(page, [{ title, status: "todo", note }]);
   await titleButton(page, title).click();
   const card = pageOf(page);
-  await expect(card.getByRole("button", { name: "Edit" })).toBeEnabled();
-  await card.getByRole("button", { name: "Edit" }).click();
+  await expectCardRead(card);
+  await startDescription(card);
   const editor = editorOf(card);
   await expect(editor).toBeVisible();
   return { card, editor };
 }
 
 async function save(card: Locator): Promise<void> {
-  await card.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+  await keepDescription(card);
 }
 
 async function keptNote(page: Page): Promise<string> {
@@ -84,7 +88,7 @@ function recordOutsideRequests(page: Page): string[] {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    const isOwn = url.startsWith("http://localhost:4173/");
+    const isOwn = url.startsWith(`${test.info().project.use.baseURL}/`);
     if (!isOwn && !url.startsWith("data:")) outside.push(url);
   });
   return outside;
@@ -154,14 +158,12 @@ test("opening and closing the editor with no edit sends no body change, and a ti
   const { card, editor } = await openEditor(page, body);
   await expect(editor).toContainText("mixed marks");
 
-  await card.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+  await keepDescription(card);
   expect(await sentFields(page, "board.update")).toHaveLength(0);
 
-  await card.getByRole("button", { name: "Edit" }).click();
+  await startDescription(card);
   await expect(editorOf(card)).toContainText("mixed marks");
-  await card.getByLabel("Title").fill("Renamed");
-  await save(card);
+  await renameCard(card, "Renamed");
 
   const [sent] = await sentFields(page, "board.update");
   expect(Object.keys(sent)).not.toContain("note");
@@ -175,8 +177,7 @@ test("a body that ends in a code block stays byte for byte after a title-only ed
   const { card, editor } = await openEditor(page, body);
   await expect(editor).toContainText("bun test");
 
-  await card.getByLabel("Title").fill("Renamed");
-  await save(card);
+  await renameCard(card, "Renamed");
 
   const [sent] = await sentFields(page, "board.update");
   expect(Object.keys(sent)).not.toContain("note");
@@ -191,8 +192,7 @@ test("a change that the person undoes sends no body change (0090/FR-004)", async
   await page.keyboard.press("Control+Home");
   await page.keyboard.type("x");
   await page.keyboard.press("Backspace");
-  await card.getByLabel("Title").fill("Renamed");
-  await save(card);
+  await renameCard(card, "Renamed");
 
   const [sent] = await sentFields(page, "board.update");
   expect(Object.keys(sent)).not.toContain("note");
@@ -313,8 +313,7 @@ test("a bidirectional and a zero-width character show as signs, and the kept tex
 
   const signs = editor.locator(".hidden-character");
   await expect(signs).toHaveText(["\\u202E", "\\u202C", "\\u200B"]);
-  await card.getByLabel("Title").fill("Renamed");
-  await save(card);
+  await renameCard(card, "Renamed");
   expect(await keptNote(page)).toBe(body);
 });
 
@@ -379,7 +378,7 @@ test("a picture paste puts nothing into the document and goes to the attachment 
     .toBe(1);
   await expect(editor.locator("img[src]")).toHaveCount(0);
   await expect(editor).toHaveText("Kept text");
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await save(card);
   expect(await sentFields(page, "board.update")).toHaveLength(0);
 });
 
@@ -475,7 +474,7 @@ test("a drop of HTML text keeps no HTML node and every letter (0090/FR-005)", as
     );
   }, html);
   await expect(editor.locator(FORBIDDEN_ELEMENTS)).toHaveCount(0);
-  await expect(page.locator(".crepe-drop-cursor")).toBeHidden();
+  await expect(page.locator(".crepe-drop-cursor:visible")).toHaveCount(0);
   await save(card);
 
   const kept = await keptNote(page);
@@ -546,7 +545,10 @@ test("a text that breaks a rule marks the field as invalid and names the message
   await card.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(editor).toHaveAttribute("aria-invalid", "true");
-  await expect(editor).toHaveAttribute("aria-describedby", /-error-note$/);
+  await expect(editor).toHaveAttribute("aria-describedby", /-failure$/);
+  await expect(
+    card.getByText(/description must have at most/).first(),
+  ).toBeVisible();
 });
 
 test("the toolbar formats the selected text as markdown (0090/FR-004)", async ({
@@ -557,7 +559,7 @@ test("the toolbar formats the selected text as markdown (0090/FR-004)", async ({
   await editor.click();
   await page.keyboard.type("strong");
   await page.keyboard.press("Shift+Home");
-  await card.getByRole("button", { name: "Bold" }).click();
+  await descriptionOf(card).getByRole("button", { name: "Bold" }).click();
   await save(card);
 
   expect(await keptNote(page)).toBe("**strong**");
@@ -571,8 +573,7 @@ test("a body with an ordered list, a table, and a heading stays byte for byte af
   const { card, editor } = await openEditor(page, body);
 
   await editor.getByText("two").click();
-  await card.getByLabel("Title").fill("Renamed");
-  await save(card);
+  await renameCard(card, "Renamed");
 
   const [sent] = await sentFields(page, "board.update");
   expect(Object.keys(sent)).not.toContain("note");
@@ -617,7 +618,8 @@ test("a real drag of rich content onto a table cell puts no link, picture, or HT
       );
       event.dataTransfer?.setData("text/plain", "dragword <u>raw</u>");
     });
-    document.querySelector("[data-region='card']")?.append(source);
+    // Inside the description, so that the press leaves the focus there.
+    document.querySelector("[data-part='description']")?.append(source);
   });
 
   const source = await page.locator("#drag-source").boundingBox();
@@ -629,7 +631,7 @@ test("a real drag of rich content onto a table cell puts no link, picture, or HT
   await page.mouse.move(cell.x + 12, cell.y + 12);
   await page.mouse.up();
   await expect(editor).toContainText("dragword");
-  await expect(page.locator(".crepe-drop-cursor")).toBeHidden();
+  await expect(page.locator(".crepe-drop-cursor:visible")).toHaveCount(0);
   await expect(editor.locator("a[href]")).toHaveCount(0);
   await expect(editor.locator("img[src]")).toHaveCount(0);
   await save(card);
@@ -691,7 +693,7 @@ test("a table row dragged by its handle moves, and the drop inserts no text (009
   expect(letterRuns(kept).sort()).toEqual(
     ["a", "b", "head", "other", "rowone", "rowtwo"].sort(),
   );
-  await expect(page.locator(".crepe-drop-cursor")).toBeHidden();
+  await expect(page.locator(".crepe-drop-cursor:visible")).toHaveCount(0);
 });
 
 for (const marker of ["[ ]", "[x]"]) {
@@ -786,7 +788,7 @@ test("an empty task item is saved as a task item and opens as one again (0090/FR
   await save(card);
 
   expect(await keptNote(page)).toMatch(/^[-*] \[ \] &#x20;$/m);
-  await card.getByRole("button", { name: "Edit" }).click();
+  await startDescription(card);
   // A bullet item with the literal text "[ ]" is the lost task item.
   const reopened = editorOf(card);
   await expect(reopened.locator("li")).toHaveCount(1);

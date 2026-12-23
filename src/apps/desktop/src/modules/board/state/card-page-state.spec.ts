@@ -47,7 +47,13 @@ function setUp(...outcomes: (UpdateOutcome | Promise<UpdateOutcome>)[]) {
     sent.push({ version: version(), edit });
     return outcomes.shift() ?? kept(version() + 1);
   });
-  store.open(CARD);
+  store.open({
+    cardId: CARD,
+    title: "Fix it",
+    startsInEdit: false,
+    status: "todo",
+    columnIds: [CARD],
+  });
   let gone = 0;
   const go = () => {
     gone += 1;
@@ -59,7 +65,7 @@ describe("the card page store", () => {
   test("a description that did not change is never sent", async () => {
     const { store, sent, go, gone } = setUp();
     store.typeDescription(SEEN, "New text.");
-    store.typeDescription(SEEN, null);
+    store.typeDescription(SEEN, SEEN.note);
     await store.leave(go);
 
     expect(sent).toEqual([]);
@@ -106,6 +112,7 @@ describe("the card page store", () => {
       expect(store.snapshot.question).toEqual({
         parts: ["description"],
         canSaveAndGo: canSaveAndGo as boolean,
+        isClose: false,
       });
     },
   );
@@ -255,5 +262,48 @@ describe("the card page store", () => {
     store.subscribe((next) => (seen = next.comments[0]?.text ?? ""))();
 
     expect(seen).toBe("typed");
+  });
+});
+
+describe("the card page store and a comment on its way", () => {
+  test("a kept post drops its draft, also with no box on screen", async () => {
+    const { store } = setUp();
+    store.typeComment("new", "typed");
+    await store.sendComment("new", "typed", async () => ({ saved: true }));
+
+    expect(store.unsavedParts()).toEqual([]);
+  });
+
+  test("a refused post keeps the draft", async () => {
+    const { store } = setUp();
+    store.typeComment("new", "typed");
+    await store.sendComment("new", "typed", async () => ({ saved: false }));
+
+    expect(store.unsavedParts()).toEqual(["comment"]);
+  });
+
+  test("a late answer leaves the draft of the next card", async () => {
+    const { store } = setUp();
+    store.typeComment("new", "typed");
+    let answer: (outcome: { saved: boolean }) => void = () => {};
+    const posting = store.sendComment(
+      "new",
+      "typed",
+      () => new Promise<{ saved: boolean }>((resolve) => (answer = resolve)),
+    );
+    expect(store.snapshot.comments[0].isSending).toBe(true);
+    store.open({
+      cardId: "card-2",
+      title: "Next",
+      startsInEdit: false,
+      status: "todo",
+      columnIds: ["card-2"],
+    });
+    store.typeComment("new", "typed");
+    answer({ saved: true });
+    await posting;
+
+    expect(store.unsavedParts()).toEqual(["comment"]);
+    expect(store.snapshot.comments[0].isSending).toBe(false);
   });
 });

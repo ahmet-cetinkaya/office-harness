@@ -15,6 +15,9 @@ import {
   sentFields,
   titleButton,
   cardPage,
+  expectCardRead,
+  startDescription,
+  keepDescription,
 } from "./support/board-page";
 import { installMockCore, type BoardAttachmentSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
@@ -44,9 +47,7 @@ async function openCard(
   ]);
   await titleButton(page, TITLE).click();
   const card = pageOf(page);
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
   return card;
 }
 
@@ -173,7 +174,7 @@ test("a pasted image goes to the attachment flow from the description editor and
   page,
 }) => {
   const card = await openCard(page, [], { note: "Kept text" });
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await startDescription(card);
   const editor = card.getByRole("textbox", { name: "Description" });
   await editor.click();
 
@@ -184,7 +185,7 @@ test("a pasted image goes to the attachment flow from the description editor and
     .toBe(1);
   await expect(editor).toHaveText("Kept text");
   await expect(editor.locator("img[src]")).toHaveCount(0);
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await keepDescription(card);
   expect(await sentFields(page, "board.update")).toHaveLength(0);
 });
 
@@ -416,9 +417,7 @@ async function installRefusingCore(page: Page): Promise<void> {
   await page.goto("/");
   await openView(page, "Tasks");
   await titleButton(page, TITLE).click();
-  await expect(
-    pageOf(page).getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(pageOf(page));
 }
 
 test("a zip file offers only to save a copy", async ({ page }) => {

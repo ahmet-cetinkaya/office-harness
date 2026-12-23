@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onDestroy, tick, untrack } from "svelte";
+  import { untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { watchFocusLeaving } from "$shared/ui/focus-watch";
@@ -20,6 +20,14 @@
     failureLead: string;
     /** The text that the box opens with; empty for a new comment. */
     initialText?: string;
+    /** Names the box: "new", or the id of the edited comment. */
+    boxId: string;
+    /** Typed text from before, which the box opens with again. */
+    keptText?: string;
+    /** True while a send of this box from before it was drawn again waits. */
+    isSendingElsewhere?: boolean;
+    /** Called when that send kept the text of an edit, which then ends. */
+    onKeptElsewhere?: () => void;
     /** Sends the text; the box keeps the typed text when it was not kept. */
     onSubmit: (text: string) => Promise<CommentOutcome>;
     /** Given for an edit, which ends with Cancel; a new comment has none and
@@ -37,7 +45,7 @@
     /** True moves the caret into the box when it opens. */
     isFocusedOnOpen?: boolean;
     /** Called with the typed text that a close would lose, or null for none. */
-    onDraftChange?: (boxId: string, text: string | null) => void;
+    onDraftChange: (text: string | null) => void;
   }
 
   let {
@@ -45,6 +53,10 @@
     submitLabel,
     failureLead,
     initialText = "",
+    boxId,
+    keptText,
+    isSendingElsewhere = false,
+    onKeptElsewhere,
     onSubmit,
     onCancel,
     onOpenLink,
@@ -61,7 +73,9 @@
   const failureId = `${uid}-failure`;
 
   // svelte-ignore state_referenced_locally
-  let typedText = $state(initialText);
+  let openedText = $state(keptText ?? initialText);
+  // svelte-ignore state_referenced_locally
+  let typedText = $state(keptText ?? initialText);
   let failure = $state<string | null>(null);
   let isSending = $state(false);
   // A new key mounts a fresh editor, which is how a kept post empties the box.
@@ -83,17 +97,29 @@
   // effect must not depend on.
   $effect(() => {
     const draft = hasDraft ? typedText : null;
-    untrack(() => onDraftChange?.(uid, draft));
+    untrack(() => onDraftChange(draft));
   });
-  // While a component is torn down, the caller still reads its old state. It
-  // must know why the box went, so it hears of it after the update.
-  onDestroy(() => {
-    const report = onDraftChange;
-    void tick().then(() => report?.(uid, null));
+
+  // A box that was drawn again while its text was being sent learns here that
+  // the text was kept: the send ends and the page holds no typed text for it.
+  // svelte-ignore state_referenced_locally
+  let wasSendingElsewhere = isSendingElsewhere;
+  $effect(() => {
+    const isWaiting = isSendingElsewhere;
+    const hasKeptText = keptText !== undefined;
+    untrack(() => {
+      const isKept = wasSendingElsewhere && !isWaiting && !hasKeptText;
+      wasSendingElsewhere = isWaiting;
+      if (!isKept || isSending) return;
+      if (onKeptElsewhere !== undefined) return onKeptElsewhere();
+      typedText = initialText;
+      openedText = initialText;
+      editorKey += 1;
+    });
   });
 
   function type(markdown: string | null): void {
-    typedText = markdown ?? initialText;
+    typedText = markdown ?? openedText;
   }
 
   function failureMessage(outcome: {
@@ -106,7 +132,7 @@
   }
 
   async function send(): Promise<void> {
-    if (isSending) return;
+    if (isSending || isSendingElsewhere) return;
     // An edit that changed nothing is not sent, so it is not marked edited.
     if (onCancel !== undefined && typedText === initialText) return onCancel();
     isSending = true;
@@ -121,22 +147,28 @@
     }
     if (onCancel !== undefined) return;
     typedText = "";
+    openedText = "";
     isFocusedAfterPost = !hasPersonMovedOn;
     editorKey += 1;
   }
 </script>
 
-<div class="flex flex-col gap-2" data-part="comment-box" bind:this={boxElement}>
+<div
+  class="flex flex-col gap-2"
+  data-part="comment-box"
+  data-box-id={boxId}
+  bind:this={boxElement}
+>
   <span id={labelId} class="text-ui font-semibold text-fg">{label}</span>
   {#key editorKey}
     <MarkdownEditor
-      markdown={initialText}
+      markdown={openedText}
       {labelId}
       errorId={failure === null ? undefined : failureId}
       placeholder="Write a comment"
       isCompact
       isFocusedOnOpen={isFocusedOnOpen || isFocusedAfterPost}
-      isReadOnly={isSending}
+      isReadOnly={isSending || isSendingElsewhere}
       pictureRefusal={COMMENT_PICTURE_REFUSAL}
       {onFiles}
       onChange={type}
@@ -149,7 +181,10 @@
     <FailureMessage lead={failureLead} message={failure} id={failureId} />
   {/if}
   <div class="flex gap-2">
-    <Button disabled={isSending || isPostingOff} onclick={() => void send()}>
+    <Button
+      disabled={isSending || isSendingElsewhere || isPostingOff}
+      onclick={() => void send()}
+    >
       {submitLabel}
     </Button>
     {#if onCancel !== undefined}

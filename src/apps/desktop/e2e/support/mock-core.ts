@@ -717,6 +717,7 @@ declare global {
           agentName: string,
           changes: {
             title?: string;
+            note?: string;
             status?: string;
             projectId?: string | null;
             assigneeId?: string | null;
@@ -6908,6 +6909,7 @@ export async function installMockCore(
             agentName: string,
             changes: {
               title?: string;
+              note?: string;
               status?: string;
               projectId?: string | null;
               assigneeId?: string | null;
@@ -6924,6 +6926,10 @@ export async function installMockCore(
                 by,
               );
               row.title = changes.title;
+            }
+            if (changes.note !== undefined && changes.note !== row.note) {
+              recordBoardActivity(row.id, "body", null, null, by);
+              row.note = changes.note;
             }
             if (changes.projectId !== undefined) {
               recordBoardActivity(

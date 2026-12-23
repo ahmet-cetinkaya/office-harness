@@ -4,6 +4,8 @@ import type { AgentTab } from "../modules/notification";
 import type { Origin, WindowState } from "./window-state";
 
 export interface AgentActionsHost {
+  /** Runs `then` once the card page is closed, or at once when none shows. */
+  leaveCardPage: (then: () => void) => void;
   window: {
     readonly state: WindowState;
     openAgent: (agentId: string, origin: Origin | null) => void;
@@ -43,7 +45,9 @@ export interface AgentActionsHost {
 export function createAgentActions(host: AgentActionsHost) {
   /** Shows the agent's terminal with focus; the middle view stays. */
   function open(agentId: string, origin: Origin | null = null): void {
-    host.leaveSettings(() => openNow(agentId, origin));
+    host.leaveCardPage(() =>
+      host.leaveSettings(() => openNow(agentId, origin)),
+    );
   }
 
   function openNow(agentId: string, origin: Origin | null): void {
