@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_domain::value_objects::{ExitResult, OfficeAdditions, SessionId};
+
 use super::*;
 
 const CHECK_PERIOD: Duration = Duration::from_secs(20);
@@ -54,6 +56,35 @@ fn a_hold_at_the_end_keeps_the_office_from_a_retry() {
 fn a_hold_that_came_with_the_end_does_not_make_the_end_loud() {
     assert!(held_from(office_run_of(SHORT), SHORT).is_retried(CHECK_PERIOD));
     assert!(held_from(office_run_of(SHORT), SHORT + 50).is_retried(CHECK_PERIOD));
+}
+
+fn session_from(started_at: i64) -> Session {
+    Session::begin(
+        SessionId::generate(),
+        AgentId::generate(),
+        None,
+        None,
+        OfficeAdditions::default(),
+        Timestamp::from_unix_millis(started_at),
+    )
+}
+
+/// The person's continue ended at once, and its fallback already runs when the
+/// end is told: the end is the one of the continue.
+#[test]
+fn the_judged_run_is_the_newest_one_that_has_ended() {
+    let at = Timestamp::from_unix_millis;
+    let mut older = session_from(STARTED - LONG);
+    older.end(ExitResult::Code(0), at(STARTED - SHORT));
+    let mut continued = session_from(STARTED);
+    continued.end(ExitResult::Code(1), at(STARTED + SHORT));
+    let fallback = session_from(STARTED + SHORT + 1);
+
+    assert_eq!(
+        newest_ended(&[fallback.clone(), continued, older]),
+        Some((at(STARTED), at(STARTED + SHORT)))
+    );
+    assert_eq!(newest_ended(&[fallback]), None);
 }
 
 #[test]

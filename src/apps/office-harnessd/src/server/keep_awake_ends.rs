@@ -14,7 +14,6 @@ use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::{HoldScope, Role};
 use kernel::{AgentId, Timestamp};
 
-use super::keep_awake_run::now_millis;
 use super::resume_run::{OfficeStarts, ResumeContext};
 use crate::bootstrap::ServerLog;
 use crate::bridges::RetriedEnds;
@@ -89,22 +88,17 @@ impl KeepAwakeEnds {
     }
 
     fn last_run(&self, agent_id: AgentId) -> Result<Option<EndedRun>, String> {
-        let session = self
+        let sessions = self
             .sessions
-            .latest_for_agent(agent_id)
+            .list_for_agent(agent_id)
             .map_err(|error| error.to_string())?;
-        Ok(session.map(|session| self.ended_run(agent_id, &session)))
-    }
-
-    fn ended_run(&self, agent_id: AgentId, session: &Session) -> EndedRun {
-        EndedRun {
-            started_at: session.started_at,
-            ended_at: session
-                .ended_at
-                .unwrap_or_else(|| Timestamp::from_unix_millis(now_millis())),
-            is_office_start: self.office_starts.holds(agent_id, session.started_at),
+        let last_run = newest_ended(&sessions).map(|(started_at, ended_at)| EndedRun {
+            started_at,
+            ended_at,
+            is_office_start: self.office_starts.holds(agent_id, started_at),
             held_since: self.held_since(agent_id),
-        }
+        });
+        Ok(last_run)
     }
 
     fn held_since(&self, agent_id: AgentId) -> Option<Timestamp> {
@@ -118,6 +112,15 @@ impl KeepAwakeEnds {
             .map(|hold| hold.since)
             .min()
     }
+}
+
+/// The start and the end of the newest session that has ended; `sessions` come
+/// newest first. The end of a continue is told while its fallback may already
+/// run (0013/FR-004), so the newest session can be the wrong one.
+fn newest_ended(sessions: &[Session]) -> Option<(Timestamp, Timestamp)> {
+    sessions
+        .iter()
+        .find_map(|session| Some((session.started_at, session.ended_at?)))
 }
 
 impl RetriedEnds for KeepAwakeEnds {
