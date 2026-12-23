@@ -194,6 +194,7 @@ pub fn build_hierarchy_services(
             Arc::clone(&store),
             Arc::clone(&agents),
             Arc::new(ProjectRepository::new(connection.clone())),
+            Arc::clone(&agent.settings),
             Arc::new(AppliedCeoGuide(
                 agent.handlers.use_cases().ceo_guide.clone(),
             )),

@@ -16,7 +16,7 @@
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -26,6 +26,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
+use support::git_repository::{Repository, clis_with_git};
 use support::lead::place;
 use support::office_client::{Client, Office, error_text};
 use support::secret_agents::{
@@ -658,4 +659,150 @@ async fn a_granted_secret_value_in_a_file_name_is_kept_as_a_placeholder_in_all_f
         FIRST_VALUE
     ));
     fixture.office.serving.stop().await;
+}
+
+/// A file that stands for one of the private files (0080/FR-001).
+const STAND_IN: &str = "private/stand-in.txt";
+
+/// A started agent `name` that works in `folder` and holds its own card.
+async fn assignee_in(fixture: &mut Fixture, name: &str, folder: &Path) -> (String, Caller, Value) {
+    fixture
+        .office
+        .clis
+        .add(name, &session_body(fixture.office.records_path(), name));
+    let created = fixture
+        .client
+        .ask(
+            "agent.create",
+            json!({"name": name, "command": name, "working_folder": folder}),
+        )
+        .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let id = created["result"]["id"].as_str().expect("id").to_owned();
+    fixture.client.start(&id).await;
+    let caller = caller_of(fixture.office.records_path(), name).await;
+    let card = fixture
+        .client
+        .ask(
+            "board.create",
+            json!({"title": name, "note": "a note", "status": "todo",
+                   "request_key": name, "assignee_id": id}),
+        )
+        .await;
+    assert_eq!(card["ok"], true, "{card}");
+    (id, caller, card["result"]["card"].clone())
+}
+
+#[tokio::test]
+async fn attachments_never_read_the_data_folder_of_the_office() {
+    let mut fixture = fixture().await;
+    let data = fs::canonicalize(&fixture.office.serving.office.config.data_folder).expect("data");
+    let above = data.parent().expect("parent").to_path_buf();
+    fs::write(data.join(STAND_IN), b"stand-in").expect("stand-in");
+    symlink(data.join(STAND_IN), above.join("link.txt")).expect("link");
+    symlink(data.join("private"), above.join("folder-link")).expect("link");
+    let (id, caller, card) = assignee_in(&mut fixture, "Home", &above).await;
+    let inside = data.strip_prefix(&above).expect("below");
+    let paths = [
+        inside.join(STAND_IN).display().to_string(),
+        data.join(STAND_IN).display().to_string(),
+        "link.txt".to_owned(),
+        "folder-link/stand-in.txt".to_owned(),
+        inside
+            .join("private/no-such-file.txt")
+            .display()
+            .to_string(),
+    ];
+
+    let mut reasons = BTreeSet::new();
+    for path in &paths {
+        let answer = call(&caller, "board.attachment.add", &add_fields(&card, path)).await;
+        reasons.insert(refusal_of(&answer).to_owned());
+    }
+
+    assert_eq!(reasons.len(), 1, "one reason for all: {reasons:?}");
+    assert!(reasons.iter().all(|reason| reason.contains("data folder")));
+    assert_eq!(fixture.refusals_of(&id).await.len(), paths.len());
+    assert_eq!(fixture.attachments_by(&caller, &card).await.len(), 0);
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn attachments_never_write_the_data_folder_of_the_office() {
+    let mut fixture = fixture().await;
+    let data = fs::canonicalize(&fixture.office.serving.office.config.data_folder).expect("data");
+    let (id, caller, card) = assignee_in(&mut fixture, "Inside", &data).await;
+    let attachment_id = fixture.person_uploads(&card, "plan.txt").await;
+
+    let answer = call(&caller, "board.attachment.get", &get_fields(&attachment_id)).await;
+
+    assert!(refusal_of(&answer).contains("data folder"), "{answer}");
+    assert_eq!(fixture.refusals_of(&id).await.len(), 1);
+    assert!(!data.join(COPY_FOLDER).exists());
+    fixture.office.serving.stop().await;
+}
+
+/// An agent `name` of the person, started, with its own card. Answers its
+/// record too.
+async fn agent_with_card(
+    office: &Office,
+    client: &mut Client,
+    name: &str,
+    working_folder: &Path,
+    own_worktree: bool,
+) -> (Value, Caller, Value) {
+    office
+        .clis
+        .add(name, &session_body(office.records_path(), name));
+    let created = client
+        .ask(
+            "agent.create",
+            json!({"name": name, "command": name, "working_folder": working_folder,
+                   "own_worktree": own_worktree}),
+        )
+        .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let agent = created["result"].clone();
+    let id = agent["id"].as_str().expect("id");
+    client.start(id).await;
+    let caller = caller_of(office.records_path(), name).await;
+    let card = client
+        .ask(
+            "board.create",
+            json!({"title": name, "note": "a note", "status": "todo",
+                   "request_key": name, "assignee_id": id}),
+        )
+        .await;
+    assert_eq!(card["ok"], true, "{card}");
+    (agent, caller, card["result"]["card"].clone())
+}
+
+/// Adds `a.txt` of the folder and copies it back into `folder`.
+async fn adds_and_copies(caller: &Caller, card: &Value, folder: &Path) {
+    let added = call(caller, "board.attachment.add", &add_fields(card, "a.txt")).await;
+    assert_eq!(added["ok"], true, "{added}");
+    let attachment_id = added["result"]["attachment"]["id"].as_str().expect("id");
+    let copied = call(caller, "board.attachment.get", &get_fields(attachment_id)).await;
+    assert_eq!(copied["ok"], true, "{copied}");
+    let copy = folder
+        .join(COPY_FOLDER)
+        .join(format!("{attachment_id}-a.txt"));
+    assert!(copy.exists(), "{}", copy.display());
+}
+
+#[tokio::test]
+async fn a_worktree_in_the_data_folder_still_serves_the_agents_that_work_in_it() {
+    let repository = Repository::create();
+    let office = Office::open_with(clis_with_git()).await;
+    let mut client = office.client().await;
+    let (lead, lead_caller, lead_card) =
+        agent_with_card(&office, &mut client, "Own", &repository.path(), true).await;
+    let worktree = PathBuf::from(lead["worktree"]["folder"].as_str().expect("folder"));
+    // As a temp does that works in the worktree of its lead.
+    let (_, guest_caller, guest_card) =
+        agent_with_card(&office, &mut client, "Guest", &worktree, false).await;
+
+    adds_and_copies(&lead_caller, &lead_card, &worktree).await;
+    adds_and_copies(&guest_caller, &guest_card, &worktree).await;
+    office.serving.stop().await;
 }

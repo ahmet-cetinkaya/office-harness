@@ -264,6 +264,7 @@ test("the Settings view holds its cards in five groups, with no open form, and s
     Agents: [
       "Setup guide",
       "CEO guide",
+      "Agent language",
       "Idle sleep",
       "Status from CLI hooks",
       "Worktree dependencies",

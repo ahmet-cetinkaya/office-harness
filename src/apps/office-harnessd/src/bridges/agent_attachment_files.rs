@@ -15,6 +15,9 @@
 //!   `.office-attachments` of the working folder, never over a file that is
 //!   there, and never through a link.
 //!
+//! Neither reaches into the data folder of the office, which may lie under
+//! the working folder (`DataFolderGuard`).
+//!
 //! Every refusal reason is fixed text. It never holds the path, which may
 //! hold a secret value that the office must not keep.
 
@@ -26,12 +29,14 @@ use board_presentation::{AgentFile, CopyFile, CopyFolder};
 use private_fs::agent_path::followed_inside;
 
 use super::agent_named_path::may_open_agent_path;
+use super::office_data_folder::DataFolderGuard;
 
 /// The one folder of the working folder where the office writes.
 pub const COPY_FOLDER_NAME: &str = ".office-attachments";
 
 const NOT_IN_WORKING_FOLDER: &str =
     "the path is not a file in the working folder; give a path inside the working folder";
+const IN_DATA_FOLDER: &str = "the path is in the data folder of the office";
 const NOT_REGULAR_FILE: &str = "the path is not a regular file";
 const FILE_CHANGED: &str = "the file changed while it was opened";
 const FILE_NOT_OPENED: &str = "the file could not be opened safely";
@@ -49,6 +54,7 @@ const COPY_NAME_UNSAFE: &str = "the name of the copy is not one file name";
 /// The reason that the path was refused, in words that hold no path.
 pub fn open_agent_file(
     working_folder: &Path,
+    guard: &DataFolderGuard,
     path: &str,
     clean_name: &dyn Fn(&str) -> String,
 ) -> Result<AgentFile, String> {
@@ -56,7 +62,7 @@ pub fn open_agent_file(
         after_check: &|| {},
         after_stat: &|| {},
     };
-    open_agent_file_between(working_folder, path, clean_name, &steps)
+    open_agent_file_between(working_folder, guard, path, clean_name, &steps)
 }
 
 /// The steps that the tests put into the open: one right after the path was
@@ -69,13 +75,15 @@ struct OpenSteps<'a> {
 /// `open_agent_file` with steps where the tests swap a part of the path.
 fn open_agent_file_between(
     working_folder: &Path,
+    guard: &DataFolderGuard,
     path: &str,
     clean_name: &dyn Fn(&str) -> String,
     steps: &OpenSteps,
 ) -> Result<AgentFile, String> {
-    let checked = checked_path(working_folder, path)?;
+    let checked = checked_path(working_folder, guard, path)?;
     (steps.after_check)();
-    let (file, size) = platform::open_regular_file(&checked.working, &checked.relative, steps)?;
+    let (file, size) =
+        platform::open_regular_file(&checked.working, &checked.relative, guard, steps)?;
     Ok(AgentFile {
         name: clean_name(&checked.last_part),
         size,
@@ -96,7 +104,11 @@ struct CheckedPath {
 /// refusal, so the answer says nothing about files outside. A path that the
 /// office must not open is refused first, because `canonicalize` opens it and
 /// what its links lead to.
-fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String> {
+fn checked_path(
+    working_folder: &Path,
+    guard: &DataFolderGuard,
+    path: &str,
+) -> Result<CheckedPath, String> {
     if !may_open_agent_path(path) {
         return Err(NOT_IN_WORKING_FOLDER.to_owned());
     }
@@ -104,7 +116,8 @@ fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String
     let requested = Path::new(path);
     let followed = followed_inside(&working, working_folder, &working.join(requested))
         .ok_or_else(|| NOT_IN_WORKING_FOLDER.to_owned())?;
-    let canonical = fs::canonicalize(followed).map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
+    let canonical =
+        fs::canonicalize(&followed).map_err(|_| refusal_of_missing(&working, guard, &followed))?;
     let relative = canonical
         .strip_prefix(&working)
         .map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?
@@ -126,21 +139,61 @@ fn checked_path(working_folder: &Path, path: &str) -> Result<CheckedPath, String
     })
 }
 
+/// The refusal of a path that leads to no file. In the data folder it is the
+/// refusal of a file that is there, so the answer does not tell them apart.
+fn refusal_of_missing(working: &Path, guard: &DataFolderGuard, path: &Path) -> String {
+    let is_closed = folder_toward(path)
+        .is_some_and(|folder| folder.starts_with(working) && !guard.admits(&folder, working));
+    if is_closed {
+        IN_DATA_FOLDER.to_owned()
+    } else {
+        NOT_IN_WORKING_FOLDER.to_owned()
+    }
+}
+
+/// More links than the systems follow in one path.
+const MAX_DANGLING_LINKS: usize = 40;
+
+/// The last folder that the system reaches on the way of `path`, also through
+/// a link that leads to nothing.
+fn folder_toward(path: &Path) -> Option<PathBuf> {
+    let mut path = path.to_path_buf();
+    for _ in 0..MAX_DANGLING_LINKS {
+        let existing = path.ancestors().find(|above| above.is_dir())?;
+        let folder = fs::canonicalize(existing).ok()?;
+        let mut rest = path.strip_prefix(existing).ok()?.components();
+        let Some(next) = rest.next() else {
+            return Some(folder);
+        };
+        // On Windows the links are replaced already, and following one that
+        // was swapped in since could contact another computer.
+        let Some(target) = fs::read_link(folder.join(next))
+            .ok()
+            .filter(|_| !cfg!(windows))
+        else {
+            return Some(folder);
+        };
+        path = folder.join(target).join(rest.as_path());
+    }
+    None
+}
+
 /// The working folder of an agent, where copies are made.
 pub struct WorkingFolder {
     path: PathBuf,
+    guard: DataFolderGuard,
 }
 
 impl WorkingFolder {
     #[must_use]
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
+    pub const fn new(path: PathBuf, guard: DataFolderGuard) -> Self {
+        Self { path, guard }
     }
 }
 
 impl CopyFolder for WorkingFolder {
     fn create_copy(&self, file_name: &str) -> Result<Box<dyn CopyFile>, String> {
-        create_copy_between(&self.path, file_name, &|| {})
+        create_copy_between(&self.path, &self.guard, file_name, &|| {})
             .map(|copy| Box::new(copy) as Box<dyn CopyFile>)
     }
 }
@@ -149,6 +202,7 @@ impl CopyFolder for WorkingFolder {
 /// tests use to swap a part of the path.
 fn create_copy_between(
     working_folder: &Path,
+    guard: &DataFolderGuard,
     file_name: &str,
     between_open_and_create: &dyn Fn(),
 ) -> Result<FolderCopy, String> {
@@ -156,7 +210,8 @@ fn create_copy_between(
         return Err(COPY_NAME_UNSAFE.to_owned());
     }
     let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
-    let made = platform::create_in_copy_folder(&working, file_name, between_open_and_create)?;
+    let made =
+        platform::create_in_copy_folder(&working, guard, file_name, between_open_and_create)?;
     Ok(FolderCopy {
         file: made.file,
         path: working.join(COPY_FOLDER_NAME).join(file_name),
@@ -223,9 +278,9 @@ mod platform {
     use nix::unistd::{UnlinkatFlags, close, unlinkat};
 
     use super::{
-        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NOT_MADE, FILE_CHANGED,
-        FILE_NOT_OPENED, MadeCopy, NOT_IN_WORKING_FOLDER, NOT_REGULAR_FILE, OpenSteps,
-        WORKING_FOLDER_UNSAFE,
+        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NOT_MADE, DataFolderGuard,
+        FILE_CHANGED, FILE_NOT_OPENED, IN_DATA_FOLDER, MadeCopy, NOT_IN_WORKING_FOLDER,
+        NOT_REGULAR_FILE, OpenSteps, WORKING_FOLDER_UNSAFE,
     };
 
     /// 0700.
@@ -274,6 +329,7 @@ mod platform {
     pub(super) fn open_regular_file(
         working: &Path,
         relative: &Path,
+        guard: &DataFolderGuard,
         steps: &OpenSteps,
     ) -> Result<(File, u64), String> {
         let working_folder = open_working_folder(working)?;
@@ -294,6 +350,11 @@ mod platform {
             );
             folder_fd = next.0;
             held.push(next);
+        }
+        // Before the last part is looked at, so the answer tells nothing
+        // about it.
+        if !guard.admits_open(folder_fd, working_folder.as_raw_fd()) {
+            return Err(IN_DATA_FOLDER.to_owned());
         }
         let checked = fstatat(Some(folder_fd), last, AtFlags::AT_SYMLINK_NOFOLLOW)
             .map_err(|_| NOT_IN_WORKING_FOLDER.to_owned())?;
@@ -316,6 +377,10 @@ mod platform {
             || opened.st_ino != checked.st_ino
         {
             return Err(FILE_CHANGED.to_owned());
+        }
+        // Again with the file open: its folder may have moved since.
+        if !guard.admits_open(folder_fd, working_folder.as_raw_fd()) {
+            return Err(IN_DATA_FOLDER.to_owned());
         }
         let file =
             reopen_by_number(opened_fd.0, false).ok_or_else(|| FILE_NOT_OPENED.to_owned())?;
@@ -342,12 +407,18 @@ mod platform {
 
     pub(super) fn create_in_copy_folder(
         working: &Path,
+        guard: &DataFolderGuard,
         file_name: &str,
         between_open_and_create: &dyn Fn(),
     ) -> Result<MadeCopy, String> {
         let working_folder = open_working_folder(working)?;
         between_open_and_create();
         let working_fd = working_folder.as_raw_fd();
+        // Before the copy folder is made, so nothing is written in the data
+        // folder.
+        if !guard.admits_open(working_fd, working_fd) {
+            return Err(IN_DATA_FOLDER.to_owned());
+        }
         match mkdirat(Some(working_fd), COPY_FOLDER_NAME, COPY_FOLDER_MODE) {
             Ok(()) | Err(Errno::EEXIST) => {}
             Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
@@ -361,6 +432,9 @@ mod platform {
             )
             .map_err(|_| COPY_FOLDER_UNSAFE.to_owned())?,
         );
+        if !guard.admits_open(copy_folder.0, working_fd) {
+            return Err(IN_DATA_FOLDER.to_owned());
+        }
         let file = create_file(&copy_folder, file_name)?;
         Ok(MadeCopy {
             file,
@@ -434,8 +508,8 @@ mod platform {
 
     use super::{
         COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NAME_UNSAFE, COPY_NOT_MADE,
-        FILE_CHANGED, FILE_NOT_OPENED, MadeCopy, NOT_REGULAR_FILE, OpenSteps,
-        WORKING_FOLDER_UNSAFE,
+        DataFolderGuard, FILE_CHANGED, FILE_NOT_OPENED, IN_DATA_FOLDER, MadeCopy, NOT_REGULAR_FILE,
+        OpenSteps, WORKING_FOLDER_UNSAFE,
     };
 
     /// The open working folder and copy folder.
@@ -461,6 +535,7 @@ mod platform {
     pub(super) fn open_regular_file(
         working: &Path,
         relative: &Path,
+        guard: &DataFolderGuard,
         steps: &OpenSteps,
     ) -> Result<(File, u64), String> {
         let mut held = vec![open_folder(working, WORKING_FOLDER_UNSAFE)?];
@@ -470,6 +545,10 @@ mod platform {
         for part in parts {
             path.push(part);
             held.push(open_folder(&path, FILE_NOT_OPENED)?);
+        }
+        // The held folders keep every name in place.
+        if !guard.admits(&path, working) {
+            return Err(IN_DATA_FOLDER.to_owned());
         }
         path.push(last);
         (steps.after_stat)();
@@ -493,6 +572,7 @@ mod platform {
 
     pub(super) fn create_in_copy_folder(
         working: &Path,
+        guard: &DataFolderGuard,
         file_name: &str,
         between_open_and_create: &dyn Fn(),
     ) -> Result<MadeCopy, String> {
@@ -502,6 +582,9 @@ mod platform {
         }
         let working_folder = open_folder(working, WORKING_FOLDER_UNSAFE)?;
         between_open_and_create();
+        if !guard.admits(working, working) {
+            return Err(IN_DATA_FOLDER.to_owned());
+        }
         let copy_path = working.join(COPY_FOLDER_NAME);
         match fs::create_dir(&copy_path) {
             Ok(()) => {}
@@ -509,6 +592,9 @@ mod platform {
             Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
         }
         let copy_folder = open_folder(&copy_path, COPY_FOLDER_UNSAFE)?;
+        if !guard.admits(&copy_path, working) {
+            return Err(IN_DATA_FOLDER.to_owned());
+        }
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)

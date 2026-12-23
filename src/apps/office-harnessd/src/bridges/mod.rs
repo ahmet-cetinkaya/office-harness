@@ -38,6 +38,7 @@ mod office_backup_bridge;
 mod office_backup_fixtures;
 mod office_backup_journal;
 mod office_backup_rules_bridge;
+mod office_data_folder;
 mod office_import_plan;
 mod options_retry;
 mod pending_retries;
@@ -139,6 +140,7 @@ pub use office_backup_bridge::{
 };
 pub use office_backup_journal::OfficeBackupJournal;
 pub use office_backup_rules_bridge::OfficeRulesBridge;
+pub use office_data_folder::DataFolderGuard;
 pub use options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 pub use pending_retries::{
     OFFICE_ONLY_RETRY, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
