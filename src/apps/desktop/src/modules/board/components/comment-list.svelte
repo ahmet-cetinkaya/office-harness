@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { watchFocusLeaving } from "$shared/ui/focus-watch";
   import { timeLook, type Comment, type CommentAuthor } from "../models/board";
   import type { MentionAgent } from "../models/mention";
   import type {
@@ -58,15 +59,17 @@
   const FIRST_BUTTON = "button:first-of-type";
   const LAST_BUTTON = "button:last-of-type";
 
+  const itemOf = (commentId: string): HTMLElement | null =>
+    listElement?.querySelector<HTMLElement>(
+      `[data-comment-id="${CSS.escape(commentId)}"]`,
+    ) ?? null;
+
   async function focusButton(
     commentId: string,
     selector: string,
   ): Promise<boolean> {
     await tick();
-    const item = listElement?.querySelector(
-      `[data-comment-id="${CSS.escape(commentId)}"]`,
-    );
-    const button = item?.querySelector<HTMLElement>(
+    const button = itemOf(commentId)?.querySelector<HTMLElement>(
       `[data-part="comment-actions"] ${selector}`,
     );
     button?.focus();
@@ -74,7 +77,8 @@
   }
 
   // After a delete the focus goes to the next comment, else the previous one,
-  // else the box that adds a comment, so it never falls to the page.
+  // else the box that adds a comment, so it never falls to the page. A person
+  // who moved on before the answer of a delete or a save keeps their focus.
   function neighbourOf(comment: Comment): Comment | undefined {
     const index = comments.findIndex((known) => known.id === comment.id);
     return comments[index + 1] ?? comments[index - 1];
@@ -97,11 +101,15 @@
   async function remove(comment: Comment): Promise<void> {
     confirmingId = null;
     const neighbour = neighbourOf(comment);
+    const endFocusWatch = watchFocusLeaving(() => itemOf(comment.id));
     const outcome = await onDelete(comment);
+    const hasPersonMovedOn = endFocusWatch();
     if (!outcome.deleted) {
       deleteFailure = { id: comment.id, message: outcome.message };
-      return void focusButton(comment.id, LAST_BUTTON);
+      if (!hasPersonMovedOn) void focusButton(comment.id, LAST_BUTTON);
+      return;
     }
+    if (hasPersonMovedOn) return;
     if (neighbour === undefined) return focusBox();
     void focusButton(neighbour.id, FIRST_BUTTON);
   }
@@ -138,17 +146,25 @@
     onDraftChange(boxId, text);
   }
 
-  async function leaveEdit(comment: Comment): Promise<void> {
+  function closeEdit(comment: Comment): void {
     edited = edited.filter((known) => known.id !== comment.id);
+  }
+
+  async function leaveEdit(comment: Comment): Promise<void> {
+    closeEdit(comment);
     const isFocused = await focusButton(comment.id, FIRST_BUTTON);
     if (!isFocused) focusBox();
   }
 
   async function save(comment: Comment, text: string): Promise<CommentOutcome> {
+    const endFocusWatch = watchFocusLeaving(() => itemOf(comment.id));
     const outcome = await (isDeleted(comment)
       ? onPost(text)
       : onEdit(comment, text));
-    if (outcome.saved) void leaveEdit(comment);
+    const hasPersonMovedOn = endFocusWatch();
+    if (!outcome.saved) return outcome;
+    if (hasPersonMovedOn) closeEdit(comment);
+    else void leaveEdit(comment);
     return outcome;
   }
 </script>

@@ -259,6 +259,7 @@ export type BoardOutcome =
   | { kind: "lose_answer_and_event" }
   /** Answers after this many milliseconds. */
   | { kind: "delay"; ms: number }
+  | { kind: "delay_answer"; ms: number }
   | { kind: "conflict" };
 
 /** One waiting entry that a test puts in an agent's queue (0058). */
@@ -751,6 +752,9 @@ declare global {
         loseAnswerAndEventNext(): void;
         /** The next create or move answers after this many milliseconds. */
         delayNext(ms: number): void;
+        /** The next change is kept and its event sent at once, and its answer
+         * arrives after this many milliseconds. */
+        delayAnswerNext(ms: number): void;
         /** The next `board.get` is read now and answers after this many
          * milliseconds, so what arrives meanwhile is not in its answer. */
         delayGetNext(ms: number): void;
@@ -3901,6 +3905,9 @@ export async function installMockCore(
       office.isBoardEventLost = outcome?.kind === "lose_answer_and_event";
       const answer = change();
       office.isBoardEventLost = false;
+      if (outcome?.kind === "delay_answer") {
+        await new Promise((resolve) => setTimeout(resolve, outcome.ms));
+      }
       if (outcome?.kind === "lose_answer") await never();
       if (outcome?.kind === "lose_answer_and_event") await never();
       return answer;
@@ -7022,6 +7029,9 @@ export async function installMockCore(
           },
           delayNext: (ms: number) => {
             office.boardOutcomes.push({ kind: "delay", ms });
+          },
+          delayAnswerNext: (ms: number) => {
+            office.boardOutcomes.push({ kind: "delay_answer", ms });
           },
           conflictNext: () => {
             office.boardOutcomes.push({ kind: "conflict" });
