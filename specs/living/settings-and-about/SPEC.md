@@ -26,7 +26,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0042/FR-001 | 0049 | Change 0042, Requirements |
-| 0049/FR-001 | 0071, 0083, 0073, 0092, 0078 | Change 0049, Requirements |
+| 0049/FR-001 | 0071, 0083, 0073, 0092, 0078, 0099 | Change 0049, Requirements |
 | 0049/FR-011 | 0074 | Change 0049, Requirements |
 | 0078/FR-005, 0078/FR-007, 0078/SC-009 | 0098 | Change 0078 |
 
@@ -140,7 +140,7 @@ The Settings view shows every form open at the same time. For example, the Secre
 
 ### Requirements
 
-- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Setup guide, CEO guide, Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "Light or dark, the light of the office, and the colors of the app icon and the window.", with Theme, Office light, and App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071, 0083, 0073, 0092, 0078)
+- **0049/FR-001** The Settings view shows five groups in this order, each with a level-2 heading and a one-line description under it: "Safety" with the content of 0049/FR-011; "Agents" with Setup guide, CEO guide, Agent language, Idle sleep, Status from CLI hooks, and Worktree dependencies; "Editor and terminal" with Code editor, Terminal appearance, and Shortcuts; "Appearance", described as "Light or dark, the light of the office, and the colors of the app icon and the window.", with Theme, Office light, and App icon color; "Security" with Secrets and Office token. Each card keeps its title, summary, "Read more" text, and field labels, unless a requirement of 0049 or of a later change changes them. (modified by 0071, 0083, 0073, 0092, 0078, 0099)
 - **0049/FR-002** The Secrets card shows the store status line, the reset area when the store is locked or keeps its key, the list of secrets, and an "Add secret…" button. It shows no name or value field. While the store is locked, the "Add secret…" button is disabled. With no secret saved, the card says "No secret is saved. Use Add secret to give an agent a key."
 - **0049/FR-003** "Add secret…" opens the dialog "Add a secret" with the field Name and the masked field Value, with today's hints and checks, and "Save secret" and Cancel in the footer. When the save succeeds, the dialog closes, the new secret shows in the list, and focus goes back to "Add secret…". When the server refuses, the dialog stays open, keeps the name, empties the value, and shows the failure in the dialog.
 - **0049/FR-004** Each secret has a "Replace value…" button, disabled while the store is locked as today. It opens the dialog "Replace the value of S" (S is the secret name) with the masked field "New value of S" and today's hint, and "Save new value" and Cancel in the footer. A success closes the dialog and the list shows the new version.
@@ -438,3 +438,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0073-ceo-office-guide - 2026-12-21 - modified 0049/FR-001; its own requirements are in [Agent briefing](../agent-briefing/SPEC.md)
 - 0078-first-run-setup-wizard - 2026-12-22 - modified 0049/FR-001
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0078/FR-005, 0078/FR-007, and 0078/SC-009; its own requirements are in [Organization view](../organization-view/SPEC.md)
+- 0099-agent-language - 2026-12-23 - modified 0049/FR-001; its own requirements are in [Agent briefing](../agent-briefing/SPEC.md)
