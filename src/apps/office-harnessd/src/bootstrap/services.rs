@@ -48,9 +48,9 @@ use super::{
     run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, GateInputs,
-    NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog, SessionConfinement,
-    StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
+    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
+    GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog,
+    SessionConfinement, StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -75,6 +75,9 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    /// The data folder as an agent may not reach it through the server
+    /// (0080/FR-001).
+    pub data_folder: DataFolderGuard,
     pub backup: BackupServices,
     pub secret: SecretServices,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
@@ -359,6 +362,7 @@ pub fn start_with(
         template,
         schedule,
         board,
+        data_folder: DataFolderGuard::open(&config.data_folder),
         secret,
         briefing,
         backup,
