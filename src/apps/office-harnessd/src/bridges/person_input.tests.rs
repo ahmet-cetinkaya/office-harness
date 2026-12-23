@@ -42,6 +42,28 @@ fn office_text_holds_directives_until_the_person_types() {
 }
 
 #[test]
+fn a_focus_or_mouse_report_leaves_the_office_text_waiting() {
+    for report in [&b"\x1b[I"[..], b"\x1b[O", b"\x1b[<0;10;5M\x1b[<0;10;5m"] {
+        let input = PersonInput::default();
+        input.office_text_left(agent(), RUN);
+
+        let clicked = Instant::now();
+        input.stamp_at(agent(), report, clicked);
+
+        let after_the_pause = clicked + PERSON_TYPING_PAUSE;
+        assert_eq!(
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause),
+            Some(DirectiveHold::PendingOfficeText),
+            "{report:?} ended the hold"
+        );
+        assert!(input.holds_text(agent(), Some(RUN)));
+
+        input.stamp_at(agent(), b"\r", clicked);
+        assert!(!input.holds_directives_at(agent(), Some(RUN), after_the_pause));
+    }
+}
+
+#[test]
 fn an_unsent_line_holds_directives_past_the_pause_until_it_is_sent_or_cleared() {
     let input = PersonInput::default();
     let typed = Instant::now();

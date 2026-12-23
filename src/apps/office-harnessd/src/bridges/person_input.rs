@@ -220,9 +220,10 @@ impl PersonInput {
         }
     }
 
-    /// A person's input reached the terminal: it updates their unsent text,
-    /// and it ends the wait of any office text, since the person has seen
-    /// the terminal.
+    /// An input reached the terminal: it updates the person's unsent text.
+    /// Only a key or a paste of the person ends the wait of office text; a
+    /// report that the terminal sends on its own, such as a focus report at
+    /// a click, leaves that text at the input line (0012/FR-002).
     pub fn stamp(&self, agent_id: AgentId, bytes: &[u8]) {
         self.stamp_at(agent_id, bytes, Instant::now());
     }
@@ -239,10 +240,11 @@ impl PersonInput {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
+            let office_text_waited = terminal.pending_office_text.is_some();
             if typed_by_person {
                 terminal.last_person_typing = Some(at);
+                terminal.pending_office_text = None;
             }
-            let office_text_waited = terminal.pending_office_text.take().is_some();
             match terminal.read_input(bytes, question) {
                 SentLine::WithText => true,
                 SentLine::Empty => office_text_waited,
@@ -297,7 +299,7 @@ impl PersonInput {
     }
 
     /// The office typed text without Enter into `run`, which waits for the
-    /// person until their next input or the run's end.
+    /// person until their next key or paste, or the run's end.
     pub fn office_text_left(&self, agent_id: AgentId, run: RunId) {
         self.waits.wait_end(agent_id);
         self.locked()
