@@ -18,6 +18,7 @@
     placeRowName,
     type AgentRowExtras,
   } from "../models/row-text";
+  import PlaceIcon from "./place-icon.svelte";
 
   interface Props {
     row: OrganizationRow;
@@ -144,6 +145,9 @@
       >
         {row.hasRows ? (row.isExpanded ? "▾" : "▸") : ""}
       </span>
+      {#if row.kind !== "agent"}
+        <PlaceIcon kind={row.kind} />
+      {/if}
       {#if row.agent !== null && extras !== null}
         <span class="block w-5 shrink-0">
           {@render character(row.agent)}

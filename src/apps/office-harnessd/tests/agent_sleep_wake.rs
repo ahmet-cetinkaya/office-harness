@@ -18,7 +18,9 @@ use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::archive_office::{busy_until, mark_archived, place, running_placed};
 use support::fake_cli::FakeClis;
-use support::office_client::{Client, Office, error_text, recording_body, records_of};
+use support::office_client::{
+    Client, ENDLESS_TYPING_PAUSE, Office, QUEUE_KEEPS_AWAKE, error_text, recording_body, records_of,
+};
 use support::secret_agents::{Caller, actions_of, call, kind_entries};
 
 const CHECK_PERIOD: Duration = Duration::from_secs(2);
@@ -54,10 +56,15 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
+    fixture_with_typing_pause(ServerOptions::default().person_typing_pause).await
+}
+
+async fn fixture_with_typing_pause(person_typing_pause: Duration) -> Fixture {
     let office = Office::open_with_options(
         FakeClis::new(),
         ServerOptions {
             resume_check_period: CHECK_PERIOD,
+            person_typing_pause,
             ..ServerOptions::default()
         },
     )
@@ -312,8 +319,8 @@ async fn a_team_lead_puts_a_member_of_its_own_team_to_sleep() {
     fixture.office.serving.stop().await;
 }
 
-/// US5/S2: a member that works, one with a queued answer, and one with a
-/// running child are refused with the condition, and each refusal is recorded.
+/// US5/S2: a member that works and one with a running child are refused with
+/// the condition, and each refusal is recorded.
 #[tokio::test]
 async fn a_member_that_works_or_has_a_running_child_is_refused_with_the_condition() {
     let mut fixture = fixture().await;
@@ -334,9 +341,6 @@ async fn a_member_that_works_or_has_a_running_child_is_refused_with_the_conditio
         .assert_ceo_refused("agent.sleep", &working, "is not waiting for input")
         .await;
 
-    // A queued entry waits only while a wake claim is open, and a wake in
-    // progress refuses the sleep first (see the next test), so the queue
-    // condition is not reachable here.
     let (lead, _) = fixture.calling_member("Lead", Role::Lead, &ceo).await;
     fixture.office.clis.add("child-cli", KEEPS_RUNNING);
     fixture
@@ -345,6 +349,36 @@ async fn a_member_that_works_or_has_a_running_child_is_refused_with_the_conditio
     fixture
         .assert_ceo_refused("agent.sleep", &lead, "one of its children runs")
         .await;
+    fixture.office.serving.stop().await;
+}
+
+/// SC-007: a directive that waits in the queue of an idle member refuses the
+/// sleep. A person's Enter leaves no text at the input line, so the queue is
+/// the only reason.
+#[tokio::test]
+async fn a_member_with_a_queued_directive_is_refused_with_the_condition() {
+    let mut fixture = fixture_with_typing_pause(ENDLESS_TYPING_PAUSE).await;
+    let member = fixture.plain_member("Queued").await;
+    fixture.client.press_enter(&member).await;
+    // The input flips the status for a moment; the watch outlasts the flip.
+    tokio::time::sleep(INPUT_SETTLE).await;
+    fixture
+        .client
+        .wait_for_status(&member, "waiting_for_input")
+        .await;
+    assert_eq!(fixture.office.sleep_refusal(&member), None);
+    let directive = call(
+        &fixture.ceo,
+        "directive.send",
+        &json!({"target_agent_id": member, "text": "check the build"}),
+    )
+    .await;
+    assert_eq!(directive["result"]["delivery"], "waiting", "{directive}");
+
+    fixture
+        .assert_ceo_refused("agent.sleep", &member, QUEUE_KEEPS_AWAKE)
+        .await;
+    assert_eq!(fixture.status(&member).await, "waiting_for_input");
     fixture.office.serving.stop().await;
 }
 

@@ -45,6 +45,7 @@ fn lead_agent() -> BriefingFacts {
         members: vec![member(1, "Bo"), member(2, "Cy")],
         may_direct: true,
         helper: helper(),
+        language: None,
     }
 }
 
@@ -280,6 +281,7 @@ fn longest_names(name_character: char) -> BriefingFacts {
             .collect(),
         may_direct: true,
         helper: helper(),
+        language: AgentLanguage::of_tag("pt-PT"),
     }
 }
 
@@ -492,4 +494,83 @@ fn a_shipped_text_that_ends_with_a_line_break_leaves_one_blank_line_before_the_f
         assert!(text.contains("\n\nYou are Ana,"));
         assert!(!text.contains("\n\n\nYou are Ana,"));
     }
+}
+
+const TURKISH_LINE: &str = "Language: talk to the person in Turkish: in your replies here, and in your questions and reports for the person. If the person asks for another language, use that one. For code, commit messages, and documents, follow the rules of the project.";
+
+fn turkish(facts: BriefingFacts) -> BriefingFacts {
+    BriefingFacts {
+        language: AgentLanguage::of_tag("tr"),
+        ..facts
+    }
+}
+
+#[test]
+fn every_agent_gets_the_language_line_once_after_the_variable_names() {
+    let custom = SystemPromptFacts {
+        default_text: None,
+        custom_text: Some("Always speak like a pirate.".to_owned()),
+    };
+    let agents = [
+        facts_of_role(BriefingRole::Ceo),
+        facts_of_role(BriefingRole::TeamLead),
+        facts_of_role(BriefingRole::Member),
+        facts_of_role(BriefingRole::Temp),
+        BriefingFacts {
+            system_prompt: custom,
+            ..facts_of_role(BriefingRole::Member)
+        },
+    ];
+    for facts in agents {
+        let text = build(&turkish(facts));
+
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines
+            .iter()
+            .position(|line| *line == TURKISH_LINE)
+            .expect("the language line");
+        assert!(lines[at - 1].contains("OFFICE_HARNESS_SERVER_FILE"));
+        assert_eq!(text.matches("Language: ").count(), 1);
+    }
+}
+
+#[test]
+fn a_briefing_with_no_language_has_no_language_line() {
+    let without = build(&lead_agent());
+    let with = build(&turkish(lead_agent()));
+
+    assert!(!without.contains("Language: "));
+    assert_eq!(with.replace(&format!("{TURKISH_LINE}\n"), ""), without);
+}
+
+/// The system prompt grows until each part of the briefing was cut once.
+#[test]
+fn a_cut_briefing_keeps_the_whole_language_line_at_each_stop() {
+    let mut stops = Vec::new();
+    for prompt_chars in (0..=9_000).step_by(50) {
+        let facts = BriefingFacts {
+            system_prompt: SystemPromptFacts {
+                default_text: None,
+                custom_text: Some("s".repeat(prompt_chars)),
+            },
+            ..turkish(longest_names('n'))
+        };
+
+        let briefing = build_briefing(&facts, &NoRedaction);
+
+        assert!(briefing.text.contains(TURKISH_LINE), "{prompt_chars}");
+        assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
+        stops.push(briefing.cut_parts.last().copied());
+    }
+    stops.dedup();
+    assert_eq!(
+        stops,
+        [
+            None,
+            Some(CutPart::MemberNames),
+            Some(CutPart::RequestExamples),
+            Some(CutPart::Persona),
+            Some(CutPart::SystemPrompt),
+        ]
+    );
 }

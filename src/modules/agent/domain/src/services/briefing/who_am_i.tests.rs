@@ -46,6 +46,7 @@ fn facts() -> BriefingFacts {
             agent_token: "OFFICE_HARNESS_AGENT_TOKEN".to_owned(),
             server_file: "OFFICE_HARNESS_SERVER_FILE".to_owned(),
         },
+        language: None,
     }
 }
 

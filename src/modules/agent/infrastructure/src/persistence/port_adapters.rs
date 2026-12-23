@@ -2,7 +2,7 @@
 
 //! The repositories as the stores that the agent use cases declare.
 
-use agent_application::common::errors::PortError;
+use agent_application::common::errors::{ApplicationError, PortError};
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CeoGuideStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
     SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite, TaskStore,
@@ -17,8 +17,8 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
-    FinishedTempId, KeepAwakeRow, Objective, PendingValue, Persona, ProjectId, SessionId, Settings,
-    SystemPrompt, TaskDeliveryId, TaskSessionId, TaskText,
+    FinishedTempId, KeepAwakeRow, Objective, PendingValue, Persona, ProjectId, SessionId,
+    SettingKey, Settings, SystemPrompt, TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -232,6 +232,10 @@ impl SettingsStore for SettingsRepository {
 
     fn save(&self, settings: &Settings) -> Result<(), PortError> {
         Ok(Self::save(self, settings)?)
+    }
+
+    fn change(&self, key: SettingKey, value: &str) -> Result<Settings, ApplicationError> {
+        Ok(Self::change(self, key, value).map_err(PortError::from)??)
     }
 }
 
