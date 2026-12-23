@@ -12,6 +12,8 @@
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
 
+**A shell as an agent.** The office types a directive into the terminal as plain text and then presses Enter. In an AI CLI that is a message. In a plain shell such as `bash` it runs as a command, with the rights of that shell, also when the sender meant it as a sentence: "Check that 2 > 1" makes a file with the name `1`. Give a shell to an agent only when its parent agents may run commands there.
+
 Antigravity CLI (`agy`) follows Gemini CLI. `agy` makes a conversation at the first input that you submit; the office reads its id from the conversation files of `agy` and continues that conversation with `--conversation <id>`. A session that ended before its first input cannot be continued. The sign-in screen of `agy` ends the session as not signed in. An `agy` agent takes its status from its terminal, because `agy` reads its hooks only from its own settings files. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
