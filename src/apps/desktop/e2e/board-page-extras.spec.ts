@@ -30,6 +30,7 @@ const BOARD = COLUMNS.flatMap((status) =>
 );
 const TITLE = "Plan the notes";
 const UPDATE = "board.update";
+const SLOW_ANSWER_MS = 500;
 
 const pageOf = (page: Page): Locator => page.getByRole("dialog");
 
@@ -472,6 +473,62 @@ test("Edit on a second comment keeps the text typed in the first (0090/FR-007)",
 
   await expect(boxes).toHaveCount(2);
   await expect(card.getByText(/typed/)).toHaveCount(1);
+});
+
+/** Opens a card, posts one comment, and runs `whileSending` before the wait
+ * for the fresh box that comes after the post. */
+async function postThenMoveOn(
+  page: Page,
+  whileSending: (edit: Locator) => Promise<void>,
+): Promise<Locator> {
+  await openBoard(page, [{ title: TITLE, status: "todo" }]);
+  const card = await openCard(page, TITLE);
+  await typeComment(card, "first");
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayAnswerNext(ms),
+    SLOW_ANSWER_MS,
+  );
+  await card.getByRole("button", { name: "Post comment" }).press("Enter");
+  await whileSending(card.getByRole("button", { name: "Edit comment by You" }));
+  const newBox = card.getByRole("textbox", { name: "Add a comment" });
+  await expect(newBox).toHaveText("");
+  await expect(newBox).toBeEditable();
+  return card;
+}
+
+test("the fresh comment box after a slow post does not take the focus from Edit (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await postThenMoveOn(page, (edit) => edit.focus());
+
+  await page.keyboard.press("Enter");
+
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+});
+
+test("the comment box that is made while the person moves to Edit does not take the focus (0090/FR-007)", async ({
+  page,
+}) => {
+  const card = await postThenMoveOn(page, (edit) =>
+    // The page itself moves the focus as soon as the old box is gone, because
+    // the fresh one is ready before a key of the test could arrive.
+    edit.evaluate((button) => {
+      const box = document.querySelector("[aria-labelledby][contenteditable]");
+      new MutationObserver((_, observer) => {
+        if (box?.isConnected) return;
+        observer.disconnect();
+        button.focus();
+      }).observe(document.body, { childList: true, subtree: true });
+    }),
+  );
+
+  await page.keyboard.press("Enter");
+
+  await expect(
+    card.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
 });
 
 const spokenChoice = (card: Locator): Locator =>

@@ -9,6 +9,7 @@
     MarkdownEditor,
     MarkdownEditorOptions,
   } from "../services/markdown-editor";
+  import { watchFocusLeaving } from "$shared/ui/focus-watch";
   import EditorToolbar from "./editor-toolbar.svelte";
   import LinkAddressField from "./link-address-field.svelte";
   import MentionList from "./mention-list.svelte";
@@ -142,6 +143,7 @@
   function mountEditor(root: HTMLElement, initial: Live) {
     let current = initial;
     let isDestroyed = false;
+    const endFocusWatch = watchFocusLeaving(() => root);
     const options: MarkdownEditorOptions = {
       root,
       markdown,
@@ -175,13 +177,15 @@
     void import("../services/markdown-editor")
       .then((module) => module.createMarkdownEditor(options))
       .then((created) => {
+        const hasPersonMovedOn = endFocusWatch();
         if (isDestroyed) return created.destroy();
         editor = created;
         created.setFieldState(current.fieldState);
         created.setEditable(!current.isReadOnly);
-        if (isFocusedOnOpen) created.focus();
+        if (isFocusedOnOpen && !hasPersonMovedOn) created.focus();
       })
-      .catch(() => (notice = EDITOR_FAILURE));
+      .catch(() => (notice = EDITOR_FAILURE))
+      .finally(endFocusWatch);
     return {
       update(next: Live) {
         current = next;

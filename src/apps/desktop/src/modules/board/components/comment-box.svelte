@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { watchFocusLeaving } from "$shared/ui/focus-watch";
   import {
     COMMENT_NOT_CONFIRMED_HINT,
     COMMENT_PICTURE_REFUSAL,
@@ -66,8 +67,10 @@
   // A new key mounts a fresh editor, which is how a kept post empties the box.
   let editorKey = $state(0);
   // The Post button is off while sending, which drops the focus to the page;
-  // the fresh editor takes it, so a keyboard post stays inside the window.
+  // the fresh editor takes it, so a keyboard post stays inside the window. It
+  // leaves the focus alone when the person moved on before the answer.
   let isFocusedAfterPost = $state(false);
+  let boxElement = $state<HTMLElement | null>(null);
 
   // A new comment is a draft once it holds more than blanks; an edit is one
   // once it differs from the comment that it opened with.
@@ -108,7 +111,9 @@
     if (onCancel !== undefined && typedText === initialText) return onCancel();
     isSending = true;
     failure = null;
+    const endFocusWatch = watchFocusLeaving(() => boxElement);
     const outcome = await onSubmit(typedText);
+    const hasPersonMovedOn = endFocusWatch();
     isSending = false;
     if (!outcome.saved) {
       failure = failureMessage(outcome);
@@ -116,12 +121,12 @@
     }
     if (onCancel !== undefined) return;
     typedText = "";
-    isFocusedAfterPost = true;
+    isFocusedAfterPost = !hasPersonMovedOn;
     editorKey += 1;
   }
 </script>
 
-<div class="flex flex-col gap-2" data-part="comment-box">
+<div class="flex flex-col gap-2" data-part="comment-box" bind:this={boxElement}>
   <span id={labelId} class="text-ui font-semibold text-fg">{label}</span>
   {#key editorKey}
     <MarkdownEditor
