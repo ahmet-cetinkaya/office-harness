@@ -180,6 +180,7 @@ describe("changesTaskSession (0052)", () => {
       "task_session_reopened",
       "task_session_named",
       "task_name_in_office",
+      "session_rename",
       "start",
       "new_task",
       "continue",

@@ -4094,6 +4094,7 @@ export async function installMockCore(
       scheduled_directive: "scheduled directive",
       briefing_update: "briefing update",
       references: "references",
+      session_rename: "session name",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;
@@ -5303,6 +5304,40 @@ export async function installMockCore(
           const agent = findAgent(fields.agent_id);
           changeSystemPrompt(agent.id, { isExpertMode: fields.is_on === true });
           return systemPromptOf(agent);
+        }
+        case "session.rename": {
+          const agent = findAgent(fields.agent_id);
+          const current = office.sessions[agent.id]?.[0];
+          if (current === undefined) {
+            return refuse("invalid", "the agent has no session yet");
+          }
+          const name =
+            typeof fields.name === "string"
+              ? withPlaceholders(fields.name)
+              : null;
+          if (name !== null && name !== name.trim()) {
+            return refuse("invalid", "name must not start or end with a space");
+          }
+          const before = current.session_name;
+          if (name === null) {
+            delete current.session_name;
+            delete current.name_in_cli;
+          } else {
+            current.session_name = name;
+            current.name_in_cli = false;
+          }
+          record(
+            agent.id,
+            "session_rename",
+            "user",
+            `from ${before ?? "none"} to ${name ?? "none"}`,
+          );
+          return {
+            agent_id: agent.id,
+            session_name: name,
+            cli: "office_only",
+            reason: "the agent does not run",
+          };
         }
         case "session.list":
           return sessionsWithOrigin(String(fields.agent_id));

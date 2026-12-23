@@ -805,6 +805,23 @@ export function createOfficeController(
         await refreshSessions(agentId);
       }),
 
+    /**
+     * Renames the current session (0102). The answer waits until the CLI
+     * shows the name, so only its own field is busy, not the whole window.
+     */
+    renameSession: async (
+      agentId: string,
+      name: string | null,
+    ): Promise<FailureText> => {
+      try {
+        await service.renameSession(agentId, name);
+      } catch (rejection) {
+        return describe(rejection);
+      }
+      await refreshSessions(agentId);
+      return null;
+    },
+
     /** Deletes one agent. A failure shows as the notice; a worktree that
      * changed after the question comes back as "changed" so the view asks
      * again (0010, FR-006). */

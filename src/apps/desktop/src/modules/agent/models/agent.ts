@@ -159,12 +159,13 @@ export interface Session {
   exit_result: string | null;
   can_continue: boolean;
   reason?: string;
-  /** The fields of a task session; absent for a run that holds none (0052). */
+  /** The name and whether the CLI shows it; absent for a session with no name (0102). */
   session_name?: string;
+  name_in_cli?: boolean;
+  /** The fields of a task session; absent for a run that holds none (0052). */
   task_id?: string;
   task_name?: string;
   last_used_at?: number;
-  name_in_cli?: boolean;
   can_reopen?: boolean;
 }
 

@@ -79,6 +79,7 @@ const TASK_SESSION_ACTIONS: readonly string[] = [
   "task_session_reopened",
   "task_session_named",
   "task_name_in_office",
+  "session_rename",
 ];
 
 export function changesTaskSession(action: string): boolean {

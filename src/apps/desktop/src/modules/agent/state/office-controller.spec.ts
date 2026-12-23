@@ -675,6 +675,43 @@ describe("office controller", () => {
     expect(state().agents[0]?.task).toEqual(task);
   });
 
+  test("a rename sends the name, reads the sessions again, and keeps the window free", async () => {
+    const { client, requests } = fakeClient((kind, fields) =>
+      kind === "session.rename"
+        ? {}
+        : officeHandler([agent("a")])(kind, fields),
+    );
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    const rename = controller.renameSession("a", null);
+    expect(state().isBusy).toBe(false);
+
+    expect(await rename).toBeNull();
+    const kinds = requests.map((request) => request.kind);
+    expect(kinds.lastIndexOf("session.list")).toBeGreaterThan(
+      kinds.indexOf("session.rename"),
+    );
+    expect(
+      requests.find((request) => request.kind === "session.rename")?.fields,
+    ).toEqual({ agent_id: "a", name: null });
+  });
+
+  test("a refused rename gives the rule as text", async () => {
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "session.rename") {
+        throw new CoreRequestError("invalid", "the name is too long");
+      }
+      return officeHandler([agent("a")])(kind, fields);
+    });
+    const { controller } = observe(client);
+    await controller.load();
+
+    expect(await controller.renameSession("a", "x")).toBe(
+      "the name is too long",
+    );
+  });
+
   test("a task event patches the task and keeps the last line", async () => {
     const { client, push } = fakeClient(
       officeHandler([{ ...agent("a"), last_line: "building" }]),
