@@ -879,6 +879,13 @@ fn assert_notice_tells_what_the_file_lacks(prepared: &Value) {
         "card comments",
         "card activity",
         "card attachments",
+        "personas",
+        "system prompts",
+        "Expert mode",
+        "CEO guide",
+        "keep-awake switch",
+        "switch for structure changes",
+        "agent language",
     ] {
         assert!(
             not_held.contains(kind),
