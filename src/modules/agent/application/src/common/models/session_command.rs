@@ -93,6 +93,9 @@ pub struct SessionCommand {
     /// The command runs the CLI without its terminal interface (0053 D4), so
     /// the CLI reports no status through the terminal.
     pub without_terminal_interface: bool,
+    /// A server outside the session can do the work of this run, so the
+    /// office does not call the session hidden (0080/FR-005).
+    pub works_outside_session: bool,
 }
 
 /// Where to look for the session that a CLI start creates.
