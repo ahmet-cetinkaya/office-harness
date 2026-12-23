@@ -1,0 +1,119 @@
+---
+status: draft
+spec: specs/changes/active/0104-task-panel/SPEC.md
+commits: per-task
+approved_by:
+approved_at:
+---
+
+# Plan: The task page as a panel at the right of the board (0104)
+
+## Summary
+
+The card dialog becomes a panel at the right of the window (a full page below 900 px). Typed text moves into a store outside the components, so that no way out of a card loses it. The description saves itself when focus leaves it. Comments show their last 3, the activity its newest 5. No server or data change.
+
+## Goal
+
+The spec beside this plan, on branch `feat/task-page-panel`, stacked on `fix/board-column-width`.
+
+## Context
+
+- Design: [design.md](design.md).
+- `modules/board/components/card-page.svelte` holds the whole page today, in `shared/ui/dialog.svelte`; `views/board-view.svelte` opens it.
+- `shell/window.svelte` owns the regions; `shell/layout-mode.ts` the widths; `shell/window-state.ts` `terminalAgentId` the "terminal is seen" rule.
+- A lost connection replaces the whole window content (`app.svelte`).
+- The board e2e files find the page as a dialog about 60 times.
+
+## Decisions
+
+- D1: The panel is a window region, not part of the board view. Why: it takes the place of the agent region.
+- D2: Unsaved text lives in a store, not in components (design.md).
+- D3: One `leave` rule serves every way out of a card.
+- D4: One new webview permission, `core:window:allow-destroy`.
+- D5: One PR. Phased delivery was considered: a panel without the unsaved-text rules would lose text, so the parts do not ship apart.
+- Constitution check: there is no instruction file at the root; `docs/ARCHITECTURE.md` and `src/boundaries.spec.ts` hold the module rules, and D1 keeps them.
+
+## Scope
+
+In: the desktop webview, one capability line, e2e tests, the living specs `task-page`, `task-board`, `window-accessibility`, `agent-panel`.
+Out: the server, the wire, the database, the New card dialog, and the Out of scope list of the spec.
+
+## Tasks
+
+Each task starts with its failing test and ends with `bun test src scripts`, `bun run check`, `bun run lint`, and `prettier --check .` clean, and one signed commit.
+
+### T1 Draft store and leave rule (D2, D3; FR-008 to FR-012 logic)
+
+`state/card-page-state.ts` with spec; `isConflict` on `UpdateOutcome`.
+Accept: unit tests cover: untouched description sends nothing; leave saves then goes on; each failure (no answer, rule, conflict) keeps the text and sets the question; "Save and close" offered only for title and description without a refusal; the last chosen card wins while a save is on its way; drafts survive unsubscribe and subscribe.
+Depends: none.
+
+### T2 Panel region (D1; FR-001, FR-002, 0033/FR-004, 0031 term)
+
+Region in the window, width and 900 px rule, agent region hidden, `terminalAgentId` returns null while the card page shows. The existing page content moves into the region without `Dialog`.
+Accept: e2e at 1920, 1299, 960, 959, 900, 899, 760, 360 px gives the widths of SC-001 with no sideways scroll of the window; 10 rounds keep the agent tab and a typed setting (SC-002); SC-014 as a unit test.
+Depends: T1.
+
+### T3 Top bar, title, properties, order (0090/FR-003, FR-013)
+
+Split the page into the components of design.md; Delete moves into the menu; the footer and "Change title" go.
+Accept: SC-003 of 0090 as modified; title saves on Enter and on leaving, Escape restores; `bun run check` clean.
+Depends: T2.
+
+### T4 Writing in place and the question (FR-008, FR-009, FR-010, FR-011)
+
+Description editor without an Edit step, save on leave and Ctrl+Enter, conflict choices, the question, and the store wired to view change, agent opening (FR-003), and connection loss.
+Accept: e2e for SC-005, SC-006, SC-007, and the view-change and connection half of SC-008.
+Depends: T3.
+
+### T5 Closing the app window (D4; FR-010)
+
+Port in `core/`, capability line, fake in the e2e mock.
+Accept: a close with each of the 4 kinds of unsaved text asks, and with none closes (SC-008); on the real desktop app a close with nothing unsaved ends the window, and one with unsaved text asks. A quit that skips the close request (for example Cmd+Q on macOS) is checked and, if it loses text, written as a deviation, not hidden.
+Depends: T4.
+
+### T6 Comments, activity, attachments (0090/FR-007, FR-009, FR-010)
+
+Last 3 and "Show N earlier"; field that grows; actions on hover, focus, and `(hover: none)`; newest 5 activity entries on one line with "Show more"; attachment chips.
+Accept: SC-004; an e2e with touch emulation reaches the comment actions; a new comment of an agent hides none.
+Depends: T3.
+
+### T7 Keys, focus, board, drops (FR-004, FR-005, FR-006, FR-007, FR-012, FR-013, 0090/FR-016, 0033/FR-001)
+
+Mark the open card, focus rules, region order, Escape order, one announcer, agent changes in place, file and card drops.
+Accept: SC-003, SC-009, SC-010, SC-011, SC-012, SC-013.
+Depends: T4, T6.
+
+### T8 Old tests, living specs, review (ship step)
+
+The board e2e files use a `cardPage(page, title)` helper for the region; no assertion is dropped without its replacement. Living specs folded, `docs/ARCHITECTURE.md` updated if it names the card dialog, screenshots of both forms in both themes checked against the approved mockup, QA report.
+Accept: the full Playwright run on port 4173 has no failure that the base branch does not have.
+Depends: T1 to T7.
+
+## Verification
+
+`bun test src scripts`, `bun run check`, `bun run lint`, `prettier --check .`, full Playwright, and one run of the built desktop app (`nix develop`, debug build) for T5 and drag and drop.
+
+## Risks
+
+- The close request cannot be proven in the browser tests; T5 needs the real app. If it cannot run, the row is reported as not run.
+- Focus and save-on-leave interact: a focus move by the app (menu, dialog, announcer) must stay inside the group or be skipped by the save rule. T4 covers menu and confirmation.
+- The e2e rewrite could weaken old checks; the review should compare the assertions.
+
+## Traceability
+
+| Criterion | Tasks |
+| --- | --- |
+| FR-001, FR-002, SC-001, SC-002, SC-014, US1/S1 to S5, 0033/FR-004, 0033/FR-005, 0031 term, 0090/A4 | T2 |
+| FR-003, US1/S6 | T4 |
+| FR-004, FR-005, FR-006, FR-007, 0090/FR-001, 0090/FR-016, 0027/FR-005, 0033/FR-001, SC-003, SC-009 to SC-011, US4/S1 to S7 | T7 |
+| FR-008, FR-009, FR-010, FR-011, SC-005 to SC-008, US3/S1 to S9 | T1, T4, T5 |
+| FR-012, FR-013, SC-012, SC-013, US5/S1 to S4, 0029/FR-004 | T1, T7 |
+| 0090/FR-003, FR-013, SC-003 | T3 |
+| 0090/FR-007, FR-009, FR-010, SC-008, SC-004, US2/S1 to S5 | T6 |
+| PB-1, PB-2, PB-3, PB-4 | T1, T4 (existing tests keep them) |
+| PB-5, PB-6, PB-7, PB-8, PB-9 | T8 full run |
+
+## Deviations
+
+None yet.
