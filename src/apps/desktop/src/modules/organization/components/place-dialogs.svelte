@@ -275,21 +275,6 @@
     onsaved={(isChanged) => folderSaved(project.name, isChanged)}
     {onclose}
   />
-{:else if request.kind === "change_folder" && project !== null}
-  <ProjectFolderDialog
-    {project}
-    folderAgents={folderAgentsOf(
-      project.id,
-      office.agents,
-      office.archivedAgents,
-      office.stoppingAgentIds,
-    )}
-    isBusy={office.isBusy}
-    onsubmit={(folder, expectedFolder) =>
-      controller.setProjectFolder(project.id, folder, expectedFolder)}
-    onsaved={(isChanged) => folderSaved(project.name, isChanged)}
-    {onclose}
-  />
 {:else if request.kind === "delete_team" && team !== null}
   <ConfirmDialog
     text={{
