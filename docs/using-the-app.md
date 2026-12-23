@@ -15,7 +15,7 @@
 
 ## Model and thinking level
 
-Every form with a command has the two fields: New agent, Add lead, Add member, Create CEO, the Settings tab of an agent, the template forms, and the CEO step of the setup. Custom has neither, because the office does not know the options of another program.
+Every form that sets the command of an agent or a template has the two fields: New agent, Add lead, Add member, Create CEO, the Settings tab of an agent, the template forms, and the CEO step of the setup. Custom has neither, because the office does not know the options of another program.
 
 - The fields show what the command holds. A pick writes the option into the arguments, "Program default" takes it out, and what you type in the arguments shows in the fields. [Supported CLIs](supported-clis.md#model-and-thinking-level) lists the options.
 - For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For another CLI, type the name.
