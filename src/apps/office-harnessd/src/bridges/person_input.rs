@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kernel::AgentId;
-use terminal_application::common::models::RunId;
-use terminal_domain::services::{InputDraft, SentLine, is_typing};
+use terminal_application::common::models::{RunId, ScreenQuestion};
+use terminal_domain::services::{InputDraft, QuestionKeys, SentLine, is_typing};
 
 use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
@@ -19,6 +19,10 @@ pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
 /// agent's terminal.
 pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 
+/// Tells what the screen of an agent says of its questions now, or `None`
+/// when its terminal does not run.
+pub type ScreenQuestionReader = Box<dyn Fn(AgentId) -> Option<ScreenQuestion> + Send + Sync>;
+
 /// Which of the person's holds keeps directives out of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectiveHold {
@@ -30,6 +34,32 @@ pub enum DirectiveHold {
     PendingOfficeText,
 }
 
+/// Where a question was seen (0094 Terms). It alone decides when the
+/// question is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuestionSource {
+    PermissionAsk,
+    Screen,
+}
+
+/// One question of one run. A number counts within a run, and each source
+/// counts on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Question {
+    source: QuestionSource,
+    run: RunId,
+    number: u64,
+}
+
+/// What the person typed at one question, which may turn out to be an answer
+/// key (0094).
+struct Answer {
+    question: Question,
+    keys: QuestionKeys,
+    /// The input line without the keys of the question.
+    line_without_keys: InputDraft,
+}
+
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
@@ -37,8 +67,10 @@ struct TerminalInput {
     /// the program's queries do not count.
     last_person_typing: Option<Instant>,
     /// What the person typed at the input line and has not sent or cleared
-    /// (0012 A5).
+    /// (0012 A5), the keys of an open question with it.
     draft: InputDraft,
+    /// The keys of a question that is not known to be over.
+    answer: Option<Answer>,
     /// The run into which the office typed text without Enter that waits
     /// for the person: a startup prompt or an unsubmitted directive.
     pending_office_text: Option<RunId>,
@@ -59,6 +91,8 @@ pub struct PersonInput {
     line_listener: Arc<OnceLock<LineListener>>,
     /// Told when a person types, for the question hold of a Pi run (0053 D9).
     hooks: Option<HookSessions>,
+    /// Reads the question on an agent's screen (0094).
+    screen_questions: Option<Arc<ScreenQuestionReader>>,
 }
 
 impl PersonInput {
@@ -75,6 +109,14 @@ impl PersonInput {
     #[must_use]
     pub fn with_hook_sessions(mut self, hooks: HookSessions) -> Self {
         self.hooks = Some(hooks);
+        self
+    }
+
+    /// Reads the questions on the screens from `reader`, so that an answer key
+    /// at one stops counting as unsent text (0094/FR-001).
+    #[must_use]
+    pub fn with_screen_questions(mut self, reader: ScreenQuestionReader) -> Self {
+        self.screen_questions = Some(Arc::new(reader));
         self
     }
 
@@ -117,6 +159,67 @@ impl PersonInput {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The question that is open in the agent's terminal now. In an exact
+    /// session only a permission ask is one (0094 Terms).
+    fn open_question(&self, agent_id: AgentId) -> Option<Question> {
+        if let Some(hooks) = &self.hooks {
+            if let Some((run, number)) = hooks.asked_question(agent_id) {
+                return Some(Question {
+                    source: QuestionSource::PermissionAsk,
+                    run,
+                    number,
+                });
+            }
+            if hooks.is_exact(agent_id) {
+                return None;
+            }
+        }
+        self.screen_question(agent_id)
+            .filter(|on_screen| on_screen.shows)
+            .map(|on_screen| Question {
+                source: QuestionSource::Screen,
+                run: on_screen.run,
+                number: on_screen.number,
+            })
+    }
+
+    fn screen_question(&self, agent_id: AgentId) -> Option<ScreenQuestion> {
+        self.screen_questions.as_ref()?(agent_id)
+    }
+
+    fn is_over(&self, agent_id: AgentId, question: Question) -> bool {
+        let open = (question.run, question.number);
+        match question.source {
+            QuestionSource::PermissionAsk => {
+                let asked = self
+                    .hooks
+                    .as_ref()
+                    .and_then(|it| it.asked_question(agent_id));
+                asked != Some(open)
+            }
+            QuestionSource::Screen => self
+                .screen_question(agent_id)
+                .is_none_or(|it| (it.run, it.number) != open || it.is_over),
+        }
+    }
+
+    /// Ends the keys of a question that is over, so that an answer key counts
+    /// no more (0094/FR-001). Nothing tells when a question ends, so each
+    /// reader of the draft calls this first. The question is asked for
+    /// outside the lock, and the answer counts only for that question.
+    fn settle_answer(&self, agent_id: AgentId) {
+        let question = self
+            .locked()
+            .get(&agent_id)
+            .and_then(|terminal| terminal.answer.as_ref())
+            .map(|answer| answer.question);
+        if let Some(question) = question.filter(|it| self.is_over(agent_id, *it))
+            && let Some(terminal) = self.locked().get_mut(&agent_id)
+        {
+            terminal.end_question(question);
+        }
+    }
+
     /// A person's input reached the terminal: it updates their unsent text,
     /// and it ends the wait of any office text, since the person has seen
     /// the terminal.
@@ -128,6 +231,10 @@ impl PersonInput {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
         let typed_by_person = is_person_input(bytes);
+        self.settle_answer(agent_id);
+        let question = typed_by_person
+            .then(|| self.open_question(agent_id))
+            .flatten();
         let sends_a_line = {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
@@ -136,7 +243,7 @@ impl PersonInput {
                 terminal.last_person_typing = Some(at);
             }
             let office_text_waited = terminal.pending_office_text.take().is_some();
-            match terminal.draft.feed(bytes) {
+            match terminal.read_input(bytes, question) {
                 SentLine::WithText => true,
                 SentLine::Empty => office_text_waited,
                 SentLine::Nothing => false,
@@ -265,6 +372,7 @@ impl PersonInput {
         current_run: Option<RunId>,
         now: Instant,
     ) -> Option<DirectiveHold> {
+        self.settle_answer(agent_id);
         let terminals = self.locked();
         let terminal = terminals.get(&agent_id)?;
         if terminal
@@ -286,6 +394,7 @@ impl PersonInput {
     /// lose that text (0018/FR-002 e).
     #[must_use]
     pub fn holds_text(&self, agent_id: AgentId, current_run: Option<RunId>) -> bool {
+        self.settle_answer(agent_id);
         self.locked()
             .get(&agent_id)
             .is_some_and(|terminal| terminal.has_waiting_text(current_run))
@@ -342,6 +451,32 @@ fn terminal_report_length(input: &[u8]) -> Option<usize> {
 }
 
 impl TerminalInput {
+    /// Counts one input at the line. `question` is the open question that the
+    /// person typed at. A key at any open question belongs to the answer that
+    /// is not over yet, so two keys can never pass as two answer keys.
+    fn read_input(&mut self, bytes: &[u8], question: Option<Question>) -> SentLine {
+        if let Some(question) = question {
+            self.answer
+                .get_or_insert_with(|| Answer {
+                    question,
+                    keys: QuestionKeys::default(),
+                    line_without_keys: self.draft.clone(),
+                })
+                .keys
+                .feed(bytes);
+        } else if let Some(answer) = &mut self.answer {
+            let _ = answer.line_without_keys.feed(bytes);
+        }
+        self.draft.feed(bytes)
+    }
+
+    fn end_question(&mut self, question: Question) {
+        let answer = self.answer.take_if(|answer| answer.question == question);
+        if let Some(answer) = answer.filter(|answer| answer.keys.are_an_answer_key()) {
+            self.draft = answer.line_without_keys;
+        }
+    }
+
     /// Office text from an older run is ignored.
     fn office_text_waits(&self, current_run: Option<RunId>) -> bool {
         self.pending_office_text.is_some() && self.pending_office_text == current_run

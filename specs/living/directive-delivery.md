@@ -12,6 +12,7 @@ Archived change specs merged here:
 - [0058-waiting-directives](../changes/archive/0058-waiting-directives/SPEC.md)
 - [0063-waiting-directives-restart](../changes/archive/0063-waiting-directives-restart/SPEC.md)
 - [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
+- [0094-answer-key-draft](../changes/archive/0094-answer-key-draft/SPEC.md)
 
 ## How to read this file
 
@@ -24,10 +25,11 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0012/FR-002 | 0024, 0052, 0093 | Change 0012, Requirements |
+| 0012/FR-002 | 0024, 0052, 0093, 0094 | Change 0012, Requirements |
 | 0012/FR-003 | 0025 | Change 0012, Requirements |
 | 0012/FR-005 | 0025, 0063 | Change 0012, Requirements |
 | 0012/PB-1 | 0059 | Change 0012, Preserved behaviors |
+| 0012/SC-008 | 0094 | Change 0012, Success criteria |
 
 Changes of other capabilities that this file names:
 
@@ -54,7 +56,7 @@ A parent agent's directive was typed into the target's terminal at once, with En
 ### Requirements
 
 - **0012/FR-001** (US1): THE SYSTEM SHALL keep one queue of directives per target and SHALL type the directives of a queue one at a time, in the order it accepted them, each only after the previous one left the queue and the conditions of 0012/FR-002 hold again.
-- **0012/FR-002** (US1): THE SYSTEM SHALL type a directive only WHILE the target waits for input, no person input reached the target's terminal in the last 30 seconds, no unsent person text waits at its input line, no pending office text (a startup prompt or an unsubmitted directive) waits in the target's current session, the bottom lines of the target's screen show no open question (a yes-or-no choice, a choice list with a selection mark, a question line (0093 Terms), or a request for permission or approval), and, WHILE the target's session is exact (0024), no permission ask is open and no compaction runs (0024/FR-016); otherwise THE SYSTEM SHALL keep the directive in the queue. For a task directive that 0052/FR-002 delivers into a new task session, the startup prompt that the office typed at the start of that session is not pending office text, because 0052/FR-002 submits it with the task. (modified by 0024, 0052, 0093)
+- **0012/FR-002** (US1): THE SYSTEM SHALL type a directive only WHILE the target waits for input, no person input reached the target's terminal in the last 30 seconds, no unsent person text waits at its input line (an answer key stops counting as 0094/FR-001 says), no pending office text (a startup prompt or an unsubmitted directive) waits in the target's current session, the bottom lines of the target's screen show no open question (a yes-or-no choice, a choice list with a selection mark, a question line (0093 Terms), or a request for permission or approval), and, WHILE the target's session is exact (0024), no permission ask is open and no compaction runs (0024/FR-016); otherwise THE SYSTEM SHALL keep the directive in the queue. For a task directive that 0052/FR-002 delivers into a new task session, the startup prompt that the office typed at the start of that session is not pending office text, because 0052/FR-002 submits it with the task. (modified by 0024, 0052, 0093, 0094)
 - **0012/FR-003** (US1): WHEN the system has typed a directive, THE SYSTEM SHALL press Enter only IF the end of the directive's text, or a new paste placeholder, appears at the input line of the target's screen within 2 seconds, and otherwise SHALL press no Enter, leave the typed text in the terminal, and record the directive as unsubmitted with the reason in the sender's and the target's action records; for a scheduled directive (0025), THE SYSTEM SHALL record it once, in the target's action record, with the schedule as the actor, and as an `unsubmitted` run result in the schedule's history. (modified by 0025)
 - **0012/FR-004** (US2): WHEN the system accepts a directive, THE SYSTEM SHALL answer the sender that the directive was submitted, that it waits with its place in the target's queue, or that it was left unsubmitted; IF 20 directives already wait for the target, THEN THE SYSTEM SHALL refuse the directive, say that the target's queue is full, and record the refusal.
 - **0012/FR-005** (US2): IF a waiting directive was not typed within 10 minutes, counted as 0063/FR-002 says, its target stopped running, the target is no longer the sender's descendant, or a hold would now refuse the directive (0007/FR-002, 0007/FR-004, and for a scheduled directive 0025/FR-007), THEN THE SYSTEM SHALL withdraw the directive without typing it and SHALL record the withdrawal with the directive text and the reason in the sender's and the target's action records; a target that shows `interrupted` because the background server ended, and a target whose continue of a resume in bulk ended within its check period until the new session of 0013/FR-004 runs, keep its waiting directives under 0063/FR-002 (this exception narrows only the condition "its target stopped running" and pauses the 10-minute count; the other conditions apply), a target that goes to sleep follows 0018/FR-005, and a normal stop of the background server keeps the waiting directives under 0063/FR-001; for a scheduled directive (0025), the condition that the target is no longer the sender's descendant does not apply, and THE SYSTEM SHALL record the withdrawal once, in the target's action record, with the schedule as the actor, and as a `withdrawn` run result in the schedule's history. (modified by 0025, 0063)
@@ -84,7 +86,7 @@ This change modified: 0002/FR-010. The final text is under the change that owns 
 - **0012/SC-005:** 100% of withdrawn and unsubmitted directives have an entry with the text and the reason in the sender's and the target's action records.
 - **0012/SC-006:** A directive sent to an agent that waits for input and echoes input, with no open question and no person input in the last 30 seconds, is submitted within 2 seconds of sending.
 - **0012/SC-007:** Of 10 directives sent to an agent with pending office text, a pasted startup prompt or an unsubmitted directive, 0 are typed before a person input reaches that terminal.
-- **0012/SC-008:** Of 10 directives sent while a person's half-typed line waits unsent, 0 are typed until the person sends or clears the line.
+- **0012/SC-008:** Of 10 directives sent while a person's half-typed line waits unsent, 0 are typed until the person sends or clears the line, except a single character typed at a question, which 0094/A2 accepts. (modified by 0094)
 
 ### Notes from Deviations
 
@@ -350,6 +352,62 @@ This change modified: 0012/FR-005 (final text under Change 0012) and 0025/FR-011
   - The test of the stop holds the outcome record for 400 ms, not 2 seconds, and the test that the stop does not block its thread uses a shorter wait than the whole stop. The skip "previous temp still exists" for a kept temp objective has no test of its own; the test of a kept temp objective checks the skip "previous run still waiting".
 - **Correction (2026-12-13): "office record" is defined in 0007, not in 0058.** The Terms said that "office record" is as defined in 0058. Approved 0058 has no such term. The term comes from 0007 (Terms "Office record" and A11): the list of action record entries that have no target agent, beside the office hold control. The Terms now name 0007 for it, and FR-003 and the Key entities read as 0007 defines it.
 
+## Change 0094: An answer key is not a half-typed line
+
+### Intent
+
+A person often answers a question of a CLI with one key and no Enter, such as `1`, `y`, or Escape. The office counted that key as unsent text until someone pressed Enter, Ctrl+C, or Ctrl+U, so directives were withdrawn after 10 minutes and the agent did not go to sleep. This change lets such a key stop counting once its question is over.
+
+### Terms
+
+Exact, estimated, and late session, permission ask, and report are as defined in 0024.
+
+| Term | Meaning |
+|---|---|
+| Unsent person text | Text that a person typed at the input line of a CLI and has not sent with Enter or cleared with Ctrl+C or Ctrl+U (0012 A5). The office reads it from the keys alone. A key whose effect it cannot follow, such as an arrow or a lone Escape, counts as text. An answer key stops counting as FR-001 says. |
+| Question, exact session | Open from a permission ask until the next report that the office applies to the session, then over. A new ask is also a report and opens a new question. The first key still ends the shown ask (0024/FR-013), but not the question. The screen never ends it, also when the session turns late. |
+| Question, any other session | Open while a question line (0093 Terms) shows on the screen; over when none has shown for 1 second. |
+| Question keys | The person's keys that reach the terminal while a question is open; on the screen, while its question line shows. All keys of one question are one run. |
+| Answer key | A run of exactly one key: one printable character, or Escape. Any other run is no answer key, also one with an arrow or Tab, because those can bring back or complete a whole line. |
+
+### Requirements
+
+- **0094/FR-001:** WHEN the question of an answer key is over, THE SYSTEM SHALL stop counting that answer key as unsent person text, and SHALL still count text typed before the question and keys that are not question keys.
+- **0094/FR-002:** WHILE a question is open, and afterwards IF its run is not an answer key, THE SYSTEM SHALL count the whole run as keys outside a question; Enter or a line-clearing key empties the line.
+
+This change modified: 0012/FR-002 and 0012/SC-008. The final text is under Change 0012.
+
+### Preserved behaviors
+
+- **0094/PB-1:** A line that was typed before a question, or after it, holds directives until the person sends or clears it (0012/FR-002).
+- **0094/PB-2:** Every key, an answer key included, starts the 30-second pause (0012/SC-003).
+- **0094/PB-3:** The wait reasons keep their words and order (0058/FR-002); when unsent text no longer waits, the next one shows.
+
+### Success criteria
+
+With stand-in CLIs, in an exact and an estimated session:
+
+- **0094/SC-001:** For each of `1`, `y`, and Escape (with a report in the exact session), 10 of 10 directives are typed without a further key, within 2 seconds after the question is over and every other condition of 0012/FR-002 holds.
+- **0094/SC-002:** 0 of 10 directives are typed before the person sends or clears the line, for each of: two characters at the question; Up alone at the question; Escape then Up, with a report after them in the exact session; a half-typed line before the question, then `1`; `1`, then one character after the question is over; and, only in the exact session, Escape with no report.
+- **0094/SC-003:** With idle sleep on, 10 of 10 agents that only an answer key kept awake go to sleep in the time of 0018/SC-002.
+
+### Edge cases
+
+- A second question on the screen within 1 second of the first is the same question: one character for each makes two, which still count.
+- Keys typed after Enter while the question is open count as today.
+- A question that the office does not recognise is handled as today.
+
+### Assumptions
+
+- **0094/A1:** For an answer key only, this change replaces the part of 0012 A5 that holds a typed character or a lone Escape until Enter or a line-clearing key.
+- **0094/A2 (accepted worst error):** A question can take free text, or a quoted dialog can look like one. If the person typed exactly one printable character there and the question then ends, that character can stand before a directive and be sent with it. At most one character per question; two or more keys at one question are never let go. When the person sends such a one-character line, the office reads it as an empty line.
+- **0094/A3:** Idle sleep reads the same unsent person text (0018/FR-002 e), so an answer key stops keeping the agent awake too.
+
+### Out of scope
+
+- Reading the input line from the screen, and new question shapes.
+- Sending or clearing text for the person, and a new hint or setting.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the agent hierarchy spec.
@@ -358,4 +416,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0058-waiting-directives - 2026-12-13
 - 0063-waiting-directives-restart - 2026-12-13
 - 0093-question-on-screen - 2026-12-22 - modified 0012/FR-002; its own requirements are in [A question on the screen](screen-question.md)
+- 0094-answer-key-draft - 2026-12-23
 - split - 2026-12-13 - from `specs/living/agent-hierarchy.md` (capability `agent-hierarchy`); change 0012 moved word for word, its ids kept, because adding 0058 would pass the limit of 30 requirements there; split approved by the maintainer

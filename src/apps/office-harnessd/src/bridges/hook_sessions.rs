@@ -251,6 +251,11 @@ struct SessionRecord {
     /// The open ask was opened by a helper sub-agent, so a tool or compaction
     /// report of the main conversation does not close it.
     ask_opened_by_helper: bool,
+    /// The number of the open question of a permission ask (0094 Terms). The
+    /// first key ends the shown ask, but only a report ends its question.
+    asked_question: Option<u64>,
+    /// How many permission asks the run reported.
+    asks: u64,
     /// A question stands on the screen of the run (0093 Terms). It is kept for
     /// an exact session too, whose screen counts once it is exact no more.
     question_stands: bool,
@@ -352,6 +357,8 @@ impl HookSessions {
                 hook_session: None,
                 last_report_at: None,
                 ask_opened_by_helper: false,
+                asked_question: None,
+                asks: 0,
                 question_stands: false,
             },
         );
@@ -418,6 +425,24 @@ impl HookSessions {
     #[must_use]
     pub fn ask_open(&self, agent_id: AgentId) -> bool {
         self.state(agent_id).is_some_and(|state| state.ask_open)
+    }
+
+    /// The run of the agent and the number of its open question, while a
+    /// permission ask was the last report of the run (0094 Terms). Unlike
+    /// `ask_open`, it stays when a person types and when the session turns
+    /// late.
+    #[must_use]
+    pub fn asked_question(&self, agent_id: AgentId) -> Option<(RunId, u64)> {
+        let sessions = self.locked();
+        let record = sessions.get(&agent_id)?;
+        record.run.zip(record.asked_question)
+    }
+
+    /// True while the reports of the CLI decide the agent's status.
+    #[must_use]
+    pub fn is_exact(&self, agent_id: AgentId) -> bool {
+        self.state(agent_id)
+            .is_some_and(|state| state.source == StatusSource::Exact)
     }
 
     /// Keeps whether a question stands on the screen of `run`.
@@ -824,6 +849,10 @@ impl HookSessions {
         } else {
             helper_ask_stays
         };
+        record.asked_question = (kind == HookEventKind::PermissionAsked).then(|| {
+            record.asks += 1;
+            record.asks
+        });
         match kind {
             HookEventKind::TurnStarted => state.turn_open = true,
             HookEventKind::TurnStopped | HookEventKind::TurnFailed => state.turn_open = false,

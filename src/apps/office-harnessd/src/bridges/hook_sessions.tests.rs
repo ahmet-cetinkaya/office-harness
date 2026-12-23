@@ -781,6 +781,70 @@ mod program_status {
     }
 }
 
+/// The number of the open question of the agent's permission ask.
+fn question_number(sessions: &HookSessions) -> Option<u64> {
+    sessions.asked_question(agent()).map(|(asked_run, number)| {
+        assert_eq!(asked_run, run());
+        number
+    })
+}
+
+#[test]
+fn the_question_of_an_ask_outlives_the_first_key_and_a_silent_turn() {
+    let sessions = sessions();
+    apply(&sessions, HookEventKind::TurnStarted);
+    assert_eq!(question_number(&sessions), None);
+    apply(&sessions, HookEventKind::PermissionAsked);
+    assert_eq!(question_number(&sessions), Some(1));
+
+    let _ = sessions.input_ends_ask(agent());
+    assert!(!sessions.ask_open(agent()));
+    assert_eq!(question_number(&sessions), Some(1));
+
+    let _ = sessions.judge_terminal_event(agent(), TerminalEvent::QuietPeriod);
+    let source = sessions.state(agent()).map(|state| state.source);
+    assert_eq!(source, Some(StatusSource::Late));
+    assert_eq!(question_number(&sessions), Some(1));
+}
+
+#[test]
+fn every_other_applied_report_ends_the_question_of_an_ask() {
+    for kind in [
+        HookEventKind::TurnStarted,
+        HookEventKind::TurnStopped,
+        HookEventKind::TurnFailed,
+        HookEventKind::CompactionStarted,
+        HookEventKind::CompactionEnded,
+    ] {
+        let sessions = sessions();
+        apply(&sessions, HookEventKind::PermissionAsked);
+        apply(&sessions, kind);
+        assert_eq!(question_number(&sessions), None, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_second_ask_is_another_question() {
+    let sessions = sessions();
+    apply(&sessions, HookEventKind::PermissionAsked);
+    apply(&sessions, HookEventKind::PermissionAsked);
+    assert_eq!(question_number(&sessions), Some(2));
+    apply(&sessions, HookEventKind::TurnStarted);
+    apply(&sessions, HookEventKind::PermissionAsked);
+    assert_eq!(question_number(&sessions), Some(3));
+}
+
+#[test]
+fn a_report_that_is_not_applied_leaves_the_question_of_an_ask() {
+    let sessions = sessions();
+    apply(&sessions, HookEventKind::PermissionAsked);
+    let of_a_helper = helper_report(HookEventKind::TurnStopped);
+    assert_eq!(sessions.apply_report(&of_a_helper, run()), None);
+    let of_an_older_run = report(HookEventKind::TurnStopped);
+    assert_eq!(sessions.apply_report(&of_an_older_run, RunId(9)), None);
+    assert_eq!(question_number(&sessions), Some(1));
+}
+
 fn submits_of(sessions: &HookSessions) -> Arc<Mutex<Vec<(RunId, Instant)>>> {
     let submits = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&submits);

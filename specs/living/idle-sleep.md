@@ -36,6 +36,7 @@ Modified requirements:
 Changes of other capabilities that this file names:
 
 - 0093: [A question on the screen](screen-question.md)
+- 0094: [Directive delivery](directive-delivery.md)
 - 0002: [Agent hierarchy and directives](agent-hierarchy.md)
 - 0088: [CEO keep-awake](ceo-keep-awake.md)
 - 0012, 0058, 0063: [Directive delivery](directive-delivery.md)
@@ -73,7 +74,7 @@ With 20 to 30 agents, many of them wait for input for hours. Each idle CLI, and 
 
 This change modified: 0001/FR-014. The final text is under the change that owns that id.
 
-Change 0022 modified 0018/FR-002, 0018/FR-009, and the Terms Idle and Idle since. Change 0055 modified 0018/FR-002 again, for condition (d). Change 0059 modified 0018/FR-004, 0018/FR-005, and 0018/FR-008, and removed 0018/SC-009. Change 0088 modified 0018/FR-002 (condition (h): a kept-awake CEO is never put to sleep), 0018/FR-003 (the actor and reason of a sleep that an agent asked for), and 0018/FR-004 (a wake by the CEO or team lead, and the office's wake of a kept-awake CEO). The text above is final. The Terms are under Change 0022, Terms.
+Change 0022 modified 0018/FR-002, 0018/FR-009, and the Terms Idle and Idle since. Change 0055 modified 0018/FR-002 again, for condition (d). Change 0059 modified 0018/FR-004, 0018/FR-005, and 0018/FR-008, and removed 0018/SC-009. Change 0088 modified 0018/FR-002 (condition (h): a kept-awake CEO is never put to sleep), 0018/FR-003 (the actor and reason of a sleep that an agent asked for), and 0018/FR-004 (a wake by the CEO or team lead, and the office's wake of a kept-awake CEO). Change 0094 changed no text here, but an answer key at a question of the CLI stops counting as unsent person text in condition (e) once the question is over (0094/FR-001). The text above is final. The Terms are under Change 0022, Terms.
 
 ### Preserved behaviors
 

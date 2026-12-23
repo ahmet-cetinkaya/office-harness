@@ -14,6 +14,37 @@ pub enum QuestionChange {
     Gone,
 }
 
+/// Counts the questions of a screen (0094 Terms). It has its own record of
+/// what showed, so a look on request never moves the events of the watch.
+#[derive(Default)]
+struct QuestionCount {
+    number: u64,
+    shows: bool,
+    last_seen: Option<Instant>,
+}
+
+impl QuestionCount {
+    fn look(&mut self, shows: bool, now: Instant) {
+        if shows {
+            // Only a look that found no line can have begun a gap: a late
+            // look at a line that stayed is no new question.
+            if !self.shows && self.is_over(now) {
+                self.number += 1;
+            }
+            self.last_seen = Some(now);
+        }
+        self.shows = shows;
+    }
+
+    fn is_over(&self, now: Instant) -> bool {
+        !self.shows && is_gone(self.last_seen, now)
+    }
+}
+
+fn is_gone(last_seen: Option<Instant>, now: Instant) -> bool {
+    last_seen.is_none_or(|seen| now.saturating_duration_since(seen) >= GONE_AFTER)
+}
+
 struct SeenLine {
     text: String,
     since: Instant,
@@ -28,6 +59,7 @@ pub struct StandingQuestion {
     lines: Vec<SeenLine>,
     last_seen: Option<Instant>,
     stands: bool,
+    count: QuestionCount,
 }
 
 impl StandingQuestion {
@@ -38,12 +70,31 @@ impl StandingQuestion {
             lines: Vec::new(),
             last_seen: None,
             stands: false,
+            count: QuestionCount::default(),
         }
     }
 
     #[must_use]
     pub fn stands(&self) -> bool {
         self.stands
+    }
+
+    /// Takes whether the screen shows a question line at `now`, for the count
+    /// alone: it changes neither what stands nor when it ends.
+    pub fn count_at(&mut self, shows_line: bool, now: Instant) {
+        self.count.look(shows_line, now);
+    }
+
+    /// The number of the last question that showed; 0 before the first.
+    #[must_use]
+    pub fn number(&self) -> u64 {
+        self.count.number
+    }
+
+    /// Whether the last question that showed is over at `now`.
+    #[must_use]
+    pub fn is_over(&self, now: Instant) -> bool {
+        self.count.is_over(now)
     }
 
     /// Whether time alone can change the answer, with no change of the screen.
@@ -60,6 +111,7 @@ impl StandingQuestion {
         changed_at: Instant,
         now: Instant,
     ) -> Option<QuestionChange> {
+        self.count_at(!lines.is_empty(), now);
         self.lines = lines
             .into_iter()
             .map(|text| {
@@ -91,10 +143,7 @@ impl StandingQuestion {
     }
 
     fn end_when_gone(&mut self, now: Instant) -> Option<QuestionChange> {
-        let is_gone = self
-            .last_seen
-            .is_none_or(|seen| now.saturating_duration_since(seen) >= GONE_AFTER);
-        if !self.stands || !is_gone {
+        if !self.stands || !is_gone(self.last_seen, now) {
             return None;
         }
         self.stands = false;
