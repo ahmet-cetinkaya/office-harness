@@ -13,7 +13,7 @@ use terminal_application::common::interfaces::{
     OutputSubscriber, TerminalEventSink, TerminalRuntime,
 };
 use terminal_application::common::models::{
-    Attachment, RunId, SpawnTerminalRequest, SubscriptionId,
+    Attachment, RunId, ScreenQuestion, SpawnTerminalRequest, SubscriptionId,
 };
 use terminal_domain::value_objects::{OutputKey, OutputLimits, ScreenView, TerminalSize};
 
@@ -215,6 +215,11 @@ impl TerminalRuntime for PortableTerminalRuntime {
     fn question_stands(&self, agent_id: AgentId) -> Option<bool> {
         self.running_session(agent_id)
             .map(|session| session.question_stands())
+    }
+
+    fn screen_question(&self, agent_id: AgentId) -> Option<ScreenQuestion> {
+        self.running_session(agent_id)
+            .map(|session| session.screen_question())
     }
 
     fn screen_of_run(&self, agent_id: AgentId, run: RunId) -> Option<ScreenView> {

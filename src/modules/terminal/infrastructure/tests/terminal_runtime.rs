@@ -26,6 +26,9 @@ const GRACE: Duration = Duration::from_millis(300);
 /// The runtime reports the last line at most once per this interval.
 const LINE_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const REPORT_INTERVAL_MARGIN: Duration = Duration::from_millis(100);
+/// The soonest that a test sees the end of a question after it saw no line:
+/// the end comes after a second, and the look at the line may be late.
+const SOONEST_QUESTION_END: Duration = Duration::from_millis(500);
 /// How late a quiet period may be seen on a slow runner.
 const QUIET_PERIOD_LATENESS: Duration = Duration::from_secs(1);
 
@@ -228,6 +231,68 @@ fn a_still_question_is_shown_before_the_quiet_period_that_ends_with_it() {
         ]),
         "{events:?}"
     );
+}
+
+#[test]
+fn the_question_on_request_is_found_at_once_ends_after_a_second_and_moves_no_event() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    assert_eq!(runtime.screen_question(agent), None);
+    let signals = TempDir::new().expect("signal folder");
+    let answer = Release::in_folder(signals.path(), "answer");
+    let exit = Release::in_folder(signals.path(), "exit");
+    spawn_fixture(
+        &runtime,
+        agent,
+        &["question", "still", answer.argument(), exit.argument()],
+    );
+    let client = Client::attach(&runtime, agent, size(80, 24));
+    // No pause between two looks, so the monitor has not looked yet.
+    while !client.text().contains("[y/N]") {
+        std::thread::yield_now();
+    }
+    let drawn = runtime.screen_question(agent).expect("it runs");
+    assert_eq!(
+        (drawn.number, drawn.shows, drawn.is_over),
+        (1, true, false),
+        "{:?}",
+        sink.events()
+    );
+    assert_eq!(runtime.current_run(agent), Some(drawn.run));
+    wait_until("the question to stand", || {
+        let _ = runtime.screen_question(agent);
+        sink.events().contains(&TerminalEvent::QuietPeriod)
+    });
+
+    answer.signal();
+    wait_until("the question to leave", || {
+        runtime.screen_question(agent).is_some_and(|it| !it.shows)
+    });
+    let left = Instant::now();
+    wait_until("the question to be over", || {
+        runtime.screen_question(agent).is_some_and(|it| it.is_over)
+    });
+    assert!(left.elapsed() >= SOONEST_QUESTION_END);
+    wait_until("the end of the question", || {
+        sink.events().contains(&TerminalEvent::QuestionGone)
+    });
+    exit.signal();
+    wait_until("the exit", || sink.has_exited());
+
+    let events = sink.events();
+    assert!(
+        events.starts_with(&[
+            TerminalEvent::FirstOutput,
+            TerminalEvent::QuestionShown,
+            TerminalEvent::QuietPeriod,
+        ]),
+        "{events:?}"
+    );
+    let count = |wanted| events.iter().filter(|event| **event == wanted).count();
+    assert_eq!(count(TerminalEvent::QuestionShown), 1);
+    assert_eq!(count(TerminalEvent::QuestionGone), 1);
+    assert_eq!(runtime.screen_question(agent), None);
 }
 
 #[test]

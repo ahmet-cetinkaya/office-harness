@@ -8,7 +8,9 @@ use terminal_domain::value_objects::{OutputKey, ScreenView, TerminalSize};
 
 use crate::common::errors::TerminalRuntimeError;
 use crate::common::interfaces::OutputSubscriber;
-use crate::common::models::{Attachment, RunId, SpawnTerminalRequest, SubscriptionId};
+use crate::common::models::{
+    Attachment, RunId, ScreenQuestion, SpawnTerminalRequest, SubscriptionId,
+};
 
 /// The process side of the terminal module: one PTY and child per agent.
 /// Operations block, so an async caller runs them on a blocking thread.
@@ -107,6 +109,14 @@ pub trait TerminalRuntime: Send + Sync {
     /// caller that may have missed an event. `None` when it is not running or
     /// the runtime does not look for questions.
     fn question_stands(&self, _agent_id: AgentId) -> Option<bool> {
+        None
+    }
+
+    /// The question on the agent's screen, read at this moment, so that a
+    /// question drawn just now counts. It publishes no event and moves none.
+    /// `None` when it is not running or the runtime does not look for
+    /// questions.
+    fn screen_question(&self, _agent_id: AgentId) -> Option<ScreenQuestion> {
         None
     }
 

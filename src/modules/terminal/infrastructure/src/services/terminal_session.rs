@@ -11,7 +11,7 @@ use portable_pty::{Child, MasterPty};
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::{OutputSubscriber, TerminalEventSink};
 use terminal_application::common::models::{
-    Attachment, DeliveryStatus, LiveOutput, RunId, SubscriptionId,
+    Attachment, DeliveryStatus, LiveOutput, RunId, ScreenQuestion, SubscriptionId,
 };
 use terminal_domain::events::TerminalEvent;
 use terminal_domain::services::{
@@ -291,6 +291,21 @@ impl TerminalSession {
     /// Whether a question stands on the screen now (0093 Terms).
     pub fn question_stands(&self) -> bool {
         locked(&self.core).question.stands()
+    }
+
+    /// The question on the screen now. It reads the screen itself, since the
+    /// monitor may not have seen the last output yet.
+    pub fn screen_question(&self) -> ScreenQuestion {
+        let mut core = locked(&self.core);
+        let now = Instant::now();
+        let shows = !question_lines(&core.emulator.screen_view()).is_empty();
+        core.question.count_at(shows, now);
+        ScreenQuestion {
+            run: self.run,
+            number: core.question.number(),
+            shows,
+            is_over: core.question.is_over(now),
+        }
     }
 
     /// The time since the child last changed the screen, or since the start
