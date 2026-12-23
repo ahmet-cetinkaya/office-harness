@@ -595,6 +595,7 @@ export interface ConfirmationSeed {
   command_mark?: "none" | "changed_by_agent" | "never_approved";
   folder_mark?: "none" | "changed_by_agent" | "never_approved";
   mark_detail?: string | null;
+  new_command?: string | null;
   reason?: string | null;
 }
 
@@ -817,6 +818,8 @@ declare global {
       confirmations: {
         /** A new item is asked; `needs_you.changed` follows. */
         add(entry: ConfirmationSeed): void;
+        /** An item goes by itself, for example decided in another window. */
+        remove(itemId: string): void;
       };
       /**
        * Structure changes that an agent makes, as the server applies and
@@ -5333,7 +5336,19 @@ export async function installMockCore(
           office.confirmations = office.confirmations.filter(
             (known) => known !== entry,
           );
+          // The server sends the list at the claim, runs the action, and
+          // sends the list again when the item ended.
           pushNeedsYouChanged();
+          if (
+            entry.action === "own_change" &&
+            String(outcome.state) === "accepted"
+          ) {
+            office.pendingChanges[entry.asker_id] = {
+              pending_command: entry.new_command ?? null,
+              pending_folder: null,
+            };
+          }
+          if (fields.accept === true) pushNeedsYouChanged();
           return outcome;
         }
         case "agent.pending_change":
@@ -7149,6 +7164,12 @@ export async function installMockCore(
         confirmations: {
           add: (entry: ConfirmationSeed) => {
             office.confirmations.push(structuredClone(entry));
+            pushNeedsYouChanged();
+          },
+          remove: (itemId: string) => {
+            office.confirmations = office.confirmations.filter(
+              (known) => known.item_id !== itemId,
+            );
             pushNeedsYouChanged();
           },
         },

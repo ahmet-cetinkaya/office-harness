@@ -3,6 +3,7 @@
   import { tick, type Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import {
     decisionText,
     mergeEntries,
@@ -87,6 +88,12 @@
     entry.type === "item"
       ? entry.row.agentId
       : `confirmation:${entry.row.itemId}`;
+
+  // An item can go by itself, or lose its Answer action, with focus in it.
+  $effect.pre(() => {
+    void entries;
+    void keepFocusFrom(root, () => heading);
+  });
 
   let decidingItemIds = $state<string[]>([]);
   let confirmFailures = $state<Record<string, string>>({});
@@ -173,6 +180,12 @@
 
   function closeAnswer(agentId: string): void {
     answeringAgentIds = answeringAgentIds.filter((known) => known !== agentId);
+  }
+
+  async function cancelAnswer(agentId: string): Promise<void> {
+    closeAnswer(agentId);
+    await tick();
+    answerAction(agentId)?.focus();
   }
 
   function putInField(row: NeedsYouRow, text: string): void {
@@ -428,7 +441,7 @@
                       draft={draftOfAgent(row.agentId)}
                       ondraft={(text) => setDraft(row.agentId, text)}
                       onsend={(text) => send(row, text)}
-                      onclose={() => closeAnswer(row.agentId)}
+                      onclose={() => void cancelAnswer(row.agentId)}
                     />
                   {:else}
                     <Button

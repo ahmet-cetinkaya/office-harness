@@ -97,7 +97,9 @@ impl NeedsYouBridge {
         Ok(claimed)
     }
 
-    /// Ends a claimed item and tells its asker.
+    /// Ends a claimed item and tells its asker. The clients got the list
+    /// without the item at the claim, before the action ran; they get it once
+    /// more, so a client that reads what the action left reads it now.
     pub fn finish_confirmation(
         &self,
         item: &ConfirmationItem,
@@ -107,7 +109,13 @@ impl NeedsYouBridge {
         let Ok(service) = self.confirmation_service() else {
             return;
         };
-        match service.finish(&item.id, state, reason) {
+        let finished = {
+            let _turn = self.take_turn();
+            let finished = service.finish(&item.id, state, reason);
+            self.publish_when(matches!(finished, Ok(true)));
+            finished
+        };
+        match finished {
             Ok(true) => self.tell_asker(item, state, reason),
             Ok(false) => {}
             Err(error) => self.report("a confirmation item was not ended", &error),

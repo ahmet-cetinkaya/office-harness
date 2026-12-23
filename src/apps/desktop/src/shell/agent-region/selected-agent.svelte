@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import {
     ConfirmDialog,
     isActive,
@@ -85,6 +86,15 @@
     onunsavedsettings,
     onannounce,
   }: Props = $props();
+
+  let needsYouBanner = $state<HTMLElement | null>(null);
+  // The line goes with its item, also when the person dismisses it there.
+  $effect.pre(() => {
+    void needsYouRow;
+    void keepFocusFrom(needsYouBanner, () =>
+      document.querySelector<HTMLElement>("#agent-heading"),
+    );
+  });
 
   let isSettingsDirty = $state(false);
   $effect(() => {
@@ -249,7 +259,9 @@
     </div>
   {/if}
   {#if needsYouRow !== null}
-    <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
+    <div bind:this={needsYouBanner} class="contents">
+      <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
+    </div>
   {/if}
   {#if referenceCount > 0}
     {@const sendQuestion = trays.sendQuestionOf(agent.id)}
