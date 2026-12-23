@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
+use super::opencode_server::options_of;
 use super::pi_sessions;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -253,7 +254,10 @@ pub(super) fn opencode_global_arguments<'a>(
     flags: &'a [String],
 ) -> Vec<&'a str> {
     let mut selected = Vec::new();
-    let mut arguments = fixed_arguments.iter().chain(flags).map(String::as_str);
+    let mut arguments = options_of(fixed_arguments)
+        .iter()
+        .chain(options_of(flags))
+        .map(String::as_str);
     while let Some(argument) = arguments.next() {
         if argument == OPENCODE_SERVER_FLAG {
             selected.push(argument);

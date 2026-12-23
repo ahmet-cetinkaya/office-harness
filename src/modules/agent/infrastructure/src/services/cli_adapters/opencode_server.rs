@@ -9,10 +9,12 @@ use agent_domain::services::{passes_option, without_model_options};
 use super::session_presence::{OPENCODE_SERVER_FLAG, OPENCODE_STANDALONE_FLAG};
 
 const PROGRAM: &str = "opencode";
+/// After this word the program reads every word as text.
+const END_OF_OPTIONS: &str = "--";
 /// The person's ways to switch the own server off (version 2.5.1): this
-/// option, or one of these values of `--standalone`, attached or as the next
-/// word.
+/// option, or a value of `--standalone` that does not switch it on.
 const NO_STANDALONE_FLAG: &str = "--no-standalone";
+const ON_VALUES: &[&str] = &["true", "1", "yes", "y", "on"];
 const OFF_VALUES: &[&str] = &["false", "0", "no", "n", "off"];
 
 /// The subcommands that start an agent and take the option for an own server.
@@ -52,6 +54,8 @@ const SUBCOMMANDS: &[&str] = &[
     "machine",
     "pair",
     "serve",
+    // Of older versions: it joins a server that already runs.
+    "attach",
 ];
 
 /// The subcommand that the arguments start, if they start one.
@@ -72,45 +76,60 @@ pub(super) fn subcommand_of(arguments: &[String]) -> Option<&'static str> {
 /// Whether the office adds the option for an own server. `opencode` refuses a
 /// second one, and cannot use a named server with it.
 pub(super) fn needs_own_server(fixed_arguments: &[String], flags: &[String]) -> bool {
-    takes_own_server(fixed_arguments)
-        && !passes_either(OPENCODE_STANDALONE_FLAG, fixed_arguments, flags)
-        && !passes_either(NO_STANDALONE_FLAG, fixed_arguments, flags)
-        && !passes_either(OPENCODE_SERVER_FLAG, fixed_arguments, flags)
+    let (command, additions) = (options_of(fixed_arguments), options_of(flags));
+    takes_own_server(command)
+        && !passes_either(OPENCODE_STANDALONE_FLAG, command, additions)
+        && !passes_either(NO_STANDALONE_FLAG, command, additions)
+        && !passes_either(OPENCODE_SERVER_FLAG, command, additions)
 }
 
 /// Whether a server outside the session can do the work of the run: the person
-/// named one or switched the own one off, or the subcommand takes no such
-/// option. The office does not call such a session hidden.
+/// named one or switched the own one off, the subcommand takes no such option,
+/// or a `--` in the command puts the office's option behind it, where it is
+/// none. The office does not call such a session hidden.
 pub(super) fn works_outside_session(fixed_arguments: &[String], flags: &[String]) -> bool {
-    !takes_own_server(fixed_arguments)
-        || passes_either(OPENCODE_SERVER_FLAG, fixed_arguments, flags)
-        || passes_either(NO_STANDALONE_FLAG, fixed_arguments, flags)
-        || switches_own_server_off(fixed_arguments)
-        || switches_own_server_off(flags)
+    let (command, additions) = (options_of(fixed_arguments), options_of(flags));
+    command.len() < fixed_arguments.len()
+        || !takes_own_server(command)
+        || passes_either(OPENCODE_SERVER_FLAG, command, additions)
+        || passes_either(NO_STANDALONE_FLAG, command, additions)
+        || may_switch_own_server_off(command)
+        || may_switch_own_server_off(additions)
 }
 
-fn switches_own_server_off(arguments: &[String]) -> bool {
-    let attached = arguments.iter().filter_map(|argument| {
+/// The words that the program reads as options; after a `--` every word is
+/// text.
+pub(super) fn options_of(arguments: &[String]) -> &[String] {
+    let end = arguments
+        .iter()
+        .position(|argument| argument == END_OF_OPTIONS)
+        .unwrap_or(arguments.len());
+    &arguments[..end]
+}
+
+/// An attached value that is not a known "on" may switch the server off; the
+/// next word counts only when it is an "off", because it can be a folder.
+fn may_switch_own_server_off(arguments: &[String]) -> bool {
+    let is_one_of = |values: &[&str], word: &str| values.contains(&word.to_lowercase().as_str());
+    let attached_is_not_on = arguments.iter().any(|argument| {
         argument
-            .strip_prefix(OPENCODE_STANDALONE_FLAG)?
-            .strip_prefix('=')
+            .strip_prefix(OPENCODE_STANDALONE_FLAG)
+            .and_then(|rest| rest.strip_prefix('='))
+            .is_some_and(|value| !is_one_of(ON_VALUES, value))
     });
-    let following = arguments
+    let next_word_is_off = arguments
         .windows(2)
-        .filter(|pair| pair[0] == OPENCODE_STANDALONE_FLAG)
-        .map(|pair| pair[1].as_str());
-    attached
-        .chain(following)
-        .any(|value| OFF_VALUES.contains(&value))
+        .any(|pair| pair[0] == OPENCODE_STANDALONE_FLAG && is_one_of(OFF_VALUES, &pair[1]));
+    attached_is_not_on || next_word_is_off
 }
 
-fn takes_own_server(fixed_arguments: &[String]) -> bool {
-    subcommand_of(fixed_arguments)
+fn takes_own_server(command: &[String]) -> bool {
+    subcommand_of(command)
         .is_none_or(|subcommand| SUBCOMMANDS_WITH_OWN_SERVER.contains(&subcommand))
 }
 
-fn passes_either(option: &str, fixed_arguments: &[String], flags: &[String]) -> bool {
-    passes_option(fixed_arguments, &[option]) || passes_option(flags, &[option])
+fn passes_either(option: &str, command: &[String], additions: &[String]) -> bool {
+    passes_option(command, &[option]) || passes_option(additions, &[option])
 }
 
 #[cfg(test)]
