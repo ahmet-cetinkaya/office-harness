@@ -1,8 +1,8 @@
 ---
-status: approved
+status: completed
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-23
-spec: specs/changes/active/0102-session-rename/SPEC.md
+spec: specs/changes/archive/0102-session-rename/SPEC.md
 commits: per-task
 ---
 
