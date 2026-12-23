@@ -17,7 +17,7 @@ Requirement completeness:
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized, and failure inputs.
 - [x] Key entities: none, no data is added.
 - [x] Changes to existing behavior include `PRESERVED` statements (7).
-- [x] Assumptions (A1 to A16) and the dependency on 0098 are listed.
+- [x] Assumptions (A1 to A17) and the dependency on 0098 are listed.
 - [x] Scope is bounded by explicit out-of-scope entries.
 
 Readiness:
@@ -39,7 +39,7 @@ Readiness:
 - "Only when the form needs it" could mean at each opening of a form. FR-006 ties it to opening a list or Refresh.
 - A list got with the variables of one agent could show for another. FR-006 and A4 keep lists apart by program and environment.
 - Opening a list could run code of a cloned project folder. FR-007 runs each list command in the home folder, and the list says what it leaves out.
-- `opencode models` would leave a background service with the variables of one agent. The list command has `--standalone`, and FR-007 leaves no process.
+- `opencode models` would leave a background service with the variables of one agent. The list command has `--standalone`, and FR-007 ends what is left of its process group. A17 names what can survive.
 - "The last option" is wrong for Codex, where `-m` wins over a later `-c model=`, and for Pi, where `--thinking` wins over a level in the name. Terms define the option that counts.
 - A chosen model would switch the sign-in check off. 0019/FR-010 no longer counts such an option as an own argument.
 - A name in a list could carry an option or a quotation mark into the arguments. FR-004 leaves such a name out.
