@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use agent_domain::entities::Agent;
 use agent_domain::value_objects::SystemPrompt;
-use kernel::{AgentId, TextRedactor};
+use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, Briefings, SystemPromptWrite};
 use crate::common::lookup::{refuse_archived, require_agent};
@@ -29,7 +30,7 @@ pub struct SetSystemPromptHandler {
     agents: Arc<dyn AgentStore>,
     briefings: Arc<dyn Briefings>,
     journal: ActionJournal,
-    redactor: Arc<dyn TextRedactor>,
+    gate: BriefingTextGate,
 }
 
 impl SetSystemPromptHandler {
@@ -38,17 +39,18 @@ impl SetSystemPromptHandler {
         agents: Arc<dyn AgentStore>,
         briefings: Arc<dyn Briefings>,
         journal: ActionJournal,
-        redactor: Arc<dyn TextRedactor>,
+        gate: BriefingTextGate,
     ) -> Self {
         Self {
             agents,
             briefings,
             journal,
-            redactor,
+            gate,
         }
     }
 
-    /// Stores `text` as the custom system prompt. A text equal to the text in
+    /// Stores `text` as the custom system prompt, each stored secret value in
+    /// it replaced (0096/FR-001). A text equal to the text in
     /// use is kept and recorded, like any other save.
     ///
     /// # Errors
@@ -60,9 +62,11 @@ impl SetSystemPromptHandler {
         agent_id: AgentId,
         text: &str,
     ) -> Result<SystemPromptSaved, ApplicationError> {
+        let held = self.gate.hold();
         let mut agent = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&agent)?;
-        let system_prompt = SystemPrompt::parse(text)?;
+        let typed = SystemPrompt::parse(text)?;
+        let system_prompt = SystemPrompt::parse(&held.replaced(typed.as_str()))?;
         // Read before the write: once the custom text is stored, the default
         // of a CEO is no longer read from the guide.
         let default_text = self.briefings.default_system_prompt(agent_id)?;
@@ -81,7 +85,7 @@ impl SetSystemPromptHandler {
             .as_ref()
             .map(SystemPrompt::as_str)
             .or(default_text.as_deref());
-        let detail = change_detail(before, Some(system_prompt.as_str()), &*self.redactor);
+        let detail = change_detail(before, Some(system_prompt.as_str()), held.redactor());
         agent.system_prompt = Some(system_prompt);
         self.journal.record_detailed(
             agent_id,

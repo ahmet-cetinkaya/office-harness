@@ -68,6 +68,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Security
 
+- A stored secret value no longer stays in a CEO guide, a system prompt, or a persona: the office stores `[secret NAME]` in its place, when you save the text and again when you save, replace, or delete a secret. The value does not come back into the text, also when it is a common word. If you replaced or deleted a secret before this version, check these texts once. A secret can be deleted only while the secret store is open.
 - The server accepts only local clients that hold the office token, and it keeps its files readable by your user only.
 - The app never writes the configuration files of the CLIs that it runs.
 - On Windows, a link or a mapped drive in a path that an agent chooses no longer makes the server contact another computer. A working folder that you put on a share works as before.

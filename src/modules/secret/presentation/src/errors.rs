@@ -16,8 +16,9 @@ pub(crate) fn code_of(error: &SecretServiceError) -> ErrorCode {
         | SecretServiceError::NotGranted
         | SecretServiceError::ConfirmCountDiffers { .. } => ErrorCode::Conflict,
         SecretServiceError::Locked(_) => ErrorCode::Refused,
-        SecretServiceError::CannotRead { .. } | SecretServiceError::Storage { .. } => {
-            ErrorCode::Internal
-        }
+        SecretServiceError::OnlyTextsChanged { cause, .. } => code_of(cause),
+        SecretServiceError::CannotRead { .. }
+        | SecretServiceError::TextsNotChanged { .. }
+        | SecretServiceError::Storage { .. } => ErrorCode::Internal,
     }
 }

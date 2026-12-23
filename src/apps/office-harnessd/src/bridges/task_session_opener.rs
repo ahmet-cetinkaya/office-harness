@@ -249,7 +249,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
             task_id: request.task_id,
             task_name: request.task_name,
             delivery_id,
-            run_had_no_input: self.services.person_input.had_no_input(request.target),
+            run_had_no_input: self.services.person_input.had_no_typing(request.target),
             retry_after: request.retry_after,
         });
         match opening {
@@ -313,7 +313,7 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
     /// exist already: the tracking keeps it, so the id is not lost (US4
     /// scenario 5).
     fn before_submit(&self, target: AgentId, opened: &OpenedTaskSession) {
-        if !self.services.person_input.had_no_input(target) {
+        if !self.services.person_input.had_no_typing(target) {
             return;
         }
         if let Some(run_id) = SessionId::from_uuid_text(&opened.run_id) {

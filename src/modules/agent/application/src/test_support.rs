@@ -40,6 +40,7 @@ use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::briefing_start::PlannedBriefing;
+use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::hook_options_gate::StatusOptionsOffer;
 use crate::common::interfaces::{
@@ -1631,6 +1632,7 @@ impl Office {
             self.settings.clone(),
             self.journal(),
             self.machine_id,
+            unreplaced_texts(),
         )
     }
 
@@ -1767,7 +1769,7 @@ impl Office {
 
     #[must_use]
     pub fn set_persona(&self) -> SetPersonaHandler {
-        SetPersonaHandler::new(self.agents.clone(), self.journal())
+        SetPersonaHandler::new(self.agents.clone(), self.journal(), unreplaced_texts())
     }
 
     #[must_use]
@@ -1781,7 +1783,7 @@ impl Office {
             self.agents.clone(),
             self.briefings.clone(),
             self.journal(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         )
     }
 
@@ -1791,7 +1793,7 @@ impl Office {
             self.agents.clone(),
             self.briefings.clone(),
             self.journal(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         )
     }
 
@@ -2169,5 +2171,65 @@ impl crate::common::interfaces::TaskStore for MemoryTasks {
 
     fn open_deliveries(&self) -> Result<Vec<agent_domain::entities::TaskDelivery>, PortError> {
         Ok(Vec::new())
+    }
+}
+
+/// The gate of an office that stores no secret.
+#[must_use]
+pub fn unreplaced_texts() -> BriefingTextGate {
+    BriefingTextGate::new(Arc::new(kernel::NoRedaction))
+}
+
+/// Replaces one value until a change of the secret makes it forget it. The
+/// change starts at the first replacement, on a thread of its own that takes
+/// the gate as a secret request does, so a writer that does not hold the gate
+/// to the end of its record shows the value there (0096 D1).
+pub struct ForgettingRedactor {
+    value: &'static str,
+    gate: std::sync::OnceLock<BriefingTextGate>,
+    is_forgotten: Arc<AtomicBool>,
+    has_begun: AtomicBool,
+}
+
+/// How long the change of the secret has to get past a gate that is open.
+const CHANGE_TIME: std::time::Duration = std::time::Duration::from_millis(100);
+
+impl ForgettingRedactor {
+    /// The redactor and its gate.
+    #[must_use]
+    pub fn gate_of(value: &'static str) -> BriefingTextGate {
+        let redactor = Arc::new(Self {
+            value,
+            gate: std::sync::OnceLock::new(),
+            is_forgotten: Arc::default(),
+            has_begun: AtomicBool::new(false),
+        });
+        let gate = BriefingTextGate::new(redactor.clone());
+        let _ = redactor.gate.set(gate.clone());
+        gate
+    }
+}
+
+impl kernel::TextRedactor for ForgettingRedactor {
+    fn redact_text(&self, text: &str) -> String {
+        if let Some(gate) = self.gate.get()
+            && !self.has_begun.swap(true, Ordering::SeqCst)
+        {
+            let gate = gate.clone();
+            let is_forgotten = Arc::clone(&self.is_forgotten);
+            std::thread::spawn(move || {
+                let _held = gate.hold_for_values();
+                is_forgotten.store(true, Ordering::SeqCst);
+            });
+            std::thread::sleep(CHANGE_TIME);
+        }
+        if self.is_forgotten.load(Ordering::SeqCst) {
+            return text.to_owned();
+        }
+        text.replace(self.value, "[secret API_KEY]")
+    }
+
+    fn stream(&self) -> Box<dyn kernel::StreamRedactor> {
+        kernel::NoRedaction.stream()
     }
 }

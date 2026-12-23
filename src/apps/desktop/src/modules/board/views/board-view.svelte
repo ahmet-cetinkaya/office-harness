@@ -7,6 +7,7 @@
   import { ConfirmDialog } from "../../agent";
   import BoardAnnouncer from "../components/board-announcer.svelte";
   import BoardColumn from "../components/board-column.svelte";
+  import BoardColumns from "../components/board-columns.svelte";
   import CardPage from "../components/card-page.svelte";
   import CardForm from "../components/card-form.svelte";
   import {
@@ -312,7 +313,10 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+<section
+  aria-labelledby={HEADING_ID}
+  class="flex min-h-0 flex-1 flex-col gap-3"
+>
   <div
     class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
   >
@@ -364,11 +368,7 @@
   {/if}
 
   <!-- A focus change anywhere in the board ends or keeps the focus rule. -->
-  <div
-    role="presentation"
-    onfocusin={trackFocus}
-    class="grid grid-cols-1 gap-2 md:grid-cols-4"
-  >
+  <BoardColumns onfocusin={trackFocus}>
     {#each COLUMNS as column (column.status)}
       <BoardColumn
         {column}
@@ -389,7 +389,7 @@
         ondrop={moveKeepingFocus}
       />
     {/each}
-  </div>
+  </BoardColumns>
 </section>
 
 <!-- A modal dialog hides the page behind it from a screen reader, so the one

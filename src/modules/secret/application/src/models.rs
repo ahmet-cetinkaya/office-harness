@@ -57,3 +57,11 @@ pub struct ReadAnswer {
     pub value: SecretValue,
     pub version: SecretVersion,
 }
+
+/// The outcome of a change of a secret, and how many stored texts of the
+/// office it rewrote first (0096/FR-002).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed<T> {
+    pub outcome: T,
+    pub changed_texts: usize,
+}

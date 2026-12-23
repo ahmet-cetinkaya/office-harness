@@ -688,11 +688,11 @@ async fn an_answer_to_a_wait_without_a_report_is_accepted_without_a_quote() {
 async fn a_send_moves_no_idle_since_moment_and_sets_no_person_input() {
     let mut world = World::open(AgentStatus::Working).await;
     let input = world.services().terminal.person_input.clone();
-    assert!(input.had_no_input(world.agent_id()));
+    assert!(input.had_no_typing(world.agent_id()));
 
     world.answer(ANSWER_TEXT).await;
 
-    assert!(input.had_no_input(world.agent_id()));
+    assert!(input.had_no_typing(world.agent_id()));
     assert_eq!(input.since_last_input(world.agent_id()), None);
     world.stop().await;
 }

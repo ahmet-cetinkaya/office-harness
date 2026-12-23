@@ -578,6 +578,8 @@
         aria-label={shownFileItem?.label ?? VIEW_NAMES[shownView]}
         class="min-w-0 flex-1 {shownFileItem?.tab.kind === 'workspace'
           ? 'flex min-h-0 flex-col p-4'
+          : ''} {shownFileItem === null && shownView === 'tasks'
+          ? 'flex min-h-0 flex-col'
           : ''}"
       >
         {#if shownFileItem !== null && shownFileItem.tab.kind === "file"}
