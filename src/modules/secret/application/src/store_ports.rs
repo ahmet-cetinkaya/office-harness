@@ -153,6 +153,14 @@ impl From<StoreError> for crate::SecretServiceError {
 /// The stored texts of the office that reach an agent (0096). A change of a
 /// secret replaces the values in them before it changes the secret.
 pub trait SecretTexts: Send + Sync {
+    /// Holds the texts: until the answer drops, nobody else writes one or
+    /// records a change of one. No caller waits for a program or a person
+    /// while it holds them, such as for a keyring to be unlocked.
+    fn hold(&self) -> Box<dyn HeldSecretTexts + '_>;
+}
+
+/// The texts while they are held.
+pub trait HeldSecretTexts {
     /// Replaces each value that `redactor` knows in every text, all or none,
     /// and answers how many texts changed.
     ///

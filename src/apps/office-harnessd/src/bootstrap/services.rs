@@ -324,11 +324,12 @@ pub fn start_with(
         Arc::clone(&agent_bridge_store),
         redactor,
         Arc::new(StoredTextsBridge::new(
+            agent.briefing_texts.clone(),
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
             events.clone(),
-            storage_alerts.clone(),
+            (storage_alerts.clone(), log.clone()),
         )),
     );
     agent

@@ -310,18 +310,19 @@ impl CreateAgentHandler {
     }
 
     /// Stores the agent with its persona as the gate lets it be stored; the
-    /// gate stays held until the insert is done.
+    /// gate stays held until the insert is done. An agent with no persona has
+    /// no briefing text to store, so it does not wait for the gate.
     fn insert_with_persona(
         &self,
         agent: &mut Agent,
         numbered_from: Option<&str>,
         persona: Option<&str>,
     ) -> Result<(), ApplicationError> {
+        let Some(text) = persona else {
+            return self.insert_agent(agent, numbered_from);
+        };
         let held = self.gate.hold();
-        agent.persona = persona
-            .map(|text| storable_persona(text, &held))
-            .transpose()?
-            .flatten();
+        agent.persona = storable_persona(text, &held)?;
         self.insert_agent(agent, numbered_from)
     }
 

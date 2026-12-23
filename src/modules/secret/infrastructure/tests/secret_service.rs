@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex};
 use kernel::{AgentId, TextRedactor, Timestamp};
 use rusqlite::Connection;
 use secret_application::{
-    AgentDirectory, SecretClock, SecretPorts, SecretRedactor, SecretService, SecretServiceError,
-    SecretStore, SecretTexts, StoreError, StoreKeyVault, StoreState, StoredSecret, VaultError,
+    AgentDirectory, HeldSecretTexts, SecretClock, SecretPorts, SecretRedactor, SecretService,
+    SecretServiceError, SecretStore, SecretTexts, StoreError, StoreKeyVault, StoreState,
+    StoredSecret, VaultError,
 };
 use secret_domain::{
     Custody, LockedReason, MAX_SECRETS, SealedRecord, SecretId, SecretName, SecretValue,
@@ -90,6 +91,12 @@ struct Texts {
 }
 
 impl SecretTexts for Texts {
+    fn hold(&self) -> Box<dyn HeldSecretTexts + '_> {
+        Box::new(self)
+    }
+}
+
+impl HeldSecretTexts for &Texts {
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
         if self.fails.load(Ordering::SeqCst) {
             return Err("the disk is full".to_owned());
@@ -862,6 +869,22 @@ fn a_store_that_locks_during_a_save_takes_no_known_value_away() {
             .redact_text(&format!("{MARKER} {NEW_MARKER}")),
         "[secret FIRST_KEY] [secret OTHER_KEY]"
     );
+}
+
+#[test]
+fn a_secret_that_no_longer_opens_keeps_its_known_value_replaced() {
+    let office = office();
+    save(&office, "FIRST_KEY", MARKER);
+    let connection = Connection::open(office.folder.path().join("office.db")).expect("open");
+    connection
+        .execute("UPDATE secret_secrets SET sealed = x'00'", [])
+        .expect("damage");
+
+    save(&office, "OTHER_KEY", NEW_MARKER);
+    assert_eq!(office.redactor.redact_text(MARKER), "[secret FIRST_KEY]");
+
+    office.service.delete(&name("FIRST_KEY")).expect("delete");
+    assert_eq!(office.redactor.redact_text(MARKER), MARKER);
 }
 
 #[test]

@@ -10,11 +10,16 @@
 mod support;
 
 use std::fs;
+use std::io::Write as _;
 use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
 
 use office_harnessd::server::ServerOptions;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use tokio::time::timeout;
+
 use support::office_client::{Client, Leave, Office, error_text};
 use support::secret_agents::{contains, data_folder_bytes, running_agent, save};
 
@@ -275,6 +280,18 @@ async fn a_store_that_opens_after_a_locked_start_counts_at_the_first_save() {
     office.serving.stop().await;
 }
 
+/// The result that the action record shows for the last change of a secret.
+fn last_secret_change_result(office: &Office) -> String {
+    database(office)
+        .query_row(
+            "SELECT result FROM audit_actions WHERE action = 'secret_change' \
+             ORDER BY id DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .expect("a recorded change")
+}
+
 /// Makes each write of a secret fail, as a full disk does.
 const FAILING_SECRETS: &str = "\
     CREATE TRIGGER no_insert BEFORE INSERT ON secret_secrets \
@@ -320,7 +337,11 @@ async fn a_secret_that_fails_after_the_texts_changed_is_told_and_the_repeat_ends
             "{failed}"
         );
         assert!(!message.contains(VALUE));
-        assert!(recorded_details(&office).contains(&message));
+        let recorded = last_secret_change_result(&office);
+        assert!(
+            recorded.contains(&format!("{change} {NAME} failed: {message}")),
+            "{recorded}"
+        );
         assert!(
             stored_texts(&office)
                 .iter()
@@ -365,4 +386,55 @@ async fn the_start_settings_of_an_agent_stay_as_typed() {
     assert_eq!(stored.0, command);
     assert_eq!(stored.1.matches(VALUE).count(), 3, "{}", stored.1);
     office.serving.stop().await;
+}
+
+/// An OS keyring can wait for the person to unlock it. A named pipe in place
+/// of the key file waits in the same way until somebody writes the key.
+#[tokio::test]
+async fn no_text_and_no_new_agent_waits_while_the_store_key_waits_for_the_person() {
+    const LONGEST_WAIT: Duration = Duration::from_secs(20);
+    for change in ["save", "delete", "reset"] {
+        let office = Office::open().await;
+        let mut client = office.client().await;
+        assert_eq!(save(&mut client, NAME, VALUE).await["ok"], true);
+        let key_path = office.serving.office.config.secret_key_path();
+        let key = fs::read(&key_path).expect("key");
+        fs::remove_file(&key_path).expect("remove the key file");
+        let made = Command::new("mkfifo").arg(&key_path).status();
+        assert!(made.expect("mkfifo").success());
+        let (kind, fields) = match change {
+            "save" => ("secret.set", json!({"name": NAME, "value": NEW_VALUE})),
+            "delete" => ("secret.delete", json!({"name": NAME})),
+            _ => ("secret.reset", json!({"confirm_count": 1})),
+        };
+        let waiting = client.send(kind, fields).await;
+        // Opening the pipe for writing succeeds once the server reads it.
+        let pipe_path = key_path.clone();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        tokio::task::spawn_blocking(move || {
+            let _ = sender.send(fs::OpenOptions::new().write(true).open(pipe_path));
+        });
+        let mut pipe = timeout(LONGEST_WAIT, receiver)
+            .await
+            .expect("the request reads the key")
+            .expect("answer")
+            .expect("pipe");
+
+        let mut other = office.client().await;
+        timeout(LONGEST_WAIT, saved_in_four_ways(&mut other, &office))
+            .await
+            .expect("the texts and the create do not wait");
+        assert_all_replaced(&office, 4);
+
+        // The key is written once: a second question would wait for ever.
+        pipe.write_all(&key).expect("key");
+        drop(pipe);
+        let answer = timeout(LONGEST_WAIT, client.answer_of(waiting))
+            .await
+            .expect("the person is asked once");
+        assert_eq!(answer["ok"], true, "{change}: {answer}");
+        assert_all_replaced(&office, 4);
+        fs::remove_file(&key_path).ok();
+        office.serving.stop().await;
+    }
 }

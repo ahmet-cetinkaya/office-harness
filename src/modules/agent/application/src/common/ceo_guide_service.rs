@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use agent_domain::services::{DEFAULT_CEO_GUIDE, DEFAULT_CEO_GUIDE_VERSION};
 use agent_domain::value_objects::CeoGuideText;
-use kernel::{Actor, visible_lines, visible_text};
+use kernel::{Actor, TextRedactor, redactor_of_now, visible_lines, visible_text};
 
 use crate::common::briefing_text_gate::{BriefingTextGate, HeldBriefingTexts};
 use crate::common::errors::ApplicationError;
@@ -59,7 +59,10 @@ impl CeoGuideService {
     /// # Errors
     /// `Storage` when the saved guide cannot be read.
     pub fn view(&self) -> Result<CeoGuideView, ApplicationError> {
-        Ok(self.view_of(self.store.find()?.as_ref()))
+        // Taken before the read, so a secret that is deleted in between does
+        // not show its old value (0096 D10).
+        let redactor = redactor_of_now(self.gate.redactor());
+        Ok(view_of(self.store.find()?.as_ref(), &*redactor))
     }
 
     /// Saves `text` as the guide of the office with the current version of
@@ -79,7 +82,7 @@ impl CeoGuideService {
             saved.text == text.as_str() && saved.default_version == DEFAULT_CEO_GUIDE_VERSION
         });
         if unchanged {
-            return Ok(self.view_of(before.as_ref()));
+            return Ok(view_of(before.as_ref(), held.redactor()));
         }
         let saved = StoredCeoGuide {
             text: text.as_str().to_owned(),
@@ -88,7 +91,7 @@ impl CeoGuideService {
         };
         self.store.save(&saved)?;
         self.record_change(&held, before.as_ref(), Some(&saved))?;
-        Ok(self.view_of(Some(&saved)))
+        Ok(view_of(Some(&saved), held.redactor()))
     }
 
     /// Removes the saved guide, so every CEO gets the default again. A reset
@@ -99,29 +102,11 @@ impl CeoGuideService {
     pub fn reset(&self) -> Result<CeoGuideView, ApplicationError> {
         let held = self.gate.hold();
         let Some(before) = self.store.find()? else {
-            return Ok(self.view_of(None));
+            return Ok(view_of(None, held.redactor()));
         };
         self.store.delete()?;
         self.record_change(&held, Some(&before), None)?;
-        Ok(self.view_of(None))
-    }
-
-    fn view_of(&self, saved: Option<&StoredCeoGuide>) -> CeoGuideView {
-        let text = saved.map_or(DEFAULT_CEO_GUIDE, |guide| guide.text.as_str());
-        CeoGuideView {
-            source: saved.map_or(CeoGuideOrigin::Default, |_| CeoGuideOrigin::Custom),
-            text: self.shown(text),
-            length: text.chars().count(),
-            saved_at: saved.map(|guide| guide.saved_at),
-            has_newer_default: saved
-                .is_some_and(|guide| guide.default_version < DEFAULT_CEO_GUIDE_VERSION),
-            default_text: self.shown(DEFAULT_CEO_GUIDE),
-        }
-    }
-
-    /// The text with each stored secret value replaced, in visible form.
-    fn shown(&self, text: &str) -> String {
-        visible_lines(&self.gate.redactor().redact_text(text))
+        Ok(view_of(None, held.redactor()))
     }
 
     fn record_change(
@@ -144,6 +129,21 @@ impl CeoGuideService {
             at: self.clock.now(),
         })?;
         Ok(())
+    }
+}
+
+fn view_of(saved: Option<&StoredCeoGuide>, redactor: &dyn TextRedactor) -> CeoGuideView {
+    // Each stored secret value replaced, in visible form.
+    let shown = |text: &str| visible_lines(&redactor.redact_text(text));
+    let text = saved.map_or(DEFAULT_CEO_GUIDE, |guide| guide.text.as_str());
+    CeoGuideView {
+        source: saved.map_or(CeoGuideOrigin::Default, |_| CeoGuideOrigin::Custom),
+        text: shown(text),
+        length: text.chars().count(),
+        saved_at: saved.map(|guide| guide.saved_at),
+        has_newer_default: saved
+            .is_some_and(|guide| guide.default_version < DEFAULT_CEO_GUIDE_VERSION),
+        default_text: shown(DEFAULT_CEO_GUIDE),
     }
 }
 

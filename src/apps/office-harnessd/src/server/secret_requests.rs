@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use agent_application::common::briefing_text_gate::BriefingTextGate;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::AgentAction;
@@ -19,8 +18,6 @@ use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::SecretJournal;
 
-/// The requests that change which values the office replaces.
-const VALUE_CHANGES: [&str; 3] = ["secret.set", "secret.delete", "secret.reset"];
 const READ_CAUSE: &str = "read";
 
 /// Runs the secret requests: the person's `secret.*` requests on the user
@@ -36,7 +33,6 @@ pub struct SecretGateway {
     holds: Arc<HoldService>,
     tree: Arc<TreeQuery>,
     redactor: Arc<SecretRedactor>,
-    briefing_texts: BriefingTextGate,
     alerts: StorageAlerts,
 }
 
@@ -47,11 +43,10 @@ impl SecretGateway {
         journal: SecretJournal,
         events: EventHub,
         guards: (Arc<HoldService>, Arc<TreeQuery>),
-        values: (Arc<SecretRedactor>, BriefingTextGate),
+        redactor: Arc<SecretRedactor>,
         alerts: StorageAlerts,
     ) -> Self {
         let (holds, tree) = guards;
-        let (redactor, briefing_texts) = values;
         let gateway = Self {
             service,
             journal,
@@ -59,7 +54,6 @@ impl SecretGateway {
             holds,
             tree,
             redactor,
-            briefing_texts,
             alerts,
         };
         gateway.learn_values();
@@ -76,7 +70,7 @@ impl SecretGateway {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || {
-            let handled = gateway.answer_held(request);
+            let handled = answer_user_request(&gateway.service, request);
             gateway.finish(handled)
         })
         .await
@@ -89,7 +83,7 @@ impl SecretGateway {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || {
-            let handled = gateway.answer_held(request);
+            let handled = answer_user_request(&gateway.service, request);
             gateway.finish_changed_by(handled, Actor::Agent(caller))
         })
         .await
@@ -185,16 +179,6 @@ impl SecretGateway {
         self.finish(answer_get(&self.service, caller, request))
     }
 
-    /// Answers a user request. One that changes the values holds the gate of
-    /// the briefing texts until the office replaces the new values, so no text
-    /// is stored or recorded between the two steps (0096/FR-002).
-    fn answer_held(&self, request: Request) -> Handled {
-        let _held = VALUE_CHANGES
-            .contains(&request.kind.as_str())
-            .then(|| self.briefing_texts.hold_for_values());
-        answer_user_request(&self.service, request)
-    }
-
     /// Records what the request said to record, tells the clients, and
     /// returns the answer.
     fn finish(&self, handled: Handled) -> Response {
@@ -218,10 +202,8 @@ impl SecretGateway {
         handled.response
     }
 
-    /// Gives the redactor the values that open now (FR-012), under the gate,
-    /// so an older set never replaces a newer one (0096 D8).
+    /// Gives the redactor the values that open now (FR-012).
     fn learn_values(&self) {
-        let _held = self.briefing_texts.hold_for_values();
         if let Err(error) = self.service.learn_values() {
             self.alerts.report_disk_failure(&error.to_string());
         }

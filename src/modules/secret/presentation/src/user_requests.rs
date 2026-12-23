@@ -34,8 +34,9 @@ struct Failure {
 
 impl Failure {
     /// The refusal goes into the record and to the clients only when texts
-    /// changed: any other failed request changed nothing.
-    fn into_handled(self, id: u32) -> Handled {
+    /// changed: any other failed request changed nothing. `attempt` names the
+    /// request and its secret in the record.
+    fn into_handled(self, id: u32, attempt: &str) -> Handled {
         let response = Response::failure(id, self.code, self.message.clone());
         if !self.has_changed_texts {
             return Handled::answer(response);
@@ -44,7 +45,8 @@ impl Failure {
             response,
             entry: Some(JournalEntry::Change {
                 target: None,
-                text: self.message,
+                text: format!("{attempt} failed: {}", self.message),
+                failed: true,
             }),
             event: Some(ChangeEvent {
                 cause: TEXTS_CHANGED_CAUSE,
@@ -73,9 +75,25 @@ pub fn answer_user_request(service: &SecretService, mut request: Request) -> Han
         return Handled::answer(Response::failure(request.id, ErrorCode::Invalid, message));
     }
     let id = request.id;
+    let attempt = attempt_of(&request);
     match run(service, &mut request) {
         Ok(handled) => handled,
-        Err(failure) => failure.into_handled(id),
+        Err(failure) => failure.into_handled(id, &attempt),
+    }
+}
+
+/// The request and its secret in the words of the record, such as
+/// `delete API_KEY`.
+fn attempt_of(request: &Request) -> String {
+    let action = match request.kind.as_str() {
+        "secret.set" => "save",
+        "secret.delete" => "delete",
+        "secret.reset" => "reset",
+        other => other,
+    };
+    match name_field(&request.fields) {
+        Ok(name) => format!("{action} {name}"),
+        Err(_) => action.to_owned(),
     }
 }
 
@@ -253,6 +271,7 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
         entry: Some(JournalEntry::Change {
             target: None,
             text: with_texts(&message, reset.changed_texts),
+            failed: false,
         }),
         event: Some(event),
     })
@@ -272,7 +291,11 @@ fn changed(
 ) -> Handled {
     Handled {
         response: Response::success(id, result),
-        entry: Some(JournalEntry::Change { target, text }),
+        entry: Some(JournalEntry::Change {
+            target,
+            text,
+            failed: false,
+        }),
         event: Some(event),
     }
 }

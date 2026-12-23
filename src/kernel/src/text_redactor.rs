@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::sync::Arc;
+
 /// Replaces what must not be stored or sent, in text and in a stream of
 /// output bytes (0026/FR-012). A module takes the trait, so it never names the
 /// module that knows what to replace.
@@ -26,6 +28,14 @@ pub trait TextRedactor: Send + Sync {
     /// A redactor for one stream of output, which keeps what it needs between
     /// chunks, so an occurrence split across two chunks is still replaced.
     fn stream(&self) -> Box<dyn StreamRedactor>;
+}
+
+/// `redactor` as it is now: what it replaces does not change any more.
+#[must_use]
+pub fn redactor_of_now(redactor: &Arc<dyn TextRedactor>) -> Arc<dyn TextRedactor> {
+    redactor
+        .snapshot()
+        .map_or_else(|| Arc::clone(redactor), Arc::from)
 }
 
 /// One output stream. It may hold back the end of a chunk while that end could

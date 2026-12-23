@@ -8,7 +8,7 @@ use agent_domain::services::{
     who_am_i,
 };
 use agent_domain::value_objects::AgentCommand;
-use kernel::{AgentId, TextRedactor};
+use kernel::{AgentId, TextRedactor, redactor_of_now};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{BriefingFactsSource, Briefings, GivenBriefingStore};
@@ -46,9 +46,7 @@ impl BriefingService {
     /// facts, so a secret that changes in between cannot show its old value
     /// (0096 D10).
     fn redactor_of_now(&self) -> Arc<dyn TextRedactor> {
-        self.redactor
-            .snapshot()
-            .map_or_else(|| Arc::clone(&self.redactor), Arc::from)
+        redactor_of_now(&self.redactor)
     }
 
     /// The briefing the office would give the agent now.

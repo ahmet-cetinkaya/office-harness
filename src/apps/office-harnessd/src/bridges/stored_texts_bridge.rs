@@ -6,7 +6,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use agent_application::common::briefing_text_gate::SecretValuesSource;
+use agent_application::common::briefing_text_gate::{
+    BriefingTextGate, HeldBriefingTexts, SecretValuesSource,
+};
 use agent_application::common::interfaces::AgentStore;
 use agent_application::common::models::ChangedBriefingTexts;
 use agent_infrastructure::persistence::{
@@ -14,9 +16,9 @@ use agent_infrastructure::persistence::{
 };
 use agent_presentation::{AgentHandlers, definition_changed_event, system_prompt_changed_event};
 use kernel::{AgentId, TextRedactor};
-use secret_application::{SecretRedactor, SecretService, SecretTexts};
+use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
-use crate::bootstrap::StorageAlerts;
+use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
 /// How long a save of a text waits for the store to open (0026/SC-007). An
@@ -27,30 +29,35 @@ const OPEN_LIMIT: Duration = Duration::from_secs(1);
 /// every client which agents changed (D7). No event holds a text of its own
 /// making: it carries the agent as the store has it after the change.
 pub struct StoredTextsBridge {
+    gate: BriefingTextGate,
     texts: BriefingTextRepository,
     upkeep: MaintenanceRepository,
     agents: Arc<dyn AgentStore>,
     handlers: Arc<AgentHandlers>,
     events: EventHub,
     alerts: StorageAlerts,
+    log: ServerLog,
 }
 
 impl StoredTextsBridge {
     #[must_use]
     pub fn new(
+        gate: BriefingTextGate,
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
         events: EventHub,
-        alerts: StorageAlerts,
+        (alerts, log): (StorageAlerts, ServerLog),
     ) -> Self {
         Self {
+            gate,
             texts: BriefingTextRepository::new(connection.clone()),
             upkeep: MaintenanceRepository::new(connection.clone()),
             agents,
             handlers,
             events,
             alerts,
+            log,
         }
     }
 
@@ -60,9 +67,10 @@ impl StoredTextsBridge {
     fn drop_old_texts(&self) {
         match self.upkeep.truncate_write_log() {
             Ok(WriteLogCheckpoint::Truncated) => {}
-            Ok(WriteLogCheckpoint::Busy) => self.alerts.report_disk_failure(
-                "a reader kept old texts in the write log until the next start",
-            ),
+            // The disk is fine, so the person gets no alert.
+            Ok(WriteLogCheckpoint::Busy) => self
+                .log
+                .error("a reader kept old texts in the write log until the next start"),
             Err(error) => self.alerts.report_disk_failure(&error.to_string()),
         }
     }
@@ -91,14 +99,29 @@ impl StoredTextsBridge {
 }
 
 impl SecretTexts for StoredTextsBridge {
+    fn hold(&self) -> Box<dyn HeldSecretTexts + '_> {
+        Box::new(HeldStoredTexts {
+            bridge: self,
+            _gate: self.gate.hold_for_values(),
+        })
+    }
+}
+
+struct HeldStoredTexts<'bridge> {
+    bridge: &'bridge StoredTextsBridge,
+    _gate: HeldBriefingTexts<'bridge>,
+}
+
+impl HeldSecretTexts for HeldStoredTexts<'_> {
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
         let changed = self
+            .bridge
             .texts
             .replace_all(&|text| redactor.redact_text(text))
             .map_err(|error| error.to_string())?;
         if changed.count() > 0 {
-            self.drop_old_texts();
-            self.publish(&changed);
+            self.bridge.drop_old_texts();
+            self.bridge.publish(&changed);
         }
         Ok(changed.count())
     }
@@ -132,17 +155,27 @@ impl SecretValuesBridge {
     }
 }
 
+/// The question to the store that is open; its end lets the next save ask
+/// again, also when the thread that asks panics.
+struct OpenQuestion(Arc<AtomicBool>);
+
+impl Drop for OpenQuestion {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 impl SecretValuesSource for SecretValuesBridge {
     fn learn_when_unknown(&self) {
         if !self.redactor.knows_no_value() || self.is_asking.swap(true, Ordering::SeqCst) {
             return;
         }
         let service = Arc::clone(&self.service);
-        let is_asking = Arc::clone(&self.is_asking);
+        let question = OpenQuestion(Arc::clone(&self.is_asking));
         let (sender, answer) = mpsc::channel();
         thread::spawn(move || {
             let opened = service.open_all();
-            is_asking.store(false, Ordering::SeqCst);
+            drop(question);
             // An answer after the limit has no reader and is dropped: a
             // secret may have changed since. The next save asks again.
             let _ = sender.send(opened);

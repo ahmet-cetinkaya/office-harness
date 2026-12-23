@@ -20,6 +20,6 @@ pub use provision::{load_store_key, provision_store_key};
 pub use redactor::SecretRedactor;
 pub use service::{SecretPorts, SecretService};
 pub use store_ports::{
-    AgentDirectory, SecretClock, SecretStore, SecretTexts, StoreError, StoreKeyGenerator,
-    StoredGrant, StoredSecret,
+    AgentDirectory, HeldSecretTexts, SecretClock, SecretStore, SecretTexts, StoreError,
+    StoreKeyGenerator, StoredGrant, StoredSecret,
 };

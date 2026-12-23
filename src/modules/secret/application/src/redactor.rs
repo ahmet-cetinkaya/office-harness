@@ -17,9 +17,13 @@ impl Pattern {
     fn of(name: &SecretName, value: &SecretValue) -> Self {
         Self {
             value: Zeroizing::new(value.reveal().as_bytes().to_vec()),
-            placeholder: format!("[secret {name}]").into_bytes(),
+            placeholder: placeholder_of(name),
         }
     }
+}
+
+fn placeholder_of(name: &SecretName) -> Vec<u8> {
+    format!("[secret {name}]").into_bytes()
 }
 
 type Patterns = Arc<Vec<Pattern>>;
@@ -44,17 +48,27 @@ impl SecretRedactor {
 
     /// Replaces the values the redactor knows.
     pub fn replace_all(&self, values: &[(SecretName, SecretValue)]) {
-        self.know_only(values.iter().map(|(name, value)| (name, value)));
+        self.know(values.iter().map(|(name, value)| (name, value)), &[]);
     }
 
-    /// As `replace_all`, for values that the caller keeps.
-    pub(crate) fn know_only<'values>(
+    /// Replaces the values the redactor knows by `values`, and keeps what it
+    /// knows of the `unreadable` secrets: they are still stored, so their
+    /// values still count (0096 D8).
+    pub(crate) fn know<'values>(
         &self,
         values: impl Iterator<Item = (&'values SecretName, &'values SecretValue)>,
+        unreadable: &[SecretName],
     ) {
+        let unreadable: Vec<_> = unreadable.iter().map(placeholder_of).collect();
+        let known = current(&self.patterns);
+        let still_stored = known
+            .iter()
+            .filter(|pattern| unreadable.contains(&pattern.placeholder))
+            .cloned();
         self.keep(
             values
                 .map(|(name, value)| Pattern::of(name, value))
+                .chain(still_stored)
                 .collect(),
         );
     }

@@ -792,3 +792,32 @@ fn a_create_by_the_default_path_leaves_the_approved_values_null() {
         .expect("settings");
     assert_eq!((settings.command, settings.folder), (None, None));
 }
+
+/// A change of a secret can hold the gate, and most agents have no persona.
+#[test]
+fn an_agent_with_no_persona_is_created_while_the_briefing_texts_are_held() {
+    let office = Office::new();
+    let gate = unreplaced_texts();
+    let handler = CreateAgentHandler::new(
+        office.agents.clone(),
+        office.projects.clone(),
+        office.additions.clone(),
+        Office::clock(),
+        office.settings.clone(),
+        office.journal(),
+        office.machine_id,
+        gate.clone(),
+    );
+    let held = gate.hold_for_values();
+    let (sender, created) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(handler.handle(request("Ana")).is_ok());
+    });
+
+    let is_created = created
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the create waits for the gate");
+
+    assert!(is_created);
+    drop(held);
+}
