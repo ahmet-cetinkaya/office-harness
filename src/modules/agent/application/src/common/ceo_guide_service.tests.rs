@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use kernel::{NoRedaction, StreamRedactor, Timestamp};
+use kernel::{NoRedaction, StreamRedactor, TextRedactor, Timestamp};
 
 use super::*;
 use crate::common::errors::PortError;
@@ -63,7 +63,7 @@ fn office_with(redactor: Arc<dyn TextRedactor>) -> Office {
         store.clone(),
         entries.clone(),
         Arc::new(FixedClock),
-        redactor,
+        BriefingTextGate::new(redactor),
     );
     Office {
         service,
@@ -268,7 +268,7 @@ fn a_save_and_a_reset_each_record_one_entry_of_the_person_without_a_target() {
 }
 
 #[test]
-fn a_stored_secret_value_never_shows_in_the_view_or_the_record() {
+fn a_stored_secret_value_is_replaced_in_the_guide_the_view_and_the_record() {
     let office = office_with(Arc::new(ReplacingRedactor("hunter2hunter2", "TOKEN")));
 
     let view = office
@@ -282,6 +282,6 @@ fn a_stored_secret_value_never_shows_in_the_view_or_the_record() {
     assert!(!detail.contains("hunter2"));
     assert_eq!(
         office.service.applied_text().expect("text"),
-        "Use hunter2hunter2 here\u{202e}"
+        "Use [secret TOKEN] here\u{202e}"
     );
 }

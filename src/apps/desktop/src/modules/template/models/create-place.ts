@@ -11,14 +11,33 @@ export interface TeamChoice {
 }
 
 /** The teams that have room for this role: a lead goes only into a team that
- * has none (0002/FR-002). */
+ * has none (0002/FR-002). A dialog that was opened on a team offers no other
+ * one (0040/FR-004). */
 export function teamChoices(
   tree: HierarchyTree,
   role: TemplateRole | null,
+  openedOnTeamId: string | null,
 ): TeamChoice[] {
   return tree.teams
+    .filter((team) => openedOnTeamId === null || team.id === openedOnTeamId)
     .filter((team) => role !== "lead" || team.lead === null)
     .map((team) => ({ teamId: team.id, name: team.name }));
+}
+
+/** Why no team has room for a lead or a member. */
+export function noTeamText(
+  tree: HierarchyTree,
+  openedOnTeamId: string | null,
+): string {
+  if (openedOnTeamId !== null) {
+    const team = tree.teams.find((known) => known.id === openedOnTeamId);
+    return team === undefined
+      ? "The team is gone."
+      : `The team ${team.name} has a lead.`;
+  }
+  return tree.teams.length > 0
+    ? "Every team has a lead."
+    : "The office has no team yet.";
 }
 
 /** True when a direct creation of this role needs a team to go into (D4). */

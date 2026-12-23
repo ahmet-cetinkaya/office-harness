@@ -58,6 +58,7 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
     for (index, agent, place) in &places {
         check_archive_rules(*index, agent, place, &places)?;
         if agent.archive.is_none() {
+            check_team_of_member(*index, agent, place, document, &rows)?;
             check_agent(*index, place, &rows, agent_ids[agent.reference.as_str()])?;
         }
     }
@@ -176,6 +177,31 @@ fn check_agent(
         },
     )
     .map_err(|error| refusal_of(&record, &error))
+}
+
+/// A member of a team that the file gives a lead sits under a lead. The tree
+/// rules take any team with no active lead as one without a lead (0098).
+fn check_team_of_member(
+    index: usize,
+    agent: &Agent,
+    place: &EffectivePlace,
+    document: &OfficeDocument,
+    rows: &[TreeRow],
+) -> Result<(), Refusal> {
+    let has_lead_in_file = document
+        .teams
+        .iter()
+        .any(|team| agent.team.as_deref() == Some(team.reference.as_str()) && team.lead.is_some());
+    let is_under_a_lead = rows
+        .iter()
+        .any(|row| Some(row.agent_id) == place.parent && row.role == Some(Role::Lead));
+    if place.role == Some(Role::Member) && has_lead_in_file && !is_under_a_lead {
+        return Err(refusal_of(
+            &record_of(SECTION, index),
+            &HierarchyError::LeadMissing,
+        ));
+    }
+    Ok(())
 }
 
 /// A fixed text per rule: the tree error's own text names agents.

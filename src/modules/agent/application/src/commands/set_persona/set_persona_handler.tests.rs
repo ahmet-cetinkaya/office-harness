@@ -4,7 +4,7 @@ use agent_domain::enums::AgentStatus;
 use tempfile::TempDir;
 
 use super::*;
-use crate::test_support::Office;
+use crate::test_support::{ForgettingRedactor, Office};
 
 fn add_agent(office: &Office, status: AgentStatus) -> Agent {
     let folder = TempDir::new().expect("folder");
@@ -101,5 +101,59 @@ fn an_archived_agent_keeps_its_persona() {
         .expect_err("archived");
 
     assert!(matches!(error, ApplicationError::Archived(_)), "{error:?}");
+    assert_eq!(stored_persona(&office, agent.id), None);
+}
+
+#[test]
+fn a_secret_that_changes_during_a_save_leaves_no_value_in_the_text_or_the_record() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    let old = Persona::parse("Old hunter22.")
+        .expect("rules")
+        .expect("text");
+    office
+        .agents
+        .write_persona(agent.id, Some(&old))
+        .expect("as an earlier version stored it");
+    let handler = SetPersonaHandler::new(
+        office.agents.clone(),
+        office.journal(),
+        ForgettingRedactor::gate_of("hunter22"),
+    );
+
+    handler
+        .handle(agent.id, Some("New hunter22."))
+        .expect("saved");
+
+    assert_eq!(
+        stored_persona(&office, agent.id).as_deref(),
+        Some("New [secret API_KEY].")
+    );
+    assert_eq!(
+        office
+            .recorder
+            .entries()
+            .last()
+            .expect("entry")
+            .detail
+            .as_deref(),
+        Some("from \"Old [secret API_KEY].\" to \"New [secret API_KEY].\"")
+    );
+}
+
+#[test]
+fn a_persona_that_its_placeholder_makes_too_long_is_refused_and_the_old_one_stays() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    let handler = SetPersonaHandler::new(
+        office.agents.clone(),
+        office.journal(),
+        ForgettingRedactor::gate_of("hunter22"),
+    );
+    let text = format!("{}hunter22", "a".repeat(1_992));
+
+    let error = handler.handle(agent.id, Some(&text)).expect_err("too long");
+
+    assert_eq!(error, ApplicationError::from(AgentError::PersonaTooLong));
     assert_eq!(stored_persona(&office, agent.id), None);
 }

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hierarchy_domain::{
-    EntryId, HierarchyError, ReportKind, ReportReceiver, TreeRow, check_descendant,
-    report_receiver, validate_directive_text,
+    EntryId, HierarchyError, ReportKind, TreeRow, check_descendant, is_descendant_of,
+    validate_directive_text,
 };
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
@@ -2302,13 +2302,14 @@ impl SendDirectiveHandler {
                     .map(|error| error.to_string())
             }
             Origin::Report { .. } | Origin::EndNotice { .. } => {
-                let is_child =
-                    report_receiver(rows, sender, false) == ReportReceiver::Parent(head.target);
+                // A lead that arrives between them leaves the receiver above
+                // the sender, so its report still waits for it (0098).
+                let is_below = is_descendant_of(rows, sender, head.target);
                 let is_removed_temp =
                     head.from_temp && !rows.iter().any(|row| row.agent_id == sender);
-                (!is_child && !is_removed_temp).then(|| {
+                (!is_below && !is_removed_temp).then(|| {
                     format!(
-                        "the sender is no longer a child of {}",
+                        "the sender is no longer below {}",
                         self.name_of(head.target)
                     )
                 })

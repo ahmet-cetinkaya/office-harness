@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use kernel::AgentId;
 
+use crate::entities::TeamId;
 use crate::errors::HierarchyError;
 use crate::value_objects::Role;
 
@@ -14,7 +15,7 @@ pub struct Placement {
     pub agent_id: AgentId,
     pub role: Role,
     pub parent_agent_id: Option<AgentId>,
-    pub team_id: Option<crate::entities::TeamId>,
+    pub team_id: Option<TeamId>,
 }
 
 /// One row of the tree as storage reads it. The name travels with the row,
@@ -25,7 +26,7 @@ pub struct TreeRow {
     pub name: String,
     pub role: Option<Role>,
     pub parent_agent_id: Option<AgentId>,
-    pub team_id: Option<crate::entities::TeamId>,
+    pub team_id: Option<TeamId>,
 }
 
 /// Checks a placement against the tree rules. The tree is the rows the office
@@ -104,13 +105,25 @@ fn check_lead(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyErr
 }
 
 fn check_member(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyError> {
-    let parent_id = placement
-        .parent_agent_id
-        .ok_or(HierarchyError::LeadMissing)?;
+    // A team without a lead holds its members under the CEO, or under no
+    // agent while no CEO exists (0098).
+    let is_team_without_lead = placement
+        .team_id
+        .is_some_and(|team_id| lead_in_team(tree, team_id).is_none());
+    let Some(parent_id) = placement.parent_agent_id else {
+        return if is_team_without_lead && ceo_of(tree).is_none() {
+            Ok(())
+        } else {
+            Err(HierarchyError::LeadMissing)
+        };
+    };
     if parent_id == placement.agent_id {
         return Err(HierarchyError::Cycle);
     }
     let parent = row_of(tree, parent_id)?;
+    if is_team_without_lead && parent.role == Some(Role::Ceo) {
+        return Ok(());
+    }
     if parent.role != Some(Role::Lead) {
         return Err(role_not_allowed(Role::Member, parent.role));
     }
@@ -124,7 +137,7 @@ fn check_member(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyE
 }
 
 /// The parent an agent takes, resolved for storage: a lead's parent is the
-/// CEO when one exists, else none; a member's parent is its lead.
+/// CEO when one exists, else none; a member's parent is the one asked for.
 #[must_use]
 pub fn resolved_parent(tree: &[TreeRow], placement: Placement) -> Option<AgentId> {
     match placement.role {
@@ -136,6 +149,22 @@ pub fn resolved_parent(tree: &[TreeRow], placement: Placement) -> Option<AgentId
         }),
         Role::Member => placement.parent_agent_id,
     }
+}
+
+/// The lead of a team, read from the live rows: the team row alone can name
+/// an agent whose row has left the tree.
+#[must_use]
+pub fn lead_in_team(tree: &[TreeRow], team_id: TeamId) -> Option<AgentId> {
+    tree.iter()
+        .find(|row| row.role == Some(Role::Lead) && row.team_id == Some(team_id))
+        .map(|row| row.agent_id)
+}
+
+/// The parent that a member of a team takes: its lead, else the CEO, else
+/// none (0002/FR-001, 0098).
+#[must_use]
+pub fn parent_in_team(tree: &[TreeRow], team_id: TeamId) -> Option<AgentId> {
+    lead_in_team(tree, team_id).or_else(|| ceo_of(tree).map(|ceo| ceo.agent_id))
 }
 
 /// The descendants of an agent, deepest level first so a caller can stop or

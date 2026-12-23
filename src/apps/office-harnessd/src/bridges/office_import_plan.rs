@@ -142,7 +142,7 @@ fn lead_has_place(document: &OfficeDocument, team: &Team) -> bool {
     document
         .agents
         .iter()
-        .find(|agent| agent.reference == team.lead)
+        .find(|agent| team.lead.as_deref() == Some(agent.reference.as_str()))
         .is_none_or(|lead| !matches!(lead.parent, Link::NotCarried(_)))
 }
 

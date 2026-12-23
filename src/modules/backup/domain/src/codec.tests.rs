@@ -39,9 +39,12 @@ fn keys_come_in_the_fixed_order() {
 #[test]
 fn newer_version_is_refused_as_a_version_not_a_field() {
     let refusal =
-        refusal_of_text(r#"{"format":"office-harness-office","version":2,"something_new":1}"#);
+        refusal_of_text(r#"{"format":"office-harness-office","version":3,"something_new":1}"#);
     assert_eq!(refusal.field(), "version");
-    assert_eq!(refusal.reason(), "format version 2; this build reads 1");
+    assert_eq!(
+        refusal.reason(),
+        "format version 3; this build reads 1 and 2"
+    );
 }
 
 #[test]

@@ -38,7 +38,7 @@ fn team_row(id: &str, name: &str, lead: u128, created_at: i64) -> TeamBackupRow 
         id: id.to_owned(),
         name: name.to_owned(),
         project_id: (id == FIRST_TEAM).then(|| PROJECT.to_owned()),
-        lead_agent_id: agent_text(lead),
+        lead_agent_id: Some(agent_text(lead)),
         created_at,
     }
 }

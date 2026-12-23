@@ -8,7 +8,7 @@ use agent_domain::services::{
     who_am_i,
 };
 use agent_domain::value_objects::AgentCommand;
-use kernel::{AgentId, TextRedactor};
+use kernel::{AgentId, TextRedactor, redactor_of_now};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{BriefingFactsSource, Briefings, GivenBriefingStore};
@@ -42,17 +42,25 @@ impl BriefingService {
         }
     }
 
+    /// The redactor as it is now. Every build takes it before it reads the
+    /// facts, so a secret that changes in between cannot show its old value
+    /// (0096 D10).
+    fn redactor_of_now(&self) -> Arc<dyn TextRedactor> {
+        redactor_of_now(&self.redactor)
+    }
+
     /// The briefing the office would give the agent now.
     ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
     /// read.
     pub fn current(&self, agent_id: AgentId) -> Result<Briefing, ApplicationError> {
+        let redactor = self.redactor_of_now();
         let facts = self
             .facts
             .facts(agent_id)?
             .ok_or_else(|| unknown_agent(agent_id))?;
-        Ok(build_briefing(&facts, &*self.redactor))
+        Ok(build_briefing(&facts, &*redactor))
     }
 
     /// The default system prompt of the agent's role now (0079 D4).
@@ -81,12 +89,13 @@ impl BriefingService {
         &self,
         agent_ids: &[AgentId],
     ) -> Result<HashMap<AgentId, Result<Briefing, ApplicationError>>, ApplicationError> {
+        let redactor = self.redactor_of_now();
         let facts = self.facts.facts_many(agent_ids)?;
         Ok(facts
             .into_iter()
             .map(|(agent_id, facts)| {
                 let briefing = facts
-                    .map(|facts| build_briefing(&facts, &*self.redactor))
+                    .map(|facts| build_briefing(&facts, &*redactor))
                     .map_err(ApplicationError::from);
                 (agent_id, briefing)
             })
@@ -100,12 +109,13 @@ impl BriefingService {
     /// `NotFound` for an unknown agent, `Storage` when the facts cannot be
     /// read.
     pub fn who_am_i(&self, agent_id: AgentId) -> Result<WhoAmI, ApplicationError> {
+        let redactor = self.redactor_of_now();
         let facts = self
             .facts
             .facts(agent_id)?
             .ok_or_else(|| unknown_agent(agent_id))?;
-        let briefing = build_briefing(&facts, &*self.redactor);
-        Ok(who_am_i(agent_id, &facts, &briefing.text, &*self.redactor))
+        let briefing = build_briefing(&facts, &*redactor);
+        Ok(who_am_i(agent_id, &facts, &briefing.text, &*redactor))
     }
 
     /// # Errors

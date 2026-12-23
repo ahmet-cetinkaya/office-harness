@@ -35,10 +35,13 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
 /// team is then judged by what the file says and not by that missing place.
 fn check_lead(document: &OfficeDocument, index: usize) -> Result<(), Refusal> {
     let team = &document.teams[index];
+    if team.lead.is_none() {
+        return check_no_lead(document, index);
+    }
     let Some(lead) = document
         .agents
         .iter()
-        .find(|agent| agent.reference == team.lead)
+        .find(|agent| team.lead.as_deref() == Some(agent.reference.as_str()))
     else {
         return Ok(());
     };
@@ -55,4 +58,23 @@ fn check_lead(document: &OfficeDocument, index: usize) -> Result<(), Refusal> {
         "lead",
         "the agent is not the lead of this team",
     ))
+}
+
+/// A team without a lead has no agent with the lead role, archived ones
+/// included: the office writes the role and the team's lead together.
+fn check_no_lead(document: &OfficeDocument, index: usize) -> Result<(), Refusal> {
+    let team = &document.teams[index];
+    let has_lead_agent = document.agents.iter().any(|agent| {
+        agent.role == Some(AgentRole::Lead)
+            && agent.team.as_deref() == Some(&team.reference)
+            && !matches!(agent.parent, Link::NotCarried(_))
+    });
+    if has_lead_agent {
+        return Err(Refusal::new(
+            record_of(SECTION, index),
+            "lead",
+            "the team has a lead agent but names no lead",
+        ));
+    }
+    Ok(())
 }

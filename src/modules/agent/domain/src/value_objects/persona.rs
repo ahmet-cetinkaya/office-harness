@@ -33,6 +33,16 @@ impl Persona {
         Ok(Some(Self(text)))
     }
 
+    /// Reads a stored persona. It has no length limit, because a secret value
+    /// that was replaced in a stored text can make it longer than a person may
+    /// type (0096/FR-002). `None` for a blank text or a control character.
+    #[must_use]
+    pub fn stored(text: &str) -> Option<Self> {
+        typed_text(text)
+            .filter(|text| !text.trim().is_empty())
+            .map(Self)
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

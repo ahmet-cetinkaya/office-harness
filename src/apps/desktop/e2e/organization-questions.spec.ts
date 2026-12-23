@@ -577,7 +577,7 @@ test("0044/US2 scenario 6: Restore of a member whose lead is not active says in 
 
   const box = dialog(page, "Restore Orla?");
   await expect(box).toContainText(
-    "Orla: no team, because its lead is not active.",
+    "Orla: no team, because its team is not active.",
   );
   await confirm(box, "Restore");
 

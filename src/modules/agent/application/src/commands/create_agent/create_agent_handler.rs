@@ -7,15 +7,17 @@ use agent_domain::entities::{AdditionsRecord, Agent};
 use agent_domain::errors::AgentError;
 use agent_domain::services::temp_name;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, Persona,
-    ProjectId, TempMark,
+    AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, ProjectId,
+    TempMark,
 };
 use kernel::{Actor, AgentId};
 
+use crate::commands::set_persona::storable_persona;
 use crate::common::action_journal::ActionJournal;
 use crate::common::actor_scope::ActorScope;
 use crate::common::additions_input::AdditionsInput;
 use crate::common::approval_scope::ApprovalScope;
+use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::command_line::split_command;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
@@ -98,12 +100,17 @@ pub struct CreateAgentHandler {
     journal: ActionJournal,
     machine_id: MachineId,
     temp_cap_lock: TempCapLock,
+    gate: BriefingTextGate,
     /// Absent refuses every own-worktree create.
     worktrees: Option<Arc<dyn WorktreeManager>>,
 }
 
 impl CreateAgentHandler {
     #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one store or rule per argument, wired once at startup"
+    )]
     pub fn new(
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
@@ -112,6 +119,7 @@ impl CreateAgentHandler {
         settings: Arc<dyn SettingsStore>,
         journal: ActionJournal,
         machine_id: MachineId,
+        gate: BriefingTextGate,
     ) -> Self {
         Self {
             agents,
@@ -122,6 +130,7 @@ impl CreateAgentHandler {
             journal,
             machine_id,
             temp_cap_lock: TempCapLock::default(),
+            gate,
             worktrees: None,
         }
     }
@@ -168,12 +177,9 @@ impl CreateAgentHandler {
         split_command(&command)?;
         let additions = request.additions.unwrap_or_default().into_additions()?;
         let temp = request.temp.as_ref().map(temp_mark).transpose()?;
-        let persona = request
-            .persona
-            .as_deref()
-            .map(Persona::parse)
-            .transpose()?
-            .flatten();
+        // Refused before any worktree is made. The insert replaces the text
+        // again, because a secret may change until then (0096 D2).
+        self.check_persona(request.persona.as_deref())?;
         if let Some(project_id) = request.project_id {
             require_project(&*self.projects, project_id)?;
         }
@@ -208,12 +214,13 @@ impl CreateAgentHandler {
             created,
         )?;
         agent.temp = temp;
-        agent.persona = persona;
         let numbered = request
             .temp
             .as_ref()
             .and_then(|temp| temp.name_base.as_deref());
-        if let Err(error) = self.insert_agent(&mut agent, numbered) {
+        if let Err(error) =
+            self.insert_with_persona(&mut agent, numbered, request.persona.as_deref())
+        {
             self.discard_worktree(&agent);
             return Err(error);
         }
@@ -293,6 +300,30 @@ impl CreateAgentHandler {
             base,
             agents.iter().map(|agent| agent.name.as_str()),
         )?)
+    }
+
+    fn check_persona(&self, text: Option<&str>) -> Result<(), ApplicationError> {
+        if let Some(text) = text {
+            storable_persona(text, &self.gate.hold())?;
+        }
+        Ok(())
+    }
+
+    /// Stores the agent with its persona as the gate lets it be stored; the
+    /// gate stays held until the insert is done. An agent with no persona has
+    /// no briefing text to store, so it does not wait for the gate.
+    fn insert_with_persona(
+        &self,
+        agent: &mut Agent,
+        numbered_from: Option<&str>,
+        persona: Option<&str>,
+    ) -> Result<(), ApplicationError> {
+        let Some(text) = persona else {
+            return self.insert_agent(agent, numbered_from);
+        };
+        let held = self.gate.hold();
+        agent.persona = storable_persona(text, &held)?;
+        self.insert_agent(agent, numbered_from)
     }
 
     /// Stores the agent. A temp is counted against the cap under the lock,
