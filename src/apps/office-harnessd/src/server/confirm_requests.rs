@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use agent_application::commands::update_definition::DefinitionError;
 use agent_domain::value_objects::ApprovedField;
-use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant};
+use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, lead_in_team};
 use kernel::AgentId;
 use notification_domain::{
     ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
@@ -24,6 +24,7 @@ use super::agent_confirmations::{
 };
 use super::agent_requests::{AgentGateway, refusal_text};
 use super::agent_structure::SWITCH_OFF_REFUSAL;
+use super::agent_structure_changes::teams_without_lead;
 use super::pending_own_change::{change_of, own_change_refusal_async};
 use super::server_state::ServerState;
 
@@ -230,13 +231,20 @@ async fn target_in_subtree(
             }
         }
         ConfirmationAction::DeleteTeam => {
-            let team = TeamId::from_uuid_text(&item.target_id);
-            let lead = rows
-                .iter()
-                .find(|row| team.is_some() && row.team_id == team && row.role == Some(Role::Lead))
-                .ok_or_else(|| stale(TARGET_GONE))?;
-            check_descendant(rows, asker, lead.agent_id).map_err(|_| stale(TARGET_OUTSIDE))?;
-            Ok(Some(lead.agent_id))
+            let team = TeamId::from_uuid_text(&item.target_id).ok_or_else(|| stale(TARGET_GONE))?;
+            if let Some(lead) = lead_in_team(rows, team) {
+                check_descendant(rows, asker, lead).map_err(|_| stale(TARGET_OUTSIDE))?;
+                return Ok(Some(lead));
+            }
+            // A team without a lead has no target of its own (0098); the
+            // holds of the CEO that asked apply.
+            let without_lead = teams_without_lead(state)
+                .await
+                .map_err(|error| refused(&error))?;
+            without_lead
+                .contains_key(&team)
+                .then_some(None)
+                .ok_or_else(|| stale(TARGET_GONE))
         }
         ConfirmationAction::OwnChange => Ok(Some(asker)),
         ConfirmationAction::DeleteProject | ConfirmationAction::ChangeProjectFolder => Ok(None),

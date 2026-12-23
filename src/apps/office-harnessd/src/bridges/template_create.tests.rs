@@ -880,7 +880,7 @@ fn a_member_template_is_placed_under_a_lead_with_the_team_name_filled_in() {
     );
     let id = office.save("Extra", TemplateBody::Agent(body));
     let place = DirectPlace {
-        parent_agent_id: team.agents[0].id,
+        parent_agent_id: Some(team.agents[0].id),
         team_id: team.team.id(),
     };
 
@@ -903,7 +903,7 @@ fn a_place_for_a_template_with_no_role_is_a_reason() {
         TemplateBody::Agent(agent_body("plain-{n}", Some(office.folder.path()))),
     );
     let place = DirectPlace {
-        parent_agent_id: ceo,
+        parent_agent_id: Some(ceo),
         team_id: team.team.id(),
     };
 
@@ -1192,7 +1192,7 @@ fn a_direct_creation_whose_placement_fails_removes_the_agent() {
         )),
     );
     let place = DirectPlace {
-        parent_agent_id: team.agents[0].id,
+        parent_agent_id: Some(team.agents[0].id),
         team_id: team.team.id(),
     };
     let names_before = office.agent_names();

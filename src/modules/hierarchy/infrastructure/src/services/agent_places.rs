@@ -185,6 +185,23 @@ impl AgentPlaces {
             .map_err(|error| error.to_string())
     }
 
+    /// Takes the lead off each team that names an agent that was deleted
+    /// (0044 O1), so it is a team without a lead like any other (0098). An
+    /// archived lead is an agent still, and keeps its team.
+    ///
+    /// # Errors
+    /// A SQLite error.
+    pub fn clear_deleted_leads(&self, connection: &Connection) -> Result<(), String> {
+        connection
+            .execute(
+                "UPDATE hierarchy_teams SET lead_agent_id = NULL \
+                 WHERE lead_agent_id NOT IN (SELECT id FROM agent_agents)",
+                [],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
     /// Puts every active member of a team that sits under no lead below the
     /// lead that arrives (0098/FR-004). A temp keeps its parent, which is a
     /// member and not the CEO.
@@ -226,6 +243,16 @@ impl AgentPlaces {
         &self,
         connection: &Connection,
     ) -> Result<usize, String> {
+        connection
+            .execute(
+                "UPDATE agent_agents SET parent_agent_id = NULL \
+                 WHERE role = ?1 AND archived_at IS NULL \
+                 AND parent_agent_id NOT IN (SELECT id FROM agent_agents) \
+                 AND team_id IN \
+                     (SELECT id FROM hierarchy_teams WHERE lead_agent_id IS NULL)",
+                params![Role::Member.as_str()],
+            )
+            .map_err(|error| error.to_string())?;
         connection
             .execute(
                 &format!(

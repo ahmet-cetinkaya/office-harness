@@ -42,6 +42,7 @@ struct Targets {
     card_to_move: String,
     project_id: String,
     team_id: String,
+    team_without_lead_id: String,
     unused_project_id: String,
     folder: String,
 }
@@ -133,7 +134,14 @@ fn with_null_values(body: &str) -> String {
 /// Gives each field of an example a value of this office. No field is added
 /// or removed.
 fn with_values_of(kind: &str, fields: &mut Map<String, Value>, targets: &Targets) {
+    let is_lead_create = fields
+        .get("role")
+        .is_some_and(|role| role["kind"] == "lead");
     for (name, value) in fields.iter_mut() {
+        if is_lead_create && name == "name" {
+            *value = json!(format!("lead-of-empty-{}", targets.role));
+            continue;
+        }
         if let Value::Object(nested) = value {
             with_values_of_nested(name, nested, targets);
             continue;
@@ -146,7 +154,8 @@ fn with_values_of(kind: &str, fields: &mut Map<String, Value>, targets: &Targets
     }
 }
 
-/// The `lead` of `team.create` and the `role` of `agent.create`.
+/// The `lead` of `team.create` and the `role` of `agent.create`. A role that
+/// names a team asks for the lead of a team that has none.
 fn with_values_of_nested(name: &str, fields: &mut Map<String, Value>, targets: &Targets) {
     if name == "lead" {
         if let Some(lead_name) = fields.get_mut("name") {
@@ -158,6 +167,9 @@ fn with_values_of_nested(name: &str, fields: &mut Map<String, Value>, targets: &
     }
     if let Some(parent) = fields.get_mut("parent_agent_id") {
         *parent = json!(targets.lead_id);
+    }
+    if let Some(team) = fields.get_mut("team_id") {
+        *team = json!(targets.team_without_lead_id);
     }
 }
 
@@ -256,6 +268,12 @@ async fn targets(
             "lead": {"name": format!("lead-of-{role}"), "command": "claude"}}),
     )
     .await;
+    let empty_team = made(
+        client,
+        "team.create",
+        json!({"name": format!("empty-{role}"), "project_id": project["id"]}),
+    )
+    .await;
     let unused_name = format!("unused-{role}");
     let unused = made(
         client,
@@ -273,6 +291,7 @@ async fn targets(
         card_to_move: card(client, &format!("move-{role}"), None).await,
         project_id: project["id"].as_str().expect("a project id").to_owned(),
         team_id: team["id"].as_str().expect("a team id").to_owned(),
+        team_without_lead_id: empty_team["id"].as_str().expect("a team id").to_owned(),
         folder: folder.to_owned(),
     }
 }

@@ -1813,7 +1813,7 @@ fn a_waiting_report_of_a_removed_non_temp_sender_is_withdrawn() {
     assert!(harness.writer.lines().is_empty());
     assert_eq!(
         harness.failures(),
-        ["withdrawn before typing: the sender is no longer a child of Lead"]
+        ["withdrawn before typing: the sender is no longer below Lead"]
     );
 }
 

@@ -1284,3 +1284,34 @@ fn a_lead_that_arrives_takes_every_active_member_of_its_team() {
         Some(lead)
     );
 }
+
+/// An office from before the archive can hold a team whose lead was deleted
+/// (0044 O1). The start-up repair takes the gone lead off, so the team is one
+/// without a lead and its member is under the CEO.
+#[test]
+fn the_start_up_repair_takes_a_deleted_lead_off_its_team() {
+    let shared = database();
+    let [ceo, member, gone] = std::array::from_fn(|_| AgentId::generate());
+    let team_id = TeamId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &ceo, "Cy");
+        agent(&connection, &member, "Mo");
+        team(&connection, &team_id, &gone);
+    }
+    let store = repository(&shared);
+    store
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("ceo");
+    store
+        .place_agent(member, Some(Role::Member), Some(gone), Some(team_id))
+        .expect("member");
+
+    store.repair_parentless_places().expect("the repair");
+
+    assert_eq!(
+        store.snapshot().expect("snapshot").teams[0].lead_agent_id(),
+        None
+    );
+    assert_eq!(place_of(&store, member).parent_agent_id, Some(ceo));
+}

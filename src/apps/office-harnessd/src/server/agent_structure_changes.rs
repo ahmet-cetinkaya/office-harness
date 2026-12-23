@@ -6,9 +6,10 @@
 //! holds, and the limit of structure changes. A kept change adds one record
 //! entry and one notification that name the change with names only.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant};
+use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, lead_in_team};
 use kernel::{Actor, AgentId};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
@@ -69,6 +70,17 @@ struct Checked {
 struct DetailNames {
     first: String,
     second: String,
+    /// The name of the changed team while it has no lead to name it by.
+    team: Option<String>,
+}
+
+/// A team that the caller may change.
+pub(super) struct TeamReach {
+    pub(super) team: TeamId,
+    /// The lead, or the caller for a team without one (0098): only a CEO
+    /// reaches this, and its own holds then apply.
+    pub(super) hold_target: AgentId,
+    pub(super) name_without_lead: Option<String>,
 }
 
 /// Runs one structure change of `caller` after the checks of the contract.
@@ -82,7 +94,11 @@ pub(super) async fn answer_change(
     if caller_role != Some(Role::Ceo) {
         return refuse(state, caller, &request, LEAD_REFUSAL.to_owned());
     }
-    let checked = match check(&request, caller, &rows) {
+    let without_lead = match teams_without_lead(state).await {
+        Ok(teams) => teams,
+        Err(error) => return unreadable(state, caller, &request, &error),
+    };
+    let checked = match check(&request, caller, &rows, &without_lead) {
         Ok(checked) => checked,
         Err(rejection) => return rejected(state, caller, &request, rejection),
     };
@@ -132,7 +148,29 @@ async fn run_as(state: &ServerState, caller: AgentId, request: Request) -> Respo
     }
 }
 
-fn check(request: &Request, caller: AgentId, rows: &[TreeRow]) -> Result<Checked, Rejection> {
+/// The names of the teams that have no lead, by their ids.
+pub(super) async fn teams_without_lead(
+    state: &ServerState,
+) -> Result<HashMap<TeamId, String>, String> {
+    let tree = Arc::clone(&state.hierarchy_tree);
+    let tree = spawn_blocking(move || tree.fetch())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    Ok(tree
+        .teams
+        .into_iter()
+        .filter(|entry| entry.lead.is_none())
+        .map(|entry| (entry.team.id(), entry.team.name().display().to_owned()))
+        .collect())
+}
+
+fn check(
+    request: &Request,
+    caller: AgentId,
+    rows: &[TreeRow],
+    without_lead: &HashMap<TeamId, String>,
+) -> Result<Checked, Rejection> {
     let caller_only = || Checked {
         hold_targets: vec![caller],
         detail_names: DetailNames::default(),
@@ -141,14 +179,17 @@ fn check(request: &Request, caller: AgentId, rows: &[TreeRow]) -> Result<Checked
         PROJECT_CREATE | PROJECT_RENAME => Ok(caller_only()),
         TEAM_CREATE => check_team_create(&request.fields).map(|()| caller_only()),
         TEAM_RENAME | TEAM_MOVE => {
-            let lead = team_lead_in_subtree(request, caller, rows)?;
+            let reach = team_in_reach(request, caller, rows, without_lead)?;
             Ok(Checked {
-                hold_targets: vec![lead],
-                detail_names: names(rows, lead, None),
+                hold_targets: vec![reach.hold_target],
+                detail_names: DetailNames {
+                    team: reach.name_without_lead,
+                    ..names(rows, reach.hold_target, None)
+                },
             })
         }
-        TEAM_CHANGE_LEAD => check_change_lead(request, caller, rows),
-        _ => check_agent_move(request, caller, rows),
+        TEAM_CHANGE_LEAD => check_change_lead(request, caller, rows, without_lead),
+        _ => check_agent_move(request, caller, rows, without_lead),
     }
 }
 
@@ -156,8 +197,11 @@ fn check_team_create(fields: &serde_json::Map<String, Value>) -> Result<(), Reje
     if fields.contains_key("lead_agent_id") {
         return Err(Rejection::Refused(EXISTING_LEAD_REFUSAL.to_owned()));
     }
-    let Some(lead) = fields.get("lead").and_then(Value::as_object) else {
-        return Err(Rejection::Invalid("lead is missing".to_owned()));
+    let Some(lead) = fields.get("lead").filter(|lead| !lead.is_null()) else {
+        return Ok(());
+    };
+    let Some(lead) = lead.as_object() else {
+        return Err(Rejection::Invalid("lead is not an object".to_owned()));
     };
     if lead.contains_key("project_id") {
         return Err(Rejection::Refused(LEAD_PROJECT_REFUSAL.to_owned()));
@@ -169,23 +213,29 @@ fn check_change_lead(
     request: &Request,
     caller: AgentId,
     rows: &[TreeRow],
+    without_lead: &HashMap<TeamId, String>,
 ) -> Result<Checked, Rejection> {
-    let old_lead = team_lead_in_subtree(request, caller, rows)?;
+    let reach = team_in_reach(request, caller, rows, without_lead)?;
     let new_lead = agent_field(request, "new_lead_id")?;
     if new_lead == caller {
         return Err(Rejection::Refused(OWN_LEAD_REFUSAL.to_owned()));
     }
     in_subtree(rows, caller, new_lead)?;
-    if !request
-        .fields
-        .get("old_lead_stays")
-        .is_some_and(Value::is_boolean)
+    let has_old_lead = reach.name_without_lead.is_none();
+    if has_old_lead
+        && !request
+            .fields
+            .get("old_lead_stays")
+            .is_some_and(Value::is_boolean)
     {
         return Err(Rejection::Invalid("old_lead_stays is missing".to_owned()));
     }
     Ok(Checked {
-        hold_targets: vec![old_lead, new_lead],
-        detail_names: names(rows, new_lead, Some(old_lead)),
+        hold_targets: vec![reach.hold_target, new_lead],
+        detail_names: DetailNames {
+            team: reach.name_without_lead,
+            ..names(rows, new_lead, Some(reach.hold_target))
+        },
     })
 }
 
@@ -193,39 +243,54 @@ fn check_agent_move(
     request: &Request,
     caller: AgentId,
     rows: &[TreeRow],
+    without_lead: &HashMap<TeamId, String>,
 ) -> Result<Checked, Rejection> {
     let agent = agent_field(request, "agent_id")?;
     in_subtree(rows, caller, agent)?;
     if request.fields.get("team_id").is_none_or(Value::is_null) {
         return Err(Rejection::Refused(NO_TEAM_REFUSAL.to_owned()));
     }
-    let lead = team_lead_in_subtree(request, caller, rows)?;
+    let reach = team_in_reach(request, caller, rows, without_lead)?;
     Ok(Checked {
-        hold_targets: vec![agent, lead],
-        detail_names: names(rows, agent, Some(lead)),
+        hold_targets: vec![agent, reach.hold_target],
+        detail_names: DetailNames {
+            team: reach.name_without_lead,
+            ..names(rows, agent, Some(reach.hold_target))
+        },
     })
 }
 
-/// The lead of the team that `team_id` names, which must be in the caller's
-/// subtree.
-pub(super) fn team_lead_in_subtree(
+/// The team that `team_id` names, when the caller may change it: its lead is
+/// in the caller's subtree, or it has no lead (0098). Only the routes of a CEO
+/// call this.
+pub(super) fn team_in_reach(
     request: &Request,
     caller: AgentId,
     rows: &[TreeRow],
-) -> Result<AgentId, Rejection> {
+    without_lead: &HashMap<TeamId, String>,
+) -> Result<TeamReach, Rejection> {
     let team = request
         .fields
         .get("team_id")
         .and_then(Value::as_str)
         .and_then(TeamId::from_uuid_text)
         .ok_or_else(|| Rejection::Invalid("team_id is not valid".to_owned()))?;
-    let lead = rows
-        .iter()
-        .find(|row| row.team_id == Some(team) && row.role == Some(Role::Lead))
-        .map(|row| row.agent_id)
+    if let Some(lead) = lead_in_team(rows, team) {
+        in_subtree(rows, caller, lead)?;
+        return Ok(TeamReach {
+            team,
+            hold_target: lead,
+            name_without_lead: None,
+        });
+    }
+    let name = without_lead
+        .get(&team)
         .ok_or_else(|| Rejection::NotFound(TEAM_NOT_FOUND.to_owned()))?;
-    in_subtree(rows, caller, lead)?;
-    Ok(lead)
+    Ok(TeamReach {
+        team,
+        hold_target: caller,
+        name_without_lead: Some(name.clone()),
+    })
 }
 
 pub(super) fn in_subtree(
@@ -255,23 +320,31 @@ fn names(rows: &[TreeRow], first: AgentId, second: Option<AgentId>) -> DetailNam
     DetailNames {
         first: name_of(rows, first),
         second: second.map_or_default(|agent| name_of(rows, agent)),
+        team: None,
     }
 }
 
 /// The change in words, from names only and never a command or a folder.
 fn change_detail(kind: &str, result: &Value, names: &DetailNames) -> String {
     let result_name = result["name"].as_str().unwrap_or_default();
+    let team_of = |lead: &str| {
+        names.team.as_ref().map_or_else(
+            || format!("the team of {lead}"),
+            |team| format!("the team {team}"),
+        )
+    };
     match kind {
         PROJECT_CREATE => format!("created the project {result_name}"),
         PROJECT_RENAME => format!("renamed a project to {result_name}"),
         TEAM_CREATE => format!("created the team {result_name}"),
-        TEAM_RENAME => format!("renamed the team of {} to {result_name}", names.first),
-        TEAM_MOVE => format!("moved the team of {} to another project", names.first),
+        TEAM_RENAME => format!("renamed {} to {result_name}", team_of(&names.first)),
+        TEAM_MOVE => format!("moved {} to another project", team_of(&names.first)),
         TEAM_CHANGE_LEAD => format!(
-            "made {} the lead of the team of {}",
-            names.first, names.second
+            "made {} the lead of {}",
+            names.first,
+            team_of(&names.second)
         ),
-        _ => format!("moved {} to the team of {}", names.first, names.second),
+        _ => format!("moved {} to {}", names.first, team_of(&names.second)),
     }
 }
 
