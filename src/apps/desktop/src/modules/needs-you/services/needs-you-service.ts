@@ -80,8 +80,17 @@ export function createNeedsYouService(client: CoreClient) {
         reason: typeof answer?.reason === "string" ? answer.reason : null,
       };
     },
-    dismiss: async (agentId: string): Promise<NeedsYouItem[]> =>
-      readItems(await send("needs_you.dismiss", { agent_id: agentId })),
+    /** `eventId` is the latest event that the person saw. */
+    dismiss: async (
+      agentId: string,
+      eventId?: string,
+    ): Promise<NeedsYouItem[]> =>
+      readItems(
+        await send("needs_you.dismiss", {
+          agent_id: agentId,
+          ...(eventId ? { event_id: eventId } : {}),
+        }),
+      ),
     /**
      * The whole text of a kept document, read in parts from offset 0. A part
      * of another content starts the read again (0107 protocol).

@@ -347,14 +347,20 @@ export function createNeedsYouController(
       }
     },
 
+    /** The text of the kept document of an item (0107). */
+    readDocument: service.readDocument,
+
     /**
      * Dismisses one item (FR-004). It leaves the list at once; when the
      * server refuses, the list is read again and the refusal is returned.
      */
-    dismiss: async (agentId: string): Promise<DismissFailure> => {
+    dismiss: async (
+      agentId: string,
+      eventId?: string,
+    ): Promise<DismissFailure> => {
       replace(withoutAgent(agentId), true);
       try {
-        await service.dismiss(agentId);
+        await service.dismiss(agentId, eventId);
         return null;
       } catch (rejection) {
         const failure = toCoreRequestError(rejection);

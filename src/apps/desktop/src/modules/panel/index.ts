@@ -13,6 +13,7 @@ export {
   hierarchyText,
   offersKeepAwakeSwitch,
   needsYouRowsOf,
+  needsYouEntriesOf,
   projectNameOf,
   visibleAgents,
 } from "./models/panel";

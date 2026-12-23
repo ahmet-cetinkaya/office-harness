@@ -16,6 +16,8 @@ import {
   selectAgent as selectAgentIn,
   selectPlace as selectPlaceIn,
   setCardPageShown as setCardPageShownIn,
+  setHasDetail as setHasDetailIn,
+  showDetail as showDetailIn,
   setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
   setStatusFilter as setStatusFilterIn,
@@ -87,6 +89,12 @@ export function createWindowStore() {
     setCardPageShown(isShown: boolean): void {
       state = setCardPageShownIn(state, isShown);
     },
+    setHasDetail(hasDetail: boolean): void {
+      state = setHasDetailIn(state, hasDetail);
+    },
+    showDetail(): void {
+      state = showDetailIn(state);
+    },
     setLayoutMode(mode: LayoutMode): void {
       state = setLayoutModeIn(state, mode);
     },
@@ -130,6 +138,8 @@ export function createWindowStore() {
         shownFileTab: state.shownFileTab,
         shownRegion: state.shownRegion,
         layoutMode: state.layoutMode,
+        hasDetail: state.hasDetail,
+        isAgentOverDetail: state.isAgentOverDetail,
         sceneCheck: hasOwnSceneCheck ? state.sceneCheck : stored.sceneCheck,
       };
       const kept = hasUserSwitched

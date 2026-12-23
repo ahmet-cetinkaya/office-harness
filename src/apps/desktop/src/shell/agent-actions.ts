@@ -26,8 +26,11 @@ export interface AgentActionsHost {
   takeNextThatNeedsYou: () => string | null;
   /** Loads the agent's details in the office store. */
   selectInOffice: (agentId: string) => void;
-  /** Marks the agent's notifications read; the server then drops its item. */
-  readNotifications: (agentId: string) => Promise<void>;
+  /**
+   * Marks the agent's notifications read; the server then drops its item,
+   * except one with a report when `keepItem` is true (0107).
+   */
+  readNotifications: (agentId: string, keepItem?: boolean) => Promise<void>;
   /**
    * Runs once the agent region shows the opened agent: focuses its terminal
    * or heading, and shows its row or desk in the middle view.
@@ -45,18 +48,35 @@ export interface AgentActionsHost {
 export function createAgentActions(host: AgentActionsHost) {
   /** Shows the agent's terminal with focus; the middle view stays. */
   function open(agentId: string, origin: Origin | null = null): void {
+    openAsking(agentId, origin, false);
+  }
+
+  /** "Open terminal" of a Needs you detail: a report item stays (0107). */
+  function look(agentId: string, origin: Origin | null = null): void {
+    openAsking(agentId, origin, true);
+  }
+
+  function openAsking(
+    agentId: string,
+    origin: Origin | null,
+    keepItem: boolean,
+  ): void {
     host.leaveCardPage(() =>
-      host.leaveSettings(() => openNow(agentId, origin)),
+      host.leaveSettings(() => openNow(agentId, origin, keepItem)),
     );
   }
 
-  function openNow(agentId: string, origin: Origin | null): void {
+  function openNow(
+    agentId: string,
+    origin: Origin | null,
+    keepItem = false,
+  ): void {
     const { selectedAgentId, agentTab } = host.window.state;
     const wasTerminalShown =
       selectedAgentId === agentId && agentTab === "terminal";
     host.window.openAgent(agentId, origin);
     host.selectInOffice(agentId);
-    void host.readNotifications(agentId);
+    void host.readNotifications(agentId, keepItem);
     void host.showOpened(agentId, wasTerminalShown);
   }
 
@@ -85,16 +105,16 @@ export function createAgentActions(host: AgentActionsHost) {
     host.selectInOffice(agentId);
   }
 
-  /** Shows a tab of the selected agent; the Terminal tab reads its item away. */
+  /** Shows a tab of the selected agent; the Terminal tab reads its notifications. */
   function showTab(tab: AgentTab): void {
     host.window.showAgentTab(tab);
     const { selectedAgentId } = host.window.state;
     if (tab === "terminal" && selectedAgentId !== null) {
-      void host.readNotifications(selectedAgentId);
+      void host.readNotifications(selectedAgentId, true);
     }
   }
 
-  return { open, openNextThatNeedsYou, select, showTab };
+  return { open, look, openNextThatNeedsYou, select, showTab };
 }
 
 export type AgentActions = ReturnType<typeof createAgentActions>;

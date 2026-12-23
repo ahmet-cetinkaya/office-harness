@@ -75,6 +75,7 @@
   import { VIEW_NAMES } from "./view-names";
   import type { WindowStore } from "./window-store.svelte";
   import {
+    isDetailShown,
     fileTabKey,
     isSameFileTab,
     originOf,
@@ -96,6 +97,8 @@
     middle: Snippet<[Building]>;
     /** The open card page, which takes the agent region's place (0104). */
     cardPage?: Snippet | null;
+    /** The detail of the Needs you view, or null while it has none. */
+    detail?: Snippet | null;
     /** A notice above every middle view, inside the main region. */
     banner?: Snippet;
     /** A text from a middle view for the window's live region to speak. */
@@ -128,6 +131,7 @@
     needsYouCount,
     middle,
     cardPage = null,
+    detail = null,
     banner,
     announcement = null,
     announcementCount = 0,
@@ -235,6 +239,17 @@
       ? `${beside} border-l`
       : `${beside} col-start-2 row-span-2 row-start-1 rounded-[10px] border`;
   });
+  // The detail of the Needs you view covers the agent region, which stays
+  // mounted under it, with its terminal and unsaved settings (0107/FR-009).
+  $effect(() => {
+    const hasDetail = detail !== null;
+    untrack(() => windowStore.setHasDetail(hasDetail));
+  });
+  const isDetailCovering = $derived(
+    detail !== null &&
+      isDetailShown(windowStore.state) &&
+      (!isOneRegion || shownRegion === "agent"),
+  );
   const isAgentShownAlone = $derived(shownRegion === "agent" && !isCardShown);
 
   // The selected agent's part switch shows in the top bar, above the agent
@@ -658,7 +673,7 @@
       role={agentRegionRole}
       data-region="agent"
       tabindex="-1"
-      aria-label="Agent"
+      aria-label={isDetailCovering ? "Item detail" : "Agent"}
       class={isCardShown
         ? "hidden"
         : isOneRegion
@@ -669,7 +684,7 @@
     >
       {#if !isOneRegion}
         <div class="flex h-[38px] shrink-0 items-center justify-end">
-          {#if agentTabs !== null}
+          {#if agentTabs !== null && !isDetailCovering}
             <AgentTabs
               tab={agentTabs.tab}
               tabs={agentTabs.tabs}
@@ -685,10 +700,21 @@
           onchange={(width) => (requestedAgentWidth = width)}
         />
       {/if}
+      {#if isDetailCovering}
+        <div
+          class={isOneRegion
+            ? ""
+            : "min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-hair bg-card"}
+        >
+          {@render detail?.()}
+        </div>
+      {/if}
       <div
-        class={isOneRegion
-          ? "p-4"
-          : "min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-hair bg-card"}
+        class={isDetailCovering
+          ? "hidden"
+          : isOneRegion
+            ? "p-4"
+            : "min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-hair bg-card"}
       >
         {#if isOneRegion}
           <button

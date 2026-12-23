@@ -10,6 +10,10 @@ import {
   type ConfirmationRow,
   type NeedsYouItem,
   type NeedsYouRow,
+  mergeEntries,
+  viewEntries,
+  type NeedsYouSnapshot,
+  type ViewEntry,
 } from "../../needs-you";
 
 /** The project choice that shows the agents of every project. */
@@ -164,4 +168,35 @@ export function needsYouConfirmationRowsOf(
       now,
     ),
   );
+}
+
+/** The entries of the Needs you view, in queue order (0107/FR-008). */
+export function needsYouEntriesOf(
+  snapshot: NeedsYouSnapshot,
+  office: {
+    agents: Agent[];
+    archivedAgents: Agent[];
+    projects: Project[];
+  },
+  teamNames: ReadonlyMap<string, string>,
+): ViewEntry[] {
+  const queue = mergeEntries(
+    needsYouRowsOf(
+      snapshot.items,
+      snapshot.now,
+      office.agents,
+      office.projects,
+    ),
+    needsYouConfirmationRowsOf(
+      snapshot.confirmations,
+      snapshot.now,
+      office.agents,
+      office.archivedAgents,
+      teamNames,
+    ),
+  );
+  return viewEntries(queue, (agentId) => {
+    const agent = office.agents.find((known) => known.id === agentId);
+    return agent === undefined ? null : projectNameOf(agent, office.projects);
+  });
 }

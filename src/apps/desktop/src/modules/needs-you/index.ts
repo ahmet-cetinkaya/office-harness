@@ -36,7 +36,13 @@ export {
   type NeedsYouItem,
   type NeedsYouRow,
 } from "./models/needs-you";
-export { default as NeedsYouSection } from "./components/needs-you-section.svelte";
+export { default as NeedsYouList } from "./components/needs-you-list.svelte";
+export { default as NeedsYouDetail } from "./components/needs-you-detail.svelte";
+export {
+  createNeedsYouScreen,
+  type NeedsYouScreen,
+} from "./state/needs-you-screen.svelte";
+export { viewEntries, type ViewEntry } from "./models/needs-you-view";
 export {
   readDocumentPart,
   type DocumentFormat,
