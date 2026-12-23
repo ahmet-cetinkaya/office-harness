@@ -3,7 +3,10 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Barrier};
+use std::thread;
 
+use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::common::interfaces::SystemPromptWrite;
 use agent_application::common::models::{ProcessKind, SessionProcess, SweepOutcome, SweepSummary};
 use agent_domain::entities::{
@@ -12,7 +15,7 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentChangeMark, AgentCommand, ApprovedField, ApprovedSettings, ArchiveMark,
+    AgentChangeMark, AgentCommand, AgentLanguage, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, KeepAwakeRow, MachineId,
     Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt,
     TaskSource, TaskText, TempMark,
@@ -379,6 +382,64 @@ fn settings_default_until_saved() {
         office.settings.load().expect("settings"),
         Settings::default()
     );
+}
+
+/// A later list can lose a language; the office still starts (0099).
+#[test]
+fn a_stored_language_that_the_list_no_longer_has_reads_as_none() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let office = open_office(&database);
+    Connection::open(&database)
+        .expect("open")
+        .execute_batch(
+            "INSERT INTO agent_settings (key, value) \
+             VALUES ('agent_language', 'xx'), ('system_language', 'tr');",
+        )
+        .expect("stored");
+
+    let settings = office.settings.load().expect("settings");
+
+    assert_eq!(settings.agent_language, "");
+    assert_eq!(
+        settings.language_in_use().map(AgentLanguage::tag),
+        Some("tr")
+    );
+}
+
+/// Two writers save one setting each, again and again and at the same time.
+/// Only its own writer changes a setting, so a value that is not the last one
+/// it saved was undone by the other writer.
+#[test]
+fn two_settings_saved_at_the_same_time_are_both_kept() {
+    const SAVES: usize = 100;
+    let folder = tempfile::tempdir().expect("folder");
+    let store = Arc::new(open_office(&database_in(&folder)).settings);
+    let handler = SetSettingHandler::new(store.clone());
+    let start = Arc::new(Barrier::new(2));
+
+    let writers = [
+        (SettingKey::AgentLanguage, ["de", "fr"]),
+        (SettingKey::OutputLineLimit, ["100", "200"]),
+    ]
+    .map(|(key, values)| {
+        let (handler, store, start) = (handler.clone(), store.clone(), start.clone());
+        thread::spawn(move || {
+            start.wait();
+            values
+                .iter()
+                .cycle()
+                .take(SAVES)
+                .filter(|value| {
+                    handler.handle(key.as_str(), value).expect("saved");
+                    store.load().expect("settings").value_of(key) != **value
+                })
+                .count()
+        })
+    });
+
+    let undone = writers.map(|writer| writer.join().expect("writer"));
+    assert_eq!(undone, [0, 0]);
 }
 
 #[test]

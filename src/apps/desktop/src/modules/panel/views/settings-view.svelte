@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { OfficeBackupSection } from "../../backup";
+  import { AgentLanguageSection } from "../../agent-language";
   import { CeoGuideSection } from "../../ceo-guide";
   import { CodeEditorSection } from "../../code-editor";
   import { SafetySection } from "../../hold";
@@ -112,6 +113,7 @@
 {#snippet agentsGroup()}
   <SetupGuideCard controller={store.setup} />
   <CeoGuideSection controller={store.ceoGuide} />
+  <AgentLanguageSection client={store.office.client} />
   <IdleSleepSection controller={store.sleep} />
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />

@@ -324,6 +324,13 @@ export interface OfficeSeed {
   neverRunAgentIds?: string[];
   /** The `focus_shortcut` setting. The server's default when left out. */
   focusShortcut?: string;
+  /** The `agent_language` setting (0099). The system language when left out. */
+  agentLanguage?: string;
+  /** Each save of the agent language fails with this. */
+  agentLanguageFailure?: string;
+  /** The `system_language` setting. The one of the test browser when left out,
+   *  so that the window has nothing to report. */
+  systemLanguage?: string;
   /** The folders that do not exist on the machine of the mock (0097). */
   missingFolders?: string[];
   /** The `code_editor` setting (0043). No editor when left out. */
@@ -1238,6 +1245,8 @@ export async function installMockCore(
         ...mock.office?.limits,
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
         code_editor: mock.office?.codeEditor ?? "",
+        agent_language: mock.office?.agentLanguage ?? "",
+        system_language: mock.office?.systemLanguage ?? "en",
         app_shortcuts: mock.office?.appShortcuts ?? "",
         terminal_appearance: mock.office?.terminalAppearance ?? "",
         last_view: mock.office?.lastView ?? null,
@@ -5711,6 +5720,10 @@ export async function installMockCore(
             !["on", "off"].includes(value)
           ) {
             refuse("invalid", AGENTS_CHANGE_STRUCTURE_INVALID);
+          }
+          const languageFailure = mock.office?.agentLanguageFailure;
+          if (key === "agent_language" && languageFailure !== undefined) {
+            refuse("internal", languageFailure);
           }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });

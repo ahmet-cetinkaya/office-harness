@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod agent_command;
+mod agent_language;
 mod agent_worktree;
 mod approved_settings;
 mod archive_mark;
@@ -22,6 +23,7 @@ mod temp_mark;
 mod text_rules;
 
 pub use agent_command::AgentCommand;
+pub use agent_language::AgentLanguage;
 pub use agent_worktree::{
     AgentWorktree, BRANCH_PREFIX, base_ref, branch_slug, free_branch_name, is_commit_id,
     is_office_branch_name,
