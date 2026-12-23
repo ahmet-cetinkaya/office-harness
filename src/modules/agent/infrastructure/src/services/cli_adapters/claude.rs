@@ -31,6 +31,7 @@ const SIGN_IN: SignIn = SignIn {
             "CLAUDE_CODE_USE_BEDROCK",
             "CLAUDE_CODE_USE_VERTEX",
         ],
+        own_settings_example: "--settings <file>",
     }),
     screen_words: &[
         "claude account with subscription",

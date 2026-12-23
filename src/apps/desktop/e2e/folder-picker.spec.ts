@@ -129,7 +129,7 @@ const FORMS: FolderForm[] = [
     fillRest: async (form) => {
       await form.getByLabel("Template name").fill("Solo");
       await form.getByLabel("Agent: name pattern").fill("solo-{n}");
-      await form.getByLabel("Agent: command").fill("claude");
+      await form.getByLabel("Agent: command", { exact: true }).fill("claude");
     },
     submit: "Save template",
     requestKind: "template.save",

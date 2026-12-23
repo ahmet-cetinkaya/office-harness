@@ -24,6 +24,7 @@ const SIGN_IN: SignIn = SignIn {
         arguments: &["login", "status"],
         not_signed_in_words: &["not logged in"],
         key_variables: &["OPENAI_API_KEY", "CODEX_API_KEY"],
+        own_settings_example: "-c model_provider=<name>",
     }),
     screen_words: &["sign in with chatgpt", "provide your own api key"],
 };

@@ -204,7 +204,9 @@ test("saves an agent as a template from its details", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Save Ada as a template" });
   await expect(dialog.getByLabel("Template name")).toHaveValue("Ada");
   await expect(dialog.getByLabel("Agent: name pattern")).toHaveValue("Ada-{n}");
-  await expect(dialog.getByLabel("Agent: command")).toHaveValue("claude");
+  await expect(dialog.getByLabel("Agent: command preset")).toHaveText(
+    "Claude Code",
+  );
   await expect(dialog.getByLabel("Agent: environment variables")).toHaveValue(
     "API_KEY",
   );
@@ -224,7 +226,7 @@ async function buildAgentTemplate(page: Page, name: string) {
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill(name);
   await dialog.getByLabel("Agent: name pattern").fill("ceo");
-  await dialog.getByLabel("Agent: command").fill("claude");
+  await dialog.getByLabel("Agent: command", { exact: true }).fill("claude");
   await dialog.getByLabel("Agent: working folder").fill(WORK_FOLDER);
   await chooseOption(dialog.getByLabel("Agent: role"), "ceo");
   await activate(page, dialog.getByRole("button", { name: "Save template" }));
@@ -236,9 +238,11 @@ async function buildTeamTemplate(page: Page, name: string) {
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill(name);
   await chooseOption(dialog.getByLabel("Kind"), "team");
-  await dialog.getByLabel("Lead: command").fill("claude");
+  await dialog.getByLabel("Lead: command", { exact: true }).fill("claude");
   await dialog.getByLabel("Lead: working folder").fill(WORK_FOLDER);
-  await dialog.getByLabel("Member entry 1: command").fill("claude");
+  await dialog
+    .getByLabel("Member entry 1: command", { exact: true })
+    .fill("claude");
   await dialog.getByLabel("Member entry 1: working folder").fill(WORK_FOLDER);
   await dialog.getByLabel("Member entry 1: count").fill("6");
   await activate(page, dialog.getByRole("button", { name: "Save template" }));
@@ -284,8 +288,10 @@ test("a team template over the limit is refused with its reason", async ({
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Huge");
   await chooseOption(dialog.getByLabel("Kind"), "team");
-  await dialog.getByLabel("Lead: command").fill("claude");
-  await dialog.getByLabel("Member entry 1: command").fill("claude");
+  await dialog.getByLabel("Lead: command", { exact: true }).fill("claude");
+  await dialog
+    .getByLabel("Member entry 1: command", { exact: true })
+    .fill("claude");
   await dialog.getByLabel("Member entry 1: count").fill("50");
 
   await activate(page, dialog.getByRole("button", { name: "Save template" }));
@@ -710,9 +716,11 @@ test("a member entry's own worktree box is set by keyboard, saved with the templ
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Squad");
   await chooseOption(dialog.getByLabel("Kind"), "team");
-  await dialog.getByLabel("Lead: command").fill("claude");
+  await dialog.getByLabel("Lead: command", { exact: true }).fill("claude");
   await dialog.getByLabel("Lead: working folder").fill(WORK_FOLDER);
-  await dialog.getByLabel("Member entry 1: command").fill("claude");
+  await dialog
+    .getByLabel("Member entry 1: command", { exact: true })
+    .fill("claude");
   await dialog.getByLabel("Member entry 1: working folder").fill(WORK_FOLDER);
   const lead = dialog.getByRole("checkbox", { name: "Lead: own worktree" });
   const member = dialog.getByRole("checkbox", {

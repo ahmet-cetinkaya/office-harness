@@ -6,7 +6,8 @@
 //! Attachments of agents on a card (0090/FR-012, D13) through a real server,
 //! real agent sessions, and the real helper: an agent lists the attachments,
 //! adds a file of its working folder, and copies an attachment into the copy
-//! folder of its working folder. A path outside the folder, a link, a named
+//! folder of its working folder. An agent without a working folder of its own
+//! uses the folder of its project, as it runs there (0105). A path outside the folder, a link, a named
 //! pipe, an overwrite, a link in the copy path, a member that does not hold
 //! the card, an archived agent, and the 21st change in a minute are refused
 //! and recorded; a granted secret value in a file name is kept as a
@@ -26,6 +27,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
+use support::git_repo::git;
 use support::git_repository::{Repository, clis_with_git};
 use support::lead::place;
 use support::office_client::{Client, Office, error_text};
@@ -742,25 +744,21 @@ async fn attachments_never_write_the_data_folder_of_the_office() {
     fixture.office.serving.stop().await;
 }
 
-/// An agent `name` of the person, started, with its own card. Answers its
-/// record too.
+/// An agent `name` of the person, started, with its own card. `place` holds
+/// the fields that say where it works. Answers its record too.
 async fn agent_with_card(
     office: &Office,
     client: &mut Client,
     name: &str,
-    working_folder: &Path,
-    own_worktree: bool,
+    place: Value,
 ) -> (Value, Caller, Value) {
     office
         .clis
         .add(name, &session_body(office.records_path(), name));
-    let created = client
-        .ask(
-            "agent.create",
-            json!({"name": name, "command": name, "working_folder": working_folder,
-                   "own_worktree": own_worktree}),
-        )
-        .await;
+    let mut fields = place;
+    fields["name"] = json!(name);
+    fields["command"] = json!(name);
+    let created = client.ask("agent.create", fields).await;
     assert_eq!(created["ok"], true, "{created}");
     let agent = created["result"].clone();
     let id = agent["id"].as_str().expect("id");
@@ -795,14 +793,153 @@ async fn a_worktree_in_the_data_folder_still_serves_the_agents_that_work_in_it()
     let repository = Repository::create();
     let office = Office::open_with(clis_with_git()).await;
     let mut client = office.client().await;
-    let (lead, lead_caller, lead_card) =
-        agent_with_card(&office, &mut client, "Own", &repository.path(), true).await;
+    let (lead, lead_caller, lead_card) = agent_with_card(
+        &office,
+        &mut client,
+        "Own",
+        json!({"working_folder": repository.path(), "own_worktree": true}),
+    )
+    .await;
     let worktree = PathBuf::from(lead["worktree"]["folder"].as_str().expect("folder"));
     // As a temp does that works in the worktree of its lead.
-    let (_, guest_caller, guest_card) =
-        agent_with_card(&office, &mut client, "Guest", &worktree, false).await;
+    let (_, guest_caller, guest_card) = agent_with_card(
+        &office,
+        &mut client,
+        "Guest",
+        json!({"working_folder": worktree}),
+    )
+    .await;
 
     adds_and_copies(&lead_caller, &lead_card, &worktree).await;
     adds_and_copies(&guest_caller, &guest_card, &worktree).await;
+    office.serving.stop().await;
+}
+
+async fn project_in(client: &mut Client, folder: &Path) -> Value {
+    let created = client
+        .ask("project.create", json!({"name": "Site", "folder": folder}))
+        .await;
+    assert_eq!(created["ok"], true, "{created}");
+    created["result"]["id"].clone()
+}
+
+async fn refusals_in_the_record(client: &mut Client, agent: &Value) -> usize {
+    actions_of(client, agent["id"].as_str().expect("id"))
+        .await
+        .iter()
+        .filter(|entry| entry["action"] == "refused")
+        .count()
+}
+
+#[tokio::test]
+async fn an_agent_in_its_project_folder_adds_and_copies_there_and_git_lists_nothing_new() {
+    let repository = Repository::create();
+    let folder = fs::canonicalize(repository.path()).expect("folder");
+    let office = Office::open_with(clis_with_git()).await;
+    let mut client = office.client().await;
+    let project = project_in(&mut client, &folder).await;
+    let (agent, caller, card) =
+        agent_with_card(&office, &mut client, "Pia", json!({"project_id": project})).await;
+
+    adds_and_copies(&caller, &card, &folder).await;
+
+    assert_eq!(git(&folder, &["status", "--porcelain"]).trim(), "");
+    let outside = tempfile::tempdir().expect("outside folder");
+    fs::write(outside.path().join("o.txt"), b"outside").expect("file");
+    symlink(outside.path().join("o.txt"), folder.join("link.txt")).expect("link");
+    nix::unistd::mkfifo(&folder.join("pipe.txt"), nix::sys::stat::Mode::S_IRWXU).expect("pipe");
+    let outside_path = outside.path().join("o.txt").display().to_string();
+    for path in [outside_path.as_str(), "link.txt", "pipe.txt"] {
+        let answer = call(&caller, "board.attachment.add", &add_fields(&card, path)).await;
+        refusal_of(&answer);
+    }
+    assert_eq!(refusals_in_the_record(&mut client, &agent).await, 3);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_running_agent_keeps_the_folder_of_its_session_until_its_next_start() {
+    let folders = tempfile::tempdir().expect("folders");
+    let root = fs::canonicalize(folders.path()).expect("root");
+    let (old, new) = (root.join("old"), root.join("new"));
+    for folder in [&old, &new] {
+        fs::create_dir(folder).expect("folder");
+        fs::write(folder.join("a.txt"), "a").expect("file");
+    }
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let project = project_in(&mut client, &old).await;
+    let (agent, caller, card) =
+        agent_with_card(&office, &mut client, "Pia", json!({"project_id": project})).await;
+    let id = agent["id"].as_str().expect("id");
+    let changed = client
+        .ask(
+            "project.set_folder",
+            json!({"project_id": project, "folder": new, "expected_folder": old}),
+        )
+        .await;
+    assert_eq!(changed["ok"], true, "{changed}");
+
+    adds_and_copies(&caller, &card, &old).await;
+
+    assert!(!new.join(COPY_FOLDER).exists());
+    client.ask("agent.stop", json!({"agent_id": id})).await;
+    client.wait_for_status(id, "stopped").await;
+    fs::remove_file(office.records_path().join("Pia.env")).expect("old environment");
+    client.start(id).await;
+    let caller = caller_of(office.records_path(), "Pia").await;
+    adds_and_copies(&caller, &card, &new).await;
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_project_folder_around_the_data_folder_opens_nothing_of_it() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let data = fs::canonicalize(&office.serving.office.config.data_folder).expect("data");
+    let above = data.parent().expect("parent").to_path_buf();
+    fs::write(data.join(STAND_IN), b"stand-in").expect("stand-in");
+    symlink(data.join(STAND_IN), above.join("link.txt")).expect("link");
+    let project = project_in(&mut client, &above).await;
+    let (agent, caller, card) =
+        agent_with_card(&office, &mut client, "Pia", json!({"project_id": project})).await;
+    let missing = data.join("private/no-such-file.txt");
+    let paths = [
+        data.join(STAND_IN).display().to_string(),
+        "link.txt".to_owned(),
+        missing.display().to_string(),
+    ];
+
+    for path in &paths {
+        let answer = call(&caller, "board.attachment.add", &add_fields(&card, path)).await;
+        assert!(refusal_of(&answer).contains("data folder"), "{answer}");
+    }
+
+    let recorded = refusals_in_the_record(&mut client, &agent).await;
+    assert_eq!(recorded, paths.len());
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_with_no_folder_now_is_refused_with_the_reason() {
+    let folder = tempfile::tempdir().expect("folder");
+    fs::write(folder.path().join("a.txt"), "a").expect("file");
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let project = project_in(&mut client, folder.path()).await;
+    let (agent, caller, card) =
+        agent_with_card(&office, &mut client, "Pia", json!({"project_id": project})).await;
+    // No request leaves an agent without both, so the row is written here. The
+    // store refuses such a row, so the answer names it as unreadable data.
+    rusqlite::Connection::open(office.serving.office.config.database_path())
+        .expect("database")
+        .execute("UPDATE agent_agents SET project_id = NULL", [])
+        .expect("update");
+
+    let answer = call(&caller, "board.attachment.add", &add_fields(&card, "a.txt")).await;
+
+    let (_, message) = error_text(&answer);
+    assert!(message.contains("an agent needs a working f"), "{answer}");
+    assert_eq!(refusals_in_the_record(&mut client, &agent).await, 1);
     office.serving.stop().await;
 }

@@ -42,6 +42,20 @@ pub trait CliAdapter: Send + Sync {
         cli_session_id: &str,
     ) -> Option<SessionCommand>;
 
+    /// The variables that the command adds to the environment of one run
+    /// (0103/FR-009). They are neither stored nor shown. The default has none.
+    ///
+    /// # Errors
+    /// Why the session cannot start with this environment, without a value of
+    /// it.
+    fn run_variables(
+        &self,
+        _fixed_arguments: &[String],
+        _environment: &[(String, String)],
+    ) -> Result<Vec<(String, String)>, String> {
+        Ok(Vec::new())
+    }
+
     /// Why `continue_session` gives `None` for this command, when the
     /// command itself is the reason (0053 D4). The default has none.
     fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {

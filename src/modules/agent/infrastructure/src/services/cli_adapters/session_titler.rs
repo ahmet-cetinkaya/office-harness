@@ -13,9 +13,8 @@ use agent_application::common::interfaces::{PresenceQuery, SessionTitler, TitleQ
 use agent_domain::services::program_stem;
 use serde_json::{Value, json};
 
-use super::session_presence::{
-    OPENCODE_STANDALONE_FLAG, STDERR_LIMIT_BYTES, first_line, opencode_global_arguments,
-};
+use super::opencode_model::runs_own_server;
+use super::session_presence::{STDERR_LIMIT_BYTES, first_line, opencode_global_arguments};
 use super::stored_title;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -34,7 +33,7 @@ const SESSION_PATH_PREFIX: &str = "/api/session/";
 
 const REASON_NO_TITLE_COMMAND: &str = "the CLI has no title command";
 const REASON_STANDALONE: &str =
-    "the command runs its own server (--standalone), so no other process can reach its session";
+    "the session runs on its own server (--standalone), so no other process can reach it";
 
 /// The title command of each supported CLI; only `opencode` has one.
 pub struct CliSessionTitler {
@@ -65,11 +64,7 @@ impl SessionTitler for CliSessionTitler {
         if program_stem(query.program).as_deref() != Some(OPENCODE_PROGRAM) {
             return Err(REASON_NO_TITLE_COMMAND.to_owned());
         }
-        if query
-            .fixed_arguments
-            .iter()
-            .any(|argument| argument == OPENCODE_STANDALONE_FLAG)
-        {
+        if runs_own_server(query.fixed_arguments, query.flags) {
             return Err(REASON_STANDALONE.to_owned());
         }
         let run = Run {

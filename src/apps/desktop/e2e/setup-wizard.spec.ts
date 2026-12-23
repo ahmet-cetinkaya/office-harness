@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { chooseOption } from "./support/choice-field";
 import type { MockCoreOptions, OfficeSeed } from "./support/mock-core";
+import { modelField, pickModel } from "./support/model-field";
 import { openAgentTab, openView } from "./support/navigation";
 import {
   agent,
@@ -187,6 +189,36 @@ test("a change of the command turns Next off again (FR-003)", async ({
   await wizard(page).getByRole("combobox", { name: "Command preset" }).click();
   await page.getByRole("option", { name: "Codex" }).click();
   await expect(button(page, "Next")).toBeDisabled();
+});
+
+test("the model and the level of the CEO step change only the CEO (0078/FR-004)", async ({
+  page,
+}) => {
+  await openSetup(page);
+  await button(page, "Start setup").click();
+  await expect(modelField(wizard(page))).toHaveCount(0);
+  await checkCli(page);
+  await button(page, "Next").click();
+  await expect(wizard(page, "CEO")).toBeVisible();
+
+  await pickModel(modelField(wizard(page)), "opus");
+  await chooseOption(
+    wizard(page).getByRole("combobox", { name: "Thinking level" }),
+    "high",
+  );
+  const chosen = "claude --model opus --effort high";
+  await expect(wizard(page)).toContainText(`Command: ${chosen}`);
+  await expectNoViolations(page);
+
+  await button(page, "Back").click();
+  await expect(field(page, "Command")).toHaveValue("");
+  await expect(button(page, "Next")).toBeEnabled();
+  await button(page, "Next").click();
+  await expect(modelField(wizard(page))).toHaveText("opus");
+  await makeCeo(page);
+  expect(await requestsOf(page, "agent.create")).toMatchObject([
+    { command: chosen },
+  ]);
 });
 
 test.describe("SC-004: the wizard does not show by itself", () => {

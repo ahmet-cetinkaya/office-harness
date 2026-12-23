@@ -22,8 +22,9 @@ const NOT_STARTED: &str = "not_started";
 const STATES: [&str; 3] = ["in_progress", "skipped", "done"];
 const STEPS: [&str; 6] = ["welcome", "cli", "ceo", "project", "look", "done"];
 
-const TEXT_VALUES: [&str; 7] = [
+const TEXT_VALUES: [&str; 8] = [
     "command",
+    "ceoCommand",
     "ceoName",
     "folder",
     "projectName",

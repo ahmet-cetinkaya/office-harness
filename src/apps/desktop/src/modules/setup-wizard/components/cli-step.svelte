@@ -31,6 +31,7 @@
   finds it. Sign in to it in your own terminal.
 </p>
 <CommandField
+  hasModelFields={false}
   bind:value={
     () => command, (next) => controller.changeValues({ command: next })
   }

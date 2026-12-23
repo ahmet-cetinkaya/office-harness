@@ -35,6 +35,7 @@ impl TitlePlace {
         TitleQuery {
             program: &self.program,
             fixed_arguments: &self.fixed_arguments,
+            flags: &self.flags,
             cli_session_id,
             title,
             working_folder: &self.working_folder,

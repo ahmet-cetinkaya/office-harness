@@ -797,6 +797,7 @@ impl Server {
             hierarchy_tree: Arc::clone(&services.hierarchy.tree),
             briefing: services.briefing.clone(),
             archive_guard: archive_guard(services),
+            agent_files: services.agent.handlers.use_cases().file_view.clone(),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             session_names: services.hierarchy.session_names.clone(),

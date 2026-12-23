@@ -155,7 +155,7 @@ async fn own_arguments_and_unknown_checks_run_nothing_and_a_bad_command_is_refus
     office.clis.add("my-own-cli", "sleep 30");
     let mut client = office.client().await;
 
-    let own_arguments = check(&mut client, "claude --model x").await;
+    let own_arguments = check(&mut client, "claude --settings x").await;
     let opencode = check(&mut client, "opencode").await;
     let custom = check(&mut client, "my-own-cli").await;
     let missing_with_arguments = check(&mut client, "no-such-cli --model x").await;
@@ -179,6 +179,23 @@ async fn own_arguments_and_unknown_checks_run_nothing_and_a_bad_command_is_refus
     }
     assert_eq!(status_runs(&office), Vec::<String>::new());
 
+    office.serving.stop().await;
+}
+
+/// A model and a level do not change the sign-in (0103, 0019/FR-010).
+#[tokio::test]
+async fn a_command_with_only_a_model_and_a_level_is_checked_without_them() {
+    let office = Office::open().await;
+    add_claude(&office, NOT_SIGNED_IN);
+    let mut client = office.client().await;
+
+    let answer = check(&mut client, "claude --model opus --effort high").await;
+
+    assert_eq!(answer["result"]["outcome"], "not_signed_in", "{answer}");
+    assert_eq!(status_runs(&office), ["auth status --text"]);
+    let gateway = check(&mut client, "claude --model my-gateway-model").await;
+    assert_eq!(gateway["result"]["reason"], "own_arguments", "{gateway}");
+    assert_eq!(status_runs(&office).len(), 1);
     office.serving.stop().await;
 }
 

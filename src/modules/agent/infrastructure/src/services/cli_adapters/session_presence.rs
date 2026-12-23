@@ -45,7 +45,7 @@ const GEMINI_ID_FIELD: &str = "sessionId";
 /// A chat file names its session in its first line; the read of a longer
 /// line stops here.
 pub(super) const MAX_FIRST_LINE_BYTES: u64 = 1024 * 1024;
-const OPENCODE_SERVER_FLAG: &str = "--server";
+pub(super) const OPENCODE_SERVER_FLAG: &str = "--server";
 pub(super) const OPENCODE_STANDALONE_FLAG: &str = "--standalone";
 pub(super) const STDERR_LIMIT_BYTES: usize = 4096;
 

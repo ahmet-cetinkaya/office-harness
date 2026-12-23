@@ -168,7 +168,12 @@ impl FileViewHandler {
         Ok(self.view.compare_diff(&root, &worktree, &path, reveal)?)
     }
 
-    fn root_of(&self, agent_id: AgentId) -> Result<PathBuf, ApplicationError> {
+    /// The folder that the agent works in now.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Invalid` for an agent that has
+    /// neither a working folder nor a project, and a store failure.
+    pub fn root_of(&self, agent_id: AgentId) -> Result<PathBuf, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
         self.current_folder_of(&agent)
     }

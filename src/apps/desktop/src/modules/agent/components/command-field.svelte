@@ -2,6 +2,7 @@
 <script lang="ts">
   import { FIELD_CLASS } from "$shared/ui/field-class";
   import SelectField from "$shared/ui/select-field.svelte";
+  import type { EnvironmentEntry } from "../models/agent";
   import {
     argumentsOf,
     COMMAND_PRESETS,
@@ -9,13 +10,36 @@
     presetById,
     presetOfCommand,
   } from "../models/command-preset";
+  import { PRESET_CHANGED_TEXT } from "../models/model-field-texts";
+  import { withoutModelChoice } from "../models/model-options";
+  import ModelChoiceFields from "./model-choice-fields.svelte";
 
   interface Props {
     /** The full command, program included. */
     value: string;
+    /** Leads each label where one form holds more than one command. */
+    title?: string;
+    /** Replaces the hint of the field. */
+    hint?: string;
+    /** The id of the message that refuses the command, when it does. */
+    errorId?: string;
+    hasModelFields?: boolean;
+    /** The flags and the variables of the office additions, where there are. */
+    flags?: readonly string[];
+    environment?: readonly EnvironmentEntry[];
+    isExistingAgent?: boolean;
   }
 
-  let { value = $bindable() }: Props = $props();
+  let {
+    value = $bindable(),
+    title,
+    hint,
+    errorId,
+    hasModelFields = true,
+    flags,
+    environment,
+    isExistingAgent,
+  }: Props = $props();
 
   const CUSTOM_HINT = "The CLI program and its fixed arguments.";
   const presetOptions = COMMAND_PRESETS.map((preset) => ({
@@ -26,40 +50,72 @@
   const programId = `${id}-program`;
   const hintId = `${id}-hint`;
 
-  // The field mounts with the form, so the stored command is read once.
   let presetId = $state(presetOfCommand(value).id);
   let argumentsText = $state(argumentsOf(value));
+  /** The last command of this field, to tell a change from outside. */
+  let ownValue = value;
+  let isChoiceReset = $state(false);
   const program = $derived(presetById(presetId).program);
-  const hint = $derived(
-    program === null
-      ? CUSTOM_HINT
-      : `The program stays ${program}. Add arguments and flags after it.`,
+  const shownHint = $derived(
+    hint ??
+      (program === null
+        ? CUSTOM_HINT
+        : `The program stays ${program}. Add arguments and flags after it.`),
   );
+  const refusalIds = $derived(errorId === undefined ? "" : ` ${errorId}`);
 
-  // Custom keeps the whole text; a preset keeps the arguments and puts its
-  // own program first (0047/FR-004).
-  function choosePreset(nextId: string): void {
-    const nextProgram = presetById(nextId).program;
-    if (nextProgram === null) return;
+  // A discard, or a change in another window, brings another command.
+  $effect.pre(() => {
+    if (value === ownValue) return;
+    ownValue = value;
+    presetId = presetOfCommand(value).id;
     argumentsText = argumentsOf(value);
-    value = composeCommand(nextProgram, argumentsText);
+    isChoiceReset = false;
+  });
+
+  function labelOf(name: string): string {
+    return title === undefined ? name : `${title}: ${name.toLowerCase()}`;
   }
 
-  function typeArguments(): void {
-    if (program !== null) value = composeCommand(program, argumentsText);
+  function write(command: string): void {
+    ownValue = command;
+    value = command;
+  }
+
+  // Custom keeps the whole text; a preset puts its own program first and
+  // keeps the arguments, but not the model and the level of another program
+  // (0047/FR-004).
+  function choosePreset(nextId: string): void {
+    const nextProgram = presetById(nextId).program;
+    const kept = argumentsOf(value);
+    const next = program === null ? kept : withoutModelChoice(program, kept);
+    presetId = nextId;
+    isChoiceReset = nextProgram !== null && next !== kept;
+    if (nextProgram === null) return;
+    argumentsText = next;
+    write(composeCommand(nextProgram, next));
+  }
+
+  function changeArguments(text: string): void {
+    argumentsText = text;
+    isChoiceReset = false;
+    if (program !== null) write(composeCommand(program, text));
   }
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-ui font-semibold text-fg">Command</label>
+  <label for={id} class="text-ui font-semibold text-fg"
+    >{labelOf("Command")}</label
+  >
   {#if program === null}
     <input
       {id}
-      bind:value
+      bind:value={() => value, write}
       type="text"
       autocomplete="off"
       spellcheck="false"
-      aria-describedby={hintId}
+      aria-describedby={`${hintId}${refusalIds}`}
+      aria-invalid={errorId === undefined ? undefined : "true"}
       class={`${FIELD_CLASS} font-mono`}
     />
   {:else}
@@ -71,22 +127,39 @@
       >
       <input
         {id}
-        bind:value={argumentsText}
-        oninput={typeArguments}
+        bind:value={() => argumentsText, changeArguments}
         type="text"
         autocomplete="off"
         spellcheck="false"
         placeholder="arguments and flags"
-        aria-describedby={`${programId} ${hintId}`}
+        aria-describedby={`${programId} ${hintId}${refusalIds}`}
+        aria-invalid={errorId === undefined ? undefined : "true"}
         class="min-w-0 flex-1 self-stretch rounded-r-md bg-transparent pr-2.5"
       />
     </div>
   {/if}
-  <p id={hintId} class="text-xs text-mut">{hint}</p>
+  <p id={hintId} class="text-xs text-mut">{shownHint}</p>
 </div>
 <SelectField
-  label="Command preset"
+  label={labelOf("Command preset")}
   options={presetOptions}
-  bind:value={presetId}
-  onchange={choosePreset}
+  bind:value={() => presetId, choosePreset}
 />
+{#if hasModelFields && program !== null}
+  <ModelChoiceFields
+    {program}
+    bind:argumentsText={() => argumentsText, changeArguments}
+    modelLabel={labelOf("Model")}
+    levelLabel={labelOf("Thinking level")}
+    {flags}
+    {environment}
+    {isExistingAgent}
+  />
+{/if}
+<!-- The live region stays in the page, so that its text is announced. -->
+<p
+  role="status"
+  class={isChoiceReset && hasModelFields ? "text-xs text-mut" : "sr-only"}
+>
+  {isChoiceReset && hasModelFields ? PRESET_CHANGED_TEXT : ""}
+</p>

@@ -19,6 +19,8 @@ export type SetupStatus = "not_started" | (typeof STORED_STATUSES)[number];
 /** What the person typed or chose in the steps. */
 export interface SetupValues {
   command: string;
+  /** The command of the CEO, or empty for the one above (0078/FR-004). */
+  ceoCommand: string;
   ceoName: string;
   folder: string;
   startCeo: boolean;
@@ -49,6 +51,7 @@ export function emptySetup(): SetupState {
     step: "welcome",
     values: {
       command: "",
+      ceoCommand: "",
       ceoName: DEFAULT_CEO_NAME,
       folder: "",
       startCeo: true,
@@ -58,6 +61,11 @@ export function emptySetup(): SetupState {
     },
     made: { ceoId: null, projectId: null, teamId: null },
   };
+}
+
+/** The command that the CEO gets: its own one, or the one of the CLI step. */
+export function ceoCommandOf({ command, ceoCommand }: SetupValues): string {
+  return ceoCommand === "" ? command : ceoCommand;
 }
 
 type Fields = Record<string, unknown>;
