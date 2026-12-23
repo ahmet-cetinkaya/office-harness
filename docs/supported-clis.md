@@ -20,13 +20,32 @@ office-harness starts each CLI with your home folder, your login environment, an
 
 The startup prompt is pasted into the terminal after the first output of the CLI. office-harness never presses Enter for you. If the CLI shows a question first, for example a trust question, you answer it and press Enter to submit the prompt. A change to the additions of a running agent applies at the next session start.
 
+## Model and thinking level
+
+The model and the thinking level of an agent are options in its command, so each start and each continue passes them to the CLI again.
+
+| CLI             | Model            | Thinking level                                             |
+| --------------- | ---------------- | ---------------------------------------------------------- |
+| Claude Code     | `--model <name>` | `--effort <level>`                                         |
+| Codex           | `-m <name>`      | `-c model_reasoning_effort=<level>`                        |
+| Antigravity CLI | `--model <name>` | `--effort <level>`                                         |
+| OpenCode        | `--model <name>` | after the name, as in `--model provider/name#high`         |
+| Pi              | `--model <name>` | `--thinking <level>`, or after the name, as in `name:high` |
+
+The interactive program of OpenCode has no option for the model. The office takes `--model` out of the command line and passes the model in the environment variable `OPENCODE_CONFIG_CONTENT` for that run. It adds `--standalone`, because a background service of OpenCode that already runs ignores the variable.
+
+- When you set `OPENCODE_CONFIG_CONTENT` yourself, the office changes only its model for the run. When the value is not a JSON object, the agent does not start, and the reason names the variable.
+- A continued session of OpenCode keeps the model and the level that it began with. An agent of OpenCode's own configuration that has a model keeps that model.
+- The name of a task session stays in the office only, because no other process can reach a session with `--standalone`.
+- With `--server` in the command or the additions, the office adds no `--standalone`, and that server can ignore the model.
+
 ## Sign-in check
 
 Before a session of `claude` or `codex` starts, the office asks the CLI whether it is signed in, with its own read-only command (`claude auth status --text`, `codex login status`). The command gets the agent's folder, login environment, and additions, never the office's agent credential, and runs for at most 5 seconds. Other requests do not wait for it.
 
 - When the CLI says it is not signed in, the agent shows `failed`, and the reason says so and tells you to sign in to the CLI in your own terminal. On a running agent, a new task or a continue is refused with that reason, and the running session goes on.
 - When the command times out, cannot run, or gives an answer the office does not know, the start goes on as before, with a note in the action record.
-- No check runs when the agent's command has its own arguments, the additions hold flags, or a sign-in key variable is set (for example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`), because the status command cannot see what those change.
+- No check runs when the agent's command has its own arguments besides the options for the model and the thinking level, the additions hold flags, or a sign-in key variable is set (for example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`), because the status command cannot see what those change.
 - For the first 20 seconds of a `claude`, `codex`, `gemini`, or `agy` session, the office reads the bottom of the screen for the CLI's sign-in screen. When it shows and nobody typed into the terminal, the office ends the CLI, the session ends as not signed in, and you get one notification. A startup prompt that holds the sign-in words turns this watch off.
 
 The office shows at most one line of what the CLI printed, at most 200 characters, with control characters made visible. It never shows or keeps the output of a signed-in answer.

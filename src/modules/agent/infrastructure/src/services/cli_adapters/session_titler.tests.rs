@@ -71,6 +71,7 @@ fn set_title(
     let query = TitleQuery {
         program: &program.to_string_lossy(),
         fixed_arguments: &arguments,
+        flags: &[],
         cli_session_id: SESSION_ID,
         title,
         working_folder: folder,
@@ -215,6 +216,26 @@ fn a_standalone_command_runs_nothing() {
         &program,
         TITLE,
         &["--standalone"],
+        root.path(),
+        &path_environment(),
+        DEFAULT_TIME_LIMIT,
+    );
+
+    assert!(outcome.expect_err("refused").contains("its own server"));
+    assert_eq!(calls(root.path()), Vec::<String>::new());
+}
+
+/// The office gives a run with a model a server of its own (0103/FR-009).
+#[cfg(unix)]
+#[test]
+fn a_command_with_a_model_runs_nothing() {
+    let root = root();
+    let program = fake_opencode(root.path(), "echo '[]'", "exit 0");
+
+    let outcome = set_title(
+        &program,
+        TITLE,
+        &["--model", "p/m"],
         root.path(),
         &path_environment(),
         DEFAULT_TIME_LIMIT,

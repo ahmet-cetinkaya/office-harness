@@ -206,6 +206,59 @@ async fn a_hanging_status_command_blocks_no_stop_and_the_start_goes_on() {
     assert!(!still_runs, "the status command's child {child} still runs");
 }
 
+/// A model and a level do not change the sign-in (0103/SC-011).
+#[tokio::test]
+async fn a_command_with_only_a_model_and_a_level_is_checked_without_them() {
+    let office = Office::open().await;
+    let status_calls = office.records_path().join("status-calls");
+    for (cli, status) in [("claude", "auth status"), ("codex", "login status")] {
+        office.clis.add_with_status_answer(
+            cli,
+            &format!(
+                "if [ \"$1 $2\" = '{status}' ]; then echo \"$*\" >> {}; {NOT_SIGNED_IN}; fi",
+                status_calls.display()
+            ),
+            KEEPS_RUNNING,
+        );
+    }
+    let mut client = office.client().await;
+
+    for (name, command) in [
+        ("Ana", "claude --model opus --effort=high"),
+        ("Bo", "codex -cmodel=m -c model_reasoning_effort=high"),
+    ] {
+        let agent = client.create_agent(&office, name, command, None).await;
+        client.start(&agent).await;
+        assert_eq!(client.status_of(&agent).await, "failed", "{command}");
+    }
+
+    let calls = fs::read_to_string(status_calls).expect("status calls");
+    assert_eq!(
+        calls.lines().collect::<Vec<_>>(),
+        ["auth status --text", "login status"]
+    );
+}
+
+/// Another key of the same option can change the sign-in, so it skips the
+/// check (0019/FR-010).
+#[tokio::test]
+async fn another_configuration_value_of_codex_skips_the_check() {
+    let office = Office::open().await;
+    office.clis.add_with_status_answer(
+        "codex",
+        &format!("if [ \"$1 $2\" = 'login status' ]; then {NOT_SIGNED_IN}; fi"),
+        KEEPS_RUNNING,
+    );
+    let mut client = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", "codex -m m -c model_provider=mine", None)
+        .await;
+
+    client.start(&agent).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
 #[tokio::test]
 async fn own_arguments_or_a_key_variable_skip_the_check() {
     let office = Office::open().await;

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_domain::entities::Agent;
+use agent_domain::services::{has_only_model_options, program_stem};
 use agent_domain::value_objects::OfficeAdditions;
 
 use crate::common::command_line::split_command;
@@ -84,8 +85,9 @@ impl SignInChecker {
     }
 
     /// The check of a start, or `None` when the CLI has no status command
-    /// or the check could not judge the start: own arguments, flags, or a
-    /// sign-in key variable in the additions (FR-010).
+    /// or the check could not judge the start: own arguments besides the model
+    /// and the level, flags, or a sign-in key variable in the additions
+    /// (FR-010).
     fn planned(
         &self,
         agent: &Agent,
@@ -98,7 +100,8 @@ impl SignInChecker {
         };
         let (program, fixed_arguments) = split_command(&agent.command)?;
         let environment = environment_pairs(additions);
-        let has_own_arguments = !fixed_arguments.is_empty() || !additions.flags().is_empty();
+        let has_own_arguments =
+            has_other_arguments(&program, &fixed_arguments) || !additions.flags().is_empty();
         if has_own_arguments || sets_key_variable(&environment, command.key_variables) {
             return Ok(None);
         }
@@ -132,6 +135,13 @@ impl SignInChecker {
             SignInAnswer::NoAnswer(reason) => SignInDecision::GoOn(Some(no_answer_note(&reason))),
         }
     }
+}
+
+/// Whether the arguments hold more than a choice of the model or the level,
+/// so the status command could judge the start wrongly (0019/FR-010).
+#[must_use]
+pub fn has_other_arguments(program: &str, fixed_arguments: &[String]) -> bool {
+    !has_only_model_options(&program_stem(program).unwrap_or_default(), fixed_arguments)
 }
 
 /// The office additions' variables that have a value, as name and value.
