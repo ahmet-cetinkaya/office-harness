@@ -13,6 +13,7 @@ mod git_parsing;
 mod git_reader;
 mod git_runner;
 mod git_worktrees;
+mod helper_launch;
 mod local_file_view;
 mod local_folder_check;
 mod login_environment;
@@ -28,6 +29,7 @@ pub use cli_adapters::{
 };
 pub use git_runner::{GitRunner, LazyGitRunner};
 pub use git_worktrees::GitWorktrees;
+pub use helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 pub use local_file_view::LocalFileView;
 pub use local_folder_check::LocalFolderCheck;
 pub use login_environment::{Environment, LoginEnvironment, ResolvedEnvironment};

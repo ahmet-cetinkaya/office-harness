@@ -379,3 +379,23 @@ fn a_title_is_given_ten_seconds() {
     assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
     assert_eq!(CliSessionTitler::new().time_limit, DEFAULT_TIME_LIMIT);
 }
+
+#[test]
+fn a_cli_that_cannot_run_hidden_gets_no_title_command() {
+    let helpers = HelperLaunch::new(|_| Err("a test reason".to_owned()));
+    let titler = CliSessionTitler::new().with_helpers(helpers);
+
+    let outcome = titler.set_title(&TitleQuery {
+        program: "opencode",
+        fixed_arguments: &[],
+        cli_session_id: "ses_1",
+        title: "a title",
+        working_folder: Path::new("."),
+        environment: &[],
+    });
+
+    assert!(
+        outcome.is_err_and(|reason| reason.contains("a test reason")),
+        "the reason reaches the caller"
+    );
+}

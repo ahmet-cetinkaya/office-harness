@@ -44,11 +44,44 @@ struct Office {
     data: TempDir,
 }
 
+/// The shim of a system that cannot hide anything: the test program is no
+/// shim, and its answer to the probe would count as a failure that passes.
+/// A child writes the script, so no fork of this process holds it open.
+#[cfg(target_os = "linux")]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "other systems need no stand-in shim"
+)]
+fn cannot_hide(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let program = folder.join("cannot-hide");
+    let code = crate::confine::cause::Cause::NamespacesOff.exit_code();
+    let written = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "printf '#!/bin/sh\\nexit %s\\n' \"$1\" > \"$0\" && chmod 700 \"$0\"",
+        ])
+        .arg(&program)
+        .arg(code.to_string())
+        .status()
+        .expect("script");
+    assert!(written.success());
+    Some(program)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn cannot_hide(_folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
+}
+
 fn office() -> Office {
     let data = tempfile::tempdir().expect("data folder");
     let config = Config::at(data.path().join("office"));
     let log = bootstrap::open_log(&config).expect("log");
-    let services = bootstrap::start_with(&config, &log, LoginSetup::detect()).expect("start");
+    let login = LoginSetup {
+        session_shim: cannot_hide(data.path()),
+        ..LoginSetup::detect()
+    };
+    let services = bootstrap::start_with(&config, &log, login).expect("start");
     Office {
         services,
         folder: tempfile::tempdir().expect("working folder"),

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use agent_application::common::interfaces::{CheckHost, StatusCommandRunner};
 use agent_application::common::models::{StatusRun, StatusRunResult};
 use agent_domain::value_objects::RESERVED_ENV_PREFIX;
-use agent_infrastructure::services::{Environment, run_status_command};
+use agent_infrastructure::services::{Environment, HelperLaunch, run_status_command};
 use terminal_domain::services::{first_batch_refusal, is_batch_script};
 
 use super::terminal_launcher::{PrepareRequest, TerminalLauncher};
@@ -26,12 +26,13 @@ const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 /// user.
 pub struct StatusCommandBridge {
     launcher: TerminalLauncher,
+    helpers: HelperLaunch,
 }
 
 impl StatusCommandBridge {
     #[must_use]
-    pub fn new(launcher: TerminalLauncher) -> Self {
-        Self { launcher }
+    pub fn new(launcher: TerminalLauncher, helpers: HelperLaunch) -> Self {
+        Self { launcher, helpers }
     }
 }
 
@@ -65,6 +66,7 @@ impl StatusCommandRunner for StatusCommandBridge {
             return StatusRunResult::UnsafeBatch;
         }
         run_status_command(
+            &self.helpers,
             &prepared.program,
             &run.arguments,
             &run.working_folder,

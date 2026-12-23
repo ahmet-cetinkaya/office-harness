@@ -409,3 +409,20 @@ fn reading_files_before_the_deadline_stops_at_the_first_match() {
     assert_eq!(found, Ok(true));
     assert_eq!(read.into_inner(), [PathBuf::from("first.json")]);
 }
+
+#[test]
+fn a_cli_that_cannot_run_hidden_is_not_asked_and_leaves_the_session_unchecked() {
+    let helpers = HelperLaunch::new(|_| Err(format!("{NOT_STARTED_UNHIDDEN}: a test")));
+    let presence = CliSessionPresence::new().with_helpers(helpers);
+
+    let answer = presence.check(&PresenceQuery {
+        program: "opencode",
+        fixed_arguments: &[],
+        flags: &[],
+        cli_session_id: "ses_1",
+        working_folder: Path::new("."),
+        environment: &[],
+    });
+
+    assert!(matches!(answer, Presence::Unchecked(_)), "{answer:?}");
+}

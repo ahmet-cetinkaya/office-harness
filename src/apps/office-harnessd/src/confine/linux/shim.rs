@@ -12,6 +12,8 @@
 use std::os::fd::AsRawFd;
 use std::process::ExitCode;
 
+use agent_infrastructure::services::NOT_STARTED_UNHIDDEN;
+
 use nix::fcntl::OFlag;
 use nix::unistd::pipe2;
 
@@ -66,6 +68,10 @@ pub fn run(arguments: &ShimArguments) -> ExitCode {
 /// probe has no program and gives the code of the cause.
 fn start_unhidden(arguments: &ShimArguments, cause: Cause) -> ExitCode {
     if arguments.is_probe {
+        return ExitCode::from(cause.exit_code());
+    }
+    if arguments.only_hidden {
+        eprintln!("office-harnessd: {NOT_STARTED_UNHIDDEN}: {}", cause.name());
         return ExitCode::from(cause.exit_code());
     }
     let mut files = SessionFiles::open(arguments);

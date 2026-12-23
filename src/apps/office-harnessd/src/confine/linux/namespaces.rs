@@ -13,6 +13,12 @@ use crate::confine::cause::Cause;
 const SETGROUPS_FILE: &str = "/proc/self/setgroups";
 const USER_MAP_FILE: &str = "/proc/self/uid_map";
 const GROUP_MAP_FILE: &str = "/proc/self/gid_map";
+/// The system's limits of the namespaces that the shim makes.
+const LIMIT_FILES: [&str; 3] = [
+    "/proc/sys/user/max_user_namespaces",
+    "/proc/sys/user/max_mnt_namespaces",
+    "/proc/sys/user/max_pid_namespaces",
+];
 
 /// Enters new namespaces of the given kinds.
 ///
@@ -45,7 +51,18 @@ pub fn map_one(inside: (u32, u32), outside: (u32, u32)) -> Result<(), Cause> {
 fn cause_of(error: Errno) -> Cause {
     match error {
         Errno::EPERM | Errno::EINVAL | Errno::EACCES => Cause::NamespacesOff,
-        Errno::ENOSPC | Errno::EUSERS => Cause::NamespaceLimit,
+        Errno::ENOSPC | Errno::EUSERS => limit_cause(),
         _ => Cause::Unexpected,
+    }
+}
+
+/// A limit of zero switches the namespaces off for good; any other limit can
+/// be free again a moment later, so the two are different causes.
+fn limit_cause() -> Cause {
+    let is_off = |file: &&str| fs::read_to_string(file).is_ok_and(|limit| limit.trim() == "0");
+    if LIMIT_FILES.iter().any(is_off) {
+        Cause::NamespacesOff
+    } else {
+        Cause::NamespaceLimit
     }
 }

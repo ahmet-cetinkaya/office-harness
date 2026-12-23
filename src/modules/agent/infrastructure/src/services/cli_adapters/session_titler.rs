@@ -5,7 +5,7 @@
 //! title is set by the CLI's own commands as separate processes, never by
 //! typing into the terminal (FR-021).
 
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use super::session_presence::{STDERR_LIMIT_BYTES, first_line, opencode_global_ar
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
+use crate::services::helper_launch::HelperLaunch;
 
 /// How long the three steps may take together.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -37,6 +38,7 @@ const REASON_STANDALONE: &str =
 /// The title command of each supported CLI; only `opencode` has one.
 pub struct CliSessionTitler {
     time_limit: Duration,
+    helpers: HelperLaunch,
 }
 
 impl CliSessionTitler {
@@ -48,7 +50,17 @@ impl CliSessionTitler {
     /// A shorter (or longer) limit for all three steps together.
     #[must_use]
     pub fn with_time_limit(time_limit: Duration) -> Self {
-        Self { time_limit }
+        Self {
+            time_limit,
+            helpers: HelperLaunch::direct(),
+        }
+    }
+
+    /// Starts the CLI through `helpers`.
+    #[must_use]
+    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
+        self.helpers = helpers;
+        self
     }
 }
 
@@ -68,6 +80,7 @@ impl SessionTitler for CliSessionTitler {
         }
         let run = Run {
             query,
+            helpers: &self.helpers,
             global_arguments: opencode_global_arguments(query.fixed_arguments),
             time_limit: self.time_limit,
             deadline: Instant::now() + self.time_limit,
@@ -90,6 +103,7 @@ struct Finished {
 
 /// One `set_title` call: the processes share the call's deadline.
 struct Run<'a> {
+    helpers: &'a HelperLaunch,
     query: &'a TitleQuery<'a>,
     global_arguments: Vec<&'a str>,
     time_limit: Duration,
@@ -128,7 +142,7 @@ impl Run<'_> {
     /// tree was ended.
     fn run(&self, arguments: &[&str]) -> Result<Option<Finished>, String> {
         let program = self.query.program;
-        let mut command = Command::new(program);
+        let mut command = self.helpers.command(program)?;
         command
             .args(arguments)
             .args(&self.global_arguments)

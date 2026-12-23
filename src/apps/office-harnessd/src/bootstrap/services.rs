@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::interfaces::{Clock, SessionPresence};
@@ -51,7 +51,7 @@ use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
     GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog,
     SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch, StoredTextsBridge,
-    SystemClock, status_options_offer,
+    SystemClock, helper_launch, status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -188,10 +188,13 @@ pub fn start_with(
     let attribution = login.attribution;
     let status_options = login.status_options.clone();
     let session_shim = login.session_shim.clone();
+    // Filled below, once the runtime that the hiding reports to exists.
+    let confinement_slot = Arc::new(OnceLock::new());
+    let helpers = helper_launch(Arc::clone(&confinement_slot));
     let presence: Arc<dyn SessionPresence> = login
         .session_presence
         .clone()
-        .unwrap_or_else(|| Arc::new(CliSessionPresence::new()));
+        .unwrap_or_else(|| Arc::new(CliSessionPresence::new().with_helpers(helpers.clone())));
     let startup_settings = settings.load()?;
     let storage_alerts = StorageAlerts::new(log.clone());
     let redactor = Arc::new(SecretRedactor::new());
@@ -201,11 +204,12 @@ pub fn start_with(
         login,
         &storage_alerts,
         Arc::clone(&redactor) as Arc<dyn TextRedactor>,
+        helpers.clone(),
     )?;
     let events = EventHub::new();
     let access = build_access_services(config)?;
     let hook_launch = StatusHookLaunch::new(
-        StatusHookFiles::new(config.hooks_folder_path(), log.clone()),
+        StatusHookFiles::new(config.hooks_folder_path(), log.clone()).with_helpers(helpers),
         access.hook_secrets.clone(),
         Arc::new(SettingsRepository::new(connection.clone())),
         log.clone(),
@@ -232,6 +236,8 @@ pub fn start_with(
         log: log.clone(),
     }));
     // No session runs yet, so no file in the folder belongs to one.
+    // Set once here; the slot is empty until now.
+    let _ = confinement_slot.set(Arc::clone(&confinement));
     hook_launch.sweep_stale();
     confinement.sweep_stale();
     let agent_calls = AgentCalls {
