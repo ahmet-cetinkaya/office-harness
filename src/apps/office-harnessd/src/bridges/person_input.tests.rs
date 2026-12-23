@@ -326,3 +326,324 @@ mod submit_deadline {
         assert_eq!(submits_after(&[b"\x1b[12;5R"]), 0);
     }
 }
+
+mod answer_key {
+    use super::*;
+    use crate::server::{HookEventKind, HookReport};
+
+    const UP: &[u8] = b"\x1b[A";
+    const ESCAPE_KEY: &[u8] = b"\x1b";
+    const NO_QUESTION: ScreenQuestion = ScreenQuestion {
+        run: RUN,
+        number: 0,
+        shows: false,
+        is_over: true,
+    };
+
+    /// A person's terminal with a screen that the test draws and the reports
+    /// that it sends.
+    struct Terminal {
+        input: PersonInput,
+        hooks: HookSessions,
+        screen: Arc<Mutex<ScreenQuestion>>,
+    }
+
+    /// Opens and ends the question of one kind of session.
+    #[derive(Clone, Copy, Debug)]
+    enum Session {
+        Exact,
+        Estimated,
+    }
+
+    const SESSIONS: [Session; 2] = [Session::Exact, Session::Estimated];
+
+    impl Terminal {
+        fn new() -> Self {
+            let hooks = HookSessions::default();
+            hooks.session_started(agent(), Some(RUN), None);
+            let screen = Arc::new(Mutex::new(NO_QUESTION));
+            let drawn = Arc::clone(&screen);
+            let input = PersonInput::default()
+                .with_hook_sessions(hooks.clone())
+                .with_screen_questions(Box::new(move |_| Some(*drawn.lock().expect("lock"))));
+            Self {
+                input,
+                hooks,
+                screen,
+            }
+        }
+
+        fn draw(&self, change: impl FnOnce(&mut ScreenQuestion)) {
+            change(&mut self.screen.lock().expect("lock"));
+        }
+
+        fn show_question(&self) {
+            self.draw(|screen| {
+                screen.number += 1;
+                screen.shows = true;
+                screen.is_over = false;
+            });
+        }
+
+        fn hide_question(&self) {
+            self.draw(|screen| screen.shows = false);
+        }
+
+        fn end_screen_question(&self) {
+            self.draw(|screen| {
+                screen.shows = false;
+                screen.is_over = true;
+            });
+        }
+
+        fn report(&self, kind: HookEventKind) {
+            let report = HookReport {
+                agent_id: agent(),
+                session: "s".to_owned(),
+                kind,
+                from_helper: false,
+                session_title: None,
+            };
+            assert!(self.hooks.apply_report(&report, RUN).is_some());
+        }
+
+        fn ask(&self, session: Session) {
+            match session {
+                Session::Exact => self.report(HookEventKind::PermissionAsked),
+                Session::Estimated => self.show_question(),
+            }
+        }
+
+        fn end_question(&self, session: Session) {
+            match session {
+                Session::Exact => self.report(HookEventKind::TurnStarted),
+                Session::Estimated => self.end_screen_question(),
+            }
+        }
+
+        fn keys(&self, inputs: &[&[u8]]) {
+            for input in inputs {
+                self.input.stamp(agent(), input);
+            }
+        }
+
+        /// Whether unsent text holds a directive and keeps the agent awake.
+        fn holds(&self) -> bool {
+            let later = Instant::now() + PERSON_TYPING_PAUSE;
+            let hold = self.input.directive_hold_at(agent(), Some(RUN), later);
+            let holds = hold == Some(DirectiveHold::UnsentPersonText);
+            assert_eq!(holds, hold.is_some());
+            assert_eq!(self.input.holds_text(agent(), Some(RUN)), holds);
+            holds
+        }
+    }
+
+    /// Whether text holds after `line`, a question with `keys`, and its end.
+    fn holds_after(session: Session, line: &[&[u8]], keys: &[&[u8]]) -> bool {
+        let terminal = Terminal::new();
+        terminal.keys(line);
+        terminal.ask(session);
+        terminal.keys(keys);
+        terminal.end_question(session);
+        terminal.holds()
+    }
+
+    #[test]
+    fn an_answer_key_counts_until_its_question_is_over() {
+        for session in SESSIONS {
+            for key in [&b"1"[..], b"y", ESCAPE_KEY] {
+                let terminal = Terminal::new();
+                terminal.ask(session);
+                terminal.keys(&[key]);
+                assert!(terminal.holds(), "{session:?} {key:?}");
+                terminal.end_question(session);
+                assert!(!terminal.holds(), "{session:?} {key:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn any_other_run_of_keys_counts_after_the_question_as_before() {
+        let runs: [&[&[u8]]; 6] = [
+            &[b"1", b"2"],
+            &[b"12"],
+            &[UP],
+            &[ESCAPE_KEY, UP],
+            &[UP, b"1"],
+            &[b"\t"],
+        ];
+        for session in SESSIONS {
+            for keys in runs {
+                assert!(holds_after(session, &[], keys), "{session:?} {keys:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_before_or_after_the_question_still_counts() {
+        for session in SESSIONS {
+            assert!(holds_after(session, &[b"half a line"], &[b"1"]));
+
+            let terminal = Terminal::new();
+            terminal.ask(session);
+            terminal.keys(&[b"1"]);
+            terminal.end_question(session);
+            terminal.keys(&[b"x"]);
+            assert!(terminal.holds(), "{session:?}");
+        }
+    }
+
+    #[test]
+    fn enter_or_a_line_clearing_key_in_the_run_empties_the_line() {
+        for session in SESSIONS {
+            for key in [&b"\r"[..], b"\x15"] {
+                let line: &[&[u8]] = &[b"half a line"];
+                assert!(!holds_after(session, line, &[b"1", key]), "{key:?}");
+                assert!(holds_after(session, line, &[b"1", key, b"x"]), "{key:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_escape_with_no_report_counts_in_an_exact_session() {
+        let terminal = Terminal::new();
+        terminal.show_question();
+        terminal.report(HookEventKind::PermissionAsked);
+        terminal.keys(&[ESCAPE_KEY]);
+        terminal.end_screen_question();
+        assert!(terminal.holds());
+        // Also when the session turns late.
+        terminal.report(HookEventKind::TurnStarted);
+        terminal.report(HookEventKind::PermissionAsked);
+        let _ = terminal.hooks.input_ends_ask(agent());
+        let _ = terminal
+            .hooks
+            .judge_terminal_event(agent(), terminal_domain::events::TerminalEvent::QuietPeriod);
+        terminal.keys(&[ESCAPE_KEY]);
+        assert!(!terminal.hooks.is_exact(agent()));
+        assert!(terminal.holds());
+    }
+
+    #[test]
+    fn a_question_on_the_screen_of_an_exact_session_is_none() {
+        let terminal = Terminal::new();
+        terminal.report(HookEventKind::TurnStopped);
+        terminal.show_question();
+        terminal.keys(&[b"1"]);
+        terminal.end_screen_question();
+        assert!(terminal.holds());
+    }
+
+    #[test]
+    fn a_session_that_turns_exact_leaves_the_end_of_its_question_to_the_screen() {
+        let terminal = Terminal::new();
+        terminal.show_question();
+        terminal.keys(&[b"1"]);
+        terminal.report(HookEventKind::TurnStarted);
+        assert!(terminal.holds());
+        terminal.end_screen_question();
+        assert!(!terminal.holds());
+    }
+
+    #[test]
+    fn an_ask_that_is_reported_late_does_not_make_two_answers_of_one_dialog() {
+        let terminal = Terminal::new();
+        terminal.show_question();
+        terminal.keys(&[b"1"]);
+        terminal.report(HookEventKind::PermissionAsked);
+        terminal.keys(&[b"2"]);
+        terminal.end_screen_question();
+        terminal.report(HookEventKind::TurnStarted);
+        assert!(terminal.holds());
+    }
+
+    #[test]
+    fn a_key_while_the_question_line_is_away_is_no_question_key() {
+        let terminal = Terminal::new();
+        terminal.show_question();
+        terminal.keys(&[b"1"]);
+        terminal.hide_question();
+        terminal.keys(&[b"x"]);
+        terminal.end_screen_question();
+        assert!(terminal.holds());
+    }
+
+    #[test]
+    fn a_question_whose_end_nobody_read_is_over_with_the_next_one() {
+        for session in SESSIONS {
+            let terminal = Terminal::new();
+            terminal.ask(session);
+            terminal.keys(&[b"1"]);
+            terminal.end_question(session);
+            terminal.ask(session);
+            terminal.keys(&[b"2"]);
+            assert!(terminal.holds(), "{session:?}");
+            terminal.end_question(session);
+            assert!(!terminal.holds(), "{session:?}");
+        }
+    }
+
+    #[test]
+    fn a_question_of_a_new_session_with_the_same_number_is_another_one() {
+        let terminal = Terminal::new();
+        terminal.show_question();
+        terminal.keys(&[b"1"]);
+        terminal.input.session_started(agent());
+        assert!(!terminal.holds());
+        terminal.keys(&[b"1"]);
+        terminal.draw(|screen| screen.run = NEWER_RUN);
+        terminal.keys(&[b"2"]);
+        assert!(terminal.holds());
+        terminal.end_screen_question();
+        assert!(!terminal.holds(), "each question had one key");
+    }
+
+    #[test]
+    fn the_end_of_an_older_question_ends_no_newer_one() {
+        let older = Question {
+            source: QuestionSource::Screen,
+            run: RUN,
+            number: 1,
+        };
+        let newer = Question { number: 2, ..older };
+        let mut terminal = TerminalInput::default();
+        let _ = terminal.read_input(b"1", Some(newer));
+        terminal.end_question(older);
+        assert!(terminal.draft.is_unsent());
+        terminal.end_question(newer);
+        assert!(!terminal.draft.is_unsent());
+    }
+
+    #[test]
+    fn a_focus_report_at_the_question_is_no_key() {
+        for session in SESSIONS {
+            let keys: &[&[u8]] = &[b"\x1b[O", b"1", b"\x1b[I"];
+            assert!(!holds_after(session, &[], keys), "{session:?}");
+        }
+    }
+
+    #[test]
+    fn an_answer_key_starts_the_typing_pause() {
+        let terminal = Terminal::new();
+        terminal.ask(Session::Exact);
+        terminal.keys(&[b"1"]);
+        terminal.end_question(Session::Exact);
+        let hold = terminal.input.directive_hold(agent(), Some(RUN));
+        assert_eq!(hold, Some(DirectiveHold::PersonTyped));
+    }
+
+    #[test]
+    fn enter_after_an_answer_key_sends_an_empty_line() {
+        let terminal = Terminal::new();
+        let lines = Arc::new(Mutex::new(0));
+        let told = Arc::clone(&lines);
+        terminal
+            .input
+            .set_line_listener(Box::new(move |_| *told.lock().expect("lock") += 1));
+        terminal.ask(Session::Exact);
+        terminal.keys(&[b"1"]);
+        terminal.end_question(Session::Exact);
+        terminal.keys(&[b"\r"]);
+        assert_eq!(*lines.lock().expect("lock"), 0);
+    }
+}

@@ -142,6 +142,7 @@ pub fn build_terminal_services(
     ));
     let waits = WaitTracker::new(quiet_period);
     let hook_sessions = HookSessions::new(waits.clone());
+    let questions_of = Arc::clone(&runtime);
     Ok(TerminalServices {
         handlers: Arc::new(TerminalHandlers::new(&runtime)),
         launcher: TerminalLauncher::new(runtime.clone(), login_environment, server_environment),
@@ -153,7 +154,10 @@ pub fn build_terminal_services(
         events,
         person_input: PersonInput::default()
             .with_wait_tracker(waits)
-            .with_hook_sessions(hook_sessions.clone()),
+            .with_hook_sessions(hook_sessions.clone())
+            .with_screen_questions(Box::new(move |agent_id| {
+                questions_of.screen_question(agent_id)
+            })),
         hook_sessions,
         sign_in_ends: SignInEnds::default(),
         pending_retries: PendingRetries::default(),
