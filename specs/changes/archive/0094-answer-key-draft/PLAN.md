@@ -50,7 +50,7 @@ In: the requirements of the spec. Out: its Out of scope list, the desktop app, t
 
 **T5, the server tests.** File: `src/apps/office-harnessd/tests/answer_key.rs` (new), with short pauses and stand-in CLIs, the hook reports through the test poster. Needs T4. **Acceptance:** SC-001 to SC-003 as written, 10 of 10 and 0 of 10; the rows of SC-001 fail before T4 and pass after it. The rows run in parallel and the runs of one row share an office. The target is under 2 minutes; it decides nothing.
 
-**T6, ship.** Files: `CHANGELOG.md`; `specs/living/directive-delivery.md` (0012/FR-002, 0012/SC-008, the new entries, and the terms, with the definition of unsent person text that it lacks today); `specs/living/idle-sleep.md` and `specs/living/screen-question.md` (the notes that name 0094, for 0018/FR-002 e and 0093/PB-3); the move of this folder to `archive/` with `qa-report.md`. Needs T5. **Acceptance:** the living text equals the spec's MODIFIED text; the links resolve.
+**T6, ship.** Files: `CHANGELOG.md`; `specs/living/directive-delivery/SPEC.md` (0012/FR-002, 0012/SC-008, the new entries, and the terms, with the definition of unsent person text that it lacks today); `specs/living/idle-sleep/SPEC.md` and `specs/living/screen-question/SPEC.md` (the notes that name 0094, for 0018/FR-002 e and 0093/PB-3); the move of this folder to `archive/` with `qa-report.md`. Needs T5. **Acceptance:** the living text equals the spec's MODIFIED text; the links resolve.
 
 T1 and T3 are independent. The rest runs in order.
 

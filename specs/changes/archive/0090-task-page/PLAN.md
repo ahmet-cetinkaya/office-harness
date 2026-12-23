@@ -35,7 +35,7 @@ A card of the board opens from a click anywhere on it, shows an excerpt, its ass
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/archive/0090-task-page/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into the new living spec `specs/living/task-page.md` and the living files that hold its MODIFIED entries.
+Every FR, SC, and PB of `specs/changes/archive/0090-task-page/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into the new living spec `specs/living/task-page/SPEC.md` and the living files that hold its MODIFIED entries.
 
 ## Context
 
@@ -109,7 +109,7 @@ Abbreviations: `BD/` = `src/modules/board/domain/src`, `BA/` = `src/modules/boar
 
 ## Scope
 
-In: the board module (domain, application, infrastructure, presentation), the host board and agent paths, the secret cleaning list, the backup coverage and result texts, the desktop board module and its e2e, the desktop core opener, `docs/agent-api.md`, README, the new living spec `specs/living/task-page.md`, and the living files of the MODIFIED entries. Out: the spec's Out of scope list; the 0039 file preview; task sessions of 0052; the backup format version.
+In: the board module (domain, application, infrastructure, presentation), the host board and agent paths, the secret cleaning list, the backup coverage and result texts, the desktop board module and its e2e, the desktop core opener, `docs/agent-api.md`, README, the new living spec `specs/living/task-page/SPEC.md`, and the living files of the MODIFIED entries. Out: the spec's Out of scope list; the 0039 file preview; task sessions of 0052; the backup format version.
 
 ## Phases
 
@@ -206,7 +206,7 @@ Done when: the e2e spec passes with the full `bun run e2e`. Independent review o
 
 ### T10 P1 docs, living spec, QA, ship PR A
 
-Files: `specs/living/task-page.md` (new living capability: FR-001 to FR-006 of 0090 and their SC), `specs/living/task-board.md` (0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, the two edge cases, the two Out of scope lines on visual design, each with "(modified by 0090)"), `docs/agent-api.md` (the note is markdown; the new answer fields), `specs/changes/archive/0090-task-page/qa-report.md` (P1 section).
+Files: `specs/living/task-page/SPEC.md` (new living capability: FR-001 to FR-006 of 0090 and their SC), `specs/living/task-board/SPEC.md` (0027/FR-003, 0027/FR-005, 0027/A5, 0027/A11, the two edge cases, the two Out of scope lines on visual design, each with "(modified by 0090)"), `docs/agent-api.md` (the note is markdown; the new answer fields), `specs/changes/archive/0090-task-page/qa-report.md` (P1 section).
 Steps: hands-on run in a scratch office: each scenario of US1 to US4 once, the SC-005 rows by hand with the network panel of the web view, screenshots of each card and page state in both themes.
 Depends on: T3 to T9.
 Done when: Final verification of P1 passes and the P1 rows of Traceability have evidence.
@@ -241,7 +241,7 @@ Done when: `cargo test -p office-harnessd --test office_backup --test office_bac
 
 ### T15 Comments and Activity in the page, ship PR B (FR-007, FR-009, SC-007, SC-008)
 
-Files: `D/modules/board/components/comment-list.svelte`, `comment-box.svelte` (the editor of T9 in a compact mode), `activity-list.svelte`, `card-page.svelte`, `board-card.svelte` (comment count), `models/board.ts`, `services/board-service.ts`, `state/board-controller.ts`, `E/support/mock-core.ts`, new `E/board-comments.spec.ts`, `E/board-activity.spec.ts`; living files: `specs/living/task-page.md` (FR-007 to FR-009), `specs/living/task-board.md` (0027/PB-4, 0028/PB-3, 0029/PB-3, 0030/FR-001, 0030/FR-002, 0030/PB-3 with their comment clauses only; 0029/FR-004 with the comment count; the 0027 and 0030 Out of scope lines, the 0029 Out of scope line "Labels, due dates, ..." ("comments come in 0090"), and the 0027 unauthorized edge case), the living files of 0002/FR-008 and 0007/FR-007 (comment clauses added to the 0074 text), 0026/FR-012 (i) (title, body, comment), the 0061 row and 0061/FR-008, `docs/agent-api.md`, README, `qa-report.md` (P2 section).
+Files: `D/modules/board/components/comment-list.svelte`, `comment-box.svelte` (the editor of T9 in a compact mode), `activity-list.svelte`, `card-page.svelte`, `board-card.svelte` (comment count), `models/board.ts`, `services/board-service.ts`, `state/board-controller.ts`, `E/support/mock-core.ts`, new `E/board-comments.spec.ts`, `E/board-activity.spec.ts`; living files: `specs/living/task-page/SPEC.md` (FR-007 to FR-009), `specs/living/task-board/SPEC.md` (0027/PB-4, 0028/PB-3, 0029/PB-3, 0030/FR-001, 0030/FR-002, 0030/PB-3 with their comment clauses only; 0029/FR-004 with the comment count; the 0027 and 0030 Out of scope lines, the 0029 Out of scope line "Labels, due dates, ..." ("comments come in 0090"), and the 0027 unauthorized edge case), the living files of 0002/FR-008 and 0007/FR-007 (comment clauses added to the 0074 text), 0026/FR-012 (i) (title, body, comment), the 0061 row and 0061/FR-008, `docs/agent-api.md`, README, `qa-report.md` (P2 section).
 Tests first: the author line sits outside the rendered text, so a comment that starts "You, 5 minutes ago" shows under its author; own edit and delete; delete of an agent comment after a confirmation naming the author; the cap state; the empty states; the person's own comment announced once in its window; Activity of SC-008 shows 7 entries newest first in the page once PR C adds the attachment rows (here: the 5 entries of the card, move, assignee, body, and comment removed); a card with `activity_trimmed` shows "Older entries were removed; the last 500 are shown." at the end of Activity; SC-005 comment row: the 10 hostile texts as comments, rendered in the list and in the compact comment editor, run nothing, the request record of the web view shows 0 network and 0 disk requests, a click, a Ctrl+click, and a middle click of each hostile link leave the window on its page, and a paste of the 10 as HTML into the comment editor keeps 0 HTML elements (10 of 10 in each); the card delete confirmation names the comment count ("3 comments") as 0029/FR-004 as modified in PR B; the 0029 Out of scope line "Labels, due dates, ..." reads "comments come in 0090" in the living file.
 Depends on: T13, T14.
 Done when: Final verification of P2 passes; the MODIFIED entries of P2 hold only the clauses of their stories.
@@ -269,7 +269,7 @@ Done when: `bun test src`, the attachment e2e spec, and the desktop core tests p
 
 ### T19 P2 attachments close, ship PR C
 
-Files: `specs/living/task-page.md` (FR-010 to FR-012), `specs/living/task-board.md` (the attachment clauses of 0027/PB-4, 0028/PB-3, 0029/PB-3, 0030/FR-001, 0030/FR-002, 0030/PB-3, and 0029/FR-004, now word for word as the spec), the living files of 0002/FR-008 and 0007/FR-007 (attachment clauses, re-read on `main` first), 0026/FR-012 (i) (attachment name, cleaned in T17), `docs/agent-api.md`, README, `qa-report.md` (P2 attachments section, SC-008 with all 7 entries).
+Files: `specs/living/task-page/SPEC.md` (FR-010 to FR-012), `specs/living/task-board/SPEC.md` (the attachment clauses of 0027/PB-4, 0028/PB-3, 0029/PB-3, 0030/FR-001, 0030/FR-002, 0030/PB-3, and 0029/FR-004, now word for word as the spec), the living files of 0002/FR-008 and 0007/FR-007 (attachment clauses, re-read on `main` first), 0026/FR-012 (i) (attachment name, cleaned in T17), `docs/agent-api.md`, README, `qa-report.md` (P2 attachments section, SC-008 with all 7 entries).
 Depends on: T17, T18.
 Done when: Final verification of P2 attachments passes and every MODIFIED entry of P1 and P2 reads as the spec.
 
@@ -282,7 +282,7 @@ Done when: `bun test src`, the new e2e spec, and `cargo test -p board-domain -p 
 
 ### T21 P3 close, living specs, ship PR D
 
-Files: `specs/living/task-page.md` (FR-013 to FR-016, every SC), `qa-report.md` (P3 section, owner-facing summary of the decisions taken for the owner), the change folder moved to `specs/changes/archive/0090-task-page`, the spec status `shipped`.
+Files: `specs/living/task-page/SPEC.md` (FR-013 to FR-016, every SC), `qa-report.md` (P3 section, owner-facing summary of the decisions taken for the owner), the change folder moved to `specs/changes/archive/0090-task-page`, the spec status `shipped`.
 Steps: the full hands-on run of every US scenario in a scratch office; the follow-up item of A8 (carry comments, activity, and attachments in the next backup format) written into the spec's follow-ups.
 Depends on: T20.
 Done when: Final verification passes and the Traceability table has evidence in every row.

@@ -52,7 +52,7 @@ Abbreviations: `AD/` = `src/modules/agent/domain/src`, `AA/` = `src/modules/agen
 - **Action record:** `ActionKind` and `ALL` (33) in `AU/action_kind.rs:9-141`; `PlaceChange` names old and new; mapping in `H/bridges/action_recorder.rs:90`. `Actor` has `User`, `Agent`, `Office`, `Schedule` (`src/kernel/src/actor.rs:12-17`).
 - **Desktop:** tabs `D/shell/agent-region/agent-region-model.ts:19-22`; Details `details-tab.svelte:77-108` renders `D/modules/agent/components/agent-details.svelte` then the waiting list; Settings `settings-tab.svelte:34-41` renders `definition-editor.svelte` (save through `office-controller.ts:607-626`); new agent form `agent-form-dialog.svelte:53-148`; multi-line `D/shared/ui/text-field.svelte` (`isMultiline`, `hint`, `errorId`, no counter); `Agent` and `NewAgent` (`D/modules/agent/models/agent.ts:72-152`); `agent-service.ts:35-36,85-86` passes unknown keys through; visible form `D/modules/agent/models/task-text.ts:25-58`; clipboard `writeText` from `@tauri-apps/plugin-clipboard-manager` (`D/modules/terminal/views/terminal-view.svelte:3,241`). e2e mock core `E/support/mock-core.ts` (`agent.create` `:2778`, `agent.update` `:3224`); specs `agent-form.spec.ts`, `agent-definition.spec.ts`, `agent-region.spec.ts`, `waiting-list.spec.ts`. Unit tests `*.spec.ts` with `bun:test`.
 - **CLI facts (checked offline on 2026-12-13 and 2026-12-14, `--help` of the installed program, no sign-in):** `claude` 2.1.341 takes `--append-system-prompt <text>` (adds to its own prompt and the project files) and `--disallowedTools <tools...>`. What `--append-system-prompt` does at a `--resume` start (adds the new text, keeps only the first text, or replaces it) does not show in `--help`; T2 probes it. `codex` 0.166 takes `-c developer_instructions=<toml value>` and a positional `[PROMPT]`. `gemini` 0.70 takes `-i <prompt>` (prompt, then interactive). `opencode` 2.2.5 takes `--prompt <text>`. `agy` 1.4.8 takes `-i <prompt>`. No documented start option turns off the cross-session messaging of `claude`; `--disallowedTools` with its tool names is the candidate that T2 checks.
-- **Living specs:** flat `specs/living/<capability>.md`; 0031/FR-005 lives in `specs/living/agent-panel.md:207`. The hierarchy protocol contract is `specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md:61` (stale); README is the live contract of the helper.
+- **Living specs:** flat `specs/living/<capability>/SPEC.md`; 0031/FR-005 lives in `specs/living/agent-panel/SPEC.md:207`. The hierarchy protocol contract is `specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md:61` (stale); README is the live contract of the helper.
 - **Gates:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on touched crates (Rust 1.100 lints: a message on `assert!(x.is_empty())`, box large futures), touched-crate tests, `scripts/check-boundaries.sh`; in `src/apps/desktop`: `bun test src`, `svelte-check`, eslint, prettier, Playwright. Heavy runs one at a time through the floor's lock. QA uses a scratch data folder, a scratch `HOME`, and stub programs; never the owner's office database, `.env`, or CLI configuration.
 
 ### Start re-read on main 6aea853 (2026-12-17)
@@ -229,8 +229,8 @@ Outcome (2026-12-20): besides the files named, the Settings tab block is its own
 
 ### T12 Docs, living specs, owner checks, ship
 
-Files: `specs/living/agent-briefing.md` (new living capability), `specs/living/agent-panel.md` (0031/FR-005 restated: on the 0069 text if 0069 shipped first, with "(modified by 0068 and 0069)", per A9), `specs/changes/active/0068-agent-briefing/qa-report.md`, README.
-Steps: right before PR B merges, recheck whether 0069 shipped (A9) and add a row for 0031/FR-005 to the modification table of `specs/living/agent-panel.md`; hands-on run in a scratch office with stub programs (each US scenario once); owner steps with the signed-in programs, scratch project, written as exact commands: A1 rows that T2 left to the owner, SC-002 (10 runs of the owner test: 10 of 10 hellos as directives, 0 through the CLI's messaging), SC-001 and SC-004 on the real programs. Results go into `qa-report.md`; a failing owner step blocks the ship.
+Files: `specs/living/agent-briefing/SPEC.md` (new living capability), `specs/living/agent-panel/SPEC.md` (0031/FR-005 restated: on the 0069 text if 0069 shipped first, with "(modified by 0068 and 0069)", per A9), `specs/changes/active/0068-agent-briefing/qa-report.md`, README.
+Steps: right before PR B merges, recheck whether 0069 shipped (A9) and add a row for 0031/FR-005 to the modification table of `specs/living/agent-panel/SPEC.md`; hands-on run in a scratch office with stub programs (each US scenario once); owner steps with the signed-in programs, scratch project, written as exact commands: A1 rows that T2 left to the owner, SC-002 (10 runs of the owner test: 10 of 10 hellos as directives, 0 through the CLI's messaging), SC-001 and SC-004 on the real programs. Results go into `qa-report.md`; a failing owner step blocks the ship.
 Depends on: T11.
 Done when: Final verification passes and the Traceability table has evidence in every row.
 
@@ -251,7 +251,7 @@ Done when: Final verification passes and the Traceability table has evidence in 
 | T9 | `agent_handlers.rs`, `mappings/events.rs`, `HT/agent_briefing_secrets.rs` | `feat(agent): serve the briefing to the desktop and prove that no secret reaches it` |
 | T10 | the T10 desktop models, service, and controller files (+ specs) | `feat(desktop): read the persona and the briefing` |
 | T11 | `persona-field.svelte`, `briefing-section.svelte`, `agent-form-dialog.svelte`, `settings-tab.svelte`, `details-tab.svelte`, the e2e files | `feat(desktop): show the persona field and the briefing section` |
-| T12 | `specs/living/agent-briefing.md`, `specs/living/agent-panel.md`, `qa-report.md`, `README.md`, the change folder move | `docs(spec): ship the agent briefing into the living specs (0068)` |
+| T12 | `specs/living/agent-briefing/SPEC.md`, `specs/living/agent-panel/SPEC.md`, `qa-report.md`, `README.md`, the change folder move | `docs(spec): ship the agent briefing into the living specs (0068)` |
 
 ## Dependencies
 
@@ -288,7 +288,7 @@ Each PR reverts on its own; PR B first. Script 0016 adds one nullable column and
 | FR-007      | T8           | `agent_definitions`                                          |
 | FR-008      | T8           | `agent_whoami`                                               |
 | FR-009      | T4           | SC-009 table                                                 |
-| 0031/FR-005 | T11, T12     | e2e, `specs/living/agent-panel.md`                             |
+| 0031/FR-005 | T11, T12     | e2e, `specs/living/agent-panel/SPEC.md`                             |
 | SC-001      | T6, T9, T12  | stub host tests, owner step                                  |
 | SC-002      | T12          | owner step, 10 runs                                          |
 | SC-003      | T7           | `briefing_update`                                            |

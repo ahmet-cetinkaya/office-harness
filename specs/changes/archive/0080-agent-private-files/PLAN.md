@@ -129,7 +129,7 @@ Contract `contracts/protection.md`; handler and event; `protectionLine`; the lin
 
 ### T8 Ship and final verification
 
-Ship step of the spec contract: the new living spec `specs/living/agent-confinement.md`, the MODIFIED `0001/FR-009` replaced in `specs/living/server-and-terminal.md`, the stale statements of 0026 (threat table, A2) and 0024/A3 updated, the change moved under `specs/changes/archive/`. Final verification: the Rust tests of the touched crates and the server integration suite through the heavy-run lock with `OFFICE_REQUIRE_CONFINE_TESTS=1`, clippy `-D warnings`, the frontend gates, the real-surface QA below. Acceptance: every row of Traceability has evidence; a skipped test is a blocker, not a pass; gaps are named.
+Ship step of the spec contract: the new living spec `specs/living/agent-confinement/SPEC.md`, the MODIFIED `0001/FR-009` replaced in `specs/living/server-and-terminal/SPEC.md`, the stale statements of 0026 (threat table, A2) and 0024/A3 updated, the change moved under `specs/changes/archive/`. Final verification: the Rust tests of the touched crates and the server integration suite through the heavy-run lock with `OFFICE_REQUIRE_CONFINE_TESTS=1`, clippy `-D warnings`, the frontend gates, the real-surface QA below. Acceptance: every row of Traceability has evidence; a skipped test is a blocker, not a pass; gaps are named.
 
 ## Commit strategy
 

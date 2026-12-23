@@ -30,7 +30,7 @@ Frontend paths are under `src/apps/desktop/src/`. `C/` = `shell/assets/character
 - **Security policy.** `src-tauri/tauri.conf.json` allows `img-src 'self' data:`, so an `<img>` with a `data:image/svg+xml` URL needs no change.
 - **Archived agents** are stopped by the archive (0044), so their status `stopped` gives the faded look through `lookOf`.
 - **Tests and fixtures.** `e2e/support/building-fixtures.ts` `openUnavailableWindow`, `e2e/support/mock-core.ts` `checkedUnavailable`; `e2e/organization-criteria.spec.ts` holds the 200-agent checks of 0040/SC-008; `expectNoSeriousViolations` for scans.
-- **Living specs.** `specs/living/office-scene.md` (249 lines) holds 0032/FR-001 and 0032/SC-007; `specs/living/office-isometric.md` (360 lines) holds 0051/FR-009 and 0051/A15.
+- **Living specs.** `specs/living/office-scene/SPEC.md` (249 lines) holds 0032/FR-001 and 0032/SC-007; `specs/living/office-isometric/SPEC.md` (360 lines) holds 0051/FR-009 and 0051/A15.
 - **Gates.** `bun test src scripts`, `bun run check`, `bun run lint`, `bun run format:check`, `bun run e2e`; heavy runs only through the floor's heavy-run lock, one at a time.
 
 ## Decisions
