@@ -308,6 +308,30 @@ impl SessionConfinement {
         None
     }
 
+    /// The command line of a helper that belongs to no session, through the
+    /// shim where it can hide the private files (0103/FR-007). Nothing records
+    /// it: the shim runs the helper as it is when it cannot hide them.
+    #[must_use]
+    pub fn hidden_command(&self, program: &str, arguments: Vec<String>) -> (String, Vec<String>) {
+        let shim_program = self
+            .reason_without_shim()
+            .is_none()
+            .then(|| self.program_for_start())
+            .flatten();
+        let Some(shim_program) = shim_program else {
+            return (program.to_owned(), arguments);
+        };
+        let mut shim_arguments = vec![
+            CONFINE.to_owned(),
+            "--data-folder".to_owned(),
+            path_text(&self.data_folder),
+            "--".to_owned(),
+            program.to_owned(),
+        ];
+        shim_arguments.extend(arguments);
+        (path_text(&shim_program), shim_arguments)
+    }
+
     /// The program that starts the shim now: the one of the server start
     /// while its file is there; on Linux the running program by its process
     /// entry once the file is gone (B3).

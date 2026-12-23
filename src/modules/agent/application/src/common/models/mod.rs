@@ -7,6 +7,7 @@ mod ceo_guide_view;
 mod cli_version;
 mod file_view;
 mod given_briefing;
+mod model_list;
 mod office_action_entry;
 mod session_command;
 mod session_line;
@@ -26,6 +27,7 @@ pub use file_view::{
     FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
 pub use given_briefing::{BriefingSource, GivenBriefing};
+pub use model_list::{ListedModel, ModelListFailure, ModelListProgram};
 pub use office_action_entry::OfficeActionEntry;
 pub use session_command::{
     SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,

@@ -29,6 +29,7 @@ mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
 mod kept_entry_journal;
+mod model_list_bridge;
 mod needs_you_answers;
 mod needs_you_bridge;
 mod needs_you_confirmations;
@@ -128,6 +129,7 @@ pub use idle_sleep_gate::{
     GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
 };
 pub use kept_entry_journal::KeptEntryJournal;
+pub use model_list_bridge::ModelListBridge;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use needs_you_confirmations::{
     ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,

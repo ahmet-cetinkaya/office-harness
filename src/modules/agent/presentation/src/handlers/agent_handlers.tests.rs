@@ -35,13 +35,15 @@ use agent_application::common::interfaces::{
     PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence, SessionProcessStore,
     SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
 };
-use agent_application::common::interfaces::{Briefings, SystemPromptWrite};
+use agent_application::common::interfaces::{Briefings, ModelListRunner, SystemPromptWrite};
+use agent_application::common::model_lists::ModelLists;
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, BriefingState, BriefingView, ChangeDelivery, ChangeList,
     CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, OfficeActionEntry,
     PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionProcess, StartTerminal,
     StoredCeoGuide, StoredProcess,
 };
+use agent_application::common::models::{ListedModel, ModelListFailure, ModelListProgram};
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
@@ -853,6 +855,33 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     clippy::too_many_lines,
     reason = "one struct literal wires every use case of the agent module"
 )]
+/// Lists one model for every program.
+struct OneModel;
+
+impl ModelListRunner for OneModel {
+    fn run(
+        &self,
+        _program: ModelListProgram,
+        _variables: &[(String, String)],
+    ) -> Result<Vec<ListedModel>, ModelListFailure> {
+        Ok(vec![ListedModel {
+            name: "m-1".to_owned(),
+            label: Some("M One".to_owned()),
+            levels: vec!["low".to_owned()],
+            default_level: Some("low".to_owned()),
+        }])
+    }
+}
+
+fn model_lists_of(stores: &FakeStores) -> ModelLists {
+    ModelLists::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.additions),
+        Arc::new(OneModel),
+        Arc::new(FixedClock),
+    )
+}
+
 fn cli_check_of(stores: &FakeStores) -> CliCheck {
     CliCheck::new(
         Arc::clone(&stores.adapters),
@@ -985,6 +1014,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
         cli_check: cli_check_of(stores),
+        model_lists: model_lists_of(stores),
         set_setting: SetSettingHandler::new(Arc::clone(&stores.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
@@ -1338,6 +1368,25 @@ fn a_cli_check_without_a_command_or_with_an_empty_one_is_refused_as_invalid() {
         assert_eq!(failure_of(&handled).0, "invalid", "{fields}");
         assert_eq!(handled.events, []);
     }
+}
+
+#[test]
+fn a_model_list_answers_the_models_and_publishes_nothing() {
+    let (_agents, handlers) = single_agent_office();
+
+    let handled = handlers.handle(&request("agent.model_list", &json!({"preset": "codex"})));
+
+    assert_eq!(
+        handled.response,
+        Response::success(
+            1,
+            json!({
+                "models": [{"name": "m-1", "label": "M One", "levels": ["low"], "default_level": "low"}],
+                "read_at": 1_700_000_000_000_i64,
+            })
+        )
+    );
+    assert_eq!(handled.events, []);
 }
 
 #[test]

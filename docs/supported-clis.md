@@ -39,6 +39,15 @@ The interactive program of OpenCode has no option for the model. The office take
 - The name of a task session stays in the office only, because no other process can reach a session with `--standalone`.
 - With `--server` in the command or the additions, the office adds no `--standalone`, and that server can ignore the model.
 
+## Model lists
+
+A window can ask Codex, Antigravity CLI, OpenCode, and Pi which models they offer. The office runs one fixed command of the program: `codex debug models`, `agy models`, `opencode models --standalone`, or `pi --list-models`. Claude Code has no such command.
+
+- The command runs only when you open a list or refresh it, for at most 10 seconds, in your home folder. It never runs in the folder of a project or an agent, because some programs run code from the folder that they start in. Models that only a project folder sets up are therefore not in the list.
+- The program gets your login environment. In the settings of an agent, it also gets the environment variables that you saved for that agent. It gets no secret of the office and no token, and the private files are hidden from it as from a session.
+- The office keeps the names, labels, and thinking levels in memory until the server ends, and shows a list again for 5 minutes without a new run. It keeps nothing else of the output.
+- After the command ends, the office ends its process group. On Windows, and where the office cannot hide the private files, a process that left the group can stay.
+
 ## Sign-in check
 
 Before a session of `claude` or `codex` starts, the office asks the CLI whether it is signed in, with its own read-only command (`claude auth status --text`, `codex login status`). The command gets the agent's folder, login environment, and additions, never the office's agent credential, and runs for at most 5 seconds. Other requests do not wait for it.

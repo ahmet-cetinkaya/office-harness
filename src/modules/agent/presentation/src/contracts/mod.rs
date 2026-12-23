@@ -9,10 +9,11 @@ pub use additions_body::read_additions;
 pub use agent_requests::{
     AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CliCheckRequest, CreateAgentRequest,
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest,
-    KeepAwakeRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest,
-    RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest,
-    SystemPromptAgentRequest, SystemPromptSetRequest, TaskTextRequest, TempDismissRequest,
-    TempEndRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
+    KeepAwakeRequest, ModelListRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody,
+    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
+    SleepAgentRequest, SystemPromptAgentRequest, SystemPromptSetRequest, TaskTextRequest,
+    TempDismissRequest, TempEndRequest, WakeAgentRequest, WorktreeInfoRequest,
+    WorktreeStatusRequest,
 };
 pub use fields::Fields;
 pub use file_view_requests::{

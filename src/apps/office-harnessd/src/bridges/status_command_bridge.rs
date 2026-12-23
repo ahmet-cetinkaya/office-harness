@@ -86,11 +86,17 @@ impl CheckHost for StatusCommandBridge {
     }
 
     fn check_folder(&self) -> PathBuf {
-        HOME_VARIABLES
-            .iter()
-            .find_map(|name| std::env::var_os(name).filter(|value| !value.is_empty()))
-            .map_or_else(std::env::temp_dir, PathBuf::from)
+        home_folder()
     }
+}
+
+/// The home folder of the OS user, where a command runs that belongs to no
+/// agent.
+pub(super) fn home_folder() -> PathBuf {
+    HOME_VARIABLES
+        .iter()
+        .find_map(|name| std::env::var_os(name).filter(|value| !value.is_empty()))
+        .map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
 /// True when `program` is a batch script and it or one of `arguments` holds
