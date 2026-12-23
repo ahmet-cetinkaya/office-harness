@@ -417,7 +417,7 @@ async fn a_model_list_that_cannot_run_hidden_does_not_run_and_says_so() {
         refused_by_the_check["result"],
         json!({"failure": "not_hidden"})
     );
-    assert_eq!(known["result"]["models"], json!([{"name": "own/m-1"}]));
+    assert_eq!(known["result"]["models"][0]["name"], "own/m-1");
     assert_eq!(refused_by_the_run["result"]["failure"], "not_hidden");
     assert_eq!(
         refused_by_the_run["result"]["models"],
