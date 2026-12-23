@@ -8,6 +8,7 @@
 //! scripts. On Windows the environment is fixed (the registry would give the
 //! user's real `PATH` and profile folders) and the fake CLIs are `.cmd` files.
 
+use agent_infrastructure::services::HelperLaunch;
 use std::fs;
 #[cfg(unix)]
 use std::io::ErrorKind;
@@ -478,7 +479,7 @@ impl FakeClis {
             session_presence: self.presence_delay.map(|delay| {
                 Arc::new(SlowPresence {
                     delay,
-                    real: CliSessionPresence::new(),
+                    real: CliSessionPresence::new(HelperLaunch::unhidden_for_tests()),
                 }) as Arc<dyn SessionPresence>
             }),
             status_options: self.status_options.clone(),

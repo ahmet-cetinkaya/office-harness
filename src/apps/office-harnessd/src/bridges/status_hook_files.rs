@@ -3,11 +3,12 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use agent_domain::services::program_stem;
+use agent_infrastructure::services::HelperLaunch;
 use serde_json::{Value, json};
 use wire::HOOK_PATH_PREFIX;
 
@@ -56,6 +57,7 @@ const SETTINGS_FILE_EXTENSION: &str = "json";
 #[derive(Clone)]
 pub struct StatusHookFiles {
     inner: Arc<Inner>,
+    helpers: HelperLaunch,
 }
 
 struct Inner {
@@ -72,7 +74,7 @@ struct Inner {
 
 impl StatusHookFiles {
     #[must_use]
-    pub fn new(folder: PathBuf, log: ServerLog) -> Self {
+    pub fn new(folder: PathBuf, log: ServerLog, helpers: HelperLaunch) -> Self {
         Self {
             inner: Arc::new(Inner {
                 folder,
@@ -80,6 +82,7 @@ impl StatusHookFiles {
                 hook_programs: Mutex::default(),
                 slow_programs: Mutex::default(),
             }),
+            helpers,
         }
     }
 
@@ -175,7 +178,7 @@ impl StatusHookFiles {
         if self.is_paused(program) {
             return false;
         }
-        match probe_version(program, environment) {
+        match probe_version(&self.helpers, program, environment) {
             Probe::Version(version) => {
                 if has_hooks(version) {
                     self.hook_programs().insert(program.to_owned());
@@ -259,8 +262,11 @@ enum Probe {
 
 /// Runs `<program> --version` and reads the first `major.minor.patch` of its
 /// answer.
-fn probe_version(program: &str, environment: &[(String, String)]) -> Probe {
-    let Some(mut child) = Command::new(program)
+fn probe_version(helpers: &HelperLaunch, program: &str, environment: &[(String, String)]) -> Probe {
+    let Ok(mut command) = helpers.command(program) else {
+        return Probe::NoVersion;
+    };
+    let Some(mut child) = command
         .arg("--version")
         .env_clear()
         .envs(environment.iter().map(|(name, value)| (name, value)))

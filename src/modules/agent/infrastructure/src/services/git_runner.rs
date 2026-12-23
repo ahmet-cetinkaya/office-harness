@@ -15,6 +15,7 @@ use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, kept_output, own_process_group, prefix_reader,
     wait_until_or,
 };
+use crate::services::helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 use crate::services::login_environment::{Environment, LoginEnvironment};
 use crate::services::program_lookup::find_program;
 
@@ -99,6 +100,7 @@ pub struct GitRunner {
     environment: Environment,
     read_timeout: Duration,
     checkout_timeout: Duration,
+    helpers: HelperLaunch,
 }
 
 impl GitRunner {
@@ -106,12 +108,13 @@ impl GitRunner {
     /// every `GIT_*` and askpass variable is dropped from it, so nothing in it
     /// can point git at another repository.
     #[must_use]
-    pub fn new(program: PathBuf, login_environment: &Environment) -> Self {
+    pub fn new(program: PathBuf, login_environment: &Environment, helpers: HelperLaunch) -> Self {
         Self {
             program,
             environment: child_environment(login_environment),
             read_timeout: READ_TIMEOUT,
             checkout_timeout: CHECKOUT_TIMEOUT,
+            helpers,
         }
     }
 
@@ -126,10 +129,18 @@ impl GitRunner {
     /// True when the program answers `git version` with 2.22 or newer.
     #[must_use]
     pub fn is_supported(&self) -> bool {
-        self.read(Path::new("."), &["version"])
-            .ok()
-            .and_then(|output| parse_version(&output))
-            .is_some_and(|version| version >= MINIMUM_VERSION)
+        self.supported_version() == Ok(true)
+    }
+
+    /// The failure when git did not start, so a later run may answer.
+    fn supported_version(&self) -> Result<bool, GitFailure> {
+        match self.read(Path::new("."), &["version"]) {
+            Ok(output) => {
+                Ok(parse_version(&output).is_some_and(|version| version >= MINIMUM_VERSION))
+            }
+            Err(failure @ GitFailure::Start(_)) => Err(failure),
+            Err(_) => Ok(false),
+        }
     }
 
     /// Runs a command that changes nothing, in `folder`, and returns its
@@ -234,7 +245,7 @@ impl GitRunner {
         is_read: bool,
         stdout_limit: StdoutLimit,
     ) -> Result<Vec<u8>, GitFailure> {
-        let mut command = self.command(folder, is_read);
+        let mut command = self.command(folder, is_read).map_err(GitFailure::Start)?;
         command.args(arguments);
         let deadline = Instant::now() + timeout;
         let mut child = command
@@ -273,6 +284,10 @@ impl GitRunner {
             .wait()
             .map_err(|error| GitFailure::Start(error.to_string()))?;
         if !status.success() {
+            let reason = clean_reason(&String::from_utf8_lossy(&stderr));
+            if reason.contains(NOT_STARTED_UNHIDDEN) {
+                return Err(GitFailure::Start(reason));
+            }
             return Err(status.code().map_or(GitFailure::Signal, |_| {
                 GitFailure::Exit(clean_reason(&String::from_utf8_lossy(&stderr)))
             }));
@@ -283,8 +298,8 @@ impl GitRunner {
         Ok(stdout)
     }
 
-    fn command(&self, folder: &Path, is_read: bool) -> Command {
-        let mut command = Command::new(&self.program);
+    fn command(&self, folder: &Path, is_read: bool) -> Result<Command, String> {
+        let mut command = self.helpers.command(&self.program)?;
         command.args(["-c", NO_HOOKS_PATH]);
         for switch in DISABLED_HOOK_EVENTS {
             command.args(["-c", switch]);
@@ -305,7 +320,7 @@ impl GitRunner {
                 .env(NO_TRANSPORT.0, NO_TRANSPORT.1);
         }
         own_process_group(&mut command);
-        command
+        Ok(command)
     }
 }
 
@@ -328,6 +343,7 @@ enum RunnerSource {
     Login {
         environment: Arc<LoginEnvironment>,
         server_environment: Environment,
+        helpers: HelperLaunch,
     },
     Fixed(Option<GitRunner>),
 }
@@ -348,12 +364,14 @@ impl LazyGitRunner {
         lookup_folder: PathBuf,
         environment: Arc<LoginEnvironment>,
         server_environment: Environment,
+        helpers: HelperLaunch,
     ) -> Self {
         Self::from_source(
             lookup_folder,
             RunnerSource::Login {
                 environment,
                 server_environment,
+                helpers,
             },
         )
     }
@@ -375,18 +393,36 @@ impl LazyGitRunner {
     /// The runner, or `None` without a usable git.
     #[must_use]
     pub fn get(&self) -> Option<&GitRunner> {
-        self.runner
-            .get_or_init(|| {
-                let runner = match &self.source {
-                    RunnerSource::Fixed(runner) => runner.clone(),
-                    RunnerSource::Login {
-                        environment,
-                        server_environment,
-                    } => login_runner(&self.lookup_folder, environment, server_environment),
-                }?;
-                runner.is_supported().then_some(runner)
-            })
-            .as_ref()
+        self.find().ok().flatten()
+    }
+
+    /// As `get`, with the failure when git did not start; the next use asks
+    /// it again.
+    ///
+    /// # Errors
+    /// `GitFailure::Start`.
+    pub fn find(&self) -> Result<Option<&GitRunner>, GitFailure> {
+        if let Some(known) = self.runner.get() {
+            return Ok(known.as_ref());
+        }
+        let found = match &self.source {
+            RunnerSource::Fixed(runner) => runner.clone(),
+            RunnerSource::Login {
+                environment,
+                server_environment,
+                helpers,
+            } => login_runner(
+                &self.lookup_folder,
+                environment,
+                server_environment,
+                helpers,
+            ),
+        };
+        let runner = match found {
+            Some(runner) => runner.supported_version()?.then_some(runner),
+            None => None,
+        };
+        Ok(self.runner.get_or_init(|| runner).as_ref())
     }
 }
 
@@ -394,10 +430,11 @@ fn login_runner(
     lookup_folder: &Path,
     environment: &LoginEnvironment,
     server_environment: &Environment,
+    helpers: &HelperLaunch,
 ) -> Option<GitRunner> {
     let login = environment.resolve(server_environment).variables;
     let program = find_program(GIT_PROGRAM, &login, lookup_folder)?;
-    Some(GitRunner::new(program, &login))
+    Some(GitRunner::new(program, &login, helpers.clone()))
 }
 
 /// A path that does not depend on the working folder of the process.

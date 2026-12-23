@@ -172,7 +172,7 @@ pub use screen_asks::{ScreenAskNotices, ScreenAsks};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
-    SessionConfinement,
+    SessionConfinement, helper_launch,
 };
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;

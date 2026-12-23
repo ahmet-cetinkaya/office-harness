@@ -349,7 +349,7 @@ pub fn build_hierarchy_services(
                 person_input: terminal.person_input.clone(),
                 status_order: Arc::clone(&agent.status_order),
                 stopping: Arc::clone(&agent.stopping),
-                titler: Arc::new(CliSessionTitler::new()),
+                titler: Arc::new(CliSessionTitler::new(terminal.helpers.clone())),
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
                 pending_retries: terminal.pending_retries.clone(),
