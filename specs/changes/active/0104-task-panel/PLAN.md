@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0104-task-panel/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 ---
 
 # Plan: The task page as a panel at the right of the board (0104)
@@ -45,7 +45,7 @@ Each task starts with its failing test and ends with `bun test src scripts`, `bu
 ### T1 Draft store and leave rule (D2, D3; FR-008 to FR-012 logic)
 
 `state/card-page-state.ts` with spec; `isConflict` on `UpdateOutcome`.
-Accept: unit tests cover: untouched description sends nothing; leave saves then goes on; each failure (no answer, rule, conflict) keeps the text and sets the question; "Save and close" offered only for title and description without a refusal; the last chosen card wins while a save is on its way; drafts survive unsubscribe and subscribe; an agent edits the description, the person changes the status, and the description save is refused; the person changes the status with the description untouched by others, and the save is kept; a title refused for a change by another is not sent on focus loss or leave.
+Accept: unit tests cover: untouched description sends nothing; leave saves then goes on; each failure (no answer, rule, conflict) keeps the text and sets the question; "Save and close" offered only for title and description without a refusal; the last chosen card wins while a save is on its way; drafts survive unsubscribe and subscribe; an agent edits the description, the person changes the status, and the description save is refused; the person changes the status with the description untouched by others, and the save is kept; a title refused for a change by another is not sent on focus loss or leave; a description save that waits behind a move of this window does not take the answered version when an agent changed the description.
 Depends: none.
 
 ### T2 Panel region (D1; FR-001, FR-002, 0033/FR-004, 0031 term)
