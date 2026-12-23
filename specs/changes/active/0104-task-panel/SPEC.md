@@ -261,6 +261,7 @@ Agents change cards while the person reads one, and the person drags cards and f
 
 ## Out of scope
 
+- Unsaved text of any other form, such as an agent setting or the New card dialog: closing the app window asks only about the text of the card page.
 - The New card dialog. It stays a dialog with boxed fields and may look out of place beside the new panel; a later change can bring it in line.
 - A drag to change the width of the panel, a choice between a panel and a dialog, and an address for a card.
 - More than one open card in a window, and keeping the open card across a restart of the app.
