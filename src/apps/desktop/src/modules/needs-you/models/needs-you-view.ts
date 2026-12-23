@@ -196,6 +196,8 @@ export function changeOf(
     const isReplaced =
       live.type === "item" &&
       held.type === "item" &&
+      // A first report replaces nothing that the person was reading.
+      held.row.reportId !== null &&
       live.row.reportId !== held.row.reportId;
     return isReplaced ? "changed" : null;
   }
@@ -245,7 +247,9 @@ export function entryName(entry: ViewEntry): string {
   const answer = entry.type === "item" ? entry.row.answer.stateText : null;
   return [
     entry.type === "item" ? entry.row.agentName : entry.row.askerName,
-    `project ${projectOf(entry)}`,
+    entry.projectName === null
+      ? NO_PROJECT_NAME
+      : `project ${entry.projectName}`,
     kind,
     entry.type === "item" ? entry.row.event : entry.row.actionText,
     row.wait,

@@ -2,9 +2,10 @@
 <!-- One item in full: agent and project, question, choices, actions, and last
   the document (0107/FR-006). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import { visibleText } from "../../agent";
   import { decisionText } from "../models/confirmation";
   import {
@@ -53,6 +54,26 @@
   let root = $state<HTMLElement | null>(null);
   let heading = $state<HTMLHeadingElement | null>(null);
 
+  // A field or a button can go by itself with the focus in it.
+  $effect.pre(() => {
+    void entry;
+    void keepFocusFrom(root, () => heading);
+  });
+
+  // A field that was left open takes no focus when the item shows again.
+  let shouldFocusField = $state(false);
+
+  function openField(): void {
+    shouldFocusField = true;
+    screen.openAnswer(entry.agentId);
+  }
+
+  async function cancelAnswer(): Promise<void> {
+    screen.closeAnswer(entry.agentId);
+    await tick();
+    root?.querySelector<HTMLElement>("[data-answer-action] button")?.focus();
+  }
+
   onMount(() => {
     draft = controller.draftOf(entry.agentId);
     // The next item after an action takes the focus, never on a decision.
@@ -73,13 +94,13 @@
     if (entry.type !== "item") return;
     const { undeliveredText } = entry.row.answer;
     if (draft === "" && undeliveredText !== null) setDraft(undeliveredText);
-    screen.openAnswer(entry.agentId);
+    openField();
   }
 
   function pick(choice: string, offered: readonly string[]): void {
     const known = screen.noteChoices(entry.agentId, offered);
     setDraft(choiceIntoDraft(draft, choice, known));
-    screen.openAnswer(entry.agentId);
+    openField();
     root
       ?.querySelector<HTMLTextAreaElement>("[data-answer-action] textarea")
       ?.focus();
@@ -174,7 +195,7 @@
       canPutInField={row.answer.isOffered && draft !== ""}
       onputinfield={(text) => {
         setDraft(text);
-        screen.openAnswer(entry.agentId);
+        openField();
       }}
     />
     <div class="flex flex-wrap items-start gap-2">
@@ -189,10 +210,14 @@
               {draft}
               ondraft={setDraft}
               onsend={send}
-              onclose={() => screen.closeAnswer(entry.agentId)}
+              onclose={() => void cancelAnswer()}
+              hasFocusOnOpen={shouldFocusField}
             />
           {:else}
-            <Button size="compact" onclick={openAnswer}>Answer</Button>
+            <Button size="compact" onclick={openAnswer}>
+              <span aria-hidden="true">Answer</span>
+              <span class="sr-only">Answer {name}</span>
+            </Button>
           {/if}
         </div>
       {/if}
@@ -200,15 +225,20 @@
         variant="secondary"
         size="compact"
         onclick={(event) => onopen(entry.agentId, event.currentTarget)}
-        >Open terminal</Button
       >
+        <span aria-hidden="true">Open terminal</span>
+        <span class="sr-only">Open terminal of {name}</span>
+      </Button>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span {onpointerdown} {onkeydown}>
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => void dismiss()}>Dismiss</Button
+          onclick={() => void dismiss()}
         >
+          <span aria-hidden="true">Dismiss</span>
+          <span class="sr-only">Dismiss {name}</span>
+        </Button>
       </span>
     </div>
   {:else}
@@ -245,22 +275,30 @@
           <Button
             size="compact"
             disabled={isDeciding}
-            onclick={() => void decide(true)}>Accept</Button
+            onclick={() => void decide(true)}
           >
+            <span aria-hidden="true">Accept</span>
+            <span class="sr-only">Accept the request of {name}</span>
+          </Button>
           <Button
             variant="secondary"
             size="compact"
             disabled={isDeciding}
-            onclick={() => void decide(false)}>Decline</Button
+            onclick={() => void decide(false)}
           >
+            <span aria-hidden="true">Decline</span>
+            <span class="sr-only">Decline the request of {name}</span>
+          </Button>
         </span>
       {/if}
       <Button
         variant="secondary"
         size="compact"
         onclick={(event) => onopen(entry.agentId, event.currentTarget)}
-        >Open terminal</Button
       >
+        <span aria-hidden="true">Open terminal</span>
+        <span class="sr-only">Open terminal of {name}</span>
+      </Button>
     </div>
   {/if}
   {#if decisionFailure !== null}
