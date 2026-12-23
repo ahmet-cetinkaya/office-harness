@@ -12,5 +12,5 @@ Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: full).
 - [x] Edge cases cover two renames, a new session while a name waits, unsent text of the person, and an old CLI.
 - [x] What was run and what was only read in documentation is kept apart (plan, "Facts").
 - [x] The words for the two default guides are approved (A5).
-- [x] The findings of the first review are in: whose words the name is, a command that gets no Enter, the paste mode, five more modified entries, and four smaller ones.
+- [x] The findings of the first review are in, with the decisions on them: whose words the name is, a command that gets no Enter, the paste mode, the name of the person, the modified entries, and four smaller ones.
 - [ ] Independent read by a second session: left to the review gate.
