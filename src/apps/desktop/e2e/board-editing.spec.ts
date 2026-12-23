@@ -380,6 +380,8 @@ test("10 edits and 10 deletes each reach the live region with the title and the 
     await titleOf(dialog).focus();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    // Focus comes back a moment later, and would take it from the next card.
+    await expect(titleButton(page, `Edited ${index}`)).toBeFocused();
   }
   for (let index = 0; index < cards.length; index += 1) {
     await titleButton(page, `Edited ${index}`).focus();
