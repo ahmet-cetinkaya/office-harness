@@ -18,8 +18,9 @@
 Every form with a command has the two fields: New agent, Add lead, Add member, Create CEO, the Settings tab of an agent, the template forms, and the CEO step of the setup. Custom has neither, because the office does not know the options of another program.
 
 - The fields show what the command holds. A pick writes the option into the arguments, "Program default" takes it out, and what you type in the arguments shows in the fields. [Supported CLIs](supported-clis.md#model-and-thinking-level) lists the options.
-- For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For another CLI, type the name.
-- The levels are those of the CLI. Not every model has each level. For Codex and OpenCode, the field offers only "Program default". Type a level in the arguments for Codex, or after the model name for OpenCode, as in `provider/model#high`.
+- For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For the other CLIs, the list is what the installed program offers, with its age. "Refresh" asks the program again. When there is no list, the list says why, for example that you are not signed in, and a typed name still works.
+- A model that only a project folder sets up is not in the list. Type its name. "Not in the list" at the field is a hint, not an error.
+- The levels are those of the CLI. Not every model has each level. For Codex, they are the levels of the chosen model, from its list. OpenCode does not list its levels: type one after the model name, as in `provider/model#high`.
 - In the Settings tab, a change is used from the next start, also for a continued session. OpenCode uses it only for a new session. While the agent runs, both values show as text.
 
 ## The Office view
