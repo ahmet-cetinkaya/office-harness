@@ -13,7 +13,7 @@ pub use persistence_error::PersistenceError;
 pub use repositories::{
     AdditionsRepository, AgentRepository, BriefingTextRepository, CeoGuideRepository,
     FinishedTempRepository, GivenBriefingRepository, MachineRepository, MaintenanceRepository,
-    ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
-    TaskRepository, WriteLogCheckpoint,
+    ProjectRepository, SessionNameRepository, SessionProcessRepository, SessionRepository,
+    SettingsRepository, TaskRepository, WriteLogCheckpoint,
 };
 pub use shared_connection::SharedConnection;

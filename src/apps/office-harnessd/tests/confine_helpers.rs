@@ -12,12 +12,13 @@ mod support;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 
 use agent_infrastructure::services::find_program;
+use office_harnessd::bridges::{NotHiddenReason, Protection};
 use office_harnessd::confine::cause::Cause;
 use serde_json::json;
-use support::office_client::{Client, Office};
+use support::office_client::{Client, Office, wait_for};
 
 const HIDDEN: &str = "hidden";
 
@@ -154,6 +155,100 @@ async fn the_version_and_sign_in_checks_of_a_start_run_hidden() {
     client.start(&agent).await;
 
     assert_each_ran_hidden(&records, &["version", "sign-in"]);
+}
+
+/// A process of the person that runs beside the office, ended with the test.
+struct BesideTheOffice(Child);
+
+impl Drop for BesideTheOffice {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// 0080/FR-002: what an `opencode` session runs is hidden, also while the
+/// person's own `opencode` runs on the machine.
+#[tokio::test]
+async fn an_opencode_session_runs_hidden_beside_the_persons_own_server() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    let token = office
+        .serving
+        .office
+        .config
+        .data_folder
+        .join("private/token");
+    let records = office.records_path().join("seen");
+    let work = office.records_path().join("work");
+    let tool = report("tool", &token, &records);
+    let _server = BesideTheOffice(
+        Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "while :; do if rm '{}' 2>/dev/null; then {tool}; fi; sleep 0.05; done",
+                work.display()
+            ))
+            .spawn()
+            .expect("the person's server"),
+    );
+    office.clis.add(
+        "opencode",
+        &format!(
+            "own=; for argument; do [ \"$argument\" = --standalone ] && own=1; done\n\
+             if [ \"$own\" ]; then {tool}; else : > '{}'; fi\nsleep 30",
+            work.display()
+        ),
+    );
+
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "opencode", None).await;
+    client.start(&agent).await;
+    wait_for("the tool of the session", || {
+        (!seen(&records).is_empty()).then_some(())
+    })
+    .await;
+
+    assert_each_ran_hidden(&records, &["tool"]);
+}
+
+/// 0080/FR-005: with a named server the work of an `opencode` agent can happen
+/// outside its session, so the office does not call the session hidden.
+#[tokio::test]
+async fn a_session_whose_work_can_leave_it_is_not_called_hidden() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    office.clis.add("opencode", "sleep 30");
+    let mut client = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", "opencode --server http://127.0.0.1:1", None)
+        .await;
+
+    client.start(&agent).await;
+
+    let confinement = &office.serving.office.services.confinement;
+    let protection = wait_for("the protection of the session", || {
+        confinement
+            .running()
+            .pop()
+            .map(|(_, protection)| protection)
+    })
+    .await;
+    assert_eq!(
+        protection,
+        Protection::NotHidden(NotHiddenReason::WorksOutsideSession)
+    );
+    let actions = client
+        .ask("agent.actions", json!({"agent_id": agent}))
+        .await;
+    assert!(
+        actions.to_string().contains("works-outside-session"),
+        "{actions}"
+    );
 }
 
 /// A machine can switch the hiding off with a limit of zero. That is for

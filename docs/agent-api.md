@@ -223,7 +223,7 @@ office-harnessd agent-call session.list '{"agent_id":"<agent id>"}'
 office-harnessd agent-call confirmation.list
 ```
 
-`structure.read` answers the projects, the teams, and the agents. A CEO also reads the folder of each project. For an agent of the caller's own subtree it adds the status, the command, the working folder, and the project, with every secret value replaced; for an agent that holds a secret grant or an environment variable it leaves out the command and the folder. For any other agent it gives only the id, the name, the role, and the place. A team lead gets only its own team, its project, and its own subtree. Archived agents and teams are never listed. `session.list` answers the earlier sessions of a descendant with their times, task names, and whether each can be continued or reopened, never terminal text. `confirmation.list` answers the caller's own confirmation requests of the last 7 days with their state and reason.
+`structure.read` answers the projects, the teams, and the agents. A CEO also reads the folder of each project. For an agent of the caller's own subtree it adds the status, the command, the working folder, and the project, with every secret value replaced; for an agent that holds a secret grant or an environment variable it leaves out the command and the folder. For any other agent it gives only the id, the name, the role, and the place. A team lead gets only its own team, its project, and its own subtree. Archived agents and teams are never listed. `session.list` answers the sessions of a descendant with their times, session names, task names, whether the CLI shows the name, and whether each can be continued or reopened, never terminal text. `confirmation.list` answers the caller's own confirmation requests of the last 7 days with their state and reason.
 
 **Structure changes.** Only a CEO makes these:
 
@@ -244,6 +244,22 @@ The same rules as for you apply, and each change works only on teams and agents 
 ```sh
 office-harnessd agent-call agent.resume '{"agent_id":"<agent id>"}'
 ```
+
+**Rename a session.** `session.rename` names the current session of a descendant. The agent can be at work: the rename starts, stops, and interrupts nothing. A name is 1 to 80 characters on one line, with no control character and no space at either end. The office replaces each stored secret value in it.
+
+```sh
+office-harnessd agent-call session.rename '{"agent_id":"<agent id>","name":"Fix the login"}'
+```
+
+The answer holds `agent_id`, `session_name`, and `cli`, and it can take up to 10 seconds:
+
+| `cli`         | Meaning                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `shown`       | The session list of the CLI shows the name.                                                         |
+| `waiting`     | The CLI gets the name when the agent is free, or for `claude` with the next message of the agent.   |
+| `office_only` | Only the office has the name. `reason` says why. [Supported CLIs](supported-clis.md#session-names) says what each CLI does. |
+
+A hold on the office, on the caller, or on the target refuses the request, and a rename counts for the limit of structure changes of the caller. A session that you named yourself keeps your name: the request is refused with "the person named this session".
 
 **Sleep and wake.** `agent.sleep` puts an idle descendant to sleep. `agent.wake` wakes an asleep descendant. Both take only `agent_id`. A CEO or a team lead asks for them, within its own subtree, and a team lead only for its own team. The caller cannot name itself. The target must be active, not archived. A CEO is never in the subtree of an agent, so no agent can put a CEO to sleep, a kept-awake CEO included.
 

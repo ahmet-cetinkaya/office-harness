@@ -9,6 +9,7 @@ use agent_domain::value_objects::{OfficeAdditions, SessionId, TaskSessionId};
 use kernel::{AgentId, Timestamp};
 
 use crate::common::interfaces::{SessionStore, TaskStore};
+use crate::common::models::StoredSessionName;
 
 use super::*;
 use crate::test_support::{Office, agent_in_project};
@@ -395,6 +396,28 @@ fn a_run_without_a_task_session_stays_its_own_line() {
     assert_eq!(lines[1].view.session.id, plain.id);
     assert!(lines[1].task.is_none());
     assert!(lines[1].view.can_continue());
+}
+
+#[test]
+fn each_line_has_the_name_of_its_session_or_none() {
+    let office = Office::new();
+    let agent = agent_with_ended_session(&office, "claude");
+    let run = office
+        .list_sessions()
+        .handle(agent.id)
+        .expect("list")
+        .remove(0);
+    assert_eq!(run.name, StoredSessionName::default());
+    let named = StoredSessionName {
+        name: Some("Fix login".to_owned()),
+        is_in_cli: true,
+        is_named_by_person: false,
+    };
+    office.session_names.put(run.view.session.id, named.clone());
+
+    let lines = office.list_sessions().handle(agent.id).expect("list");
+
+    assert_eq!(lines[0].name, named);
 }
 
 #[test]

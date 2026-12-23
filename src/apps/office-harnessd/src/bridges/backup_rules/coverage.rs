@@ -188,6 +188,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("last_used_at", CARRIED),
             ("last_text", CARRIED),
             ("submitted_at", COUNTER),
+            (
+                "named_by_person",
+                Coverage::NotCarried("a name that came in is open to agents again"),
+            ),
         ]),
     ),
     ("agent_machines", RUNTIME_TABLE),

@@ -2,7 +2,7 @@
 
 import { formatTimestamp } from "$shared/utils";
 import type { Session } from "./agent";
-import { sessionResultText } from "./session-end";
+import { hasStarted, sessionResultText } from "./session-end";
 import { visibleText } from "./task-text";
 
 /** The CLI does not show the session name; the office keeps it (0052/FR-003). */
@@ -10,8 +10,9 @@ export const NAME_NOT_IN_CLI = "name not in the CLI";
 /** The CLI cannot reopen the session (0052/FR-005). */
 export const CANNOT_BE_REOPENED = "cannot be reopened";
 
-function isTaskSession(session: Session): boolean {
-  return session.session_name !== undefined && session.task_id !== undefined;
+/** The session that a rename names: the newest one that started (0102). */
+export function currentSession(sessions: Session[]): Session | undefined {
+  return sessions.find((session) => hasStarted(session.exit_result));
 }
 
 function endText(session: Session): string {
@@ -20,13 +21,16 @@ function endText(session: Session): string {
   return `Ended ${formatTimestamp(session.ended_at)}, result ${result}`;
 }
 
-/** The session name and the task id of a task session, or null for a plain run. */
+/** The session name, with the task id of a task session, or null for a session with no name. */
 export function sessionLabel(session: Session): string | null {
-  if (!isTaskSession(session)) return null;
-  return `${visibleText(session.session_name ?? "")}, task ${visibleText(session.task_id ?? "")}`;
+  if (session.session_name === undefined) return null;
+  const name = visibleText(session.session_name);
+  return session.task_id === undefined
+    ? name
+    : `${name}, task ${visibleText(session.task_id)}`;
 }
 
-/** The two states of a task session that 0052/FR-009 shows, as text. */
+/** The two states of a session that 0052/FR-009 shows, as text. */
 export function sessionStates(session: Session): string[] {
   const states: string[] = [];
   if (session.name_in_cli === false) states.push(NAME_NOT_IN_CLI);

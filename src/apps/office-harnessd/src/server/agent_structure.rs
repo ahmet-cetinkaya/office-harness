@@ -29,9 +29,8 @@ use super::server_state::ServerState;
 
 const STRUCTURE_READ: &str = "structure.read";
 
-/// The reason of every structure request while the switch is off (FR-006).
-pub(super) const SWITCH_OFF_REFUSAL: &str =
-    "the person switched off agent changes of the office structure";
+pub(super) use crate::bridges::SWITCH_OFF_REFUSAL;
+
 const MEMBER_REFUSAL: &str =
     "the office structure is for CEO and team lead agents; this agent is a member";
 const NO_ROLE_REFUSAL: &str =

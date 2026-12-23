@@ -125,10 +125,12 @@ pub enum ActionKind {
     /// The person sent the references of a tray to an agent, or the message
     /// was refused, typed, or taken back; the detail says which (0091).
     References,
+    /// The current session of an agent got another name (0102/FR-002).
+    SessionRename,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -185,6 +187,7 @@ impl ActionKind {
         Self::ProjectFolderChange,
         Self::GuideChange,
         Self::References,
+        Self::SessionRename,
     ];
 
     /// The stored and wire name.
@@ -247,6 +250,7 @@ impl ActionKind {
             Self::ProjectFolderChange => "project_folder_change",
             Self::GuideChange => "guide_change",
             Self::References => "references",
+            Self::SessionRename => "session_rename",
         }
     }
 }
