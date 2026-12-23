@@ -824,7 +824,9 @@ fn the_office_writes_only_while_the_person_does_nothing() {
         Some("written")
     );
     // An answer of the terminal to a query of the CLI is no action.
-    input.stamp(agent(), b"\x1b[12;4R");
+    for answer in [&b"\x1b[12;4R"[..], TERMINAL_ANSWERS[0], TERMINAL_ANSWERS[2]] {
+        input.stamp(agent(), answer);
+    }
     assert!(
         input
             .write_unless_person_acted(agent(), before, || ())

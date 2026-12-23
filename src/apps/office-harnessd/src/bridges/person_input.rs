@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use kernel::AgentId;
 use terminal_application::common::models::{RunId, ScreenQuestion};
 use terminal_domain::services::{
-    InputDraft, QuestionKeys, SentLine, viewer_report_length, without_reports,
+    InputDraft, QuestionKeys, SentLine, query_answer_length, viewer_report_length, without_reports,
 };
 
 use super::hook_sessions::HookSessions;
@@ -310,7 +310,7 @@ impl PersonInput {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
-            if !without_reports(bytes, terminal_report_length).is_empty() {
+            if !without_answers(bytes).is_empty() {
                 terminal.person_actions.0 += 1;
             }
             let office_text_waited = terminal.pending_office_text.is_some();
@@ -559,6 +559,14 @@ impl PersonInput {
 fn person_bytes(bytes: &[u8]) -> Vec<u8> {
     without_reports(bytes, |input| {
         terminal_report_length(input).or_else(|| viewer_report_length(input))
+    })
+}
+
+/// What a person did, a click or a change of the focus too: the input without
+/// the answers of the terminal to the queries of the CLI.
+fn without_answers(bytes: &[u8]) -> Vec<u8> {
+    without_reports(bytes, |input| {
+        terminal_report_length(input).or_else(|| query_answer_length(input))
     })
 }
 
