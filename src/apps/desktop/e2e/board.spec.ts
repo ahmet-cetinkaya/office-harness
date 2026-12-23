@@ -365,6 +365,11 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   const cardTitle = titleButton(page, "Write the guide");
   await expect(column(page, "todo")).toContainText("Write the guide");
 
+  // The board scrolls at this width, so its area is a stop before the cards.
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("region", { name: "Board columns" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(cardTitle).toBeFocused();
   await page.keyboard.press("Enter");
