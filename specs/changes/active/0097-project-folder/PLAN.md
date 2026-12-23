@@ -8,13 +8,13 @@ commits: per-task
 
 ## Summary
 
-The server gets one new request, `project.set_folder`. It changes the stored folder, first writes the old folder into the sessions that never stored one, and adds one record entry for each agent that starts there. Because the Files tab and the attachments read the folder of the project today, they must first learn to stay in the folder of a running session. A CEO sends the same request and gets a Needs you item. The desktop app gets one dialog in the detail region.
+The server gets one new request, `project.set_folder`. It changes the stored folder, first writes the old folder into the sessions that never stored one, and adds one record entry for each agent that starts there. Because the Files tab reads the folder of the project today, it must first learn to stay in the folder of a running session. A CEO sends the same request and gets a Needs you item. The desktop app gets one dialog in the detail region.
 
-**Effort:** short, one PR. **Main risk:** a running agent whose Files tab or attachment suddenly reads another folder. T1 closes that before the folder can change.
+**Effort:** short, one PR. **Main risk:** a running agent whose Files tab suddenly reads another folder. T1 closes that before the folder can change.
 
 ## Context (paths found)
 
-- **Folder of an agent:** `start_folder` in `src/modules/agent/application/src/common/lookup.rs` reads the project now. Its callers are the launcher (`session_launcher.rs`), the origin check (`continuation.rs`), and the file view (`file_view_handler.rs`). Attachments take theirs from `working_folder_of` in `src/apps/office-harnessd/src/server/archive_guard.rs`. That one reads only an own working folder, so today a folder agent gets the refusal "the agent row records no working folder".
+- **Folder of an agent:** `start_folder` in `src/modules/agent/application/src/common/lookup.rs` reads the project now. Its callers are the launcher (`session_launcher.rs`), the origin check (`continuation.rs`), and the file view (`file_view_handler.rs`). Attachments read only an own working folder (`working_folder_of` in `archive_guard.rs`), so this change does not touch them.
 - **Folder of a session:** a session stores its program and folder at the start (`with_origin`). Older rows have none; `fill_session_origin` in `agent_repository.rs` fills them before an own definition change, and `agrees` in `continuation.rs` takes an empty one as equal.
 - **Rename as the model:** `rename_project_handler.rs`, `RenameProjectBody`, `rename_project` in `agent_handlers.rs` with `project.changed`, `renameProject` in `office-controller.ts`, the case in `mock-core.ts`.
 - **Agent requests:** `agent_confirmations.rs` makes the items, `confirm_requests.rs` checks and runs them. `ConfirmationItem` already has `current_folder`, `new_folder`, `raw_new_folder`, and `expected_agent_ids`, and the action is stored as text with no CHECK.
@@ -22,7 +22,7 @@ The server gets one new request, `project.set_folder`. It changes the stored fol
 
 ## Decisions
 
-- **D1, running folder:** a function `current_folder(sessions, projects, agent)` beside `start_folder` answers the stored folder of the session that runs now, else `start_folder`. The file view and the attachments use it. With it, a folder agent can also add and copy attachments, as 0090/FR-012 lets every board agent do. The launcher and the origin check keep `start_folder`.
+- **D1, running folder:** a function `current_folder(sessions, projects, agent)` beside `start_folder` answers the stored folder of the session that runs now, else `start_folder`. The file view uses it. The launcher and the origin check keep `start_folder`.
 - **D2, request:** `project.set_folder {project_id, folder, expected_folder}`. It answers the project. A refusal names the field `folder` and one rule: `relative`, `not_a_folder`, or `stale` with the folder as it is now. The current folder as the new one answers the project and records nothing.
 - **D3, one write:** the store fills the origin of old sessions of every folder agent with the old folder, then changes the project, in one transaction. A start reads the folder once, so it uses the old or the new one.
 - **D4, record:** one entry `project_folder_changed` for each folder agent, archived ones and temps included, with the old and the new folder, both through the text redactor, and the actor.
@@ -41,7 +41,7 @@ In: the requirements of the spec. Out: its Out of scope list, and a folder chang
 
 ### T1: A running agent keeps the folder of its session (D1; FR-002)
 
-Files: `lookup.rs`, `file_view_handler.rs`, `archive_guard.rs`, `agent_attachments.rs`, their tests. **Acceptance:** with a stored project folder changed under a running session, the file view, an added file, and a copied attachment use the old folder; a folder agent adds and copies an attachment, which is refused before this task; after the stop they use the new one; an agent with an own folder and one with a worktree do not change.
+Files: `lookup.rs`, `file_view_handler.rs`, their tests. **Acceptance:** with a stored project folder changed under a running session, the file view uses the old folder; after the stop it uses the new one; an agent with an own folder and one with a worktree do not change.
 
 ### T2: The request (D2 to D6; FR-001, FR-003)
 
@@ -66,7 +66,7 @@ The desktop app in a scratch home with stub CLIs: change the folder of a project
 | Entry | Task | Proof |
 |---|---|---|
 | FR-001, SC-001, SC-003 | T2, T4 | server test, `project-folder.spec.ts` |
-| FR-002, SC-002 | T1, T2 | file view and attachment tests, server test |
+| FR-002, SC-002 | T1, T2 | file view tests, server test |
 | FR-003 | T2, T4 | handler test, `project-folder.spec.ts` |
 | 0040/FR-003 | T4 | `project-folder.spec.ts`, `organization-inventory.spec.ts` |
 | 0074/FR-005, 0002/FR-008, SC-004 | T3 | server tests of the item |

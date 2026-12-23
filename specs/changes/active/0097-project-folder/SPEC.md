@@ -54,7 +54,7 @@ The person changes the folder in the detail region and knows which agents it tou
 ### ADDED
 
 - **FR-001** (US1): WHEN the person activates "Change folder" in the detail region of a project, THE SYSTEM SHALL open a dialog with the folder of the project in a folder field with the choose-folder button of 0041, the folder agents by name with their status, and the sentences of the User experience that apply; WHEN the person saves, THE SYSTEM SHALL change the folder of the project and no other value, start, stop, or restart no agent, move or change no file, show the new folder in every window within 2 seconds, and add one entry to the action record of each folder agent with the old folder, the new folder, and the actor; and IF the new path is not absolute, does not name an existing folder, or the folder of the project changed after the dialog opened, THEN THE SYSTEM SHALL change nothing and show the reason at the field, with the newer folder in the last case.
-- **FR-002** (US1): WHILE a folder agent runs in a session that started before the change, THE SYSTEM SHALL keep the folder of that session for everything that belongs to the running session (its terminal, its Files tab, and the copies of attachments that it asks for), and SHALL use the new folder from the next start of the agent.
+- **FR-002** (US1): WHILE a folder agent runs in a session that started before the change, THE SYSTEM SHALL keep the folder of that session for everything that belongs to the running session (its terminal and its Files tab), and SHALL use the new folder from the next start of the agent.
 - **FR-003** (US1): WHILE the folder of a project does not exist on this machine, THE SYSTEM SHALL say so as text beside the folder in the detail region, with "Change folder" as the way out.
 
 ### MODIFIED
@@ -148,3 +148,4 @@ Ada (CEO) asks to change the folder of project Site
 - Moving or copying files from the old folder to the new one.
 - A new worktree, or a move of a worktree, when the new folder is another repository.
 - More than one folder for a project.
+- Attachments for a folder agent: the office refuses them today, because its row records no working folder (0090), and that stays.
