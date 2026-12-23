@@ -3,6 +3,7 @@
 mod briefing;
 mod command_line;
 mod file_rules;
+mod network_path;
 mod references;
 mod status_machine;
 mod temp_namer;
@@ -20,6 +21,7 @@ pub use file_rules::{
     MAX_CONTENT_BYTES, MAX_LIST_ENTRIES, MAX_MESSAGE_BYTES, MAX_SKIP, MAX_STATUS_OUTPUT_BYTES,
     MAX_SUBJECT_CHARS, RelativePath, is_binary, is_secret_looking,
 };
+pub use network_path::is_network_path;
 pub use references::{
     FileReference, MESSAGE_MAX_CHARS, MessageRefusal, ReferenceForm, ReferenceSide,
     ReferenceSource, references_message,

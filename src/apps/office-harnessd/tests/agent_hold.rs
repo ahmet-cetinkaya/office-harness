@@ -567,6 +567,10 @@ async fn an_agent_connection_asking_to_change_a_place_or_a_name_is_refused_and_r
             "project.rename",
             json!({"project_id": member, "name": "New"}),
         ),
+        (
+            "project.set_folder",
+            json!({"project_id": member, "folder": "/", "expected_folder": "/tmp"}),
+        ),
     ];
 
     for (kind, request) in &requests {

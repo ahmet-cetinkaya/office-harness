@@ -9,8 +9,8 @@ use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 use kernel::AgentId;
 
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, DiffRequest, FileView, ProjectStore};
-use crate::common::lookup::{refuse_archived, require_agent, start_folder};
+use crate::common::interfaces::{AgentStore, DiffRequest, FileView, ProjectStore, SessionStore};
+use crate::common::lookup::{current_folder, refuse_archived, require_agent};
 use crate::common::models::{
     BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
 };
@@ -29,11 +29,12 @@ pub struct DiffQuestion<'a> {
 }
 
 /// The read-only file view of one agent (`agent.files.*`, 0016): finds the
-/// agent's start folder again on every call and asks the `FileView` port.
+/// agent's current folder again on every call and asks the `FileView` port.
 #[derive(Clone)]
 pub struct FileViewHandler {
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
+    sessions: Arc<dyn SessionStore>,
     view: Arc<dyn FileView>,
 }
 
@@ -42,11 +43,13 @@ impl FileViewHandler {
     pub fn new(
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
+        sessions: Arc<dyn SessionStore>,
         view: Arc<dyn FileView>,
     ) -> Self {
         Self {
             agents,
             projects,
+            sessions,
             view,
         }
     }
@@ -167,7 +170,7 @@ impl FileViewHandler {
 
     fn root_of(&self, agent_id: AgentId) -> Result<PathBuf, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
-        self.start_folder_of(&agent)
+        self.current_folder_of(&agent)
     }
 
     fn root_and_worktree(
@@ -179,12 +182,11 @@ impl FileViewHandler {
             .worktree
             .clone()
             .ok_or_else(|| ApplicationError::Invalid(NO_OWN_WORKTREE.to_owned()))?;
-        Ok((self.start_folder_of(&agent)?, worktree))
+        Ok((self.current_folder_of(&agent)?, worktree))
     }
 
-    fn start_folder_of(&self, agent: &Agent) -> Result<PathBuf, ApplicationError> {
-        let (_, folder) = start_folder(&*self.projects, agent)?;
-        Ok(folder)
+    fn current_folder_of(&self, agent: &Agent) -> Result<PathBuf, ApplicationError> {
+        current_folder(&*self.sessions, &*self.projects, agent)
     }
 }
 

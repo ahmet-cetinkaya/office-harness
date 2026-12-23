@@ -21,7 +21,7 @@
     client: CoreClient;
     /** The state of this agent's file view; its owner keeps it while the browser is hidden (0091/D3). */
     fileView: FileViewState;
-    /** The folder of the agent's project, or null for an agent without one. */
+    /** The folder of the agent's project for the code editor, or null to open the folder that this view shows. */
     projectFolder: string | null;
     /** Opens a folder in the person's code editor (0043). */
     launchEditor: EditorLauncher;
