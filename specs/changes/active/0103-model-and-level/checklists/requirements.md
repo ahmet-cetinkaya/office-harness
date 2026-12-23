@@ -1,6 +1,6 @@
 # Requirements checklist: 0103
 
-Checked on 2026-12-23 against `SPEC.md` (status `draft`, shape `full`).
+Checked on 2026-12-23 against `SPEC.md` (status `approved`, shape `full`).
 
 Content quality:
 

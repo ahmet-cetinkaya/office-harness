@@ -1,7 +1,9 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-form
+approved_by: Ahmet Çetinkaya
+approved_at: 2026-12-23
 ---
 
 # 0103: Choose the model and the thinking level of an agent
@@ -135,6 +137,7 @@ The model option of OpenCode is a form of the office: the interactive program ha
 - **0078/FR-004** (US1): THE SYSTEM SHALL show in the CEO step a name field (default "CEO"), the working folder with the folder picker of 0041, the command of the CLI step as fixed text with the two fields of 0103/FR-001 under it, which change only the command of the CEO and neither the command nor the check result of the CLI step, and the choice "Start the CEO when setup ends" on by default; WHEN the person goes on, THE SYSTEM SHALL create the CEO with the same checks, refusal messages, and results as the new agent form (0037/FR-004, 0040/FR-004) and no briefing text of its own (its briefing is built as 0068 and 0073 say, with the CEO guide that applies); SHALL show under the start choice, as text, that the CEO may create and change projects, teams, and agents on its own while the setting "Agents may change the office structure" (0074/FR-006) is on, whether that setting is on or off now, and that the person turns it off in the Safety group of Settings; WHERE the office already has a CEO, THE SYSTEM SHALL show that CEO and offer no second CEO; and WHEN the person ends the setup with "Open the Office view" (FR-007) and the choice is on, THE SYSTEM SHALL start the CEO as any start (0001/FR-004, 0019/FR-001), and, IF that start fails, THE SYSTEM SHALL still end the setup, show the Office view, and show the agent as failed with its reason. (modified by 0103)
 - **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run, and, for `opencode` with a model option in its command, by the environment value and the option of 0103/FR-009, which only set the model of that run and give it a server of its own. (modified by 0024, 0053, 0057, and 0103)
 - **0019/FR-010** (US1): IF the agent's command has an argument that is not a model option or a level option of its program in the option table of 0103, OR the office additions hold flags, OR a sign-in key variable of the CLI (0019/A11) is set in the office additions or the login environment, THEN THE SYSTEM SHALL run no status command for that start and SHALL start the CLI as if no status command were known; and WHERE the arguments of the command are only such options, each with a value, SHALL run the status command as for a command without arguments and SHALL NOT pass these options to it. (modified by 0103)
+- **0019/SC-009** (US1): With a test status command that always says not signed in, 0 of 9 starts are refused when the agent's command has an argument other than a model option or a level option (3), the office additions hold a flag (3), or a sign-in key variable is set (3), and each of them starts its CLI. (modified by 0103)
 
 ### PRESERVED
 
