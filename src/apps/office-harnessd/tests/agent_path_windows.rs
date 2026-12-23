@@ -20,7 +20,7 @@ use agent_application::common::interfaces::{FileView, FileViewError};
 use agent_application::common::models::LinkTarget;
 use agent_domain::services::RelativePath;
 use agent_infrastructure::services::{LazyGitRunner, LocalFileView};
-use office_harnessd::bridges::{may_open_agent_folders, open_agent_file};
+use office_harnessd::bridges::{DataFolderGuard, may_open_agent_folders, open_agent_file};
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
@@ -89,7 +89,9 @@ fn may_name_folder(folder: &Path) -> bool {
 }
 
 fn attach(working_folder: &Path, path: &str) -> Result<u64, String> {
-    open_agent_file(working_folder, path, &str::to_owned).map(|file| file.size)
+    let data = tempfile::tempdir().expect("data folder");
+    let guard = DataFolderGuard::open(data.path());
+    open_agent_file(working_folder, &guard, path, &str::to_owned).map(|file| file.size)
 }
 
 /// Without this, the tests below would pass for a pipe that sees nothing.

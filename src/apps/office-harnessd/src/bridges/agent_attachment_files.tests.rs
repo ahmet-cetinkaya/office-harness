@@ -20,13 +20,19 @@ mod unix_cases {
     struct Folders {
         working: TempDir,
         outside: TempDir,
+        data: TempDir,
     }
 
     fn folders() -> Folders {
         Folders {
             working: tempfile::tempdir().expect("working folder"),
             outside: tempfile::tempdir().expect("outside folder"),
+            data: tempfile::tempdir().expect("data folder"),
         }
+    }
+
+    fn guard_of(data_folder: &Path) -> DataFolderGuard {
+        DataFolderGuard::open(data_folder)
     }
 
     fn plain_name(name: &str) -> String {
@@ -34,7 +40,12 @@ mod unix_cases {
     }
 
     fn open(folders: &Folders, path: &str) -> Result<AgentFile, String> {
-        open_agent_file(folders.working.path(), path, &plain_name)
+        open_agent_file(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            path,
+            &plain_name,
+        )
     }
 
     fn refusal(result: Result<AgentFile, String>) -> String {
@@ -86,9 +97,12 @@ mod unix_cases {
         let folders = folders();
         fs::write(folders.working.path().join("key-SECRET.txt"), b"x").expect("file");
 
-        let opened = open_agent_file(folders.working.path(), "key-SECRET.txt", &|name| {
-            name.replace("SECRET", "[secret NAME]")
-        })
+        let opened = open_agent_file(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            "key-SECRET.txt",
+            &|name| name.replace("SECRET", "[secret NAME]"),
+        )
         .expect("opened");
 
         assert_eq!(opened.name, "key-[secret NAME].txt");
@@ -150,7 +164,13 @@ mod unix_cases {
             after_check: &|| {},
             after_stat: swap,
         };
-        open_agent_file_between(folders.working.path(), "a.txt", &plain_name, &steps)
+        open_agent_file_between(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            "a.txt",
+            &plain_name,
+            &steps,
+        )
     }
 
     #[test]
@@ -171,8 +191,13 @@ mod unix_cases {
             after_stat: &|| {},
         };
 
-        let result =
-            open_agent_file_between(folders.working.path(), "a/f.txt", &plain_name, &steps);
+        let result = open_agent_file_between(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            "a/f.txt",
+            &plain_name,
+            &steps,
+        );
 
         assert_eq!(result.err().as_deref(), Some(FILE_NOT_OPENED));
     }
@@ -195,7 +220,13 @@ mod unix_cases {
             after_stat: &|| {},
         };
 
-        let result = open_agent_file_between(&working, "f.txt", &plain_name, &steps);
+        let result = open_agent_file_between(
+            &working,
+            &guard_of(folders.data.path()),
+            "f.txt",
+            &plain_name,
+            &steps,
+        );
 
         assert_eq!(result.err().as_deref(), Some(WORKING_FOLDER_UNSAFE));
     }
@@ -245,7 +276,11 @@ mod unix_cases {
     }
 
     fn copy_in(folders: &Folders, name: &str) -> Result<Box<dyn CopyFile>, String> {
-        WorkingFolder::new(folders.working.path().to_path_buf()).create_copy(name)
+        WorkingFolder::new(
+            folders.working.path().to_path_buf(),
+            guard_of(folders.data.path()),
+        )
+        .create_copy(name)
     }
 
     fn copy_error(result: Result<Box<dyn CopyFile>, String>) -> String {
@@ -349,9 +384,14 @@ mod unix_cases {
         let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
         let outside = folders.outside.path().to_path_buf();
 
-        let result = create_copy_between(folders.working.path(), "id-a.txt", &|| {
-            symlink(&outside, &copy_folder).expect("link");
-        });
+        let result = create_copy_between(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            "id-a.txt",
+            &|| {
+                symlink(&outside, &copy_folder).expect("link");
+            },
+        );
 
         assert_eq!(result.err().as_deref(), Some(COPY_FOLDER_UNSAFE));
         assert_eq!(files_under(folders.outside.path()), Vec::<PathBuf>::new());
@@ -366,10 +406,15 @@ mod unix_cases {
         let moved = parent.path().join("moved");
         let outside = folders.outside.path().to_path_buf();
 
-        let mut copy = create_copy_between(&working, "id-a.txt", &|| {
-            fs::rename(&working, &moved).expect("move");
-            symlink(&outside, &working).expect("link");
-        })
+        let mut copy = create_copy_between(
+            &working,
+            &guard_of(folders.data.path()),
+            "id-a.txt",
+            &|| {
+                fs::rename(&working, &moved).expect("move");
+                symlink(&outside, &working).expect("link");
+            },
+        )
         .expect("the copy is made in the folder that was opened");
         copy.write_all(b"bytes").expect("write");
 
@@ -404,6 +449,150 @@ mod unix_cases {
         assert!(name.len() <= 255);
         assert!(Path::new(&copy.path()).exists());
     }
+
+    /// An office data folder with two worktrees, under the working folder,
+    /// with a text file in each place.
+    fn data_folder_below(folders: &Folders) -> (PathBuf, DataFolderGuard) {
+        let data = folders.working.path().join("data");
+        for folder in [
+            "private",
+            "worktrees/repo/own",
+            "worktrees/repo/own/sub",
+            "worktrees/repo/other",
+        ] {
+            fs::create_dir_all(data.join(folder)).expect("folder");
+            fs::write(data.join(folder).join("f.txt"), b"abc").expect("file");
+        }
+        (data.clone(), guard_of(&data))
+    }
+
+    fn open_under(working: &Path, guard: &DataFolderGuard, path: &str) -> Result<u64, String> {
+        open_agent_file(working, guard, path, &plain_name).map(|file| file.size)
+    }
+
+    fn closed() -> Result<u64, String> {
+        Err(IN_DATA_FOLDER.to_owned())
+    }
+
+    #[test]
+    fn only_the_worktree_that_holds_the_working_folder_is_read_and_written() {
+        let folders = folders();
+        let (data, guard) = data_folder_below(&folders);
+        let own = data.join("worktrees/repo/own");
+        let inner = own.join("sub");
+
+        assert_eq!(open_under(&own, &guard, "f.txt"), Ok(3));
+        assert_eq!(open_under(&inner, &guard, "f.txt"), Ok(3));
+        assert!(create_copy_between(&inner, &guard, "id-a.txt", &|| {}).is_ok());
+        assert_eq!(
+            open_under(&data.join("worktrees/repo"), &guard, "own/f.txt"),
+            closed()
+        );
+        for path in [
+            "data/private/f.txt",
+            "data/worktrees/repo/own/f.txt",
+            "data/worktrees/repo/other/f.txt",
+        ] {
+            assert_eq!(
+                open_under(folders.working.path(), &guard, path),
+                closed(),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_worktree_swapped_for_a_link_to_the_data_folder_opens_nothing() {
+        let folders = folders();
+        let (data, guard) = data_folder_below(&folders);
+        let own = data.join("worktrees/repo/own");
+        fs::rename(&own, data.join("moved")).expect("move");
+        symlink(data.join("private"), &own).expect("link");
+
+        assert_eq!(open_under(&own, &guard, "f.txt"), closed());
+    }
+
+    #[test]
+    fn a_path_of_the_data_folder_that_leads_to_no_file_gets_the_same_refusal() {
+        let folders = folders();
+        let (data, guard) = data_folder_below(&folders);
+        let working = folders.working.path();
+        symlink(data.join("private/none.txt"), working.join("nowhere.txt")).expect("link");
+
+        for path in [
+            "data/private/none.txt",
+            "data/private/none/none.txt",
+            "data/private/f.txt/none.txt",
+            "nowhere.txt",
+        ] {
+            assert_eq!(open_under(working, &guard, path), closed(), "{path}");
+        }
+        assert_eq!(
+            open_under(working, &guard, "none.txt"),
+            Err(NOT_IN_WORKING_FOLDER.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_folder_moved_into_the_data_folder_after_the_first_check_is_not_read() {
+        let folders = folders();
+        let (data, guard) = data_folder_below(&folders);
+        let moving = folders.working.path().join("a");
+        fs::create_dir(&moving).expect("folder");
+        fs::write(moving.join("f.txt"), b"x").expect("file");
+        let steps = OpenSteps {
+            after_check: &|| {},
+            after_stat: &|| fs::rename(&moving, data.join("a")).expect("move"),
+        };
+
+        let result = open_agent_file_between(
+            folders.working.path(),
+            &guard,
+            "a/f.txt",
+            &plain_name,
+            &steps,
+        );
+
+        assert_eq!(result.err().as_deref(), Some(IN_DATA_FOLDER));
+    }
+
+    #[test]
+    fn a_data_folder_under_a_renamed_parent_stays_closed() {
+        let folders = folders();
+        let parent = folders.working.path().join("parent");
+        fs::create_dir_all(parent.join("data/private")).expect("data folder");
+        fs::write(parent.join("data/private/f.txt"), b"abc").expect("file");
+        let guard = guard_of(&parent.join("data"));
+        fs::rename(&parent, folders.working.path().join("moved")).expect("rename");
+        fs::create_dir_all(parent.join("data/worktrees")).expect("empty folders");
+
+        assert_eq!(
+            open_under(folders.working.path(), &guard, "moved/data/private/f.txt"),
+            closed()
+        );
+    }
+
+    #[test]
+    fn a_link_in_the_place_of_the_worktrees_folder_opens_nothing() {
+        let folders = folders();
+        let (data, guard) = data_folder_below(&folders);
+        let inner = data.join("private/output");
+        fs::create_dir(&inner).expect("folder");
+        fs::write(inner.join("f.txt"), b"abc").expect("file");
+        fs::rename(data.join("worktrees"), data.join("moved")).expect("move");
+        symlink(&data, data.join("worktrees")).expect("link");
+
+        assert_eq!(open_under(&inner, &guard, "f.txt"), closed());
+    }
+
+    #[test]
+    fn a_data_folder_that_cannot_be_read_closes_every_file() {
+        let folders = folders();
+        fs::write(folders.working.path().join("f.txt"), b"x").expect("file");
+        let gone = guard_of(&folders.data.path().join("gone"));
+
+        assert_eq!(open_under(folders.working.path(), &gone, "f.txt"), closed());
+    }
 }
 
 /// The cases of the Windows CI job (0090 D13).
@@ -417,8 +606,30 @@ mod windows_cases {
         name.to_owned()
     }
 
+    /// A data folder that no test path leads into.
+    fn guard_elsewhere(data: &tempfile::TempDir) -> DataFolderGuard {
+        DataFolderGuard::open(data.path())
+    }
+
     fn open(folder: &Path, path: &str) -> Result<AgentFile, String> {
-        open_agent_file(folder, path, &plain_name)
+        let data = tempfile::tempdir().expect("data");
+        open_agent_file(folder, &guard_elsewhere(&data), path, &plain_name)
+    }
+
+    #[test]
+    fn a_data_folder_below_the_working_folder_is_neither_read_nor_written() {
+        let working = tempfile::tempdir().expect("working");
+        let data = working.path().join("data");
+        fs::create_dir(&data).expect("data");
+        fs::write(data.join("stand-in.txt"), b"x").expect("file");
+        let guard = DataFolderGuard::open(&data);
+
+        let read = open_agent_file(working.path(), &guard, "DATA/stand-in.txt", &plain_name);
+        let written = WorkingFolder::new(data.clone(), guard).create_copy("id-a.txt");
+
+        assert_eq!(read.err().as_deref(), Some(IN_DATA_FOLDER));
+        assert!(written.is_err());
+        assert!(!data.join(COPY_FOLDER_NAME).exists());
     }
 
     #[test]
@@ -478,7 +689,8 @@ mod windows_cases {
     #[test]
     fn the_copy_folder_cannot_be_renamed_while_a_copy_is_written() {
         let working = tempfile::tempdir().expect("working");
-        let mut copy = WorkingFolder::new(working.path().to_path_buf())
+        let data = tempfile::tempdir().expect("data");
+        let mut copy = WorkingFolder::new(working.path().to_path_buf(), guard_elsewhere(&data))
             .create_copy("id-a.txt")
             .expect("copy");
         copy.write_all(b"half").expect("write");
