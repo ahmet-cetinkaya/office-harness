@@ -10,6 +10,9 @@ pub enum NameTyping {
     /// The line did not show the command in time and the office removed it, so
     /// nothing of it is left.
     Removed,
+    /// Nothing was typed, because the person types or has unsent text at the
+    /// line: the command waits again and keeps its tries.
+    LineInUse,
     /// Nothing more to type, for this reason: the name stays in the office.
     OfficeOnly(String),
 }

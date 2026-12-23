@@ -151,6 +151,11 @@ const RENAMED_AGAIN: &str = "replaced by a newer rename";
 const NAME_NOT_SHOWN: &str =
     "the CLI did not show the name command; the office removed its text again";
 
+/// The reason of a name command that found the person at the line and could
+/// not wait again, because a newer rename waits or the queue has closed.
+const LINE_IN_USE: &str =
+    "the person was at the input line, and the name command could not wait again";
+
 /// The refusal of a name command to a host that types none.
 const NO_NAME_COMMANDS: &str = "this office types no name commands";
 

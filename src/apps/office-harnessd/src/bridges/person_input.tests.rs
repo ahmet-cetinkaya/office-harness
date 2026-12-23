@@ -808,25 +808,59 @@ fn a_left_name_command_that_never_showed_waits_for_the_person() {
     assert!(!input.holds_directives_at(agent(), Some(NEWER_RUN), now));
 }
 
+fn pasted_into(input: &PersonInput) -> PersonActions {
+    let ((), actions) = input
+        .write_at_free_line(agent(), RUN, || ())
+        .expect("the line is free");
+    actions
+}
+
 #[test]
 fn the_office_writes_only_while_the_person_does_nothing() {
     let input = PersonInput::default();
-    let pasted_at = Instant::now();
+    let before = pasted_into(&input);
     assert_eq!(
-        input.write_unless_person_acted(agent(), pasted_at, || "written"),
+        input.write_unless_person_acted(agent(), before, || "written"),
         Some("written")
     );
     // An answer of the terminal to a query of the CLI is no action.
-    input.stamp_at(agent(), b"\x1b[12;4R", pasted_at);
+    input.stamp(agent(), b"\x1b[12;4R");
     assert!(
         input
-            .write_unless_person_acted(agent(), pasted_at, || ())
+            .write_unless_person_acted(agent(), before, || ())
             .is_some()
     );
-    input.stamp_at(agent(), FOCUS_REPORT, pasted_at);
+    input.stamp(agent(), FOCUS_REPORT);
     assert!(
         input
-            .write_unless_person_acted(agent(), pasted_at, || ())
+            .write_unless_person_acted(agent(), before, || ())
             .is_none()
     );
+}
+
+/// M1 of the code review: the time of a key is taken before the key waits for
+/// its turn, so it can be older than a paste that the key follows.
+#[test]
+fn a_key_with_an_older_time_than_the_paste_still_counts() {
+    let input = PersonInput::default();
+    let pressed_at = Instant::now();
+    let before = pasted_into(&input);
+    input.stamp_at(agent(), b"x", pressed_at);
+    assert!(
+        input
+            .write_unless_person_acted(agent(), before, || ())
+            .is_none()
+    );
+}
+
+#[test]
+fn the_office_puts_no_text_behind_a_person_at_the_line() {
+    let now = Instant::now();
+    let typed_long_ago = now.checked_sub(PERSON_TYPING_PAUSE * 2).expect("a time");
+    for (keys, at) in [(&b"fix the"[..], typed_long_ago), (b"x\x7f", now)] {
+        let input = PersonInput::default();
+        input.stamp_at(agent(), keys, at);
+        let written = input.write_at_free_line(agent(), RUN, || panic!("{keys:?}"));
+        assert!(written.is_none());
+    }
 }

@@ -13,7 +13,7 @@ These tests use stand-ins for the CLIs.
 | SC-005 | `rename_session_handler.tests.rs` | 6 of 6 refused, the old name stays |
 | SC-006 | `session_rename.rs` (list, record, events), `session_rename_cli.rs` (typed line, answer to a prompt report) | the placeholder in 5 of 5, the value in none |
 | SC-007 | `session_rename.rs` (restart), `session_rename_cli.rs` and `session_names.rs` (continue) | the name stays in 2 of 2 |
-| SC-010 | `session_rename_cli.rs`: paste mode off; a command that never shows; a click; a letter typed and deleted | nothing typed; two tries and an empty line; no character of the person removed; the next directive arrives alone |
+| SC-010 | `session_rename_cli.rs`: paste mode off; a command that never shows; a click; a letter typed and deleted; `name_command_writer.tests.rs` and `person_input.tests.rs`: a letter right before the paste | nothing typed; two tries and an empty line; no character of the person removed; the next directive arrives alone |
 | SC-011 | `session_rename_cli.rs` (switch off, saved secret), `send_directive_rename.tests.rs` (lost right, hold, lost place) | dropped with its reason; the value is not in the typed line |
 | SC-012 | `session_rename_cli.rs` | after the clear no name, after the saved secret the placeholder |
 | FR-006 | `session-rename.spec.ts`: 4 tests, normal and 360 px width | pass |

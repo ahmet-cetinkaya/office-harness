@@ -977,11 +977,16 @@ impl DirectiveQueue {
         pushed
     }
 
-    /// Puts the name command that `take_head` took back at the head for its
-    /// second try, and ends the claim as `finish` does. Says no when a newer
+    /// Puts the name command that `take_head` took back at the head as
+    /// `rename`, and ends the claim as `finish` does. Says no when a newer
     /// name command waits, when the queue is closed, or when the store cannot
     /// keep it; the caller then ends the entry and the claim (0102 D5a).
-    pub fn return_rename(&self, taken: &WaitingDirective, now: Timestamp) -> bool {
+    pub fn return_rename(
+        &self,
+        taken: &WaitingDirective,
+        rename: QueuedRename,
+        now: Timestamp,
+    ) -> bool {
         let is_returned = self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target,
@@ -990,9 +995,6 @@ impl DirectiveQueue {
                 ..
             } = queues;
             let Some(queue) = by_target.get_mut(&taken.target) else {
-                return false;
-            };
-            let Origin::SessionRename(rename) = &taken.origin else {
                 return false;
             };
             if *closed || queue.waiting_rename().is_some() {
@@ -1004,10 +1006,7 @@ impl DirectiveQueue {
             }
             let mut entry = taken.clone();
             entry.typing_begun = false;
-            entry.origin = Origin::SessionRename(QueuedRename {
-                run_id: rename.run_id.clone(),
-                is_second_try: true,
-            });
+            entry.origin = Origin::SessionRename(rename);
             queue.waiting.push_front(entry);
             queue.typing = None;
             queue.unsettled = queue.unsettled.saturating_sub(1);

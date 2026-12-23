@@ -13,7 +13,10 @@ use agent_application::common::models::ChangedBriefingTexts;
 use agent_infrastructure::persistence::{
     BriefingTextRepository, MaintenanceRepository, SharedConnection, WriteLogCheckpoint,
 };
-use agent_presentation::{AgentHandlers, definition_changed_event, system_prompt_changed_event};
+use agent_presentation::{
+    AgentHandlers, definition_changed_event, session_names_changed_event,
+    system_prompt_changed_event,
+};
 use kernel::{AgentId, TextRedactor};
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
@@ -80,6 +83,9 @@ impl StoredTextsBridge {
         }
         for agent_id in &changed.system_prompts {
             self.events.publish(&system_prompt_changed_event(*agent_id));
+        }
+        for agent_id in &changed.session_names {
+            self.events.publish(&session_names_changed_event(*agent_id));
         }
     }
 

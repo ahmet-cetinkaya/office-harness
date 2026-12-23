@@ -697,6 +697,31 @@ describe("office controller", () => {
     ).toEqual({ agent_id: "a", name: null });
   });
 
+  test("a name that changed outside a rename is read again for the open agent only", async () => {
+    let name = "Use the value";
+    const { client, push, requests } = fakeClient((kind, fields) =>
+      kind === "session.list"
+        ? [{ id: "run", session_name: name }]
+        : officeHandler([agent("a"), agent("b")])(kind, fields),
+    );
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+    const listed = () =>
+      requests.filter(({ kind }) => kind === "session.list").length;
+    const before = listed();
+
+    name = "Use [secret KEY]";
+    push({ type: "agent.session_names.changed", agent_id: "b" });
+    await settle();
+    expect(listed()).toBe(before);
+    push({ type: "agent.session_names.changed", agent_id: "a" });
+    await settle();
+    expect(state().details?.sessions[0]?.session_name).toBe("Use [secret KEY]");
+  });
+
   test("a refused rename gives the rule as text", async () => {
     const { client } = fakeClient((kind, fields) => {
       if (kind === "session.rename") {

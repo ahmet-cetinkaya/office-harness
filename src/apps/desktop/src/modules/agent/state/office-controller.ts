@@ -51,6 +51,7 @@ import {
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
   EVENT_BRIEFING_CHANGED,
+  EVENT_SESSION_NAMES_CHANGED,
   EVENT_SYSTEM_PROMPT_CHANGED,
   EVENT_CLIENT_RESYNC,
   EVENT_DEFINITION_CHANGED,
@@ -66,6 +67,7 @@ import {
   readAgentDeleted,
   readAgentRestored,
   readBriefingChanged,
+  readSessionNamesChanged,
   readSystemPromptChanged,
   readDefinitionChanged,
   readHookEvent,
@@ -611,6 +613,13 @@ export function createOfficeController(
         // An agent that never ran sends no briefing event of its own.
         if (snapshot.details?.agentId === agentId) void loadBriefing(agentId);
         refreshSystemPrompt(agentId);
+        return;
+      }
+      case EVENT_SESSION_NAMES_CHANGED: {
+        const agentId = readSessionNamesChanged(event);
+        if (snapshot.details?.agentId === agentId) {
+          void refreshSessions(agentId);
+        }
         return;
       }
       case EVENT_PROJECT_CHANGED:

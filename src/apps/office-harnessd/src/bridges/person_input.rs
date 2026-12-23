@@ -107,12 +107,17 @@ impl LeftCommand {
     }
 }
 
+/// How often a person did anything in a terminal, a click too; the terminal's
+/// own replies to the program's queries do not count. A count and not a time:
+/// a key is stamped before it is written, so its time can be older than a
+/// write of the office that it follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PersonActions(u64);
+
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
-    /// When a person last did anything there, a click too; the terminal's
-    /// own replies to the program's queries do not count.
-    last_person_action: Option<Instant>,
+    person_actions: PersonActions,
     /// When a person last typed or pasted; the terminal's own replies to
     /// the program's queries do not count.
     last_person_typing: Option<Instant>,
@@ -306,7 +311,7 @@ impl PersonInput {
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
             if !without_reports(bytes, terminal_report_length).is_empty() {
-                terminal.last_person_action = Some(at);
+                terminal.person_actions.0 += 1;
             }
             let office_text_waited = terminal.pending_office_text.is_some();
             if typed_by_person {
@@ -386,22 +391,39 @@ impl PersonInput {
         }
     }
 
+    /// Runs `write`, which puts text of the office at the input line, only
+    /// while nothing of the person holds the line. Both are one step, so no
+    /// key of the person gets between them. Answers what the person did until
+    /// then, for `write_unless_person_acted` (0102 D5a).
+    pub fn write_at_free_line<T>(
+        &self,
+        agent_id: AgentId,
+        current_run: RunId,
+        write: impl FnOnce() -> T,
+    ) -> Option<(T, PersonActions)> {
+        let now = Instant::now();
+        self.settle_answer(agent_id);
+        self.settle_left_command(agent_id, now);
+        let mut terminals = self.locked();
+        let terminal = terminals.entry(agent_id).or_default();
+        let is_held = self.hold_of(terminal, Some(current_run), now).is_some();
+        (!is_held).then(|| (write(), terminal.person_actions))
+    }
+
     /// Runs `write`, which sends keys of the office, only when the person did
-    /// nothing in the terminal at or after `since`. Both are one step: a key
-    /// of the person that comes now reaches the terminal after those keys
-    /// (0102 D5a).
+    /// nothing in the terminal since `before`. Both are one step: a key of the
+    /// person that comes now reaches the terminal after those keys (0102 D5a).
     pub fn write_unless_person_acted<T>(
         &self,
         agent_id: AgentId,
-        since: Instant,
+        before: PersonActions,
         write: impl FnOnce() -> T,
     ) -> Option<T> {
         let terminals = self.locked();
-        let acted = terminals
+        let now = terminals
             .get(&agent_id)
-            .and_then(|terminal| terminal.last_person_action)
-            .is_some_and(|at| at >= since);
-        (!acted).then(write)
+            .map_or(PersonActions(0), |terminal| terminal.person_actions);
+        (now == before).then(write)
     }
 
     /// The office leaves a name command at the input line. It holds directives
@@ -482,8 +504,15 @@ impl PersonInput {
     ) -> Option<DirectiveHold> {
         self.settle_answer(agent_id);
         self.settle_left_command(agent_id, now);
-        let terminals = self.locked();
-        let terminal = terminals.get(&agent_id)?;
+        self.hold_of(self.locked().get(&agent_id)?, current_run, now)
+    }
+
+    fn hold_of(
+        &self,
+        terminal: &TerminalInput,
+        current_run: Option<RunId>,
+        now: Instant,
+    ) -> Option<DirectiveHold> {
         if terminal
             .last_input
             .is_some_and(|at| now.duration_since(at) < self.typing_pause())

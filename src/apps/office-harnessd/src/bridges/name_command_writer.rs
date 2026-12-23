@@ -10,7 +10,7 @@ use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_application::common::models::RunId;
 use terminal_domain::services::times_command_shows;
 
-use super::person_input::{LeftCommand, PersonInput};
+use super::person_input::{LeftCommand, PersonActions, PersonInput};
 
 /// How long the input line has to show a pasted name command, and to lose a
 /// removed one.
@@ -40,15 +40,25 @@ pub struct PastedCommand {
     /// The command without the last word of the name, which is what stays when
     /// a list of the CLI takes the Enter and changes that word.
     beginning: LineText,
-    /// Right before the paste: what the person did since then keeps the
-    /// office from pressing a key.
-    pasted_at: Instant,
+    /// What the person did until the paste: anything more keeps the office
+    /// from pressing a key.
+    person_actions: PersonActions,
+}
+
+/// What became of the paste of a name command.
+pub enum NamePaste {
+    Pasted(PastedCommand),
+    /// Nothing was typed: the CLI has its paste mode off.
+    PasteModeOff,
+    /// Nothing was typed: the person types or has unsent text at the line.
+    LineInUse,
 }
 
 /// Types the name command of a renamed session (0102 D5a): one paste while the
 /// paste mode is on, then the Enter only once the whole command shows. A
-/// command that does not show is removed again, and one that stays after the Enter holds the directives. No
-/// key of the office follows an action of the person.
+/// command that does not show is removed again, and one that stays after the
+/// Enter holds the directives. No key of the office follows an action of the
+/// person.
 pub struct NameCommandWriter {
     runtime: Arc<dyn TerminalRuntime>,
     person_input: PersonInput,
@@ -74,35 +84,37 @@ impl NameCommandWriter {
         }
     }
 
-    /// Pastes `command` with `name`, or types nothing and answers `None` while
-    /// the CLI has its paste mode off. A space ends the line: without it a last
-    /// word such as `@src` opens a list in `codex`, which takes the Enter.
+    /// Pastes `command` with `name`, or types nothing and says why. A space ends
+    /// the line: without it a last word such as `@src` opens a list in `codex`,
+    /// which takes the Enter. The person's line is looked at again in the step
+    /// of the paste, because the queue looked at it some time before.
     ///
     /// # Errors
     /// The runtime's message when the agent does not run or the write fails.
-    pub fn paste(
-        &self,
-        agent_id: AgentId,
-        command: &str,
-        name: &str,
-    ) -> Result<Option<PastedCommand>, String> {
+    pub fn paste(&self, agent_id: AgentId, command: &str, name: &str) -> Result<NamePaste, String> {
         let run = self
             .runtime
             .current_run(agent_id)
             .ok_or_else(|| NOT_RUNNING.to_owned())?;
         let name_without_end = name.rsplit_once(' ').map_or("", |(start, _)| start);
         let line = format!("{command}{name} ");
-        let pasted = PastedCommand {
-            run,
-            beginning: self.line_text(agent_id, format!("{command}{name_without_end}")),
-            whole: self.line_text(agent_id, line.clone()),
-            pasted_at: Instant::now(),
+        let beginning = self.line_text(agent_id, format!("{command}{name_without_end}"));
+        let whole = self.line_text(agent_id, line.clone());
+        let written = self.person_input.write_at_free_line(agent_id, run, || {
+            self.runtime.paste_if_bracketed(agent_id, &line)
+        });
+        let Some((is_pasted, person_actions)) = written else {
+            return Ok(NamePaste::LineInUse);
         };
-        let is_pasted = self
-            .runtime
-            .paste_if_bracketed(agent_id, &line)
-            .map_err(|error| error.to_string())?;
-        Ok(is_pasted.then_some(pasted))
+        if !is_pasted.map_err(|error| error.to_string())? {
+            return Ok(NamePaste::PasteModeOff);
+        }
+        Ok(NamePaste::Pasted(PastedCommand {
+            run,
+            whole,
+            beginning,
+            person_actions,
+        }))
     }
 
     /// Sends the pasted command, or removes it when the line does not show it
@@ -121,7 +133,7 @@ impl NameCommandWriter {
         };
         let written =
             self.person_input
-                .write_unless_person_acted(agent_id, pasted.pasted_at, || {
+                .write_unless_person_acted(agent_id, pasted.person_actions, || {
                     self.runtime.write_input(agent_id, &keys)
                 });
         let Some(written) = written else {

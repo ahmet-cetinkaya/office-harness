@@ -37,7 +37,7 @@ struct FakeCli {
     line: Mutex<String>,
     keys: Mutex<Vec<Vec<u8>>>,
     /// The person acts right after the paste.
-    person_keys: Option<(PersonInput, &'static [u8])>,
+    person_keys: Mutex<Option<(PersonInput, &'static [u8])>>,
 }
 
 impl FakeCli {
@@ -91,16 +91,13 @@ impl TerminalRuntime for FakeCli {
 
     fn paste_if_bracketed(
         &self,
-        agent_id: AgentId,
+        _agent_id: AgentId,
         text: &str,
     ) -> Result<bool, TerminalRuntimeError> {
         if self.cli == Cli::PasteModeOff {
             return Ok(false);
         }
         self.line.lock().expect("lock").push_str(text);
-        if let Some((person_input, keys)) = &self.person_keys {
-            person_input.stamp(agent_id, keys);
-        }
         Ok(true)
     }
 
@@ -120,7 +117,12 @@ impl TerminalRuntime for FakeCli {
         Some(RUN)
     }
 
-    fn screen(&self, _agent_id: AgentId) -> Option<ScreenView> {
+    fn screen(&self, agent_id: AgentId) -> Option<ScreenView> {
+        if !self.line.lock().expect("lock").is_empty()
+            && let Some((person_input, keys)) = self.person_keys.lock().expect("lock").take()
+        {
+            person_input.stamp(agent_id, keys);
+        }
         let rows = self.rows();
         Some(ScreenView {
             cursor_row: rows.len() - 1,
@@ -156,14 +158,14 @@ fn typed_into(cli: Cli, person_keys: Option<&'static [u8]>) -> Typed {
         cli,
         line: Mutex::default(),
         keys: Mutex::default(),
-        person_keys: person_keys.map(|keys| (input.clone(), keys)),
+        person_keys: Mutex::new(person_keys.map(|keys| (input.clone(), keys))),
     });
     let agent_id = AgentId::generate();
     let writer = NameCommandWriter::with_line_wait(runtime.clone(), input.clone(), SHORT_WAIT);
-    let outcome = writer
-        .paste(agent_id, COMMAND, NAME)
-        .expect("pasted")
-        .map(|pasted| writer.settle(agent_id, pasted).expect("settled"));
+    let outcome = match writer.paste(agent_id, COMMAND, NAME).expect("pasted") {
+        NamePaste::Pasted(pasted) => Some(writer.settle(agent_id, pasted).expect("settled")),
+        NamePaste::PasteModeOff | NamePaste::LineInUse => None,
+    };
     let keys = runtime.keys.lock().expect("lock").clone();
     let line = runtime.line.lock().expect("lock").clone();
     Typed {
@@ -217,6 +219,28 @@ fn no_key_follows_a_click_or_a_letter_of_the_person_and_directives_wait() {
             assert!(typed.holds_directives());
         }
     }
+}
+
+/// M1 of the code review: the queue looked at the line some time before the
+/// paste, so a letter that came since then keeps the line free of the command.
+#[test]
+fn nothing_is_pasted_behind_a_letter_that_the_person_typed_before_it() {
+    let input = PersonInput::default();
+    let runtime = Arc::new(FakeCli {
+        cli: Cli::Normal,
+        line: Mutex::default(),
+        keys: Mutex::default(),
+        person_keys: Mutex::default(),
+    });
+    let agent_id = AgentId::generate();
+    let writer = NameCommandWriter::with_line_wait(runtime.clone(), input.clone(), SHORT_WAIT);
+    input.stamp(agent_id, b"fix the");
+
+    let paste = writer.paste(agent_id, COMMAND, NAME).expect("no error");
+
+    assert!(matches!(paste, NamePaste::LineInUse));
+    assert_eq!(*runtime.line.lock().expect("lock"), "");
+    assert_eq!(runtime.keys.lock().expect("lock").len(), 0);
 }
 
 #[test]

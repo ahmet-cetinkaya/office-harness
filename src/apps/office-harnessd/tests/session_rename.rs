@@ -245,6 +245,26 @@ async fn a_rename_counts_as_a_structure_change_and_a_refused_one_does_not() {
     fixture.office.serving.stop().await;
 }
 
+/// FR-008: a secret that is saved after the rename changes the stored name,
+/// and an open window learns it.
+#[tokio::test]
+async fn a_later_secret_changes_the_stored_name_and_tells_the_windows() {
+    let mut fixture = fixture().await;
+    let lead_id = fixture.lead_id.clone();
+    renamed(&fixture.ceo, &lead_id, &format!("Use {SECRET}")).await;
+    let mut window = fixture.office.client().await;
+
+    assert_eq!(save(&mut fixture.client, "KEY", SECRET).await["ok"], true);
+
+    let event = window.next_event("agent.session_names.changed").await;
+    assert_eq!(event["agent_id"], lead_id);
+    assert_eq!(
+        name_of(&mut fixture.client, &lead_id).await,
+        "Use [secret KEY]"
+    );
+    fixture.office.serving.stop().await;
+}
+
 /// SC-006, SC-007: a stored secret value is in neither the answer, the list,
 /// nor the record, and the name is still there after a restart.
 #[tokio::test]

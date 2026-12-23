@@ -28,7 +28,7 @@ use hierarchy_domain::Role;
 use kernel::{Actor, AgentId};
 
 use super::name_command_steps::NameCommandSteps;
-use super::name_command_writer::{NameCommandWriter, PASTE_MODE_OFF};
+use super::name_command_writer::{NameCommandWriter, NamePaste, PASTE_MODE_OFF};
 use super::prompt_titles::PromptTitles;
 use super::task_session_names::{
     KEPT_IN_OFFICE, NAMED_IN_CLI, NO_TITLE, OTHER_TITLE, TaskNameChecks, TaskSessionStores,
@@ -369,8 +369,9 @@ impl SessionNameGiver {
         let pasted = self.parts.writer.paste(target, command, &name)?;
         drop(held);
         match pasted {
-            Some(pasted) => self.parts.writer.settle(target, pasted),
-            None => Ok(NameTyping::OfficeOnly(PASTE_MODE_OFF.to_owned())),
+            NamePaste::Pasted(pasted) => self.parts.writer.settle(target, pasted),
+            NamePaste::PasteModeOff => Ok(NameTyping::OfficeOnly(PASTE_MODE_OFF.to_owned())),
+            NamePaste::LineInUse => Ok(NameTyping::LineInUse),
         }
     }
 
@@ -434,7 +435,11 @@ impl NameCommands for SessionNameGiver {
 
     fn type_command(&self, entry: &WaitingDirective) -> Result<NameTyping, String> {
         self.steps.typing_began(entry.entry_id);
-        self.type_line(entry.target)
+        let typing = self.type_line(entry.target)?;
+        if typing == NameTyping::LineInUse {
+            self.steps.ended(entry.entry_id, NameInCli::Waiting);
+        }
+        Ok(typing)
     }
 
     fn ended(&self, entry: &WaitingDirective, end: NameCommandEnd) {

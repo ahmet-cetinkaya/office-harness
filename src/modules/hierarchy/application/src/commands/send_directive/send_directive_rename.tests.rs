@@ -205,6 +205,32 @@ fn a_command_that_did_not_show_is_tried_once_more_before_the_next_directive() {
     assert_eq!(fixture.harness.texts_written(), ["please deploy"]);
 }
 
+/// M1 of the code review: a command that was not typed keeps both of its tries.
+#[test]
+fn a_command_that_finds_the_person_at_the_line_waits_and_loses_no_try() {
+    let fixture = Fixture::new();
+    fixture.answers([
+        NameTyping::LineInUse,
+        NameTyping::Removed,
+        NameTyping::LineInUse,
+        NameTyping::Submitted,
+    ]);
+    fixture.lead_renames(RUN);
+
+    fixture.harness.clock.advance(SETTLE_AFTER_TYPING);
+    fixture.harness.handler.deliver_waiting();
+    assert_eq!(fixture.waiting(), 1);
+    assert_eq!(fixture.ends(), []);
+    fixture.harness.deliver_all();
+
+    assert_eq!(fixture.typed_runs(), [RUN; 4]);
+    assert_eq!(
+        fixture.ends(),
+        [(RUN.to_owned(), NameCommandEnd::Submitted)]
+    );
+    assert_eq!(fixture.harness.journal.kept().len(), 0);
+}
+
 #[test]
 fn a_command_the_host_gave_up_is_not_tried_again() {
     let fixture = Fixture::new();
