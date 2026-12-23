@@ -43,7 +43,7 @@ const CONFIRMATION_TERMS: [&str; 7] = [
 
 /// The SHA-256 of the guide text of version 2. A change of the text with no
 /// new version fails this test: change both in one commit.
-const VERSION_2_SHA256: &str = "6ac333cc5feca2804edb0ecc3699a11f19367d13c571c21f3c453752fc8a85b3";
+const VERSION_3_SHA256: &str = "1613078d6071871dbaaa9dcabc532609c827660a3a82b71eee7e5606417451fe";
 
 fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes())
@@ -88,6 +88,6 @@ fn the_guide_stays_short_and_plain() {
 
 #[test]
 fn the_text_of_the_guide_matches_its_version() {
-    assert_eq!(DEFAULT_CEO_GUIDE_VERSION, 2);
-    assert_eq!(sha256_hex(DEFAULT_CEO_GUIDE), VERSION_2_SHA256);
+    assert_eq!(DEFAULT_CEO_GUIDE_VERSION, 3);
+    assert_eq!(sha256_hex(DEFAULT_CEO_GUIDE), VERSION_3_SHA256);
 }
