@@ -782,10 +782,10 @@ impl DirectiveJournal for DirectiveJournalBridge {
             self.record_scheduled(schedule, entry.target, &entry.text, &failure);
             return;
         }
-        let action = if entry.origin.report_text().is_some() {
-            AgentAction::Report
-        } else {
-            AgentAction::Directive
+        let action = match &entry.origin {
+            Origin::Report { .. } | Origin::EndNotice { .. } => AgentAction::Report,
+            Origin::SessionRename(_) => AgentAction::SessionRename,
+            _ => AgentAction::Directive,
         };
         let text = entry.origin.report_text().unwrap_or(&entry.text);
         let journaled = refused_attempt(&failure, Some(text));
@@ -841,7 +841,10 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             Actor::User | Actor::Office | Actor::Schedule(_) => None,
         },
         (
-            Origin::Directive | Origin::TaskDirective(_) | Origin::Report { .. },
+            Origin::Directive
+            | Origin::TaskDirective(_)
+            | Origin::Report { .. }
+            | Origin::SessionRename(_),
             Sender::Agent(sender),
         ) => Some(sender),
         (
@@ -854,7 +857,8 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::References
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
-            | Origin::BriefingUpdate,
+            | Origin::BriefingUpdate
+            | Origin::SessionRename(_),
             _,
         ) => None,
     }
@@ -945,6 +949,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::References => REFERENCES_LABEL.to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
+        Origin::SessionRename(_) => "name command".to_owned(),
     }
 }
 

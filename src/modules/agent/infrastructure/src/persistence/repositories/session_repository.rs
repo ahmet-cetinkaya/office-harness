@@ -83,11 +83,15 @@ impl SessionRepository {
             // (0023/FR-001).
             let transaction = connection.transaction()?;
             delete_ended_rows_of_lost_sessions(&transaction, session.agent_id)?;
+            // A run that continues another holds the same session, so it has
+            // the same name, taken here so no rename falls in between (0102).
             transaction.execute(
                 "INSERT INTO agent_sessions (id, agent_id, cli_session_id, continued_from, \
                  additions_snapshot, started_at, ended_at, exit_result, program, folder, \
-                 task_session_id) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 task_session_id, name, name_in_cli, named_by_person) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, earlier.name, \
+                 IFNULL(earlier.name_in_cli, 0), IFNULL(earlier.named_by_person, 0) \
+                 FROM (SELECT 1) LEFT JOIN agent_sessions AS earlier ON earlier.id = ?4",
                 params![
                     session.id.to_string(),
                     session.agent_id.to_string(),

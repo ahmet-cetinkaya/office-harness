@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use kernel::is_forbidden_in_one_line_name;
+use kernel::{OneLineNameFault, check_one_line_name};
 
 use crate::errors::HierarchyError;
 
@@ -20,21 +20,17 @@ impl TaskName {
     /// `Empty`, `TooLong`, `ForbiddenCharacter`, or `EdgeSpace`, each naming
     /// the rule the text breaks.
     pub fn parse(text: &str) -> Result<Self, HierarchyError> {
-        if text.is_empty() {
-            return Err(HierarchyError::Empty { field: FIELD });
-        }
-        if text.chars().count() > TASK_NAME_MAX_CHARS {
-            return Err(HierarchyError::TooLong {
+        check_one_line_name(text, TASK_NAME_MAX_CHARS).map_err(|fault| match fault {
+            OneLineNameFault::Empty => HierarchyError::Empty { field: FIELD },
+            OneLineNameFault::TooLong => HierarchyError::TooLong {
                 field: FIELD,
                 max: TASK_NAME_MAX_CHARS,
-            });
-        }
-        if text.chars().any(is_forbidden_in_one_line_name) {
-            return Err(HierarchyError::ForbiddenCharacter { field: FIELD });
-        }
-        if text.starts_with(char::is_whitespace) || text.ends_with(char::is_whitespace) {
-            return Err(HierarchyError::EdgeSpace { field: FIELD });
-        }
+            },
+            OneLineNameFault::ForbiddenCharacter => {
+                HierarchyError::ForbiddenCharacter { field: FIELD }
+            }
+            OneLineNameFault::EdgeSpace => HierarchyError::EdgeSpace { field: FIELD },
+        })?;
         Ok(Self(text.to_owned()))
     }
 

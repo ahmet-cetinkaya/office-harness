@@ -264,8 +264,8 @@ test("the action record shows the task session entries as text", async ({
   const record = actionRecord(page);
   for (const text of [
     "Opened a task session",
-    "Named a task session in the CLI",
-    "Kept the task session name in the office",
+    "Named the session in the CLI",
+    "Kept the session name in the office",
     "Cut off a task",
   ]) {
     await expect(record).toContainText(text);

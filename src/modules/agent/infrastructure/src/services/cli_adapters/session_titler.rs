@@ -9,12 +9,13 @@ use std::process::{ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use agent_application::common::interfaces::{SessionTitler, TitleQuery};
+use agent_application::common::interfaces::{PresenceQuery, SessionTitler, TitleQuery};
 use agent_domain::services::program_stem;
 use serde_json::{Value, json};
 
 use super::opencode_model::runs_own_server;
 use super::session_presence::{STDERR_LIMIT_BYTES, first_line, opencode_global_arguments};
+use super::stored_title;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
@@ -78,6 +79,10 @@ impl SessionTitler for CliSessionTitler {
             id_of(session) == Some(query.cli_session_id)
                 && session.get(TITLE_FIELD).and_then(Value::as_str) == Some(query.title)
         })
+    }
+
+    fn stored_title(&self, query: &PresenceQuery<'_>) -> Result<Option<String>, String> {
+        stored_title::read(query, Instant::now() + self.time_limit)
     }
 }
 

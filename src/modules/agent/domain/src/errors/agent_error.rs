@@ -13,6 +13,10 @@ pub enum AgentError {
     Empty { field: &'static str },
     #[error("{field} must be at most {max} characters")]
     TooLong { field: &'static str, max: usize },
+    #[error("{field} must not contain control, format, or line break characters")]
+    ForbiddenCharacter { field: &'static str },
+    #[error("{field} must not start or end with a space")]
+    EdgeSpace { field: &'static str },
     #[error("{field} must be an absolute path")]
     RelativePath { field: &'static str },
     #[error("{reason}")]

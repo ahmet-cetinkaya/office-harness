@@ -10,6 +10,7 @@ mod display_name;
 mod entity_ids;
 mod env_entry;
 mod exit_result;
+mod given_session_name;
 mod keep_awake_row;
 mod objective;
 mod office_additions;
@@ -38,6 +39,7 @@ pub use display_name::DisplayName;
 pub use entity_ids::{FinishedTempId, MachineId, SessionId, TaskDeliveryId, TaskSessionId};
 pub use env_entry::{EnvEntry, RESERVED_ENV_PREFIX};
 pub use exit_result::ExitResult;
+pub use given_session_name::{GIVEN_SESSION_NAME_MAX_CHARS, GivenSessionName};
 pub use keep_awake_row::KeepAwakeRow;
 // The project id belongs to the shared kernel; the agent module re-exports it.
 pub use kernel::ProjectId;

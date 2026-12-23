@@ -10,6 +10,10 @@ const ROWS_ABOVE_CURSOR: usize = 2;
 /// the text from other output, few enough to fit one wrapped row.
 const TEXT_END_CHARS: usize = 24;
 
+/// The rows over the cursor row where a one-line command may stand: enough
+/// for a name command that wraps in a narrow terminal.
+const COMMAND_ROWS_ABOVE_CURSOR: usize = 7;
+
 /// The word inside a CLI's short stand-in for a long paste, such as
 /// `[Pasted text #1]`.
 const PASTE_WORD: &str = "paste";
@@ -30,9 +34,26 @@ pub fn shows_typed_text(before: &ScreenView, after: &ScreenView, text: &str) -> 
         || paste_placeholders(&line_after) > paste_placeholders(&line_before)
 }
 
+/// How often the whole of `command` shows at the input line, wrapped or not
+/// (0102 D5a). Unlike `shows_typed_text`, its end alone does not count.
+#[must_use]
+pub fn times_command_shows(screen: &ScreenView, command: &str) -> usize {
+    let command = without_spacing(command);
+    if command.is_empty() {
+        return 0;
+    }
+    compact_rows(screen, COMMAND_ROWS_ABOVE_CURSOR)
+        .matches(&command)
+        .count()
+}
+
 fn input_line(screen: &ScreenView) -> String {
+    compact_rows(screen, ROWS_ABOVE_CURSOR)
+}
+
+fn compact_rows(screen: &ScreenView, rows_above_cursor: usize) -> String {
     screen
-        .rows_at_cursor(ROWS_ABOVE_CURSOR)
+        .rows_at_cursor(rows_above_cursor)
         .iter()
         .map(|row| without_spacing(row))
         .collect()

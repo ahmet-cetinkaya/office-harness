@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_application::common::interfaces::CliAdapter;
-use agent_application::common::models::{SessionCommand, SessionNaming, SessionPlan};
+use agent_application::common::models::{RenameWay, SessionCommand, SessionNaming, SessionPlan};
 
 use super::command_builder::{continue_command, new_session_command};
 use super::opencode_model::{
@@ -79,6 +79,10 @@ impl CliAdapter for OpencodeAdapter {
     /// (0052 D11, A2).
     fn session_naming(&self) -> SessionNaming {
         SessionNaming::ServerTitle
+    }
+
+    fn rename_way(&self) -> RenameWay {
+        RenameWay::Title
     }
 }
 

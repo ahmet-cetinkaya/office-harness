@@ -79,6 +79,13 @@ pub fn viewer_report_length(input: &[u8]) -> Option<usize> {
     if input.starts_with(X10_MOUSE_START) {
         return (input.len() >= X10_MOUSE_BYTES).then_some(X10_MOUSE_BYTES);
     }
+    query_answer_length(input)
+}
+
+/// The length of the answer to a query of the CLI at the start of `input`, if
+/// one starts there. A focus or mouse report is none: a person causes it.
+#[must_use]
+pub fn query_answer_length(input: &[u8]) -> Option<usize> {
     if input.starts_with(OSC_START) {
         return colour_answer_length(input);
     }
@@ -88,7 +95,7 @@ pub fn viewer_report_length(input: &[u8]) -> Option<usize> {
     if input.starts_with(STATUS_ANSWER_START) {
         return status_answer_length(input);
     }
-    query_answer_length(input)
+    attributes_or_mode_answer_length(input)
 }
 
 /// `ESC ]` then a colour number, `;rgb:` and a value of hex digits and `/`,
@@ -137,7 +144,7 @@ fn status_answer_length(input: &[u8]) -> Option<usize> {
 /// A device attributes answer (`ESC [ ?` or `ESC [ >`, digits and
 /// semicolons, `c`) or a mode answer (`ESC [`, an optional `?`, digits and
 /// semicolons, `$y`). No key sends either form.
-fn query_answer_length(input: &[u8]) -> Option<usize> {
+fn attributes_or_mode_answer_length(input: &[u8]) -> Option<usize> {
     let sequence = input.strip_prefix(CSI_START)?;
     let private_marker = matches!(sequence.first(), Some(b'?' | b'>'));
     let parameters_start = usize::from(private_marker);

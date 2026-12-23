@@ -28,6 +28,7 @@ export const EVENT_TREE_CHANGED = "hierarchy.changed";
 export const EVENT_ADDITIONS_CHANGED = "agent.additions.changed";
 export const EVENT_BRIEFING_CHANGED = "agent.briefing.changed";
 export const EVENT_SYSTEM_PROMPT_CHANGED = "agent.system_prompt.changed";
+export const EVENT_SESSION_NAMES_CHANGED = "agent.session_names.changed";
 export const EVENT_ACTION_RECORDED = "action.recorded";
 export const EVENT_STORAGE_ERROR = "storage.error";
 /**
@@ -79,6 +80,7 @@ const TASK_SESSION_ACTIONS: readonly string[] = [
   "task_session_reopened",
   "task_session_named",
   "task_name_in_office",
+  "session_rename",
 ];
 
 export function changesTaskSession(action: string): boolean {
@@ -265,6 +267,11 @@ export function readBriefingChanged(event: ServerEvent): string {
 
 /** The agent whose system prompt or Expert mode changed; the event carries no text (0079 contract). */
 export function readSystemPromptChanged(event: ServerEvent): string {
+  return event.agent_id as string;
+}
+
+/** The agent whose session names changed outside a rename; the event carries no name (0102). */
+export function readSessionNamesChanged(event: ServerEvent): string {
   return event.agent_id as string;
 }
 

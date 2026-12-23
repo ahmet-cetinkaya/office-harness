@@ -6,7 +6,7 @@ use agent_domain::entities::FinishedReport;
 use agent_domain::value_objects::{FinishedTempId, Objective};
 use kernel::{Actor, AgentId, Timestamp};
 
-use agent_application::common::models::{SessionLine, SessionView};
+use agent_application::common::models::{SessionLine, SessionView, StoredSessionName};
 use agent_domain::value_objects::OfficeAdditions;
 
 use super::*;
@@ -162,6 +162,11 @@ fn a_task_session_line_shows_its_task_session_fields_and_the_latest_runs_continu
     let line = SessionLine {
         view: run_view(8_000),
         task: Some(task_line()),
+        name: StoredSessionName {
+            name: Some("Fix login T-1".to_owned()),
+            is_in_cli: true,
+            is_named_by_person: false,
+        },
     };
 
     let body = session_line_json(&line);
@@ -184,9 +189,27 @@ fn a_line_of_a_run_without_a_task_session_is_the_run_json_as_before() {
     let body = session_line_json(&SessionLine {
         view: view.clone(),
         task: None,
+        name: StoredSessionName::default(),
     });
 
     assert_eq!(body, session_json(&view));
+    assert!(body.get("task_id").is_none());
+}
+
+#[test]
+fn a_named_run_without_a_task_session_shows_its_name_and_no_task() {
+    let body = session_line_json(&SessionLine {
+        view: run_view(8_000),
+        task: None,
+        name: StoredSessionName {
+            name: Some("Fix login".to_owned()),
+            is_in_cli: false,
+            is_named_by_person: true,
+        },
+    });
+
+    assert_eq!(body["session_name"], "Fix login");
+    assert_eq!(body["name_in_cli"], false);
     assert!(body.get("task_id").is_none());
 }
 

@@ -19,6 +19,7 @@ mod pi_sessions;
 mod registry;
 mod session_presence;
 mod session_titler;
+mod stored_title;
 
 pub use codex_sessions::AttributionTiming;
 pub use registry::CliAdapterRegistry;

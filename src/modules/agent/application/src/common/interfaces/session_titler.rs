@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use super::PresenceQuery;
+
 /// What a title command needs to know about the launch of a task run.
 #[derive(Debug, Clone, Copy)]
 pub struct TitleQuery<'a> {
@@ -32,4 +34,11 @@ pub trait SessionTitler: Send + Sync {
     /// command, the agent's command runs a standalone server, a command
     /// failed, or the time ran out.
     fn set_title(&self, query: &TitleQuery<'_>) -> Result<(), String>;
+
+    /// The name that the CLI keeps for the session now, read from its own
+    /// files, which are never written (0102 D6). `None` when it keeps none.
+    ///
+    /// # Errors
+    /// Why the office cannot tell. No text of a file is in it.
+    fn stored_title(&self, query: &PresenceQuery<'_>) -> Result<Option<String>, String>;
 }
