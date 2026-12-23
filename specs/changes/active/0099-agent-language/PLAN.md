@@ -12,21 +12,24 @@ Two new office settings, one new line in the office facts of a briefing, and one
 
 ## Decisions
 
-- **D1 Settings.** Two keys in the existing store: `agent_language` ("" is "System language", else a tag of the list) and `system_language` ("" is not known). Two keys and not one, so the window that reports the system language never writes over a pick of the person. An agent cannot reach `settings.*` today; a test pins it for both keys.
+- **D1 Settings.** Two keys in the existing store: `agent_language` ("" is "System language", else a tag of the list) and `system_language` ("" is not known). Two keys and not one, so the report of the window and the pick of the person never share a value. An agent cannot reach `settings.*` today; a test pins it for both keys. The closed list and its refusal hold for both keys.
 - **D2 List.** `AgentLanguage` in the agent domain holds the 30 tags with their English names and is the only place that turns a tag into the text of a briefing. So no typed text reaches a briefing through this setting. The desktop has the same tags for its list; a test reads both files and fails when they differ.
-- **D3 Matching** of "tr-TR" to `tr` is in the desktop: the exact tag, then the script or region rule of Chinese and Portuguese, then the language alone. The window sends a tag of the list or nothing.
+- **D2a The 30 tags.** ar, cs, da, de, el, en, es, fa, fi, fr, he, hi, hu, id, it, ja, ko, nb, nl, pl, pt-BR, pt-PT, ro, ru, sv, tr, uk, vi, zh-Hans, zh-Hant. Unclear ones: `pt` alone is pt-BR; `pt-AO` and other regions are pt-PT; `zh`, `zh-CN`, and `zh-SG` are zh-Hans; `zh-TW`, `zh-HK`, and `zh-MO` are zh-Hant; `no` and `nn` are nb; `iw` is he; `in` is id.
+- **D3 Matching** of "tr-TR" to `tr` is in the desktop: the exact tag, then the script or region rule of Chinese and Portuguese, then the language alone. The window sends the tag of the list, or "" when the language is known and not in the list, or no request when it cannot read a language.
 - **D4 Briefing.** `BriefingFacts` gets `language: Option<AgentLanguage>`; `rule_lines` adds the line. The facts bridge reads the settings once in a pass, not once for each agent. A failed read of the settings fails the build as a failed read of the tree does, so no agent gets a briefing without its line by accident.
 - **D5 Report.** The desktop writes `system_language` once after it connects, and only when it differs from the stored value.
 - **D6 Backup.** `agent_language` is listed as not yet carried, as the switch of 0074 is, because the file format has no line for it. `system_language` belongs to the machine.
+- **D7 The lost save.** `SetSettingHandler` loads all settings, changes one, and writes all of them back with no lock, so on main today two saves at the same time can undo one of them without a word. One lock from load to save, shared by the clones of the handler, fixes it for every setting. It is the only writer of settings in the server. A write of the changed key alone would not do, because some keys are checked against others (shortcuts).
 
 ## Tasks
 
 | Task | Content | Depends on | Proof |
 |---|---|---|---|
-| T1 | D1, D2: the keys, the list, the refusals, the backup rows | none | unit tests, SC-005 |
+| T0 | D7: red test with two saves that meet between load and save, then the lock | none | SC-009; the test fails on main |
+| T1 | D1, D2: the keys, the list, the refusals, the backup rows | T0 | unit tests, SC-005 |
 | T2 | D4: the line in the briefing, whoami, the cut stops | T1 | SC-001, SC-003, SC-004, SC-006 |
 | T3 | Server tests with a running and a stopped agent | T2 | SC-002, the edge case of a start before the first window |
-| T4 | D3, D5: the matching and the report of the window | T1 | unit tests for 10 system tags |
+| T4 | D3, D5: the matching and the report of the window | T1 | unit tests for each unclear tag of D2a, for a listed one with a region, for an unlisted one (""), and for no language (no request) |
 | T5 | The card with its states | T4 | unit and Playwright tests at normal and 360 px width |
 | T6 | Docs, changelog (Added), living specs, archive, hands-on run in the built app | T1 to T5 | SC-007; SC-008 is an owner check |
 
@@ -34,7 +37,7 @@ Two new office settings, one new line in the office facts of a briefing, and one
 
 | Entry | Task |
 |---|---|
-| FR-001 | T1, T2, T4 |
+| FR-001 | T0, T1, T2, T4 |
 | FR-002, 0068/FR-001, 0068/FR-009, 0079/FR-002 | T2 |
 | 0068/FR-004 | T3 |
 | FR-003, 0049/FR-001 | T5 |
@@ -46,8 +49,9 @@ Two new office settings, one new line in the office facts of a briefing, and one
 
 ## Risks
 
+- The first start after the update takes one turn from each continued agent with a typed briefing, and sometimes two (A1). It goes into the changelog.
 - Every running agent takes one turn after a change of the language. The card says so.
-- WebKitGTK may report another language than the desktop session. T6 checks it in the built app with `LANG` set to Turkish and to German.
+- WebKitGTK may report another language than the desktop session. T6 checks it in the built app with `LANG` set to Turkish, to German, to Icelandic, and to C.
 
 ## Final verification
 

@@ -9,5 +9,6 @@ Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: full).
 - [x] `PRESERVED` statements name what must not change (PB-1 to PB-5).
 - [x] Every state of the card is listed and is text.
 - [x] Edge cases cover an unknown language, a start with no window, two changes in a row, and a conflict with a text of the person.
+- [x] The findings of the first review are in: two saves at the same time, a change to an unlisted language, both values in the closed list, the cost at the update, and the list of tags.
 - [x] Assumptions are listed; no `[NEEDS CLARIFICATION]` marker is left.
 - [ ] Independent read by a second session: left to the review gate.

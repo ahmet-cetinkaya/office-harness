@@ -44,10 +44,10 @@ Independent test: pick German in Settings while one agent runs and one is stoppe
 
 ### ADDED
 
-- **0099/FR-001** (US1): THE SYSTEM SHALL use "System language" as the language choice until the person saves another one, and SHALL keep the choice across restarts of the app and of the background server. WHEN the desktop window connects, THE SYSTEM SHALL learn the system language from it and keep it for the starts that happen with no window open. THE SYSTEM SHALL match a system language with a region to the language of the list (for example "tr-TR" to Turkish); Chinese keeps its two scripts and Portuguese its two forms apart.
+- **0099/FR-001** (US1): THE SYSTEM SHALL use "System language" as the language choice until the person saves another one, and SHALL keep the choice across restarts of the app and of the background server. WHEN the desktop window connects, THE SYSTEM SHALL learn the system language from it and keep it for the starts that happen with no window open. WHEN the window knows the system language and it is not in the list, THE SYSTEM SHALL forget the earlier one, so that there is no agent language while the choice is "System language"; WHEN the window cannot tell it, THE SYSTEM SHALL keep the earlier one. THE SYSTEM SHALL lose no saved setting when two settings are saved at the same time. THE SYSTEM SHALL match a system language with a region to the language of the list (for example "tr-TR" to Turkish); Chinese keeps its two scripts and Portuguese its two forms apart.
 - **0099/FR-002** (US1): WHILE there is an agent language, THE SYSTEM SHALL put one language line into the office facts of every briefing, directly after the names of the environment variables: "Language: talk to the person in <language>: in your replies here, and in your questions and reports for the person. If the person asks for another language, use that one. For code, commit messages, and documents, follow the rules of the project." WHILE there is none, THE SYSTEM SHALL add no language line.
 - **0099/FR-003** (US2): THE SYSTEM SHALL show an "Agent language" card in the Agents group of Settings, after the CEO guide, with a list that has "System language" first and then each language by its own name and its English name, the agent language in use as text, and the note "Each running agent gets a briefing update, which takes one turn of it." THE SYSTEM SHALL change the choice only at Save, and SHALL turn Save off while the choice is the saved one.
-- **0099/FR-004** (US2): THE SYSTEM SHALL accept only a language of its own list, SHALL refuse any other value, name the setting, and keep the earlier one, and SHALL let only the person read or change the choice: IF an agent asks for it through the agent channel, THEN THE SYSTEM SHALL refuse the request and record the refusal (0002/FR-009).
+- **0099/FR-004** (US2): THE SYSTEM SHALL accept only a language of its own list, or none, for the choice and for the reported system language, SHALL refuse any other value, name the setting, and keep the earlier one, and SHALL let only the person's window read or change the two: IF an agent asks for one of them through the agent channel, THEN THE SYSTEM SHALL refuse the request and record the refusal (0002/FR-009).
 
 ### MODIFIED
 
@@ -91,10 +91,11 @@ The card uses the shared select field with its label. Each state is text and not
 - **0099/SC-002:** After a save of German, 1 of 1 running agent gets exactly 1 briefing update, within the 2 seconds of 0068/FR-004, and 1 of 1 stopped agent gets the line at its next start.
 - **0099/SC-003:** A save of the choice that is in use, and a window that reports the same system language again, cause 0 briefing updates.
 - **0099/SC-004:** With a system language that is not in the list and no choice made, 0 briefings hold a language line, and the card says so.
-- **0099/SC-005:** Of 3 bad values (an unknown tag, a text with a line break, a text of 1,000 characters), 3 of 3 are refused and the choice stays; a request of an agent is refused and recorded (1 of 1).
+- **0099/SC-005:** Of 3 bad values (an unknown tag, a text with a line break, a text of 1,000 characters), 3 of 3 are refused for the choice and for the system language, and both stay (6 of 6); a request of an agent for each of the two is refused and recorded (2 of 2).
 - **0099/SC-006:** A briefing that is cut at each stop of 0068/SC-009 holds the whole language line (5 of 5).
 - **0099/SC-007:** In the built app, a pick and a save change the briefing in the Details tab of a running agent with no reload (1 of 1).
 - **0099/SC-008:** With one real signed-in agent and Turkish set, the owner asks one question in English about the project, and the answer is in Turkish, while a commit message that the agent writes follows the project (1 of 1). The owner runs this check.
+- **0099/SC-009:** Of 100 pairs of saves at the same time, one of the choice and one of another setting, 100 of 100 keep both values.
 
 ## Edge cases
 
@@ -104,6 +105,8 @@ The card uses the shared select field with its label. Each state is text and not
 | The system language changes while a language is picked. | Boundary | Nothing changes for the agents. |
 | The system language changes while the choice is "System language". | Concurrent | The next window start reports it, and each running agent gets one update. |
 | The window cannot tell the system language. | Failure | The office keeps the last one. |
+| The system language changes from Turkish to one that is not in the list, for example Icelandic. | Boundary | The office forgets Turkish, each running agent gets one update without a language line, and the card says that the language is not in the list. |
+| The system has no locale (`LANG=C`). | Boundary | The office uses what the window reports. If that is English, the agents talk English until the person picks a language. |
 | A custom system prompt or a persona names another language. | Boundary | Both texts reach the agent. The office does not compare them; the model decides. |
 | The person writes in another language. | Boundary | The line says to talk in the agent language until the person asks for another one. |
 | The person changes the choice twice before an agent takes the update. | Concurrent | The agent gets one update with the last choice (0068/FR-004). |
@@ -112,10 +115,11 @@ The card uses the shared select field with its label. Each state is text and not
 
 ## Assumptions
 
-- **A1:** The model follows the line. The office cannot check the language of an answer.
-- **A2:** English is a normal language of the list: on an English system the line names English, so every agent has the same rule.
-- **A3:** Directives and reports between agents may be in any language; the person reads them, but the owner asked for the talk with the person.
-- **A4:** When the app gets translations, "System language" becomes "Language of the app". That is a change of its own.
+- **A1:** The first start after the update changes the briefing of every agent, also on an English system. A continued session gets it typed, which takes one turn; an agent that started before the first window reported can take a second one. The changelog says so.
+- **A2:** The model follows the line. The office cannot check the language of an answer.
+- **A3:** English is a normal language of the list: on an English system the line names English, so every agent has the same rule.
+- **A4:** Directives and reports between agents may be in any language; the person reads them, but the owner asked for the talk with the person.
+- **A5:** When the app gets translations, "System language" becomes "Language of the app". That is a change of its own.
 
 ## Out of scope
 
