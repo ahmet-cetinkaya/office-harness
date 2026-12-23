@@ -335,7 +335,7 @@ pub fn start_with(
     agent
         .briefing_texts
         .connect(Arc::new(SecretValuesBridge::new(
-            Arc::clone(&secret.service),
+            &secret.service,
             Arc::clone(&secret.redactor),
             storage_alerts.clone(),
         )));
