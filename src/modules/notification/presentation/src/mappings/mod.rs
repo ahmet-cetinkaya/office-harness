@@ -4,7 +4,7 @@ mod notification_json;
 
 pub use notification_json::{
     confirmation_json, needs_you_changed_event, needs_you_item_json, notification_created_event,
-    notification_json, with_confirmations,
+    notification_created_quietly_event, notification_json, with_confirmations,
 };
 
 #[cfg(test)]

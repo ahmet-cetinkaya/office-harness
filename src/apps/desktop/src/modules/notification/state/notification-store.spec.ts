@@ -118,6 +118,24 @@ describe("notification controller", () => {
     ]);
   });
 
+  test("a quiet notification joins the list unread and pings no OS (0003/FR-006 d)", async () => {
+    const { client, push } = fakeClient(() => []);
+    const { os, shown } = fakeOs();
+    const { controller, state } = observe(client, os);
+    await controller.load();
+
+    push({
+      type: "notification.created",
+      notification: row({ id: "n9", event: "failed" }),
+      is_quiet: true,
+    });
+    await settle();
+
+    expect(state().rows.map((entry) => entry.id)).toEqual(["n9"]);
+    expect(state().rows[0].read_at).toBeNull();
+    expect(shown).toEqual([]);
+  });
+
   test("a schedule row without an agent joins the list and pings the OS with no agent", async () => {
     const { client, push } = fakeClient(() => []);
     const { os, shown } = fakeOs();

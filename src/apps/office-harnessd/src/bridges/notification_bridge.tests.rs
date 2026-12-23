@@ -342,6 +342,7 @@ fn bridge_over(
         waits: crate::bridges::WaitTracker::default(),
         waiting_agents: Arc::default(),
         missed_notice: Arc::default(),
+        retried_ends: Arc::default(),
         hub: hub.clone(),
         alerts: alerts.clone(),
         log,
@@ -458,6 +459,45 @@ mod frames {
         let other_type = agent_presentation::agent_line_event(agent.id, "hi").encode();
         assert_eq!(notification_of_frame(&other_type), None);
         assert_eq!(notification_of_frame("not json"), None);
+    }
+}
+
+mod retried_ends {
+    use super::*;
+
+    struct Retried(bool);
+
+    impl RetriedEnds for Retried {
+        fn is_retried(&self, _agent_id: AgentId) -> bool {
+            self.0
+        }
+    }
+
+    fn created_frame_of(status: &str, is_retried: bool) -> serde_json::Value {
+        let agent = agent_named("Ana");
+        let (bridge, store, _agents, hub) = bridge_for(&agent, Some(RunId(1)));
+        bridge.connect_retried_ends(Arc::new(Retried(is_retried)));
+        let mut published = hub.subscribe();
+
+        bridge.apply_frame(&frame_of(status, &agent));
+
+        assert!(store.all()[0].is_unread(), "the row stays in the list");
+        let frames = created_frames(published_events(&mut published));
+        serde_json::from_str(&frames[0]).expect("frame")
+    }
+
+    #[test]
+    fn an_end_that_the_office_retries_is_created_quietly() {
+        for status in ["exited", "failed"] {
+            assert_eq!(created_frame_of(status, true)["is_quiet"], true, "{status}");
+        }
+    }
+
+    #[test]
+    fn every_other_event_is_created_as_before() {
+        assert!(created_frame_of("failed", false).get("is_quiet").is_none());
+        let waiting = created_frame_of("waiting_for_input", true);
+        assert!(waiting.get("is_quiet").is_none());
     }
 }
 

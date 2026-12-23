@@ -29,8 +29,8 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0003/FR-002 | 0011 | Change 0003, Requirements |
-| 0003/FR-006 (in part) | 0007, 0015, 0022 | Change 0003, Requirements |
-| 0003/SC-004 | 0022 | Change 0003, Success criteria |
+| 0003/FR-006 (in part) | 0007, 0015, 0022, 0095 | Change 0003, Requirements |
+| 0003/SC-004 | 0022, 0095 | Change 0003, Success criteria |
 | 0003/FR-008 | 0005, 0031 | Change 0003, Requirements |
 | 0003 Key entities, Notification | 0025 | Change 0003, Key entities |
 | 0003 Key entities, Last view | 0005, 0031, 0070 | Change 0003, Key entities |
@@ -50,6 +50,7 @@ Changes of other capabilities that this file names:
 - 0015: [Agent state and reports in the hierarchy](agent-reports.md)
 - 0007: [Hold switch and agent action limits](hold-and-limits.md)
 - 0022: [Idle sleep](idle-sleep.md)
+- 0088, 0095: [CEO keep-awake](ceo-keep-awake.md)
 - 0008: [Needs-you queue](needs-you-queue.md)
 - 0005, 0032: [Office scene](office-scene.md)
 - 0042, 0049: [Settings and About](settings-and-about.md)
@@ -78,7 +79,7 @@ The owner named switching and searching between agents as his main problem: othe
 - **0003/FR-003** (US1): WHERE the office has a hierarchy from 0002, THE SYSTEM SHALL also show each agent's role and team in the agent list.
 - **0003/FR-004** (US1, R9 criterion 1): WHEN the user clicks an agent in the panel or presses that agent's keyboard shortcut, THE SYSTEM SHALL open that agent's live terminal.
 - **0003/FR-005** (US1, R9 criterion 3): WHEN the user picks one project or "All projects" in the project switcher, THE SYSTEM SHALL show only the agents of that choice.
-- **0003/FR-006** (in part) (US3): WHEN an agent exits, fails, changes from `working` to `waiting for input`, rings the terminal bell, is put on hold automatically (0007/FR-008), or sends a report for the person (0015/FR-007), THE SYSTEM SHALL notify the user with the agent's name and the event, EXCEPT that (a) while an unread bell notification of that agent exists, a further bell adds none, and while an unread report notification of that agent exists, a further report adds none; (b) for the agent whose terminal is open in the focused desktop app window, an exit, failure, `waiting for input`, or bell event shows in the notification list as read and sends no OS notification, and exception (b) does not apply to the automatic hold or to a report, because the terminal does not show them; and (c) an unprompted change to `waiting for input` (0022 Terms) adds no notification and sends no OS notification. (modified by 0007, 0015, 0022)
+- **0003/FR-006** (in part) (US3): WHEN an agent exits, fails, changes from `working` to `waiting for input`, rings the terminal bell, is put on hold automatically (0007/FR-008), or sends a report for the person (0015/FR-007), THE SYSTEM SHALL notify the user with the agent's name and the event, EXCEPT that (a) while an unread bell notification of that agent exists, a further bell adds none, and while an unread report notification of that agent exists, a further report adds none; (b) for the agent whose terminal is open in the focused desktop app window, an exit, failure, `waiting for input`, or bell event shows in the notification list as read and sends no OS notification, and exception (b) does not apply to the automatic hold or to a report, because the terminal does not show them; (c) an unprompted change to `waiting for input` (0022 Terms) adds no notification and sends no OS notification; and (d) an exit or a failure of a kept-awake CEO that the office starts again by itself, as 0088/FR-005 says, adds its unread notification and sends no OS notification. (modified by 0007, 0015, 0022, 0095)
 - **0003/FR-007** (US2): IF a notification occurs while the desktop app is closed, THEN THE SYSTEM SHALL show it as unread when the app opens.
 - **0003/FR-008** (US2): WHEN the user opens the desktop app, THE SYSTEM SHALL show the current state of the office with the last view, where the last view names the project choice, the selected agent, its agent tab, and the last of the Office view and the Agents view that showed, and SHALL show that middle view, that agent, and that agent tab. Steps 1 and 6 of the 0003 Flow and 0003/SC-006 read "the last view" in this meaning. (modified by 0005, 0031)
 - **0003/FR-009** (US2): WHEN the user opens a notification, or opens the terminal of an agent that has unread notifications, THE SYSTEM SHALL show those notifications of that agent as read.
@@ -109,7 +110,7 @@ This change modified: 0001/FR-017. The final text is under [Change 0001](server-
 - **0003/SC-001:** With 30 agents across 3 projects that run at the same time, the agent list in one window shows all 30, and each status change and each change of the last output line shows in the list within 2 seconds.
 - **0003/SC-002:** From the panel, the user opens any agent's live terminal with 1 click or 1 shortcut, and the terminal shows live output within 1 second.
 - **0003/SC-003:** The user switches from one project to another, or to "All projects", with 1 action.
-- **0003/SC-004:** While the desktop app runs, the user gets a notification within 10 seconds after an agent exits, fails, rings the bell, or makes a prompted change to `waiting for input` (that is, within 10 seconds after the quiet period ends). (modified by 0022)
+- **0003/SC-004:** While the desktop app runs, the user gets a notification within 10 seconds after an agent exits, fails, rings the bell, or makes a prompted change to `waiting for input` (that is, within 10 seconds after the quiet period ends), except as 0003/FR-006 (a) to (d) say. (modified by 0022, 0095)
 - **0003/SC-005:** After the desktop app was closed while 3 agents changed status, 100% of those notifications show as unread on reopen.
 - **0003/SC-006:** When the user opens the desktop app, the panel shows the last view within 3 seconds.
 - **0003/SC-007:** With 30 agents running, a user finds the agent that waits for him and types into its terminal within 10 seconds of the notification.
@@ -315,5 +316,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0070-isometric-only - 2026-12-14
 - 0053-pi-agent-kind - 2026-12-13 (0047/FR-001 only)
 - 0091-workspace-references - 2026-12-21 (0031/FR-005 only; its other entries are in [Workspace tab and line references](workspace-references.md))
+- 0095-one-notice-for-a-retried-ceo - 2026-12-23 - modified 0003/FR-006 and 0003/SC-004; its own entries are in [CEO keep-awake](ceo-keep-awake.md)
 - 0082-view-tab-reorder - 2026-12-18 - new capability, folded into [View tabs](view-tabs.md); modified 0031/FR-003 and 0031/A3
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

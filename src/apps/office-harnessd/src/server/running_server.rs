@@ -27,6 +27,7 @@ use super::hold_requests::HoldGateway;
 use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
+use super::keep_awake_ends::KeepAwakeEnds;
 use super::keep_awake_rules::Timing;
 use super::keep_awake_run::{KeepAwakeLoop, now_millis};
 use super::keep_awake_state::KeepAwakeStates;
@@ -39,7 +40,7 @@ use super::protection_requests::ProtectionGateway;
 use super::references_requests::ReferencesGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
-use super::resume_run::{OfficeLabels, ResumeContext};
+use super::resume_run::{OfficeLabels, OfficeStarts, ResumeContext};
 use super::router::build_router;
 use super::schedule_reach::TreeScheduleReach;
 use super::schedule_requests::ScheduleGateway;
@@ -198,6 +199,7 @@ fn resume_context(
         sessions: Arc::clone(&services.agent.sessions),
         recorder,
         office_labels: OfficeLabels::default(),
+        office_starts: OfficeStarts::default(),
     }
 }
 
@@ -735,6 +737,13 @@ impl Server {
         let hierarchy = hierarchy_gateway(services, &events).with_pending_changes(agents.clone());
         let context = resume_context(services, &agents, &events, options.resume_check_period);
         connect_directive_wakes(services, &context, &events);
+        services
+            .notification_bridge
+            .connect_retried_ends(Arc::new(KeepAwakeEnds::new(
+                &context,
+                Arc::clone(&services.hierarchy.tree),
+                log.clone(),
+            )));
         let resume = resume_gateway(services, context.clone()).with_sweep_gate(sweep_gate.clone());
         let (shutdown, stopping) = watch::channel(false);
         spawn_process_scan(

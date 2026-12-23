@@ -703,6 +703,7 @@ async fn assert_held_when_the_command_ends_at_once(options: ServerOptions) {
         ..options
     };
     let mut fixture = Fixture::open_claude(options, "exit 1", "exit 0").await;
+    let mut watcher = fixture.office.client().await;
     fixture.client.start(&fixture.ceo).await;
 
     let deadline = Instant::now() + STATUS_WAIT;
@@ -720,6 +721,115 @@ async fn assert_held_when_the_command_ends_at_once(options: ServerOptions) {
     assert_eq!(state["state"], "held", "{state}");
     let reason = state["hold_reason"].as_str().expect("the hold's reason");
     assert!(reason.contains("the new session ended"), "{reason}");
+    // The start of the person failed, so it notifies at once; the two tries
+    // of the office only join the list (0088/FR-005, 0003/FR-006 d).
+    assert_eq!(
+        next_notice(&mut watcher, &ceo).await,
+        notice("exited", LOUD)
+    );
+    assert_eq!(
+        next_notices(&mut watcher, &ceo, 3).await,
+        [
+            notice("exited", QUIET),
+            notice("failed", QUIET),
+            notice("resume_hold", LOUD),
+        ]
+    );
+}
+
+const LOUD: bool = false;
+const QUIET: bool = true;
+
+fn notice(event: &str, is_quiet: bool) -> (String, bool) {
+    (event.to_owned(), is_quiet)
+}
+
+/// The next notification about an end or a hold of `agent` that is told to the
+/// clients: its event, and whether it sends no system notification. A wait
+/// for input notifies as for every agent.
+async fn next_notice(watcher: &mut Client, agent: &str) -> (String, bool) {
+    loop {
+        let created = watcher.next_event("notification.created").await;
+        let row = &created["notification"];
+        let event = row["event"].as_str().expect("event");
+        if row["agent_id"] == agent && event != "waiting_for_input" {
+            return notice(event, created["is_quiet"] == true);
+        }
+    }
+}
+
+/// The next `count` of them by name: the hold of a give-up can be told before
+/// the end that led to it.
+async fn next_notices(watcher: &mut Client, agent: &str, count: usize) -> Vec<(String, bool)> {
+    let mut notices = Vec::new();
+    while notices.len() < count {
+        notices.push(next_notice(watcher, agent).await);
+    }
+    notices.sort();
+    notices
+}
+
+/// 0088/FR-005: while the office tries, each failure only joins the list; the
+/// one system notification is the hold of the give-up.
+#[tokio::test]
+async fn three_short_runs_send_one_system_notification_at_the_give_up() {
+    let mut fixture = Fixture::open(RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+
+    let notices = next_notices(&mut watcher, &fixture.ceo, 5).await;
+
+    let (hold, failures) = notices.split_last().expect("the hold");
+    assert_eq!(*hold, notice("resume_hold", LOUD));
+    assert_eq!(failures, vec![notice("failed", QUIET); 4]);
+    let listed = fixture.notifications_of("failed").await;
+    assert_eq!(listed.len(), 4);
+    assert!(listed.iter().all(|row| row["read_at"].is_null()));
+}
+
+/// 0088/FR-005: a CEO that runs again on a later try sent no system
+/// notification, and its failure is in the list.
+#[tokio::test]
+async fn a_ceo_that_comes_up_again_sends_no_system_notification() {
+    let mut fixture = Fixture::open_claude(options(), KEEPS_RUNNING, RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+
+    let first = next_notice(&mut watcher, &fixture.ceo).await;
+    fixture.wait_for_runs(2).await;
+    fixture.wait_running().await;
+    tokio::time::sleep(QUIET_WINDOW).await;
+
+    assert_eq!(first, notice("failed", QUIET));
+    assert_eq!(fixture.notifications_of("failed").await.len(), 1);
+    assert_eq!(fixture.notifications_of("resume_hold").await.len(), 0);
+}
+
+/// 0003/FR-006: only a kept-awake CEO has the exception; its keep-awake switch
+/// does not count for a team lead.
+#[tokio::test]
+async fn a_failure_of_any_other_agent_notifies_at_once() {
+    let mut fixture = Fixture::open(RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    let lead = fixture
+        .client
+        .create_agent(&fixture.office, "Lead", "ceo", None)
+        .await;
+    place(&fixture.office, &lead, Role::Lead, Some(&fixture.ceo));
+
+    fixture.client.start(&lead).await;
+    assert_eq!(
+        next_notice(&mut watcher, &lead).await,
+        notice("failed", LOUD)
+    );
+
+    fixture.set_switch(false).await;
+    let ceo = fixture.ceo.clone();
+    fixture.client.start(&ceo).await;
+    assert_eq!(
+        next_notice(&mut watcher, &ceo).await,
+        notice("failed", LOUD)
+    );
 }
 
 /// US2/S1: a CLI that cannot continue gets a new session, and the record

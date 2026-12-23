@@ -132,7 +132,7 @@ pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use needs_you_confirmations::{
     ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,
 };
-pub use notification_bridge::NotificationBridge;
+pub use notification_bridge::{NotificationBridge, RetriedEnds};
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
 };
