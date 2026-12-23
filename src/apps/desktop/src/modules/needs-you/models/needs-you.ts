@@ -3,6 +3,7 @@
 import { taskLine, visibleText } from "../../agent";
 import { readWakeResult, wakeText } from "../../sleep";
 import { quotedTimeText, waitReasonText, type WaitReason } from "../../waiting";
+import { readChoices, readDocument, type ItemDocument } from "./item-document";
 
 /** The event kinds of an item (contract `needs_you.list`). */
 export type NeedsYouKind =
@@ -62,6 +63,9 @@ export interface ItemReport {
   text: string;
   /** Unix ms. */
   at: number;
+  /** The short answers that the agent offers, in its order (0107). */
+  choices: string[];
+  document: ItemDocument | null;
 }
 
 /** The groups of the list, in the order of 0008/FR-003. */
@@ -166,6 +170,8 @@ function readReport(value: unknown): ItemReport | null {
     kind: fields.kind,
     text: fields.text,
     at: fields.at,
+    choices: readChoices(fields.choices),
+    document: readDocument(fields.document),
   };
 }
 

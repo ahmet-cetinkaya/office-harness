@@ -350,6 +350,9 @@ export interface OfficeSeed {
    * opens, as the server sends them in `needs_you.list` (0074). None when
    * left out. */
   confirmations?: ConfirmationSeed[];
+  /** The content of the kept documents of items, by document id (0107). A
+   * document that an item names and that is not here is missing. */
+  documents?: Record<string, string>;
   /** How `needs_you.confirm` ends for an item, by item id, when it does not
    * end accepted or declined: a refused or stale outcome with its reason. */
   confirmOutcomes?: Record<
@@ -608,6 +611,22 @@ export interface ConfirmationSeed {
   current_folder?: string | null;
   new_folder?: string | null;
   reason?: string | null;
+  document?: DocumentSeed | null;
+}
+
+/** The `document` object of an item as the server sends it (0107). */
+export interface DocumentSeed {
+  id: string;
+  name: string;
+  format: "markdown" | "html";
+  size: number;
+  copied_at: number;
+}
+
+/** What a report of the faked office can carry beside its text. */
+export interface ReportAttachments {
+  choices?: string[];
+  document?: { name: string; content: string };
 }
 
 /** The answer of `agent.pending_change` (0074). */
@@ -1230,6 +1249,7 @@ export async function installMockCore(
       notifications: structuredClone(mock.office?.notifications ?? []),
       needsYou: structuredClone(mock.office?.needsYou ?? []),
       confirmations: structuredClone(mock.office?.confirmations ?? []),
+      documents: new Map(Object.entries(mock.office?.documents ?? {})),
       confirmOutcomes: structuredClone(mock.office?.confirmOutcomes ?? {}),
       pendingChanges: structuredClone(mock.office?.pendingChanges ?? {}),
       templates: (mock.office?.templates ?? []).map((seed) => ({
@@ -1644,11 +1664,27 @@ export async function installMockCore(
       }
       pushNeedsYouChanged();
     };
+    /** Keeps the content of a named document, as the office copies it. */
+    const keptDocument = (named: ReportAttachments["document"]) => {
+      if (named === undefined) return null;
+      const id = nextId("document");
+      office.documents.set(id, named.content);
+      return {
+        id,
+        name: named.name,
+        format: named.name.toLowerCase().endsWith(".html")
+          ? ("html" as const)
+          : ("markdown" as const),
+        size: new TextEncoder().encode(named.content).length,
+        copied_at: Date.now(),
+      };
+    };
     const recordReport = (
       agent: Agent,
       reportKind: string,
       text: string,
       firstEventAt: number,
+      attached: ReportAttachments = {},
     ) => {
       const hasUnreadReport = office.notifications.some(
         (row) =>
@@ -1664,6 +1700,8 @@ export async function installMockCore(
         kind: reportKind,
         text,
         at: Date.now(),
+        choices: attached.choices ?? [],
+        document: keptDocument(attached.document),
       };
       const known = office.needsYou.find((item) => item.agent_id === agent.id);
       if (known === undefined) {
@@ -5440,7 +5478,12 @@ export async function installMockCore(
             );
           }
           readAgentRows(String(fields.agent_id));
-          clearNeedsYou((item) => item.agent_id === fields.agent_id);
+          // 0107: a look from the detail keeps an item that holds a report.
+          clearNeedsYou(
+            (item) =>
+              item.agent_id === fields.agent_id &&
+              !(fields.keep_item === true && item.report !== null),
+          );
           return null;
         }
         case "needs_you.list":
@@ -5492,10 +5535,33 @@ export async function installMockCore(
           return null;
         case "needs_you.answer":
           return answerFromNeedsYou(fields);
+        case "needs_you.document.read": {
+          const content =
+            office.documents.get(String(fields.document_id)) ??
+            refuse("not_found", "the document is missing");
+          const bytes = new TextEncoder().encode(content);
+          const offset = Number(fields.offset);
+          const part = bytes.subarray(offset, offset + ATTACHMENT_PART_MAX);
+          return {
+            data: base64OfBytes(part),
+            size: bytes.length,
+            end: offset + part.length >= bytes.length,
+            fingerprint: `${String(fields.document_id)}:${content.length}`,
+          };
+        }
         case "needs_you.dismiss": {
           const agentId = String(fields.agent_id);
-          if (!office.needsYou.some((item) => item.agent_id === agentId)) {
+          const held = office.needsYou.find(
+            (item) => item.agent_id === agentId,
+          );
+          if (held === undefined) {
             return refuse("not_found", "no needs-you item for the agent");
+          }
+          if (
+            fields.event_id !== undefined &&
+            fields.event_id !== held.event_id
+          ) {
+            return refuse("conflict", "the item changed");
           }
           clearNeedsYou((item) => item.agent_id === agentId);
           return { items: orderedNeedsYou() };
@@ -7446,12 +7512,14 @@ export async function installMockCore(
           reportKind: string,
           text: string,
           firstEventAt?: number,
+          attached?: ReportAttachments,
         ) => {
           recordReport(
             findAgent(agentId),
             reportKind,
             text,
             firstEventAt ?? Date.now(),
+            attached,
           );
         },
         autoHold: (agentId: string, limitName: string) => {
