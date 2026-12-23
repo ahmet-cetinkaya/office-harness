@@ -78,6 +78,40 @@ test("0040 smoke: the tree shows the CEO, the project, the team, its lead, and i
   await expectNoViolations(page);
 });
 
+test("an icon tells a project, a team, and a group row apart, and the row says its kind in text", async ({
+  page,
+}) => {
+  await openOrganization(page, {
+    agents: [
+      ...AGENTS,
+      agent("agent-solo", "Di", "stopped", { project_id: SITE.id }),
+      agent("agent-loose", "Ed"),
+    ],
+  });
+  const iconOf = (within: Locator) => within.locator("[data-place-icon]");
+
+  for (const [name, icon] of [
+    [/^Project Site,/, "project"],
+    [/^Team Web,/, "team"],
+    [/^Group No project,/, "no_project"],
+  ] as const) {
+    await expect(iconOf(row(page, name))).toHaveAttribute(
+      "data-place-icon",
+      icon,
+    );
+  }
+  await expect(iconOf(row(page, /^Group No team,/).first())).toHaveAttribute(
+    "data-place-icon",
+    "no_team",
+  );
+  await expect(iconOf(row(page, /^Ada,/))).toHaveCount(0);
+
+  await row(page, /^Team Web,/).click();
+  const heading = agentRegion(page).getByRole("heading", { name: "Team Web" });
+  await expect(iconOf(heading)).toHaveAttribute("data-place-icon", "team");
+  await expectNoViolations(page);
+});
+
 test("0040 smoke: a click on an agent row opens the agent and marks the row as selected", async ({
   page,
 }) => {

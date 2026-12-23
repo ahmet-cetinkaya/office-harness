@@ -12,11 +12,11 @@
 mod support;
 
 use hierarchy_domain::Role;
+use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
-use support::archive_office::{
-    actions_named, busy_until, office_with_team, ok, restore, running_placed,
-};
-use support::office_client::{Client, Office};
+use support::archive_office::{actions_named, office_with_team, ok, restore, running_placed};
+use support::fake_cli::FakeClis;
+use support::office_client::{Client, ENDLESS_TYPING_PAUSE, Office};
 use support::secret_agents::{Caller, call};
 
 const QUESTION: &str = "printf 'Do you want to proceed? (y/n)\\n'";
@@ -25,21 +25,29 @@ const ARCHIVED_REASON: &str = "the agent was archived";
 const RECORD_READS: usize = 600;
 const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
 
-/// A CEO that stays busy, so a report to it waits, and a lead under it that
-/// shows a question, so a directive to it waits and its item is in Needs you.
+/// An office in which a person's input holds the office's text back for the
+/// whole test.
+async fn office_that_waits_for_the_person() -> Office {
+    Office::open_with_options(
+        FakeClis::new(),
+        ServerOptions {
+            person_typing_pause: ENDLESS_TYPING_PAUSE,
+            ..ServerOptions::default()
+        },
+    )
+    .await
+}
+
+/// A CEO that a person just typed to, so a report to it waits, and a lead
+/// under it that shows a question, so a directive to it waits and its item is
+/// in Needs you. Neither wait depends on how fast a CLI writes.
 /// Returns the CEO, its credential, the lead, and its credential.
-async fn busy_ceo_over_asking_lead(
+async fn typed_to_ceo_over_asking_lead(
     office: &Office,
     client: &mut Client,
 ) -> (String, Caller, String, Caller) {
-    let (ceo, ceo_caller) = running_placed(
-        office,
-        client,
-        "ceo",
-        (Role::Ceo, None),
-        &busy_until(office.records_path(), "never"),
-    )
-    .await;
+    let (ceo, ceo_caller) =
+        running_placed(office, client, "ceo", (Role::Ceo, None), "echo ready").await;
     let (lead, lead_caller) = running_placed(
         office,
         client,
@@ -48,7 +56,7 @@ async fn busy_ceo_over_asking_lead(
         &format!("{QUESTION}\nsleep 300"),
     )
     .await;
-    client.wait_for_status(&ceo, "working").await;
+    client.press_enter(&ceo).await;
     client.wait_for_status(&lead, "waiting_for_input").await;
     (ceo, ceo_caller, lead, lead_caller)
 }
@@ -100,10 +108,10 @@ async fn entry_with(client: &mut Client, agent_id: &str, action: &str, needle: &
 
 #[tokio::test]
 async fn an_archive_removes_the_item_and_withdraws_and_records_the_directive_and_the_report() {
-    let office = Office::open().await;
+    let office = office_that_waits_for_the_person().await;
     let mut client = office.client().await;
     let (ceo, ceo_caller, lead, lead_caller) =
-        busy_ceo_over_asking_lead(&office, &mut client).await;
+        typed_to_ceo_over_asking_lead(&office, &mut client).await;
     wait_for_item(&mut client, &lead).await;
     let directive = call(
         &ceo_caller,
@@ -157,10 +165,10 @@ fn delivery_end_reasons(office: &Office) -> Vec<Option<String>> {
 
 #[tokio::test]
 async fn an_archive_withdraws_a_waiting_task_directive_and_ends_its_delivery_as_withdrawn() {
-    let office = Office::open().await;
+    let office = office_that_waits_for_the_person().await;
     let mut client = office.client().await;
     let (ceo, ceo_caller, lead, _lead_caller) =
-        busy_ceo_over_asking_lead(&office, &mut client).await;
+        typed_to_ceo_over_asking_lead(&office, &mut client).await;
     wait_for_item(&mut client, &lead).await;
     let task = call(
         &ceo_caller,
