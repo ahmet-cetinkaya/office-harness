@@ -1,5 +1,7 @@
 ---
-status: draft
+status: in_progress
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 spec: specs/changes/active/0097-project-folder/SPEC.md
 commits: per-task
 ---

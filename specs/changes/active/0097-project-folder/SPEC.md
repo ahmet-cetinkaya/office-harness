@@ -1,5 +1,7 @@
 ---
-status: draft
+status: in_progress
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 shape: full
 capability: organization-view
 ---
@@ -43,7 +45,7 @@ The person changes the folder in the detail region and knows which agents it tou
 - **S1:** Given the detail region of a project, When the person presses "Change folder", picks a folder with the folder picker, and presses "Save folder", Then the detail region shows the new folder in every window within 2 seconds.
 - **S2:** Given a running folder agent, When the person saves the new folder, Then its session goes on in the old folder, and its next start is a new session in the new folder with the reason.
 - **S3:** Given the dialog, When it opens, Then it names each folder agent with its status, and says that an agent with its own folder or its own worktree does not change.
-- **S4:** Given an asleep folder agent whose project got another folder, When a directive, a report, a schedule, its CEO, or the person wakes it for the first time, Then it starts in a new session in the new folder with the reason, and the directive or report is typed there.
+- **S4:** Given an asleep folder agent whose project got another folder, When a directive, a report, a schedule, its CEO, or the person wakes it for the first time, Then it starts in a new session in the new folder with the reason, and the directive or report is typed there under the conditions of 0012/FR-002.
 - **S5:** Given a relative path or a folder that does not exist, When the person saves, Then the dialog stays open with the reason at the field and nothing changes.
 
 ### US2: A CEO asks for the change (Priority: P2)
@@ -141,7 +143,7 @@ Ada (CEO) asks to change the folder of project Site
 - **SC-002:** While a folder agent runs, a change of the folder leaves the same process and session (1 of 1), its Files tab shows the old folder until the session ends (1 of 1), and its next start is a new session with the reason (1 of 1).
 - **SC-003:** Each of 4 refused saves (a relative path, a path that does not exist, a path that is a file, a folder changed in another window) changes 0 values and shows its reason.
 - **SC-004:** A request of a CEO changes 0 values before accept and the shown folder after accept (1 of 1); the same request of a team lead, a member, and a temp is refused and recorded (3 of 3).
-- **SC-005:** After a change, the first wake of an asleep folder agent by each of 5 wakers (the person, a directive, a report, a schedule, its CEO) starts a new session in the new folder with the reason (5 of 5), 0 of them is refused, and the directive, the report, and the scheduled directive are typed there (3 of 3); a directive to an asleep agent whose session cannot be continued for another reason is refused as today (1 of 1).
+- **SC-005:** After a change, the first wake of an asleep folder agent by each of 5 wakers (the person, a directive, a report, a schedule, its CEO) starts a new session in the new folder with the reason (5 of 5), 0 of them is refused, and, for an agent without a startup prompt, the directive, the report, and the scheduled directive are typed there (3 of 3); a directive to an asleep agent whose session cannot be continued for another reason is refused as today (1 of 1).
 - **SC-006:** While a folder agent runs, "Open with editor" opens the folder that its Files tab shows (1 of 1), and the folder that a CEO reads in the structure is accepted as the current folder of its request (1 of 1).
 - **SC-007:** An automated accessibility scan finds 0 serious or critical violations in the open dialog, and the person reaches and saves the change with the keyboard alone.
 
@@ -149,7 +151,7 @@ Ada (CEO) asks to change the folder of project Site
 
 - The new folder is the current one: the save closes the dialog and records nothing.
 - An asleep folder agent: the first wake by anyone starts a new session with the reason (FR-004). The dialog lists it as asleep and says so before the save.
-- An asleep folder agent with a startup prompt: the new session shows that prompt without Enter, and a waiting directive or report waits behind it, as in every new session (0012/FR-002).
+- An asleep folder agent with a startup prompt: the new session shows that prompt without Enter, and a waiting directive or report waits behind it, as in every new session (0012/FR-002). It is withdrawn after 10 minutes with the reason, unless the person sends or clears the prompt before that (0012/FR-005).
 - An answer from Needs you wakes such an agent: the answer is withdrawn, because the agent started a new session (0055/FR-003).
 - The new session of such a wake ends by itself in the check period: nothing starts again, and the waiting entries are withdrawn with the reason (0059/FR-004).
 - A folder agent starts between the opening of the dialog and the save: the start uses either the old or the new folder, never a mix (0037/FR-005).
