@@ -15,14 +15,10 @@
   }
 
   let { controller, copies, attachments, onRemove }: Props = $props();
-
-  const NO_ATTACHMENTS_TEXT = "No attachments yet";
 </script>
 
-{#if attachments.length === 0}
-  <p class="text-ui text-mut">{NO_ATTACHMENTS_TEXT}</p>
-{:else}
-  <ul class="flex flex-col gap-3" data-part="attachments">
+{#if attachments.length > 0}
+  <ul class="flex flex-wrap items-start gap-1.5" data-part="attachments">
     {#each attachments as attachment (attachment.id)}
       <AttachmentRow {controller} {copies} {attachment} {onRemove} />
     {/each}

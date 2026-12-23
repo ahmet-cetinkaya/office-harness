@@ -4,6 +4,8 @@
 export const WIDE = 1300;
 /** The window width below which one region shows at a time. */
 export const NARROW = 960;
+/** The window width from which the card page is a panel beside the board (0104). */
+export const CARD_PANEL_MIN_WINDOW = 900;
 /** The least width of the middle region and of the agent region, in CSS px. */
 export const MIN_REGION = 360;
 /**

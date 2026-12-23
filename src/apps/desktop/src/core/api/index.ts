@@ -15,6 +15,12 @@ export type { ApiError } from "./generated/ApiError";
 export type { FieldFailure } from "./generated/FieldFailure";
 export type { ConnectionState } from "./generated/ConnectionState";
 export {
+  closeAppWindow,
+  confirmCloseQuestion,
+  onCloseRequested,
+  setUnsavedText,
+} from "./app-window-close";
+export {
   createTauriCoreClient,
   openAttachmentCopy,
   openInEditor,

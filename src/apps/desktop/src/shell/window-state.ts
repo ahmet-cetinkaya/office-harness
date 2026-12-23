@@ -103,6 +103,8 @@ export interface WindowState {
   shownRegion: ShownRegion;
   /** The layout that the shell measured, for the attention rule (D9). */
   layoutMode: LayoutMode;
+  /** True while the card page takes the agent region's place (0104). */
+  isCardPageShown: boolean;
   /** The stored speed check result of the Isometric office (0051/FR-006). */
   sceneCheck: SceneCheck | null;
 }
@@ -125,6 +127,7 @@ export function initialWindowState(): WindowState {
     origin: null,
     shownRegion: "middle",
     layoutMode: "three",
+    isCardPageShown: false,
     sceneCheck: null,
   };
 }
@@ -373,14 +376,24 @@ export function forgetMissingAgent(
     .reduce(closeFileTab, withoutSelection);
 }
 
+export function setCardPageShown(
+  state: WindowState,
+  isCardPageShown: boolean,
+): WindowState {
+  return state.isCardPageShown === isCardPageShown
+    ? state
+    : { ...state, isCardPageShown };
+}
+
 /**
  * The agent whose Terminal tab shows, or null. The one-region layout shows it
- * only while the agent region shows. The attention rule reads it together
- * with the window's system focus (0031 D9).
+ * only while the agent region shows, and the card page hides that region. The
+ * attention rule reads it together with the window's system focus (0031 D9).
  */
 export function terminalAgentId(state: WindowState): string | null {
   const isAgentRegionHidden =
-    state.layoutMode === "one" && state.shownRegion === "middle";
+    state.isCardPageShown ||
+    (state.layoutMode === "one" && state.shownRegion === "middle");
   if (isAgentRegionHidden) return null;
   return state.agentTab === "terminal" ? state.selectedAgentId : null;
 }

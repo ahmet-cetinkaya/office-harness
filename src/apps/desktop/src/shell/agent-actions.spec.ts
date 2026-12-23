@@ -15,6 +15,7 @@ import {
 function setup(
   start: WindowState = initialWindowState(),
   next: string | null = null,
+  leaveCardPage: (then: () => void) => void = (then) => then(),
 ) {
   let state = start;
   const calls: string[] = [];
@@ -35,6 +36,7 @@ function setup(
         state = showAgentTab(state, tab);
       },
     },
+    leaveCardPage,
     leaveSettings: (leave) => {
       if (state.hasUnsavedSettings) asked.push(leave);
       else leave();
@@ -95,6 +97,18 @@ describe("open the next that needs the user", () => {
     const { actions, calls, state } = setup(initialWindowState(), "top");
     actions.openNextThatNeedsYou();
     expect(state().selectedAgentId).toBe("top");
+    expect(calls).toEqual(["take top", "select top", "read top"]);
+  });
+
+  test("takes the item only once the card page is left", () => {
+    let leave = () => {};
+    const { actions, calls } = setup(initialWindowState(), "top", (then) => {
+      leave = then;
+    });
+    actions.openNextThatNeedsYou();
+    expect(calls).toEqual([]);
+
+    leave();
     expect(calls).toEqual(["take top", "select top", "read top"]);
   });
 
