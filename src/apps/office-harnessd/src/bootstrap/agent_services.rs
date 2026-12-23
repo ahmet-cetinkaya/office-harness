@@ -330,13 +330,7 @@ pub fn build_agent_services(
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.clock),
         ),
-        interrupt_agents: InterruptAgentsHandler::new(
-            Arc::clone(&wiring.agents),
-            Arc::clone(&wiring.settings),
-            Arc::clone(&wiring.sessions),
-            Arc::clone(&wiring.terminals),
-            Arc::clone(&wiring.clock),
-        ),
+        interrupt_agents: interrupt_handler(&wiring),
         sessions: Arc::clone(&wiring.sessions),
         finished_temps: Arc::new(FinishedTempRepository::new(connection.clone())),
         tasks: Arc::clone(&wiring.tasks),
@@ -352,6 +346,16 @@ pub fn build_agent_services(
         briefings: Arc::clone(&wiring.briefings),
         briefing_queue: Arc::clone(&wiring.briefing_queue),
     }
+}
+
+fn interrupt_handler(wiring: &Wiring) -> InterruptAgentsHandler {
+    InterruptAgentsHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.settings),
+        Arc::clone(&wiring.sessions),
+        Arc::clone(&wiring.terminals),
+        Arc::clone(&wiring.clock),
+    )
 }
 
 /// The terminal host the agent use cases start and stop CLIs through.
