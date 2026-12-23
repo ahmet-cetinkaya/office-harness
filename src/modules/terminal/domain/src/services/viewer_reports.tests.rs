@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::is_typing;
+use super::{is_typing, without_viewer_reports};
 
 #[test]
 fn focus_changes_and_pointer_moves_are_not_typing() {
@@ -45,4 +45,13 @@ fn cut_or_unknown_answers_are_typing() {
     assert!(is_typing(b"\x1b[c"));
     assert!(is_typing(b"\x1b[>1$y"));
     assert!(is_typing(b"\x1b[?1;2cx"));
+}
+
+#[test]
+fn only_the_typed_bytes_are_left_without_the_reports() {
+    assert_eq!(
+        without_viewer_reports(b"\x1b]11;rgb:0000/0000/0000\x07a\x1b[I\r"),
+        b"a\r"
+    );
+    assert!(without_viewer_reports(b"\x1b[?2004;2$y").is_empty());
 }

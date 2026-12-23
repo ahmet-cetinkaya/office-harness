@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use kernel::AgentId;
 use terminal_application::common::models::{RunId, ScreenQuestion};
-use terminal_domain::services::{InputDraft, QuestionKeys, SentLine, is_typing};
+use terminal_domain::services::{InputDraft, QuestionKeys, SentLine, without_viewer_reports};
 
 use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
@@ -231,7 +231,10 @@ impl PersonInput {
     fn stamp_at(&self, agent_id: AgentId, bytes: &[u8], at: Instant) {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
-        let typed_by_person = is_person_input(bytes);
+        // The terminal's own replies are no text at the input line, so the
+        // unsent text is read from the person's bytes alone.
+        let keys = person_bytes(bytes);
+        let typed_by_person = !keys.is_empty();
         self.settle_answer(agent_id);
         let question = typed_by_person
             .then(|| self.open_question(agent_id))
@@ -245,7 +248,7 @@ impl PersonInput {
                 terminal.last_person_typing = Some(at);
                 terminal.pending_office_text = None;
             }
-            match terminal.read_input(bytes, question) {
+            match terminal.read_input(&keys, question) {
                 SentLine::WithText => true,
                 SentLine::Empty => office_text_waited,
                 SentLine::Nothing => false,
@@ -413,12 +416,13 @@ impl PersonInput {
     }
 }
 
-/// What a person typed or pasted, for the question hold: a terminal's own
-/// replies are not that. The replies that `is_typing` counts as typing are
-/// left out here too: a cursor position report (a person's Ctrl+F3 sends the
-/// same bytes, so the hold only ends later for it), and the answers to the
-/// kitty keyboard query and the color scheme report that Pi asks for.
-fn is_person_input(bytes: &[u8]) -> bool {
+/// What a person typed or pasted of an input, the one judge of that: a
+/// terminal's own replies are not that. The replies that `is_typing` counts
+/// as typing are left out here too: a cursor position report (a person's
+/// Ctrl+F3 sends the same bytes and edits no text), the status report, and
+/// the answers to the kitty keyboard query and the color scheme report that
+/// Pi asks for.
+fn person_bytes(bytes: &[u8]) -> Vec<u8> {
     let mut kept = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
@@ -429,10 +433,11 @@ fn is_person_input(bytes: &[u8]) -> bool {
             index += 1;
         }
     }
-    is_typing(&kept)
+    without_viewer_reports(&kept)
 }
 
 /// The length of the report at the start of `input`: `ESC [ row ; column R`,
+/// `ESC [ 0 n` (status),
 /// or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
 /// scheme).
 fn terminal_report_length(input: &[u8]) -> Option<usize> {
@@ -447,6 +452,7 @@ fn terminal_report_length(input: &[u8]) -> Option<usize> {
     let is_report = match (private, body[numbers_end]) {
         (true, b'u' | b'n') => numbers_end > 0,
         (false, b'R') => body[..numbers_end].split(|byte| *byte == b';').count() == 2,
+        (false, b'n') => &body[..numbers_end] == b"0",
         _ => false,
     };
     is_report.then_some(input.len() - body.len() + numbers_end + 1)

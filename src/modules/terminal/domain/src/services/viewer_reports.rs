@@ -22,14 +22,24 @@ const X10_MOUSE_BYTES: usize = X10_MOUSE_START.len() + 3;
 /// as typing: Ctrl+F3 sends the same bytes.
 #[must_use]
 pub fn is_typing(input: &[u8]) -> bool {
+    !without_viewer_reports(input).is_empty()
+}
+
+/// The input without the reports that `is_typing` names: the bytes that are
+/// typing.
+#[must_use]
+pub fn without_viewer_reports(input: &[u8]) -> Vec<u8> {
+    let mut typed = Vec::with_capacity(input.len());
     let mut rest = input;
-    while !rest.is_empty() {
-        match viewer_report_length(rest) {
-            Some(length) => rest = &rest[length..],
-            None => return true,
+    while let Some(first) = rest.first() {
+        if let Some(length) = viewer_report_length(rest) {
+            rest = &rest[length..];
+        } else {
+            typed.push(*first);
+            rest = &rest[1..];
         }
     }
-    false
+    typed
 }
 
 /// The length of the focus or mouse report or the query answer at the start

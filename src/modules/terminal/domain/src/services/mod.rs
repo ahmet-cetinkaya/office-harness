@@ -24,5 +24,5 @@ pub use query_scanner::{FoundQuery, QueryScanner};
 pub use question_keys::QuestionKeys;
 pub use question_lines::question_lines;
 pub use standing_question::{QuestionChange, StandingQuestion};
-pub use viewer_reports::is_typing;
+pub use viewer_reports::{is_typing, without_viewer_reports};
 pub use visible_output_run::VisibleOutputRun;

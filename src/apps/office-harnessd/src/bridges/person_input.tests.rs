@@ -669,3 +669,44 @@ mod answer_key {
         assert_eq!(*lines.lock().expect("lock"), 0);
     }
 }
+
+/// Colour, mode, and status answers and an X10 mouse report, as a viewer's
+/// terminal sends them on its own.
+const TERMINAL_ANSWERS: [&[u8]; 6] = [
+    b"\x1b]11;rgb:0000/0000/0000\x1b\\",
+    b"\x1b]4;1;rgb:cd00/0000/0000\x07",
+    b"\x1b[?2004;2$y",
+    b"\x1b[4;2$y",
+    b"\x1b[0n",
+    b"\x1b[M !!",
+];
+
+#[test]
+fn a_terminal_answer_leaves_no_unsent_text_of_a_person() {
+    for answer in TERMINAL_ANSWERS {
+        let input = PersonInput::default();
+        let answered = Instant::now();
+        input.stamp_at(agent(), answer, answered);
+
+        let after_the_pause = answered + PERSON_TYPING_PAUSE;
+        assert_eq!(
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause),
+            None,
+            "{answer:?} counted as unsent text"
+        );
+        assert!(!input.holds_text(agent(), Some(RUN)), "{answer:?}");
+        assert!(input.had_no_typing(agent()), "{answer:?}");
+    }
+}
+
+#[test]
+fn an_answer_that_arrives_with_keys_leaves_only_the_keys() {
+    let answer = TERMINAL_ANSWERS[0];
+    let sent = PersonInput::default();
+    sent.stamp(agent(), &[SENT, answer].concat());
+    assert!(!sent.holds_text(agent(), Some(RUN)));
+
+    let unsent = PersonInput::default();
+    unsent.stamp(agent(), &[answer, b"a"].concat());
+    assert!(unsent.holds_text(agent(), Some(RUN)));
+}
