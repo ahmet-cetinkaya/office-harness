@@ -3,6 +3,7 @@
 use kernel::{AgentId, TextRedactor, visible_lines, visible_text};
 
 use crate::enums::AgentStatus;
+use crate::value_objects::AgentLanguage;
 
 use super::fit::{Briefing, BriefingParts, MembersPart, RequestPart, fit};
 
@@ -108,6 +109,8 @@ pub struct BriefingFacts {
     pub members: Vec<BriefingMember>,
     pub may_direct: bool,
     pub helper: HelperVariables,
+    /// The language to use with the person (0099); `None` adds no line.
+    pub language: Option<AgentLanguage>,
 }
 
 /// The briefing of 0068/FR-001 as 0079 orders it: the system prompt, the
@@ -131,7 +134,7 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
             .and_then(|text| shown_lines(text, redactor)),
         lead: lead_line(&facts.lead, &shown),
         members: members_part(facts, &shown),
-        rules: rule_lines(&facts.helper),
+        rules: rule_lines(facts),
         requests: request_parts(&facts.helper.cli),
     };
     fit(&parts)
@@ -207,14 +210,24 @@ fn members_part(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Member
     }
 }
 
-fn rule_lines(helper: &HelperVariables) -> Vec<String> {
-    vec![
+fn rule_lines(facts: &BriefingFacts) -> Vec<String> {
+    let helper = &facts.helper;
+    let mut lines = vec![
         MESSAGING_RULE.to_owned(),
         format!(
             "Office channel: run \"${}\" agent-call <request> [<json fields>]. It reads {} and {}.",
             helper.cli, helper.agent_token, helper.server_file
         ),
-    ]
+    ];
+    lines.extend(facts.language.map(language_line));
+    lines
+}
+
+fn language_line(language: AgentLanguage) -> String {
+    format!(
+        "Language: talk to the person in {}: in your replies here, and in your questions and reports for the person. If the person asks for another language, use that one. For code, commit messages, and documents, follow the rules of the project.",
+        language.english_name()
+    )
 }
 
 fn request_parts(cli_variable: &str) -> Vec<RequestPart> {

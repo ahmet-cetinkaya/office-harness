@@ -14,25 +14,36 @@
     | { kind: "new_ceo" }
     | { kind: "new_team"; projectId: string | null }
     | { kind: "new_agent"; projectId: string | null }
-    | { kind: "new_member"; teamId: string }
+    | { kind: "add_lead" | "add_member"; teamId: string }
     | { kind: "from_template"; projectId: string | null; teamId: string | null }
     | { kind: "delete_team"; teamId: string }
     | { kind: "change_folder"; projectId: string }
     | { kind: "delete_project"; projectId: string };
+
+  /** A team or agent that a dialog made, for the view to show. */
+  export interface CreatedItem {
+    kind: "team" | "agent";
+    id: string;
+  }
 </script>
 
 <script lang="ts">
   import { untrack } from "svelte";
   import {
     AgentFormDialog,
+    type AgentFormPlace,
     ConfirmDialog,
+    type CreateOutcome,
+    type NewAgent,
+    type NewAgentRole,
     ProjectFormDialog,
   } from "../../agent";
   import {
     HIERARCHY_REFUSAL_LEAD,
-    HierarchyAgentDialog,
     type HierarchyController,
     type HierarchyTree,
+    type NewTeam,
+    teamAgentIds,
     TeamFormDialog,
   } from "../../hierarchy";
   import type { PanelStore } from "../../panel";
@@ -49,10 +60,13 @@
     tree: HierarchyTree;
     /** The text of a done change of place, which the window shows and speaks. */
     onresult: (text: string) => void;
+    /** Called after the close of a dialog that made a team or an agent. */
+    oncreated?: (item: CreatedItem) => void;
     onclose: () => void;
   }
 
-  let { request, store, hierarchy, tree, onresult, onclose }: Props = $props();
+  let { request, store, hierarchy, tree, onresult, oncreated, onclose }: Props =
+    $props();
 
   const office = $derived(store.office.snapshot);
   // The dialogs mount with the templates the store already holds; the
@@ -62,7 +76,9 @@
   $effect(() => store.templates.subscribe((next) => (templateSnapshot = next)));
   const controller = $derived(store.office.controller);
   const team = $derived(
-    request.kind === "new_member" || request.kind === "delete_team"
+    request.kind === "add_lead" ||
+      request.kind === "add_member" ||
+      request.kind === "delete_team"
       ? (tree.teams.find((known) => known.id === request.teamId) ?? null)
       : null,
   );
@@ -78,7 +94,9 @@
   const placeKind = $derived(
     request.kind === "delete_project" || request.kind === "change_folder"
       ? "Project"
-      : request.kind === "new_member" || request.kind === "delete_team"
+      : request.kind === "add_lead" ||
+          request.kind === "add_member" ||
+          request.kind === "delete_team"
         ? "Team"
         : null,
   );
@@ -96,25 +114,51 @@
   /** The lead and the members: temps keep their parent, not their team. */
   function agentsLosingTeam(): number {
     if (team === null) return 0;
-    const ids = [team.lead.id, ...team.members.map((member) => member.id)];
-    return ids.filter(
+    return teamAgentIds(team).filter(
       (id) => office.agents.find((agent) => agent.id === id)?.temp == null,
     ).length;
   }
 
-  /** A create request is in flight, so a double press sends one create. */
-  let isHierarchyBusy = $state(false);
+  let createdItem: CreatedItem | null = null;
 
-  async function submitHierarchyCreate(
-    work: () => Promise<string | null>,
+  function keepCreated(
+    kind: CreatedItem["kind"],
+    outcome: CreateOutcome,
+  ): string | null {
+    if (outcome.kind === "refused") return outcome.reason;
+    createdItem = { kind, id: outcome.id };
+    return null;
+  }
+
+  /** Runs before the dialog unmounts, so it still knows what was made. */
+  function closeCreate(): void {
+    const item = createdItem;
+    const report = oncreated;
+    onclose();
+    if (item !== null) report?.(item);
+  }
+
+  async function createAgent(
+    agent: NewAgent,
+    role?: NewAgentRole,
   ): Promise<string | null> {
-    isHierarchyBusy = true;
+    const input = role === undefined ? agent : { ...agent, role };
+    const outcome = await controller.createAgent(input);
+    // The view moves focus to the new row, so its place must show.
+    if (role !== undefined && outcome.kind === "created")
+      await hierarchy.reloadTree();
+    return keepCreated("agent", outcome);
+  }
+
+  /** A team create is in flight, so a double press sends one create. */
+  let isCreatingTeam = $state(false);
+
+  async function createTeam(newTeam: NewTeam): Promise<string | null> {
+    isCreatingTeam = true;
     try {
-      const failure = await work();
-      if (failure === null) onclose();
-      return failure;
+      return keepCreated("team", await hierarchy.createTeam(newTeam));
     } finally {
-      isHierarchyBusy = false;
+      isCreatingTeam = false;
     }
   }
 
@@ -154,6 +198,23 @@
   }
 </script>
 
+{#snippet agentForm(
+  place: AgentFormPlace | null,
+  initialProjectId: string | null,
+  role?: NewAgentRole,
+)}
+  <AgentFormDialog
+    projects={office.projects}
+    isBusy={office.isBusy}
+    {initialProjectId}
+    {place}
+    onsubmit={(agent) => createAgent(agent, role)}
+    oncreateproject={controller.createProject}
+    onworktreeinfo={controller.worktreeInfo}
+    onclose={closeCreate}
+  />
+{/snippet}
+
 {#if request.kind === "move_agent" || request.kind === "move_team" || request.kind === "change_lead" || request.kind === "make_lead"}
   <PlaceChangeDialog
     {request}
@@ -169,34 +230,25 @@
     onsubmit={controller.createProject}
     {onclose}
   />
-{:else if request.kind === "new_ceo"}
-  <HierarchyAgentDialog
-    subject="New CEO"
-    isBusy={isHierarchyBusy}
-    onsubmit={(agent) =>
-      submitHierarchyCreate(() => hierarchy.createCeo(agent))}
-    onworktreeinfo={hierarchy.worktreeInfo}
-    {onclose}
-  />
 {:else if request.kind === "new_team"}
   <TeamFormDialog
     projects={office.projects}
-    isBusy={isHierarchyBusy}
+    isBusy={isCreatingTeam}
     initialProjectId={request.projectId}
-    onsubmit={(newTeam) =>
-      submitHierarchyCreate(() => hierarchy.createTeam(newTeam))}
-    {onclose}
+    onsubmit={createTeam}
+    onclose={closeCreate}
   />
 {:else if request.kind === "new_agent"}
-  <AgentFormDialog
-    projects={office.projects}
-    isBusy={office.isBusy}
-    initialProjectId={request.projectId}
-    onsubmit={controller.createAgent}
-    oncreateproject={controller.createProject}
-    onworktreeinfo={controller.worktreeInfo}
-    {onclose}
-  />
+  {@render agentForm(null, request.projectId)}
+{:else if request.kind === "new_ceo"}
+  {@render agentForm({ kind: "ceo" }, null, { kind: "ceo" })}
+{:else if (request.kind === "add_lead" || request.kind === "add_member") && team !== null}
+  {@const role = request.kind === "add_lead" ? "lead" : "member"}
+  {@render agentForm(
+    { kind: role, teamName: team.name, projectId: team.project_id },
+    null,
+    { kind: role, team_id: team.id },
+  )}
 {:else if request.kind === "from_template"}
   <CreateFromTemplateDialog
     controller={store.templates}
@@ -206,15 +258,6 @@
     projects={office.projects}
     initialProjectId={request.projectId}
     initialTeamId={request.teamId}
-    {onclose}
-  />
-{:else if request.kind === "new_member" && team !== null}
-  <HierarchyAgentDialog
-    subject={`New member of team ${team.name}`}
-    isBusy={isHierarchyBusy}
-    onsubmit={(agent) =>
-      submitHierarchyCreate(() => hierarchy.createMember(agent, team.lead.id))}
-    onworktreeinfo={hierarchy.worktreeInfo}
     {onclose}
   />
 {:else if request.kind === "change_folder" && project !== null}

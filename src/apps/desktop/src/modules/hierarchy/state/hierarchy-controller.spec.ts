@@ -166,63 +166,35 @@ describe("hierarchy controller", () => {
     expect(seen).toEqual(["loading", "ready"]);
   });
 
-  test("creating the CEO sends the role object and reports no failure", async () => {
-    const client = fakeClient(TREE);
-    const controller = createHierarchyController(client);
-    await controller.load();
-
-    const failure = await controller.createCeo({
-      name: "Ada",
-      command: "claude",
+  test("creating a team sends no lead, shows the team, and answers its id", async () => {
+    let tree: unknown = { ceo: null, teams: [], unassigned: [] };
+    const client = fakeClient((kind: string) => {
+      if (kind !== "team.create") return tree;
+      tree = TREE;
+      return { id: "team-new", lead: null };
     });
+    const controller = createHierarchyController(client);
 
-    expect(failure).toBeNull();
-    const sent = client.sentFields("agent.create");
-    expect(sent?.role).toEqual({ kind: "ceo" });
-    expect(sent?.name).toBe("Ada");
+    const outcome = await controller.createTeam({ name: "Backend" });
+
+    expect(outcome).toEqual({ kind: "created", id: "team-new" });
+    expect(client.sentFields("team.create")).toEqual({ name: "Backend" });
+    expect(controller.snapshot.tree).toEqual(TREE);
   });
 
-  test("a refused create names the server's reason (FR-003)", async () => {
+  test("a refused team names the server's reason (FR-003)", async () => {
     const client = fakeClient((kind: string) => {
-      if (kind === "agent.create") {
-        throw { code: "refused", message: "the office already has a CEO: Bo" };
+      if (kind === "team.create") {
+        throw { code: "conflict", message: "a team named Web already exists" };
       }
       return TREE;
     });
     const controller = createHierarchyController(client);
 
-    const failure = await controller.createCeo({ name: "Ada", command: "n" });
-
-    expect(failure).toBe("The office already has a CEO: Bo");
-  });
-
-  test("creating a member carries the lead as its parent (FR-001)", async () => {
-    const client = fakeClient(TREE);
-    const controller = createHierarchyController(client);
-
-    await controller.createMember({ name: "Cy", command: "n" }, "lead-9");
-
-    expect(client.sentFields("agent.create")?.role).toEqual({
-      kind: "member",
-      parent_agent_id: "lead-9",
+    expect(await controller.createTeam({ name: "Web" })).toEqual({
+      kind: "refused",
+      reason: "A team named Web already exists",
     });
-  });
-
-  test("creating a team sends the lead object and answers the team id", async () => {
-    const client = fakeClient((kind: string) =>
-      kind === "team.create" ? { id: "team-new" } : TREE,
-    );
-    const controller = createHierarchyController(client);
-
-    const failure = await controller.createTeam({
-      name: "Backend",
-      lead: { name: "Bo", command: "claude" },
-    });
-
-    expect(failure).toBeNull();
-    const sent = client.sentFields("team.create");
-    expect(sent?.name).toBe("Backend");
-    expect(sent?.lead).toEqual({ name: "Bo", command: "claude" });
   });
 
   test("the descendant count reads the server's count", async () => {

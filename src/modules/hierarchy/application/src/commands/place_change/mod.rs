@@ -3,5 +3,5 @@
 mod place_change_service;
 
 pub use place_change_service::{
-    PlaceChangeOutcome, PlaceChangeRequest, PlaceChangeService, PlaceMove,
+    PlaceChangeOutcome, PlaceChangeRequest, PlaceChangeService, PlaceMove, place_and_record,
 };

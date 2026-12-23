@@ -56,11 +56,11 @@ const idsOf = (floor: Floor, tree: HierarchyTree, choice: string | null) =>
 describe("a team floor", () => {
   const floor = floorOf(WITH_CEO, "t1");
 
-  test("offers New member and From template", () => {
+  test("offers Add member and From template", () => {
     expect(floorActions(floor, WITH_CEO, null)).toEqual([
       {
-        id: "new_member",
-        label: "New member",
+        id: "add_member",
+        label: "Add member",
         place: { teamId: "t1", projectId: null },
       },
       {
@@ -69,6 +69,23 @@ describe("a team floor", () => {
         place: { teamId: "t1", projectId: null },
       },
     ]);
+  });
+
+  test("offers Add lead first while the team has no lead (0075/FR-003)", () => {
+    const tree = {
+      ...WITH_CEO,
+      teams: [{ ...WITH_CEO.teams[0], lead: null }],
+    };
+    const actions = floorActions(floorOf(tree, "t1"), tree, null);
+    expect(actions.map((action) => action.label)).toEqual([
+      "Add lead",
+      "Add member",
+      "From template",
+    ]);
+    expect(floorRequestOf(actions[0])).toEqual({
+      kind: "add_lead",
+      teamId: "t1",
+    });
   });
 
   test("does not depend on the project choice", () => {
@@ -155,7 +172,7 @@ describe("the dialog of a picked entry", () => {
 
   test("a team floor asks for a member and a template in the team", () => {
     expect(requestsOf(floorOf(WITH_CEO, "t1"), WITH_CEO, null)).toEqual([
-      { kind: "new_member", teamId: "t1" },
+      { kind: "add_member", teamId: "t1" },
       { kind: "from_template", projectId: null, teamId: "t1" },
     ]);
   });

@@ -215,7 +215,8 @@
 
   // The selected agent's part switch shows in the top bar, above the agent
   // region; the agent region, which has the agent, hands over its control.
-  let agentTabs = $state<AgentTabsControl | null>(null);
+  // Raw, because a proxy would never equal the control that `hide` compares.
+  let agentTabs = $state.raw<AgentTabsControl | null>(null);
   setContext<AgentTabsHost>(AGENT_TABS_HOST, {
     get isInTopBar() {
       return !isOneRegion;

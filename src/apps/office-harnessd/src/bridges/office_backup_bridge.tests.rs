@@ -107,7 +107,7 @@ fn seed_team(harness: &Harness) {
             id: hierarchy_domain::TeamId::generate().as_uuid_text(),
             name: "Lone".to_owned(),
             project_id: None,
-            lead_agent_id: AgentId::generate().to_string(),
+            lead_agent_id: Some(AgentId::generate().to_string()),
             created_at: 1,
         }],
         ..HierarchyBackupRows::default()

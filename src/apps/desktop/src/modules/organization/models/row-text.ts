@@ -178,11 +178,17 @@ function archivedRowName(
     .join(", ");
 }
 
-/** A project, team, or group row's accessible name: its kind, name, and counts (FR-008). */
+/** What a team without a lead shows in the place of its lead (0098/FR-003). */
+export const NO_LEAD_TEXT = "no lead";
+
+/** A project, team, or group row's accessible name: its kind, name, whether a team has no lead, and counts (FR-008). */
 export function placeRowName(row: OrganizationRow): string {
-  const counts = row.counts === null ? [] : [countsText(row.counts)];
+  const facts = [
+    ...(row.hasNoLead ? [NO_LEAD_TEXT] : []),
+    ...(row.counts === null ? [] : [countsText(row.counts)]),
+  ];
   const kind = ROW_KIND_NAME[row.kind];
-  return [kind === null ? row.name : `${kind} ${row.name}`, ...counts].join(
+  return [kind === null ? row.name : `${kind} ${row.name}`, ...facts].join(
     ", ",
   );
 }

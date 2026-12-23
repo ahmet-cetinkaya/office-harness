@@ -37,6 +37,8 @@ pub enum AgentError {
     TempCapReached { cap: u32 },
     #[error("{field} is 0 (off) or a whole number of minutes from 5 to 1440")]
     InvalidIdleSleep { field: &'static str },
+    #[error("{field} is not a language of the list")]
+    UnknownLanguage { field: &'static str },
     #[error("{field} is on or off")]
     InvalidSwitch { field: &'static str },
     #[error(

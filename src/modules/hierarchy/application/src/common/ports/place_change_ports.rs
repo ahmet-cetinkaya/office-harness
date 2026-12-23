@@ -29,10 +29,11 @@ pub trait PlaceChangeJournal: Send + Sync {
     /// and the new place and any hold the agent kept.
     fn agent_moved(&self, agent_id: AgentId, detail: &str);
 
-    /// A team moved to another project; the entry goes to its lead.
+    /// A team moved to another project; the entry goes to `agent_id`: its
+    /// lead, or each member of a team without one.
     fn team_moved(
         &self,
-        lead_agent_id: AgentId,
+        agent_id: AgentId,
         team_name: &str,
         from: Option<ProjectId>,
         to: Option<ProjectId>,

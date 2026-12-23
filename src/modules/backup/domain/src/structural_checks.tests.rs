@@ -95,7 +95,7 @@ fn unresolved_refs_are_refused_in_every_link_field() {
         Box::new(|d| d.agents[2].parent = Link::Ref("zz".to_owned())),
         Box::new(|d| d.agents[2].project = Some("zz".to_owned())),
         Box::new(|d| d.agents[2].team = Some("zz".to_owned())),
-        Box::new(|d| d.teams[0].lead = "zz".to_owned()),
+        Box::new(|d| d.teams[0].lead = Some("zz".to_owned())),
         Box::new(|d| d.teams[0].project = Some("zz".to_owned())),
         Box::new(|d| d.cards[0].assignee = Link::Ref("zz".to_owned())),
         Box::new(|d| d.cards[0].project = Some("zz".to_owned())),

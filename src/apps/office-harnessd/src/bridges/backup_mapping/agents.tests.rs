@@ -264,3 +264,21 @@ fn a_round_trip_through_a_new_database_exports_the_same_records() {
     assert_eq!(again.agents[2].role, None);
     assert_eq!(again.agents[2].parent, Link::None);
 }
+
+/// A restore puts such a member back into its team (0098 SC-008), so the file
+/// must not say that its parent was left out.
+#[test]
+fn an_archived_member_whose_parent_is_deleted_keeps_its_place_in_the_export() {
+    let connection = seeded_office("agent-9");
+    connection
+        .execute(
+            "UPDATE agent_agents SET parent_agent_id = 'deleted', archived_at = 1, \
+             archived_by = 'user', archive_set_id = 'set' WHERE id = 'agent-2'",
+            [],
+        )
+        .expect("archive");
+
+    let (exported, _) = export_all(&connection);
+
+    assert_eq!(exported.agents[1].parent, Link::None);
+}

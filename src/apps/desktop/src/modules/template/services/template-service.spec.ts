@@ -82,14 +82,14 @@ describe("template service", () => {
     });
     await service.createAgent({
       templateId: "t1",
-      place: { parent_agent_id: "lead", team_id: "team" },
+      place: { team_id: "team" },
       projectId: "p1",
     });
 
     expect(sent[0].fields).toEqual({ template_id: "t1" });
     expect(sent[1].fields).toEqual({
       template_id: "t1",
-      place: { parent_agent_id: "lead", team_id: "team" },
+      place: { team_id: "team" },
       project_id: "p1",
     });
   });

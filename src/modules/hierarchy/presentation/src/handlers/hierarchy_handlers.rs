@@ -127,13 +127,13 @@ impl HierarchyHandlers {
     }
 
     /// The contract's `lead` object creates the lead; `lead_agent_id` picks
-    /// an agent that exists. Exactly one of the two is given.
+    /// an agent that exists. With neither, the team has no lead (0098).
     fn create_team(&self, request: &Request) -> Result<Success, HandlerError> {
         let name = read_string(&request.fields, "name").ok_or_else(missing("name"))?;
         let project_id = read_id(&request.fields, "project_id");
         let create_team = &self.use_cases.create_team;
         let team = match (
-            request.fields.get("lead"),
+            request.fields.get("lead").filter(|lead| !lead.is_null()),
             request.fields.get("lead_agent_id"),
         ) {
             (Some(lead), None) => create_team.handle_with_new_lead(CreateTeamWithLeadRequest {
@@ -151,6 +151,18 @@ impl HierarchyHandlers {
                     project_id,
                     lead_agent_id,
                 })
+            }
+            (None, None) => {
+                let has_project = request
+                    .fields
+                    .get("project_id")
+                    .is_some_and(|project| !project.is_null());
+                if has_project && project_id.is_none() {
+                    return Err(HandlerError::invalid(
+                        "project_id is not a valid identifier".to_owned(),
+                    ));
+                }
+                create_team.handle_without_lead(&name, project_id)
             }
             _ => {
                 return Err(HandlerError::invalid(
@@ -283,7 +295,7 @@ fn tree_json(tree: &hierarchy_application::queries::tree::Tree) -> Value {
             "name": team.team.name().display(),
             "project_id": team.team.project_id().map(|id| id.as_uuid_text()),
             "created_at": team.team.created_at().as_unix_millis(),
-            "lead": agent_json(&team.lead),
+            "lead": team.lead.as_ref().map(agent_json),
             "members": team.members.iter().map(agent_json).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "unassigned": tree.unassigned.iter().map(agent_json).collect::<Vec<_>>(),
@@ -303,7 +315,7 @@ fn team_json(team: &hierarchy_domain::Team) -> Value {
         "id": team.id().as_uuid_text(),
         "name": team.name().display(),
         "project_id": team.project_id().map(|id| id.as_uuid_text()),
-        "lead_agent_id": team.lead_agent_id().as_uuid_text(),
+        "lead_agent_id": team.lead_agent_id().map(|id| id.as_uuid_text()),
         "created_at": team.created_at().as_unix_millis(),
     })
 }

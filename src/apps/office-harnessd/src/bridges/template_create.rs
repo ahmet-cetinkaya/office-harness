@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::{AgentStore, Clock, ProjectStore, WorktreeManager};
 use agent_domain::entities::Agent;
+use hierarchy_application::commands::place_change::place_and_record;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeExclusion, TreeSnapshot};
-use hierarchy_application::common::ports::{AgentCreator, AgentSeed};
+use hierarchy_application::common::ports::{AgentCreator, AgentSeed, PlaceChangeJournal};
 use hierarchy_domain::{
-    Placement, Role, Team, TeamId, TeamName, TreeRow, check_placement, resolved_parent,
+    Placement, Role, Team, TeamId, TeamName, TreeRow, check_placement, parent_in_team,
+    resolved_parent,
 };
 use kernel::{AgentId, ProjectId};
 use template_application::common::interfaces::TemplateStore;
@@ -24,10 +26,11 @@ use super::template_plan::Planner;
 const STOPPED_UNEXPECTEDLY: &str = "the creation stopped unexpectedly";
 
 /// Where a direct creation puts an agent whose template has a role (D4): the
-/// parent and the team. A template with no role, and a CEO, take no place.
+/// team, and the parent when the request names one. A template with no role,
+/// and a CEO, take no place.
 #[derive(Debug, Clone, Copy)]
 pub struct DirectPlace {
-    pub parent_agent_id: AgentId,
+    pub parent_agent_id: Option<AgentId>,
     pub team_id: TeamId,
 }
 
@@ -94,6 +97,7 @@ pub struct TemplateCreateBridge {
     projects: Arc<dyn ProjectStore>,
     worktrees: Arc<dyn WorktreeManager>,
     alerts: StorageAlerts,
+    journal: Option<Arc<dyn PlaceChangeJournal>>,
 }
 
 impl TemplateCreateBridge {
@@ -115,7 +119,15 @@ impl TemplateCreateBridge {
             projects,
             worktrees,
             alerts,
+            journal: None,
         }
+    }
+
+    /// Attaches the record of the members that an arriving lead takes over.
+    #[must_use]
+    pub fn with_journal(mut self, journal: Arc<dyn PlaceChangeJournal>) -> Self {
+        self.journal = Some(journal);
+        self
     }
 
     /// Creates one agent from an agent template (FR-002).
@@ -378,9 +390,15 @@ impl TemplateCreateBridge {
     ) -> Result<AgentId, TemplateCreateError> {
         let agent_id = self.create_tracked(&plan.seed, created)?;
         if let Some(place) = &plan.place {
-            self.store
-                .place_agent(agent_id, Some(place.role), place.parent, place.team)
-                .map_err(|error| TemplateCreateError::from_hierarchy(&error))?;
+            place_and_record(
+                self.store.as_ref(),
+                self.journal.as_deref(),
+                agent_id,
+                place.role,
+                place.parent,
+                place.team,
+            )
+            .map_err(|error| TemplateCreateError::from_hierarchy(&error))?;
         }
         Ok(agent_id)
     }
@@ -609,7 +627,13 @@ fn planned_place(
     let placement = Placement {
         agent_id: AgentId::generate(),
         role,
-        parent_agent_id: place.map(|place| place.parent_agent_id),
+        parent_agent_id: place.and_then(|place| {
+            place.parent_agent_id.or_else(|| {
+                (role == Role::Member)
+                    .then(|| parent_in_team(&snapshot.rows, place.team_id))
+                    .flatten()
+            })
+        }),
         team_id: place.map(|place| place.team_id),
     };
     check_placement(&snapshot.rows, placement)

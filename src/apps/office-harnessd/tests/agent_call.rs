@@ -1421,6 +1421,44 @@ async fn an_agent_can_neither_read_nor_set_the_setup_state() {
     office.serving.stop().await;
 }
 
+/// 0099: the languages are the person's, too, and each try is recorded.
+#[tokio::test]
+async fn an_agent_can_neither_read_nor_set_a_language() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+
+    let mut tries = 0;
+    for key in ["agent_language", "system_language"] {
+        client.set_setting(key, "tr").await;
+        for (kind, fields) in [
+            ("settings.get", json!({"key": key})),
+            ("settings.set", json!({"key": key, "value": "de"})),
+        ] {
+            let outcome =
+                call_as_session(&credential, &server_file, kind, &fields.to_string()).await;
+            let answer = refusal_of(&outcome);
+            assert_eq!(answer["error"]["code"], "refused", "{answer}");
+            let actions = client.ask("agent.actions", json!({"agent_id": lead})).await;
+            tries += 1;
+            let recorded = actions["result"].to_string();
+            assert_eq!(
+                recorded.matches("only the person does this").count(),
+                tries,
+                "{actions}"
+            );
+        }
+        let after = client.ask("settings.get", json!({"key": key})).await;
+        assert_eq!(after["result"]["value"], "tr", "{after}");
+    }
+    office.serving.stop().await;
+}
+
 /// 0078: the CLI check is for the person's client. An agent that sends it is
 /// refused, and no status command runs.
 #[tokio::test]

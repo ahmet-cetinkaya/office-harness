@@ -48,7 +48,8 @@ export interface HierarchyTreeTeam {
   project_id: string | null;
   /** When the team was made, in milliseconds since the Unix epoch. */
   created_at: number;
-  lead: HierarchyTreeAgent;
+  /** Null while the team has no lead yet (0098/FR-003). */
+  lead: HierarchyTreeAgent | null;
   members: HierarchyTreeAgent[];
 }
 
@@ -109,10 +110,11 @@ function readTeam(value: unknown): HierarchyTreeTeam | null {
   if (typeof value !== "object" || value === null) return null;
   const fields = value as Record<string, unknown>;
   const lead = readAgent(fields.lead);
+  const isLeadUnreadable = lead === null && fields.lead !== null;
   if (
     typeof fields.id !== "string" ||
     typeof fields.name !== "string" ||
-    lead === null
+    isLeadUnreadable
   ) {
     return null;
   }
@@ -144,6 +146,22 @@ export function readHierarchyTree(answer: unknown): HierarchyTree {
   };
 }
 
+/** The agents of a team: its lead first while it has one, then its members. */
+export function teamAgentIds(team: HierarchyTreeTeam): string[] {
+  return [...(team.lead === null ? [] : [team.lead]), ...team.members].map(
+    (agent) => agent.id,
+  );
+}
+
+/** The parent of a member of this team: its lead, or the CEO while it has
+ * none; null for the person (0002/FR-001). */
+export function memberParentId(
+  tree: HierarchyTree,
+  team: HierarchyTreeTeam,
+): string | null {
+  return team.lead?.id ?? tree.ceo?.id ?? null;
+}
+
 /** The branch an agent sits in, as the tree answers it: the team's id, or
  * null at the top (the CEO, the agents without a role). Undefined when the
  * tree does not hold the agent. */
@@ -152,10 +170,8 @@ export function branchOfAgent(
   agentId: string,
 ): string | null | undefined {
   if (tree.ceo?.id === agentId) return null;
-  const team = tree.teams.find(
-    (known) =>
-      known.lead.id === agentId ||
-      known.members.some((member) => member.id === agentId),
+  const team = tree.teams.find((known) =>
+    teamAgentIds(known).includes(agentId),
   );
   if (team !== undefined) return team.id;
   return tree.unassigned.some((known) => known.id === agentId)
@@ -169,12 +185,8 @@ export function descendantIdsOf(
   tree: HierarchyTree,
   agentId: string,
 ): string[] {
-  const teamIds = (team: HierarchyTreeTeam) => [
-    team.lead.id,
-    ...team.members.map((member) => member.id),
-  ];
-  if (tree.ceo?.id === agentId) return tree.teams.flatMap(teamIds);
-  const led = tree.teams.find((team) => team.lead.id === agentId);
+  if (tree.ceo?.id === agentId) return tree.teams.flatMap(teamAgentIds);
+  const led = tree.teams.find((team) => team.lead?.id === agentId);
   return led === undefined ? [] : led.members.map((member) => member.id);
 }
 
@@ -260,10 +272,10 @@ function teamNode(
   projects: Project[],
   collapsedIds: ReadonlySet<string>,
 ): HierarchyNode {
+  const memberLevel = team.lead === null ? level + 1 : level + 2;
   const members = team.members.map((member) =>
-    agentNode(member, level + 2, [], agents, collapsedIds),
+    agentNode(member, memberLevel, [], agents, collapsedIds),
   );
-  const lead = agentNode(team.lead, level + 1, members, agents, collapsedIds);
   const projectName = projects.find(
     (project) => project.id === team.project_id,
   )?.name;
@@ -283,7 +295,10 @@ function teamNode(
     level,
     agentId: null,
     expanded: !collapsedIds.has(id),
-    children: [lead],
+    children:
+      team.lead === null
+        ? members
+        : [agentNode(team.lead, level + 1, members, agents, collapsedIds)],
   };
 }
 

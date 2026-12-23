@@ -339,7 +339,7 @@ fn us1_teams() -> Vec<Team> {
             reference: "t1".to_owned(),
             name: "Core".to_owned(),
             project: Some("p1".to_owned()),
-            lead: "a2".to_owned(),
+            lead: Some("a2".to_owned()),
             members: ["a2", "a3", "a4", "a8", "a9"].map(str::to_owned).to_vec(),
             created_at: FIRST_CREATED_AT + 2000,
         },
@@ -347,7 +347,7 @@ fn us1_teams() -> Vec<Team> {
             reference: "t2".to_owned(),
             name: "Side".to_owned(),
             project: None,
-            lead: "a5".to_owned(),
+            lead: Some("a5".to_owned()),
             members: ["a5", "a6", "a7", "a10", "a11", "a12"]
                 .map(str::to_owned)
                 .to_vec(),

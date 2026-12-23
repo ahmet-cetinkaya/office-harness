@@ -190,6 +190,7 @@ impl OfficeSnapshot for OfficeBackupBridge {
         document.tasks = tasks;
         document.task_sessions = task_sessions;
         document.refresh_counts();
+        document.refresh_version();
         Ok(OfficeRead {
             document,
             environment_values_emptied: usize::try_from(

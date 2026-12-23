@@ -4,10 +4,8 @@
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
-  import { pickFolder } from "../../../core/api";
   import type { Project } from "../../agent";
   import type { NewTeam } from "../services/hierarchy-service";
   import type { FailureText } from "../state/hierarchy-controller";
@@ -34,9 +32,6 @@
   let name = $state("");
   // svelte-ignore state_referenced_locally
   let projectId = $state(initialProjectId ?? NO_PROJECT);
-  let leadName = $state("");
-  let leadCommand = $state("");
-  let leadWorkingFolder = $state("");
   let failure = $state<FailureText>(null);
 
   const projectOptions = $derived([
@@ -46,14 +41,8 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const team: NewTeam = {
-      name: name.trim(),
-      lead: { name: leadName.trim(), command: leadCommand.trim() },
-    };
+    const team: NewTeam = { name: name.trim() };
     if (projectId !== NO_PROJECT) team.project_id = projectId;
-    // Without a project the lead needs a folder of its own to start in.
-    if (leadWorkingFolder.trim() !== "")
-      team.lead.working_folder = leadWorkingFolder.trim();
     failure = await onsubmit(team);
     if (failure === null) onclose();
   }
@@ -62,7 +51,7 @@
 <Dialog title="New team" {onclose}>
   <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField
-      label="Team name"
+      label="Name"
       hint="Up to 64 characters, unique in the office."
       bind:value={name}
     />
@@ -71,18 +60,7 @@
       options={projectOptions}
       bind:value={projectId}
     />
-    <TextField label="Team lead name" bind:value={leadName} />
-    <TextField
-      label="Team lead command"
-      hint="The CLI program and its fixed arguments, for example claude."
-      bind:value={leadCommand}
-    />
-    <FolderField
-      label="Team lead working folder"
-      hint="An absolute path. Leave it empty to use the project folder."
-      {pickFolder}
-      bind:value={leadWorkingFolder}
-    />
+    <p class="text-ui text-mut">You add a lead and members after this.</p>
     {#if failure !== null}
       <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
     {/if}

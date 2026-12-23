@@ -193,7 +193,13 @@ export interface NewAgent {
   objective?: string;
   /** Left out for no persona (0068). */
   persona?: string;
+  /** The place in the tree; left out for an agent without a role (0002/FR-003). */
+  role?: NewAgentRole;
 }
+
+/** The `role` object of `agent.create`: the team gives the parent (0098). */
+export type NewAgentRole =
+  { kind: "ceo" } | { kind: "lead" | "member"; team_id: string };
 
 export const OBJECTIVE_MAX_CHARACTERS = 8192;
 export const OBJECTIVE_HINT = `The one job of the temp. It must not be blank and has at most ${OBJECTIVE_MAX_CHARACTERS.toLocaleString("en-US")} characters, on one line.`;

@@ -37,15 +37,7 @@ pub fn read_place_change(kind: &str, fields: &Fields) -> Result<PlaceChangeReque
                 ProjectId::from_uuid_text,
             )?,
         }),
-        TEAM_CHANGE_LEAD => Ok(PlaceChangeRequest::LeadChange {
-            team_id: required(fields, "team_id", TeamId::from_uuid_text)?,
-            new_lead_id: required(fields, "new_lead_id", AgentId::from_uuid_text)?,
-            old_lead_stays: fields
-                .get("old_lead_stays")
-                .and_then(Value::as_bool)
-                .ok_or("old_lead_stays must be true or false")?,
-            expected_lead_id: required(fields, "expected_lead_id", AgentId::from_uuid_text)?,
-        }),
+        TEAM_CHANGE_LEAD => read_lead_change(fields),
         TEAM_DELETE => Ok(PlaceChangeRequest::TeamDelete {
             team_id: required(fields, "team_id", TeamId::from_uuid_text)?,
             confirm: fields
@@ -96,6 +88,25 @@ fn nullable<T>(
             .map(Some)
             .ok_or_else(|| format!("{key} is not valid")),
     }
+}
+
+/// A team that showed no lead has no old one to keep or to let go, so the
+/// request may leave `old_lead_stays` out (0098).
+fn read_lead_change(fields: &Fields) -> Result<PlaceChangeRequest, String> {
+    let team_id = required(fields, "team_id", TeamId::from_uuid_text)?;
+    let new_lead_id = required(fields, "new_lead_id", AgentId::from_uuid_text)?;
+    let expected_lead_id = nullable(fields, "expected_lead_id", AgentId::from_uuid_text)?;
+    let old_lead_stays = match fields.get("old_lead_stays").and_then(Value::as_bool) {
+        Some(stays) => stays,
+        None if expected_lead_id.is_none() => true,
+        None => return Err("old_lead_stays must be true or false".to_owned()),
+    };
+    Ok(PlaceChangeRequest::LeadChange {
+        team_id,
+        new_lead_id,
+        old_lead_stays,
+        expected_lead_id,
+    })
 }
 
 /// `{ changed, kept_holds, covered_by }` (0040 contract).

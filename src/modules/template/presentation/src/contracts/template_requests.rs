@@ -139,10 +139,11 @@ impl ImportFields {
     }
 }
 
-/// The `place` of `template.create_agent`: the parent and the team.
+/// The `place` of `template.create_agent`: the team, and the parent when the
+/// client names it; without one the team gives it (0098).
 #[derive(Debug)]
 pub struct PlaceFields {
-    pub parent_agent_id: String,
+    pub parent_agent_id: Option<String>,
     pub team_id: String,
 }
 
@@ -157,7 +158,7 @@ impl PlaceFields {
         let fields = Fields(body);
         Ok(Self {
             parent_agent_id: fields
-                .required_text("parent_agent_id")
+                .optional_text("parent_agent_id")
                 .map_err(|reason| format!("{PLACE_FIELD}.{reason}"))?,
             team_id: fields
                 .required_text("team_id")

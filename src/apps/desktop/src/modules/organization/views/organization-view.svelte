@@ -29,7 +29,10 @@
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
   import OrganizationRowView from "../components/organization-row.svelte";
-  import type { PlaceRequest } from "../components/place-dialogs.svelte";
+  import type {
+    CreatedItem,
+    PlaceRequest,
+  } from "../components/place-dialogs.svelte";
   import RenameField from "../components/rename-field.svelte";
   import RowActionHost, {
     type RowActionSubject,
@@ -479,6 +482,17 @@
     await returnFocusTo(target ?? tabStopKey ?? restoredKey);
   }
 
+  /** A new team is the selected item, and focus goes to the row of the new
+   * team or agent, unless a search or filter hides it (0098). */
+  async function showCreated(item: CreatedItem): Promise<void> {
+    if (item.kind === "team") onselectplace({ kind: "team", id: item.id });
+    // The closed dialog gives focus back to the row or button first.
+    await tick();
+    await tick();
+    const key = `${item.kind}:${item.id}`;
+    if (parentByKey.has(key)) await returnFocusTo(key);
+  }
+
   // The inline rename of a project, a team, or an agent (FR-005).
   let renaming = $state<{ key: string; target: RenameTarget } | null>(null);
 
@@ -737,5 +751,6 @@
   returnFocus={returnFocusTo}
   {returnFocusToRestored}
   onresult={showPlaceResult}
+  oncreated={(item) => void showCreated(item)}
   onresultclear={() => (placeResult = null)}
 />

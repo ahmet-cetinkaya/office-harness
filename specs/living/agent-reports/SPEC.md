@@ -24,7 +24,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0015/FR-005 | 0020, 0059 | Change 0015, Requirements |
+| 0015/FR-005 | 0020, 0059, 0098 | Change 0015, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -89,7 +89,7 @@ Directives go down the tree (0002), and a parent can read its descendants' state
 - **0015/FR-002** (US1, US2): THE SYSTEM SHALL send an accepted report to the sender's parent as the tree is at the moment of the report, or to the person when the sender has no parent or marks the report for the person, and SHALL NOT take any input that names another agent as the report's receiver.
 - **0015/FR-003** (US3): WHEN the system accepts a report, THE SYSTEM SHALL replace each control character (C0, DEL, C1, including line breaks), escape code, and bidirectional format character in the text with its visible form, and SHALL use only the visible form in the parent's terminal, in Needs you, and in the action record.
 - **0015/FR-004** (US1): WHEN a report goes to a parent, THE SYSTEM SHALL type the report heading and the report text into the parent's terminal as one line, in the parent's queue together with its directives, under the rules of 0012/FR-001 to 0012/FR-005 as they apply to a directive whose target is the parent, and SHALL answer the sender that the report was submitted, waits with its place in the queue, or was left unsubmitted.
-- **0015/FR-005** (US1): IF the sender's parent is not running and is neither asleep nor going to sleep (0059/FR-001, 0059/FR-002), THEN THE SYSTEM SHALL refuse a report to it, say that the parent is not running, and record the refusal; IF a waiting report's sender is no longer a child of the report's parent, THEN THE SYSTEM SHALL withdraw it as 0012/FR-005 withdraws a directive whose target left the sender's subtree, EXCEPT a waiting report or end notice of a temp that the system ended, which stays in the queue. (modified by 0020, 0059)
+- **0015/FR-005** (US1): IF the sender's parent is not running and is neither asleep nor going to sleep (0059/FR-001, 0059/FR-002), THEN THE SYSTEM SHALL refuse a report to it, say that the parent is not running, and record the refusal; IF the agent that a waiting report was sent to is no longer above its sender in the tree, THEN THE SYSTEM SHALL withdraw it as 0012/FR-005 withdraws a directive whose target left the sender's subtree, EXCEPT a waiting report or end notice of a temp that the system ended, which stays in the queue. (modified by 0020, 0059, 0098)
 - **0015/FR-006** (US3): THE SYSTEM SHALL treat sending a report as an agent-made action under 0007: the office hold and an agent hold that covers the sender refuse it (0007/FR-002, 0007/FR-004), and a rate limit "reports sent by one agent", 5 per rolling 60 seconds by default, refuses a report beyond it (0007/FR-007), counts toward the automatic hold (0007/FR-008), and is changed by the user in the office settings like the other limits (0007/FR-009).
 - **0015/FR-007** (US2): WHEN the system accepts a report for the person, THE SYSTEM SHALL record it as an attention event of the sender, notify the owner with the sender's name and the report's kind as 0003/FR-006 (as modified) allows, and answer the sender that the report is in Needs you.
 - **0015/FR-008** (US2): WHILE an item in Needs you holds a report, THE SYSTEM SHALL keep showing that report on the item when later attention events change the item's latest event, and SHALL replace it only with the sender's next report for the person.
@@ -146,4 +146,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0014-subtree-status - 2026-11-23
 - 0015-upward-reports - 2026-11-23
 - 0055-answer-from-needs-you - 2026-12-16 - noted as the end of the A8 and Out of scope lines of 0015 only; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
+- 0098-simple-create-dialogs - 2026-12-23 - modified 0015/FR-005; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

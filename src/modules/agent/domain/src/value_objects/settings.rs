@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::errors::AgentError;
 
+use super::agent_language::AgentLanguage;
 use super::setup_state::parse_setup_state;
 
 const DEFAULT_QUIET_PERIOD_MS: u64 = 5_000;
@@ -244,6 +245,12 @@ pub struct Settings {
     pub terminal_appearance: String,
     /// The first-run setup wizard's record as JSON (0078); "" is not started.
     pub setup_state: String,
+    /// The tag of the language that the person picked for the agents (0099);
+    /// "" is the system language.
+    pub agent_language: String,
+    /// The tag of the system language that the last window reported (0099);
+    /// "" when it is not known or not in the list.
+    pub system_language: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,10 +283,12 @@ pub enum SettingKey {
     AgentsChangeStructure,
     LimitStructureChangesPerAgent,
     SetupState,
+    AgentLanguage,
+    SystemLanguage,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 30] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -308,6 +317,8 @@ impl SettingKey {
         Self::AgentsChangeStructure,
         Self::LimitStructureChangesPerAgent,
         Self::SetupState,
+        Self::AgentLanguage,
+        Self::SystemLanguage,
     ];
 
     #[must_use]
@@ -341,6 +352,8 @@ impl SettingKey {
             Self::AgentsChangeStructure => "agents_change_structure",
             Self::LimitStructureChangesPerAgent => "limit_structure_changes_per_agent",
             Self::SetupState => "setup_state",
+            Self::AgentLanguage => "agent_language",
+            Self::SystemLanguage => "system_language",
         }
     }
 
@@ -385,11 +398,21 @@ impl Default for Settings {
             code_editor: String::new(),
             terminal_appearance: String::new(),
             setup_state: String::new(),
+            agent_language: String::new(),
+            system_language: String::new(),
         }
     }
 }
 
 impl Settings {
+    /// The language that agents use with the person (0099): the picked one, or
+    /// the system language. `None` while neither is known.
+    #[must_use]
+    pub fn language_in_use(&self) -> Option<AgentLanguage> {
+        AgentLanguage::of_tag(&self.agent_language)
+            .or_else(|| AgentLanguage::of_tag(&self.system_language))
+    }
+
     /// The stored text of one setting.
     #[must_use]
     pub fn value_of(&self, key: SettingKey) -> String {
@@ -435,6 +458,8 @@ impl Settings {
             SettingKey::CodeEditor => self.code_editor.clone(),
             SettingKey::TerminalAppearance => self.terminal_appearance.clone(),
             SettingKey::SetupState => self.setup_state.clone(),
+            SettingKey::AgentLanguage => self.agent_language.clone(),
+            SettingKey::SystemLanguage => self.system_language.clone(),
         }
     }
 
@@ -447,7 +472,8 @@ impl Settings {
     /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`;
     /// `InvalidEditorCommand` or `TooLarge` for `code_editor`;
     /// `InvalidTerminalAppearance` or `TooLarge` for `terminal_appearance`;
-    /// `InvalidSetupState` or `TooLarge` for `setup_state`.
+    /// `InvalidSetupState` or `TooLarge` for `setup_state`;
+    /// `UnknownLanguage` for `agent_language` and `system_language`.
     pub fn set_from_text(&mut self, key: SettingKey, text: &str) -> Result<(), AgentError> {
         match key {
             SettingKey::QuietPeriodMs => self.quiet_period_ms = parse_positive(key, text)?,
@@ -470,6 +496,12 @@ impl Settings {
             }
             SettingKey::SetupState => {
                 self.setup_state = parse_setup_state(key, text)?;
+            }
+            SettingKey::AgentLanguage => {
+                self.agent_language = parse_language(key, text)?;
+            }
+            SettingKey::SystemLanguage => {
+                self.system_language = parse_language(key, text)?;
             }
             SettingKey::LimitDirectivesPerAgent => {
                 self.limit_directives_per_agent = parse_limit(key, text)?;
@@ -621,6 +653,18 @@ fn parse_switch(key: SettingKey, text: &str) -> Result<bool, AgentError> {
             field: key.as_str(),
         }),
     }
+}
+
+/// "" for none, or the tag of a language of the closed list.
+fn parse_language(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    AgentLanguage::of_tag(text)
+        .map(|language| language.tag().to_owned())
+        .ok_or(AgentError::UnknownLanguage {
+            field: key.as_str(),
+        })
 }
 
 fn parse_shortcut(key: SettingKey, text: &str) -> Result<String, AgentError> {

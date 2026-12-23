@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::format::{FORMAT_NAME, FORMAT_VERSION};
+use crate::format::{FORMAT_NAME, FORMAT_VERSION, TEAM_WITHOUT_LEAD_VERSION};
 use crate::links::Link;
 
 /// Unix milliseconds, the stored form of every time column.
@@ -48,6 +48,15 @@ impl OfficeDocument {
             tasks: Vec::new(),
             task_sessions: Vec::new(),
         }
+    }
+
+    /// Sets `version` to the oldest one that can carry the records.
+    pub fn refresh_version(&mut self) {
+        self.version = if self.teams.iter().any(|team| team.lead.is_none()) {
+            TEAM_WITHOUT_LEAD_VERSION
+        } else {
+            FORMAT_VERSION
+        };
     }
 
     /// Sets `counts` from the records that the document holds.
@@ -273,8 +282,8 @@ pub struct Team {
     pub name: String,
     pub project: Option<String>,
     /// A ref, never a `not_carried` link: a team whose lead the file lacks is
-    /// not written.
-    pub lead: String,
+    /// not written. `None` for a team that has no lead (0098).
+    pub lead: Option<String>,
     pub members: Vec<String>,
     pub created_at: UnixMillis,
 }

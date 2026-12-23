@@ -12,6 +12,7 @@
   import {
     agentRowName,
     countsText,
+    NO_LEAD_TEXT,
     ARCHIVED_STATUS_TEXT,
     ON_HOLD_MARK,
     PLACE_MARK,
@@ -213,6 +214,11 @@
         <span class={["truncate", isGroup ? "text-mut" : "font-medium"]}
           >{row.name}</span
         >
+        {#if row.hasNoLead}
+          <span class="shrink-0 whitespace-nowrap text-mut"
+            >{NO_LEAD_TEXT}{row.counts === null ? "" : ","}</span
+          >
+        {/if}
         {#if row.counts !== null}
           <span class="shrink-0 whitespace-nowrap text-mut"
             >{isGroup
