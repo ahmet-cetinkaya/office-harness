@@ -452,7 +452,13 @@
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else}
-    <div class="mx-auto max-w-6xl p-6">
+    <!-- The board takes the whole region: its columns share the width, and it
+      scrolls inside its own area. -->
+    <div
+      class={shownView === "tasks"
+        ? "flex min-h-0 flex-1 flex-col p-6"
+        : "mx-auto max-w-6xl p-6"}
+    >
       {#if shownView === "tasks"}
         <BoardView
           controller={panel.board}
