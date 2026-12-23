@@ -499,16 +499,19 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 
 ```text
 <data folder>/
-├── office.db            # SQLite, WAL mode
-├── token                # office token (access)
-├── server.json          # port, pid, protocol, version, start nonce
-├── server.lock          # held while the server runs
-├── server.log           # the server log
-├── secrets.key          # store key file, only where the OS keyring is not used (secret)
-├── secret-office-id     # names this office in the keyring (secret)
-├── output/<session>.log # capped recent output (terminal)
-├── hooks/               # office settings files of claude sessions, one for each session
-└── worktrees/           # own git worktrees of agents (agent)
+├── server.json              # port, pid, protocol, version, start nonce
+├── server.lock              # held while the server runs
+├── hooks/                   # office settings files of claude sessions, one for each session
+├── attachments/             # files attached to cards, each under its own id (board)
+├── bin/                     # copies of the server for the start at login
+├── worktrees/               # own git worktrees of agents (agent)
+└── private/                 # hidden from agent sessions where the system allows it (0080)
+    ├── office.db            # SQLite, WAL mode
+    ├── token                # office token (access)
+    ├── server.log           # the server log
+    ├── secrets.key          # store key file, only where the OS keyring is not used (secret)
+    ├── secret-office-id     # names this office in the keyring (secret)
+    └── output/<session>.log # capped recent output (terminal)
 ```
 
 - **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`; script 0002 adds the project, the assignee, the changer, and the revision) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
