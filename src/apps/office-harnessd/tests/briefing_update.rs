@@ -47,6 +47,23 @@ fn typing_cli(records: &Path, name: &str) -> String {
     )
 }
 
+/// A fake CLI that takes its input at Enter, writes it to `<name>.typed`, and
+/// clears the screen, as a real one empties its input line. The delivery sends
+/// Enter only when typing changed that line, so a text with the same end as
+/// the one before needs this one. It needs bash for `read -d`, and `cat` in
+/// front, because that `read` on a terminal turns Enter into a line feed.
+fn submitting_cli(records: &Path, name: &str) -> String {
+    format!(
+        r#"echo ready
+stty raw echo
+cat | bash -c 'while IFS= read -r -d "$(printf "\r")" text; do
+printf "%s\r" "$text" >> {}/{name}.typed
+printf "\033[2J\033[H"
+done'"#,
+        records.display()
+    )
+}
+
 fn typed(records: &Path, name: &str) -> String {
     fs::read_to_string(typed_path(records, name)).unwrap_or_default()
 }
@@ -276,5 +293,74 @@ async fn a_saved_custom_text_and_a_restore_each_reach_a_running_agent_once_and_a
     );
     assert!(save_took <= UPDATE_BOUND, "{save_took:?}");
     assert!(restore_took <= UPDATE_BOUND, "{restore_took:?}");
+    office.serving.stop().await;
+}
+
+/// The language line of 0099 for `language`.
+fn language_words(language: &str) -> String {
+    format!("Language: talk to the person in {language}:")
+}
+
+async fn given_briefing(client: &mut Client, agent_id: &str) -> String {
+    let answer = client
+        .ask("agent.briefing.get", json!({"agent_id": agent_id}))
+        .await;
+    answer["result"]["text"].as_str().expect("text").to_owned()
+}
+
+/// 0099 SC-002, SC-003, and an office that starts before the first window.
+#[tokio::test]
+async fn a_change_of_the_language_reaches_a_running_agent_once_and_a_stopped_one_at_its_start() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office
+        .clis
+        .add("claude", &submitting_cli(&records, "running"));
+    office
+        .clis
+        .add("codex", &submitting_cli(&records, "stopped"));
+    let mut client = office.client().await;
+    let running = client.create_agent(&office, "Ana", "claude", None).await;
+    let stopped = client.create_agent(&office, "Bo", "codex", None).await;
+    client.start(&running).await;
+    client.wait_for_status(&running, "waiting_for_input").await;
+    let before_a_window = given_briefing(&mut client, &running).await;
+    assert!(!before_a_window.contains("Language: "), "{before_a_window}");
+
+    // The first window reports the system language.
+    client.set_setting("system_language", "tr").await;
+    let turkish = language_words("Turkish");
+    typed_within(&records, "running", &turkish, Instant::now()).await;
+    tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+
+    let changed_at = Instant::now();
+    client.set_setting("agent_language", "de").await;
+    let german = language_words("German");
+    let took = typed_within(&records, "running", &german, changed_at).await;
+    assert!(took <= UPDATE_BOUND, "{took:?}");
+
+    // The same values again, and another system language under a pick.
+    client.set_setting("agent_language", "de").await;
+    client.set_setting("system_language", "tr").await;
+    client.set_setting("system_language", "fr").await;
+    tokio::time::sleep(QUIET_SPAN).await;
+    let all_typed = typed(&records, "running");
+    assert_eq!(all_typed.matches("Language: ").count(), 2, "{all_typed}");
+    assert_eq!(waiting_entries(&mut client, &running).await, 0);
+
+    client.start(&stopped).await;
+    client.wait_for_status(&stopped, "waiting_for_input").await;
+    let at_start = given_briefing(&mut client, &stopped).await;
+    assert!(at_start.contains(&german), "{at_start}");
+
+    // Back to the system language.
+    client.set_setting("agent_language", "").await;
+    typed_within(
+        &records,
+        "running",
+        &language_words("French"),
+        Instant::now(),
+    )
+    .await;
     office.serving.stop().await;
 }

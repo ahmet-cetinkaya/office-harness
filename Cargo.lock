@@ -3457,6 +3457,7 @@ dependencies = [
  "notification-presentation",
  "private-fs",
  "rusqlite",
+ "same-file",
  "schedule-application",
  "schedule-domain",
  "schedule-infrastructure",

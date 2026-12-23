@@ -142,6 +142,14 @@ To change the guide, choose "Edit". A dialog says that a wrong edit can make eve
 
 A saved or reset guide reaches each running CEO within seconds and each new CEO at its start. "Reset to default" asks for a confirmation and is off while the guide is the default. When a new version of the app brings a newer default guide, a custom guide stays and the card says "A newer default guide exists", with "Read it" to show the new text. The backup of the office does not carry a custom guide: a restored office has the default guide until you save yours again.
 
+## Agent language
+
+The "Agent language" card is in the "Agents" group of the "Settings" view. It sets the language that your agents use when they talk to you: in their replies, and in their questions and reports for you. Code, commit messages, and documents follow the rules of the project.
+
+"System language" is the default: the window tells the office the language of your system each time it connects. Pick another language from the list and choose "Save" to change it. The card names the language in use. When your system language is not one of the 30 languages of the list, the agents get no language until you pick one.
+
+Each running agent gets a briefing update after a change, which takes one turn of it. A stopped agent gets the language at its next start. If you ask an agent for another language, it uses that one. A program that is not a known CLI gets no briefing, so it gets no language either. An office backup does not hold the language.
+
 ## Office token and private files
 
 The "Security" group of the "Settings" view has the Office token card. "Regenerate token…" replaces the office token after a confirmation. One line under the summary of the card says the state of the private files: "Private files: hidden from agent file reads" while every running session is hidden, "Private files: no agent session is running" while no session runs, and "Private files: agents on this machine can read them" with the reason while a running session started not hidden or the move of the private files did not finish. When the app cannot read the state, the line says so and the card shows "Retry". The line covers the private files, not the store key in the OS keyring: a session can still ask the keyring for that key. The page [Private files and agent sessions](operations.md#private-files-and-agent-sessions) tells what the line covers.

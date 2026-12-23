@@ -122,6 +122,7 @@ fn facts_named(name: &str) -> BriefingFacts {
             agent_token: "TOKEN".to_owned(),
             server_file: "SERVER".to_owned(),
         },
+        language: None,
     }
 }
 
