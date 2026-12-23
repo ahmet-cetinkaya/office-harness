@@ -25,7 +25,7 @@ Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: small).
 - [x] No `[NEEDS CLARIFICATION]` marker.
 - [x] No vague words and no placeholders.
 - [x] Terminology is consistent: "question", "question keys", "run", "answer key", "over".
-- [x] Size: one capability (`directive-delivery`), 2 added and 1 modified `FR-###`, within the small-spec limit of 3.
+- [x] Size: one capability (`directive-delivery`), 2 added and 1 modified `FR-###` (and 1 modified `SC-###`), within the small-spec limit of 3.
 
 ## Notes
 
@@ -34,8 +34,13 @@ Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: small).
 
 Hostile-reader pass, two rounds. Gaps found and closed:
 
-- A session can turn late between an arrow and the digit after it, which left two possible ends for one question. Terms: a question that began with an ask ends only with a report.
+- A session can turn late while its question is open, which left two possible ends for one question. Terms: a question that began with an ask ends only with a report.
 - A new permission ask could be read as the same question. Terms: it is a report, so it ends one question and opens the next.
 - Keys after Enter in the same question could be read as a new run. Terms and Edge cases: Enter makes the run no answer key, so they count as today.
 - Two questions on the screen within 1 second could be read as two runs. Edge cases: they are one question, as in 0093.
 - "Two or more characters are never sent" was too wide, because each of several questions can leave one character. A2: the limit holds per question.
+
+Independent review, 2026-12-23. Gaps found and closed:
+
+- Arrows and Tab can bring back or complete a whole line, so one of them could let a whole prompt go. Terms: an answer key is exactly one key, a printable character or Escape; SC-002 has the two cases.
+- 0012/SC-008 was named as preserved although A2 breaks its wording. It is MODIFIED now, and PB-1 names only what stays.
