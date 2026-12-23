@@ -2,13 +2,17 @@
 
 //! The repositories as the stores that the agent use cases declare.
 
+use std::collections::HashMap;
+
 use agent_application::common::errors::{ApplicationError, PortError};
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CeoGuideStore, FinishedTempStore, GivenBriefingStore, ProjectStore,
-    SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite, TaskStore,
+    SessionNameStore, SessionProcessStore, SessionStore, SettingsStore, SystemPromptWrite,
+    TaskStore,
 };
 use agent_application::common::models::{
-    GivenBriefing, ProcessKind, SessionProcess, StoredCeoGuide, StoredProcess,
+    GivenBriefing, ProcessKind, SessionNameChange, SessionNameWrite, SessionProcess,
+    StoredCeoGuide, StoredProcess, StoredSessionName,
 };
 use agent_domain::entities::{
     AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, FinishedTemp, Project, Session, Task,
@@ -24,8 +28,8 @@ use kernel::{AgentId, Timestamp};
 
 use crate::persistence::{
     AdditionsRepository, AgentRepository, CeoGuideRepository, FinishedTempRepository,
-    GivenBriefingRepository, PersistenceError, ProjectRepository, SessionProcessRepository,
-    SessionRepository, SettingsRepository, TaskRepository,
+    GivenBriefingRepository, PersistenceError, ProjectRepository, SessionNameRepository,
+    SessionProcessRepository, SessionRepository, SettingsRepository, TaskRepository,
 };
 
 impl From<PersistenceError> for PortError {
@@ -297,6 +301,31 @@ impl SessionStore for SessionRepository {
         at: Timestamp,
     ) -> Result<bool, PortError> {
         Ok(Self::end_running(self, agent_id, result, at)?)
+    }
+}
+
+impl SessionNameStore for SessionNameRepository {
+    fn name_of(&self, run_id: SessionId) -> Result<Option<StoredSessionName>, PortError> {
+        Ok(self.name_of(run_id)?)
+    }
+
+    fn names_of_agent(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<HashMap<SessionId, StoredSessionName>, PortError> {
+        Ok(self.names_of_agent(agent_id)?)
+    }
+
+    fn rename(
+        &self,
+        run_id: SessionId,
+        change: &SessionNameChange,
+    ) -> Result<SessionNameWrite, PortError> {
+        Ok(self.rename(run_id, change)?)
+    }
+
+    fn mark_in_cli(&self, run_id: SessionId, shown: &str) -> Result<bool, PortError> {
+        Ok(self.mark_in_cli(run_id, shown)?)
     }
 }
 

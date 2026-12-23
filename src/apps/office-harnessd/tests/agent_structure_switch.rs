@@ -21,9 +21,9 @@ const SWITCH: &str = "agents_change_structure";
 const SWITCH_OFF_REASON: &str = "the person switched off agent changes of the office structure";
 const NEW_COMMAND: &str = "new-cli --distinct-flag";
 /// The requests of the protocol: the read, the seven structure changes, the
-/// seven confirmed requests, the own change, the continue and the session
-/// list, and the list of confirmations.
-const PROTOCOL_REQUESTS: usize = 19;
+/// seven confirmed requests, the own change, the continue, the session list
+/// and the rename of a session, and the list of confirmations.
+const PROTOCOL_REQUESTS: usize = 20;
 
 /// A running CEO over a stopped lead, whose request names the agents of the
 /// office.
@@ -99,6 +99,10 @@ fn protocol_requests(fixture: &Fixture) -> Vec<(&'static str, Value)> {
         ),
         ("agent.resume", json!({"agent_id": lead})),
         ("session.list", json!({"agent_id": lead})),
+        (
+            "session.rename",
+            json!({"agent_id": lead, "name": "Fix login"}),
+        ),
         ("confirmation.list", json!({})),
     ]
 }

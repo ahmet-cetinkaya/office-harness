@@ -129,9 +129,16 @@ impl TaskSessionStores {
         shown_text: &str,
     ) {
         let shown = kept_in_office.is_none();
-        self.change_task_session(check.task_session_id, |task_session| {
-            task_session.name_in_cli = shown;
+        let settled = self.change_task_session(check.task_session_id, |task_session| {
+            if task_session.session_name == check.expected {
+                task_session.name_in_cli = shown;
+            }
         });
+        // Renamed since the check began (0102): the check is about the first
+        // name, so it says nothing about the new one.
+        if settled.is_some_and(|task_session| task_session.session_name != check.expected) {
+            return;
+        }
         let (action, outcome) = if shown {
             (AgentAction::TaskSessionNamed, shown_text)
         } else {

@@ -9,6 +9,7 @@ pub mod delete_project;
 pub mod end_session;
 pub mod interrupt_agents;
 pub mod rename_project;
+pub mod rename_session;
 pub mod restore_system_prompt;
 pub mod resume_agent;
 pub mod set_expert_mode;

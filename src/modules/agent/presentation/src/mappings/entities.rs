@@ -317,24 +317,27 @@ pub fn session_json(view: &SessionView) -> Value {
 
 /// One `session.list` line: a run as `session_json` shows it, and for a run
 /// that holds a task session the fields of that task session, with its start
-/// as `started_at` (0052 D14).
+/// as `started_at` (0052 D14). A session with a name has it and whether the
+/// CLI shows it (0102/FR-004).
 #[must_use]
 pub fn session_line_json(line: &SessionLine) -> Value {
     let mut body = session_json(&line.view);
     if let Some(task) = &line.task {
         add_task_session_fields(&mut body, task);
     }
+    if let Some(name) = &line.name.name {
+        body["session_name"] = json!(name);
+        body["name_in_cli"] = json!(line.name.is_in_cli);
+    }
     body
 }
 
 fn add_task_session_fields(body: &mut Value, task: &TaskSessionLine) {
     let task_session = &task.task_session;
-    body["session_name"] = json!(task_session.session_name);
     body["task_id"] = json!(task_session.task_id);
     body["task_name"] = json!(task.task_name);
     body["started_at"] = json!(task_session.started_at.as_unix_millis());
     body["last_used_at"] = json!(task_session.last_used_at.as_unix_millis());
-    body["name_in_cli"] = json!(task_session.name_in_cli);
     body["can_reopen"] = json!(task_session.can_reopen);
 }
 

@@ -9,7 +9,7 @@ use kernel::AgentId;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
-    AgentStore, CliAdapter, CliAdapters, ProjectStore, SessionStore, TaskStore,
+    AgentStore, CliAdapter, CliAdapters, ProjectStore, SessionNameStore, SessionStore, TaskStore,
 };
 use crate::common::lookup::require_agent;
 use crate::common::models::{SessionLine, SessionView};
@@ -25,6 +25,7 @@ pub struct ListSessionsHandler {
     sessions: Arc<dyn SessionStore>,
     adapters: Arc<dyn CliAdapters>,
     tasks: Arc<dyn TaskStore>,
+    names: Arc<dyn SessionNameStore>,
 }
 
 impl ListSessionsHandler {
@@ -35,6 +36,7 @@ impl ListSessionsHandler {
         sessions: Arc<dyn SessionStore>,
         adapters: Arc<dyn CliAdapters>,
         tasks: Arc<dyn TaskStore>,
+        names: Arc<dyn SessionNameStore>,
     ) -> Self {
         Self {
             agents,
@@ -42,6 +44,7 @@ impl ListSessionsHandler {
             sessions,
             adapters,
             tasks,
+            names,
         }
     }
 
@@ -52,6 +55,7 @@ impl ListSessionsHandler {
         let agent = require_agent(&*self.agents, agent_id)?;
         let adapter = adapter_of(&*self.adapters, &agent.command)?;
         let origin = SessionOrigin::current(&*self.projects, &agent)?;
+        let mut names = self.names.names_of_agent(agent_id)?;
         let mut listed_task_sessions = HashSet::new();
         let mut lines = Vec::new();
         for session in self.sessions.list_for_agent(agent_id)? {
@@ -66,9 +70,17 @@ impl ListSessionsHandler {
                 Some(id) => Some(task_session_line(&*self.tasks, id)?),
                 None => None,
             };
+            // The name of a task session is on its own line, not on a run of
+            // it that never started.
+            let holds_name = task.is_some() || session.task_session_id.is_none();
+            let name = names
+                .remove(&session.id)
+                .filter(|_| holds_name)
+                .unwrap_or_default();
             lines.push(SessionLine {
                 view: view_of(session, &*adapter, &origin),
                 task,
+                name,
             });
         }
         Ok(lines)

@@ -11,6 +11,7 @@ mod given_briefing;
 mod office_action_entry;
 mod session_command;
 mod session_line;
+mod session_name;
 mod session_process;
 mod session_view;
 mod sign_in;
@@ -33,6 +34,7 @@ pub use session_command::{
     SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
 };
 pub use session_line::{SessionLine, TaskSessionLine};
+pub use session_name::{SessionNameChange, SessionNameWrite, StoredSessionName};
 pub use session_process::{
     ProbeError, ProcessKind, SessionProcess, StoredProcess, SweepOutcome, SweepSummary,
 };

@@ -27,6 +27,8 @@ pub enum AgentAction {
     Wake,
     /// The office ended a temp agent and removed it (0020).
     End,
+    /// The person, a CEO, or a team lead renamed the current session (0102).
+    SessionRename,
     /// The person dismissed the finished entry of an ended temp (0020).
     Dismiss,
     /// An agent changed a schedule of its subtree (0035).
