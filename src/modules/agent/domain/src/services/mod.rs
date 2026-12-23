@@ -22,7 +22,7 @@ pub use file_rules::{
     MAX_SUBJECT_CHARS, RelativePath, is_binary, is_secret_looking,
 };
 pub use model_options::{
-    ChosenOption, ModelChoice, has_only_model_options, read_model_choice, without_model_options,
+    ChosenOption, ModelChoice, has_only_neutral_options, read_model_choice, without_model_options,
 };
 pub use references::{
     FileReference, MESSAGE_MAX_CHARS, MessageRefusal, ReferenceForm, ReferenceSide,

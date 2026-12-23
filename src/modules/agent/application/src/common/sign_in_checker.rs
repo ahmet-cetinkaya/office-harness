@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_domain::entities::Agent;
-use agent_domain::services::{has_only_model_options, program_stem};
+use agent_domain::services::{has_only_neutral_options, program_stem};
 use agent_domain::value_objects::OfficeAdditions;
 
 use crate::common::command_line::split_command;
@@ -31,6 +31,7 @@ pub struct SignInChecker {
 struct PlannedCheck {
     sign_in: SignIn,
     command: StatusCommand,
+    has_model_options: bool,
     run: StatusRun,
 }
 
@@ -108,6 +109,7 @@ impl SignInChecker {
         Ok(Some(PlannedCheck {
             sign_in,
             command,
+            has_model_options: !fixed_arguments.is_empty(),
             run: StatusRun {
                 program,
                 arguments: command
@@ -129,7 +131,10 @@ impl SignInChecker {
             SignInAnswer::SignedIn | SignInAnswer::NotChecked => SignInDecision::GoOn(None),
             SignInAnswer::NotSignedIn { line } => SignInDecision::Refused(not_signed_in_reason(
                 &planned.sign_in,
-                NotSignedInSource::StatusCommand(&planned.command),
+                NotSignedInSource::StatusCommand {
+                    command: &planned.command,
+                    has_model_options: planned.has_model_options,
+                },
                 &line,
             )),
             SignInAnswer::NoAnswer(reason) => SignInDecision::GoOn(Some(no_answer_note(&reason))),
@@ -137,11 +142,12 @@ impl SignInChecker {
     }
 }
 
-/// Whether the arguments hold more than a choice of the model or the level,
-/// so the status command could judge the start wrongly (0019/FR-010).
+/// Whether the arguments hold more than a level and a model of the CLI's own
+/// service, so the status command could judge the start wrongly
+/// (0019/FR-010).
 #[must_use]
 pub fn has_other_arguments(program: &str, fixed_arguments: &[String]) -> bool {
-    !has_only_model_options(&program_stem(program).unwrap_or_default(), fixed_arguments)
+    !has_only_neutral_options(&program_stem(program).unwrap_or_default(), fixed_arguments)
 }
 
 /// The office additions' variables that have a value, as name and value.

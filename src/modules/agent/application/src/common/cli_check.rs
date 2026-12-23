@@ -146,7 +146,10 @@ impl CliCheck {
                 &program,
                 Some(not_signed_in_reason_at_setup(
                     &sign_in,
-                    NotSignedInSource::StatusCommand(&status),
+                    NotSignedInSource::StatusCommand {
+                        command: &status,
+                        has_model_options: !fixed_arguments.is_empty(),
+                    },
                     &line,
                 )),
             ),
