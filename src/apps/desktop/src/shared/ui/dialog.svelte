@@ -4,14 +4,17 @@
 
   interface Props {
     title: string;
-    onclose: () => void;
+    /** Left out for a dialog that only its own actions end: it has no Close
+     * button, and Escape does nothing (0078 D8). */
+    onclose?: () => void;
     /** Takes focus when the dialog opens. Without it the first control does. */
     initialFocus?: HTMLElement | null;
     /** Takes the first focus on the title, for a dialog that is a page to
      * read (0090/FR-003). */
     isTitleFocused?: boolean;
-    /** "wide" is for a dialog that holds a working view, such as a file tree. */
-    size?: "normal" | "wide";
+    /** "large" is for a dialog of several steps; "wide" is for one that holds
+     * a working view, such as a file tree. */
+    size?: "normal" | "large" | "wide";
     /** Shown in the place of the title while the person changes it; the title
      * stays the name of the dialog. */
     titleField?: Snippet;
@@ -35,6 +38,7 @@
   // A wide dialog takes the full height, so its panes scroll inside it.
   const SIZE_CLASS = {
     normal: "w-[min(32rem,calc(100vw-2rem))]",
+    large: "w-[min(44rem,calc(100vw-2rem))]",
     wide: "h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]",
   };
   const CLOSE_ICON_PATH = "M5 5l10 10M15 5L5 15";
@@ -48,6 +52,11 @@
   let heading = $state<HTMLHeadingElement | null>(null);
   /** True while the body scrolls and holds no control (0045/FR-010). */
   let isBodyFocusable = $state(false);
+
+  /** Puts focus on the title again, for a dialog whose page changes. */
+  export function focusTitle(): void {
+    heading?.focus();
+  }
 
   function firstControl(): HTMLElement | null {
     return body?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
@@ -94,7 +103,13 @@
 
   function closeOnEscape(event: Event): void {
     event.preventDefault();
-    onclose();
+    onclose?.();
+  }
+
+  // Chromium closes a dialog on the second Escape even when each `cancel`
+  // was refused, so the key itself is refused here.
+  function refuseEscape(event: KeyboardEvent): void {
+    if (event.key === "Escape" && onclose === undefined) event.preventDefault();
   }
 </script>
 
@@ -104,17 +119,20 @@ the whole dialog scrolls as one (0045/FR-003). -->
   bind:this={dialog}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
+  onkeydown={refuseEscape}
   class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 text-fg`}
 >
   <div class="flex h-full max-h-[calc(100dvh-2rem-2px)] flex-col">
     <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
+      <!-- The title takes focus only by script and takes no input, so it has no
+      focus mark, which would look like a field; each control keeps its mark. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <h2
         bind:this={heading}
         id={titleId}
         tabindex={isTitleFocused ? -1 : undefined}
         class={titleField === undefined
-          ? "flex-1 text-[17px] font-[650] [overflow-wrap:anywhere]"
+          ? "flex-1 text-[17px] outline-none! font-[650] [overflow-wrap:anywhere]"
           : "sr-only"}
       >
         {title}
@@ -123,21 +141,23 @@ the whole dialog scrolls as one (0045/FR-003). -->
         <div class="flex-1">{@render titleField()}</div>
       {/if}
       {@render titleAction?.()}
-      <button
-        type="button"
-        class="-mt-0.5 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-mut hover:bg-s2 hover:text-fg"
-        onclick={onclose}
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          class="h-4 w-4 fill-none stroke-current stroke-[1.8]"
-          stroke-linecap="round"
+      {#if onclose !== undefined}
+        <button
+          type="button"
+          class="-mt-0.5 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-mut hover:bg-s2 hover:text-fg"
+          onclick={onclose}
         >
-          <path d={CLOSE_ICON_PATH} />
-        </svg>
-        <span class="sr-only">Close</span>
-      </button>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            class="h-4 w-4 fill-none stroke-current stroke-[1.8]"
+            stroke-linecap="round"
+          >
+            <path d={CLOSE_ICON_PATH} />
+          </svg>
+          <span class="sr-only">Close</span>
+        </button>
+      {/if}
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div

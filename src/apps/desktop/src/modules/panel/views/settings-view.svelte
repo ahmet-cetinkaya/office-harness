@@ -10,6 +10,7 @@
   import { OfficeLightSection } from "../../office-light";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
+  import { SetupGuideCard } from "../../setup-wizard";
   import { IdleSleepSection } from "../../sleep";
   import { TerminalSection } from "../../terminal";
   import { ThemeChoiceSection } from "../../theme-choice";
@@ -109,6 +110,7 @@
 {/snippet}
 
 {#snippet agentsGroup()}
+  <SetupGuideCard controller={store.setup} />
   <CeoGuideSection controller={store.ceoGuide} />
   <IdleSleepSection controller={store.sleep} />
   <HookStatusSection controller={store.hookStatus} />

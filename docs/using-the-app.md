@@ -3,7 +3,7 @@
 ## First use
 
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
-2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
+2. The app connects to the server. A new office shows the setup of the next section. If you skip it, open the Organization view, which shows "The office is empty", and choose "Create the first agent".
 3. Enter a name, a command, and a working folder. You can also choose a project.
    - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Pi, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
    - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
@@ -109,9 +109,23 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 
 **Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
+## Set up a new office
+
+A new, empty office shows a welcome and then five steps above the Office view:
+
+1. **Command line.** Pick the CLI that your agents run and choose "Check". "Next" turns on when the CLI is found and signed in, or when the office cannot check the sign-in. If the CLI is not signed in, sign in to it in your own terminal and choose "Check again". The check starts no session.
+2. **CEO.** Enter the name and the working folder of the CEO. "Start the CEO when setup ends" is on by default.
+3. **Project and team.** Both are optional. A team needs a project and the name of its lead. "Skip this step" creates nothing.
+4. **Look.** Pick the theme and the app icon color.
+5. **Done.** The step shows what the setup made. "Open the Office view" ends the setup and starts the CEO.
+
+"Skip setup" closes the setup in any step. It keeps what the setup made and starts nothing. If you close the app or lose the connection instead, the setup shows again at the same step with your values, and it creates nothing twice.
+
+The "Setup guide" card in the "Agents" group of the "Settings" view shows the state of the setup. It offers "Start setup", "Continue setup", or "Run setup again". In an office that has a CEO, the setup keeps that CEO and makes no second one.
+
 ## CEO guide
 
-The "CEO guide" card is the first card of the "Agents" group of the "Settings" view. The guide is the system prompt of each CEO agent, the first text of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A CEO with a system prompt of its own gets that text in place of the guide. A team lead, a member, and a temporary agent get no guide; each gets the text of its own role. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
+The "CEO guide" card is in the "Agents" group of the "Settings" view. The guide is the system prompt of each CEO agent, the first text of its briefing: what the office is, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. A CEO with a system prompt of its own gets that text in place of the guide. A team lead, a member, and a temporary agent get no guide; each gets the text of its own role. The card shows the source of the text ("Default" or "Custom") and its length, and the text is read-only.
 
 To change the guide, choose "Edit". A dialog says that a wrong edit can make every CEO misread the office. The text becomes editable only after "I understand, edit", and the approval ends when you save or cancel, so the next edit asks again. A custom guide has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. "Save" is off while the text breaks a rule, and the card names the rule. The office hides a stored secret value in the guide as `[secret NAME]`.
 

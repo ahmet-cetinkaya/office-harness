@@ -39,6 +39,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 - A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
 - A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent in the new agent form or in its Settings tab, and read the briefing that the agent got in its Details tab. The agent can ask the office who it is.
+- A welcome and a five-step setup on the first start of an empty office: it checks your CLI and its sign-in, creates the CEO, and offers a first project and team and the look of the app. You can skip it, come back to it at the same step, and open it again from the "Setup guide" card in Settings.
 
 ### Changed
 

@@ -6,6 +6,7 @@ export {
 } from "./state/office.store.svelte";
 export { createCountdownClock } from "./state/countdown-clock.svelte";
 export { default as KeepAwakeSwitch } from "./components/keep-awake-switch.svelte";
+export { default as CommandField } from "./components/command-field.svelte";
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
 export { default as AgentDetails } from "./components/agent-details.svelte";
 export { default as BriefingSection } from "./components/briefing-section.svelte";
@@ -55,7 +56,7 @@ export {
   readPendingChange,
   type PendingChange,
 } from "./models/pending-change";
-export { programOf } from "./models/command-preset";
+export { DEFAULT_PRESET, programOf } from "./models/command-preset";
 export {
   archiveFailure,
   restoreFailure,

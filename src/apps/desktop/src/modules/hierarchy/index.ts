@@ -6,6 +6,7 @@ export {
   type HierarchyController,
   type PlaceChangeOutcome,
 } from "./state/hierarchy-controller";
+export { createHierarchyService } from "./services/hierarchy-service";
 export type {
   CoveredAgent,
   KeptHold,

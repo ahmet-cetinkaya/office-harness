@@ -113,6 +113,26 @@ pub fn quoted_line(line: &str) -> String {
 /// (FR-007). `line` must already be a quoted line.
 #[must_use]
 pub fn not_signed_in_reason(sign_in: &SignIn, source: NotSignedInSource<'_>, line: &str) -> String {
+    not_signed_in_text(sign_in, source, "start the agent again", line)
+}
+
+/// The same reason in the first-run setup, where no agent exists yet, so it
+/// ends with the button of that step (0078/FR-003).
+#[must_use]
+pub fn not_signed_in_reason_at_setup(
+    sign_in: &SignIn,
+    source: NotSignedInSource<'_>,
+    line: &str,
+) -> String {
+    not_signed_in_text(sign_in, source, "choose \"Check again\"", line)
+}
+
+fn not_signed_in_text(
+    sign_in: &SignIn,
+    source: NotSignedInSource<'_>,
+    next_step: &str,
+    line: &str,
+) -> String {
     let cli = sign_in.cli;
     let found = match source {
         NotSignedInSource::StatusCommand(command) => {
@@ -122,7 +142,7 @@ pub fn not_signed_in_reason(sign_in: &SignIn, source: NotSignedInSource<'_>, lin
     };
     format!(
         "{cli} is not signed in: {found}. Sign in to {cli} in your own terminal, \
-         then start the agent again. It showed: {line}"
+         then {next_step}. It showed: {line}"
     )
 }
 
