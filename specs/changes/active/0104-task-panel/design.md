@@ -18,6 +18,22 @@ A new store, `modules/board/state/card-page-state.ts`, created once beside the b
 
 The description and its controls are one group. On `focusout` the store saves only when, one tick later, `document.activeElement` is outside the group. A switch to another program leaves the active element in place, so it saves nothing.
 
+Every control of the group (Save, Undo changes, Try again, Copy text, the three choices) cancels `pointerdown`, as `editor-toolbar.svelte` does. A WebKit view does not focus a clicked button: without this, focus would fall to the page and save the text before "Undo changes" runs. The browser tests run in Chromium, which focuses buttons, so they check that `pointerdown` is cancelled, and the built app is checked too.
+
+## The version a text was seen at
+
+The store keeps, for each typed title and description, the text and the card version that it started from. The version moves forward only when a change that the person makes in this window is kept, and the text of the card still equals the starting text (0029/FR-005 as modified). A change by an agent or another window never moves it, so that save is refused and the person chooses.
+
+A title that was refused for a change by another is marked, and only Enter sends it again (0090/FR-013).
+
+## The question
+
+`card-leave-question` is a confirmation dialog, mounted once in `app.svelte` outside the window layout and the lost-connection page, together with the listener for `office://close-requested`. It shows from every view and without a connection.
+
+## File drops
+
+`tauri.conf.json` sets `dragDropEnabled: false`: with the framework's own drop handler on, the page gets no file drop. `app.svelte` then cancels every file drag that no drop target took (`dropEffect = "none"`), so a drop beside the card page attaches nothing and opens nothing. The navigation guard stays the second line.
+
 ## Closing the app window
 
 The Rust side holds the window, so a page that does not respond can never make it impossible to close. The page does not use `onCloseRequested`: with that listener the framework blocks every close and only the page can end the window.
@@ -45,4 +61,4 @@ One handler in the card page takes Escape and Alt+PageUp/PageDown. It acts only 
 
 ## Components
 
-`card-page.svelte` (932 lines) is split: `card-top-bar`, `card-title`, `card-properties`, `card-description`, `card-leave-question`, and the existing comment, attachment, and activity sections. The page no longer uses `Dialog`.
+`card-page.svelte` (932 lines) is split: `card-top-bar`, `card-title`, `card-properties`, `card-description`, and the existing comment, attachment, and activity sections; `card-leave-question` stands outside the page (above). The page no longer uses `Dialog`.
