@@ -58,8 +58,9 @@ async function openSite(
 function folderReads(page: Page): Promise<number> {
   return page.evaluate(
     () =>
-      window.__mockCore.calls.filter((call) => call.args.kind === "files.list")
-        .length,
+      window.__mockCore.calls.filter(
+        (call) => call.args.kind === "agent.files.list",
+      ).length,
   );
 }
 
