@@ -7,7 +7,7 @@ Checked on 2026-12-23 against `SPEC.md` (status `draft`, shape `full`).
 - [x] Every `FR-###` has an EARS form, `SHALL`, and a user story, and every `SC-###` is a count.
 - [x] States, accessibility, and edge cases (concurrent, archived, no project, old wizard values, hold) are listed.
 - [x] `PRESERVED`: 5. Assumptions: A1 to A7. `[NEEDS CLARIFICATION]` markers: 0.
-- [ ] Size: 4 new and 15 changed `FR-###`, over ten. The split and the reason to keep it whole are under Out of scope.
+- [ ] Size: 4 new and 16 changed `FR-###`, over ten. The split and the reason to keep it whole are under Out of scope.
 - [x] The changed entries were copied from the living specs by a script, and only the 0098 clauses were added.
 
 ## Hostile-reader pass

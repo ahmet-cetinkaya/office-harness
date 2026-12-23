@@ -30,7 +30,7 @@ First the server learns that a team can have no lead: in the domain, in the stor
 - **D3, empty lead in SQL:** a comparison `NOT IN` with an empty lead is neither true nor false and would hide the team. Each query on the column gets an explicit `IS NULL` branch, and a test for each: active list, archived list, delete with a lead, rename, project delete refusal. A team without a lead is always in the active list.
 - **D4, a lead arrives:** placing a lead in a team without one sets the column, makes every member its child, and writes the kept holds of 0040/FR-006, in one transaction under the tree exclusion. Create, Make lead, and a template go through it. Archived members keep their stored parent, and `member_place` in `restore.rs` asks `parent_in_team` at the restore instead of comparing it.
 - **D5, a CEO arrives:** `adopt_parentless_leads` becomes `adopt_parentless_places` and also takes members without a parent whose team has no lead.
-- **D14, waiting reports:** the check in `send_directive_handler.rs` that the sender is a child of the receiver becomes "the receiver is above the sender", read from the tree. It needs no mark on the entry, so it also holds after a restart. Directives already use the subtree.
+- **D14, waiting reports:** the check in `send_directive_handler.rs` that the sender is a child of the receiver becomes "the receiver is above the sender", read from the tree. It needs no mark on the entry, so it also holds after a restart, where the start of the server uses the same check (0063/FR-002). Directives already use the subtree.
 - **D6, requests:** `team.create` takes `lead` as optional, and `lead_agent_id` stays refused for agents. `agent.create` takes `role {kind: "lead" | "member", team_id}`; for a member the team gives the parent. A `parent_agent_id` as today still works. A second lead is refused with its name, before the agent is made.
 - **D7, reach:** an agent request on a team without a lead passes only for a CEO, with the CEO itself as the hold target. One helper replaces both finders by lead.
 - **D8, wire:** `lead` is `null` in `hierarchy.tree`, `structure.read`, and the answer of `team.create` for such a team. `agent.whoami` gives the parent as the lead, as it does today for a lead.
@@ -47,7 +47,7 @@ In: the requirements of the spec. Out: its Out of scope list, and a team templat
 
 ## Tasks
 
-### T1: The office can hold a team without a lead (D1 to D5, D9, D14; 0002/FR-001, 0002/FR-002, 0015/FR-005, 0040/PB-2, 0044/FR-006)
+### T1: The office can hold a team without a lead (D1 to D5, D9, D14; 0002/FR-001, 0002/FR-002, 0015/FR-005, 0063/FR-002, 0040/PB-2, 0044/FR-006)
 
 Files: the hierarchy domain, application, and infrastructure; `backup_store.rs`, `backup_mapping/hierarchy.rs`, `backup_rules/teams.rs`, `backup_rules/tree.rs`, `records.rs`, `codec.rs`. **Acceptance:** unit tests for every rule of D1, D4, and D5; a migration test on a filled table; the D3 tests; archive and restore of a CEO over such a team; a member made before any CEO, adopted by a new one, archived, and restored; SC-008; the four import cases of SC-006 and a stored example file of the new version beside the old one; a waiting report that stays when a lead arrives and one that is withdrawn when its receiver is no longer above the sender; an office without such a team writes the old format version. All old tests of these modules pass without a change of what they expect.
 
@@ -75,7 +75,7 @@ The desktop app in a scratch home with stub CLIs: project, team, member, lead, t
 |---|---|---|
 | FR-001, FR-002, SC-001, SC-002 | T3 | organization and agent form browser specs |
 | FR-003 | T3 | tree unit tests, organization and office browser specs |
-| FR-004, 0015/FR-005, SC-003 | T1, T2 | rule tests, queue tests, server test |
+| FR-004, 0015/FR-005, 0063/FR-002, SC-003 | T1, T2 | rule tests, queue tests, server test |
 | 0005/FR-003, 0075/FR-003, 0075/SC-008, 0075/A6 | T3 | office browser specs, floor menu tests |
 | 0002/FR-001, 0002/FR-002, 0040/PB-2, SC-004 | T1, T2 | rule tests, server test |
 | 0002/FR-008, 0074/FR-002, SC-005 | T2 | `agent_structure` server tests |
