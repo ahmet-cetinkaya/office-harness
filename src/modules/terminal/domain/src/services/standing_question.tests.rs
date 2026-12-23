@@ -126,3 +126,52 @@ fn a_new_line_counts_from_the_last_change_of_the_screen() {
         Some(Shown)
     );
 }
+
+#[test]
+fn a_gap_under_a_second_keeps_the_number_of_the_question() {
+    let mut screens = Screens::new();
+    assert_eq!(screens.question.number(), 0);
+    screens.show(&["● 1. A"], 300);
+    assert_eq!(screens.question.number(), 1);
+    screens.show(&[], 800).show(&["● 1. X"], 300);
+    assert_eq!(screens.question.number(), 1);
+    assert!(!screens.question.is_over(screens.now));
+}
+
+#[test]
+fn a_question_that_never_stood_is_over_after_a_second_and_the_next_one_counts() {
+    let mut screens = Screens::new();
+    screens.show(&["● 1. A"], 300).show(&[], 800);
+    assert!(!screens.question.is_over(screens.now));
+    screens.show(&[], 300);
+    assert!(screens.question.is_over(screens.now));
+    assert_eq!(screens.question.number(), 1);
+    screens.show(&["● 1. A"], 100);
+    assert_eq!(screens.question.number(), 2);
+    assert_eq!(screens.changes, []);
+}
+
+#[test]
+fn a_late_look_at_a_line_that_stayed_is_the_same_question() {
+    let start = Instant::now();
+    let mut question = StandingQuestion::new(QUIET);
+    question.count_at(true, start);
+    question.count_at(true, start + GONE_AFTER * 3);
+    assert_eq!(question.number(), 1);
+}
+
+#[test]
+fn a_look_for_the_count_alone_moves_no_event() {
+    let start = Instant::now();
+    let mut question = StandingQuestion::new(QUIET);
+    let line = || vec!["[y/N]".to_owned()];
+    assert_eq!(question.observe(line(), start, start), None);
+    assert_eq!(question.observe(line(), start, start + QUIET), Some(Shown));
+    question.count_at(true, start + QUIET + GONE_AFTER / 2);
+    question.count_at(false, start + QUIET + GONE_AFTER);
+    assert!(!question.is_over(start + QUIET + GONE_AFTER));
+    assert_eq!(
+        question.observe(Vec::new(), start, start + QUIET + GONE_AFTER),
+        Some(Gone)
+    );
+}
