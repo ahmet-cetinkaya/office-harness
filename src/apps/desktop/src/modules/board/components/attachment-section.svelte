@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick } from "svelte";
-  import Button from "$shared/ui/button.svelte";
   import type { Attachment } from "../models/attachment";
   import { createAttachmentCopies } from "../services/attachment-copies";
   import type { BoardController } from "../state/board-controller";
@@ -59,13 +58,14 @@
   }
 </script>
 
-<section class="flex flex-col gap-3" aria-labelledby="{uid}-heading">
-  <h3 id="{uid}-heading" class="text-base font-semibold text-fg">
-    Attachments
-  </h3>
+<section
+  class="flex flex-col gap-2 border-t border-hair pt-3"
+  aria-labelledby="{uid}-heading"
+>
+  <h3 id="{uid}-heading" class="text-xs font-semibold text-mut">Attachments</h3>
   <AttachmentList {controller} {copies} {attachments} onRemove={remove} />
   <UploadNotices {uploadingCount} {failures} />
-  <div class="flex flex-wrap items-center gap-2">
+  <div>
     <input
       bind:this={picker}
       type="file"
@@ -74,9 +74,12 @@
       aria-label="Files to attach"
       onchange={addPicked}
     />
-    <Button bind:element={addButton} variant="secondary" onclick={pick}
-      >Add files</Button
+    <button
+      bind:this={addButton}
+      type="button"
+      title={HINT_TEXT}
+      class="min-h-6 rounded-md px-1.5 text-xs text-mut hover:bg-s2 hover:text-fg"
+      onclick={pick}>Attach</button
     >
-    <span class="text-ui text-mut">{HINT_TEXT}</span>
   </div>
 </section>

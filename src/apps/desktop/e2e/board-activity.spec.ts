@@ -78,7 +78,7 @@ test("Activity holds the 5 entries of the card newest first, and the body entry 
 
   await card.getByLabel("Add a comment").click();
   await page.keyboard.type("Remove me");
-  await card.getByRole("button", { name: "Post comment" }).click();
+  await card.getByRole("button", { name: "Comment", exact: true }).click();
   await card.getByRole("button", { name: "Delete comment by You" }).click();
 
   await expect(entriesOf(card)).toHaveCount(5, {

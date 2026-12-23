@@ -60,7 +60,7 @@ test("a comment whose answer comes after a view change shows once and leaves no 
   await box.click();
   await page.keyboard.type("Posted once.");
   await page.evaluate(() => window.__mockCore.board.delayNext(1500));
-  await card.getByRole("button", { name: "Post comment" }).click();
+  await card.getByRole("button", { name: "Comment", exact: true }).click();
 
   await openView(page, "Organization");
   await openView(page, "Tasks");

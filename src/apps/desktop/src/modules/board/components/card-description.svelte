@@ -149,8 +149,11 @@
   }
 </script>
 
-<section aria-labelledby={labelId}>
-  <h3 id={labelId} class="text-base font-semibold text-fg">Description</h3>
+<section
+  class="flex flex-col gap-2 border-t border-hair pt-3"
+  aria-labelledby={labelId}
+>
+  <h3 id={labelId} class="text-xs font-semibold text-mut">Description</h3>
   <!-- The group takes a click and keyboard focus to start writing, with no
     Edit step. Its keys are those of the editor inside it. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

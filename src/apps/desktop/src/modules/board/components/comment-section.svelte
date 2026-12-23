@@ -84,8 +84,11 @@
   }
 </script>
 
-<section class="flex flex-col gap-3" aria-labelledby="{uid}-heading">
-  <h3 id="{uid}-heading" class="text-base font-semibold text-fg">Comments</h3>
+<section
+  class="flex flex-col gap-2 border-t border-hair pt-3"
+  aria-labelledby="{uid}-heading"
+>
+  <h3 id="{uid}-heading" class="text-xs font-semibold text-mut">Comments</h3>
   <CommentList
     {comments}
     onEdit={edit}
@@ -107,7 +110,7 @@
   <div bind:this={boxArea}>
     <CommentBox
       label="Add a comment"
-      submitLabel="Post comment"
+      submitLabel="Comment"
       failureLead="The comment was not posted."
       onSubmit={(text) => post(text)}
       isPostingOff={isCapReached}

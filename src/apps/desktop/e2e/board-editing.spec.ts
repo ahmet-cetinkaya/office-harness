@@ -401,7 +401,11 @@ test("10 edits and 10 deletes each reach the live region with the title and the 
   // The running icon that the app sets once at launch (0071) can land late.
   expect(
     kinds.filter(
-      (kind) => !kind.startsWith("board.") && kind !== "set_app_icon",
+      (kind) =>
+        !kind.startsWith("board.") &&
+        kind !== "set_app_icon" &&
+        // Typed text is reported to the shell (0104/FR-010).
+        kind !== "set_unsaved_text",
     ),
   ).toEqual([]);
   expect(await keptCards(page)).toHaveLength(0);

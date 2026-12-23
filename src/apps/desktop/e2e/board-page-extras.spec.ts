@@ -413,7 +413,9 @@ test("Edit on a second comment keeps the text typed in the first (0090/FR-007)",
   const card = await openCard(page, TITLE);
   for (const text of ["first", "second"]) {
     await typeComment(card, text);
-    await card.getByRole("button", { name: "Post comment" }).press("Enter");
+    await card
+      .getByRole("button", { name: "Comment", exact: true })
+      .press("Enter");
     await expect(
       card.locator("[data-part=comment]").filter({ hasText: text }),
     ).toBeVisible();
@@ -443,7 +445,9 @@ async function postThenMoveOn(
     (ms) => window.__mockCore.board.delayAnswerNext(ms),
     SLOW_ANSWER_MS,
   );
-  await card.getByRole("button", { name: "Post comment" }).press("Enter");
+  await card
+    .getByRole("button", { name: "Comment", exact: true })
+    .press("Enter");
   await whileSending(card.getByRole("button", { name: "Edit comment by You" }));
   const newBox = card.getByRole("textbox", { name: "Add a comment" });
   await expect(newBox).toHaveText("");
@@ -783,9 +787,7 @@ test("@ offers the agents by the typed letters, and the posted comment keeps the
   const card = await openCard(page, TITLE);
   const agents = card.getByRole("listbox", { name: "Agents" });
 
-  await expect(
-    card.getByRole("button", { name: "Bold" }).first(),
-  ).toBeEnabled();
+  await expect(commentBoxOf(card)).toBeEditable();
   await commentBoxOf(card).focus();
   await page.keyboard.type("ask @");
   await expect(agents.getByRole("option")).toHaveText(["Ada", "Bob"]);
@@ -806,7 +808,9 @@ test("@ offers the agents by the typed letters, and the posted comment keeps the
     "@Ada",
   ]);
   await page.keyboard.type("now");
-  await card.getByRole("button", { name: "Post comment" }).press("Enter");
+  await card
+    .getByRole("button", { name: "Comment", exact: true })
+    .press("Enter");
 
   const comment = card.locator("[data-part=comment]");
   await expect(comment.locator("[data-part=mention]")).toHaveText([
@@ -830,9 +834,7 @@ test("Escape closes the list of agents and keeps the typed text and the page (00
   const card = await openCard(page, TITLE);
   const agents = card.getByRole("listbox", { name: "Agents" });
 
-  await expect(
-    card.getByRole("button", { name: "Bold" }).first(),
-  ).toBeEnabled();
+  await expect(commentBoxOf(card)).toBeEditable();
   await commentBoxOf(card).focus();
   await page.keyboard.type("me@host @a");
   await expect(agents).toBeVisible();
@@ -870,9 +872,7 @@ test("the page with its toolbar, its lists, and a mention has no serious accessi
     },
   ]);
   const card = await openCard(page, TITLE);
-  await expect(
-    card.getByRole("button", { name: "Bold" }).first(),
-  ).toBeEnabled();
+  await expect(commentBoxOf(card)).toBeEditable();
   await commentBoxOf(card).focus();
   await page.keyboard.type("@");
   await expect(card.getByRole("listbox", { name: "Agents" })).toBeVisible();

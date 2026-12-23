@@ -122,6 +122,15 @@
     typedText = markdown ?? openedText;
   }
 
+  const isNewComment = $derived(onCancel === undefined);
+
+  function handleKeys(event: KeyboardEvent): void {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isPostingOff) void send();
+  }
+
   function failureMessage(outcome: {
     message: string;
     isNotConfirmed: boolean;
@@ -153,19 +162,30 @@
   }
 </script>
 
+<!-- A new comment is one quiet line until it has focus or text. The keys are
+  those of the editor inside it. -->
 <div
+  role="presentation"
   class="flex flex-col gap-2"
   data-part="comment-box"
   data-box-id={boxId}
+  data-quiet={isNewComment && !hasDraft && !isPostingOff && failure === null
+    ? ""
+    : undefined}
   bind:this={boxElement}
+  onkeydowncapture={handleKeys}
 >
-  <span id={labelId} class="text-ui font-semibold text-fg">{label}</span>
+  <span
+    id={labelId}
+    class={isNewComment ? "sr-only" : "text-ui font-semibold text-fg"}
+    >{label}</span
+  >
   {#key editorKey}
     <MarkdownEditor
       markdown={openedText}
       {labelId}
       errorId={failure === null ? undefined : failureId}
-      placeholder="Write a comment"
+      placeholder={isNewComment ? label : "Write a comment"}
       isCompact
       isFocusedOnOpen={isFocusedOnOpen || isFocusedAfterPost}
       isReadOnly={isSending || isSendingElsewhere}
@@ -180,7 +200,12 @@
   {#if failure !== null}
     <FailureMessage lead={failureLead} message={failure} id={failureId} />
   {/if}
-  <div class="flex gap-2">
+  <div
+    role="presentation"
+    class="flex gap-2"
+    data-part="comment-submit"
+    onpointerdown={(event) => event.preventDefault()}
+  >
     <Button
       disabled={isSending || isSendingElsewhere || isPostingOff}
       onclick={() => void send()}
