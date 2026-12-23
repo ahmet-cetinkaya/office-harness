@@ -225,6 +225,7 @@ test("a title or a note that breaks a rule is refused 5 of 5 with the field and 
     } else {
       await expect(field).toHaveText(refusal.shown ?? refusal.text);
       await dialog.getByRole("button", { name: "Undo changes" }).click();
+      await expect(field).toBeFocused();
     }
   }
   expect(await sentFields(page, "board.update")).toHaveLength(refusals.length);

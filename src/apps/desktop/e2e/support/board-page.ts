@@ -302,10 +302,11 @@ export async function expectCardRead(card: Locator): Promise<void> {
 
 /** Starts writing in the description and waits for the editor. */
 export async function startDescription(card: Locator): Promise<void> {
-  await descriptionOf(card).focus();
-  await expect(
-    card.getByRole("textbox", { name: "Description" }),
-  ).toBeFocused();
+  const editor = card.getByRole("textbox", { name: "Description" });
+  // Focus on the group of an open editor would take the caret out of it.
+  if (await editor.isVisible()) await editor.focus();
+  else await descriptionOf(card).focus();
+  await expect(editor).toBeFocused();
 }
 
 /** Saves the description when it is changed, then leaves it, so that it shows
