@@ -195,6 +195,10 @@ describe("the levels of Codex (0103/FR-005)", () => {
   test("a model without a level and a missing list are said", () => {
     expect(levelNotes(codex("-m c"))).toEqual(["c has no thinking level."]);
     expect(levelNotes(codex("", NOT_ASKED))[0]).toContain("is known yet");
+    const asking = { ...NOT_ASKED, isAsking: true };
+    expect(levelNotes(codex("", asking))).toEqual([
+      "Asking codex for its models.",
+    ]);
     const failed = { ...NOT_ASKED, failure: "not_found" };
     expect(levelNotes(codex("", failed))[0]).toStartWith(
       "codex was not found.",

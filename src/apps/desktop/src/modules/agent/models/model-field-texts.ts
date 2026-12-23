@@ -191,6 +191,7 @@ function levelSourceNote(
 
 function unknownLevelsNote(program: string, listing: ModelListing): string {
   const state = listingText(program, listing);
+  if (listing.isAsking) return `${state}.`;
   return state === ""
     ? `No model list of ${program} is known yet. Open this list to ask ${program} for its levels.`
     : `${state} No model list of ${program} is known, so its levels are not known. Type one in the arguments.`;

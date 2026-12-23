@@ -182,13 +182,6 @@ struct Wiring {
     ceo_guide: CeoGuideService,
 }
 
-fn action_log_of(connection: &SharedConnection, terminal: &TerminalServices) -> Arc<dyn ActionLog> {
-    Arc::new(RedactingActionLog::new(
-        Arc::new(ActionRepository::new(connection.handle())),
-        Arc::clone(&terminal.redactor),
-    ))
-}
-
 /// The recorder of the processes of each session; its probe knows the shim
 /// steps, so it records the program of the session, not a step (0080 D7).
 fn process_recorder_of(
