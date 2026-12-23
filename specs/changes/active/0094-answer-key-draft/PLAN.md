@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0094-answer-key-draft/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 ---
 
 # Plan: An answer key is not a half-typed line (0094)

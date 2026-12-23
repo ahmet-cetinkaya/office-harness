@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: directive-delivery
 supersedes: 0012/FR-002, 0012/SC-008
-approved_by:
-approved_at:
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 ---
 
 # 0094: An answer key is not a half-typed line

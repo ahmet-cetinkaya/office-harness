@@ -1,6 +1,6 @@
 # Requirements checklist: 0094
 
-Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: small).
+Checked on 2026-12-23 against `SPEC.md` (status at the check: draft, shape: small).
 
 ## Content quality
 
