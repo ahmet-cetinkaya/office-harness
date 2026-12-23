@@ -134,3 +134,17 @@ describe("Rendered or Source (US3/S5, PB-2)", () => {
     expect(nextPreviewView("rendered", "Enter")).toBeNull();
   });
 });
+
+describe("link elements", () => {
+  test("never reach the frame as link elements", () => {
+    const html = `<link rel="dns-prefetch" href="//a.test"><LINK
+rel=preconnect href=//b.test></link>`;
+
+    for (const frameDocument of [
+      htmlPreviewDocument(html),
+      markdownPreviewDocument(html),
+    ]) {
+      expect(frameDocument).not.toMatch(/<\/?link[\s/>]/i);
+    }
+  });
+});

@@ -3,14 +3,12 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
-    createFrameRedraws,
     hasPreviewChoice,
     htmlPreviewDocument,
     INITIAL_PREVIEW_VIEW,
     LIVE_INTERVAL_MS,
     markdownPreviewDocument,
     nextPreviewView,
-    PREVIEW_SANDBOX,
     PREVIEW_VIEW_GROUP_NAME,
     PREVIEW_VIEWS,
     previewViewLabel,
@@ -35,6 +33,7 @@
   } from "../models/file-view";
   import type { FilePreviewState } from "../state/file-preview.svelte";
   import LineTable from "./line-table.svelte";
+  import PreviewFrame from "./preview-frame.svelte";
 
   interface Props {
     /** Kept by the shell while the tab stays open, so a reveal lasts (0039 A1). */
@@ -99,23 +98,6 @@
     view = target;
     const radios = viewGroup?.querySelectorAll<HTMLElement>('[role="radio"]');
     radios?.[PREVIEW_VIEWS.indexOf(target)]?.focus();
-  }
-
-  // A link that names its own frame as target leaves the file: the app's
-  // policy stops the load, so the frame is drawn again from the file.
-  let frameGeneration = $state(0);
-  const loadedFrames = new WeakSet<Element>();
-
-  const mayRedrawFrame = createFrameRedraws();
-
-  function onFrameLoad(frame: Element): void {
-    if (!loadedFrames.has(frame)) {
-      loadedFrames.add(frame);
-      return;
-    }
-    if (frameDocument !== null && mayRedrawFrame(frameDocument)) {
-      frameGeneration += 1;
-    }
   }
 
   // The live preview: the tab mounts while it shows, so only a shown tab
@@ -195,16 +177,11 @@
   {:else if preview.text === ""}
     <p role="status" class="text-mut">{EMPTY_FILE_TEXT}</p>
   {:else if frameDocument !== null}
-    {#key `${frameGeneration}:${frameDocument}`}
-      <iframe
-        onload={(event) => onFrameLoad(event.currentTarget)}
-        title={`Preview of ${visibleLine(name)}`}
-        sandbox={PREVIEW_SANDBOX}
-        referrerpolicy="no-referrer"
-        srcdoc={frameDocument}
-        class="min-h-[60vh] w-full flex-1 rounded-md border border-hair"
-      ></iframe>
-    {/key}
+    <PreviewFrame
+      {frameDocument}
+      title={`Preview of ${visibleLine(name)}`}
+      frameClass="min-h-[60vh] w-full flex-1 rounded-md border border-hair"
+    />
   {:else}
     <LineTable
       {rows}

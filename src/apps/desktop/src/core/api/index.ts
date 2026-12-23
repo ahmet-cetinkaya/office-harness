@@ -20,6 +20,7 @@ export {
   onCloseRequested,
   setUnsavedText,
 } from "./app-window-close";
+export { hasDrawingNote, setDrawingNote } from "./drawing-notes";
 export {
   createTauriCoreClient,
   openAttachmentCopy,

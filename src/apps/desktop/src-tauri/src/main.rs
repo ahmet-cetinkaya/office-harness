@@ -11,6 +11,7 @@ mod channels;
 mod code_editor;
 mod commands;
 mod connection;
+mod drawing_notes;
 mod navigation_guard;
 mod office_files;
 mod office_transfer;
@@ -76,6 +77,8 @@ fn main() {
             window_close::set_unsaved_text,
             window_close::confirm_close_question,
             window_close::close_window,
+            drawing_notes::set_drawing_note,
+            drawing_notes::has_drawing_note,
         ])
         .build(tauri::generate_context!());
     match result {

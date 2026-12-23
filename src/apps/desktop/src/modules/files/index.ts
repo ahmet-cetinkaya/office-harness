@@ -2,6 +2,8 @@
 
 export { default as FileBrowser } from "./components/file-browser.svelte";
 export { default as FilePreview } from "./components/file-preview.svelte";
+export { default as PreviewFrame } from "./components/preview-frame.svelte";
+
 export { default as FileIcon } from "./components/file-icon.svelte";
 export { createFileViewService } from "./services/file-view-service";
 export {
