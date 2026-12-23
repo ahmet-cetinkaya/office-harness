@@ -81,12 +81,12 @@ Depends: T3.
 ### T7 Keys, focus, board, drops (FR-004, FR-005, FR-006, FR-007, FR-012, FR-013, 0090/FR-016, 0033/FR-001)
 
 Mark the open card, focus rules, region order, Escape order, one announcer, agent changes in place, file and card drops, `dragDropEnabled: false` with the window-wide file drop guard.
-Accept: SC-003, SC-009, SC-010, SC-011, SC-012, SC-013; on the built app, a real file dropped on the panel is attached, and one dropped beside it changes nothing.
+Accept: SC-003, SC-009, SC-010, SC-011, SC-012, SC-013; on the built app, a real file dropped on the panel is attached, and one dropped beside it changes nothing. This fixes a promise of 0090 (FR-010, drop to attach) that the app did not keep, and the QA report says so. If a real file drag cannot be driven, the report says so and the check goes to the hands-on list of the owner.
 Depends: T4, T6.
 
 ### T8 Old tests, living specs, review (ship step)
 
-The board e2e files use a `cardPage(page, title)` helper for the region; no assertion is dropped without its replacement. Living specs folded, `docs/ARCHITECTURE.md` updated if it names the card dialog, screenshots of both forms in both themes checked against the approved mockup, QA report. `task-page` holds 16 requirements today (its other four lines with an id are deviation notes); the fold adds 13, so 29, within the limit of 30. The fold stays under 400 lines, or the ship step proposes a split first.
+The board e2e files use a `cardPage(page, title)` helper for the region; no assertion is dropped without its replacement. Living specs folded, `docs/ARCHITECTURE.md` updated if it names the card dialog, screenshots of both forms in both themes checked against the approved mockup, QA report. `task-page` holds 16 requirements today (its other four lines with an id are deviation notes); the fold adds 13, so 29, within the limit of 30. The fold stays under 400 lines. If it passes either limit, split first: a new capability `task-writing` takes 0090/FR-004, FR-005, FR-006, FR-013, FR-014, FR-015 and 0104/FR-008 to FR-011.
 Accept: the touched e2e files pass on port 4173, and the full Playwright run of CI has no failure that the base branch does not have.
 Depends: T1 to T7.
 

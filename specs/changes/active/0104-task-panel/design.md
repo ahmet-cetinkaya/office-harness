@@ -32,7 +32,7 @@ A title that was refused for a change by another is marked, and only Enter sends
 
 ## File drops
 
-`tauri.conf.json` sets `dragDropEnabled: false`: with the framework's own drop handler on, the page gets no file drop. `app.svelte` then cancels every file drag that no drop target took (`dropEffect = "none"`), so a drop beside the card page attaches nothing and opens nothing. The navigation guard stays the second line.
+`tauri.conf.json` sets `dragDropEnabled: false`: with the framework's own drop handler on, the page gets no file drop, so the drop to attach of 0090 never worked in the app; this fixes it. Nothing in the app listens for the native drop event. `app.svelte` then cancels every file drag that no drop target took (`dropEffect = "none"`), so a drop beside the card page attaches nothing and opens nothing. The navigation guard stays the second line.
 
 ## Closing the app window
 
