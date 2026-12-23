@@ -14,6 +14,7 @@ mod unix_cases {
     use tempfile::TempDir;
 
     use super::super::*;
+    use crate::bridges::attachment_copy_folder::{COPY_FOLDER_NOT_MADE, COPY_FOLDER_UNSAFE};
 
     const PIPE_ANSWER_LIMIT: Duration = Duration::from_secs(2);
 
@@ -290,6 +291,178 @@ mod unix_cases {
         }
     }
 
+    /// `swap` runs once the working folder is open.
+    fn swapping(swap: &dyn Fn()) -> CopySteps<'_> {
+        CopySteps {
+            after_open: swap,
+            while_making: &|| {},
+        }
+    }
+
+    /// `step` runs after each step of making the copy folder.
+    fn copy_with_steps(folders: &Folders, step: &dyn Fn()) -> Result<FolderCopy, String> {
+        create_copy_between(
+            folders.working.path(),
+            &guard_of(folders.data.path()),
+            "id-a.txt",
+            &CopySteps {
+                after_open: &|| {},
+                while_making: step,
+            },
+        )
+    }
+
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .expect("folder")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_copy_folder_appears_with_its_gitignore_or_not_at_all_after_every_step() {
+        let folders = folders();
+        let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
+        let seen = std::cell::RefCell::new(Vec::new());
+
+        copy_with_steps(&folders, &|| {
+            let text = copy_folder
+                .exists()
+                .then(|| fs::read(copy_folder.join(".gitignore")).expect("gitignore"));
+            seen.borrow_mut().push(text);
+        })
+        .expect("copy");
+
+        let seen = seen.into_inner();
+        assert!(seen.len() > 3, "{seen:?}");
+        assert_eq!(seen.last(), Some(&Some(b"*\n".to_vec())));
+        assert!(
+            seen[..seen.len() - 1].iter().all(Option::is_none),
+            "{seen:?}"
+        );
+        assert_eq!(names_in(folders.working.path()), [COPY_FOLDER_NAME]);
+    }
+
+    #[test]
+    fn a_copy_folder_that_was_there_keeps_its_files_with_and_without_a_gitignore() {
+        for own_gitignore in [None, Some("!*.txt\n")] {
+            let folders = folders();
+            let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
+            fs::create_dir(&copy_folder).expect("folder");
+            fs::write(copy_folder.join("mine.txt"), "mine").expect("file");
+            if let Some(text) = own_gitignore {
+                fs::write(copy_folder.join(".gitignore"), text).expect("gitignore");
+            }
+
+            copy_in(&folders, "id-a.txt").expect("copy");
+
+            let kept = fs::read_to_string(copy_folder.join(".gitignore")).ok();
+            assert_eq!(kept.as_deref(), own_gitignore);
+            assert_eq!(
+                fs::read(copy_folder.join("mine.txt")).expect("file"),
+                b"mine"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_folder_that_appears_while_the_copy_folder_is_made_is_not_replaced() {
+        use std::os::unix::fs::MetadataExt;
+
+        let folders = folders();
+        let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
+        let own_folder = std::cell::Cell::new(None);
+
+        copy_with_steps(&folders, &|| {
+            if own_folder.get().is_none() {
+                fs::create_dir(&copy_folder).expect("the folder of the person");
+                own_folder.set(Some(fs::metadata(&copy_folder).expect("metadata").ino()));
+            }
+        })
+        .expect("copy");
+
+        let now = fs::metadata(&copy_folder).expect("metadata").ino();
+        assert_eq!(own_folder.get(), Some(now));
+        assert_eq!(names_in(&copy_folder), ["id-a.txt"]);
+        assert_eq!(names_in(folders.working.path()), [COPY_FOLDER_NAME]);
+    }
+
+    #[test]
+    fn a_link_that_appears_while_the_copy_folder_is_made_is_refused() {
+        let folders = folders();
+        let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
+
+        let result = copy_with_steps(&folders, &|| {
+            let _ = symlink(folders.outside.path(), &copy_folder);
+        });
+
+        assert_eq!(result.err().as_deref(), Some(COPY_FOLDER_UNSAFE));
+        assert_eq!(files_under(folders.outside.path()), Vec::<PathBuf>::new());
+        assert_eq!(names_in(folders.working.path()), [COPY_FOLDER_NAME]);
+    }
+
+    #[test]
+    fn a_gitignore_that_cannot_be_written_leaves_no_folder_and_no_copy() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folders = folders();
+
+        let result = copy_with_steps(&folders, &|| {
+            for name in names_in(folders.working.path()) {
+                let unfinished = folders.working.path().join(name);
+                fs::set_permissions(unfinished, fs::Permissions::from_mode(0o500)).expect("mode");
+            }
+        });
+
+        assert_eq!(result.err().as_deref(), Some(COPY_FOLDER_NOT_MADE));
+        assert_eq!(names_in(folders.working.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn two_first_copies_at_the_same_time_share_one_complete_copy_folder() {
+        let folders = folders();
+        let both = std::sync::Barrier::new(2);
+
+        std::thread::scope(|scope| {
+            for name in ["id-a.txt", "id-b.txt"] {
+                let (folders, both) = (&folders, &both);
+                scope.spawn(move || {
+                    both.wait();
+                    copy_in(folders, name).expect("copy");
+                });
+            }
+        });
+
+        let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
+        assert_eq!(
+            names_in(&copy_folder),
+            [".gitignore", "id-a.txt", "id-b.txt"]
+        );
+        assert_eq!(names_in(folders.working.path()), [COPY_FOLDER_NAME]);
+    }
+
+    #[test]
+    fn a_working_folder_moved_into_the_data_folder_gets_no_copy_folder() {
+        let folders = folders();
+        let parent = tempfile::tempdir().expect("parent");
+        let working = parent.path().join("work");
+        fs::create_dir(&working).expect("work");
+        let inside = folders.data.path().join("work");
+
+        let result = create_copy_between(
+            &working,
+            &guard_of(folders.data.path()),
+            "id-a.txt",
+            &swapping(&|| fs::rename(&working, &inside).expect("move")),
+        );
+
+        assert_eq!(result.err().as_deref(), Some(IN_DATA_FOLDER));
+        assert_eq!(names_in(&inside), Vec::<String>::new());
+    }
+
     #[test]
     fn a_copy_is_made_in_the_copy_folder_with_its_path_and_mode_0600() {
         use std::os::unix::fs::PermissionsExt;
@@ -388,9 +561,9 @@ mod unix_cases {
             folders.working.path(),
             &guard_of(folders.data.path()),
             "id-a.txt",
-            &|| {
+            &swapping(&|| {
                 symlink(&outside, &copy_folder).expect("link");
-            },
+            }),
         );
 
         assert_eq!(result.err().as_deref(), Some(COPY_FOLDER_UNSAFE));
@@ -410,10 +583,10 @@ mod unix_cases {
             &working,
             &guard_of(folders.data.path()),
             "id-a.txt",
-            &|| {
+            &swapping(&|| {
                 fs::rename(&working, &moved).expect("move");
                 symlink(&outside, &working).expect("link");
-            },
+            }),
         )
         .expect("the copy is made in the folder that was opened");
         copy.write_all(b"bytes").expect("write");
@@ -434,7 +607,7 @@ mod unix_cases {
         copy.discard();
 
         let copy_folder = folders.working.path().join(COPY_FOLDER_NAME);
-        assert_eq!(files_under(&copy_folder), Vec::<PathBuf>::new());
+        assert_eq!(names_in(&copy_folder), [".gitignore"]);
     }
 
     #[test]
@@ -483,7 +656,7 @@ mod unix_cases {
 
         assert_eq!(open_under(&own, &guard, "f.txt"), Ok(3));
         assert_eq!(open_under(&inner, &guard, "f.txt"), Ok(3));
-        assert!(create_copy_between(&inner, &guard, "id-a.txt", &|| {}).is_ok());
+        assert!(create_copy_between(&inner, &guard, "id-a.txt", &swapping(&|| {})).is_ok());
         assert_eq!(
             open_under(&data.join("worktrees/repo"), &guard, "own/f.txt"),
             closed()
@@ -684,6 +857,43 @@ mod windows_cases {
         }
 
         assert!(open(working.path(), "j/o.txt").is_err());
+    }
+
+    #[test]
+    fn the_copy_folder_appears_complete_and_an_empty_folder_there_is_not_replaced() {
+        let data = tempfile::tempdir().expect("data");
+        let working = tempfile::tempdir().expect("working");
+        let copy_folder = working.path().join(COPY_FOLDER_NAME);
+        let copy = |step: &dyn Fn()| {
+            create_copy_between(
+                working.path(),
+                &guard_elsewhere(&data),
+                "id-a.txt",
+                &CopySteps {
+                    after_open: &|| {},
+                    while_making: step,
+                },
+            )
+            .map(drop)
+        };
+
+        copy(&|| {
+            if copy_folder.exists() {
+                let text = fs::read(copy_folder.join(".gitignore")).expect("gitignore");
+                assert_eq!(text, b"*\n");
+            }
+        })
+        .expect("copy");
+        assert!(copy_folder.join(".gitignore").exists());
+        fs::remove_dir_all(&copy_folder).expect("remove");
+        copy(&|| {
+            let _ = fs::create_dir(&copy_folder);
+        })
+        .expect("copy");
+
+        assert!(!copy_folder.join(".gitignore").exists());
+        assert!(copy_folder.join("id-a.txt").exists());
+        assert_eq!(fs::read_dir(working.path()).expect("folder").count(), 1);
     }
 
     #[test]

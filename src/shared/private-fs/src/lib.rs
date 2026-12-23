@@ -15,6 +15,8 @@ mod windows_access_list;
 mod windows_drive;
 #[cfg(any(windows, test))]
 mod windows_path;
+#[cfg(windows)]
+pub mod windows_rename;
 
 #[cfg(unix)]
 mod unix_mode;

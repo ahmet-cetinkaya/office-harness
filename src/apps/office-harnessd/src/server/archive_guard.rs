@@ -5,7 +5,6 @@
 //! archived now, and whether the caller could have acted on it at its last
 //! place.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_application::common::errors::ApplicationError;
@@ -52,18 +51,6 @@ impl ArchiveGuard {
             Err(ApplicationError::NotFound(_)) => Ok(false),
             Err(error) => Err(error.to_string()),
         }
-    }
-
-    /// The working folder that the row of the agent records; `None` when the
-    /// row records none.
-    ///
-    /// # Errors
-    /// The text of a failed read.
-    pub fn working_folder_of(&self, agent_id: AgentId) -> Result<Option<PathBuf>, String> {
-        self.agents
-            .handle_one(agent_id)
-            .map(|agent| agent.working_folder)
-            .map_err(|error| error.to_string())
     }
 
     /// True when the target is archived and 0002/FR-008 would let the caller
