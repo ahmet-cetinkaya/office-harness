@@ -1,0 +1,1241 @@
+[
+  {
+    "program": "claude",
+    "arguments": "",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "level", "value": "high", "arguments": "--effort high" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x  y",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --x  y" },
+      { "field": "level", "value": "high", "arguments": "--effort high --x  y" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m n" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model_reasoning_effort=high"
+      },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x  y",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m n --x  y" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model_reasoning_effort=high --x  y"
+      }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "level", "value": "high", "arguments": "--effort high" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--x  y",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --x  y" },
+      { "field": "level", "value": "high", "arguments": "--effort high --x  y" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "level", "value": "high", "arguments": "--thinking high" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--x  y",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --x  y" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--thinking high --x  y"
+      }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      {
+        "field": "model",
+        "value": "p/m#high",
+        "arguments": "--model p/m#high"
+      },
+      { "field": "level", "value": "high", "arguments": "" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "claude --x",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "claude --model n --x" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "claude --effort high --x"
+      }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x --model a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x --model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x --effort low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --effort high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x --effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model a --effort low",
+    "model": { "value": "a", "count": 1 },
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --effort low" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a --effort high"
+      },
+      { "field": "model", "value": null, "arguments": "--effort low" },
+      { "field": "level", "value": null, "arguments": "--model a" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a --effort high"
+      }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--x --model a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--x --model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--x --effort low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --effort high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--x --effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--model a --effort low",
+    "model": { "value": "a", "count": 1 },
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --effort low" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a --effort high"
+      },
+      { "field": "model", "value": null, "arguments": "--effort low" },
+      { "field": "level", "value": null, "arguments": "--model a" }
+    ]
+  },
+  {
+    "program": "agy",
+    "arguments": "--model a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a --effort high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-m a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -m a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -m n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-ma",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-mn" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-ma -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -ma --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -mn --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-m=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -m=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -m=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--model a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --model a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--model=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-c model=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -c model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -c model=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c=model=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-c=model=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c=model=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -c=model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -c=model=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-cmodel=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-cmodel=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-cmodel=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -cmodel=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--x -cmodel=n --y z" },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--config model=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--config model=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--config model=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --config model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--x --config model=n --y z"
+      },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--config=model=a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--config=model=n" },
+      { "field": "model", "value": null, "arguments": "" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--config=model=a -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --config=model=a --y z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--x --config=model=n --y z"
+      },
+      { "field": "model", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -c model_reasoning_effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x -c model_reasoning_effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model_reasoning_effort=\"low\"",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model_reasoning_effort=\"high\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -c=model_reasoning_effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x -c=model_reasoning_effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c=model_reasoning_effort=\"low\"",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c=model_reasoning_effort=\"high\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x -cmodel_reasoning_effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x -cmodel_reasoning_effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-cmodel_reasoning_effort=\"low\"",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-cmodel_reasoning_effort=\"high\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --config model_reasoning_effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --config model_reasoning_effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--config model_reasoning_effort=\"low\"",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--config model_reasoning_effort=\"high\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--x --config=model_reasoning_effort=low --y z",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x --config=model_reasoning_effort=high --y z"
+      },
+      { "field": "level", "value": null, "arguments": "--x --y z" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "--config=model_reasoning_effort=\"low\"",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--config=model_reasoning_effort=\"high\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c \"model_reasoning_effort = 'low'\" --x",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c \"model_reasoning_effort = 'high'\" --x"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c \"model = \\\"a\\\"\"",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "-c \"model = \\\"n\\\"\""
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m m1 -c model_reasoning_effort=\"high\" --search",
+    "model": { "value": "m1", "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "low",
+        "arguments": "-m m1 -c model_reasoning_effort=\"low\" --search"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c sandbox_mode=x -m a",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-c sandbox_mode=x -m n" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c sandbox_mode=x",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": []
+  },
+  {
+    "program": "codex",
+    "arguments": "--effort high",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": []
+  },
+  {
+    "program": "codex",
+    "arguments": "-c",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model_reasoning_effort=high -c"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model=a -m b",
+    "model": { "value": "b", "count": 2 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m n" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m b -c model=a",
+    "model": { "value": "b", "count": 2 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-m n" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model_reasoning_effort=low --x -c model_reasoning_effort=max",
+    "model": null,
+    "level": { "value": "max", "count": 2 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--x -c model_reasoning_effort=high"
+      }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model a --model b",
+    "model": { "value": "b", "count": 2 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "c", "arguments": "--model c" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "s  --model a  --model b  t",
+    "model": { "value": "b", "count": 2 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "s --model n  t" },
+      { "field": "model", "value": null, "arguments": "s t" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--thinking low --model p/m:high",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": "low", "count": 2 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "max",
+        "arguments": "--thinking max --model p/m"
+      },
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--thinking low --model n:high"
+      },
+      { "field": "level", "value": null, "arguments": "--model p/m" },
+      { "field": "model", "value": null, "arguments": "--thinking low" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model p/a:low --model p/b",
+    "model": { "value": "p/b", "count": 2 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--thinking high --model p/a:low --model p/b"
+      }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model p/m",
+    "model": { "value": "p/m", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model p/m --thinking high"
+      }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model p/m:high --x",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n:high --x" },
+      { "field": "model", "value": "n:low", "arguments": "--model n:low --x" },
+      { "field": "level", "value": "low", "arguments": "--model p/m:low --x" },
+      { "field": "level", "value": null, "arguments": "--model p/m --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model p/m",
+    "model": { "value": "p/m", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "level", "value": "high", "arguments": "--model p/m#high" }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model p/m#high --x",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n#high --x" },
+      { "field": "model", "value": "n#low", "arguments": "--model n#low --x" },
+      { "field": "level", "value": null, "arguments": "--model p/m --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model=p/m",
+    "model": { "value": "p/m", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n" },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model=p/m --thinking high"
+      }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model=p/m:high --x",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n:high --x" },
+      { "field": "model", "value": "n:low", "arguments": "--model=n:low --x" },
+      { "field": "level", "value": "low", "arguments": "--model=p/m:low --x" },
+      { "field": "level", "value": null, "arguments": "--model=p/m --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model=p/m",
+    "model": { "value": "p/m", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n" },
+      { "field": "level", "value": "high", "arguments": "--model=p/m#high" }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model=p/m#high --x",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n#high --x" },
+      { "field": "model", "value": "n#low", "arguments": "--model=n#low --x" },
+      { "field": "level", "value": null, "arguments": "--model=p/m --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--x --thinking low",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "level", "value": "high", "arguments": "--x --thinking high" },
+      { "field": "level", "value": null, "arguments": "--x" },
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--model n --x --thinking low"
+      }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--x --thinking=low",
+    "model": null,
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "level", "value": "high", "arguments": "--x --thinking=high" },
+      { "field": "level", "value": null, "arguments": "--x" },
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--model n --x --thinking=low"
+      }
+    ]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model p/m:free",
+    "model": { "value": "p/m:free", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": true,
+    "picks": [{ "field": "model", "value": "n", "arguments": "--model n" }]
+  },
+  {
+    "program": "pi",
+    "arguments": "--model p/m:free:low",
+    "model": { "value": "p/m:free", "count": 1 },
+    "level": { "value": "low", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "level", "value": null, "arguments": "--model p/m:free" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model=",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model --x",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model= --x",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model=n --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model \"\" --x",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n --x" },
+      { "field": "model", "value": null, "arguments": "--x" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [{ "field": "model", "value": "n", "arguments": "-m n" }]
+  },
+  {
+    "program": "codex",
+    "arguments": "-m=",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [{ "field": "model", "value": "n", "arguments": "-m=n" }]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model=",
+    "model": { "value": null, "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "-c model=n" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-c model_reasoning_effort=\"\"",
+    "model": null,
+    "level": { "value": null, "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "-c model_reasoning_effort=high\"\""
+      }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--model a --effort",
+    "model": { "value": "a", "count": 1 },
+    "level": { "value": null, "count": 1 },
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--model a --effort high"
+      }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model #high",
+    "model": { "value": null, "count": 1 },
+    "level": { "value": "high", "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "--model n#high" },
+      { "field": "model", "value": null, "arguments": "" }
+    ]
+  },
+  {
+    "program": "opencode",
+    "arguments": "--model p/m#",
+    "model": { "value": "p/m", "count": 1 },
+    "level": { "value": null, "count": 1 },
+    "hasOnlyModelOptions": true,
+    "picks": [
+      { "field": "level", "value": null, "arguments": "--model p/m" },
+      { "field": "model", "value": "n", "arguments": "--model n#" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "--x -- --model a",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--model n --x -- --model a"
+      },
+      {
+        "field": "level",
+        "value": "high",
+        "arguments": "--effort high --x -- --model a"
+      }
+    ]
+  },
+  {
+    "program": "codex",
+    "arguments": "-- -c model=a",
+    "model": null,
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": []
+  },
+  {
+    "program": "claude",
+    "arguments": "--append \"a  b\"   --model \"a\" --z",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      {
+        "field": "model",
+        "value": "n",
+        "arguments": "--append \"a  b\"   --model \"n\" --z"
+      },
+      { "field": "model", "value": null, "arguments": "--append \"a  b\" --z" }
+    ]
+  },
+  {
+    "program": "claude",
+    "arguments": "\"--model=a\" C:\\dir\\",
+    "model": { "value": "a", "count": 1 },
+    "level": null,
+    "hasOnlyModelOptions": false,
+    "picks": [
+      { "field": "model", "value": "n", "arguments": "\"--model=n\" C:\\dir\\" }
+    ]
+  }
+]
