@@ -322,13 +322,7 @@ fn opencode_that_does_not_finish_in_time_is_ended_and_missing() {
 fn opencode_receives_the_server_option_as_separate_arguments() {
     let root = root();
     let program = fake_opencode(root.path(), "exit 0");
-    let arguments = [
-        "--auto",
-        "--server",
-        "http://localhost:4096",
-        "--standalone",
-    ]
-    .map(str::to_owned);
+    let arguments = ["--auto", "--server", "http://localhost:4096"].map(str::to_owned);
 
     assert_eq!(
         opencode_check(&program, &arguments, DEFAULT_TIME_LIMIT),
@@ -343,9 +337,27 @@ fn opencode_receives_the_server_option_as_separate_arguments() {
             "export",
             "--server",
             "http://localhost:4096",
-            "--standalone",
             SESSION_ID
         ]
+    );
+}
+
+/// 0080/FR-010: without a named server the check has one of its own.
+#[test]
+#[cfg(unix)]
+fn opencode_is_asked_on_a_server_of_its_own() {
+    let root = root();
+    let program = fake_opencode(root.path(), "exit 0");
+
+    assert_eq!(
+        opencode_check(&program, &[], DEFAULT_TIME_LIMIT),
+        Presence::Present
+    );
+
+    let recorded = fs::read_to_string(root.path().join("arguments")).expect("arguments");
+    assert_eq!(
+        recorded.lines().collect::<Vec<_>>(),
+        ["session", "export", "--standalone", SESSION_ID]
     );
 }
 

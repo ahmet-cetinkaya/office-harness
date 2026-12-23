@@ -94,6 +94,8 @@ pub struct StartTerminal {
     pub session_note: Option<String>,
     /// The command runs the CLI without its terminal interface (0053 D4).
     pub without_terminal_interface: bool,
+    /// The note of `SessionCommand::works_outside_session`.
+    pub works_outside_session: bool,
     /// The CLI of the start reports its own status in its terminal output, and
     /// passed the version check (0053 D7).
     pub reports_program_status: bool,

@@ -14,6 +14,7 @@ mod gemini;
 mod generic;
 mod opencode;
 mod opencode_model;
+mod opencode_server;
 mod pi;
 mod pi_sessions;
 mod registry;

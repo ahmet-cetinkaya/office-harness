@@ -217,7 +217,7 @@ async fn a_command_without_a_model_starts_as_before() {
 
     let (arguments, configuration) = runs(&office, 1).await.remove(0);
     let cli_id = session["cli_session_id"].as_str().expect("cli id");
-    assert_eq!(arguments, ["--x", "--session", cli_id]);
+    assert_eq!(arguments, ["--x", "--session", cli_id, "--standalone"]);
     assert_eq!(configuration, NOT_SET);
     office.serving.stop().await;
 }

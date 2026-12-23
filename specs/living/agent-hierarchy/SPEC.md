@@ -450,7 +450,7 @@ Every state is text and not color alone. The result reaches a screen reader (000
 | A member in `claude` gets no message after the rename. | Boundary | The state stays `waiting` until the next message or the next start. |
 | The CLI has its paste mode off. | Failure | Nothing is typed, because an `@` typed as a key can open a file list. The state is `office_only` with the reason. |
 | An own command of the project has the same name as the name command. | Boundary | Not checked by the office; the read back decides the state. |
-| `opencode` runs with `--standalone`, also when the office adds it for a chosen model (0103). | Boundary | `office_only`: no other process reaches its session (as 0052). |
+| `opencode` runs with `--standalone`, which the office adds to every run (0080/FR-002). | Boundary | The title command runs with `--standalone` too and reaches the stored session, so the name is shown. The open screen can keep the old name. |
 | The person renames the session inside the CLI. | Boundary | The office does not follow it. |
 | The same name again. | Boundary | Accepted; the office tries the CLI again when the CLI does not show it. |
 
