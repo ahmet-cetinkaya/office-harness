@@ -41,6 +41,8 @@
   const created = $derived(timeLook(attachment.createdAt, Date.now()));
   const isPreviewable = $derived(view === "image" || view === "text");
 
+  // The chip holds the name and the size; the rest shows when it is activated.
+  let isOpen = $state(false);
   let isShown = $state(false);
   let isConfirming = $state(false);
   let failure = $state<{
@@ -94,38 +96,58 @@
 </script>
 
 <li
-  class="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
+  class="flex max-w-full flex-col gap-2 {isOpen
+    ? 'basis-full rounded-lg border border-hair p-2'
+    : ''}"
   data-part="attachment"
   data-attachment-id={attachment.id}
 >
-  <p class="flex flex-wrap items-baseline gap-x-2 text-ui">
-    <strong class="[unicode-bidi:isolate] break-all" data-part="attachment-name"
-      >{name}</strong
+  <button
+    type="button"
+    aria-expanded={isOpen}
+    class="inline-flex min-h-7 max-w-full items-center gap-1.5 self-start rounded-lg border border-hair px-2.5 text-left text-ui hover:bg-s2"
+    onclick={() => (isOpen = !isOpen)}
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      class="size-4 shrink-0 fill-none stroke-current stroke-[1.5]"
+      stroke-linejoin="round"
     >
-    <span class="text-mut" data-part="attachment-kind"
-      >{kindText(attachment.kind)}</span
+      <path d="M5 3h7l3 3v11H5Z" />
+    </svg>
+    <span
+      class="min-w-0 [unicode-bidi:isolate] break-all"
+      data-part="attachment-name">{name}</span
     >
-    <span class="text-mut" data-part="attachment-size"
+    <span class="shrink-0 text-xs text-mut" data-part="attachment-size"
       >{sizeText(attachment.size)}</span
     >
-    <span class="[unicode-bidi:isolate]" data-part="attachment-author"
-      >{authorName}</span
-    >
-    {#if created !== null}
-      <time class="text-mut" datetime={created.iso} title={created.full}
-        >{created.relative}</time
-      >
-    {/if}
     {#if attachment.isMissing}
-      <strong class="text-bad" data-part="attachment-missing"
+      <strong class="shrink-0 text-bad" data-part="attachment-missing"
         >{MISSING_TEXT}</strong
       >
     {/if}
-  </p>
-  {#if isShown && isPreviewable && !attachment.isMissing}
+  </button>
+  {#if isOpen}
+    <p class="flex flex-wrap items-baseline gap-x-2 text-ui">
+      <span class="text-mut" data-part="attachment-kind"
+        >{kindText(attachment.kind)}</span
+      >
+      <span class="[unicode-bidi:isolate]" data-part="attachment-author"
+        >{authorName}</span
+      >
+      {#if created !== null}
+        <time class="text-mut" datetime={created.iso} title={created.full}
+          >{created.relative}</time
+        >
+      {/if}
+    </p>
+  {/if}
+  {#if isOpen && isShown && isPreviewable && !attachment.isMissing}
     <AttachmentPreview {controller} {attachment} />
   {/if}
-  {#if isConfirming}
+  {#if isConfirming && isOpen}
     <div
       role="group"
       aria-label="Remove the attachment {name}?"
@@ -142,7 +164,7 @@
         onclick={() => (isConfirming = false)}>Keep</Button
       >
     </div>
-  {:else}
+  {:else if isOpen}
     <div class="flex flex-wrap gap-2" data-part="attachment-actions">
       {#if !attachment.isMissing}
         {#if isPreviewable}

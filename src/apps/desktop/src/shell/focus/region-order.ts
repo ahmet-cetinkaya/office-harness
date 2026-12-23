@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** The regions of the window in focus order (0033/FR-001). */
-export const REGIONS = ["navigation", "middle", "agent", "status"] as const;
+export const REGIONS = [
+  "navigation",
+  "middle",
+  "card",
+  "agent",
+  "status",
+] as const;
 export type Region = (typeof REGIONS)[number];
 
 export type Direction = 1 | -1;

@@ -15,6 +15,15 @@ import {
   openBoard,
   sentFields,
   titleButton,
+  cardPage,
+  expectCardRead,
+  startDescription,
+  keepDescription,
+  renameCard,
+  enterTitle,
+  titleOf,
+  leaveQuestion,
+  descriptionOf,
 } from "./support/board-page";
 import { chooseOption } from "./support/choice-field";
 
@@ -44,12 +53,12 @@ const PROPERTY_NAMES = [
 const STATUS_LABELS = ["To do", "Doing", "Blocked", "Done"];
 const STATUSES = ["todo", "doing", "blocked", "done"] as const;
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 
 async function openCardPage(page: Page, title: string): Promise<Locator> {
   await titleButton(page, title).click();
   const card = pageOf(page);
-  await expect(card.getByRole("button", { name: "Edit" })).toBeEnabled();
+  await expectCardRead(card);
   return card;
 }
 
@@ -59,9 +68,7 @@ test("the page shows the title, the 5 property rows in order, and then the body 
   await openBoard(page, [FULL_CARD], OFFICE);
   const card = await openCardPage(page, FULL_CARD.title);
 
-  await expect(
-    page.getByRole("dialog", { name: FULL_CARD.title, exact: true }),
-  ).toBeVisible();
+  await expect(cardPage(page, FULL_CARD.title)).toBeVisible();
   await expect(card.locator("dt")).toHaveText(PROPERTY_NAMES);
   await expect(card.locator("dd").nth(0).locator("button")).toHaveText("Doing");
   await expect(card.locator("dd").nth(1).locator("button")).toHaveText("Ada");
@@ -82,39 +89,43 @@ test("the page shows the title, the 5 property rows in order, and then the body 
   expect(rows).toBeLessThan(body);
 });
 
-test("a card with no body offers to add one, and a card with no kept time says so", async ({
+test("a card with no body offers to write one, and a card with no kept time says so", async ({
   page,
 }) => {
   await openBoard(page, [{ title: "Bare", status: "todo" }]);
   const card = await openCardPage(page, "Bare");
 
-  await expect(card.getByText("No description.")).toBeVisible();
-  await card.getByRole("button", { name: "Add one" }).click();
-  await expect(card.getByLabel("Description")).toBeVisible();
+  await expect(card.getByText("Write a description")).toBeVisible();
+  await card.getByText("Write a description").click();
+  await expect(
+    card.getByRole("textbox", { name: "Description" }),
+  ).toBeFocused();
   await expect(card.getByText("Not known")).toBeVisible();
 });
 
-test("Edit changes the title, body, status, assignee, and project with Save, and sends only what changed (0090/FR-003)", async ({
+test("title, body, status, assignee, and project change in place, and each change sends only what changed (0090/FR-003)", async ({
   page,
 }) => {
   await openBoard(page, [{ title: "Fix it", status: "todo" }], OFFICE);
   const card = await openCardPage(page, "Fix it");
+  const rows = card.locator("dd");
 
-  await card.getByRole("button", { name: "Edit" }).click();
-  await card.getByLabel("Title").fill("Fixed it");
-  await card.getByLabel("Description").fill("Now with a body.");
+  await renameCard(card, "Fixed it");
   await chooseOption(card.getByLabel("Status"), "blocked");
+  await expect(rows.nth(0).locator("button")).toHaveText("Blocked");
   await chooseOption(card.getByLabel("Assignee"), { label: "Bob" });
+  await expect(rows.nth(1).locator("button")).toHaveText("Bob");
   await chooseOption(card.getByLabel("Project"), SITE.id);
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(rows.nth(2).locator("button")).toHaveText("Site");
+  await startDescription(card);
+  await card
+    .getByRole("textbox", { name: "Description" })
+    .fill("Now with a body.");
+  await keepDescription(card);
 
-  await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
-  await expect(card.locator("dd").nth(0).locator("button")).toHaveText(
-    "Blocked",
-  );
-  await expect(card.locator("dd").nth(1).locator("button")).toHaveText("Bob");
-  await expect(card.locator("dd").nth(2).locator("button")).toHaveText("Site");
   await expect(card.locator("[data-part=body]")).toHaveText("Now with a body.");
+  const sent = await sentFields(page, "board.update");
+  expect(sent).toHaveLength(5);
   expect(await keptCards(page)).toMatchObject([
     {
       title: "Fixed it",
@@ -132,36 +143,29 @@ test("a save that leaves the body alone sends no note, and the body stays as kep
   await openBoard(page, [{ ...FULL_CARD, note: "  odd\tbody \n\n" }], OFFICE);
   const card = await openCardPage(page, FULL_CARD.title);
 
-  await card.getByRole("button", { name: "Edit" }).click();
-  await card.getByLabel("Title").fill("Renamed");
-  await card.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(card.getByRole("button", { name: "Edit" })).toBeVisible();
+  await startDescription(card);
+  await renameCard(card, "Renamed");
+  await keepDescription(card);
 
   const [sent] = await sentFields(page, "board.update");
   expect(Object.keys(sent)).not.toContain("note");
   expect((await keptCards(page))[0].note).toBe("  odd\tbody \n\n");
 });
 
-test("Cancel and Escape with a typed change ask whether to discard it, and Keep editing keeps the text (0090/FR-003)", async ({
+test("Undo changes brings back the kept text and sends nothing, also by pointer (0104/FR-008)", async ({
   page,
 }) => {
-  await openBoard(page, [{ title: "Fix it", status: "todo" }]);
+  await openBoard(page, [{ title: "Fix it", status: "todo", note: "Kept." }]);
   const card = await openCardPage(page, "Fix it");
-  await card.getByRole("button", { name: "Edit" }).click();
-  await card.getByLabel("Title").fill("Typed");
+  await startDescription(card);
+  const editor = card.getByRole("textbox", { name: "Description" });
+  await editor.fill("Typed.");
 
-  await card.getByRole("button", { name: "Cancel" }).click();
-  await expect(card.getByText("Discard your changes?")).toBeVisible();
-  await card.getByRole("button", { name: "Keep editing" }).click();
-  await expect(card.getByLabel("Title")).toHaveValue("Typed");
+  await card.getByRole("button", { name: "Undo changes" }).click();
 
+  await expect(editor).toHaveText("Kept.");
   await page.keyboard.press("Escape");
-  await expect(card.getByText("Discard your changes?")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(card.getByLabel("Title")).toHaveValue("Typed");
-
-  await page.keyboard.press("Escape");
-  await card.getByRole("button", { name: "Discard" }).click();
+  await expect(leaveQuestion(page)).toHaveCount(0);
   await expect(pageOf(page)).toHaveCount(0);
   await expect(titleButton(page, "Fix it")).toBeFocused();
   expect(await sentFields(page, "board.update")).toHaveLength(0);
@@ -173,18 +177,13 @@ test("Escape and Close return focus to the card, and the title has the first foc
   await openBoard(page, [{ title: "Fix it", status: "todo" }]);
 
   await titleButton(page, "Fix it").click();
-  await expect(
-    pageOf(page).getByRole("heading", { name: "Fix it" }),
-  ).toBeFocused();
+  await expect(titleOf(pageOf(page))).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(pageOf(page)).toHaveCount(0);
   await expect(titleButton(page, "Fix it")).toBeFocused();
 
   await titleButton(page, "Fix it").click();
-  await pageOf(page)
-    .locator("[data-dialog-footer]")
-    .getByRole("button", { name: "Close" })
-    .click();
+  await pageOf(page).getByRole("button", { name: "Close" }).click();
   await expect(pageOf(page)).toHaveCount(0);
   await expect(titleButton(page, "Fix it")).toBeFocused();
 });
@@ -194,38 +193,37 @@ test("a title that breaks a rule is refused with the field and the rule, and the
 }) => {
   await openBoard(page, [{ title: "Fix it", status: "todo" }]);
   const card = await openCardPage(page, "Fix it");
-  await card.getByRole("button", { name: "Edit" }).click();
 
-  await card.getByLabel("Title").fill("   ");
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await enterTitle(card, "   ");
 
   await expect(card.getByText("title must not be blank").last()).toBeVisible();
-  await expect(card.getByLabel("Title")).toHaveValue("   ");
+  await expect(card.getByRole("textbox", { name: "Title" })).toHaveValue("   ");
 });
 
-test("a change by an agent during an edit shows after the save is refused as a conflict, and the typed text stays (0028/FR-001)", async ({
+test("a change by an agent during an edit refuses the title as a conflict, and the typed text stays (0028/FR-001)", async ({
   page,
 }) => {
   await openBoard(page, [{ title: "Plan", status: "todo" }]);
   const planId = await cardIdOf(page, "Plan");
   const card = await openCardPage(page, "Plan");
-  await card.getByRole("button", { name: "Edit" }).click();
-  await card.getByLabel("Title").fill("Mine");
+  await titleOf(card).press("Enter");
+  const field = card.getByRole("textbox", { name: "Title" });
+  await field.fill("Mine");
 
   await page.evaluate(
     (id) =>
       window.__mockCore.board.changeAsAgent(id, "Lead", { title: "Theirs" }),
     planId,
   );
-  await expect(card.getByLabel("Title")).toHaveValue("Mine");
-  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(field).toHaveValue("Mine");
+  await field.press("Enter");
 
   await expect(
     card
       .getByText("The card was changed by Lead, so your change was not kept.")
       .last(),
   ).toBeVisible();
-  await expect(card.getByLabel("Title")).toHaveValue("Mine");
+  await expect(field).toHaveValue("Mine");
 });
 
 test("a change by another window shows in the open page within 2 s, 10 of 10 (0090/SC-013)", async ({
@@ -266,9 +264,9 @@ test("a change by an agent shows in the open page within 2 s, 10 of 10, body inc
         }),
       [cardId, `Agent title ${trial}`],
     );
-    await expect(
-      page.getByRole("dialog", { name: `Agent title ${trial}`, exact: true }),
-    ).toBeVisible({ timeout: LIVE_UPDATE_LIMIT_MS });
+    await expect(cardPage(page, `Agent title ${trial}`)).toBeVisible({
+      timeout: LIVE_UPDATE_LIMIT_MS,
+    });
     await expect(card.getByText("Changed by Lead")).toBeVisible();
   }
 
@@ -306,27 +304,28 @@ test("a card deleted while its page is open shows the deleted state with Copy te
   await expect(card.getByText("This task was deleted.")).toBeVisible({
     timeout: LIVE_UPDATE_LIMIT_MS,
   });
-  await card.getByRole("button", { name: "Copy text" }).click();
-  await expect(card.getByText("The text is on the clipboard.")).toBeVisible();
-  expect(await page.evaluate(() => window.__mockCore.readClipboard())).toBe(
-    "Here\n\nKeep this text.",
-  );
+  // Nothing was typed, so there is nothing to copy (0104/FR-012).
+  await expect(card.getByRole("button", { name: "Copy text" })).toHaveCount(0);
 
-  await card.getByRole("button", { name: "Close", exact: true }).last().click();
+  await card.getByRole("button", { name: "Close", exact: true }).click();
   await expect(pageOf(page)).toHaveCount(0);
   await expect(titleButton(page, "Next")).toBeFocused();
 });
 
 async function tabTo(page: Page, target: Locator): Promise<void> {
   for (let press = 0; press < MAX_TABS; press += 1) {
-    if (await target.evaluate((element) => element === document.activeElement))
+    if (
+      await target.evaluate((element) =>
+        element.contains(document.activeElement),
+      )
+    )
       return;
     await page.keyboard.press("Tab");
   }
   await expect(target).toBeFocused();
 }
 
-test("with the keyboard alone the person opens a card, edits its title and body, saves, and closes the page, with focus on the card (0090/SC-003)", async ({
+test("with the keyboard alone the person opens a card, edits its title and body, and closes the page, with focus on the card (0090/SC-003)", async ({
   page,
 }) => {
   await openBoard(page, [{ title: "Fix it", status: "todo" }]);
@@ -334,21 +333,26 @@ test("with the keyboard alone the person opens a card, edits its title and body,
   await titleButton(page, "Fix it").focus();
   await page.keyboard.press("Enter");
   const card = pageOf(page);
-  await expect(card.getByRole("heading", { name: "Fix it" })).toBeFocused();
+  await expect(titleOf(card)).toBeFocused();
 
-  await tabTo(page, card.getByRole("button", { name: "Edit" }));
+  await tabTo(page, titleOf(card));
   await page.keyboard.press("Enter");
-  await expect(card.getByLabel("Title")).toBeFocused();
+  const field = card.getByRole("textbox", { name: "Title" });
+  await expect(field).toBeFocused();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Fixed by keyboard");
-  await tabTo(page, card.getByLabel("Description"));
-  await page.keyboard.type("A body typed by keyboard.");
-  await tabTo(page, card.getByRole("button", { name: "Save", exact: true }));
   await page.keyboard.press("Enter");
+  await expect(field).toHaveCount(0);
+  await tabTo(page, descriptionOf(card));
+  await expect(
+    card.getByRole("textbox", { name: "Description" }),
+  ).toBeFocused();
+  await page.keyboard.type("A body typed by keyboard.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(
+    card.getByRole("button", { name: "Save", exact: true }),
+  ).toHaveCount(0);
 
-  await expect(card.locator("[data-part=body]")).toHaveText(
-    "A body typed by keyboard.",
-  );
   await page.keyboard.press("Escape");
   await expect(pageOf(page)).toHaveCount(0);
   await expect(titleButton(page, "Fixed by keyboard")).toBeFocused();

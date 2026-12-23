@@ -15,6 +15,7 @@ import {
   openWorkspaceTab as openWorkspaceTabIn,
   selectAgent as selectAgentIn,
   selectPlace as selectPlaceIn,
+  setCardPageShown as setCardPageShownIn,
   setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
   setStatusFilter as setStatusFilterIn,
@@ -82,6 +83,9 @@ export function createWindowStore() {
     },
     showMiddleRegion(): void {
       state = showMiddleRegionIn(state);
+    },
+    setCardPageShown(isShown: boolean): void {
+      state = setCardPageShownIn(state, isShown);
     },
     setLayoutMode(mode: LayoutMode): void {
       state = setLayoutModeIn(state, mode);

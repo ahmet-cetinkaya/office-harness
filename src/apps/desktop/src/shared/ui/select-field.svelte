@@ -1,6 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { COMPACT_FIELD_CLASS, FIELD_CLASS } from "./field-class";
+  import {
+    COMPACT_FIELD_CLASS,
+    FIELD_CLASS,
+    QUIET_FIELD_CLASS,
+  } from "./field-class";
   import * as Select from "./select";
 
   interface Option {
@@ -17,8 +21,9 @@
     /** The id of the message that refuses this field's value, when it does. */
     errorId?: string;
     /** "compact" is the one-row field of the Office header, its label read by
-     *  assistive technology only. */
-    size?: "default" | "compact";
+     *  assistive technology only. "quiet" is a compact field without a
+     *  box, for a property row. */
+    size?: "default" | "compact" | "quiet";
     /** The id of the text that describes the field. */
     descriptionId?: string;
     /** What the closed field shows for a value that is not an option. */
@@ -37,6 +42,12 @@
     unlistedText = "",
     isDisabled = false,
   }: Props = $props();
+
+  const TRIGGER_CLASS = {
+    default: FIELD_CLASS,
+    compact: COMPACT_FIELD_CLASS,
+    quiet: QUIET_FIELD_CLASS,
+  };
 
   const id = $props.id();
   const labelId = `${id}-label`;
@@ -74,8 +85,7 @@
       data-value={value}
       aria-describedby={describedBy}
       aria-invalid={errorId === undefined ? undefined : "true"}
-      class={size === "default" ? FIELD_CLASS : COMPACT_FIELD_CLASS}
-      >{chosenLabel}</Select.Trigger
+      class={TRIGGER_CLASS[size]}>{chosenLabel}</Select.Trigger
     >
     <Select.Content aria-labelledby={labelId} portalProps={{ to: listParent }}>
       {#each options as option (option.value)}

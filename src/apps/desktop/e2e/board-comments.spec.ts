@@ -16,6 +16,12 @@ import {
   recordAnnouncements,
   sentFields,
   titleButton,
+  cardPage,
+  expectCardRead,
+  startDescription,
+  leaveQuestion,
+  deleteFromPage,
+  titleOf,
 } from "./support/board-page";
 import { PREVIEW_URL } from "./support/preview-address";
 import { agent } from "./support/window-fixtures";
@@ -31,11 +37,14 @@ const OWN_FIRST = { text: "My first note" };
 const AGENT_NOTE = { text: "Tests pass on my branch.", authorName: "Ada" };
 const LOOKS_LIKE_AUTHOR = "You, 5 minutes ago\nthe second line";
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const boxOf = (card: Locator): Locator =>
   card.getByRole("textbox", { name: "Add a comment" });
 const itemsOf = (card: Locator): Locator =>
   card.locator("[data-part='comment']");
+
+const showEarlier = (card: Locator): Promise<void> =>
+  card.getByRole("button", { name: /^Show \d+ earlier/ }).click();
 
 async function openCard(
   page: Page,
@@ -45,9 +54,7 @@ async function openCard(
   await openBoard(page, [{ title: TITLE, status: "todo", comments, ...extra }]);
   await titleButton(page, TITLE).click();
   const card = pageOf(page);
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
   return card;
 }
 
@@ -58,7 +65,7 @@ async function typeIn(box: Locator, text: string): Promise<void> {
 
 async function post(card: Locator, text: string): Promise<void> {
   await typeIn(boxOf(card), text);
-  await card.getByRole("button", { name: "Post comment" }).click();
+  await card.getByRole("button", { name: "Comment", exact: true }).click();
 }
 
 async function pasteInto(
@@ -117,7 +124,7 @@ test("a card with no comment says so and offers the box (0090/FR-007)", async ({
 }) => {
   const card = await openCard(page);
   await expect(card.getByRole("heading", { name: "Comments" })).toBeVisible();
-  await expect(card.getByText("No comments yet")).toBeVisible();
+  await expect(itemsOf(card)).toHaveCount(0);
   await expect(boxOf(card)).toBeVisible();
 });
 
@@ -139,7 +146,6 @@ test("the person posts a comment: it shows last with You and a time, and the req
   expect(await sentFields(page, "board.comment.add")).toEqual([
     { card_id: await cardIdOf(page, TITLE), text: "Looks good" },
   ]);
-  await expect(card.getByText("No comments yet")).toHaveCount(0);
 });
 
 test("the box empties after a kept post and the comment count of the card rises (0090/FR-007)", async ({
@@ -243,9 +249,9 @@ test("a comment that another window deletes during an edit keeps the typed text,
   await expect(
     kept.getByRole("textbox", { name: "Edit the comment" }),
   ).toContainText("typed: ");
-  await card.getByRole("button", { name: "Close" }).first().click();
-  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
-  await card.getByRole("button", { name: "Keep editing" }).click();
+  await card.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(leaveQuestion(page)).toBeVisible();
+  await page.getByRole("button", { name: "Keep writing" }).click();
 
   await kept.getByRole("button", { name: "Post as a new comment" }).click();
 
@@ -308,7 +314,7 @@ test("the person deletes their own comment and Activity records it (0090/FR-007,
   const card = await openCard(page, [OWN_FIRST]);
   await card.getByRole("button", { name: "Delete comment by You" }).click();
   await expect(itemsOf(card)).toHaveCount(0);
-  await expect(card.getByText("No comments yet")).toBeVisible();
+  await expect(itemsOf(card)).toHaveCount(0);
   await expect(card.getByText("You removed your comment")).toBeVisible({
     timeout: LIVE_UPDATE_LIMIT_MS,
   });
@@ -346,7 +352,8 @@ test("a blank comment is refused with the rule named and the box stays (0090/SC-
   page,
 }) => {
   const card = await openCard(page);
-  await card.getByRole("button", { name: "Post comment" }).click();
+  await boxOf(card).click();
+  await card.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(
     card.getByRole("alert").filter({ hasText: "blank" }),
   ).toContainText("text must not be blank");
@@ -360,7 +367,7 @@ test("a comment of 4,001 characters is refused with the rule named and the typed
   const box = boxOf(card);
   await box.click();
   await pasteInto(box, { "text/plain": "a".repeat(MAX_CHARACTERS + 1) });
-  await card.getByRole("button", { name: "Post comment" }).click();
+  await card.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(
     card.getByRole("alert").filter({ hasText: "at most" }),
   ).toContainText(`text must have at most ${MAX_CHARACTERS} characters`);
@@ -390,7 +397,7 @@ test("a post with the keyboard keeps the focus in the comment box (0090/FR-007)"
   await typeIn(boxOf(card), "Keyboard note");
   await page.keyboard.press("Tab");
   await expect(
-    card.getByRole("button", { name: "Post comment" }),
+    card.getByRole("button", { name: "Comment", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(itemsOf(card)).toHaveCount(1);
@@ -413,12 +420,13 @@ test("a card with 500 comments turns posting off and says why (0090/FR-007)", as
     text: `Note ${index + 1}`,
   }));
   const card = await openCard(page, comments);
+  await showEarlier(card);
   await expect(itemsOf(card)).toHaveCount(COMMENT_CAP);
   await expect(
     card.getByRole("status").filter({ hasText: "Posting is off" }),
   ).toContainText(`${COMMENT_CAP} comments`);
   await expect(
-    card.getByRole("button", { name: "Post comment" }),
+    card.getByRole("button", { name: "Comment", exact: true }),
   ).toBeDisabled();
 });
 
@@ -430,7 +438,7 @@ test("the delete question of a card names its comments (0090/FR-007, 0029/FR-004
     { text: "two", authorName: "Ada" },
     { text: "three" },
   ]);
-  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await deleteFromPage(card);
   const question = page.getByRole("dialog", { name: `Delete ${TITLE}?` });
   await expect(question).toContainText(`Delete ${TITLE}?`);
   await expect(question).toContainText("3 comments");
@@ -440,7 +448,7 @@ test("a card with no comment names none in its delete question (0029/FR-004)", a
   page,
 }) => {
   const card = await openCard(page);
-  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await deleteFromPage(card);
   await expect(
     page.getByRole("dialog", { name: `Delete ${TITLE}?` }),
   ).not.toContainText("comment");
@@ -505,7 +513,7 @@ for (const [index, text] of hostileTexts.entries()) {
     await box.click();
     await pasteInto(box, { "text/html": text });
     await expect(box.locator(FORBIDDEN_ELEMENTS)).toHaveCount(0);
-    await card.getByRole("button", { name: "Post comment" }).click();
+    await card.getByRole("button", { name: "Comment", exact: true }).click();
     await expect(itemsOf(card)).toHaveCount(1);
 
     const [kept] = await keptComments(page, await cardIdOf(page, TITLE));
@@ -517,7 +525,6 @@ for (const [index, text] of hostileTexts.entries()) {
   });
 }
 
-const DISCARD_QUESTION = "Discard your changes?";
 const DELAY_MS = 600;
 const ARCHIVED_ARLO = {
   ...agent("agent-arlo", "Arlo", "stopped", { command: "codex" }),
@@ -536,7 +543,7 @@ const ARCHIVED_ARLO = {
   },
 };
 
-test("a typed comment is not lost on Escape, Close, or Edit without the discard question (review 1)", async ({
+test("a typed comment is not lost on Escape or Close without the question (review 1)", async ({
   page,
 }) => {
   const card = await openCard(page);
@@ -544,24 +551,24 @@ test("a typed comment is not lost on Escape, Close, or Edit without the discard 
 
   // The editor keeps the Escape key for itself, so the key is pressed with
   // the focus on the title.
-  await card.getByRole("heading", { level: 2 }).focus();
+  await titleOf(card).focus();
   await page.keyboard.press("Escape");
-  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
-  await card.getByRole("button", { name: "Keep editing" }).click();
-  await expect(card.getByText(DISCARD_QUESTION)).toHaveCount(0);
+  await expect(leaveQuestion(page)).toBeVisible();
+  await page.getByRole("button", { name: "Keep writing" }).click();
+  await expect(leaveQuestion(page)).toHaveCount(0);
+  await expect(boxOf(card)).toContainText("Half written");
+  await expect(boxOf(card)).toBeFocused();
+
+  // Writing the description keeps the comment text.
+  await startDescription(card);
   await expect(boxOf(card)).toContainText("Half written");
 
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
-  await card.getByRole("button", { name: "Keep editing" }).click();
-
-  await card.getByRole("button", { name: "Close" }).first().click();
-  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
-  await card.getByRole("button", { name: "Discard" }).click();
+  await card.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(pageOf(page)).toHaveCount(0);
 });
 
-test("the discard question after Edit opens the editor, and an empty or untouched box asks nothing (review 1)", async ({
+test("a changed comment edit asks before it closes, and an empty or untouched box asks nothing (review 1)", async ({
   page,
 }) => {
   const card = await openCard(page, [OWN_FIRST]);
@@ -570,16 +577,17 @@ test("the discard question after Edit opens the editor, and an empty or untouche
     card.getByRole("textbox", { name: "Edit the comment" }),
   ).toBeFocused();
   await page.keyboard.type(" more");
-  await card.getByRole("button", { name: "Close" }).first().click();
-  await expect(card.getByText(DISCARD_QUESTION)).toBeVisible();
-  await card.getByRole("button", { name: "Discard" }).click();
+  await card.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(leaveQuestion(page)).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(pageOf(page)).toHaveCount(0);
 
   await titleButton(page, TITLE).click();
   const reopened = pageOf(page);
   await expect(itemsOf(reopened)).toHaveCount(1);
-  await reopened.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(reopened.getByRole("textbox", { name: "Title" })).toBeVisible();
+  await reopened.getByRole("button", { name: "Edit comment by You" }).click();
+  await reopened.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(pageOf(page)).toHaveCount(0);
 });
 
 test("a page read that is slower than a comment event keeps the comment (review 2)", async ({
@@ -597,9 +605,7 @@ test("a page read that is slower than a comment event keeps the comment (review 
     (id) => window.__mockCore.board.commentAsAgent(id, "Ada", "Arrived early"),
     cardId,
   );
-  await expect(
-    card.getByRole("button", { name: "Edit", exact: true }),
-  ).toBeEnabled();
+  await expectCardRead(card);
   await expect(itemsOf(card)).toHaveCount(1);
   await expect(itemsOf(card).first()).toContainText("Arrived early");
 });
@@ -653,6 +659,7 @@ test("a live comment that reaches the cap keeps the typed draft and turns only P
     text: "n",
   }));
   const card = await openCard(page, comments);
+  await showEarlier(card);
   await typeIn(boxOf(card), "Still here");
   await page.evaluate(
     (id) => window.__mockCore.board.commentElsewhere(id, "the last one"),
@@ -661,7 +668,7 @@ test("a live comment that reaches the cap keeps the typed draft and turns only P
   await expect(itemsOf(card)).toHaveCount(COMMENT_CAP);
   await expect(boxOf(card)).toContainText("Still here");
   await expect(
-    card.getByRole("button", { name: "Post comment" }),
+    card.getByRole("button", { name: "Comment", exact: true }),
   ).toBeDisabled();
   await expect(card.getByText("Posting is off")).toBeVisible();
 });

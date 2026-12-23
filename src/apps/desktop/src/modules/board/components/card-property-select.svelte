@@ -9,9 +9,11 @@
     options: { value: string; label: string }[];
     /** Sends the choice; answers whether the office kept it. */
     onchoose: (value: string) => Promise<boolean>;
+    /** The id of the message that refuses the value, when one does. */
+    errorId?: string;
   }
 
-  let { label, value, options, onchoose }: Props = $props();
+  let { label, value, options, onchoose, errorId }: Props = $props();
 
   // The field shows a choice at once, and goes back to what the office holds
   // when the choice was not kept.
@@ -27,7 +29,8 @@
 <SelectField
   {label}
   {options}
-  size="compact"
+  size="quiet"
+  {errorId}
   bind:value={shown}
   onchange={(next) => void choose(next)}
 />

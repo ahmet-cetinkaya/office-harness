@@ -119,3 +119,6 @@ export function cardAfterStep(
       return cardBeside(columns, columnIndex, place, 1);
   }
 }
+
+/** The drag data type of a card, beside its id as plain text. */
+export const CARD_DRAG_TYPE = "application/x-board-card";
