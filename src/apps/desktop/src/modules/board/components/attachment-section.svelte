@@ -78,8 +78,18 @@
       bind:this={addButton}
       type="button"
       title={HINT_TEXT}
-      class="min-h-6 rounded-md px-1.5 text-xs text-mut hover:bg-s2 hover:text-fg"
-      onclick={pick}>Attach</button
+      class="inline-flex min-h-6 items-center gap-1.5 rounded-md px-1.5 text-xs text-mut hover:bg-s2 hover:text-fg"
+      onclick={pick}
     >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        class="size-3.5 fill-none stroke-current stroke-[1.8]"
+        stroke-linecap="round"
+      >
+        <path d="M10 4v12M4 10h12" />
+      </svg>
+      Attach
+    </button>
   </div>
 </section>

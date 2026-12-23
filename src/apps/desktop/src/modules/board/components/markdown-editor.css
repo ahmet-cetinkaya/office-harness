@@ -95,6 +95,10 @@
   border-color: transparent;
 }
 
+[data-quiet]:not(:focus-within) .milkdown {
+  background: transparent;
+}
+
 [data-quiet]:not(:focus-within) [role="toolbar"],
 [data-quiet]:not(:focus-within) [data-part="comment-submit"] {
   display: none;

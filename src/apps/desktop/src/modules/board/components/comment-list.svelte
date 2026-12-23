@@ -220,7 +220,7 @@
       {@const name = authorName(comment.author)}
       {@const created = timeLook(comment.createdAt, Date.now())}
       <li
-        class="group grid grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-1"
+        class="group relative grid grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-1"
         data-part="comment"
         data-comment-id={comment.id}
         tabindex="-1"
@@ -306,7 +306,7 @@
               </div>
             {:else}
               <div
-                class="flex gap-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                class="absolute top-0 right-0 flex gap-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100"
                 data-part="comment-actions"
               >
                 {#if isOwn(comment)}

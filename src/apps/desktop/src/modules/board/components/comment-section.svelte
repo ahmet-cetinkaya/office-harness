@@ -107,21 +107,28 @@
   {/if}
   <!-- The box stays when a live comment reaches the cap, so a typed draft is
        not lost; only Post turns off. -->
-  <div bind:this={boxArea}>
-    <CommentBox
-      label="Add a comment"
-      submitLabel="Comment"
-      failureLead="The comment was not posted."
-      onSubmit={(text) => post(text)}
-      isPostingOff={isCapReached}
-      boxId="new"
-      keptText={drafts.find((draft) => draft.boxId === "new")?.text}
-      isSendingElsewhere={drafts.find((draft) => draft.boxId === "new")
-        ?.isSending}
-      onDraftChange={(text) => onDraftChange("new", text)}
-      {onOpenLink}
-      {onFiles}
-      {mentionAgents}
-    />
+  <div class="grid grid-cols-[20px_minmax(0,1fr)] gap-x-2">
+    <span
+      aria-hidden="true"
+      class="mt-1.5 grid size-5 place-items-center rounded-full bg-s2 text-[9px] font-bold text-fg"
+      >Y</span
+    >
+    <div bind:this={boxArea}>
+      <CommentBox
+        label="Add a comment"
+        submitLabel="Comment"
+        failureLead="The comment was not posted."
+        onSubmit={(text) => post(text)}
+        isPostingOff={isCapReached}
+        boxId="new"
+        keptText={drafts.find((draft) => draft.boxId === "new")?.text}
+        isSendingElsewhere={drafts.find((draft) => draft.boxId === "new")
+          ?.isSending}
+        onDraftChange={(text) => onDraftChange("new", text)}
+        {onOpenLink}
+        {onFiles}
+        {mentionAgents}
+      />
+    </div>
   </div>
 </section>

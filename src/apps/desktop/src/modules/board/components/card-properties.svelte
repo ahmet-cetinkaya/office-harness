@@ -3,6 +3,7 @@
   import {
     changerText,
     COLUMNS,
+    initialsOf,
     timeLook,
     type Card,
     type CardEdit,
@@ -47,6 +48,13 @@
     Project: "M3 6h5l2 2h7v8H3Z",
     "Last changed": "M10 6v4l3 2M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z",
     Created: "M4 5h12v11H4ZM4 9h12M7 3v4M13 3v4",
+  };
+
+  const STATUS_DOT: Record<CardStatus, string> = {
+    todo: "border-mut",
+    doing: "border-pri bg-pri",
+    blocked: "border-acc bg-acc",
+    done: "border-ok bg-ok",
   };
 
   const statusOptions = COLUMNS.map((column) => ({
@@ -101,23 +109,40 @@
 >
   {@render name("Status")}
   <dd class="text-fg">
-    <CardPropertySelect
-      label="Status"
-      value={card.status}
-      options={statusOptions}
-      onchoose={(status) =>
-        onchange(card.version, { status: status as CardStatus })}
-    />
+    <div class="flex items-center gap-1">
+      <span
+        aria-hidden="true"
+        class="ml-2 size-2 shrink-0 rounded-full border-2 {STATUS_DOT[
+          card.status
+        ]}"
+      ></span>
+      <CardPropertySelect
+        label="Status"
+        value={card.status}
+        options={statusOptions}
+        onchoose={(status) =>
+          onchange(card.version, { status: status as CardStatus })}
+      />
+    </div>
   </dd>
   {@render name("Assignee")}
   <dd class="text-fg">
-    <CardPropertySelect
-      label="Assignee"
-      errorId={errorId("assignee_id")}
-      value={linkValue(card.assigneeId, assigneeName)}
-      options={withCurrent(assigneeOptions, card.assigneeId, assigneeName)}
-      onchoose={(id) => onchange(card.version, { assigneeId: linkOf(id) })}
-    />
+    <div class="flex items-center gap-1">
+      {#if assigneeName !== null}
+        <span
+          aria-hidden="true"
+          class="ml-1 grid size-5 shrink-0 place-items-center rounded-full bg-pri text-[9px] font-bold text-pri-ink"
+          >{initialsOf(assigneeName)}</span
+        >
+      {/if}
+      <CardPropertySelect
+        label="Assignee"
+        errorId={errorId("assignee_id")}
+        value={linkValue(card.assigneeId, assigneeName)}
+        options={withCurrent(assigneeOptions, card.assigneeId, assigneeName)}
+        onchoose={(id) => onchange(card.version, { assigneeId: linkOf(id) })}
+      />
+    </div>
   </dd>
   {@render name("Project")}
   <dd class="text-fg">
