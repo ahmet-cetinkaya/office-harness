@@ -125,6 +125,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::ExpertModeOn => ActionKind::ExpertModeOn,
         AgentAction::ExpertModeOff => ActionKind::ExpertModeOff,
         AgentAction::KeepAwakeChange => ActionKind::KeepAwakeChange,
+        AgentAction::ProjectFolderChange => ActionKind::ProjectFolderChange,
         AgentAction::GuideChange => ActionKind::GuideChange,
         AgentAction::TaskSessionOpened => ActionKind::TaskSessionOpened,
         AgentAction::TaskSessionNamed => ActionKind::TaskSessionNamed,

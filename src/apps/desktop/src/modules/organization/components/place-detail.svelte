@@ -34,6 +34,7 @@
   const HEADING_ID = "agent-heading";
   const HEADING_CLASS = "text-[13px] font-semibold text-fg";
   const LABEL_CLASS = "text-mut";
+  const MISSING_FOLDER_ID = "place-folder-missing";
   /** The tab stop of the Organization tree, where focus goes when the item is gone. */
   const TREE_TAB_STOP = '[role="tree"] [role="treeitem"][tabindex="0"]';
 
@@ -85,6 +86,23 @@
   const lead = $derived(
     team === null ? null : (agentById.get(team.lead.id) ?? null),
   );
+
+  // Asked again for each folder that the project gets. A failed read shows
+  // nothing, because the office then does not know (0097/FR-003).
+  let isFolderMissing = $state(false);
+  const projectId = $derived(project?.id ?? null);
+  const projectFolder = $derived(project?.folder ?? null);
+  $effect(() => {
+    isFolderMissing = false;
+    if (projectId === null || projectFolder === null) return;
+    let isCurrent = true;
+    void store.office.controller
+      .isProjectFolderMissing(projectId)
+      .then((isMissing) => {
+        if (isCurrent) isFolderMissing = isMissing;
+      });
+    return () => (isCurrent = false);
+  });
 
   let heading = $state<HTMLElement>();
   onMount(() => {
@@ -205,8 +223,31 @@
         </dd>
       {:else if project !== null}
         <dt class={LABEL_CLASS}>Folder</dt>
-        <dd class="truncate font-mono" title={project.folder}>
-          {project.folder}
+        <dd class="flex min-w-0 flex-col gap-1">
+          <span class="flex min-w-0 items-center gap-2">
+            <span class="truncate font-mono" title={project.folder}>
+              {project.folder}
+            </span>
+            <span class="shrink-0">
+              <Button
+                variant="secondary"
+                size="compact"
+                describedby={isFolderMissing ? MISSING_FOLDER_ID : undefined}
+                onclick={() =>
+                  (placeRequest = {
+                    kind: "change_folder",
+                    projectId: project.id,
+                  })}
+              >
+                Change folder
+              </Button>
+            </span>
+          </span>
+          {#if isFolderMissing}
+            <span id={MISSING_FOLDER_ID}>
+              This folder does not exist on this machine.
+            </span>
+          {/if}
         </dd>
       {/if}
       <dt class={LABEL_CLASS}>Agents</dt>

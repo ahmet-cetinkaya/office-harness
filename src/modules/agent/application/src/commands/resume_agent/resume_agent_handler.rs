@@ -10,8 +10,8 @@ use kernel::{Actor, AgentId};
 use crate::common::action_journal::ActionJournal;
 use crate::common::actor_scope::ActorScope;
 use crate::common::continuation::{
-    adapter_of, continuation_of, continuation_of_going_to_sleep, replaced_session_note,
-    unchecked_session_note,
+    adapter_of, continuation_of, continuation_of_going_to_sleep, is_moved_session,
+    replaced_session_note, unchecked_session_note,
 };
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, CliAdapters, Presence, SessionStore};
@@ -160,8 +160,9 @@ impl ResumeAgentHandler {
     }
 
     /// Continues the last session of an asleep agent, or refuses (0059/FR-001).
-    /// It never starts a new session. The wake's one record entry keeps
-    /// `detail`, and a refusal adds why nothing continued.
+    /// It starts a new session only in place of a moved one (0097/FR-004).
+    /// The wake's one record entry keeps `detail`, and a refusal adds why
+    /// nothing continued.
     ///
     /// # Errors
     /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
@@ -202,6 +203,9 @@ impl ResumeAgentHandler {
                     }
                 }
             }
+            Err(reason) if self.last_session_moved(&agent)? => {
+                self.start_new_session(agent_id, reason, Flow::Wake, Some(detail), None)
+            }
             Err(reason) => self.refuse_wake(agent_id, detail, reason),
         }
     }
@@ -230,23 +234,36 @@ impl ResumeAgentHandler {
         Ok(())
     }
 
-    /// Whether the agent's last session can be continued, for the check at
-    /// sending (0059/FR-001). `going_to_sleep` skips the "still running"
-    /// clause, because the sleep ends that session.
+    /// Whether a directive or a report can wake the agent, for the check at
+    /// sending: its last session can be continued (0059/FR-001), or a new one
+    /// takes the place of a moved session (0097/FR-004). `going_to_sleep`
+    /// skips the "still running" clause, because the sleep ends that session.
     ///
     /// # Errors
     /// The reason why not, as text to show, or the failed lookup.
-    pub fn can_continue_last(
+    pub fn can_wake_for_entry(
         &self,
         agent_id: AgentId,
         going_to_sleep: bool,
     ) -> Result<(), ContinueRefusal> {
         let unreadable = |error: ApplicationError| ContinueRefusal::Unreadable(error.to_string());
         let agent = require_agent(&*self.agents, agent_id).map_err(unreadable)?;
-        self.last_continuation(&agent, going_to_sleep)
-            .map_err(unreadable)?
-            .map(|_| ())
-            .map_err(ContinueRefusal::Reason)
+        let continuation = self
+            .last_continuation(&agent, going_to_sleep)
+            .map_err(unreadable)?;
+        match continuation {
+            Ok(_) => Ok(()),
+            Err(_) if self.last_session_moved(&agent).map_err(unreadable)? => Ok(()),
+            Err(reason) => Err(ContinueRefusal::Reason(reason)),
+        }
+    }
+
+    fn last_session_moved(&self, agent: &Agent) -> Result<bool, ApplicationError> {
+        let origin = self.launcher.origin_of(agent)?;
+        Ok(self
+            .sessions
+            .latest_for_agent(agent.id)?
+            .is_some_and(|last| is_moved_session(agent, &last, &origin)))
     }
 
     /// The last session and the CLI's id of it when it can be continued, or

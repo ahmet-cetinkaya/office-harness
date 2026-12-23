@@ -45,6 +45,7 @@ export {
   isActive,
   listStatusText,
   shownStatusText,
+  startsInProjectFolder,
   sessionNoteText,
   statusSourceText,
   statusText,

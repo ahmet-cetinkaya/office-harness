@@ -17,6 +17,7 @@
     | { kind: "new_member"; teamId: string }
     | { kind: "from_template"; projectId: string | null; teamId: string | null }
     | { kind: "delete_team"; teamId: string }
+    | { kind: "change_folder"; projectId: string }
     | { kind: "delete_project"; projectId: string };
 </script>
 
@@ -36,8 +37,10 @@
   } from "../../hierarchy";
   import type { PanelStore } from "../../panel";
   import { CreateFromTemplateDialog } from "../../template";
+  import { folderAgentsOf } from "../models/folder-agents";
   import { placeResultText } from "../models/place-result";
   import PlaceChangeDialog from "./place-change-dialog.svelte";
+  import ProjectFolderDialog from "./project-folder-dialog.svelte";
 
   interface Props {
     request: PlaceRequest;
@@ -64,7 +67,7 @@
       : null,
   );
   const project = $derived(
-    request.kind === "delete_project"
+    request.kind === "delete_project" || request.kind === "change_folder"
       ? (office.projects.find((known) => known.id === request.projectId) ??
           null)
       : null,
@@ -73,7 +76,7 @@
   // A team or project that another window deletes takes its dialog with it:
   // the window closes it the usual way and says why.
   const placeKind = $derived(
-    request.kind === "delete_project"
+    request.kind === "delete_project" || request.kind === "change_folder"
       ? "Project"
       : request.kind === "new_member" || request.kind === "delete_team"
         ? "Team"
@@ -138,6 +141,12 @@
     const officeController = controller;
     onclose();
     if (target !== null) void officeController.deleteProject(target.id);
+  }
+
+  /** Runs before the dialog unmounts, so it still knows the project. */
+  function folderSaved(name: string, isChanged: boolean): void {
+    onclose();
+    if (isChanged) onresult(`Folder of ${name} changed.`);
   }
 
   function agentCountText(count: number): string {
@@ -206,6 +215,21 @@
     onsubmit={(agent) =>
       submitHierarchyCreate(() => hierarchy.createMember(agent, team.lead.id))}
     onworktreeinfo={hierarchy.worktreeInfo}
+    {onclose}
+  />
+{:else if request.kind === "change_folder" && project !== null}
+  <ProjectFolderDialog
+    {project}
+    folderAgents={folderAgentsOf(
+      project.id,
+      office.agents,
+      office.archivedAgents,
+      office.stoppingAgentIds,
+    )}
+    isBusy={office.isBusy}
+    onsubmit={(folder, expectedFolder) =>
+      controller.setProjectFolder(project.id, folder, expectedFolder)}
+    onsaved={(isChanged) => folderSaved(project.name, isChanged)}
     {onclose}
   />
 {:else if request.kind === "delete_team" && team !== null}

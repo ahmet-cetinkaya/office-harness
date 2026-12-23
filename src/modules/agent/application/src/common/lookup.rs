@@ -2,13 +2,13 @@
 
 use std::path::PathBuf;
 
-use agent_domain::entities::{Agent, Project};
+use agent_domain::entities::{Agent, Project, Session};
 use agent_domain::errors::AgentError;
 use agent_domain::value_objects::ProjectId;
 use kernel::AgentId;
 
-use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, ProjectStore};
+use crate::common::errors::{ApplicationError, PortError};
+use crate::common::interfaces::{AgentStore, ProjectStore, SessionStore};
 
 /// # Errors
 /// `NotFound` naming the agent id, or the store's error.
@@ -69,4 +69,40 @@ pub fn start_folder(
         .effective_folder(project_folder.as_deref())
         .map(|folder| (field, folder))
         .ok_or_else(|| AgentError::NoWorkingFolderOrProject.into())
+}
+
+/// The folder that the running session of an agent started in, for an agent
+/// that starts in the folder of its project; `None` for any other agent and
+/// while no session with a stored folder runs. The project may have another
+/// folder by now (0097/FR-002).
+///
+/// # Errors
+/// The store's error.
+pub fn running_session_folder(
+    sessions: &dyn SessionStore,
+    agent: &Agent,
+) -> Result<Option<PathBuf>, PortError> {
+    if !agent.starts_in_project_folder() {
+        return Ok(None);
+    }
+    Ok(sessions
+        .latest_for_agent(agent.id)?
+        .filter(Session::is_running)
+        .and_then(|session| session.folder))
+}
+
+/// The folder an agent works in now: the one of its running session, else
+/// the one that its next start uses.
+///
+/// # Errors
+/// As `start_folder`.
+pub fn current_folder(
+    sessions: &dyn SessionStore,
+    projects: &dyn ProjectStore,
+    agent: &Agent,
+) -> Result<PathBuf, ApplicationError> {
+    match running_session_folder(sessions, agent)? {
+        Some(folder) => Ok(folder),
+        None => start_folder(projects, agent).map(|(_, folder)| folder),
+    }
 }

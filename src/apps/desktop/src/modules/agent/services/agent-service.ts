@@ -61,6 +61,23 @@ export function createAgentService(client: CoreClient) {
         name,
         expected_name: expectedName,
       })) as Project,
+    setProjectFolder: async (
+      projectId: string,
+      folder: string,
+      expectedFolder: string,
+    ) =>
+      (await send("project.set_folder", {
+        project_id: projectId,
+        folder,
+        expected_folder: expectedFolder,
+      })) as Project,
+    /** Whether the folder exists on this machine; null when nobody looked (0097). */
+    projectFolderExists: async (projectId: string) => {
+      const state = (await send("project.folder_state", {
+        project_id: projectId,
+      })) as { exists?: unknown } | null;
+      return typeof state?.exists === "boolean" ? state.exists : null;
+    },
     startAgent: async (agentId: string) => {
       await send("agent.start", { agent_id: agentId });
     },

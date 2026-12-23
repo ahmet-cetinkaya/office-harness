@@ -17,7 +17,9 @@ use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::archive_office::{ok, place, running_placed};
 use support::office_client::{Client, Leave, Office, error_text};
-use support::secret_agents::{Caller, actions_of, call, kind_entries, running_agent, save};
+use support::secret_agents::{
+    Caller, actions_of, agent_body, call, caller_of, kind_entries, running_agent, save,
+};
 
 const SECRET_VALUE: &str = "s3cr3t-value-0074";
 const MAX_OPEN_ITEMS: usize = 10;
@@ -925,4 +927,263 @@ async fn an_item_left_deciding_by_a_crash_is_stale_after_the_start() {
         waiting.to_string().contains("may or may not have happened"),
         "the action may have run, so the asker does not just ask again: {waiting}"
     );
+}
+
+/// A project with the folder `old` beside a folder `new`, and an agent that
+/// starts in it (0097).
+struct MovedSite {
+    project: String,
+    old: String,
+    new: String,
+    agent: String,
+}
+
+async fn agent_in(client: &mut Client, name: &str, project: &str) -> String {
+    ok(
+        client,
+        "agent.create",
+        json!({"name": name, "command": "ann", "project_id": project}),
+    )
+    .await["id"]
+        .as_str()
+        .expect("agent id")
+        .to_owned()
+}
+
+async fn site(fixture: &mut Fixture) -> MovedSite {
+    let folder = |name: &str| {
+        let path = format!("{}/{name}", fixture.office.work_path());
+        std::fs::create_dir_all(&path).expect("folder");
+        path
+    };
+    let (old, new) = (folder("old-site"), folder("new-site"));
+    let project = ok(
+        &mut fixture.client,
+        "project.create",
+        json!({"name": "Site", "folder": old}),
+    )
+    .await["id"]
+        .as_str()
+        .expect("project id")
+        .to_owned();
+    let agent = agent_in(&mut fixture.client, "Bo", &project).await;
+    MovedSite {
+        project,
+        old,
+        new,
+        agent,
+    }
+}
+
+impl MovedSite {
+    fn request(&self) -> Value {
+        json!({
+            "project_id": self.project,
+            "folder": self.new,
+            "expected_folder": self.old,
+        })
+    }
+}
+
+async fn folder_of(client: &mut Client, project: &str) -> Value {
+    ok(client, "project.list", json!({}))
+        .await
+        .as_array()
+        .expect("projects")
+        .iter()
+        .find(|entry| entry["id"] == project)
+        .expect("the project")["folder"]
+        .clone()
+}
+
+/// 0097/SC-004 and SC-006: the folder that the CEO reads is the one that it
+/// names; the item shows both folders and the agents, changes nothing before
+/// the accept, and exactly the shown folder after it.
+#[tokio::test]
+async fn another_project_folder_waits_for_the_accept() {
+    let mut fixture = fixture().await;
+    let site = site(&mut fixture).await;
+    let read = call(&fixture.ceo, "structure.read", &json!({})).await;
+    let read_folder = read["result"]["projects"]
+        .as_array()
+        .expect("projects")
+        .iter()
+        .find(|entry| entry["id"] == site.project.as_str())
+        .expect("the project")["folder"]
+        .clone();
+    let mut request = site.request();
+    request["expected_folder"] = read_folder;
+
+    let declined = opened(&fixture.ceo, "project.set_folder", &request).await;
+    confirm(&mut fixture.client, &declined, false).await;
+    let item_id = opened(&fixture.ceo, "project.set_folder", &request).await;
+    let items = confirmations(&mut fixture.client).await;
+
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["action"], "change_project_folder");
+    assert_eq!(items[0]["target_name"], "Site");
+    assert_eq!(items[0]["current_folder"], site.old.as_str());
+    assert_eq!(items[0]["new_folder"], site.new.as_str());
+    assert_eq!(items[0]["expected_agent_ids"], json!([site.agent]));
+    assert_eq!(
+        folder_of(&mut fixture.client, &site.project).await,
+        site.old.as_str()
+    );
+    let notices = ok(&mut fixture.client, "notification.list", json!({})).await;
+    assert!(!notices.to_string().contains(&site.new), "{notices}");
+
+    let accepted = confirm(&mut fixture.client, &item_id, true).await;
+
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+    assert_eq!(
+        folder_of(&mut fixture.client, &site.project).await,
+        site.new.as_str()
+    );
+}
+
+/// A temp that waits with its credential.
+async fn running_temp(fixture: &mut Fixture) -> (String, Caller) {
+    let records = fixture.office.records_path().to_owned();
+    fixture.office.clis.add("tmp", &agent_body(&records, "tmp"));
+    let temp = ok(
+        &mut fixture.client,
+        "agent.create",
+        json!({
+            "name": "Tmp",
+            "command": "tmp",
+            "temp": true,
+            "objective": "Fix the build",
+            "working_folder": fixture.office.work_path(),
+        }),
+    )
+    .await;
+    let id = temp["id"].as_str().expect("temp id").to_owned();
+    (id, caller_of(&records, "tmp").await)
+}
+
+/// 0097/SC-004: only a CEO may ask; a team lead, a member, and a temp are
+/// refused, and each refusal is recorded.
+#[tokio::test]
+async fn only_a_ceo_asks_for_another_project_folder() {
+    let mut fixture = fixture().await;
+    let site = site(&mut fixture).await;
+    let lead_id = fixture.lead_id.clone();
+    let (member_id, member) = running_placed(
+        &fixture.office,
+        &mut fixture.client,
+        "member",
+        (Role::Member, Some(&lead_id)),
+        "",
+    )
+    .await;
+    let (temp_id, temp) = running_temp(&mut fixture).await;
+
+    for (id, caller) in [
+        (&lead_id, &fixture.lead),
+        (&member_id, &member),
+        (&temp_id, &temp),
+    ] {
+        let answer = call(caller, "project.set_folder", &site.request()).await;
+        assert_eq!(error_text(&answer).0, "refused", "{answer}");
+        let recorded = kind_entries(&actions_of(&mut fixture.client, id).await, "refused").len();
+        assert_eq!(recorded, 1, "{answer}");
+    }
+    assert_eq!(confirmations(&mut fixture.client).await, [] as [Value; 0]);
+}
+
+/// 0097/D5 and D8: a folder that cannot be used, a network path, and an
+/// outdated current folder make no item.
+#[tokio::test]
+async fn a_project_folder_that_cannot_be_used_makes_no_item() {
+    let mut fixture = fixture().await;
+    let site = site(&mut fixture).await;
+
+    for (field, value, code, reason) in [
+        ("folder", "site", "invalid", "absolute"),
+        ("folder", "/missing-0097", "invalid", "does not exist"),
+        ("folder", r"\\host\share", "refused", "another machine"),
+        ("folder", "//host/share", "refused", "another machine"),
+        ("folder", site.old.as_str(), "invalid", "already"),
+        ("expected_folder", "/older", "refused", site.old.as_str()),
+        (
+            "project_id",
+            "00000000-0000-4000-8000-000000000001",
+            "not_found",
+            "does not exist",
+        ),
+    ] {
+        let mut request = site.request();
+        request[field] = json!(value);
+        let answer = call(&fixture.ceo, "project.set_folder", &request).await;
+        let (got, message) = error_text(&answer);
+        assert_eq!(got, code, "{value}: {answer}");
+        assert!(message.contains(reason), "{value}: {answer}");
+    }
+    assert_eq!(confirmations(&mut fixture.client).await, [] as [Value; 0]);
+}
+
+/// 0097/US2: an agent that joins the folder, another folder, and a deleted
+/// project between the request and the accept make the item stale.
+#[tokio::test]
+async fn a_project_that_changed_makes_its_folder_item_stale() {
+    let mut fixture = fixture().await;
+    let site = site(&mut fixture).await;
+
+    let joined = opened(&fixture.ceo, "project.set_folder", &site.request()).await;
+    let late = agent_in(&mut fixture.client, "Late", &site.project).await;
+    let after_join = confirm(&mut fixture.client, &joined, true).await;
+    assert_eq!(after_join["result"]["state"], "stale", "{after_join}");
+    assert_eq!(
+        folder_of(&mut fixture.client, &site.project).await,
+        site.old.as_str()
+    );
+
+    let moved = opened(&fixture.ceo, "project.set_folder", &site.request()).await;
+    let elsewhere = format!("{}/elsewhere", fixture.office.work_path());
+    std::fs::create_dir_all(&elsewhere).expect("folder");
+    ok(
+        &mut fixture.client,
+        "project.set_folder",
+        json!({"project_id": site.project, "folder": elsewhere, "expected_folder": site.old}),
+    )
+    .await;
+    let after_move = confirm(&mut fixture.client, &moved, true).await;
+    assert_eq!(after_move["result"]["state"], "stale", "{after_move}");
+    assert_eq!(
+        folder_of(&mut fixture.client, &site.project).await,
+        elsewhere.as_str()
+    );
+
+    let mut request = site.request();
+    request["expected_folder"] = json!(elsewhere);
+    let deleted = opened(&fixture.ceo, "project.set_folder", &request).await;
+    for agent in [&site.agent, &late] {
+        ok(&mut fixture.client, "agent.archive", archive_of(agent)).await;
+        ok(
+            &mut fixture.client,
+            "agent.delete",
+            json!({"agent_id": agent}),
+        )
+        .await;
+    }
+    ok(
+        &mut fixture.client,
+        "project.delete",
+        json!({"project_id": site.project}),
+    )
+    .await;
+    let after_delete = confirm(&mut fixture.client, &deleted, true).await;
+    assert_eq!(
+        after_delete["error"]["message"], "the request is no longer open",
+        "{after_delete}"
+    );
+}
+
+fn archive_of(agent: &str) -> Value {
+    json!({
+        "agent_id": agent,
+        "expected_agent_ids": [agent],
+        "expected_temp_ids": [],
+        "expected_team_ids": [],
+    })
 }
