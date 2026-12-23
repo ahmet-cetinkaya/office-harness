@@ -65,6 +65,8 @@ pub enum ModelListFailure {
     EndedWithError,
     NoModels,
     Unreadable,
+    /// The private files could not be hidden from the program, so it did not run.
+    NotHidden,
 }
 
 impl ModelListFailure {
@@ -79,6 +81,7 @@ impl ModelListFailure {
             Self::EndedWithError => "ended_with_error",
             Self::NoModels => "no_models",
             Self::Unreadable => "unreadable",
+            Self::NotHidden => "not_hidden",
         }
     }
 }

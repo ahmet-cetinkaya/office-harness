@@ -61,6 +61,7 @@ describe("the texts of a list (0103/FR-006, FR-008)", () => {
       "ended_with_error",
       "no_models",
       "unreadable",
+      "not_hidden",
       "office",
     ];
     const texts = reasons.map((reason) => failureText("agy", reason));

@@ -82,6 +82,8 @@ export function failureText(
         : `${program} lists no model.`;
     case "unreadable":
       return `The answer of ${program} could not be read.`;
+    case "not_hidden":
+      return `${program} did not run, because the office could not hide its private files from it. Press Refresh to try again.`;
     default:
       return `${program} ended with an error.`;
   }

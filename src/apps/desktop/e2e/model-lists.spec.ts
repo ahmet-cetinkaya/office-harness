@@ -63,6 +63,12 @@ const FAILURES = [
     "pi lists no model, because it is not signed in to a provider. Sign in to it in your own terminal, then press Refresh.",
   ],
   ["codex", "Codex", "unreadable", "The answer of codex could not be read."],
+  [
+    "codex",
+    "Codex",
+    "not_hidden",
+    "codex did not run, because the office could not hide its private files from it. Press Refresh to try again.",
+  ],
 ] as const;
 
 const levelField = (form: Locator): Locator =>

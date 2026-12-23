@@ -44,7 +44,7 @@ The interactive program of OpenCode has no option for the model. The office take
 A window can ask Codex, Antigravity CLI, OpenCode, and Pi which models they offer. The office runs one fixed command of the program: `codex debug models`, `agy models`, `opencode models --standalone`, or `pi --list-models`. Claude Code has no such command.
 
 - The command runs only when you open a list or refresh it, for at most 10 seconds, in your home folder. It never runs in the folder of a project or an agent, because some programs run code from the folder that they start in. Models that only a project folder sets up are therefore not in the list.
-- The program gets your login environment. In the settings of an agent, it also gets the environment variables that you saved for that agent. It gets no secret of the office and no token, and the private files are hidden from it as from a session.
+- The program gets your login environment. In the settings of an agent, it also gets the environment variables that you saved for that agent. It gets no secret of the office and no token, and the private files are hidden from it as from a session. If the hiding fails, the program does not run and the list says so. On a system that never allows the hiding, the program runs as a session does there.
 - The office keeps the names, labels, and thinking levels in memory until the server ends, and shows a list again for 5 minutes without a new run. It keeps nothing else of the output.
 - After the command ends, the office ends its process group. On Windows, and where the office cannot hide the private files, a process that left the group can stay.
 
