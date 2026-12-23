@@ -255,15 +255,16 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
-    // The guide that the person wrote for the CEOs; the briefing and the
-    // views replace secret values wherever the text leaves the store (0073).
+    // The guide that the person wrote for the CEOs. A stored value in it is
+    // replaced at the save and at each change of a secret (0096), and again
+    // wherever the text leaves the store (0073).
     "agent_ceo_guide.text",
     // The id of the agent, the way and the source that the office chose from
     // fixed words, the fixed reason text, and the numbers of the cut parts of
     // a given briefing (0068/D7).
     // The custom system prompt is what the person typed in the Settings tab
-    // (0079); every text built from it (the briefing, the answers, the record)
-    // replaces a stored value.
+    // (0079). A stored value in it is replaced as in the guide (0096), and
+    // again in every text built from it.
     "agent_agents.system_prompt",
     "agent_given_briefings.agent_id",
     "agent_given_briefings.cut_parts",

@@ -5,6 +5,7 @@ use crate::common::actor_scope::ActorScope;
 use crate::common::errors::PortError;
 use crate::common::interfaces::WorktreeError;
 use crate::common::models::AgentActionEntry;
+use crate::test_support::unreplaced_texts;
 use crate::test_support::{FakeWorktrees, Office, absolute_folder, project_named};
 use agent_domain::enums::AgentStatus;
 
@@ -197,6 +198,7 @@ fn an_agent_whose_additions_cannot_be_saved_is_not_left_behind() {
         office.settings.clone(),
         ActionJournal::new(office.recorder.clone(), Office::clock()),
         office.machine_id,
+        unreplaced_texts(),
     );
 
     let error = handler.handle(request("Ana")).expect_err("save fails");
@@ -306,6 +308,7 @@ fn a_failed_additions_save_discards_the_worktree() {
         office.settings.clone(),
         ActionJournal::new(office.recorder.clone(), Office::clock()),
         office.machine_id,
+        unreplaced_texts(),
     )
     .with_worktrees(worktrees.clone());
 
@@ -705,6 +708,7 @@ fn a_scheduled_temp_that_loses_a_name_race_takes_the_next_number() {
         office.settings.clone(),
         office.journal(),
         office.machine_id,
+        unreplaced_texts(),
     );
 
     let agent = handler
@@ -787,4 +791,33 @@ fn a_create_by_the_default_path_leaves_the_approved_values_null() {
         .expect("read")
         .expect("settings");
     assert_eq!((settings.command, settings.folder), (None, None));
+}
+
+/// A change of a secret can hold the gate, and most agents have no persona.
+#[test]
+fn an_agent_with_no_persona_is_created_while_the_briefing_texts_are_held() {
+    let office = Office::new();
+    let gate = unreplaced_texts();
+    let handler = CreateAgentHandler::new(
+        office.agents.clone(),
+        office.projects.clone(),
+        office.additions.clone(),
+        Office::clock(),
+        office.settings.clone(),
+        office.journal(),
+        office.machine_id,
+        gate.clone(),
+    );
+    let held = gate.hold_for_values();
+    let (sender, created) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(handler.handle(request("Ana")).is_ok());
+    });
+
+    let is_created = created
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the create waits for the gate");
+
+    assert!(is_created);
+    drop(held);
 }
