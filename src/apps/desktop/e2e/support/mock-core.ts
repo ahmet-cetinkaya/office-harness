@@ -1770,6 +1770,26 @@ export async function installMockCore(
         step: step ?? null,
       });
     };
+    /** The values that the server stores (`setup_state.rs`). */
+    const SETUP_VALUE_NAMES = [
+      "command",
+      "ceoCommand",
+      "ceoName",
+      "folder",
+      "startCeo",
+      "projectName",
+      "projectFolder",
+      "teamName",
+      "leadName",
+    ];
+    const refuseUnknownSetupValues = (stored: string) => {
+      const { values = {} } = JSON.parse(stored || "{}");
+      const unknown = Object.keys(values).find(
+        (name) => !SETUP_VALUE_NAMES.includes(name),
+      );
+      if (unknown !== undefined)
+        refuse("invalid", `setup_state: "${unknown}" is not a setup value`);
+    };
     const setupRefusals = new Map<string, string>();
 
     const startSession = (agent: Agent, continuedFrom: string | null) => {
@@ -5728,6 +5748,7 @@ export async function installMockCore(
           ) {
             refuse("invalid", AGENTS_CHANGE_STRUCTURE_INVALID);
           }
+          if (key === "setup_state") refuseUnknownSetupValues(value);
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
           if (key === "setup_state") pushSetupChanged();
