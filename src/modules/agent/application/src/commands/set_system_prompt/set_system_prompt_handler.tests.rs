@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_domain::enums::AgentStatus;
-use kernel::StreamRedactor;
+use kernel::{StreamRedactor, TextRedactor};
 use tempfile::TempDir;
 
 use super::*;
@@ -234,7 +234,7 @@ fn the_record_holds_no_stored_secret_value() {
         office.agents.clone(),
         office.briefings.clone(),
         office.journal(),
-        Arc::new(ReplacingRedactor("hunter2", "API_KEY")),
+        BriefingTextGate::new(Arc::new(ReplacingRedactor("hunter2", "API_KEY"))),
     );
 
     handler

@@ -20,6 +20,6 @@ pub use format_char::{is_forbidden_in_one_line_name, is_format_char};
 pub use name_rule::NameRule;
 pub use project_id::{ProjectId, ProjectIdError};
 pub use schedule_id::{ScheduleId, ScheduleIdError};
-pub use text_redactor::{NoRedaction, StreamRedactor, TextRedactor};
+pub use text_redactor::{NoRedaction, StreamRedactor, TextRedactor, redactor_of_now};
 pub use timestamp::Timestamp;
 pub use visible_text::{visible_lines, visible_text};

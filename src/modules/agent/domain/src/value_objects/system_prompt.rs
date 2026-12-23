@@ -2,6 +2,8 @@
 
 use crate::errors::AgentError;
 
+use super::text_rules::typed_text;
+
 /// The most characters a system prompt holds, counted as Unicode scalar values
 /// after CRLF became LF.
 pub const SYSTEM_PROMPT_MAX_CHARS: usize = 4000;
@@ -39,6 +41,17 @@ impl SystemPrompt {
             return Err(AgentError::SystemPromptBlank);
         }
         Ok(Self(text))
+    }
+
+    /// Reads a stored system prompt. It has no length limit, because a secret
+    /// value that was replaced in a stored text can make it longer than a
+    /// person may type (0096/FR-002). `None` for a blank text or a control
+    /// character.
+    #[must_use]
+    pub fn stored(text: &str) -> Option<Self> {
+        typed_text(text)
+            .filter(|text| !text.trim().is_empty())
+            .map(Self)
     }
 
     #[must_use]

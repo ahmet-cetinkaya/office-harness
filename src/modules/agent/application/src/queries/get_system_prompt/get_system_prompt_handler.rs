@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use agent_domain::services::SystemPromptFacts;
 use agent_domain::value_objects::SYSTEM_PROMPT_MAX_CHARS;
-use kernel::{AgentId, TextRedactor};
+use kernel::{AgentId, TextRedactor, redactor_of_now};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, Briefings};
@@ -60,6 +60,9 @@ impl GetSystemPromptHandler {
     /// # Errors
     /// `NotFound` for an unknown agent, or `Storage`.
     pub fn handle(&self, agent_id: AgentId) -> Result<SystemPromptView, ApplicationError> {
+        // Taken before the read, so a secret that is deleted in between does
+        // not show its old value (0096 D10).
+        let redactor = redactor_of_now(&self.redactor);
         let agent = require_agent(&*self.agents, agent_id)?;
         let facts = SystemPromptFacts {
             default_text: self.briefings.default_system_prompt(agent_id)?,
@@ -68,9 +71,7 @@ impl GetSystemPromptHandler {
                 .as_ref()
                 .map(|text| text.as_str().to_owned()),
         };
-        let text = self
-            .redactor
-            .redact_text(facts.in_use().unwrap_or_default());
+        let text = redactor.redact_text(facts.in_use().unwrap_or_default());
         let can_restore = facts.custom_text.is_some();
         Ok(SystemPromptView {
             agent_id,

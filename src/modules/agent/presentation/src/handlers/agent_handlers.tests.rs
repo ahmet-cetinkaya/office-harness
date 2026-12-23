@@ -25,6 +25,7 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::cli_check::CliCheck;
 use agent_application::common::errors::{PortError, TerminalHostError};
@@ -841,8 +842,12 @@ fn guide_service(stores: &FakeStores) -> CeoGuideService {
         Arc::new(MemoryGuide::default()),
         Arc::new(DroppingOfficeRecorder),
         Arc::clone(&stores.clock),
-        Arc::new(NoRedaction),
+        unreplaced_texts(),
     )
+}
+
+fn unreplaced_texts() -> BriefingTextGate {
+    BriefingTextGate::new(Arc::new(NoRedaction))
 }
 
 fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
@@ -896,6 +901,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.settings),
             journal.clone(),
             MachineId::generate(),
+            unreplaced_texts(),
         ),
         delete_agent: DeleteAgentHandler::new(
             Arc::clone(&stores.agents_trait),
@@ -944,7 +950,11 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             journal.clone(),
         ),
         set_keep_awake: SetKeepAwakeHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
-        set_persona: SetPersonaHandler::new(Arc::clone(&stores.agents_trait), journal.clone()),
+        set_persona: SetPersonaHandler::new(
+            Arc::clone(&stores.agents_trait),
+            journal.clone(),
+            unreplaced_texts(),
+        ),
         set_expert_mode: SetExpertModeHandler::new(
             Arc::clone(&stores.agents_trait),
             journal.clone(),
@@ -953,13 +963,13 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.agents_trait),
             Arc::clone(&briefings),
             journal.clone(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         ),
         restore_system_prompt: RestoreSystemPromptHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&briefings),
             journal.clone(),
-            Arc::new(kernel::NoRedaction),
+            unreplaced_texts(),
         ),
         update_definition: UpdateDefinitionHandler::new(
             Arc::clone(&stores.agents_trait),

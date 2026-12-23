@@ -323,10 +323,18 @@ test.describe("the Secrets section", () => {
     await expect(
       section.getByRole("button", { name: "Replace value of A_KEY" }),
     ).toBeDisabled();
+    const deleteButton = section.getByRole("button", { name: "Delete A_KEY" });
+    await expect(deleteButton).toBeDisabled();
+    await expect(deleteButton).toHaveAccessibleDescription(
+      "A delete needs the open store. If its key is gone for good, only a reset removes the secret.",
+    );
     await section.getByRole("button", { name: "Reset…" }).click();
     const dialog = dialogNamed(page, "Reset the store?");
     await expect(
       dialog.getByText("This removes all 2 saved secrets and their key."),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("A text for an agent can still hold a value."),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Cancel", exact: true }),

@@ -6,7 +6,7 @@ use agent_domain::services::{
     BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables, SystemPromptFacts,
 };
 use agent_domain::value_objects::AgentCommand;
-use kernel::{NoRedaction, Timestamp};
+use kernel::{NoRedaction, StreamRedactor, Timestamp};
 
 use super::*;
 use crate::common::errors::PortError;
@@ -314,4 +314,60 @@ fn no_agent_listed_builds_nothing() {
     let fixture = Fixture::new();
 
     assert!(fixture.service.current_many(&[]).expect("many").is_empty());
+}
+
+const VALUE: &str = "hunter22";
+
+/// Replaces `VALUE` while it knows it; a snapshot goes on knowing it.
+struct KnownValue(Arc<Mutex<bool>>);
+
+impl TextRedactor for KnownValue {
+    fn redact_text(&self, text: &str) -> String {
+        if *self.0.lock().expect("known") {
+            text.replace(VALUE, "[secret API_KEY]")
+        } else {
+            text.to_owned()
+        }
+    }
+
+    fn snapshot(&self) -> Option<Box<dyn TextRedactor>> {
+        let is_known = *self.0.lock().expect("known");
+        Some(Box::new(Self(Arc::new(Mutex::new(is_known)))))
+    }
+
+    fn stream(&self) -> Box<dyn StreamRedactor> {
+        NoRedaction.stream()
+    }
+}
+
+/// Reads a persona with `VALUE`, and then the secret is deleted before the
+/// briefing is built.
+struct FactsBeforeADelete(Arc<Mutex<bool>>);
+
+impl BriefingFactsSource for FactsBeforeADelete {
+    fn facts(&self, _agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
+        *self.0.lock().expect("known") = false;
+        Ok(Some(BriefingFacts {
+            persona: Some(format!("Use {VALUE}.")),
+            ..facts_named("Ana")
+        }))
+    }
+}
+
+#[test]
+fn a_secret_deleted_between_the_read_and_the_build_does_not_show_its_value() {
+    let is_known = Arc::new(Mutex::new(true));
+    let service = BriefingService::new(
+        Arc::new(FactsBeforeADelete(is_known.clone())),
+        Arc::new(MemoryGiven::default()),
+        Arc::new(KnownValue(is_known.clone())),
+    );
+    let agent_id = AgentId::from_u128(7);
+
+    let current = service.current(agent_id).expect("current");
+    *is_known.lock().expect("known") = true;
+    let who = service.who_am_i(agent_id).expect("who am I");
+
+    assert!(current.text.contains("Use [secret API_KEY]."));
+    assert!(!format!("{current:?}{who:?}").contains(VALUE));
 }

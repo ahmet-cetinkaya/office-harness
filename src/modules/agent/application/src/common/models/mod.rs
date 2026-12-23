@@ -4,6 +4,7 @@ mod additions_view;
 mod agent_action;
 mod briefing_view;
 mod ceo_guide_view;
+mod changed_briefing_texts;
 mod cli_version;
 mod file_view;
 mod given_briefing;
@@ -19,6 +20,7 @@ pub use additions_view::AdditionsView;
 pub use agent_action::{AgentAction, AgentActionEntry, AnswerEvent, entries_lost_detail};
 pub use briefing_view::{BriefingState, BriefingView, ChangeDelivery};
 pub use ceo_guide_view::{CeoGuideOrigin, CeoGuideView, StoredCeoGuide};
+pub use changed_briefing_texts::ChangedBriefingTexts;
 pub use cli_version::CliVersion;
 pub use file_view::{
     BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
