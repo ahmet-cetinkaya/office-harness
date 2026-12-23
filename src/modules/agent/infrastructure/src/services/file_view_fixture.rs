@@ -3,6 +3,7 @@
 //! A real git repository in a temporary folder, for the tests of the git
 //! reader and of the local file view.
 
+use crate::services::helper_launch::HelperLaunch;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -177,5 +178,5 @@ pub fn test_environment(home: &Path) -> Environment {
 pub fn runner(home: &Path) -> GitRunner {
     let environment = test_environment(home);
     let program = find_program("git", &environment, home).expect("git is installed");
-    GitRunner::new(program, &environment)
+    GitRunner::new(program, &environment, HelperLaunch::unhidden_for_tests())
 }

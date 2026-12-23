@@ -23,6 +23,7 @@ use crate::services::dependency_links::{link_dependencies, unlink_dependencies};
 use crate::services::git_runner::{
     GitFailure, GitRunner, LazyGitRunner, absolute, filter_switches,
 };
+use crate::services::helper_launch::NOT_STARTED_UNHIDDEN;
 
 const BRANCH_REF_PREFIX: &str = "refs/heads/";
 const WORKTREE_RECORD_PREFIX: &str = "worktree ";
@@ -96,7 +97,9 @@ impl GitWorktrees {
     }
 
     fn require_runner(&self) -> Result<&GitRunner, WorktreeError> {
-        self.runner()
+        self.runner
+            .find()
+            .map_err(|failure| WorktreeError::Failed(failure.reason()))?
             .ok_or_else(|| WorktreeError::Invalid(NEEDS_REPOSITORY.to_owned()))
     }
 
@@ -332,15 +335,18 @@ impl GitWorktrees {
 
 impl WorktreeManager for GitWorktrees {
     fn info(&self, folder: &Path, agent_name: &str) -> Result<Option<WorktreeInfo>, WorktreeError> {
-        let Some(runner) = self.runner() else {
-            return Ok(None);
+        let runner = match self.runner.find() {
+            Ok(Some(runner)) => runner,
+            Ok(None) => return Ok(None),
+            Err(failure) => return unhidden_refusal(&failure).map(|()| None),
         };
         if !folder.is_dir() {
             return Ok(None);
         }
-        let Ok(location) = runner.read(folder, &["rev-parse", "--show-toplevel", "--show-prefix"])
-        else {
-            return Ok(None);
+        let location = match runner.read(folder, &["rev-parse", "--show-toplevel", "--show-prefix"])
+        {
+            Ok(location) => location,
+            Err(failure) => return unhidden_refusal(&failure).map(|()| None),
         };
         let mut lines = location.lines();
         let (Some(top), subfolder) = (lines.next(), lines.next().unwrap_or_default()) else {
@@ -585,6 +591,17 @@ fn taken_since(
         .iter()
         .any(|existing| existing == branch)
         .then(|| taken_branch(branch, &free_branch_name(agent_name, &branches)))
+}
+
+/// An error that says why, when git was not started because it could not run
+/// hidden. Every other failure of a look at a folder means no repository.
+fn unhidden_refusal(failure: &GitFailure) -> Result<(), WorktreeError> {
+    match failure {
+        GitFailure::Start(reason) if reason.contains(NOT_STARTED_UNHIDDEN) => {
+            Err(WorktreeError::Failed(failure.reason()))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// `filter_switches` of a worktree folder still linked to its repository;

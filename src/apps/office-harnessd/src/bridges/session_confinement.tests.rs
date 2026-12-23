@@ -82,6 +82,10 @@ fn only_a_probe_that_timed_out_or_failed_unexpectedly_runs_again() {
     assert!(
         !ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::NamespacesOff)).may_pass_later()
     );
+    // A limit that is reached now can be free a moment later.
+    assert!(
+        ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::NamespaceLimit)).may_pass_later()
+    );
     assert!(!ShimCheck::Unusable(NotHiddenReason::MoveNotFinished).may_pass_later());
     assert!(!ShimCheck::Works.may_pass_later());
 }
