@@ -16,13 +16,14 @@ const VERY_WIDE = { width: 2400, height: 900 };
 async function openBoard(
   page: Page,
   viewport: { width: number; height: number },
+  lastStatus: "blocked" | "done" = "done",
 ): Promise<void> {
   await installMockCore(page, {
     initialState: { status: "connected" },
     office: {
       board: [
         { title: "First", status: "todo", note: "" },
-        { title: "Last", status: "done", note: "" },
+        { title: "Last", status: lastStatus, note: "" },
       ],
     },
   });
@@ -85,6 +86,23 @@ test("a card that takes keyboard focus scrolls into view", async ({ page }) => {
 
   await expect(card(page, "Last")).toBeFocused();
   expect(await isInBoardView(page, "Last")).toBe(true);
+  expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("a card that is partly outside scrolls fully into view when it takes keyboard focus", async ({
+  page,
+}) => {
+  await openBoard(page, NARROW, "blocked");
+  const area = boardArea(page);
+  // The third column starts inside the area and ends outside it.
+  expect(await isInBoardView(page, "Last")).toBe(false);
+  expect(await area.evaluate((node) => node.scrollLeft)).toBe(0);
+
+  await card(page, "First").focus();
+  await page.keyboard.press("ArrowRight");
+
+  await expect(card(page, "Last")).toBeFocused();
+  await expect.poll(() => isInBoardView(page, "Last")).toBe(true);
   expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
 });
 
