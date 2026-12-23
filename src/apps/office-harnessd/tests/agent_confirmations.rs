@@ -869,13 +869,19 @@ async fn a_project_or_team_deleted_by_the_person_makes_its_open_item_stale() {
 }
 
 /// N1: an item that a crash left in `deciding` is stale after the next start,
-/// so it neither stays on the screen nor runs a second time.
+/// so it neither stays on the screen nor runs a second time, and the asker
+/// hears it once (FR-005).
 #[tokio::test]
 async fn an_item_left_deciding_by_a_crash_is_stale_after_the_start() {
     let fixture = fixture().await;
     let ann = fixture.ann.clone();
-    let item_id = opened(&fixture.ceo, "agent.archive", &json!({"agent_id": ann})).await;
-    let Fixture { office, client, .. } = fixture;
+    let item_id = opened(&fixture.lead, "agent.archive", &json!({"agent_id": ann})).await;
+    let Fixture {
+        office,
+        client,
+        lead_id,
+        ..
+    } = fixture;
     drop(client);
 
     let office =
@@ -904,4 +910,19 @@ async fn an_item_left_deciding_by_a_crash_is_stale_after_the_start() {
         )
         .expect("the item");
     assert_eq!(state, "stale");
+    let waiting = ok(
+        &mut client,
+        "directive.waiting.list",
+        json!({"agent_id": lead_id}),
+    )
+    .await;
+    assert_eq!(
+        waiting.to_string().matches(&item_id).count(),
+        1,
+        "{waiting}"
+    );
+    assert!(
+        waiting.to_string().contains("may or may not have happened"),
+        "the action may have run, so the asker does not just ask again: {waiting}"
+    );
 }
