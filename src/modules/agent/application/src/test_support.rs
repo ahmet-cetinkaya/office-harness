@@ -520,6 +520,21 @@ impl ProjectStore for MemoryProjects {
         Ok(())
     }
 
+    fn set_folder(&self, id: ProjectId, current: &Path, folder: &Path) -> Result<bool, PortError> {
+        let mut projects = locked(&self.projects);
+        let project = projects
+            .iter_mut()
+            .find(|project| project.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("project {id}"),
+            })?;
+        if project.folder != current {
+            return Ok(false);
+        }
+        project.folder = folder.to_path_buf();
+        Ok(true)
+    }
+
     fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {
         let users: Vec<String> = self
             .agents

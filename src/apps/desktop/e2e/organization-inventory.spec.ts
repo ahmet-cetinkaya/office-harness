@@ -643,7 +643,7 @@ test("0040/SC-001 inventory Team 11: the header create actions do not follow the
   await row(page, /^Team Web,/).click();
   await expect(agentHeading(page)).toHaveText("Team Web");
   await expect(
-    agentRegion(page).getByRole("button", { name: "New member" }),
+    agentRegion(page).getByRole("button", { name: "Add member" }),
   ).toBeVisible();
   await header.getByRole("button", { name: "New team", exact: true }).click();
   const teamForm = page.getByRole("dialog", { name: "New team" });

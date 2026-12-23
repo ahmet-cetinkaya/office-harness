@@ -80,7 +80,7 @@ function withRandomIds(office: OfficeSeed): OfficeSeed {
       unassigned: hierarchy.unassigned.map(member),
       teams: hierarchy.teams.map((team) => ({
         ...team,
-        lead: member(team.lead),
+        lead: team.lead === null ? null : member(team.lead),
         members: team.members.map(member),
       })),
     },

@@ -17,6 +17,7 @@ use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
+use agent_application::commands::set_project_folder::SetProjectFolderHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
@@ -52,6 +53,7 @@ use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
+use agent_application::queries::project_folder_state::ProjectFolderStateHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
 use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
@@ -59,7 +61,7 @@ use agent_infrastructure::persistence::{
     ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
     SharedConnection, TaskRepository,
 };
-use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
+use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, LocalFolderCheck};
 use agent_presentation::{AgentHandlers, AgentUseCases};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_application::common::interfaces::ActionLog;
@@ -582,6 +584,16 @@ fn use_cases(
         list_agents: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         create_project: CreateProjectHandler::new(Arc::clone(&wiring.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&wiring.projects)),
+        set_project_folder: SetProjectFolderHandler::new(
+            Arc::clone(&wiring.projects),
+            Arc::clone(&wiring.agents),
+            Arc::new(LocalFolderCheck),
+            wiring.journal.clone(),
+        ),
+        project_folder_state: ProjectFolderStateHandler::new(
+            Arc::clone(&wiring.projects),
+            Arc::new(LocalFolderCheck),
+        ),
         delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects))
             .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),
@@ -605,6 +617,7 @@ fn file_view_handler(wiring: &Wiring) -> FileViewHandler {
     FileViewHandler::new(
         Arc::clone(&wiring.agents),
         Arc::clone(&wiring.projects),
+        Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.file_view),
     )
 }

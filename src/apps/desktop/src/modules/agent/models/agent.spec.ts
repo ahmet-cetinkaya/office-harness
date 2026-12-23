@@ -13,6 +13,7 @@ import {
   locksDefinition,
   readHook,
   sessionNoteText,
+  startsInProjectFolder,
   statusSourceText,
   OBJECTIVE_MAX_CHARACTERS,
   OBJECTIVE_ONE_LINE_TEXT,
@@ -300,5 +301,33 @@ describe("agentKeepAwakeText (0088)", () => {
         0,
       ),
     ).toBe("awake");
+  });
+});
+
+describe("startsInProjectFolder", () => {
+  const inProject = {
+    working_folder: null,
+    worktree: null,
+    project_id: "project-site",
+  };
+  const worktree = {
+    repository: "/work/site",
+    base: "main",
+    branch: "office/ada",
+    folder: "/work/ada",
+  };
+
+  test("holds only for a project agent without a folder and a worktree", () => {
+    expect(startsInProjectFolder(inProject)).toBe(true);
+    expect(startsInProjectFolder({ ...inProject, worktree: undefined })).toBe(
+      true,
+    );
+    expect(
+      startsInProjectFolder({ ...inProject, working_folder: "/work/ada" }),
+    ).toBe(false);
+    expect(startsInProjectFolder({ ...inProject, worktree })).toBe(false);
+    expect(startsInProjectFolder({ ...inProject, project_id: null })).toBe(
+      false,
+    );
   });
 });

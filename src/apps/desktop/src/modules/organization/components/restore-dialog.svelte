@@ -9,7 +9,7 @@
 <script lang="ts">
   import type { Agent, ArchivedAgent } from "../../agent";
   import {
-    agentsWithoutActiveLead,
+    agentsWithoutActiveTeam,
     restoreExpectationOf,
     type HierarchyController,
     type RestoreExpectation,
@@ -24,7 +24,7 @@
 
   interface Props {
     controller: HierarchyController;
-    /** The active agents, to find the leads that are active. */
+    /** The active agents, for their names. */
     agents: readonly Agent[];
     archivedAgents: readonly ArchivedAgent[];
     agentId: string;
@@ -49,6 +49,9 @@
 
   const UNNAMED_TEAM = "unnamed";
   // svelte-ignore state_referenced_locally
+  let tree = $state(controller.snapshot.tree);
+  $effect(() => controller.subscribe((next) => (tree = next.tree)));
+  // svelte-ignore state_referenced_locally
   let expected = $state<RestoreExpectation>(
     restoreExpectationOf(archivedAgents, agentId),
   );
@@ -67,9 +70,9 @@
           ? null
           : (archivedAgents.find((known) => known.id === agentId)?.archive
               .last_place.team_name ?? UNNAMED_TEAM),
-      withoutLeadNames: agentsWithoutActiveLead(
+      withoutLeadNames: agentsWithoutActiveTeam(
         archivedAgents,
-        agents,
+        tree,
         expected.agentIds,
       ).map(nameOf),
     }),

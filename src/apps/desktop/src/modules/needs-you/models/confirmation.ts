@@ -161,9 +161,11 @@ const ACTION_WORDS: ReadonlyMap<string, string> = new Map([
   ["delete_agent", "delete for good agent"],
   ["delete_team", "delete team"],
   ["delete_project", "delete project"],
+  ["change_project_folder", "change the folder of project"],
   ["grant_secret", "grant a secret to agent"],
 ]);
 const OWN_CHANGE_ACTION = "own_change";
+export const PROJECT_FOLDER_ACTION = "change_project_folder";
 const OWN_CHANGE_TEXT = "asks to change its own settings";
 
 /** The lead of the line that names what an action also touches. */
@@ -171,6 +173,7 @@ const ALSO_LEADS: ReadonlyMap<string, string> = new Map([
   ["archive_agent", "Also archives"],
   ["restore_agent", "Also restores"],
   ["delete_team", "Also takes out of the team"],
+  ["change_project_folder", "Affects"],
 ]);
 const DEFAULT_ALSO_LEAD = "Also affects";
 
@@ -291,7 +294,8 @@ function changeLinesOf(entry: ConfirmationEntry): ChangeLine[] {
   }
   if (entry.newFolder !== null) {
     lines.push({
-      field: "working folder",
+      field:
+        entry.action === PROJECT_FOLDER_ACTION ? "folder" : "working folder",
       current: valueText(entry.currentFolder, true),
       next: valueText(entry.newFolder, true),
     });

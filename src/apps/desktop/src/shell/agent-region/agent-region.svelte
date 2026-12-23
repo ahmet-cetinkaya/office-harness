@@ -159,6 +159,7 @@
         tree={treeSnapshot.tree}
         needsYouItems={needsYouSnapshot.items}
         isOneRegion={windowStore.state.layoutMode === "one"}
+        onselectplace={(next) => windowStore.selectPlace(next)}
       />
     {/key}
   {:else if view.kind === "selected"}

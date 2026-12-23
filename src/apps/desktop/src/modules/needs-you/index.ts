@@ -11,6 +11,7 @@ export {
 } from "./state/needs-you-controller";
 export {
   confirmationRowOf,
+  PROJECT_FOLDER_ACTION,
   mergeEntries,
   readConfirmations,
   type ConfirmationEntry,

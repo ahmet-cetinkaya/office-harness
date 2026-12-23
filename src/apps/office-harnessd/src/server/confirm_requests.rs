@@ -19,7 +19,9 @@ use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
-use super::agent_confirmations::{current_fingerprint, request_detail};
+use super::agent_confirmations::{
+    PROJECT_SET_FOLDER, current_fingerprint, folder_users, request_detail,
+};
 use super::agent_requests::{AgentGateway, refusal_text};
 use super::agent_structure::SWITCH_OFF_REFUSAL;
 use super::pending_own_change::{change_of, own_change_refusal_async};
@@ -32,6 +34,8 @@ const ASKER_GONE: &str = "the asking agent no longer exists or is archived";
 const ASKER_ROLE_LOST: &str = "the asking agent no longer has the role for this request";
 const TARGET_OUTSIDE: &str = "the target is no longer in the subtree of the asking agent";
 const TARGET_GONE: &str = "the target no longer exists";
+const FOLDER_CHANGED: &str = "the folder of the project changed";
+const FOLDER_USERS_CHANGED: &str = "the agents that start in the folder changed";
 const VALUES_CHANGED: &str = "the command, the folder, or the project of the agent changed";
 
 /// A target or an asker that went, or a set that changed, since the request:
@@ -130,7 +134,14 @@ async fn accepted(state: &ServerState, item: &ConfirmationItem) -> Outcome {
     if item.action == ConfirmationAction::OwnChange {
         return own_change_accepted(state, item).await;
     }
-    let response = run_as_person(state, item).await;
+    let response = if item.action == ConfirmationAction::ChangeProjectFolder {
+        match project_folder_request(state, item).await {
+            Ok(request) => state.agents.handle(request).await,
+            Err(outcome) => return outcome,
+        }
+    } else {
+        run_as_person(state, item).await
+    };
     match response {
         Response::Success { .. } => approve_granted_values(state, item).await,
         Response::Failure {
@@ -183,9 +194,9 @@ async fn checked_again(state: &ServerState, item: &ConfirmationItem) -> Result<(
 
 fn has_role_for(role: Option<Role>, action: ConfirmationAction) -> bool {
     match action {
-        ConfirmationAction::DeleteTeam | ConfirmationAction::DeleteProject => {
-            role == Some(Role::Ceo)
-        }
+        ConfirmationAction::DeleteTeam
+        | ConfirmationAction::DeleteProject
+        | ConfirmationAction::ChangeProjectFolder => role == Some(Role::Ceo),
         _ => matches!(role, Some(Role::Ceo | Role::Lead)),
     }
 }
@@ -228,7 +239,7 @@ async fn target_in_subtree(
             Ok(Some(lead.agent_id))
         }
         ConfirmationAction::OwnChange => Ok(Some(asker)),
-        ConfirmationAction::DeleteProject => Ok(None),
+        ConfirmationAction::DeleteProject | ConfirmationAction::ChangeProjectFolder => Ok(None),
     }
 }
 
@@ -337,12 +348,47 @@ async fn run_as_person(state: &ServerState, item: &ConfirmationItem) -> Response
             state.agents.handle(request).await
         }
         ConfirmationAction::GrantSecret => state.secrets.handle(request).await,
-        ConfirmationAction::OwnChange => Response::failure(
-            0,
-            ErrorCode::Refused,
-            "an own change is not confirmed through this path",
-        ),
+        ConfirmationAction::OwnChange | ConfirmationAction::ChangeProjectFolder => {
+            Response::failure(
+                0,
+                ErrorCode::Refused,
+                "this action is not confirmed through this path",
+            )
+        }
     }
+}
+
+/// The person's change of the folder that the item shows. The folder and the
+/// agents that start in it must still be the shown ones (0074/FR-005). The
+/// request names the folder of now, so a change after this check is refused.
+async fn project_folder_request(
+    state: &ServerState,
+    item: &ConfirmationItem,
+) -> Result<Request, Outcome> {
+    let refused = |reason: String| Outcome::ended(ConfirmationState::Refused, reason);
+    let reader = state.clone();
+    let project_id = item.target_id.clone();
+    let users = spawn_blocking(move || folder_users(&reader, &project_id))
+        .await
+        .map_err(|error| refused(error.to_string()))?
+        .map_err(refused)?
+        .ok_or_else(|| stale(TARGET_GONE))?;
+    if item.target_fingerprint.as_deref() != Some(users.fingerprint().as_str()) {
+        return Err(stale(FOLDER_CHANGED));
+    }
+    if users.agent_ids != item.expected_agent_ids || users.temp_ids != item.expected_temp_ids {
+        return Err(stale(FOLDER_USERS_CHANGED));
+    }
+    let fields = json!({
+        "project_id": item.target_id,
+        "folder": item.raw_new_folder,
+        "expected_folder": users.folder,
+    });
+    Ok(Request {
+        id: 0,
+        kind: PROJECT_SET_FOLDER.to_owned(),
+        fields: fields.as_object().cloned().unwrap_or_default(),
+    })
 }
 
 fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>) {
@@ -387,6 +433,7 @@ fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>)
             json!({ "name": item.secret_name, "agent_id": target }),
         ),
         ConfirmationAction::OwnChange => ("agent.update", json!({})),
+        ConfirmationAction::ChangeProjectFolder => (PROJECT_SET_FOLDER, json!({})),
     };
     (kind, fields.as_object().cloned().unwrap_or_default())
 }

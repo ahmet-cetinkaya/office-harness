@@ -587,7 +587,7 @@ test("SC-007: the empty office has no New agent button, and its CEO floor is the
   await expect(floorGroup(page, "ceo")).toHaveAttribute("tabindex", "0");
 });
 
-test("SC-003: 5 of 5 secondary clicks on a team floor give New member and From template with the team as place", async ({
+test("SC-003: 5 of 5 secondary clicks on a team floor give Add member and From template with the team as place", async ({
   page,
 }) => {
   const { agents, hierarchy } = company({ teamSizes: [3, 3], looseAgents: 1 });
@@ -596,7 +596,7 @@ test("SC-003: 5 of 5 secondary clicks on a team floor give New member and From t
 
   for (let run = 0; run < FLOOR_MENU_RUNS; run += 1) {
     const menu = await openFloorMenuByClick(page, "team-1");
-    expect(await labelsOf(menu)).toEqual(["New member", "From template"]);
+    expect(await labelsOf(menu)).toEqual(["Add member", "From template"]);
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
   }
@@ -605,10 +605,8 @@ test("SC-003: 5 of 5 secondary clicks on a team floor give New member and From t
   );
 
   const menu = await openFloorMenuByClick(page, "team-2");
-  await menu.getByRole("menuitem", { name: "New member", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "New member of team Team 2" }),
-  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Add member", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   const again = await openFloorMenuByClick(page, "team-1");
@@ -652,8 +650,8 @@ test("SC-008: 4 of 4 floors of an office with a CEO, 2 teams, and No team offer 
   await openAlphaOffice(page);
   const expected: [string, string[]][] = [
     ["ceo", ["New team", "New agent"]],
-    ["team-1", ["New member", "From template"]],
-    ["team-2", ["New member", "From template"]],
+    ["team-1", ["Add member", "From template"]],
+    ["team-2", ["Add member", "From template"]],
     ["no-team", ["New agent", "From template"]],
   ];
 
@@ -681,11 +679,11 @@ test("SC-008: 4 of 4 floors of an office with a CEO, 2 teams, and No team offer 
   ]) {
     const menu = await openFloorMenuByClick(page, floorId);
     await menu
-      .getByRole("menuitem", { name: "New member", exact: true })
+      .getByRole("menuitem", { name: "Add member", exact: true })
       .click();
-    await expect(
-      page.getByRole("dialog", { name: `New member of team ${team}` }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "New agent" })).toContainText(
+      `Member of team ${team}`,
+    );
     await page.keyboard.press("Escape");
   }
 });
@@ -778,8 +776,8 @@ test("the Menu key and Shift+F10 on each Floors list entry open the menu of that
   await openAlphaOffice(page);
   const expected: [string, string[]][] = [
     ["ceo", ["New team", "New agent"]],
-    ["team-1", ["New member", "From template"]],
-    ["team-2", ["New member", "From template"]],
+    ["team-1", ["Add member", "From template"]],
+    ["team-2", ["Add member", "From template"]],
     ["no-team", ["New agent", "From template"]],
   ];
 
@@ -846,14 +844,14 @@ async function expectNoMenuFromEntryKeys(page: Page): Promise<void> {
   }
 }
 
-test("picking New agent or New member from a Floors list entry opens the form", async ({
+test("picking New agent or Add member from a Floors list entry opens the form", async ({
   page,
 }) => {
   await openAlphaOffice(page);
 
   for (const [floorId, item, dialogName] of [
     ["ceo", "New agent", "New agent"],
-    ["team-1", "New member", "New member of team Team 1"],
+    ["team-1", "Add member", "New agent"],
   ]) {
     await floorEntry(page, floorId).focus();
     await page.keyboard.press("Shift+F10");
@@ -1256,7 +1254,7 @@ const WIDE_LAYOUT = { width: 1400, height: 800 };
 const TAB_LIMIT = 60;
 const FLOOR_ENTRIES_OF_DESK: [string, string[]][] = [
   [agentId(0), ["New team", "New agent"]],
-  [agentId(1), ["New member", "From template"]],
+  [agentId(1), ["Add member", "From template"]],
   [agentId(3), ["New agent"]],
 ];
 
@@ -1327,15 +1325,13 @@ test("icon layout: the desk menu lists its entries and then, set apart, the entr
   }
 });
 
-test("icon layout: picking New member from a desk menu opens the form of its team and Escape returns focus to the floor", async ({
+test("icon layout: picking Add member from a desk menu opens the form of its team and Escape returns focus to the floor", async ({
   page,
 }) => {
   await openIconLayoutOffice(page);
   const menu = await openMenuOnDesk(page, agentId(1));
-  await menu.getByRole("menuitem", { name: "New member", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "New member of team Team 1" }),
-  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Add member", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(floorGroup(page, "team-1")).toBeFocused();
@@ -1353,7 +1349,7 @@ test("wide layout: the desk menu has no floor entries", async ({ page }) => {
   await openWindow(page, { agents, projects: [], hierarchy });
   const menu = await openMenuOnDesk(page, agentId(1));
   const labels = await labelsOf(menu);
-  expect(labels).not.toContain("New member");
+  expect(labels).not.toContain("Add member");
   expect(labels).not.toContain("From template");
   await expect(floorEntry(page, "team-1")).toBeVisible();
 });
@@ -1399,7 +1395,7 @@ test("icon layout: the page with a desk menu that carries floor entries has no s
   await openIconLayoutOffice(page);
   const menu = await openMenuOnDesk(page, agentId(1));
   await expect(
-    menu.getByRole("menuitem", { name: "New member", exact: true }),
+    menu.getByRole("menuitem", { name: "Add member", exact: true }),
   ).toBeVisible();
   await expectNoViolations(page);
 });

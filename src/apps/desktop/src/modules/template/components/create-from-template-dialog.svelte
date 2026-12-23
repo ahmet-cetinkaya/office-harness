@@ -62,7 +62,7 @@
 
   const template = $derived(templates.find((known) => known.id === templateId));
   const role = $derived(template?.kind === "agent" ? template.body.role : null);
-  const teams = $derived(teamChoices(tree));
+  const teams = $derived(teamChoices(tree, role));
   const ceoName = $derived(
     agents.find((agent) => agent.id === tree.ceo?.id)?.name ?? null,
   );
@@ -151,7 +151,9 @@
       {:else if isPlaced && teams.length === 0}
         <p class="text-ui text-fg">
           <strong>This template has a role that needs a team.</strong>
-          The office has no team yet.
+          {role === "lead" && tree.teams.length > 0
+            ? "Every team has a lead."
+            : "The office has no team yet."}
         </p>
       {:else if isPlaced}
         <SelectField label="Team" options={teamOptions} bind:value={teamId} />

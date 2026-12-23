@@ -4,6 +4,7 @@ mod briefing;
 mod command_line;
 mod file_rules;
 mod model_options;
+mod network_path;
 mod references;
 mod status_machine;
 mod temp_namer;
@@ -24,6 +25,7 @@ pub use file_rules::{
 pub use model_options::{
     ChosenOption, ModelChoice, has_only_neutral_options, read_model_choice, without_model_options,
 };
+pub use network_path::is_network_path;
 pub use references::{
     FileReference, MESSAGE_MAX_CHARS, MessageRefusal, ReferenceForm, ReferenceSide,
     ReferenceSource, references_message,

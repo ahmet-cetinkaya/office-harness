@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Agent, Project } from "../../agent";
-import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
+import {
+  memberParentId,
+  type HierarchyTree,
+  type HierarchyTreeTeam,
+} from "../../hierarchy";
 import { NO_PROJECT_NAME, NO_TEAM_NAME } from "./organization-tree";
+import { NO_LEAD_TEXT } from "./row-text";
 
 /** One target of a Move to or lead choice (FR-006). */
 export interface PlaceChoice {
@@ -26,7 +31,7 @@ export function agentPlaceIn(
 ): AgentPlaceNow {
   if (tree.ceo?.id === agentId) return { role: "ceo", teamId: null };
   for (const team of tree.teams) {
-    if (team.lead.id === agentId) return { role: "lead", teamId: team.id };
+    if (team.lead?.id === agentId) return { role: "lead", teamId: team.id };
     if (team.members.some((member) => member.id === agentId)) {
       return { role: "member", teamId: team.id };
     }
@@ -39,6 +44,11 @@ const byName = (first: { name: string }, second: { name: string }) =>
 
 function nameOf(agents: readonly Agent[], agentId: string): string {
   return agents.find((agent) => agent.id === agentId)?.name ?? agentId;
+}
+
+/** The new parent of an agent that moves to a place. */
+function parentText(agents: readonly Agent[], parentId: string | null): string {
+  return parentId === null ? "no parent" : `parent ${nameOf(agents, parentId)}`;
 }
 
 function noTeamLabel(
@@ -66,7 +76,7 @@ export function agentMoveChoices(
     .sort(byName)
     .map((team) => ({
       value: team.id,
-      label: `Team ${team.name}, parent ${nameOf(agents, team.lead.id)}`,
+      label: `Team ${team.name}, ${parentText(agents, memberParentId(tree, team))}`,
     }));
   if (now.role === null) return teams;
   const projectId = agents.find((agent) => agent.id === agentId)?.project_id;
@@ -74,7 +84,7 @@ export function agentMoveChoices(
     ...teams,
     {
       value: NO_PLACE,
-      label: `${noTeamLabel(projects, projectId ?? null)}, no parent`,
+      label: `${noTeamLabel(projects, projectId ?? null)}, ${parentText(agents, null)}`,
     },
   ];
 }
@@ -130,6 +140,6 @@ export function leadTeamChoices(
     .sort(byName)
     .map((team) => ({
       value: team.id,
-      label: `Team ${team.name}, lead ${nameOf(agents, team.lead.id)}`,
+      label: `Team ${team.name}, ${team.lead === null ? NO_LEAD_TEXT : `lead ${nameOf(agents, team.lead.id)}`}`,
     }));
 }

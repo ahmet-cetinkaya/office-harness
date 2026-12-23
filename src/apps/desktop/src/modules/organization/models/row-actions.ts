@@ -9,7 +9,8 @@ export type RowActionId =
   | "open"
   | "new_team"
   | "new_agent"
-  | "new_member"
+  | "add_lead"
+  | "add_member"
   | "from_template"
   | "rename"
   | "move_to"
@@ -43,13 +44,17 @@ export interface RowAction {
 /** Where a row action menu opens: the row, the menu sign, or the pointer. */
 export type MenuAnchor = HTMLElement | { getBoundingClientRect: () => DOMRect };
 
-type ActionRow = Pick<OrganizationRow, "kind" | "agent" | "place" | "archive">;
+type ActionRow = Pick<
+  OrganizationRow,
+  "kind" | "agent" | "place" | "archive" | "hasNoLead"
+>;
 
 const LABEL: Record<RowActionId, string> = {
   open: "Open",
   new_team: "New team",
   new_agent: "New agent",
-  new_member: "New member",
+  add_lead: "Add lead",
+  add_member: "Add member",
   from_template: "From template",
   rename: "Rename",
   move_to: "Move to",
@@ -78,7 +83,8 @@ const GROUP: Record<RowActionId, RowActionGroup> = {
   change_lead: "place",
   new_team: "add",
   new_agent: "add",
-  new_member: "add",
+  add_lead: "add",
+  add_member: "add",
   from_template: "add",
   restore_agent: "run",
   archive_agent: "remove",
@@ -117,8 +123,8 @@ export function rowActions(row: ActionRow): RowAction[] {
       return actionsOf([
         "rename",
         "move_to",
-        "change_lead",
-        "new_member",
+        row.hasNoLead ? "add_lead" : "change_lead",
+        "add_member",
         "from_template",
         "delete_team",
       ]);

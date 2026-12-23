@@ -311,20 +311,14 @@ export function createSetupController(
     const { values, made } = current();
     const existing = knownTeam(office, projectId, values, made);
     if (existing !== null) {
-      await keepMade({ teamId: existing.id, leadId: existing.lead.id });
+      await keepMade({ teamId: existing.id });
       return;
     }
     const name = values.teamName.trim();
     const teamId = await createOrRefuse(HIERARCHY_REFUSAL_LEAD, () =>
-      service.createTeam({
-        name,
-        project_id: projectId,
-        lead: { name: values.leadName.trim(), command: values.command.trim() },
-      }),
+      service.createTeam({ name, project_id: projectId }),
     );
-    const { tree } = await service.readOffice();
-    const lead = tree.teams.find((team) => team.id === teamId)?.lead;
-    await keepMade({ teamId, leadId: lead?.id ?? null });
+    await keepMade({ teamId });
     announce(`Team ${name} was created.`);
   }
 
@@ -336,7 +330,7 @@ export function createSetupController(
       madeProject(office, made) !== null;
     if (!isProjectWanted) return;
     const projectId = await makeProject(office);
-    const isTeamWanted = `${values.teamName}${values.leadName}`.trim() !== "";
+    const isTeamWanted = values.teamName.trim() !== "";
     // A skip while the project was made leaves the team unmade (FR-008).
     if (isTeamWanted && snapshot.isOpen) await makeTeam(office, projectId);
   }

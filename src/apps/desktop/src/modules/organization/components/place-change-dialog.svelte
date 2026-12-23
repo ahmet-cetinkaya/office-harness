@@ -60,7 +60,7 @@
   const openedAgentPlace = (agentId: string) =>
     agentPlaceIn(openedTree, agentId);
   const openedLeadOf = (teamId: string) =>
-    openedTree.teams.find((team) => team.id === teamId)?.lead.id ?? "";
+    openedTree.teams.find((team) => team.id === teamId)?.lead?.id ?? null;
 
   function finish(outcome: PlaceChangeOutcome, done: string): string | null {
     if (outcome.kind === "refused") {
@@ -120,7 +120,10 @@
     );
   }
 
-  const leadNameOf = (teamId: string) => nameOf(teamOf(teamId)?.lead.id ?? "");
+  function leadNameOf(teamId: string): string | null {
+    const lead = teamOf(teamId)?.lead ?? null;
+    return lead === null ? null : nameOf(lead.id);
+  }
 </script>
 
 {#if request.kind === "move_agent"}

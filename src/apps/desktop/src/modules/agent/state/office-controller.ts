@@ -146,6 +146,10 @@ export interface OfficeSnapshot {
 /** The text of a refused or failed request, or null when it succeeded. */
 export type FailureText = string | null;
 
+/** What a create form made, or the office's reason for refusing it. */
+export type CreateOutcome =
+  { kind: "created"; id: string } | { kind: "refused"; reason: string };
+
 /** The answer to a definition save: kept, or refused with the failing fields and the reason. */
 export type DefinitionOutcome =
   { saved: true } | { saved: false; problems: FieldFailure[]; message: string };
@@ -424,6 +428,14 @@ export function createOfficeController(
   }
 
   /** The reason a name field shows: the rule the name broke (0040/FR-005). */
+  function showProject(changed: Project): void {
+    update({
+      projects: snapshot.projects.map((project) =>
+        project.id === changed.id ? changed : project,
+      ),
+    });
+  }
+
   function describeName(rejection: unknown): string {
     return reasonText(toCoreRequestError(rejection)) || REQUEST_FAILED;
   }
@@ -703,12 +715,18 @@ export function createOfficeController(
       void loadDetails(agentId);
     },
 
-    createAgent: (input: NewAgent): Promise<FailureText> =>
-      submit(async () => {
+    createAgent: async (input: NewAgent): Promise<CreateOutcome> => {
+      let createdId = "";
+      const reason = await submit(async () => {
         const agent = await service.createAgent(input);
+        createdId = agent.id;
         update({ agents: upsertAgent(snapshot.agents, agent) });
         showDetails(agent.id);
-      }),
+      });
+      return reason === null
+        ? { kind: "created", id: createdId }
+        : { kind: "refused", reason };
+    },
 
     createProject: (input: NewProject): Promise<FailureText> =>
       submit(async () => {
@@ -728,17 +746,29 @@ export function createOfficeController(
       expectedName: string,
     ): Promise<FailureText> =>
       submit(async () => {
-        const renamed = await service.renameProject(
-          projectId,
-          name,
-          expectedName,
-        );
-        update({
-          projects: snapshot.projects.map((project) =>
-            project.id === renamed.id ? renamed : project,
-          ),
-        });
+        showProject(await service.renameProject(projectId, name, expectedName));
       }, describeName),
+
+    /** Gives a project another folder; the dialog shows the failure itself (0097/FR-001). */
+    setProjectFolder: (
+      projectId: string,
+      folder: string,
+      expectedFolder: string,
+    ): Promise<FailureText> =>
+      submit(async () => {
+        showProject(
+          await service.setProjectFolder(projectId, folder, expectedFolder),
+        );
+      }, describeName),
+
+    /** True only when the server looked and found no such folder (0097/FR-003). */
+    isProjectFolderMissing: async (projectId: string): Promise<boolean> => {
+      try {
+        return (await service.projectFolderExists(projectId)) === false;
+      } catch {
+        return false;
+      }
+    },
 
     /** Renames an agent from its inline field (0040/FR-005). */
     renameAgent: (
