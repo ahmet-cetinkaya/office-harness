@@ -116,6 +116,8 @@ struct SessionCore {
     reported_line: Option<String>,
     /// Reads the status reports of the child, for a run that asked for it.
     program_status: Option<ProgramStatusGate>,
+    /// The events decided under this lock and not published yet, oldest first.
+    unpublished: Vec<TerminalEvent>,
 }
 
 impl SessionCore {
@@ -230,6 +232,7 @@ impl TerminalSession {
                 typed_since_quiet: false,
                 reported_line: None,
                 program_status: scan_program_status.then(ProgramStatusGate::new),
+                unpublished: Vec::new(),
             }),
             writer: Mutex::new(pty.writer),
             master: Mutex::new(Some(pty.master)),
@@ -473,9 +476,9 @@ impl TerminalSession {
     }
 
     fn handle_output(&self, bytes: &[u8]) {
-        let mut events = Vec::new();
         let replies = {
             let mut core = locked(&self.core);
+            let mut events = Vec::new();
             let now = Instant::now();
             // Scanned first, queued after `FirstOutput`: a report that is the
             // very first output must still follow the first output.
@@ -517,29 +520,42 @@ impl TerminalSession {
                 core.quiet_reported = false;
                 core.typed_since_quiet = false;
             }
+            core.unpublished.extend(events);
             replies
         };
         if !replies.is_empty() {
             // A failed answer means the child is gone; the waiter reports it.
             let _ = self.write_to_child(&replies);
         }
-        for event in events {
-            self.publish_unless_exited(event);
-        }
+        self.publish_decided_events();
     }
 
+    /// Publishes what the reader and the quiet monitor decided, in the order
+    /// of their decisions, whichever of the two comes here first. A quiet
+    /// period that overtook the output before it would leave the agent
+    /// `working` until its next output.
+    ///
     /// The reader may still deliver output after the exit was reported (the
     /// drain is bounded). That output stays in the screen and the file, but
     /// it is no longer a status change of a run that has ended.
-    fn publish_unless_exited(&self, event: TerminalEvent) {
+    fn publish_decided_events(&self) {
         let exit_published = locked(&self.exit_published);
         if !*exit_published {
+            self.publish_in_order();
+        }
+    }
+
+    /// The caller holds `exit_published`, so nothing overtakes these events.
+    fn publish_in_order(&self) {
+        let events = std::mem::take(&mut locked(&self.core).unpublished);
+        for event in events {
             self.sink.publish(self.agent_id, self.run, event);
         }
     }
 
     fn publish_exit(&self, exit_code: u32) {
         let mut exit_published = locked(&self.exit_published);
+        self.publish_in_order();
         self.sink
             .publish(self.agent_id, self.run, TerminalEvent::Exited { exit_code });
         *exit_published = true;
@@ -577,9 +593,8 @@ impl TerminalSession {
             if locked(&self.core).last_read.elapsed() >= HELD_TAIL_RELEASE {
                 self.release_held_output();
             }
-            if self.take_quiet_period_report(quiet_period) {
-                self.publish_unless_exited(TerminalEvent::QuietPeriod);
-            }
+            self.end_burst_when_quiet(quiet_period);
+            self.publish_decided_events();
             if line_report_due.elapsed() >= LINE_REPORT_EVERY {
                 self.report_line_if_changed();
                 line_report_due = Instant::now();
@@ -605,9 +620,9 @@ impl TerminalSession {
         }
     }
 
-    /// True once per burst of output, when it has been silent for the quiet
-    /// period.
-    fn take_quiet_period_report(&self, quiet_period: Duration) -> bool {
+    /// Decides one quiet period per burst of output, when it has been silent
+    /// for that long.
+    fn end_burst_when_quiet(&self, quiet_period: Duration) {
         let mut core = locked(&self.core);
         let is_due = core.output_seen
             && !core.quiet_reported
@@ -618,8 +633,8 @@ impl TerminalSession {
             // Typing during the work that just went quiet asks for nothing
             // new; only typing after this point arms the next answer.
             core.typed_since_quiet = false;
+            core.unpublished.push(TerminalEvent::QuietPeriod);
         }
-        is_due
     }
 
     fn wait_for_exit(&self, timeout: Duration) -> bool {
