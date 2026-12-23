@@ -14,7 +14,11 @@
     type ReferenceDraft,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
-  import { startsInProjectFolder, type Agent } from "../modules/agent";
+  import {
+    isActive,
+    startsInProjectFolder,
+    type Agent,
+  } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { TrayStore } from "../modules/references";
@@ -310,6 +314,33 @@
         ?.folder ?? null
     );
   }
+
+  // What the folder of a file view depends on, by agent, when it was read last.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const folderSigns = new Map<string, string>();
+
+  /** Changes when an agent that starts in the folder of its project may work in another folder. */
+  function folderSignOf(agent: Agent): string {
+    if (!startsInProjectFolder(agent)) return "";
+    const project = office.projects.find(
+      (known) => known.id === agent.project_id,
+    );
+    return `${isActive(agent.status)} ${project?.folder}`;
+  }
+
+  // The file view of an agent follows it into the new folder of its project
+  // at its next start (0097/FR-002).
+  $effect(() => {
+    for (const agent of office.agents) {
+      const sign = folderSignOf(agent);
+      const lastSign = folderSigns.get(agent.id);
+      folderSigns.set(agent.id, sign);
+      if (lastSign === undefined || lastSign === sign) continue;
+      const key = fileTabKey({ kind: "workspace", agentId: agent.id });
+      const fileView = workspaceViews.get(key);
+      if (fileView !== undefined) untrack(() => void fileView.refreshIfMoved());
+    }
+  });
 
   // A closed tab ends its reveal (0039/FR-004) and drops its file view.
   $effect(() => {

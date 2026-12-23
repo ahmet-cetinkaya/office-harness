@@ -648,6 +648,8 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /** The office reads another folder for the agent from now on (0097). */
+      setFilesRoot(root: string): void;
       /**
        * From now on `agent.files.changes` answers these files, as the agent's
        * writes would change them; `diffs` sets the text of a diff by path.
@@ -6771,6 +6773,9 @@ export async function installMockCore(
             size: bytes.length,
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
+        },
+        setFilesRoot: (root: string) => {
+          mock.files.root = root;
         },
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };

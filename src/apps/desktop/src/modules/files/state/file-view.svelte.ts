@@ -376,6 +376,17 @@ export function createFileViewState(
     if (!hasStartedPart(startedTabs)) showTab("files");
   }
 
+  /**
+   * Loads again when the office reads another folder for the agent now, such
+   * as after a start in the new folder of its project (0097/FR-002). A read
+   * that fails loads again too, so the view shows the reason.
+   */
+  async function refreshIfMoved(): Promise<void> {
+    if (view.root === null) return;
+    const list = await service.list(agentId, ROOT_PATH).catch(() => null);
+    if (list?.root !== view.root) refresh();
+  }
+
   function refresh(): void {
     const expanded = Object.keys(view.files.expanded).filter(
       (path) => view.files.expanded[path],
@@ -666,6 +677,7 @@ export function createFileViewState(
     showTab,
     startFirstPart,
     refresh,
+    refreshIfMoved,
     toggleFolder,
     setExpanded,
     openEntry,

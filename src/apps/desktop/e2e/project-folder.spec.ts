@@ -5,7 +5,7 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { MockCoreOptions, OfficeSeed } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openFilesAction, openView } from "./support/navigation";
 import {
   agent,
   agentRegion,
@@ -205,6 +205,27 @@ test("a missing folder is told beside it until the project gets another one", as
   await saveButton(page).click();
   await expect(agentRegion(page).getByText(NEW_FOLDER)).toBeVisible();
   await expect(agentRegion(page).getByText(MISSING_TEXT)).toHaveCount(0);
+});
+
+test("the file view follows an agent into the new folder at its next start", async ({
+  page,
+}) => {
+  await openSite(page);
+  await organizationTree(page).getByRole("treeitem", { name: /^Bo/ }).click();
+  await openFilesAction(page);
+  const files = page.getByRole("region", { name: "Files" });
+  await expect(files.getByText("/work/ada")).toBeVisible();
+
+  await page.evaluate(
+    ([id, folder]) => {
+      window.__mockCore.board.moveProjectElsewhere(id, folder);
+      window.__mockCore.setFilesRoot(folder);
+      window.__mockCore.setAgentStatus("agent-bo", "stopped");
+    },
+    [SITE.id, NEW_FOLDER],
+  );
+
+  await expect(files.getByText(NEW_FOLDER)).toBeVisible();
 });
 
 test("the request of a CEO shows both folders and the agents in Needs you", async ({

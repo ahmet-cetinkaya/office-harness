@@ -44,6 +44,8 @@
     event.preventDefault();
     const wanted = folder.trim();
     const isChanged = wanted !== expectedFolder;
+    // Gone first, so a screen reader reads the same reason again.
+    failure = null;
     failure = await onsubmit(wanted, expectedFolder);
     if (failure === null) {
       onsaved(isChanged);
