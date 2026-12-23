@@ -58,3 +58,23 @@ test("Program default in both fields gives the arguments from before (0103/SC-00
     );
   }
 });
+
+test("a quotation mark that opens inside the old value leaves with it", () => {
+  expect(withModel("claude", '--x --model=a"a b" --y', "n")).toBe(
+    "--x --model=n --y",
+  );
+  expect(withModel("claude", '"--model=a"b --y', "n")).toBe("--model=n --y");
+});
+
+test("an option without a value takes no word when its neighbour leaves", () => {
+  const changed = withLevel("claude", "--model --effort high text", null);
+  expect(changed).toBe("--model= text");
+  expect(readModelChoice("claude", changed)?.model).toEqual({
+    value: null,
+    count: 1,
+  });
+});
+
+test("a model option that names only a level leaves with the level", () => {
+  expect(withLevel("opencode", "--x --model #low text", null)).toBe("--x text");
+});

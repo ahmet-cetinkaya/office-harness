@@ -158,8 +158,14 @@ export function withLevel(
   const option = countingOption(found, "level");
   const model = countingOption(found, "model");
   const parts = nameAndLevel(rules, model);
-  if (parts !== null && (option !== null || level === null))
-    return withLevel(program, withoutLevelInName(single, parts), level);
+  if (parts !== null && (option !== null || level === null)) {
+    // A model option that names only a level is empty without it.
+    const isOnlyLevel = textOf(parts.name) === null;
+    const rest = isOnlyLevel
+      ? withModel(program, single, null)
+      : withoutLevelInName(single, parts);
+    return withLevel(program, rest, level);
+  }
   if (level === null) return single;
   if (option !== null) return replaceValue(single, words, option, level);
   if (parts !== null) return replacePart(single, parts.level, level);
@@ -188,7 +194,7 @@ function withoutOptions(
   const kept = keepsCounting ? countingOption(found, kind) : null;
   const extra = found.find((option) => option.kind === kind && option !== kept);
   if (extra === undefined) return argumentsText;
-  const shorter = removeWords(argumentsText, words, extra);
+  const shorter = removeWords(argumentsText, words, extra, found);
   return withoutOptions(program, shorter, kind, keepsCounting);
 }
 
@@ -353,11 +359,23 @@ function positionOf({ word }: WordPart, index: number): number {
 
 function replacePart(typed: string, part: WordPart, text: string): string {
   // A word that is only a pair of quotation marks holds no place inside.
-  if (part.word.text === "")
-    return typed.slice(0, part.word.start) + text + typed.slice(part.word.end);
+  if (part.word.text === "") return replaceWord(typed, part.word, text);
   const start = positionOf(part, part.from);
   const end =
     part.to > part.from ? part.word.positions[part.to - 1] + 1 : start;
+  const changed = typed.slice(0, start) + text + typed.slice(end);
+  if (commandWords(changed) !== null) return changed;
+  // A quotation mark opened inside the old value, so the word is written anew.
+  const { text: old } = part.word;
+  const plain = old.slice(0, part.from) + text + old.slice(part.to);
+  return replaceWord(typed, part.word, plain);
+}
+
+function replaceWord(
+  typed: string,
+  { start, end }: CommandWord,
+  text: string,
+): string {
   return typed.slice(0, start) + text + typed.slice(end);
 }
 
@@ -393,14 +411,23 @@ function appendLevelToName(
   return replacePart(typed, end, levelInName.separator + level);
 }
 
-/** Leaves one space between the words on both sides of the option. */
+/**
+ * Leaves one space between the words on both sides of the option. An option
+ * without a value before it gets a `=`, or it would take the next word.
+ */
 function removeWords(
   typed: string,
   words: CommandWord[],
   { firstWord, lastWord }: FoundOption,
+  found: FoundOption[],
 ): string {
-  const before = typed.slice(0, words[firstWord - 1]?.end ?? 0);
   const next = words.at(lastWord + 1);
+  const isOpen = found.some(
+    (option) => option.value === null && option.lastWord === firstWord - 1,
+  );
+  const takesNext = isOpen && next !== undefined && !next.text.startsWith("-");
+  const before =
+    typed.slice(0, words[firstWord - 1]?.end ?? 0) + (takesNext ? "=" : "");
   const after = next === undefined ? "" : typed.slice(next.start);
   return [before, after].filter((text) => text !== "").join(" ");
 }
