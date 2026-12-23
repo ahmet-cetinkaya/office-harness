@@ -17,12 +17,15 @@ import {
   agentRegion,
   agentTreeRow,
   expectNoViolations,
+  focusMarkClippedBy,
   SECOND_MS,
   terminalInput,
 } from "./support/window-fixtures";
 
 const REQUEST_KIND = "needs_you.answer";
 const TAB_LIMIT = 40;
+/** Open, Dismiss, and Answer. */
+const CONTROLS_PER_ROW = 3;
 const MAX_CHARACTERS = 8192;
 const RULE_HINT = "1 to 8,192 characters on one line";
 const LINE_BREAK_RULE =
@@ -226,6 +229,42 @@ test.describe("answering with the keyboard (SC-010)", () => {
       FIVE_NAMES.map((name, index) => [agentId(name), `go ${index}`]),
     );
   });
+
+  for (const { list, names } of [
+    { list: "one row", names: FIVE_NAMES.slice(0, 1) },
+    { list: "a list that scrolls", names: FIVE_NAMES },
+  ]) {
+    test(`the focus mark of every control is whole in ${list}, forward and back`, async ({
+      page,
+    }) => {
+      await openNeedsYou(page, {
+        needsYou: names.map((name, index) =>
+          reportItem(name, (50 - index * 10) * SECOND_MS),
+        ),
+      });
+      const firstControl = rowOf(page, names[0]).getByRole("button").first();
+      const lastControl = answerButton(page, names[names.length - 1]);
+      await tabTo(page, firstControl);
+
+      const steps = names.length * CONTROLS_PER_ROW - 1;
+      const cut: string[] = [];
+      for (const [key, end] of [
+        ["Tab", lastControl],
+        ["Shift+Tab", firstControl],
+      ] as const) {
+        for (let step = 0; step < steps; step += 1) {
+          const clippedBy = await focusMarkClippedBy(page);
+          if (clippedBy !== null) cut.push(`${key} ${step}: ${clippedBy}`);
+          await page.keyboard.press(key);
+        }
+        await expect(end).toBeFocused();
+      }
+      if ((await focusMarkClippedBy(page)) !== null)
+        cut.push("the first control");
+
+      expect(cut).toEqual([]);
+    });
+  }
 
   test("an item with no report is described as quoting none", async ({
     page,

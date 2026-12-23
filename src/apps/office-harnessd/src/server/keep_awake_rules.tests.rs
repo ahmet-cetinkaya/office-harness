@@ -405,6 +405,38 @@ fn the_resume_hold_after_a_keep_awake_start_gives_up_without_more_starts() {
     assert!(outcome.row.gave_up);
 }
 
+/// FR-005: the resume hold comes before the third short run, so the CEO shows
+/// that hold with its reason, at once and on every later tick.
+#[test]
+fn a_ceo_under_the_resume_hold_shows_the_hold_and_not_three_short_runs() {
+    let mut run = Run::new();
+    run.tick(AgentStatus::Working, START);
+    run.hold_status(AgentStatus::Exited, START + SECOND, START + 11 * SECOND);
+    let held = Input {
+        row: run.row,
+        hold: Some(HoldCover::Agent {
+            reason: Some("failed twice".to_owned()),
+            is_by_office: true,
+        }),
+        ..input(AgentStatus::Failed, START + 12 * SECOND)
+    };
+
+    let first = decide(&held, &run.memory, &timing());
+    let later = Input {
+        row: first.row,
+        now: at(START + 13 * SECOND),
+        ..held
+    };
+    let second = decide(&later, &first.memory, &timing());
+
+    for outcome in [first, second] {
+        let state = outcome.state.expect("a state");
+        assert_eq!(state.kind, StateKind::Held);
+        assert_eq!(state.hold_reason.as_deref(), Some("failed twice"));
+        assert!(outcome.row.gave_up);
+    }
+}
+
 #[test]
 fn after_giving_up_the_release_of_the_hold_starts_again_from_zero() {
     let gave_up = KeepAwakeRow {

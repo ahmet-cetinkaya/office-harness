@@ -240,7 +240,9 @@
   {#if entries.length === 0}
     <p class="px-3 pt-2 text-ui text-mut">{EMPTY_TEXT}</p>
   {:else}
-    <ul class="flex max-h-72 flex-col overflow-y-auto">
+    <!-- The room above and below, also after a scroll, keeps the focus mark of
+    the first and the last row whole. -->
+    <ul class="flex max-h-72 scroll-py-1 flex-col overflow-y-auto py-1">
       {#each entries as entry (entryKey(entry))}
         {#if entry.type === "confirmation"}
           {@const confirmation = entry.row}

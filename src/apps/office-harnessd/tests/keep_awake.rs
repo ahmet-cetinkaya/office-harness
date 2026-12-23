@@ -715,6 +715,11 @@ async fn assert_held_when_the_command_ends_at_once(options: ServerOptions) {
     assert_eq!(fixture.holds_of_ceo().await.len(), 1);
     assert_eq!(fixture.notifications_of("resume_hold").await.len(), 1);
     assert_eq!(fixture.run_log(), "new\ncontinued\nnew\n");
+    let ceo = fixture.ceo.clone();
+    let state = fixture.listed_state(&ceo).await;
+    assert_eq!(state["state"], "held", "{state}");
+    let reason = state["hold_reason"].as_str().expect("the hold's reason");
+    assert!(reason.contains("the new session ended"), "{reason}");
 }
 
 /// US2/S1: a CLI that cannot continue gets a new session, and the record
