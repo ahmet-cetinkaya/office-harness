@@ -134,14 +134,12 @@ pub fn build_terminal_services(
         )
         .with_redactor(Arc::clone(&redactor)),
     );
-    let git = Arc::new(
-        LazyGitRunner::login(
-            config.worktrees_folder_path(),
-            Arc::clone(&login_environment),
-            server_environment.clone(),
-        )
-        .with_helpers(helpers.clone()),
-    );
+    let git = Arc::new(LazyGitRunner::login(
+        config.worktrees_folder_path(),
+        Arc::clone(&login_environment),
+        server_environment.clone(),
+        helpers.clone(),
+    ));
     let worktrees = Arc::new(GitWorktrees::new(
         config.worktrees_folder_path(),
         Arc::clone(&git),

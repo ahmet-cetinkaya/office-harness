@@ -43,30 +43,17 @@ pub struct CliSessionTitler {
 
 impl CliSessionTitler {
     #[must_use]
-    pub fn new() -> Self {
-        Self::with_time_limit(DEFAULT_TIME_LIMIT)
+    pub fn new(helpers: HelperLaunch) -> Self {
+        Self::with_time_limit(DEFAULT_TIME_LIMIT, helpers)
     }
 
     /// A shorter (or longer) limit for all three steps together.
     #[must_use]
-    pub fn with_time_limit(time_limit: Duration) -> Self {
+    pub fn with_time_limit(time_limit: Duration, helpers: HelperLaunch) -> Self {
         Self {
             time_limit,
-            helpers: HelperLaunch::direct(),
+            helpers,
         }
-    }
-
-    /// Starts the CLI through `helpers`.
-    #[must_use]
-    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
-        self.helpers = helpers;
-        self
-    }
-}
-
-impl Default for CliSessionTitler {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

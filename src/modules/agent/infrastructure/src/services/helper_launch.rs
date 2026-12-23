@@ -25,9 +25,10 @@ impl HelperLaunch {
         Self(Arc::new(line_of))
     }
 
-    /// Starts each program as it is.
+    /// Starts each program as it is. The server never does this: what it
+    /// builds gets the launch that hides the private files.
     #[must_use]
-    pub fn direct() -> Self {
+    pub fn unhidden_for_tests() -> Self {
         Self::new(|program| Ok((program.to_owned(), Vec::new())))
     }
 
@@ -40,12 +41,6 @@ impl HelperLaunch {
         let mut command = Command::new(program);
         command.args(leading_arguments);
         Ok(command)
-    }
-}
-
-impl Default for HelperLaunch {
-    fn default() -> Self {
-        Self::direct()
     }
 }
 

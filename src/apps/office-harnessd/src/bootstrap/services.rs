@@ -194,7 +194,7 @@ pub fn start_with(
     let presence: Arc<dyn SessionPresence> = login
         .session_presence
         .clone()
-        .unwrap_or_else(|| Arc::new(CliSessionPresence::new().with_helpers(helpers.clone())));
+        .unwrap_or_else(|| Arc::new(CliSessionPresence::new(helpers.clone())));
     let startup_settings = settings.load()?;
     let storage_alerts = StorageAlerts::new(log.clone());
     let redactor = Arc::new(SecretRedactor::new());
@@ -209,7 +209,7 @@ pub fn start_with(
     let events = EventHub::new();
     let access = build_access_services(config)?;
     let hook_launch = StatusHookLaunch::new(
-        StatusHookFiles::new(config.hooks_folder_path(), log.clone()).with_helpers(helpers),
+        StatusHookFiles::new(config.hooks_folder_path(), log.clone(), helpers),
         access.hook_secrets.clone(),
         Arc::new(SettingsRepository::new(connection.clone())),
         log.clone(),

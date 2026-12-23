@@ -64,31 +64,18 @@ pub struct CliSessionPresence {
 
 impl CliSessionPresence {
     #[must_use]
-    pub fn new() -> Self {
-        Self::with_time_limit(DEFAULT_TIME_LIMIT)
+    pub fn new(helpers: HelperLaunch) -> Self {
+        Self::with_time_limit(DEFAULT_TIME_LIMIT, helpers)
     }
 
     /// A shorter (or longer) limit for every check: the process of `opencode`
     /// and the reads of the others.
     #[must_use]
-    pub fn with_time_limit(time_limit: Duration) -> Self {
+    pub fn with_time_limit(time_limit: Duration, helpers: HelperLaunch) -> Self {
         Self {
             time_limit,
-            helpers: HelperLaunch::direct(),
+            helpers,
         }
-    }
-
-    /// Starts a CLI that the check runs through `helpers`.
-    #[must_use]
-    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
-        self.helpers = helpers;
-        self
-    }
-}
-
-impl Default for CliSessionPresence {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

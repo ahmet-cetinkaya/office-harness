@@ -74,7 +74,7 @@ struct Inner {
 
 impl StatusHookFiles {
     #[must_use]
-    pub fn new(folder: PathBuf, log: ServerLog) -> Self {
+    pub fn new(folder: PathBuf, log: ServerLog, helpers: HelperLaunch) -> Self {
         Self {
             inner: Arc::new(Inner {
                 folder,
@@ -82,15 +82,8 @@ impl StatusHookFiles {
                 hook_programs: Mutex::default(),
                 slow_programs: Mutex::default(),
             }),
-            helpers: HelperLaunch::direct(),
+            helpers,
         }
-    }
-
-    /// Starts the version check of a program through `helpers`.
-    #[must_use]
-    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
-        self.helpers = helpers;
-        self
     }
 
     /// The arguments that name the file of `session_id`. Nothing is written

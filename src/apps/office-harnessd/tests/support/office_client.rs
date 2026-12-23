@@ -23,7 +23,6 @@ use super::running_office::{
 use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
-/// A path where no program is, as the shim of an office without hiding.
 /// Generous, because a wait returns as soon as its condition holds: a cold
 /// CI runner can take more than 20 s for the first helper process.
 const WAIT_LIMIT: Duration = Duration::from_secs(60);

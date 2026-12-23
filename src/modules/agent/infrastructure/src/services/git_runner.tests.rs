@@ -136,7 +136,11 @@ mod with_a_stand_in_program {
     }
 
     fn runner_for(folder: &Path, script: &str, environment: &Environment) -> GitRunner {
-        GitRunner::new(program(folder, script), environment)
+        GitRunner::new(
+            program(folder, script),
+            environment,
+            HelperLaunch::unhidden_for_tests(),
+        )
     }
 
     fn environment() -> Environment {

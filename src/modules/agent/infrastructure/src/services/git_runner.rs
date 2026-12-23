@@ -108,21 +108,14 @@ impl GitRunner {
     /// every `GIT_*` and askpass variable is dropped from it, so nothing in it
     /// can point git at another repository.
     #[must_use]
-    pub fn new(program: PathBuf, login_environment: &Environment) -> Self {
+    pub fn new(program: PathBuf, login_environment: &Environment, helpers: HelperLaunch) -> Self {
         Self {
             program,
             environment: child_environment(login_environment),
             read_timeout: READ_TIMEOUT,
             checkout_timeout: CHECKOUT_TIMEOUT,
-            helpers: HelperLaunch::direct(),
+            helpers,
         }
-    }
-
-    /// Starts every git run through `helpers`.
-    #[must_use]
-    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
-        self.helpers = helpers;
-        self
     }
 
     /// Shorter timeouts, for tests that make git hang.
@@ -350,6 +343,7 @@ enum RunnerSource {
     Login {
         environment: Arc<LoginEnvironment>,
         server_environment: Environment,
+        helpers: HelperLaunch,
     },
     Fixed(Option<GitRunner>),
 }
@@ -361,7 +355,6 @@ pub struct LazyGitRunner {
     lookup_folder: PathBuf,
     source: RunnerSource,
     runner: OnceLock<Option<GitRunner>>,
-    helpers: HelperLaunch,
 }
 
 impl LazyGitRunner {
@@ -371,12 +364,14 @@ impl LazyGitRunner {
         lookup_folder: PathBuf,
         environment: Arc<LoginEnvironment>,
         server_environment: Environment,
+        helpers: HelperLaunch,
     ) -> Self {
         Self::from_source(
             lookup_folder,
             RunnerSource::Login {
                 environment,
                 server_environment,
+                helpers,
             },
         )
     }
@@ -392,15 +387,7 @@ impl LazyGitRunner {
             lookup_folder,
             source,
             runner: OnceLock::new(),
-            helpers: HelperLaunch::direct(),
         }
-    }
-
-    /// Starts every git run through `helpers`.
-    #[must_use]
-    pub fn with_helpers(mut self, helpers: HelperLaunch) -> Self {
-        self.helpers = helpers;
-        self
     }
 
     /// The runner, or `None` without a usable git.
@@ -423,13 +410,16 @@ impl LazyGitRunner {
             RunnerSource::Login {
                 environment,
                 server_environment,
-            } => login_runner(&self.lookup_folder, environment, server_environment),
+                helpers,
+            } => login_runner(
+                &self.lookup_folder,
+                environment,
+                server_environment,
+                helpers,
+            ),
         };
         let runner = match found {
-            Some(runner) => {
-                let runner = runner.with_helpers(self.helpers.clone());
-                runner.supported_version()?.then_some(runner)
-            }
+            Some(runner) => runner.supported_version()?.then_some(runner),
             None => None,
         };
         Ok(self.runner.get_or_init(|| runner).as_ref())
@@ -440,10 +430,11 @@ fn login_runner(
     lookup_folder: &Path,
     environment: &LoginEnvironment,
     server_environment: &Environment,
+    helpers: &HelperLaunch,
 ) -> Option<GitRunner> {
     let login = environment.resolve(server_environment).variables;
     let program = find_program(GIT_PROGRAM, &login, lookup_folder)?;
-    Some(GitRunner::new(program, &login))
+    Some(GitRunner::new(program, &login, helpers.clone()))
 }
 
 /// A path that does not depend on the working folder of the process.
