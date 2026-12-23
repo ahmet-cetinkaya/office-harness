@@ -391,6 +391,7 @@ fn a_cli_that_cannot_run_hidden_gets_no_title_command() {
     let outcome = titler.set_title(&TitleQuery {
         program: "opencode",
         fixed_arguments: &[],
+        flags: &[],
         cli_session_id: "ses_1",
         title: "a title",
         working_folder: Path::new("."),
