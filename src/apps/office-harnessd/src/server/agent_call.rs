@@ -29,6 +29,7 @@ use super::agent_definitions::{
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
 use super::agent_structure::{SWITCH_OFF_REFUSAL, answer_structure_request, is_structure_request};
+use super::agent_structure_changes::{LeadArrival, teams_without_lead};
 use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
@@ -870,11 +871,75 @@ async fn answer_office_request(
         Ok(fields) => fields,
         Err(response) => return response,
     };
+    let arrival = match reserve_lead_arrival(state, caller, request, &fields, &rows).await {
+        Ok(arrival) => arrival,
+        Err(response) => return response,
+    };
     // The hold and the rate limits come last, after every 0002 rule, on the
     // same snapshot the rules read (spec A10).
-    if let Err(response) = guard_office_request(state, caller, request, target, rows).await {
+    if let Err(response) = guard_office_request(state, caller, request, target, rows.clone()).await
+    {
+        if let Some(arrival) = arrival {
+            arrival.cancel(state);
+        }
         return response;
     }
+    let response = forward_office_request(state, caller, request, fields).await;
+    if let Some(arrival) = arrival {
+        arrival.settle(state, caller, &rows, &response);
+    }
+    response
+}
+
+/// The slot of the structure limit that a create takes when its lead takes
+/// over members; `None` for every other request.
+///
+/// # Errors
+/// The answer to give: refused, or the teams could not be read.
+async fn reserve_lead_arrival(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    fields: &serde_json::Map<String, Value>,
+    rows: &[TreeRow],
+) -> Result<Option<LeadArrival>, Response> {
+    let Some(team) = team_of_new_lead(fields).filter(|team| {
+        rows.iter()
+            .any(|row| row.team_id == Some(*team) && row.role == Some(Role::Member))
+    }) else {
+        return Ok(None);
+    };
+    let team_name = match teams_without_lead(state).await {
+        Ok(mut teams) => teams.remove(&team),
+        Err(error) => {
+            journal_refusal(state, caller, &error);
+            return Err(Response::failure(request.id, ErrorCode::Internal, error));
+        }
+    };
+    match team_name {
+        Some(name) => LeadArrival::reserve(state, caller, request, name, rows)
+            .await
+            .map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The team that the checked `role` of a create makes a lead for.
+fn team_of_new_lead(fields: &serde_json::Map<String, Value>) -> Option<TeamId> {
+    let role = fields.get("role")?;
+    if role.get("kind")?.as_str()? != Role::Lead.as_str() {
+        return None;
+    }
+    TeamId::from_uuid_text(role.get("team_id")?.as_str()?)
+}
+
+/// Runs the checked request through the agent gateway as the caller.
+async fn forward_office_request(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    fields: serde_json::Map<String, Value>,
+) -> Response {
     let forwarded = Request {
         id: request.id,
         kind: request.kind.clone(),

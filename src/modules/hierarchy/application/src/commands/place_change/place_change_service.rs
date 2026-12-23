@@ -12,7 +12,7 @@ use kernel::{AgentId, ProjectId};
 use crate::commands::hold::HoldService;
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::{HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TreeSnapshot};
-use crate::common::ports::PlaceChangePorts;
+use crate::common::ports::{PlaceChangeJournal, PlaceChangePorts};
 
 /// One change of place as the window asks for it. Each `expected_*` value is
 /// what the window showed; a stored value that differs refuses the change
@@ -172,8 +172,8 @@ impl PlaceChangeService {
         }
     }
 
-    /// One entry per agent whose place changed, and one for the lead of a
-    /// moved team (0040 D7).
+    /// One entry per agent whose place changed, and for a moved team one for
+    /// its lead, or for each member of a team without one (0040 D7, 0098).
     fn journal(&self, snapshot: &TreeSnapshot, change: &PlaceChange, outcome: &PlaceChangeOutcome) {
         let journal = &self.ports.journal;
         // A temp that only followed its parent into another team changed
@@ -191,16 +191,75 @@ impl PlaceChangeService {
         }
         if let PlaceChange::TeamMove { team, to_project } = change
             && let Ok(moved_team) = stored_team(snapshot, *team)
-            && let Some(lead_agent_id) = moved_team.lead_agent_id()
         {
-            journal.team_moved(
-                lead_agent_id,
-                moved_team.name().display(),
-                moved_team.project_id(),
-                *to_project,
-            );
+            for agent_id in agents_of_moved_team(snapshot, moved_team) {
+                journal.team_moved(
+                    agent_id,
+                    moved_team.name().display(),
+                    moved_team.project_id(),
+                    *to_project,
+                );
+            }
         }
     }
+}
+
+/// The agents that hold the entry of a moved team: its lead, or without one
+/// each member (0098). A team with no agents has no record to write to.
+fn agents_of_moved_team(snapshot: &TreeSnapshot, team: &Team) -> Vec<AgentId> {
+    if let Some(lead_agent_id) = team.lead_agent_id() {
+        return vec![lead_agent_id];
+    }
+    snapshot
+        .rows
+        .iter()
+        .filter(|row| row.team_id == Some(team.id()))
+        .map(|row| row.agent_id)
+        .collect()
+}
+
+/// Places an agent and records each member that an arriving lead takes over,
+/// as a change of lead does (0040 D7, 0098).
+///
+/// # Errors
+/// `Storage` when the tree cannot be read or written.
+pub fn place_and_record(
+    store: &dyn HierarchyStore,
+    journal: Option<&dyn PlaceChangeJournal>,
+    agent_id: AgentId,
+    role: Role,
+    parent_agent_id: Option<AgentId>,
+    team_id: Option<TeamId>,
+) -> Result<(), HierarchyApplicationError> {
+    let Some(journal) = journal.filter(|_| role == Role::Lead) else {
+        return store.place_agent(agent_id, Some(role), parent_agent_id, team_id);
+    };
+    let before = store.snapshot()?;
+    store.place_agent(agent_id, Some(role), parent_agent_id, team_id)?;
+    // The place is stored: an error now would make the caller undo it, so a
+    // failed read only loses the entries.
+    let Ok(after) = store.snapshot() else {
+        return Ok(());
+    };
+    for moved in changed_parents(&before.rows, &after.rows, agent_id) {
+        journal.agent_moved(moved.after.agent_id, &place_detail(&after, &moved, None));
+    }
+    Ok(())
+}
+
+/// The agents other than `placed` whose parent is new.
+fn changed_parents<'a>(
+    before: &'a [TreeRow],
+    after: &'a [TreeRow],
+    placed: AgentId,
+) -> impl Iterator<Item = PlaceMove> + 'a {
+    after.iter().filter_map(move |new| {
+        let old = before.iter().find(|old| old.agent_id == new.agent_id)?;
+        (new.agent_id != placed && old.parent_agent_id != new.parent_agent_id).then(|| PlaceMove {
+            before: old.clone(),
+            after: new.clone(),
+        })
+    })
 }
 
 /// `team: a -> b; role: x -> y; parent: p -> q`, and `hold kept: <reason>`

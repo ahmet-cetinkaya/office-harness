@@ -279,13 +279,13 @@ impl PlaceChangeJournal for OfficePorts {
 
     fn team_moved(
         &self,
-        lead_agent_id: AgentId,
+        agent_id: AgentId,
         team_name: &str,
         from: Option<ProjectId>,
         to: Option<ProjectId>,
     ) {
         locked(&self.entries).push(format!(
-            "{lead_agent_id}: {team_name} {:?} -> {:?}",
+            "{agent_id}: {team_name} {:?} -> {:?}",
             from.is_some(),
             to.is_some()
         ));

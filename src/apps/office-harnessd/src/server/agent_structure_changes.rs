@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use hierarchy_application::commands::hold::StructureSlot;
 use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, lead_in_team};
 use kernel::{Actor, AgentId};
 use serde_json::Value;
@@ -108,27 +109,16 @@ pub(super) async fn answer_change(
         }
     }
     let target = checked.hold_targets.first().copied().unwrap_or(caller);
-    let holds = Arc::clone(&state.hold_service);
-    let rows_owned = rows.clone();
-    let reserved =
-        spawn_blocking(move || holds.reserve_structure_change(caller, target, &rows_owned)).await;
-    let slot = match reserved {
-        Ok(Ok(slot)) => slot,
-        Ok(Err(refusal)) => return refuse(state, caller, &request, refusal.reason),
-        Err(error) => return unreadable(state, caller, &request, &error.to_string()),
+    let slot = match reserve_change(state, caller, target, &request, &rows).await {
+        Ok(slot) => slot,
+        Err(response) => return response,
     };
     let kind = request.kind.clone();
     let response = run_as(state, caller, request).await;
     match &response {
         Response::Success { result, .. } => {
             let detail = change_detail(&kind, result, &checked.detail_names);
-            state.board_journal.structure_changed(caller, &detail);
-            let asker_name = name_of(&rows, caller);
-            state.notifications.record_structure_changed(
-                caller,
-                &asker_name,
-                format!("{asker_name} {detail}"),
-            );
+            tell_change(state, caller, &rows, &detail);
         }
         Response::Failure { message, .. } => {
             state.hold_service.release_structure_change(slot);
@@ -136,6 +126,91 @@ pub(super) async fn answer_change(
         }
     }
     response
+}
+
+/// Takes a slot of the structure limit for one change by `caller`, after the
+/// holds of `target`.
+///
+/// # Errors
+/// The answer to give: the hold or the limit refused, or the task failed.
+async fn reserve_change(
+    state: &ServerState,
+    caller: AgentId,
+    target: AgentId,
+    request: &Request,
+    rows: &[TreeRow],
+) -> Result<StructureSlot, Response> {
+    let holds = Arc::clone(&state.hold_service);
+    let rows = rows.to_vec();
+    let reserved =
+        spawn_blocking(move || holds.reserve_structure_change(caller, target, &rows)).await;
+    match reserved {
+        Ok(Ok(slot)) => Ok(slot),
+        Ok(Err(refusal)) => Err(refuse(state, caller, request, refusal.reason)),
+        Err(error) => Err(unreadable(state, caller, request, &error.to_string())),
+    }
+}
+
+/// Records a kept change and tells the person of it once.
+fn tell_change(state: &ServerState, caller: AgentId, rows: &[TreeRow], detail: &str) {
+    state.board_journal.structure_changed(caller, detail);
+    let asker_name = name_of(rows, caller);
+    state.notifications.record_structure_changed(
+        caller,
+        &asker_name,
+        format!("{asker_name} {detail}"),
+    );
+}
+
+/// A create of a lead that takes over the members of a team without one
+/// (0098): for the limit and the person it is a change of lead (0074/FR-007).
+pub(super) struct LeadArrival {
+    slot: StructureSlot,
+    team_name: String,
+}
+
+impl LeadArrival {
+    /// # Errors
+    /// As `reserve_change`.
+    pub(super) async fn reserve(
+        state: &ServerState,
+        caller: AgentId,
+        request: &Request,
+        team_name: String,
+        rows: &[TreeRow],
+    ) -> Result<Self, Response> {
+        let slot = reserve_change(state, caller, caller, request, rows).await?;
+        Ok(Self { slot, team_name })
+    }
+
+    /// Tells the change once the lead is made, and gives the slot back when
+    /// it is not.
+    pub(super) fn settle(
+        self,
+        state: &ServerState,
+        caller: AgentId,
+        rows: &[TreeRow],
+        response: &Response,
+    ) {
+        let Response::Success { result, .. } = response else {
+            return self.cancel(state);
+        };
+        let names = DetailNames {
+            first: result["name"].as_str().unwrap_or_default().to_owned(),
+            team: Some(self.team_name),
+            ..DetailNames::default()
+        };
+        tell_change(
+            state,
+            caller,
+            rows,
+            &change_detail(TEAM_CHANGE_LEAD, result, &names),
+        );
+    }
+
+    pub(super) fn cancel(self, state: &ServerState) {
+        state.hold_service.release_structure_change(self.slot);
+    }
 }
 
 /// Projects live in the agent module; teams and places in the hierarchy.

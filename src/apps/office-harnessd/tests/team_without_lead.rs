@@ -25,7 +25,7 @@ use support::agent_named;
 use support::archive_office::{busy_until, credential_body, ok, running_placed};
 use support::kept_lab::{Lab, entry};
 use support::office_client::{Client, Leave, Office, wait_for};
-use support::secret_agents::{Caller, agent_body, call, caller_of};
+use support::secret_agents::{Caller, actions_of, agent_body, call, caller_of, kind_entries};
 
 /// A running CEO and a team without a lead.
 struct Fixture {
@@ -592,4 +592,206 @@ async fn without_a_ceo_the_report_of_a_member_reaches_the_person() {
 
     assert_eq!(answer_ok(&report)["receiver"], "person", "{report}");
     office.serving.stop().await;
+}
+
+/// The structure changes by one agent that a window of 60 seconds allows.
+const STRUCTURE_LIMIT: usize = 20;
+
+async fn structure_notices(client: &mut Client) -> Vec<String> {
+    let listed = ok(client, "notification.list", json!({})).await;
+    listed
+        .as_array()
+        .expect("notifications")
+        .iter()
+        .filter(|row| row["event"] == "structure_changed")
+        .map(Value::to_string)
+        .collect()
+}
+
+async fn structure_entries(client: &mut Client, agent_id: &str) -> usize {
+    kind_entries(&actions_of(client, agent_id).await, "structure_change").len()
+}
+
+/// 0074/FR-007: a lead that takes over members is one structure change, with
+/// one record entry and one notification, as a change of lead is.
+#[tokio::test]
+async fn a_lead_that_a_ceo_creates_over_members_is_told_as_one_structure_change() {
+    let mut fixture = fixture().await;
+    let ceo_id = fixture.ceo_id.clone();
+    fixture.created("mo", "member").await;
+    fixture.office.clis.add("bo", "sleep 60\n");
+    let before = structure_entries(&mut fixture.client, &ceo_id).await;
+
+    let fields = json!({"name": "bo", "command": "bo",
+        "working_folder": fixture.office.work_path(),
+        "role": {"kind": "lead", "team_id": fixture.web}});
+    answer_ok(&call(&fixture.ceo, "agent.create", &fields).await);
+
+    let entries = structure_entries(&mut fixture.client, &ceo_id).await;
+    assert_eq!(entries, before + 1);
+    let notices = structure_notices(&mut fixture.client).await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].contains("made bo the lead of the team Web"),
+        "{notices:?}"
+    );
+}
+
+/// At the structure limit such a lead is refused and no agent is made; a lead
+/// for a team without members stays a plain create.
+#[tokio::test]
+async fn a_lead_over_members_counts_under_the_structure_limit() {
+    let mut fixture = fixture().await;
+    let empty = ok(&mut fixture.client, "team.create", json!({"name": "Docs"})).await;
+    fixture.created("mo", "member").await;
+    let folder = fixture.office.work_path().to_owned();
+    for index in 0..STRUCTURE_LIMIT {
+        let fields = json!({"name": format!("P{index}"), "folder": folder});
+        answer_ok(&call(&fixture.ceo, "project.create", &fields).await);
+    }
+    fixture.office.clis.add("bo", "sleep 60\n");
+    let lead = |team: &Value| {
+        json!({"name": "bo", "command": "bo", "working_folder": folder,
+               "role": {"kind": "lead", "team_id": team}})
+    };
+
+    let refused = call(&fixture.ceo, "agent.create", &lead(&json!(fixture.web))).await;
+
+    assert_eq!(refused["error"]["code"], "refused", "{refused}");
+    assert!(
+        refused
+            .to_string()
+            .contains("structure changes by one agent"),
+        "{refused}"
+    );
+    let agents = ok(&mut fixture.client, "agent.list", json!({})).await;
+    assert_eq!(agents.as_array().expect("agents").len(), 2, "{agents}");
+    answer_ok(&call(&fixture.ceo, "agent.create", &lead(&empty["id"])).await);
+}
+
+/// A team lead reaches no team without a lead: it may neither fill, rename,
+/// move into, nor delete one.
+#[tokio::test]
+async fn a_team_lead_is_refused_everything_on_a_team_without_a_lead() {
+    let mut fixture = fixture().await;
+    let records = fixture.office.records_path().to_path_buf();
+    fixture.office.clis.add("lea", &agent_body(&records, "lea"));
+    let ops = ok(
+        &mut fixture.client,
+        "team.create",
+        json!({"name": "Ops", "lead": {"name": "lea", "command": "lea",
+               "working_folder": fixture.office.work_path()}}),
+    )
+    .await;
+    let lea_id = ops["lead_agent_id"].as_str().expect("lead").to_owned();
+    fixture.client.start(&lea_id).await;
+    let lea = caller_of(&records, "lea").await;
+    let web = fixture.web.clone();
+    let folder = fixture.office.work_path().to_owned();
+    let create = |kind: &str| {
+        json!({"name": "new", "command": "lea", "working_folder": folder,
+               "role": {"kind": kind, "team_id": web}})
+    };
+    let before = fixture.web_in_tree().await;
+
+    for (kind, fields, code) in [
+        ("agent.create", create("member"), "invalid"),
+        ("agent.create", create("lead"), "refused"),
+        (
+            "team.rename",
+            json!({"team_id": web, "name": "Docs", "expected_name": "Web"}),
+            "refused",
+        ),
+        (
+            "agent.move",
+            json!({"agent_id": lea_id, "team_id": web,
+                   "expected_team_id": ops["id"], "expected_role": "lead"}),
+            "refused",
+        ),
+        ("team.delete", json!({"team_id": web}), "refused"),
+    ] {
+        let answer = call(&lea, kind, &fields).await;
+        assert_eq!(answer["error"]["code"], code, "{kind}: {answer}");
+    }
+
+    assert_eq!(fixture.web_in_tree().await, before);
+}
+
+async fn place_changes(client: &mut Client, agent_id: &str) -> Vec<String> {
+    kind_entries(&actions_of(client, agent_id).await, "place_change")
+        .into_iter()
+        .map(Value::to_string)
+        .collect()
+}
+
+/// 0040 D7: a move of a team without a lead is recorded on each member.
+#[tokio::test]
+async fn a_move_of_a_team_without_a_lead_is_recorded_on_each_member() {
+    let mut fixture = fixture().await;
+    let first = fixture.created("mo", "member").await;
+    let second = fixture.created("oz", "member").await;
+    let folder = json!({"name": "Shop", "folder": fixture.office.work_path()});
+    let project = ok(&mut fixture.client, "project.create", folder).await;
+    let web = fixture.web.clone();
+
+    ok(
+        &mut fixture.client,
+        "team.move",
+        json!({"team_id": web, "project_id": project["id"], "expected_project_id": null}),
+    )
+    .await;
+
+    for member in [&first, &second] {
+        let entries = place_changes(&mut fixture.client, member).await;
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.contains("team Web: project:")),
+            "{entries:?}"
+        );
+    }
+}
+
+/// 0040 D7: a lead that arrives writes one entry per member that it takes
+/// over, whether the person creates it or a template does.
+#[tokio::test]
+async fn a_lead_that_arrives_records_each_member_that_it_takes_over() {
+    for by_template in [false, true] {
+        let mut fixture = fixture().await;
+        let first = fixture.created("mo", "member").await;
+        let second = fixture.created("oz", "member").await;
+        let before = place_changes(&mut fixture.client, &first).await.len();
+
+        if by_template {
+            fixture.office.clis.add("tpl", "sleep 60\n");
+            let body = json!({"body_version": 1, "name_pattern": "bo", "command": "tpl",
+                "working_folder": fixture.office.work_path(), "role": "lead"});
+            let template = ok(
+                &mut fixture.client,
+                "template.save",
+                json!({"name": "lead", "kind": "agent", "body": body}),
+            )
+            .await;
+            ok(
+                &mut fixture.client,
+                "template.create_agent",
+                json!({"template_id": template["template"]["id"],
+                       "place": {"team_id": fixture.web}}),
+            )
+            .await;
+        } else {
+            fixture.created("bo", "lead").await;
+        }
+
+        for member in [&first, &second] {
+            let entries = place_changes(&mut fixture.client, member).await;
+            assert_eq!(entries.len(), before + 1, "{by_template}: {entries:?}");
+            assert!(
+                entries
+                    .iter()
+                    .any(|entry| entry.contains("parent: ceo -> bo")),
+                "{by_template}: {entries:?}"
+            );
+        }
+    }
 }

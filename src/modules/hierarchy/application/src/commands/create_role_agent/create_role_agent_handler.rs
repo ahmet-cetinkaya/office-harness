@@ -6,9 +6,10 @@ use hierarchy_domain::entities::{Team, TeamId};
 use hierarchy_domain::{Placement, Role, check_placement, parent_in_team, resolved_parent};
 use kernel::AgentId;
 
+use crate::commands::place_change::place_and_record;
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeExclusion};
-use crate::common::ports::{AgentCreator, AgentSeed, CreatorError};
+use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, PlaceChangeJournal};
 
 /// Why a project that differs from the team's is refused (A6).
 const PROJECT_IS_TEAMS_MESSAGE: &str =
@@ -33,6 +34,8 @@ pub struct CreateRoleAgentHandler {
     /// Where the archived teams are read, so a lead is not placed over the
     /// archived team of another lead (0044 D2).
     archive: Option<Arc<dyn ArchiveStore>>,
+    /// Where the members that an arriving lead takes over are recorded.
+    journal: Option<Arc<dyn PlaceChangeJournal>>,
 }
 
 impl CreateRoleAgentHandler {
@@ -42,6 +45,7 @@ impl CreateRoleAgentHandler {
             store,
             creator,
             archive: None,
+            journal: None,
         }
     }
 
@@ -50,6 +54,13 @@ impl CreateRoleAgentHandler {
     #[must_use]
     pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
         self.archive = Some(archive);
+        self
+    }
+
+    /// Attaches the record of the members that an arriving lead takes over.
+    #[must_use]
+    pub fn with_journal(mut self, journal: Arc<dyn PlaceChangeJournal>) -> Self {
+        self.journal = Some(journal);
         self
     }
 
@@ -109,9 +120,11 @@ impl CreateRoleAgentHandler {
             .creator
             .create(seed)
             .map_err(CreatorError::into_application)?;
-        match self.store.place_agent(
+        match place_and_record(
+            self.store.as_ref(),
+            self.journal.as_deref(),
             agent_id,
-            Some(request.role),
+            request.role,
             resolved_parent(
                 &snapshot.rows,
                 Placement {

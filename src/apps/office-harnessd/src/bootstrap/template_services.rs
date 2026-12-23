@@ -48,15 +48,18 @@ pub fn build_template_services(
     let service = TemplateService::new(Arc::clone(&templates), definitions, clock);
     TemplateServices {
         handlers: Arc::new(TemplateHandlers::new(service)),
-        create: Arc::new(TemplateCreateBridge::new(
-            Arc::clone(&templates),
-            Arc::clone(&hierarchy.store),
-            Arc::clone(&hierarchy.creator),
-            agents,
-            Arc::clone(&projects),
-            worktrees,
-            alerts.clone(),
-        )),
+        create: Arc::new(
+            TemplateCreateBridge::new(
+                Arc::clone(&templates),
+                Arc::clone(&hierarchy.store),
+                Arc::clone(&hierarchy.creator),
+                agents,
+                Arc::clone(&projects),
+                worktrees,
+                alerts.clone(),
+            )
+            .with_journal(Arc::clone(&hierarchy.place_journal)),
+        ),
         templates,
         projects,
     }
