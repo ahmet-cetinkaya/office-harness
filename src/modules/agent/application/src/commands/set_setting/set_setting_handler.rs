@@ -26,10 +26,7 @@ impl SetSettingHandler {
     /// stored settings stay as they were.
     pub fn handle(&self, key: &str, value: &str) -> Result<Settings, ApplicationError> {
         let key = SettingKey::parse(key)?;
-        let mut settings = self.settings.load()?;
-        settings.set_from_text(key, value)?;
-        self.settings.save(&settings)?;
-        Ok(settings)
+        self.settings.change(key, value)
     }
 }
 

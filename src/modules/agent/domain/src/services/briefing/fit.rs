@@ -95,7 +95,7 @@ pub(super) struct BriefingParts {
     pub lead: String,
     pub members: MembersPart,
     /// The office channel rule, the rule about the CLI's own messaging, and
-    /// the call helper with its variable names.
+    /// the call helper with its variable names, and the language line.
     pub rules: Vec<String>,
     pub requests: Vec<RequestPart>,
 }
