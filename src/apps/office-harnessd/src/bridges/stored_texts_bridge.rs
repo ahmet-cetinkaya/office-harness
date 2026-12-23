@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -131,7 +130,10 @@ impl HeldSecretTexts for HeldStoredTexts<'_> {
 /// as after a start with a locked store (0096/FR-001). The caller holds the
 /// gate, so the values that it learns are not older than a change.
 pub struct SecretValuesBridge {
-    service: Arc<SecretService>,
+    /// Weak, because the service holds the gate through `StoredTextsBridge`,
+    /// and the gate holds this bridge: a strong link would keep the store and
+    /// the agent handlers alive after the server ended.
+    service: Weak<SecretService>,
     redactor: Arc<SecretRedactor>,
     alerts: StorageAlerts,
     /// Set while a store that did not answer in time is still asked, so a
@@ -142,12 +144,12 @@ pub struct SecretValuesBridge {
 impl SecretValuesBridge {
     #[must_use]
     pub fn new(
-        service: Arc<SecretService>,
+        service: &Arc<SecretService>,
         redactor: Arc<SecretRedactor>,
         alerts: StorageAlerts,
     ) -> Self {
         Self {
-            service,
+            service: Arc::downgrade(service),
             redactor,
             alerts,
             is_asking: Arc::default(),
@@ -167,10 +169,13 @@ impl Drop for OpenQuestion {
 
 impl SecretValuesSource for SecretValuesBridge {
     fn learn_when_unknown(&self) {
+        // Without the service the office is ending, so there is nothing to ask.
+        let Some(service) = self.service.upgrade() else {
+            return;
+        };
         if !self.redactor.knows_no_value() || self.is_asking.swap(true, Ordering::SeqCst) {
             return;
         }
-        let service = Arc::clone(&self.service);
         let question = OpenQuestion(Arc::clone(&self.is_asking));
         let (sender, answer) = mpsc::channel();
         thread::spawn(move || {
