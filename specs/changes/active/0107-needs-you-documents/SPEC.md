@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: needs-you-queue
 supersedes:
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya
+approved_at: 2026-12-24
 ---
 
 # 0107: One screen for every question, with a document that explains it
