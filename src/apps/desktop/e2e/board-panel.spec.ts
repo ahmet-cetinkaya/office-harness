@@ -2,8 +2,20 @@
 
 // The task page as a panel at the right of the board (0104).
 
-import { expect, test } from "@playwright/test";
-import { cardPage, openBoard, titleButton } from "./support/board-page";
+import { expect, test, type Locator } from "@playwright/test";
+import {
+  announcements,
+  cardIdOf,
+  cardPage,
+  descriptionOf,
+  expectNoSeriousViolations,
+  openBoard,
+  recordAnnouncements,
+  renameCard,
+  startDescription,
+  titleButton,
+  titleOf,
+} from "./support/board-page";
 import { openView } from "./support/navigation";
 
 const CARD = { title: "Fix it", status: "todo" as const };
@@ -103,4 +115,182 @@ test("10 rounds of open and close keep the agent, its tab, and a typed setting (
   ).toHaveAttribute("aria-selected", "true");
   await expect(agentRegion.getByLabel("Flags")).toHaveValue("--verbose");
   expect(await widthOf(agentRegion.boundingBox())).toBe(before);
+});
+
+const THREE = [
+  { title: "First", status: "todo" as const, note: "Old text." },
+  { title: "Second", status: "todo" as const },
+  { title: "Third", status: "doing" as const },
+];
+const dropOn = (target: Locator, name: string) =>
+  target.evaluate((element, fileName) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["x"], fileName, { type: "text/plain" }));
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      element.dispatchEvent(
+        new DragEvent(type, {
+          dataTransfer: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  }, name);
+
+test("the open card is marked on the board, and arrow keys keep it (FR-004)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await titleButton(page, "First").click();
+  await expect(titleButton(page, "First")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+
+  await titleButton(page, "First").focus();
+  await page.keyboard.press("ArrowDown");
+
+  await expect(titleButton(page, "Second")).toBeFocused();
+  await expect(cardPage(page, "First")).toBeVisible();
+  await expect(titleButton(page, "Second")).not.toHaveAttribute("aria-current");
+});
+
+test("F6 and Shift+F6 go between the board and the title of the panel (US4/S2)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await titleButton(page, "First").click();
+  const title = titleOf(cardPage(page));
+  await expect(title).toBeFocused();
+
+  await page.keyboard.press("Shift+F6");
+  await expect(
+    page.locator("[data-region='middle']").locator(":focus"),
+  ).toHaveCount(1);
+  await page.keyboard.press("F6");
+
+  await expect(title).toBeFocused();
+});
+
+test("a file dropped on the panel is attached, one dropped beside it is not (SC-013)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await titleButton(page, "First").click();
+  const card = cardPage(page);
+  const items = card.locator("[data-part='attachment']");
+  await expect(card.getByRole("button", { name: "Attach" })).toBeVisible();
+
+  await dropOn(card, "one.txt");
+  await dropOn(descriptionOf(card), "two.txt");
+  await expect(items).toHaveCount(2);
+  await dropOn(page.locator("[data-region='middle']"), "three.txt");
+  await dropOn(page.locator("[data-region='navigation']"), "four.txt");
+
+  await expect(items).toHaveCount(2);
+  expect(page.url()).toContain("localhost");
+});
+
+test("a card dropped on the description adds no character (SC-013)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await titleButton(page, "First").click();
+  const card = cardPage(page);
+  await startDescription(card);
+  const editor = card.getByRole("textbox", { name: "Description" });
+
+  // A press on a card takes the focus and closes the editor, so the drop of
+  // a card onto the open editor is sent to it as the browser would.
+  await editor.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "card-2");
+    data.setData("application/x-board-card", "card-2");
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      element.dispatchEvent(
+        new DragEvent(type, {
+          dataTransfer: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  });
+  await expect(editor).toHaveText("Old text.");
+  await titleButton(page, "Second").dragTo(descriptionOf(card));
+
+  await expect(descriptionOf(card)).toContainText("Old text.");
+  await expect(descriptionOf(card)).not.toContainText("card-");
+  await expect(cardPage(page, "First")).toBeVisible();
+});
+
+test("after an agent deletes the card, the page names it and the copy is the unsaved text (SC-012)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  const cardId = await cardIdOf(page, "First");
+  await titleButton(page, "First").click();
+  const card = cardPage(page);
+  await card.getByRole("textbox", { name: "Add a comment" }).click();
+  await page.keyboard.type("Not posted yet.");
+
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteAsAgent(id, "Lead"),
+    cardId,
+  );
+
+  await expect(card.getByText("Lead deleted it.")).toBeVisible();
+  await card.getByRole("button", { name: "Copy text" }).click();
+  await expect(card.getByText("The text is on the clipboard.")).toBeVisible();
+  expect(await page.evaluate(() => window.__mockCore.readClipboard())).toBe(
+    "Not posted yet.",
+  );
+});
+
+test("one save in the panel and one move on the board are each announced once (SC-011)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await recordAnnouncements(page);
+  await titleButton(page, "First").click();
+  await renameCard(cardPage(page), "Renamed");
+  await expect.poll(() => announcements(page)).toHaveLength(1);
+
+  await titleButton(page, "Second").focus();
+  await page.keyboard.press("Alt+ArrowRight");
+
+  await expect.poll(() => announcements(page)).toHaveLength(2);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [1440, 760]) {
+    test(`the page at ${width} px has no serious accessibility violation in the ${theme} theme (SC-011)`, async ({
+      page,
+    }) => {
+      await openBoard(page, THREE, {}, { width, height: HEIGHT });
+      await page.evaluate(
+        (next) => window.__mockCore.pushThemeChanged(next),
+        theme,
+      );
+      await titleButton(page, "First").click();
+      await expect(descriptionOf(cardPage(page))).toBeVisible();
+
+      await expectNoSeriousViolations(page);
+    });
+  }
+}
+
+test("Alt+PageDown acts from the panel, not from the board (0090/FR-016)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE);
+  await titleButton(page, "First").click();
+  await titleButton(page, "First").focus();
+  await page.keyboard.press("Alt+PageDown");
+  await expect(cardPage(page, "First")).toBeVisible();
+
+  await titleOf(cardPage(page)).focus();
+  await page.keyboard.press("Alt+PageDown");
+
+  await expect(cardPage(page, "Second")).toBeVisible();
 });

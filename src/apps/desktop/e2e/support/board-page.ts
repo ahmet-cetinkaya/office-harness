@@ -59,7 +59,9 @@ export const column = (page: Page, status: Status): Locator =>
   page.getByRole("region", { name: new RegExp(`^${COLUMN_LABELS[status]}`) });
 
 export const titleButton = (page: Page, title: string): Locator =>
-  page.getByRole("button", { name: title, exact: true });
+  page
+    .locator("[data-board-columns]")
+    .getByRole("button", { name: title, exact: true });
 
 export async function expectCounts(
   page: Page,

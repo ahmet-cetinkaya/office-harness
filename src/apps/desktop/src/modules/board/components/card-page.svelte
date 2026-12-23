@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -22,6 +22,7 @@
     type Comment,
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
+  import { CARD_DRAG_TYPE } from "../models/card-focus";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
@@ -63,8 +64,6 @@
     /** The current names of the card's project and assignee, as text. */
     projectName: string | null;
     assigneeName: string | null;
-    /** The board's live region, which the page holds while it is open. */
-    announcer: Snippet;
     ondelete: () => void;
     /** Tells whether the column has a card that way. */
     canStep: (step: PageStep) => boolean;
@@ -84,7 +83,6 @@
     archivedAgents,
     projectName,
     assigneeName,
-    announcer,
     ondelete,
     canStep,
     onstep,
@@ -436,8 +434,10 @@
     const isPlainAlt =
       event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     if (step === undefined || !isPlainAlt) return;
+    // From the card page only (0090/FR-016).
     const origin = event.target as Element | null;
-    if (origin?.closest(TEXT_FIELDS) != null) return;
+    if (origin?.closest("[data-region='card']") == null) return;
+    if (origin.closest(TEXT_FIELDS) != null) return;
     event.preventDefault();
     if (page.question === null && canStep(step)) onstep(step);
   }
@@ -462,6 +462,14 @@
     }
   }
 
+  // Taken before the editor sees it, which would write the card's id as text.
+  function refuseCard(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes(CARD_DRAG_TYPE) !== true) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "none";
+  }
+
   const isFileDrag = (event: DragEvent): boolean =>
     event.dataTransfer?.types.includes("Files") === true;
 
@@ -483,16 +491,19 @@
   }
 </script>
 
-<svelte:window
-  onkeydowncapture={noteOpenList}
-  onkeydown={handleWindowKeys}
-  ondragover={allowFileDrop}
-  ondrop={dropFiles}
-/>
+<svelte:window onkeydowncapture={noteOpenList} onkeydown={handleWindowKeys} />
 
+<!-- Files dropped here become attachments, and a dropped card changes
+  nothing (0104/FR-013). -->
 <section
   bind:this={pageElement}
   aria-labelledby={headingId}
+  ondragenter={allowFileDrop}
+  ondragover={allowFileDrop}
+  ondrop={dropFiles}
+  ondragentercapture={refuseCard}
+  ondragovercapture={refuseCard}
+  ondropcapture={refuseCard}
   class="flex min-h-0 flex-1 flex-col"
 >
   <CardTopBar
@@ -508,7 +519,6 @@
     data-part="page-scroll"
     class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-12 max-[500px]:px-4"
   >
-    {@render announcer()}
     <CardTitle
       bind:this={titlePart}
       {store}

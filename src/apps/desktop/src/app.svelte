@@ -57,6 +57,7 @@
   } from "./modules/hierarchy";
   import { TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { refuseFileDrag } from "./shell/file-drop-guard";
   import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
@@ -610,6 +611,7 @@
     count={boardSnapshot.announcementCount}
   />
 {/if}
+<svelte:window ondragover={refuseFileDrag} ondrop={refuseFileDrag} />
 <!-- Outside the window and the connection states, so that it can ask from
   every view and without a connection (0104/FR-010). -->
 <CardLeaveQuestion

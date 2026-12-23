@@ -102,6 +102,7 @@
   <!-- The heading of a deleted card takes focus by script only. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <h2
+    data-region-focus={card === null ? "" : undefined}
     bind:this={heading}
     id={headingId}
     tabindex={card === null ? -1 : undefined}
@@ -113,6 +114,7 @@
       {title}
     {:else}
       <button
+        data-region-focus={isEditing ? undefined : ""}
         bind:this={button}
         type="button"
         title="Change title"
@@ -124,6 +126,7 @@
   </h2>
   {#if isEditing && card !== null}
     <input
+      data-region-focus=""
       bind:this={input}
       bind:value
       aria-label="Title"

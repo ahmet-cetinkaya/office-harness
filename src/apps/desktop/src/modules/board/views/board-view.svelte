@@ -132,6 +132,20 @@
     oncardpage(cardPage);
     return () => oncardpage(null);
   });
+  // The board scrolls only as far as the newly shown card needs; a change of
+  // that card does not scroll it (0104/FR-004, FR-012).
+  const openCardId = $derived(openPage?.cardId ?? null);
+  $effect(() => {
+    const cardId = openCardId;
+    if (cardId === null) return;
+    // After the panel took its place and the board got narrower.
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector(`[${CARD_ITEM_ATTRIBUTE}="${CSS.escape(cardId)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   // Null once the card left the board: the page then shows the deleted state.
   const pageCard = $derived(
     openPage === null
@@ -430,6 +444,7 @@
         onshift={shiftKeepingFocus}
         onfocusstep={stepFocus}
         onadd={() => (formStatus = column.status)}
+        openCardId={openPage?.cardId ?? null}
         ondrop={moveKeepingFocus}
       />
     {/each}
@@ -439,6 +454,9 @@
 {#snippet cardPage()}
   {#if openPage !== null}
     {@const page = openPage}
+    {#if formStatus === null && cardToDelete === null}
+      {@render announcer()}
+    {/if}
     <!-- Another card is another page, with its own reads and its own text. -->
     {#key page.cardId}
       <CardPage
@@ -453,7 +471,6 @@
         {archivedAgents}
         projectName={pageCard === null ? null : projectNameOf(pageCard)}
         assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
-        {announcer}
         ondelete={() => (cardToDeleteId = page.cardId)}
         canStep={(step) => cardBesidePage(step) !== null}
         onstep={stepCardPage}
