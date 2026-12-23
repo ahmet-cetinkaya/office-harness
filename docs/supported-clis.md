@@ -44,7 +44,7 @@ The office adds `--standalone` to every start and continue of an OpenCode agent,
 
 - The name of a task session and the new name of a renamed session still reach OpenCode. The open screen of a running agent can show the old name until you open the session again.
 - With `--server`, `--no-standalone`, or `--standalone=false` in the command or the additions, the office leaves your choice as it is. The work of that agent can then happen outside its session, so the office does not call the session hidden from agent file reads. The same holds for a command that starts a subcommand other than `run` or `mini`.
-- OpenCode must take `--standalone`: version 2.2.5 or newer (checked with 2.2.5 and 2.5.1). A version that does not know the option ends at its start and names it in the terminal of the agent. Older versions were not checked.
+- OpenCode must take `--standalone`: version 2.2.5 or newer (checked with 2.2.5 and 2.5.1). Older versions were not checked; when such an agent ends at its start, its terminal shows what OpenCode answered.
 - A `--` in the command puts the office's option where OpenCode reads no option, so such an agent is not called hidden.
 - The office knows OpenCode by the name of the program. A wrapper script, or the program under another name, gets no `--standalone`, and the office cannot tell where its work happens.
 - After an update of the office, restart the server once. Agents that started before keep running as they did until then.
