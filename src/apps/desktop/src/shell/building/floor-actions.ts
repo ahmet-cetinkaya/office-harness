@@ -12,7 +12,7 @@ import type { Floor } from "./building";
 export type FloorActionId =
   | Extract<
       RowActionId,
-      "new_team" | "new_agent" | "new_member" | "from_template"
+      "new_team" | "new_agent" | "add_lead" | "add_member" | "from_template"
     >
   | "new_ceo";
 
@@ -34,10 +34,13 @@ const NO_PLACE: FloorActionPlace = { teamId: null, projectId: null };
 /** The label of an add action comes from the one list of the row menus. */
 function labelOf(id: FloorActionId): string {
   if (id === "new_ceo") return CREATE_CEO_LABEL;
-  const rows = ["project", "team"] as const;
-  for (const kind of rows) {
+  const rows = [
+    { kind: "project", hasNoLead: false },
+    { kind: "team", hasNoLead: true },
+  ] as const;
+  for (const row of rows) {
     const found = rowActions({
-      kind,
+      ...row,
       agent: null,
       place: null,
       archive: null,
@@ -59,7 +62,11 @@ function teamFloorActions(floor: Floor, tree: HierarchyTree): FloorAction[] {
   const team = tree.teams.find((candidate) => candidate.id === floor.id);
   if (team === undefined) return [];
   const inTeam = { teamId: team.id, projectId: null };
-  return [action("new_member", inTeam), action("from_template", inTeam)];
+  return [
+    ...(team.lead === null ? [action("add_lead", inTeam)] : []),
+    action("add_member", inTeam),
+    action("from_template", inTeam),
+  ];
 }
 
 function ceoFloorActions(
@@ -113,9 +120,10 @@ export function floorRequestOf(entry: FloorAction): PlaceRequest {
       return { kind: "new_team", projectId };
     case "new_agent":
       return { kind: "new_agent", projectId };
-    case "new_member":
-      if (teamId === null) throw new Error("New member needs a team");
-      return { kind: "new_member", teamId };
+    case "add_lead":
+    case "add_member":
+      if (teamId === null) throw new Error(`${entry.label} needs a team`);
+      return { kind: entry.id, teamId };
     case "from_template":
       return { kind: "from_template", projectId, teamId };
   }

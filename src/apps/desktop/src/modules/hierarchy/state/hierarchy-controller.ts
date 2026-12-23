@@ -15,11 +15,10 @@ import {
   restoreFailure,
   type ArchiveExpectation,
   type ArchiveOutcome,
+  type CreateOutcome,
   type DeleteOutcome,
-  type NewAgent,
   type RestoreOutcome,
   type WorktreeChoice,
-  type WorktreeQuery,
   type WorktreeStatus,
 } from "../../agent";
 import { EMPTY_TREE, type HierarchyTree } from "../models/hierarchy";
@@ -186,20 +185,19 @@ export function createHierarchyController(
     /** Loads the tree. Call it each time the connection becomes ready. */
     load,
 
-    /** Creates the CEO from the create-CEO dialog. */
-    createCeo: (input: NewAgent): Promise<FailureText> =>
-      submit(() => service.createCeo(input)),
+    /** Loads the tree and waits until the one that shows is the newest. */
+    reloadTree,
 
-    /** Creates a member under the team lead the dialog names. */
-    createMember: (
-      input: NewAgent,
-      leadAgentId: string,
-    ): Promise<FailureText> =>
-      submit(() => service.createMember(input, leadAgentId)),
-
-    /** Creates a team with its lead, in one request (FR-002). */
-    createTeam: (input: NewTeam): Promise<FailureText> =>
-      submit(() => service.createTeam(input)),
+    /** Creates a team, and shows it in the tree before it answers. */
+    createTeam: async (input: NewTeam): Promise<CreateOutcome> => {
+      try {
+        const id = await service.createTeam(input);
+        await reloadTree();
+        return { kind: "created", id };
+      } catch (rejection) {
+        return { kind: "refused", reason: describe(rejection) };
+      }
+    },
 
     /** Renames a team from its inline field (0040/FR-005). */
     renameTeam: (
@@ -307,10 +305,6 @@ export function createHierarchyController(
         return { ...failed, message: capitalizeFirst(failed.message) };
       }
     },
-
-    /** The worktree request of a form (0010, FR-001). It rejects, and the
-     * form hides the choice. */
-    worktreeInfo: (query: WorktreeQuery) => agentService.worktreeInfo(query),
 
     /** The worktrees among these agents. It rejects when the read fails. */
     worktreeStatus: (agentIds: string[]): Promise<WorktreeStatus[]> =>

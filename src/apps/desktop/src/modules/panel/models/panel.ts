@@ -94,11 +94,10 @@ export function agentHierarchy(
     return { role: tree.ceo.role, teamName: null };
   }
   for (const team of tree.teams) {
-    const entry =
-      team.lead.id === agentId
-        ? team.lead
-        : team.members.find((member) => member.id === agentId);
-    if (entry !== undefined) return { role: entry.role, teamName: team.name };
+    const entry = [team.lead, ...team.members].find(
+      (agent) => agent?.id === agentId,
+    );
+    if (entry != null) return { role: entry.role, teamName: team.name };
   }
   return { role: null, teamName: null };
 }

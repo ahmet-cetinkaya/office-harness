@@ -23,9 +23,8 @@ export interface TemplateToSave {
   body: AgentBody | TeamBody;
 }
 
-/** Where an agent of a role goes: its parent and its team (contract 0009). */
+/** Where an agent of a role goes: its team, which gives its parent (0098). */
 export interface DirectPlace {
-  parent_agent_id: string;
   team_id: string;
 }
 

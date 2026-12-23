@@ -62,7 +62,7 @@ export function archiveExpectationOf(
     agentIds,
     tempIds: tempIdsBelow(agents, agentIds),
     teamIds: tree.teams
-      .filter((team) => agentIds.includes(team.lead.id))
+      .filter(({ lead }) => lead !== null && agentIds.includes(lead.id))
       .map((team) => team.id),
   };
 }
@@ -84,25 +84,30 @@ export function restoreExpectationOf(
 }
 
 /**
- * The agents of a restore that will come back without a role because their
- * lead is not active and not restored with them (0044/FR-006). The office
+ * The members of a restore that will come back without a role because their
+ * team is not active and not restored with them (0044/FR-006). The office
  * decides each place; this is what the question can say before it asks.
  */
-export function agentsWithoutActiveLead(
+export function agentsWithoutActiveTeam(
   archivedAgents: readonly ArchivedAgent[],
-  activeAgents: readonly Agent[],
+  tree: HierarchyTree,
   restoredIds: readonly string[],
 ): string[] {
+  const lastPlaceOf = (agentId: string) =>
+    archivedAgents.find((agent) => agent.id === agentId)?.archive.last_place;
+  const restoredTeamIds = restoredIds
+    .map(lastPlaceOf)
+    .filter((place) => place?.role === "lead")
+    .map((place) => place?.team_id);
+  const activeTeamIds = new Set([
+    ...tree.teams.map((team) => team.id),
+    ...restoredTeamIds,
+  ]);
   return restoredIds.filter((agentId) => {
-    const lastPlace = archivedAgents.find((agent) => agent.id === agentId)
-      ?.archive.last_place;
-    if (lastPlace?.role !== "member" || lastPlace.parent_id === null) {
-      return false;
-    }
-    const leadId = lastPlace.parent_id;
+    const lastPlace = lastPlaceOf(agentId);
     return (
-      !restoredIds.includes(leadId) &&
-      !activeAgents.some((agent) => agent.id === leadId)
+      lastPlace?.role === "member" &&
+      !activeTeamIds.has(lastPlace.team_id ?? "")
     );
   });
 }

@@ -14,6 +14,8 @@ import {
   statusText,
   UNASSIGNED_GROUP_ID,
   type HierarchyTree,
+  branchOfAgent,
+  memberParentId,
 } from "./hierarchy";
 
 function agent(overrides: Partial<Agent> = {}): Agent {
@@ -272,6 +274,24 @@ describe("descendantIdsOf", () => {
     ],
     unassigned: [{ id: "free", role: null }],
   };
+
+  test("a team without a lead has its members under the CEO, or under the person", () => {
+    const team = { ...tree.teams[0], lead: null };
+    const withoutLead = { ...tree, teams: [team] };
+    expect(descendantIdsOf(withoutLead, "ceo")).toEqual(["m1"]);
+    expect(branchOfAgent(withoutLead, "m1")).toBe("t");
+    expect(memberParentId(withoutLead, team)).toBe("ceo");
+    expect(memberParentId({ ...withoutLead, ceo: null }, team)).toBeNull();
+    expect(memberParentId(tree, tree.teams[0])).toBe("lead");
+  });
+
+  test("the answer keeps a team whose lead is null and drops one it cannot read", () => {
+    const row = { id: "t", name: "T", members: [] };
+    const teamsOf = (lead: unknown) =>
+      readHierarchyTree({ teams: [{ ...row, lead }] }).teams;
+    expect(teamsOf(null)[0].lead).toBeNull();
+    expect(teamsOf({ role: "lead" })).toEqual([]);
+  });
 
   test("the CEO holds every lead and member, a lead its members", () => {
     expect(descendantIdsOf(tree, "ceo")).toEqual(["lead", "m1"]);

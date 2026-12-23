@@ -12,23 +12,8 @@ import {
   readPlaceChange,
   type PlaceChangeResult,
 } from "../models/place-change";
-import type { RoleKind } from "../models/placement";
 
 export const TREE_REQUEST = "hierarchy.tree";
-
-/** The `role` object of `agent.create` (contract 0002, FR-003). */
-export interface RolePlacement {
-  kind: RoleKind;
-  parent_agent_id?: string;
-  team_id?: string;
-}
-
-/** The `lead` object of `team.create`: an `agent.create` body plus nothing. */
-export interface NewTeamLead {
-  name: string;
-  command: string;
-  working_folder?: string;
-}
 
 /** The fields of `agent.move` (0040 contract). */
 export interface AgentMove {
@@ -51,15 +36,15 @@ export interface TeamMove {
 export interface LeadChange {
   teamId: string;
   newLeadId: string;
-  oldLeadStays: boolean;
-  expectedLeadId: string;
+  /** Null for a team without a lead, which has no old lead to ask about. */
+  oldLeadStays: boolean | null;
+  expectedLeadId: string | null;
 }
 
 /** The fields of `team.create` (contract 0002, FR-002). */
 export interface NewTeam {
   name: string;
   project_id?: string;
-  lead: NewTeamLead;
 }
 
 function readTeamAnswer(answer: unknown): string {
@@ -81,20 +66,10 @@ export function createHierarchyService(client: CoreClient) {
 
     /** Creates the CEO: an agent with `role.kind` "ceo" (FR-001, FR-003). */
     createCeo: async (input: NewAgent) => {
-      const role: RolePlacement = { kind: "ceo" };
-      return await send("agent.create", { ...input, role });
+      return await send("agent.create", { ...input, role: { kind: "ceo" } });
     },
 
-    /** Creates a member under a team lead; its team is the lead's (A6). */
-    createMember: async (input: NewAgent, leadAgentId: string) => {
-      const role: RolePlacement = {
-        kind: "member",
-        parent_agent_id: leadAgentId,
-      };
-      return await send("agent.create", { ...input, role });
-    },
-
-    /** Creates a team with its lead, in one request (FR-002). */
+    /** Creates a team without a lead and answers its id (0002/FR-002). */
     createTeam: async (input: NewTeam): Promise<string> =>
       readTeamAnswer(await send("team.create", { ...input })),
 
@@ -141,13 +116,15 @@ export function createHierarchyService(client: CoreClient) {
         }),
       ),
 
-    /** Gives a team a new lead; the old lead stays as a member or leaves. */
+    /** Gives a team its first or a new lead; an old lead stays as a member or leaves. */
     changeLead: async (change: LeadChange): Promise<PlaceChangeResult> =>
       readPlaceChange(
         await send("team.change_lead", {
           team_id: change.teamId,
           new_lead_id: change.newLeadId,
-          old_lead_stays: change.oldLeadStays,
+          ...(change.oldLeadStays === null
+            ? {}
+            : { old_lead_stays: change.oldLeadStays }),
           expected_lead_id: change.expectedLeadId,
         }),
       ),

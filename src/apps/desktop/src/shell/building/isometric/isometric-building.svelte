@@ -15,7 +15,7 @@
     type Floor,
   } from "../building";
   import { officeLight } from "../../../modules/office-light";
-  import type { MenuAnchor } from "../../../modules/organization";
+  import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
   import { isMenuKey } from "../desk-focus";
   import type { DeskFacts } from "../desk-text";
@@ -521,6 +521,17 @@
         />
       </div>
     {/each}
+    {#if floor.hasNoLead && placed.emptyLeadPlate !== null}
+      {@const plate = placed.emptyLeadPlate}
+      <p
+        data-no-lead
+        class="absolute -translate-x-1/2 rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+        style:top="{plate.top - placed.top}px"
+        style:left="{plate.left + plate.width / 2}px"
+      >
+        {NO_LEAD_TEXT}
+      </p>
+    {/if}
     {#if floor.kind !== "no-team" && floor.note !== null}
       <p
         data-floor-note

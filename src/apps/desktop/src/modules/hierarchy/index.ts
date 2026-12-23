@@ -7,13 +7,14 @@ export {
   type PlaceChangeOutcome,
 } from "./state/hierarchy-controller";
 export { createHierarchyService } from "./services/hierarchy-service";
+export type { NewTeam } from "./services/hierarchy-service";
 export type {
   CoveredAgent,
   KeptHold,
   PlaceChangeResult,
 } from "./models/place-change";
 export {
-  agentsWithoutActiveLead,
+  agentsWithoutActiveTeam,
   archiveExpectationOf,
   restoreExpectationOf,
   type RestoreExpectation,
@@ -24,14 +25,15 @@ export {
   archivedSubjectOf,
   descendantIdsOf,
   HIERARCHY_REFUSAL_LEAD,
+  memberParentId,
   roleText,
+  teamAgentIds,
 } from "./models/hierarchy";
 export {
   default as SubtreeActionDialog,
   type ArchivedSubject,
   type SubtreeActionResult,
 } from "./components/subtree-action-dialog.svelte";
-export { default as HierarchyAgentDialog } from "./components/hierarchy-agent-dialog.svelte";
 export { default as TeamFormDialog } from "./components/team-form-dialog.svelte";
 export type {
   HierarchyTree,

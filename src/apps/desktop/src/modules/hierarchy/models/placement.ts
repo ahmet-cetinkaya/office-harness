@@ -24,7 +24,7 @@ export function placeOf(
 ): CreatePlace {
   if (selectedAgentId === null) return { kind: "office" };
   if (tree.ceo?.id === selectedAgentId) return { kind: "under-ceo" };
-  const team = tree.teams.find((team) => team.lead.id === selectedAgentId);
+  const team = tree.teams.find((team) => team.lead?.id === selectedAgentId);
   if (team !== undefined) return { kind: "under-lead", teamId: team.id };
   return { kind: "office" };
 }

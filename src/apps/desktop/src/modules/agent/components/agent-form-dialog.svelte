@@ -15,6 +15,10 @@
     type NewProject,
     type Project,
   } from "../models/agent";
+  import {
+    agentFormPlaceText,
+    type AgentFormPlace,
+  } from "../models/agent-form-place";
   import { DEFAULT_PRESET } from "../models/command-preset";
   import { hasPersona, personaProblem } from "../models/persona";
   import type {
@@ -34,6 +38,9 @@
     isBusy: boolean;
     /** The project the form starts with, or null for "No project". */
     initialProjectId?: string | null;
+    /** Where the agent goes; left out for an agent without a role. A place
+     * is fixed text and leaves out the temp choice (0098/FR-002). */
+    place?: AgentFormPlace | null;
     onsubmit: (agent: NewAgent) => Promise<FailureText>;
     oncreateproject: (project: NewProject) => Promise<FailureText>;
     onworktreeinfo: (query: WorktreeQuery) => Promise<WorktreeInfo>;
@@ -44,6 +51,7 @@
     projects,
     isBusy,
     initialProjectId = null,
+    place = null,
     onsubmit,
     oncreateproject,
     onworktreeinfo,
@@ -51,7 +59,9 @@
   }: Props = $props();
 
   const NO_PROJECT = "";
+  const NO_PROJECT_NAME = "No project";
   const ERROR_ID = "agent-form-error";
+  const PLACE_ID = "agent-form-place";
   let name = $state("");
   let command = $state(DEFAULT_PRESET.program ?? "");
   let workingFolder = $state("");
@@ -73,11 +83,22 @@
   let refusals = $state(0);
   let isAddingProject = $state(false);
 
+  const team = $derived(place === null || place.kind === "ceo" ? null : place);
+  const teamProjectName = $derived(
+    projects.find((project) => project.id === team?.projectId)?.name ??
+      NO_PROJECT_NAME,
+  );
+  /** The project whose folder the agent starts in, or null for none. */
+  const ownProjectId = $derived(
+    team === null ? projectId || null : team.projectId,
+  );
+
   function readAgent(): NewAgent {
     const agent: NewAgent = { name: name.trim(), command: command.trim() };
     if (workingFolder.trim() !== "")
       agent.working_folder = workingFolder.trim();
-    if (projectId !== NO_PROJECT) agent.project_id = projectId;
+    // The office gives an agent of a team the project of its team.
+    if (team === null && projectId !== NO_PROJECT) agent.project_id = projectId;
     if (isTemp) {
       agent.temp = true;
       agent.objective = objective.trim();
@@ -119,7 +140,25 @@
 </script>
 
 <Dialog title="New agent" {onclose}>
-  <form class="flex flex-col gap-3" onsubmit={submit}>
+  <form
+    class="flex flex-col gap-3"
+    aria-label={place === null ? undefined : "New agent"}
+    aria-describedby={place === null ? undefined : PLACE_ID}
+    onsubmit={submit}
+  >
+    {#if place !== null}
+      <dl
+        id={PLACE_ID}
+        class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ui"
+      >
+        <dt class="text-mut">Place</dt>
+        <dd class="[overflow-wrap:anywhere]">{agentFormPlaceText(place)}</dd>
+        {#if team !== null}
+          <dt class="text-mut">Project</dt>
+          <dd class="[overflow-wrap:anywhere]">{teamProjectName}</dd>
+        {/if}
+      </dl>
+    {/if}
     <TextField label="Name" bind:value={name} />
     <CommandField bind:value={command} />
     <FolderField
@@ -128,24 +167,28 @@
       {pickFolder}
       bind:value={workingFolder}
     />
-    <ProjectCombobox
-      {projects}
-      bind:value={projectId}
-      onaddproject={() => (isAddingProject = true)}
-    />
+    {#if team === null}
+      <ProjectCombobox
+        {projects}
+        bind:value={projectId}
+        onaddproject={() => (isAddingProject = true)}
+      />
+    {/if}
     <WorktreeField
       startsOn={isTemp}
       folder={workingFolder}
-      projectId={projectId === NO_PROJECT ? null : projectId}
+      projectId={ownProjectId}
       {name}
       refreshKey={refusals}
       lookup={onworktreeinfo}
       bind:selection={worktree}
     />
-    <label class="flex items-center gap-2 text-ui font-medium text-fg">
-      <input type="checkbox" bind:checked={isTemp} />
-      Temporary agent (one job)
-    </label>
+    {#if place === null}
+      <label class="flex items-center gap-2 text-ui font-medium text-fg">
+        <input type="checkbox" bind:checked={isTemp} />
+        Temporary agent (one job)
+      </label>
+    {/if}
     {#if isTemp}
       <TextField
         label="Objective"

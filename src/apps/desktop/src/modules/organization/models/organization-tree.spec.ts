@@ -41,7 +41,7 @@ function team(
   id: string,
   projectId: string | null,
   createdAt: number,
-  leadId: string,
+  leadId: string | null,
   memberIds: string[] = [],
 ): HierarchyTreeTeam {
   return {
@@ -49,7 +49,7 @@ function team(
     name: id,
     project_id: projectId,
     created_at: createdAt,
-    lead: { id: leadId, role: "lead" },
+    lead: leadId === null ? null : { id: leadId, role: "lead" },
     members: memberIds.map((memberId) => ({ id: memberId, role: "member" })),
   };
 }
@@ -655,5 +655,39 @@ describe("the Archived group (0044/FR-005, MODIFIED 0040/FR-001)", () => {
     expect(rowOf(docs.rows, "archived-agent:unplaced")).toMatchObject({
       place: "none",
     });
+  });
+});
+
+describe("a team without a lead (0098/FR-003)", () => {
+  const treeWith = (ceo: HierarchyTree["ceo"]): HierarchyTree => ({
+    ceo,
+    teams: [
+      team("t-new", "p-web", 300, null, ["wm1"]),
+      team("t-empty", null, 400, null),
+    ],
+    unassigned: [],
+  });
+  const agents = [agent("ceo", null), agent("wm1", "p-web")];
+
+  test("says so on its row, and its member has the CEO as the parent", () => {
+    const { rows } = build({ agents, tree: treeWith(TREE.ceo) });
+    expect(rowOf(rows, "team:t-new").hasNoLead).toBe(true);
+    expect(rowOf(rows, "agent:wm1").parentAgentId).toBe("ceo");
+    expect(rowOf(rows, "project:p-web").hasNoLead).toBe(false);
+  });
+
+  test("its member has no parent agent while the office has no CEO", () => {
+    const { rows } = build({ agents: [agents[1]], tree: treeWith(null) });
+    expect(rowOf(rows, "agent:wm1").parentAgentId).toBeNull();
+  });
+
+  test("shows without agents and without a project while all projects show", () => {
+    const keysIn = (overrides: Partial<OrganizationInput>) =>
+      build({ agents, tree: treeWith(TREE.ceo), ...overrides }).rows.map(
+        (row) => row.key,
+      );
+    expect(keysIn({})).toContain("team:t-empty");
+    expect(keysIn({ projectChoice: "p-web" })).not.toContain("team:t-empty");
+    expect(keysIn({ search: "wm1" })).not.toContain("team:t-empty");
   });
 });
