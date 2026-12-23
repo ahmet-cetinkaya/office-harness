@@ -51,7 +51,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | S2 | Take the file: cheap checks first, then the attachment file step with the data folder guard (at most 1 MiB and one byte), the content rules, the office total, redaction after opening the store, the refusal limit, and the rewrite of kept copies in the 0096 step | S1 | one test per row of the refusal table with the exact text (SC-002, SC-004); a link into the data folder; a swapped file |
 | S3 | `report.send` with `document` and `choices`: check order of D4, rate slot given back, record text, replace and remove on a newer report, temp and parent refusals | S2 | integration tests: US1/S1, S3, S5; SC-006, SC-012 (reports); PB-3, PB-4 |
 | S4 | The confirmed requests with `document`; `needs_you.confirm` texts; cap and stale rules unchanged | S2 | US2/S1 to S3; SC-012 (requests); PB-5 |
-| S5 | `needs_you.document.read` (parts, redaction on show), `dismiss` with `event_id`, removal on every leave route | S3, S4 | SC-005, SC-006, SC-009 (server side); no agent request reaches a document |
+| S5 | `needs_you.document.read` (parts, redaction on show), `dismiss` with `event_id`, `notification.read_agent` with `keep_item`, removal on every leave route | S3, S4 | SC-005, SC-006, SC-009 (server side); no agent request reaches a document |
 | S6 | Briefing line and default role texts; `docs/agent-api.md` | S3 | SC-013; the length limit tests |
 
 ### PR 3: desktop
@@ -59,9 +59,9 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | Task | Content | Depends on | Acceptance |
 |---|---|---|---|
 | D1 | The preview: read in parts, one frame component for the files view and this one, Markdown in a worker with a time limit, the drawing note with "Show the document", label, border, loading, missing, and cannot-show states | C2 | US1/S4, SC-003, SC-011 with the fake core; unit tests of the part reader; the old file preview tests pass |
-| D2 | The detail: question, choices, actions, document, in the order of FR-006; choice into the field; answer and confirm with "the item changed"; Accept and Decline wait 500 ms | D1 | SC-014, SC-010, SC-009 (window side); US4; US2/S2 |
-| D3 | The screen: groups, filters, view kinds, counts, the list in the middle region and the detail in the agent region, narrow window, keyboard, next item, focus | D2 | SC-007, SC-008; US3; accessibility check with 0 serious violations; 360, 959, 960, 1300 px and 200% |
-| D4 | "Open terminal" keeps an item with a document; jump and short list unchanged | D3 | US3/S6, S7; PB-1 |
+| D2 | The detail: question, choices, actions, document, in the order of FR-006; choice into the field; answer and confirm with "the item changed"; Accept, Decline, and Dismiss wait 500 ms | D1 | SC-014, SC-010, SC-009 (window side); US4; US2/S2 |
+| D3 | The screen: groups, filters, view kinds, counts, the list in the middle region and the detail in the agent region, narrow window, keyboard, next item, focus | D2 | SC-007, SC-008; US3; accessibility check with 0 serious violations; 360, 959, 960, 1300 px and 200%; the agent region stays mounted under the detail (terminal and unsaved settings stay) |
+| D4 | `keep_item` on "Open terminal" of the detail, the Terminal tab switch, and the restore; jump and short list unchanged | D3 | US3/S6, S7; PB-1 |
 
 ### After both
 
@@ -85,7 +85,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | FR-013 | S6 |
 | 0007/FR-007, 0015/FR-001 | S3 |
 | 0008/FR-002, 0008/FR-003 | D2, D3 |
-| 0008/FR-004 | D4 |
+| 0008/FR-004 | S5, D4 |
 | 0026/FR-012 | S2, S5 |
 | 0033/FR-004 | D3 |
 | 0074/FR-005 | S4 |

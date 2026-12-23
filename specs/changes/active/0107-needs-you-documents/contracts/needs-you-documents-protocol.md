@@ -73,6 +73,10 @@ Unchanged fields. When the item is no longer open: `conflict`, `the item changed
 
 Added: optional `event_id`, the shown latest event. When it is given and is not the latest: `conflict`, `the item changed`.
 
+### `notification.read_agent`
+
+Added: optional `keep_item` (`true` or `false`, default `false`). With `true` the notifications are marked read as today and an item that holds a report stays; any other item leaves as today. The window sends `true` for "Open terminal" of the detail, a switch to the Terminal tab, and the restore of the last view.
+
 ## Action record (0107/FR-012)
 
 The office's part stands first, before any text of the agent: `[document <name>, <size> bytes, <sha256>] [<n> choices]` on the entry of an accepted report or request, and `[document <sha256>]` on the entry of the person's answer or decision. The choices themselves follow the agent's text. The name has `[` and `]` shown in visible form there.
