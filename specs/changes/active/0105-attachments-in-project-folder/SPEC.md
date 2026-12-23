@@ -43,6 +43,7 @@ As in 0090: card, board agent, card assignee agent, copy folder. As in 0097: fol
 - Two agents of one project use the same copy folder. Each copy has the id of its attachment in its name. When one agent has already copied an attachment, the same request of the other is refused because the file is there, as today for two requests of one agent.
 - The office cannot write the `.gitignore`: the request is refused with the reason, no copy is made, and no copy folder appears.
 - Two agents ask for a first copy at the same time: one copy folder appears, complete, and both copies land in it.
+- A part of the path is swapped while the office answers, so that it leads into the data folder of the office: the office decides on the file and the folder that it has opened, not on their names, and refuses. The same holds for another name of the same file or folder (a second hard link to a file of the data folder, a mount of the data folder under another path).
 - The project folder does not exist: the request is refused with the reason of today for a working folder that cannot be opened.
 
 ## Assumptions
