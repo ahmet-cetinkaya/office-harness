@@ -30,3 +30,13 @@ fn a_pipe_that_a_process_outside_the_group_holds_open_is_not_an_empty_list() {
         Ok(1)
     );
 }
+
+#[test]
+fn a_program_that_could_not_be_hidden_says_so_and_is_not_a_failed_program() {
+    let message = format!("office-harnessd: {NOT_STARTED_UNHIDDEN}: namespace-limit");
+
+    assert_eq!(
+        models_printed_by(&format!("echo '{message}' >&2; exit 1")),
+        Err(ModelListFailure::NotHidden)
+    );
+}

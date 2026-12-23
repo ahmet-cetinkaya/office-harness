@@ -14,6 +14,7 @@ use agent_application::common::models::{ListedModel, ModelListFailure, ModelList
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
+use crate::services::helper_launch::NOT_STARTED_UNHIDDEN;
 use crate::services::login_environment::Environment;
 use crate::services::model_list_output::{ListOutput, read_models};
 
@@ -64,6 +65,11 @@ pub fn run_model_list_command(
     let (stdout, stderr) = exited_output(&mut child, stdout.as_ref(), stderr.as_ref());
     end_tree(&mut child);
     let status = child.wait().map_err(|_| ModelListFailure::EndedWithError)?;
+    let was_not_hidden =
+        !status.success() && String::from_utf8_lossy(&stderr).contains(NOT_STARTED_UNHIDDEN);
+    if was_not_hidden {
+        return Err(ModelListFailure::NotHidden);
+    }
     // A process that left the group can hold the pipe open, and then nobody
     // knows what the program printed.
     let Some((stdout, printed_bytes)) = stdout else {

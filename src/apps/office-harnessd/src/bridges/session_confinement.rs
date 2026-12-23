@@ -9,15 +9,17 @@
 //! action record, with the cause.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use agent_application::common::interfaces::Clock;
+use agent_infrastructure::services::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_domain::{ActionKind, ActionRecord, ActionResult};
 use audit_presentation::action_recorded_event;
@@ -30,6 +32,7 @@ use super::SystemClock;
 use super::terminal_events::AgentTerminalEvent;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::config::Layout;
+use crate::confine::arguments::ONLY_HIDDEN_FLAG;
 use crate::confine::cause::{Cause, STARTED};
 #[cfg(unix)]
 use crate::confine::status_channel::StatusListener;
@@ -161,7 +164,8 @@ impl ShimCheck {
         matches!(
             self,
             Self::Unusable(
-                NotHiddenReason::CheckTimedOut | NotHiddenReason::SystemRefuses(Cause::Unexpected)
+                NotHiddenReason::CheckTimedOut
+                    | NotHiddenReason::SystemRefuses(Cause::Unexpected | Cause::NamespaceLimit)
             )
         )
     }
@@ -308,28 +312,39 @@ impl SessionConfinement {
         None
     }
 
-    /// The command line of a helper that belongs to no session, through the
-    /// shim where it can hide the private files (0103/FR-007). Nothing records
-    /// it: the shim runs the helper as it is when it cannot hide them.
-    #[must_use]
-    pub fn hidden_command(&self, program: &str, arguments: Vec<String>) -> (String, Vec<String>) {
+    /// The command line of a program that the office starts for an agent and
+    /// that belongs to no session (0080/FR-010). Where the system can never
+    /// hide the private files, the program runs as it is. Elsewhere it runs
+    /// hidden or not at all: nothing would record a run that is not hidden.
+    ///
+    /// # Errors
+    /// Why it cannot run hidden now; a later try may work.
+    pub fn hidden_command(
+        self: &Arc<Self>,
+        program: &str,
+        arguments: Vec<String>,
+    ) -> Result<(String, Vec<String>), NotHiddenReason> {
+        self.probe_again_if_it_may_pass();
+        let check = self.probe_result().check;
+        if let ShimCheck::Unusable(reason) = &check {
+            if check.may_pass_later() {
+                return Err(reason.clone());
+            }
+            return Ok((program.to_owned(), arguments));
+        }
         let shim_program = self
-            .reason_without_shim()
-            .is_none()
-            .then(|| self.program_for_start())
-            .flatten();
-        let Some(shim_program) = shim_program else {
-            return (program.to_owned(), arguments);
-        };
+            .program_for_start()
+            .ok_or(NotHiddenReason::SystemRefuses(Cause::Unexpected))?;
         let mut shim_arguments = vec![
             CONFINE.to_owned(),
             "--data-folder".to_owned(),
             path_text(&self.data_folder),
+            ONLY_HIDDEN_FLAG.to_owned(),
             "--".to_owned(),
             program.to_owned(),
         ];
         shim_arguments.extend(arguments);
-        (path_text(&shim_program), shim_arguments)
+        Ok((path_text(&shim_program), shim_arguments))
     }
 
     /// The program that starts the shim now: the one of the server start
@@ -735,6 +750,22 @@ fn protection_from(status: &str) -> Protection {
     }
     let cause = Cause::from_name(status).unwrap_or(Cause::Unexpected);
     Protection::NotHidden(NotHiddenReason::SystemRefuses(cause))
+}
+
+/// Starts the office's helper programs through `confinement`, which the
+/// server fills once it has built it; until then no helper starts.
+#[must_use]
+pub fn helper_launch(confinement: Arc<OnceLock<Arc<SessionConfinement>>>) -> HelperLaunch {
+    HelperLaunch::new(move |program| {
+        let confinement = confinement
+            .get()
+            .ok_or_else(|| format!("{NOT_STARTED_UNHIDDEN}: the server is still starting"))?;
+        let (program, arguments) = confinement
+            .hidden_command(&program.to_string_lossy(), Vec::new())
+            .map_err(|reason| format!("{NOT_STARTED_UNHIDDEN}: {}", reason.words()))?;
+        let arguments = arguments.into_iter().map(OsString::from).collect();
+        Ok((program.into(), arguments))
+    })
 }
 
 #[cfg_attr(

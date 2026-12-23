@@ -23,8 +23,6 @@ use super::running_office::{
 use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
-/// A path where no program is, as the shim of an office without hiding.
-const PROGRAM_THAT_DOES_NOT_RUN: &str = "/nonexistent/office-harnessd";
 /// Generous, because a wait returns as soon as its condition holds: a cold
 /// CI runner can take more than 20 s for the first helper process.
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
@@ -49,6 +47,21 @@ pub enum Leave {
     ByCrash,
 }
 
+/// A child writes the script, so no fork of this process holds it open.
+fn write_shim_that_cannot_hide(program: &Path) {
+    let code = office_harnessd::confine::cause::Cause::NamespacesOff.exit_code();
+    let written = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "printf '#!/bin/sh\\nexit %s\\n' \"$1\" > \"$0\" && chmod 700 \"$0\"",
+        ])
+        .arg(program)
+        .arg(code.to_string())
+        .status()
+        .expect("script");
+    assert!(written.success());
+}
+
 pub struct Office {
     pub serving: ServingOffice,
     pub clis: FakeClis,
@@ -70,12 +83,15 @@ impl Office {
         Self::open_with_options_and_quiet_period(clis, options, QUIET_PERIOD_MS).await
     }
 
-    /// An office whose sessions start without the shim: its program does
-    /// not run, so the office starts each session as on a system that cannot
-    /// hide the private files (0080). A test compares a session with it.
+    /// An office on a system that cannot hide the private files (0080): its
+    /// shim answers the probe as one there does, so sessions and helpers
+    /// start without it. A test compares a session with it.
     pub async fn open_without_hiding(clis: FakeClis) -> Self {
+        let records = tempfile::tempdir().expect("records");
+        let shim = records.path().join("cannot-hide");
+        write_shim_that_cannot_hide(&shim);
         let login = LoginSetup {
-            session_shim: Some(PathBuf::from(PROGRAM_THAT_DOES_NOT_RUN)),
+            session_shim: Some(shim),
             ..clis.login_setup()
         };
         let serving =
@@ -84,7 +100,7 @@ impl Office {
             serving,
             clis,
             work_folder: tempfile::tempdir().expect("work folder"),
-            records: tempfile::tempdir().expect("records"),
+            records,
         }
     }
 

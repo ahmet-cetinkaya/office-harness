@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::services::helper_launch::HelperLaunch;
 use std::fs;
 use std::process::Command;
 
@@ -56,7 +57,7 @@ fn test_environment(home: &Path) -> Environment {
 fn runner(home: &Path) -> GitRunner {
     let environment = test_environment(home);
     let program = find_program("git", &environment, home).expect("git is installed");
-    GitRunner::new(program, &environment)
+    GitRunner::new(program, &environment, HelperLaunch::unhidden_for_tests())
 }
 
 /// Runs the real git for the fixture, with no user or system configuration.
@@ -202,6 +203,7 @@ fn info_outside_a_repository_or_without_git_is_not_in_a_repository() {
     let missing = GitRunner::new(
         fixture.home.join("no-git-here"),
         &test_environment(&fixture.home),
+        HelperLaunch::unhidden_for_tests(),
     );
     let missing = GitWorktrees::with_runner(fixture.root.clone(), Some(missing));
     assert_eq!(missing.info(&fixture.repository, "x"), Ok(None));
@@ -768,6 +770,7 @@ fn without_git_on_the_login_path_the_folder_is_not_in_a_repository() {
         fixture.root.clone(),
         Arc::new(LoginEnvironment::fixed(environment)),
         Environment::new(),
+        HelperLaunch::unhidden_for_tests(),
     );
     let worktrees = GitWorktrees::new(
         fixture.root.clone(),

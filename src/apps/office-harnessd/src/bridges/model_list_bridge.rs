@@ -22,7 +22,8 @@ const NO_PROGRAM_OF_CURRENT_FOLDER: (&str, &str) = ("NoDefaultCurrentDirectoryIn
 /// The agent module's `ModelListRunner`: it finds the program as a start
 /// finds it, runs it in the home folder of the OS user, never in a folder of
 /// a project or an agent, and hides the private files from it as from a
-/// session (0103/FR-007). The office's own variables never reach it.
+/// session, or does not run it (0103/FR-007). The office's own variables never
+/// reach it.
 pub struct ModelListBridge {
     launcher: TerminalLauncher,
     confinement: Arc<SessionConfinement>,
@@ -58,7 +59,10 @@ impl ModelListRunner for ModelListBridge {
             })
             .map_err(|_| ModelListFailure::NotFound)?;
         let (program, arguments) = command_line(listed, &prepared);
-        let (program, arguments) = self.confinement.hidden_command(&program, arguments);
+        let (program, arguments) = self
+            .confinement
+            .hidden_command(&program, arguments)
+            .map_err(|_| ModelListFailure::NotHidden)?;
         run_model_list_command(&ListCommand {
             listed,
             program: program.as_ref(),

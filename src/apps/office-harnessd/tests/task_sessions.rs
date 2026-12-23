@@ -2001,3 +2001,49 @@ async fn a_task_run_waiting_on_a_slow_codex_check_holds_no_status_change_of_anot
     );
     Box::pin(office.stop()).await;
 }
+
+/// 0080/FR-010: the command that titles a task session and the one that
+/// checks that a session is still there run hidden, as the session does.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_title_and_presence_commands_of_a_task_run_hidden() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let mut office = TaskOffice::open(CliShape::Opencode, None).await;
+    let token = office
+        .office
+        .serving
+        .office
+        .config
+        .data_folder
+        .join("private/token");
+    let seen = office.office.records_path().join("seen");
+    office.office.clis.add(
+        CliShape::Opencode.program(),
+        &format!(
+            "case \"$1\" in\nsession|api) if cat '{}' >/dev/null 2>&1; then v=read; else v=hidden; fi; echo \"$1-$2 $v\" >> '{}';;\nesac\n{}",
+            token.display(),
+            seen.display(),
+            support::fake_cli::session_store_body(CliShape::Opencode, office.office.records_path()),
+        ),
+    );
+    office.person_types().await;
+    office.first_task(json!({"task_name": "fix login"})).await;
+    office
+        .send(TASK_TEXT, json!({"task_name": "add search"}))
+        .await;
+    office
+        .wait_for_typed(2, &submitted(CliShape::Opencode, TASK_TEXT))
+        .await;
+
+    office.send(FOLLOW_UP_TEXT, json!({"task_id": "T-1"})).await;
+    office
+        .wait_for_typed(3, &submitted(CliShape::Opencode, FOLLOW_UP_TEXT))
+        .await;
+
+    let seen = fs::read_to_string(seen).expect("the commands ran");
+    assert!(seen.contains("session-export "), "{seen}");
+    assert!(seen.contains("api-PATCH "), "{seen}");
+    assert!(!seen.contains(" read"), "ran outside the hiding: {seen}");
+}
