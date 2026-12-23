@@ -16,6 +16,7 @@ import {
   recordAnnouncements,
   sentFields,
   titleButton,
+  cardPage,
 } from "./support/board-page";
 import { agent } from "./support/window-fixtures";
 
@@ -30,7 +31,7 @@ const OWN_FIRST = { text: "My first note" };
 const AGENT_NOTE = { text: "Tests pass on my branch.", authorName: "Ada" };
 const LOOKS_LIKE_AUTHOR = "You, 5 minutes ago\nthe second line";
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const boxOf = (card: Locator): Locator =>
   card.getByRole("textbox", { name: "Add a comment" });
 const itemsOf = (card: Locator): Locator =>

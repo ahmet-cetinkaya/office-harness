@@ -276,3 +276,11 @@ export async function sendCardToSecondWindow(
   if (row === undefined) throw new Error(`no card titled ${title}`);
   await second.evaluate((kept) => window.__mockCore.board.receive(kept), row);
 }
+
+/** The card page: the panel beside the board, or the full page. */
+export const cardPage = (page: Page, title?: string): Locator => {
+  const region = page.locator("[data-region='card']");
+  return title === undefined
+    ? region.locator("> section")
+    : region.getByRole("region", { name: title, exact: true });
+};

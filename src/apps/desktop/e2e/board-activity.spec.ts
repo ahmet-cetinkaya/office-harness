@@ -6,7 +6,13 @@
 // that arrive while the page is open.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADA, cardIdOf, openBoard, titleButton } from "./support/board-page";
+import {
+  ADA,
+  cardIdOf,
+  openBoard,
+  titleButton,
+  cardPage,
+} from "./support/board-page";
 
 const TITLE = "Release notes";
 const BODY_TEXT = "Secret draft words";
@@ -14,7 +20,7 @@ const LIVE_UPDATE_LIMIT_MS = 2_000;
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const TRIMMED_TEXT = "Older entries were removed; the last 500 are shown.";
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const entriesOf = (card: Locator): Locator =>
   card.locator("[data-part='activity'] li");
 

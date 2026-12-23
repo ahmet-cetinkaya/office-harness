@@ -15,6 +15,7 @@ import {
   restoreWindowState,
   selectAgent,
   selectPlace,
+  setCardPageShown,
   setLayoutMode,
   setSearch,
   setStatusFilter,
@@ -337,6 +338,13 @@ describe("window state regions", () => {
     expect(
       terminalAgentId(showMiddleRegion(setLayoutMode(opened, "icons"))),
     ).toBe("a");
+  });
+
+  test("a terminal behind the card page is not shown (0104/SC-014)", () => {
+    const opened = openAgent(initialWindowState(), "a");
+    const behindCard = setCardPageShown(opened, true);
+    expect(terminalAgentId(behindCard)).toBeNull();
+    expect(terminalAgentId(setCardPageShown(behindCard, false))).toBe("a");
   });
 });
 

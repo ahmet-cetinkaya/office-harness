@@ -17,6 +17,7 @@ import {
   sentFields,
   titleButton,
   type Status,
+  cardPage,
 } from "./support/board-page";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
@@ -32,7 +33,7 @@ const TITLE = "Plan the notes";
 const UPDATE = "board.update";
 const SLOW_ANSWER_MS = 500;
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 
 async function openCard(page: Page, title: string): Promise<Locator> {
   await titleButton(page, title).focus();
@@ -112,10 +113,7 @@ test("Alt+PageDown and Alt+PageUp show the next and the previous card, and closi
 }) => {
   await openBoard(page, BOARD);
   await openCard(page, "doing 1");
-  const shows = (title: string) =>
-    expect(
-      page.getByRole("dialog", { name: title, exact: true }),
-    ).toBeVisible();
+  const shows = (title: string) => expect(cardPage(page, title)).toBeVisible();
 
   await page.keyboard.press("Alt+PageUp");
   await shows("doing 1");
@@ -147,9 +145,7 @@ test("the page asks before the next card drops a typed title (0090/FR-016)", asy
 
   await page.keyboard.press("Alt+PageDown");
   await card.getByRole("button", { name: "Discard" }).press("Enter");
-  await expect(
-    page.getByRole("dialog", { name: "doing 2", exact: true }),
-  ).toBeVisible();
+  await expect(cardPage(page, "doing 2")).toBeVisible();
   expect(await sentFields(page, UPDATE)).toHaveLength(0);
 });
 
@@ -226,17 +222,13 @@ test("the title changes in its place: Enter keeps it and Escape restores it (009
   await page.keyboard.type("Not kept");
   await page.keyboard.press("Escape");
   await expect(change).toBeFocused();
-  await expect(
-    page.getByRole("dialog", { name: TITLE, exact: true }),
-  ).toBeVisible();
+  await expect(cardPage(page, TITLE)).toBeVisible();
   expect(await sentFields(page, UPDATE)).toHaveLength(0);
 
   await change.press("Enter");
   await page.keyboard.type("Kept title");
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("dialog", { name: "Kept title", exact: true }),
-  ).toBeVisible();
+  await expect(cardPage(page, "Kept title")).toBeVisible();
   await expect(change).toBeFocused();
   const kept = (await keptCards(page)).find((row) => row.id === cardId);
   expect(kept?.title).toBe("Kept title");

@@ -13,6 +13,7 @@ import {
   openBoard,
   sentFields,
   titleButton,
+  cardPage,
 } from "./support/board-page";
 
 const TITLE = "Notes";
@@ -31,7 +32,7 @@ const LINK_BODY = "[good](https://example.com/page) and [bad](/etc/passwd)";
 const DATA_IMAGE =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const editorOf = (card: Locator): Locator =>
   card.getByRole("textbox", { name: "Description" });
 
@@ -616,8 +617,7 @@ test("a real drag of rich content onto a table cell puts no link, picture, or HT
       );
       event.dataTransfer?.setData("text/plain", "dragword <u>raw</u>");
     });
-    // The open page is a modal dialog: only its own content can be dragged.
-    document.querySelector("dialog[open]")?.append(source);
+    document.querySelector("[data-region='card']")?.append(source);
   });
 
   const source = await page.locator("#drag-source").boundingBox();

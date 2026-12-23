@@ -59,6 +59,7 @@
   import { escapeToOpener } from "./focus/escape-to-opener";
   import { returnToMiddleRegion } from "./focus/return-to-middle";
   import {
+    CARD_PANEL_MIN_WINDOW,
     followLayoutMode,
     layoutModeNow,
     type LayoutMode,
@@ -93,6 +94,8 @@
     needsYouCount: number;
     /** The screen of the shown middle view, given the building it shows. */
     middle: Snippet<[Building]>;
+    /** The open card page, which takes the agent region's place (0104). */
+    cardPage?: Snippet | null;
     /** A notice above every middle view, inside the main region. */
     banner?: Snippet;
     /** A text from a middle view for the window's live region to speak. */
@@ -124,6 +127,7 @@
     actions,
     needsYouCount,
     middle,
+    cardPage = null,
     banner,
     announcement = null,
     announcementCount = 0,
@@ -211,7 +215,27 @@
   const columns = $derived(
     `${NAVIGATION_WIDTH[sideBySideMode]}px minmax(0, 1fr)`,
   );
-  const cardColumns = $derived(`minmax(0, 1fr) ${agentWidth}px`);
+  // The card page is a panel beside the board, or in a narrow window a full
+  // page in the place of the board, the view tabs, and the navigation.
+  const isCardShown = $derived(cardPage !== null);
+  const isCardFull = $derived(
+    isCardShown && windowWidth < CARD_PANEL_MIN_WINDOW,
+  );
+  $effect(() => {
+    const isShown = isCardShown;
+    untrack(() => windowStore.setCardPageShown(isShown));
+  });
+  const cardColumns = $derived(
+    isCardShown ? "minmax(360px, 1fr) auto" : `minmax(0, 1fr) ${agentWidth}px`,
+  );
+  const cardRegionClass = $derived.by(() => {
+    if (isCardFull) return "min-w-0 flex-1";
+    const beside = "w-[clamp(440px,46vw,620px)] shrink-0 border-hair";
+    return isOneRegion
+      ? `${beside} border-l`
+      : `${beside} col-start-2 row-span-2 row-start-1 rounded-[10px] border`;
+  });
+  const isAgentShownAlone = $derived(shownRegion === "agent" && !isCardShown);
 
   // The selected agent's part switch shows in the top bar, above the agent
   // region; the agent region, which has the agent, hands over its control.
@@ -492,7 +516,7 @@
       {@render navigation(false)}
     </div>
   {/if}
-  {#if isOneRegion && shownRegion === "middle"}
+  {#if isOneRegion && !isAgentShownAlone && !isCardFull && (isCardShown || shownRegion === "middle")}
     <section
       bind:this={topBar}
       aria-label="View tabs"
@@ -512,7 +536,11 @@
   {/if}
   <div
     class={isOneRegion
-      ? "row-start-2 flex min-h-0 flex-col"
+      ? isCardFull
+        ? "row-span-2 row-start-1 flex min-h-0"
+        : isCardShown
+          ? "row-start-2 flex min-h-0"
+          : "row-start-2 flex min-h-0 flex-col"
       : "col-start-2 row-span-2 row-start-1 grid min-h-0 grid-rows-[38px_minmax(0,1fr)] gap-x-1.5 px-1.5 pb-1.5"}
     style:grid-template-columns={isOneRegion ? undefined : cardColumns}
   >
@@ -530,9 +558,9 @@
     <div
       data-scroll-area
       class="row-start-2 min-w-0 flex-col {isOneRegion
-        ? shownRegion === 'agent'
+        ? isAgentShownAlone || isCardFull
           ? 'hidden'
-          : 'flex overflow-y-auto bg-s1'
+          : 'flex flex-1 overflow-y-auto bg-s1'
         : 'flex overflow-y-auto rounded-[10px] border border-hair bg-card'}"
     >
       {@render banner?.()}
@@ -580,17 +608,29 @@
         {/if}
       </main>
     </div>
+    {#if cardPage !== null}
+      <div
+        data-region="card"
+        role={isCardFull ? "main" : undefined}
+        tabindex="-1"
+        class="flex min-h-0 flex-col bg-card {cardRegionClass}"
+      >
+        {@render cardPage()}
+      </div>
+    {/if}
     <div
       bind:this={agentRegion}
       role={agentRegionRole}
       data-region="agent"
       tabindex="-1"
       aria-label="Agent"
-      class={isOneRegion
-        ? shownRegion === "middle"
-          ? "hidden min-h-0 flex-1 overflow-y-auto bg-s1"
-          : "min-h-0 flex-1 overflow-y-auto bg-s1"
-        : "relative row-span-2 row-start-1 flex min-h-0 flex-col"}
+      class={isCardShown
+        ? "hidden"
+        : isOneRegion
+          ? shownRegion === "middle"
+            ? "hidden min-h-0 flex-1 overflow-y-auto bg-s1"
+            : "min-h-0 flex-1 overflow-y-auto bg-s1"
+          : "relative row-span-2 row-start-1 flex min-h-0 flex-col"}
     >
       {#if !isOneRegion}
         <div class="flex h-[38px] shrink-0 items-center justify-end">

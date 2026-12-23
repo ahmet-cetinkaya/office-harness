@@ -1,9 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import Button from "$shared/ui/button.svelte";
-  import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { FIELD_CLASS } from "$shared/ui/field-class";
@@ -71,7 +70,7 @@
     /** The current names of the card's project and assignee, as text. */
     projectName: string | null;
     assigneeName: string | null;
-    /** The board's live region, which this dialog holds while it is open. */
+    /** The board's live region, which the page holds while it is open. */
     announcer: Snippet;
     ondelete: () => void;
     /** Tells whether the column has a card that way. */
@@ -136,6 +135,10 @@
     "The clipboard could not be used. The system refused it or has none.";
 
   const uid = $props.id();
+  const titleId = `${uid}-title`;
+  const CLOSE_ICON_PATH = "M5 5l10 10M15 5L5 15";
+  // Escape ends the page only from the page and from the board (0104/FR-006).
+  const PAGE_REGIONS = "[data-region='card'], [data-region='middle']";
   const openLink = createLinkOpener();
 
   // svelte-ignore state_referenced_locally
@@ -170,7 +173,11 @@
   let isSaving = $state(false);
   let linkFailure = $state<string | null>(null);
   let copyStatus = $state<string | null>(null);
+  let heading = $state<HTMLHeadingElement | null>(null);
   let editForm = $state<HTMLFormElement | null>(null);
+
+  // The title takes focus without starting an edit (0104/FR-005).
+  onMount(() => heading?.focus());
   let editButton = $state<HTMLButtonElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
   let copyButton = $state<HTMLButtonElement | null>(null);
@@ -375,8 +382,18 @@
     await tick();
     if (card === null) return copyButton?.focus();
     if (titleEdit !== null) return titleInput?.focus();
-    editForm?.querySelector("input")?.focus();
+    // Focus stays in the page, so that Escape still reaches it (0104/FR-006).
+    (editForm?.querySelector("input") ?? heading)?.focus();
   }
+
+  // A card that was deleted elsewhere takes the control with focus with it
+  // (0104/FR-012).
+  $effect(() => {
+    if (card !== null) return;
+    void tick().then(() => {
+      if (document.activeElement === document.body) heading?.focus();
+    });
+  });
 
   async function focusEditButton(): Promise<void> {
     await tick();
@@ -467,7 +484,7 @@
       event.preventDefault();
       void keepTitle();
     } else if (event.key === "Escape" && discardTarget === null) {
-      // The dialog would close otherwise.
+      // The page would close otherwise.
       event.preventDefault();
       event.stopPropagation();
       void endTitleEdit();
@@ -543,13 +560,12 @@
     ondelete();
   }
 
-  // A browser lets a repeated Escape without a click in between close a modal
-  // dialog by itself, whatever its cancel handler says. So the page takes the
-  // key itself while a close would lose typed text. A list or an editor that
-  // used the key has prevented its default already.
-  function guardTextOnEscape(event: KeyboardEvent): void {
+  // A dialog, a list, or an editor that used the key keeps it for itself.
+  function closeOnEscape(event: KeyboardEvent): void {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (discardTarget === null && !hasTextToLose) return;
+    const origin = event.target as Element | null;
+    if (origin?.closest("dialog") != null) return;
+    if (origin?.closest(PAGE_REGIONS) == null) return;
     event.preventDefault();
     requestClose();
   }
@@ -571,7 +587,7 @@
   }
 
   function handleWindowKeys(event: KeyboardEvent): void {
-    guardTextOnEscape(event);
+    closeOnEscape(event);
     stepOnKey(event);
   }
 
@@ -901,32 +917,65 @@
   {/if}
 {/snippet}
 
-<Dialog
-  {title}
-  onclose={requestClose}
-  isTitleFocused
-  titleField={titleEdit === null || card === null ? undefined : titleField}
-  titleAction={titleEdit === null && edit === null ? titleAction : undefined}
->
-  {@render announcer()}
-  {#if card === null}
-    <p role="status" class="text-ui text-fg">This task was deleted.</p>
-    {#if copyStatus !== null}
-      <p role="status" class="text-ui text-mut">{copyStatus}</p>
+<section aria-labelledby={titleId} class="flex min-h-0 flex-1 flex-col">
+  <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
+    <!-- The title takes focus only by script and takes no input, so it has no
+    focus mark, which would look like a field; each control keeps its mark. -->
+    <h2
+      bind:this={heading}
+      id={titleId}
+      tabindex="-1"
+      class={titleEdit === null || card === null
+        ? "flex-1 text-[17px] font-[650] outline-none! [overflow-wrap:anywhere]"
+        : "sr-only"}
+    >
+      {title}
+    </h2>
+    {#if titleEdit !== null && card !== null}
+      <div class="flex-1">{@render titleField()}</div>
+    {:else if edit === null}
+      {@render titleAction()}
     {/if}
-    <DialogFooter>
-      {#if discardTarget === null}
-        <Button bind:element={copyButton} onclick={() => void copyText()}
-          >Copy text</Button
-        >
-        <Button variant="secondary" onclick={requestClose}>Close</Button>
-      {:else}
-        {@render discardQuestion()}
+    <button
+      type="button"
+      class="-mt-0.5 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-mut hover:bg-s2 hover:text-fg"
+      onclick={requestClose}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        class="h-4 w-4 fill-none stroke-current stroke-[1.8]"
+        stroke-linecap="round"
+      >
+        <path d={CLOSE_ICON_PATH} />
+      </svg>
+      <span class="sr-only">Close</span>
+    </button>
+  </div>
+  <div
+    data-dialog-body
+    class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0"
+  >
+    {@render announcer()}
+    {#if card === null}
+      <p role="status" class="text-ui text-fg">This task was deleted.</p>
+      {#if copyStatus !== null}
+        <p role="status" class="text-ui text-mut">{copyStatus}</p>
       {/if}
-    </DialogFooter>
-  {:else if edit !== null}
-    {@render editView(card, edit)}
-  {:else}
-    {@render readView(card)}
-  {/if}
-</Dialog>
+      <DialogFooter>
+        {#if discardTarget === null}
+          <Button bind:element={copyButton} onclick={() => void copyText()}
+            >Copy text</Button
+          >
+          <Button variant="secondary" onclick={requestClose}>Close</Button>
+        {:else}
+          {@render discardQuestion()}
+        {/if}
+      </DialogFooter>
+    {:else if edit !== null}
+      {@render editView(card, edit)}
+    {:else}
+      {@render readView(card)}
+    {/if}
+  </div>
+</section>

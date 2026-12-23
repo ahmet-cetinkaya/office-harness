@@ -16,6 +16,7 @@ import {
   cardOf,
   colorContrastViolations,
   measureCardContrast,
+  cardPage,
 } from "./support/board-page";
 import { openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
@@ -373,7 +374,7 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   await page.keyboard.press("Tab");
   await expect(cardTitle).toBeFocused();
   await page.keyboard.press("Enter");
-  const details = page.getByRole("dialog", { name: "Write the guide" });
+  const details = cardPage(page, "Write the guide");
   await expect(details.getByText("Cover the first run.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
@@ -530,7 +531,7 @@ test("200 cards with full titles and notes load within 3 seconds and 20 moves of
 
 async function openNoteOf(page: Page, title: string): Promise<string> {
   await titleButton(page, title).click();
-  const details = page.getByRole("dialog", { name: title });
+  const details = cardPage(page, title);
   const note = details.locator("[data-part=body]");
   await expect(note).toBeVisible();
   return ((await note.textContent()) ?? "").trim();
@@ -747,7 +748,7 @@ test("a result that arrives while the details dialog is open is spoken by the on
   await page.evaluate(() => window.__mockCore.board.hangNext());
   await moveWithActions(page, "Write", "doing");
   await titleButton(page, "Write").click();
-  await expect(page.getByRole("dialog", { name: "Write" })).toBeVisible();
+  await expect(cardPage(page, "Write")).toBeVisible();
   await expectOneLiveRegionInTree(page, "Not confirmed: Write may not have");
 });
 
@@ -1114,7 +1115,7 @@ test("the board is axe clean and has no sideways scroll at 360 px and at 200% zo
   await page.keyboard.press("Escape");
 
   await titleButton(page, unbroken).click();
-  const details = page.getByRole("dialog", { name: unbroken });
+  const details = cardPage(page, unbroken);
   await expect(details).toBeVisible();
   await expectNoSidewaysScroll(page, details);
 });
@@ -1220,7 +1221,7 @@ test("a click on 5 parts of each of 10 cards opens the page 50 of 50 times, and 
   page,
 }) => {
   await openRichBoard(page);
-  const dialog = page.getByRole("dialog");
+  const dialog = cardPage(page);
   let opened = 0;
 
   for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
@@ -1252,7 +1253,7 @@ test("10 drags to another column move 10 cards and open 0 pages, and 10 selectio
   page,
 }) => {
   await openRichBoard(page);
-  const dialog = page.getByRole("dialog");
+  const dialog = cardPage(page);
 
   for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
     await cardOf(page, `Card ${index}`).dragTo(column(page, "doing"));
@@ -1291,7 +1292,7 @@ test("a move of more than 4 pixels between press and release opens nothing (0090
     clientY: box.y + 2,
     detail: 1,
   });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(cardPage(page)).toHaveCount(0);
 });
 
 test("a card with all 6 parts shows them, a title-only card shows its title and last change, and both meet the contrast in the Light and the Dark theme (0090/SC-002)", async ({

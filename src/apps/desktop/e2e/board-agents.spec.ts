@@ -16,6 +16,7 @@ import {
   openBoard,
   recordAnnouncements,
   titleButton,
+  cardPage,
 } from "./support/board-page";
 import { openAgentTab, openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
@@ -128,7 +129,7 @@ test("a save over an agent's change is refused with the text that names the agen
   const planId = await cardIdOf(page, "Plan");
 
   await chooseAction(page, "Plan", "Edit");
-  const dialog = page.getByRole("dialog");
+  const dialog = cardPage(page);
   await dialog.getByLabel("Title").fill("Mine");
   await page.evaluate(
     (id) =>

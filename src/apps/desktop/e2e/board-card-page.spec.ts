@@ -15,6 +15,7 @@ import {
   openBoard,
   sentFields,
   titleButton,
+  cardPage,
 } from "./support/board-page";
 import { chooseOption } from "./support/choice-field";
 
@@ -44,7 +45,7 @@ const PROPERTY_NAMES = [
 const STATUS_LABELS = ["To do", "Doing", "Blocked", "Done"];
 const STATUSES = ["todo", "doing", "blocked", "done"] as const;
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 
 async function openCardPage(page: Page, title: string): Promise<Locator> {
   await titleButton(page, title).click();
@@ -59,9 +60,7 @@ test("the page shows the title, the 5 property rows in order, and then the body 
   await openBoard(page, [FULL_CARD], OFFICE);
   const card = await openCardPage(page, FULL_CARD.title);
 
-  await expect(
-    page.getByRole("dialog", { name: FULL_CARD.title, exact: true }),
-  ).toBeVisible();
+  await expect(cardPage(page, FULL_CARD.title)).toBeVisible();
   await expect(card.locator("dt")).toHaveText(PROPERTY_NAMES);
   await expect(card.locator("dd").nth(0).locator("button")).toHaveText("Doing");
   await expect(card.locator("dd").nth(1).locator("button")).toHaveText("Ada");
@@ -266,9 +265,9 @@ test("a change by an agent shows in the open page within 2 s, 10 of 10, body inc
         }),
       [cardId, `Agent title ${trial}`],
     );
-    await expect(
-      page.getByRole("dialog", { name: `Agent title ${trial}`, exact: true }),
-    ).toBeVisible({ timeout: LIVE_UPDATE_LIMIT_MS });
+    await expect(cardPage(page, `Agent title ${trial}`)).toBeVisible({
+      timeout: LIVE_UPDATE_LIMIT_MS,
+    });
     await expect(card.getByText("Changed by Lead")).toBeVisible();
   }
 

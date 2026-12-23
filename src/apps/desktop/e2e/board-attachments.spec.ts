@@ -14,6 +14,7 @@ import {
   openBoard,
   sentFields,
   titleButton,
+  cardPage,
 } from "./support/board-page";
 import { installMockCore, type BoardAttachmentSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
@@ -26,7 +27,7 @@ const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const PNG_SEED: BoardAttachmentSeed = { name: "shot.png" };
 
-const pageOf = (page: Page): Locator => page.getByRole("dialog");
+const pageOf = (page: Page): Locator => cardPage(page);
 const itemsOf = (card: Locator): Locator =>
   card.locator("[data-part='attachment']");
 const itemNamed = (card: Locator, name: string): Locator =>

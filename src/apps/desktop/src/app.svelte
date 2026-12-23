@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import {
     createTauriCoreClient,
     readAppVersion,
@@ -192,6 +192,8 @@
 
   const shownView = $derived(windowStore.state.middleView);
   let agentRegion = $state<HTMLElement | null>(null);
+  // The board owns the open card page; the window gives it its region (0104).
+  let cardPage = $state.raw<Snippet | null>(null);
 
   const isKnownAgent = (agentId: string) =>
     panel.office.snapshot.agents.some((agent) => agent.id === agentId);
@@ -471,6 +473,7 @@
             panel.projectChoice,
           )}
           onprojectchoice={panel.setProjectChoice}
+          oncardpage={(page) => (cardPage = page)}
         />
       {:else if shownView === "needs-you"}
         <NeedsYouView
@@ -513,6 +516,7 @@
     {actions}
     {needsYouCount}
     {middle}
+    {cardPage}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}

@@ -54,6 +54,8 @@
      * All projects (0029/FR-007). */
     projectChoice: string | null;
     onprojectchoice: (choice: string | null) => void;
+    /** Hands the open card page to the window, which gives it its region. */
+    oncardpage: (page: Snippet | null) => void;
   }
 
   let {
@@ -64,6 +66,7 @@
     assigneePicture,
     projectChoice,
     onprojectchoice,
+    oncardpage,
   }: Props = $props();
 
   const HEADING_ID = "board-heading";
@@ -126,6 +129,12 @@
   let formStatus = $state<CardStatus | null>(null);
   let openPage = $state<OpenPage | null>(null);
   let cardToDeleteId = $state<string | null>(null);
+  const isCardPageOpen = $derived(openPage !== null);
+  $effect(() => {
+    if (!isCardPageOpen) return;
+    oncardpage(cardPage);
+    return () => oncardpage(null);
+  });
   // Null once the card left the board: the page then shows the deleted state.
   const pageCard = $derived(
     openPage === null
@@ -392,6 +401,34 @@
   </BoardColumns>
 </section>
 
+{#snippet cardPage()}
+  {#if openPage !== null}
+    {@const page = openPage}
+    <!-- Another card is another page, with its own reads and its own text. -->
+    {#key page.cardId}
+      <CardPage
+        {controller}
+        cardId={page.cardId}
+        card={pageCard}
+        startsInEdit={page.startsInEdit}
+        {projects}
+        {agents}
+        {archivedAgents}
+        projectName={pageCard === null ? null : projectNameOf(pageCard)}
+        assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
+        {announcer}
+        ondelete={() => {
+          cardToDeleteId = page.cardId;
+          openPage = null;
+        }}
+        canStep={(step) => cardBesidePage(step) !== null}
+        onstep={stepCardPage}
+        onclose={closeCardPage}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
 <!-- A modal dialog hides the page behind it from a screen reader, so the one
   region is mounted in the open dialog, or here when no dialog is open. -->
 {#snippet announcer()}
@@ -414,31 +451,6 @@
     oncreate={controller.createCard}
     onclose={() => (formStatus = null)}
   />
-{/if}
-{#if openPage !== null}
-  {@const page = openPage}
-  <!-- Another card is another page, with its own reads and its own text. -->
-  {#key page.cardId}
-    <CardPage
-      {controller}
-      cardId={page.cardId}
-      card={pageCard}
-      startsInEdit={page.startsInEdit}
-      {projects}
-      {agents}
-      {archivedAgents}
-      projectName={pageCard === null ? null : projectNameOf(pageCard)}
-      assigneeName={pageCard === null ? null : assigneeNameOf(pageCard)}
-      {announcer}
-      ondelete={() => {
-        cardToDeleteId = page.cardId;
-        openPage = null;
-      }}
-      canStep={(step) => cardBesidePage(step) !== null}
-      onstep={stepCardPage}
-      onclose={closeCardPage}
-    />
-  {/key}
 {/if}
 {#if cardToDelete !== null}
   <ConfirmDialog
