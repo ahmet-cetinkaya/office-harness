@@ -8,4 +8,4 @@ Checked on 2026-12-23 against `SPEC.md` (status `draft`, shape `small`).
 - [x] Security: every path check of 0090 stays (PB-2), and the data folder of the office is refused for add and copy, because the server can read what the session cannot (review finding, SC-001).
 - [x] Writes in the person's folder: one folder and one file, both named in 0090/FR-012, never over a file.
 - [x] Concurrent, missing folder, and moved project cases have a result.
-- [x] `PRESERVED`: 3. Assumptions: A1 to A4. `[NEEDS CLARIFICATION]` markers: 0.
+- [x] `PRESERVED`: 3. Assumptions: A1 to A5. `[NEEDS CLARIFICATION]` markers: 0.
