@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: small
 capability: directive-delivery
 supersedes: 0012/FR-002, 0012/SC-008

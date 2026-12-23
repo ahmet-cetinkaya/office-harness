@@ -25,7 +25,7 @@ Changes of other capabilities that this file names:
 
 - 0001: [Server and terminal](server-and-terminal.md)
 - 0008, 0055: [Needs-you queue](needs-you-queue.md)
-- 0012: [Directive delivery](directive-delivery.md)
+- 0012, 0094: [Directive delivery](directive-delivery.md)
 - 0020: [Temporary agents](temporary-agents.md)
 - 0022: [Idle sleep](idle-sleep.md)
 - 0024, 0050: [Exact agent status from CLI hooks](agent-status.md)
@@ -50,7 +50,7 @@ Changes of other capabilities that this file names:
 
 - **0093/PB-1:** An exact session (`claude`, `pi`, `codex`) keeps its status, events, items, and notifications; only its reports decide them (0024/FR-011, 0024/FR-013).
 - **0093/PB-2:** The office starts every CLI as before and adds no option, environment value, or file, and changes no setting of the person (0001/FR-020, 0001/FR-021).
-- **0093/PB-3:** Everything that keeps office text out today still does: each word and list of the check of 0012, the 30 seconds after person input, unsent text, pending office text, and the check before Enter (0012/FR-002, 0012/FR-003).
+- **0093/PB-3:** Everything that keeps office text out today still does: each word and list of the check of 0012, the 30 seconds after person input, unsent text, pending office text, and the check before Enter (0012/FR-002, 0012/FR-003). Since 0094, one answer key at a question stops counting as unsent text once the question is over (0094/FR-001).
 - **0093/PB-4:** Without a question line, an estimated or late session has the status of today, at the times of today (0050/FR-001, 0050/FR-002).
 - **0093/PB-5:** The statuses stay the eight of 0001/FR-014, and the status source of the session does not change (0024/FR-019).
 

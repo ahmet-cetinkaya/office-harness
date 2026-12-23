@@ -62,6 +62,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - A CEO that is on hold because its new session failed at once now shows that hold and its reason, and no longer "stopped trying after 3 short runs".
 - The focus ring of a control in the first and the last row of "Needs you" is no longer cut.
 - An agent that finished no longer stays "working", with its waiting directives held back, when the office was slow to handle its last output.
+- When you answer a question of an agent with one key and no Enter, such as `1`, `y`, or Escape, the waiting directives now arrive once the question is over, and the agent can go to sleep. Before, that key counted as unsent text until you pressed Enter, and the directives were withdrawn after 10 minutes.
 
 ### Security
 

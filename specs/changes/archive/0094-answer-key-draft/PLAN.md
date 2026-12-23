@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0094-answer-key-draft/SPEC.md
+status: completed
+spec: specs/changes/archive/0094-answer-key-draft/SPEC.md
 commits: per-task
 approved_by: independent review, on the owner's behalf
 approved_at: 2026-12-23
