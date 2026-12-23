@@ -15,7 +15,9 @@ Date: 2026-12-23. System: Linux only. The browser tests run the page against a s
 | 0090/FR-003, FR-007, FR-009, FR-010, SC-004 | `board-sections.spec.ts`, `board-comments.spec.ts`, `board-attachments.spec.ts`, `board-activity.spec.ts` | pass |
 | PB-1 to PB-9 | the board tests of 0027 to 0030 and 0090 | pass |
 
-The look was checked by screenshots of both forms in the Light and the Dark theme against the approved mockup.
+Screenshots of both forms in the Light and the Dark theme were taken, and the Dark panel was compared with the approved mockup.
+
+`window-regions.spec.ts` and `window-accessibility.spec.ts` are unchanged by this change and last ran before the last merges of the main branch.
 
 ## Changed with this change
 
