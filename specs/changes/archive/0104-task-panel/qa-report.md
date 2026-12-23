@@ -7,7 +7,7 @@ Date: 2026-12-23. System: Linux only. The browser tests run the page against a s
 | Criterion | Evidence | Result |
 |---|---|---|
 | FR-001, FR-002, SC-001, SC-002 | `board-panel.spec.ts`, `window-regions.spec.ts` | pass |
-| FR-003, SC-014 | `window-state.spec.ts`, `agent-actions.spec.ts`; no browser test opens an agent from the panel | pass |
+| FR-003, SC-014 | `board-panel.spec.ts`, `window-state.spec.ts`, `agent-actions.spec.ts` | pass |
 | FR-004 to FR-007, SC-009 to SC-011 | `board-panel.spec.ts`, `board-card-page.spec.ts`, `board-page-extras.spec.ts`, `window-accessibility.spec.ts`, `region-order.spec.ts` | pass |
 | FR-008, FR-009, FR-011, SC-005 to SC-007 | `card-page-state.spec.ts`, `board-writing.spec.ts`, `board-card-page.spec.ts`, `board-comments.spec.ts` | pass |
 | FR-010, SC-008 | `board-window-close.spec.ts`, `app-window-close.spec.ts`, `window_close.tests.rs` | pass in tests; see "Not done" |
@@ -20,6 +20,10 @@ The look was checked by screenshots of both forms in the Light and the Dark them
 ## Changed with this change
 
 - A file dropped outside the card page did nothing in the app before, because the window did not pass drops to the page. The window now passes them on, so attaching a file by a drop (0090/FR-010) can work in the built app.
+
+## Found on the way
+
+- The jump to the next agent that needs you left the panel open, so the agent opened behind it. It now closes the panel first, and asks before unsaved text is lost (0104/FR-003).
 
 ## Size
 
