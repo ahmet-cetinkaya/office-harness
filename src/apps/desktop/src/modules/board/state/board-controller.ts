@@ -169,6 +169,8 @@ export type UpdateOutcome =
       problems: FieldFailure[];
       message: string;
       isNotConfirmed: boolean;
+      /** True when another changed the card after this window saw it. */
+      isConflict: boolean;
     };
 
 /** What a delete answered: the card is gone, or why it is not. */
@@ -233,6 +235,9 @@ const NO_ANSWER_CODES: readonly string[] = [
   NOT_CONNECTED,
 ];
 
+/** The error code of a change that another made first (0028/FR-001). */
+const CONFLICT = "conflict";
+
 const CARD_NOT_FOUND: DeleteOutcome = {
   deleted: false,
   message: "",
@@ -269,6 +274,9 @@ export function createBoardController(
   const queues = new Map<string, CardStatus[]>();
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
   const removalListeners = new Set<(removal: Removal) => void>();
+  const ownChangeListeners = new Set<
+    (cardId: string, version: number) => void
+  >();
   const commentListeners = new Set<(event: CommentEvent) => void>();
   // Ids of the cards that left the board. A late answer, event, or list entry
   // for one never brings it back: ids are not reused.
@@ -539,6 +547,15 @@ export function createBoardController(
     return run;
   }
 
+  /** Keeps the version of an answer to this window's own change. */
+  function noteAnswer(change: CardChange): void {
+    const { id, version } = change.card;
+    answeredVersions.set(id, version);
+    // An answer that changed nothing may carry a version that another made.
+    if (!change.flag) return;
+    for (const listener of ownChangeListeners) listener(id, version);
+  }
+
   // ---- moves ------------------------------------------------------------
 
   function showMove(cardId: string, status: CardStatus): void {
@@ -566,7 +583,7 @@ export function createBoardController(
         answeredVersions.get(card.id) ?? card.version,
       );
       // A card that left the board meanwhile is not announced as moved.
-      answeredVersions.set(card.id, change.card.version);
+      noteAnswer(change);
       if (keep(change.card)) announceKept(change);
       return true;
     } catch (rejection) {
@@ -744,25 +761,25 @@ export function createBoardController(
    * Saves an edit of a card. `expectedVersion` is the version of the card as
    * the form opened, so a change that anyone made after that is refused
    * (0029/FR-005). When it waits for an earlier change of this window, the
-   * version of that answer is sent instead. Nothing is shown before the
-   * answer.
+   * version of that answer is sent instead. A caller that follows the seen
+   * version itself gives a function, which is asked at send time and never
+   * replaced. Nothing is shown before the answer.
    */
   async function updateCard(
     cardId: string,
-    expectedVersion: number,
+    expectedVersion: number | (() => number),
     edit: CardEdit,
   ): Promise<UpdateOutcome> {
+    const versionToSend = (hasWaited: boolean): number => {
+      if (typeof expectedVersion === "function") return expectedVersion();
+      if (!hasWaited) return expectedVersion;
+      return answeredVersions.get(cardId) ?? expectedVersion;
+    };
     pendingEdits += 1;
     publish({ notice: null, alreadyThere: null, hiddenText: null });
     try {
       return await afterPrevious(cardId, (hasWaited) =>
-        saveEdit(
-          cardId,
-          hasWaited
-            ? (answeredVersions.get(cardId) ?? expectedVersion)
-            : expectedVersion,
-          edit,
-        ),
+        saveEdit(cardId, versionToSend(hasWaited), edit),
       );
     } finally {
       pendingEdits -= 1;
@@ -779,7 +796,7 @@ export function createBoardController(
     const title = (edit.title ?? before?.title ?? "").trim();
     try {
       const change = await service.update(cardId, expectedVersion, edit);
-      answeredVersions.set(cardId, change.card.version);
+      noteAnswer(change);
       const isKept = keep(change.card);
       const fields = change.flag
         ? (Object.keys(edit) as (keyof CardEdit)[]).map(
@@ -809,7 +826,14 @@ export function createBoardController(
       ).trim();
       announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
       if (isNotConfirmed) void load();
-      return { saved: false, problems, message: reason, isNotConfirmed };
+      const isConflict = error.code === CONFLICT;
+      return {
+        saved: false,
+        problems,
+        message: reason,
+        isNotConfirmed,
+        isConflict,
+      };
     }
   }
 
@@ -1070,6 +1094,12 @@ export function createBoardController(
     },
 
     /** Calls back for each card that leaves the board, by any sender. */
+    subscribeOwnChanges(
+      listener: (cardId: string, version: number) => void,
+    ): () => void {
+      ownChangeListeners.add(listener);
+      return () => ownChangeListeners.delete(listener);
+    },
     subscribeRemovals(listener: (removal: Removal) => void): () => void {
       removalListeners.add(listener);
       return () => removalListeners.delete(listener);
