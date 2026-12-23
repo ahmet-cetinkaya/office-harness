@@ -13,7 +13,7 @@ The board of 0027 works for one person in one window with a server that always a
 
 ## Context
 
-- This change depends on 0027 (the board, the card, the columns, the text rules, the move, the announcements). Ids such as `0027/FR-006` point to the living spec `specs/living/task-board.md` once 0027 ships. Terms of 0027 apply here.
+- This change depends on 0027 (the board, the card, the columns, the text rules, the move, the announcements). Ids such as `0027/FR-006` point to the living spec `specs/living/task-board/SPEC.md` once 0027 ships. Terms of 0027 apply here.
 - 0027 and 0028 release together: 0027 alone has no handling of a change that the office did not keep, so a move could look done when it was not. The plan of 0027 does not ship before 0028 is ready.
 - It extends the capability `task-board`: all requirements below are ADDED; none of 0027 is modified. Changes of 0029 (edit and delete) and of 0030 (agents) use the rules of this change.
 - Field-level merging of two windows' changes, and Undo, stay out, as in 0027.

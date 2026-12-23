@@ -159,4 +159,4 @@ A schedule sends a text to an agent later or on a repeat, or makes a new temp on
 - **Actions.** "Run now" makes one run and changes neither the next due time nor the switch. You can switch a schedule off and on, and open its history. A delete asks first. A schedule with an off reason, or a once schedule whose time has passed, switches on only after you edit it.
 - **Limits.** The office keeps at most 50 schedules by default. Change the schedule cap (1 to 200) with the setting `schedule_cap`. A failed run notifies you once, until a run of that schedule works again.
 
-The schedule requests are `schedule.list`, `schedule.save`, `schedule.switch`, `schedule.delete`, `schedule.run_now`, and `schedule.history`. The behavior is in [the schedules spec](../specs/living/scheduled-directives.md).
+The schedule requests are `schedule.list`, `schedule.save`, `schedule.switch`, `schedule.delete`, `schedule.run_now`, and `schedule.history`. The behavior is in [the schedules spec](../specs/living/scheduled-directives/SPEC.md).

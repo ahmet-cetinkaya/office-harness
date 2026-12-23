@@ -11,7 +11,7 @@ approved_at: 2026-12-20
 
 ## Intent
 
-In the Isometric Office view, some room props of 0064 look placed at random: a cabinet stands alone in the middle of the floor, a water point stands between two desks, and seating floats in a gap of the last row of desks. The owner asks that the furniture stands where a person would put it in a real office. Each room prop of the open floor now backs onto a side wall and faces into the room, so the floor between the desks stays clear. This modifies the placement rules of [Office furniture](../../../living/office-furniture.md) (change 0064).
+In the Isometric Office view, some room props of 0064 look placed at random: a cabinet stands alone in the middle of the floor, a water point stands between two desks, and seating floats in a gap of the last row of desks. The owner asks that the furniture stands where a person would put it in a real office. Each room prop of the open floor now backs onto a side wall and faces into the room, so the floor between the desks stays clear. This modifies the placement rules of [Office furniture](../../../living/office-furniture/SPEC.md) (change 0064).
 
 The owner also reports that the computer on each desk looks like a tablet: its lid stands at the character's side with its dark screen toward the viewer. The desk laptop now reads as a laptop seen from the front: a keyboard on a base, and a lid open toward the viewer, its screen to the character and its back to the viewer.
 

@@ -97,7 +97,7 @@ The signal respects reduced motion and the places where it cannot show.
 
 ### MODIFIED
 
-Text taken from the living spec [Office scene](../../../living/office-scene.md) as it stands on main (2026-12-18) and checked word for word against it. The entries below only add the signal.
+Text taken from the living spec [Office scene](../../../living/office-scene/SPEC.md) as it stands on main (2026-12-18) and checked word for word against it. The entries below only add the signal.
 
 - **0032/FR-005** (US4): WHILE the user's system does not ask to reduce motion, THE SYSTEM SHALL move only the characters, the sleep sign, and the signals of 0081, the characters and the sleep sign in place, each desk on its own timing, with no flash and with no element, a signal excepted, that changes more than 3 times per second; SHALL change the eyes at a status change at once, without a transition; and SHALL stop every animation while the window is hidden and on floors outside the visible area. (modified by 0081)
 - **0005/FR-009** (US4): WHERE the user's system asks to reduce motion, THE SYSTEM SHALL show the building with no moving or flashing element, no signal of 0081, each character with the eyes of its status, and the sleep sign still. (modified by 0032 and 0081)

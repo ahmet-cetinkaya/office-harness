@@ -171,14 +171,14 @@ Done when: `bun run e2e` passes for the new spec and the existing specs.
 
 ### T9 Docs and ship step
 
-Files: `docs/ARCHITECTURE.md` (waiting list, entry identity, person actions, live event), `specs/living/agent-hierarchy.md` (ADDED FR-001 to FR-005, PB, entities, reversed out-of-scope line and the narrowed 0012 A7), `specs/living/scheduled-directives.md` (MODIFIED 0025/FR-011 with "(Modified by change 0058.)" and FR-012 with "(Modified by change 0034 and 0058.)"), the spec's Deviations (see below), the checklist, and the archive move of the change folder as earlier changes did.
+Files: `docs/ARCHITECTURE.md` (waiting list, entry identity, person actions, live event), `specs/living/agent-hierarchy/SPEC.md` (ADDED FR-001 to FR-005, PB, entities, reversed out-of-scope line and the narrowed 0012 A7), `specs/living/scheduled-directives/SPEC.md` (MODIFIED 0025/FR-011 with "(Modified by change 0058.)" and FR-012 with "(Modified by change 0034 and 0058.)"), the spec's Deviations (see below), the checklist, and the archive move of the change folder as earlier changes did.
 Deviations to write into the spec, each with its reason (the owner may overturn any):
 - The entry that is being typed counts as place 1, in the list and in the place that a sender is answered, so while one entry is typed the list shows 21 lines where the Boundary edge row says 20, and the place that the sender is answered is one more than before 0058 for a push behind it (PB-1; OD-12).
 - The sender of a temp objective that the office made shows as "the office", which the sender list of FR-001 does not name.
 - The paste guard cannot stop every input path: macOS dictation of a new line and a similar input-method command are not covered (QA).
 - An unknown reason code shows as `waits: <code>`, which FR-002 does not list, so a later change can add a code before its text reaches the desktop.
 Depends on: T1 to T8.
-Done when: the living specs read as the spec says, `git diff --word-diff main -- specs/living/scheduled-directives.md specs/living/agent-hierarchy.md` shows only the 0058 words in each MODIFIED entry, and `git diff main -- docs specs | grep -nP '^\+.*\x{2014}'` and the internal name check of the repo hygiene rules find nothing, and a read of the diff finds no internal name (Context, Rules).
+Done when: the living specs read as the spec says, `git diff --word-diff main -- specs/living/scheduled-directives/SPEC.md specs/living/agent-hierarchy/SPEC.md` shows only the 0058 words in each MODIFIED entry, and `git diff main -- docs specs | grep -nP '^\+.*\x{2014}'` and the internal name check of the repo hygiene rules find nothing, and a read of the diff finds no internal name (Context, Rules).
 
 ## QA and evidence
 

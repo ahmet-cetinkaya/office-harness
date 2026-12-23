@@ -94,7 +94,7 @@ Add `watchActions` to the office controller (with its unit test) and `isometric/
 
 ### T4 Ship: living spec and docs
 
-Merge the MODIFIED entries and the ADDED requirements into `specs/living/office-scene.md` (or the capability the size rules of the spec contract pick), record D6/D8 as the spec's resolution if the gate's revision has not, archive the change directory with this plan, and add one line on the signal layer to `docs/ARCHITECTURE.md` (office scene section). **Acceptance:** links resolve; public-text scan clean (no em or en dash, no office names, no card keys); prettier clean.
+Merge the MODIFIED entries and the ADDED requirements into `specs/living/office-scene/SPEC.md` (or the capability the size rules of the spec contract pick), record D6/D8 as the spec's resolution if the gate's revision has not, archive the change directory with this plan, and add one line on the signal layer to `docs/ARCHITECTURE.md` (office scene section). **Acceptance:** links resolve; public-text scan clean (no em or en dash, no office names, no card keys); prettier clean.
 
 ### T5 Final verification
 

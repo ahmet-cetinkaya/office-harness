@@ -59,7 +59,7 @@ File: `e2e/view-tab-reorder.spec.ts` (new). Drags with `page.mouse` (down, wait 
 
 ### T4 Ship: living spec and changelog
 
-Merge the change into a new living spec `specs/living/view-tabs.md` (the window-accessibility and agent-panel living specs would pass the size limits), point 0031/A3 and the 0031/FR-003 text in `specs/living/agent-panel.md` to this change, set `status: shipped`, move the directory to `specs/changes/archive/`, and add an Added line to `CHANGELOG.md` under Unreleased. **Acceptance:** links resolve; no em or en dash; prettier clean on the changelog.
+Merge the change into a new living spec `specs/living/view-tabs/SPEC.md` (the window-accessibility and agent-panel living specs would pass the size limits), point 0031/A3 and the 0031/FR-003 text in `specs/living/agent-panel/SPEC.md` to this change, set `status: shipped`, move the directory to `specs/changes/archive/`, and add an Added line to `CHANGELOG.md` under Unreleased. **Acceptance:** links resolve; no em or en dash; prettier clean on the changelog.
 
 ### T5 Final verification
 

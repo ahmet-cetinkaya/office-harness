@@ -174,4 +174,4 @@ Accessibility:
 
 ## Deviations
 
-- 2026-12-18: the spec named `window-accessibility` as its capability, but that living spec would pass the 400-line and 30-requirement limits of the spec contract. The change ships to a new capability, [View tabs](../../../living/view-tabs.md). No requirement changed. Decided by the implementer under the size rule; the review gate can move it.
+- 2026-12-18: the spec named `window-accessibility` as its capability, but that living spec would pass the 400-line and 30-requirement limits of the spec contract. The change ships to a new capability, [View tabs](../../../living/view-tabs/SPEC.md). No requirement changed. Decided by the implementer under the size rule; the review gate can move it.

@@ -27,7 +27,7 @@ Two findings of the e2e run were fixed in the card: the text field is named by i
 
 ## Ship step (T10)
 
-0068 shipped (#361), so the ship step ran after the merge of `main`: the four MODIFIED entries of 0068 and the entry 0049/FR-001 were compared word for word with the living text of the day (only the intended words differ) and restated in `specs/living/agent-briefing.md` and `specs/living/settings-and-about.md`; the 0073 entries were folded into `agent-briefing.md`; the spec is `shipped` and its folder is in `specs/changes/archive/`.
+0068 shipped (#361), so the ship step ran after the merge of `main`: the four MODIFIED entries of 0068 and the entry 0049/FR-001 were compared word for word with the living text of the day (only the intended words differ) and restated in `specs/living/agent-briefing/SPEC.md` and `specs/living/settings-and-about/SPEC.md`; the 0073 entries were folded into `agent-briefing.md`; the spec is `shipped` and its folder is in `specs/changes/archive/`.
 
 ## Real-CEO checks (2026-12-22)
 
