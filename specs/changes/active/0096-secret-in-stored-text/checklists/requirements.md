@@ -1,6 +1,6 @@
 # Requirements checklist: 0096
 
-Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: small).
+Checked on 2026-12-23 against `SPEC.md` (status: approved, shape: small).
 
 - [x] The Intent names the problem and the outcome.
 - [x] Each modified entry holds its full text and keeps its id; for 0026/FR-012 only the last paragraph changes, and the entry says so.

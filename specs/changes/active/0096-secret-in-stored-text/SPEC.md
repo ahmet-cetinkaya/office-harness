@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-23
 shape: small
 capability: agent-secrets
 supersedes: 0026/FR-009, 0026/FR-012, 0026/FR-019, 0026/A13, 0068/A4, 0073/FR-010
