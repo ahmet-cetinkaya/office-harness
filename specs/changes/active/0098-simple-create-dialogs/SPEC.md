@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 shape: full
 capability: organization-view
 ---
