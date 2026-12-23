@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-23
 shape: full
 capability: agent-briefing
 supersedes: 0068/FR-001, 0068/FR-004, 0068/FR-009, 0079/FR-002, 0049/FR-001

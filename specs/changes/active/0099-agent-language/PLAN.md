@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-23
 spec: specs/changes/active/0099-agent-language/SPEC.md
 commits: per-task
 ---
