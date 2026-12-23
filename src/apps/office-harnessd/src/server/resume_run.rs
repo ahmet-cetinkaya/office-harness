@@ -12,7 +12,7 @@ use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::value_objects::SessionId;
 use agent_infrastructure::persistence::SessionProcessRepository;
 use hierarchy_application::HoldService;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Map, Value, json};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::oneshot;
@@ -22,6 +22,7 @@ use wire::{ErrorCode, Event, Request, Response};
 
 use super::agent_requests::AgentGateway;
 use super::event_hub::EventHub;
+use super::keep_awake_run::now_millis;
 use super::resume_guard::{GuardedResume, ResumeGuard};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
@@ -91,6 +92,68 @@ pub struct ResumeContext {
     /// The reason of each keep-awake start in flight, for its record entry
     /// (0088/FR-002, FR-003).
     pub office_labels: OfficeLabels,
+    /// When the office last made a keep-awake start of each agent (0088).
+    pub office_starts: OfficeStarts,
+}
+
+/// The times in which the office made its last keep-awake starts of an agent.
+/// The end of a continue may be judged only after its fallback began, so more
+/// than the last one is kept. The status order lets no other start of that
+/// agent run inside such a time, so a session that started in it is the
+/// office's own.
+#[derive(Clone, Default)]
+pub struct OfficeStarts {
+    spans: Arc<Mutex<HashMap<AgentId, Vec<StartSpan>>>>,
+}
+
+/// A continue and its one fallback (0013/FR-004).
+const KEPT_START_SPANS: usize = 2;
+
+#[derive(Debug, Clone, Copy)]
+struct StartSpan {
+    began_at: Timestamp,
+    /// `None` while the start is still being made.
+    answered_at: Option<Timestamp>,
+}
+
+impl OfficeStarts {
+    pub(super) fn begin(&self, agent_id: AgentId, now: Timestamp) {
+        let span = StartSpan {
+            began_at: now,
+            answered_at: None,
+        };
+        let mut spans = self.locked();
+        let spans = spans.entry(agent_id).or_default();
+        if spans.len() == KEPT_START_SPANS {
+            spans.remove(0);
+        }
+        spans.push(span);
+    }
+
+    pub(super) fn answered(&self, agent_id: AgentId, now: Timestamp) {
+        if let Some(span) = self
+            .locked()
+            .get_mut(&agent_id)
+            .and_then(|spans| spans.last_mut())
+        {
+            span.answered_at = Some(now);
+        }
+    }
+
+    pub(super) fn holds(&self, agent_id: AgentId, session_started_at: Timestamp) -> bool {
+        self.locked().get(&agent_id).is_some_and(|spans| {
+            spans.iter().any(|span| {
+                session_started_at >= span.began_at
+                    && span
+                        .answered_at
+                        .is_none_or(|answered_at| session_started_at <= answered_at)
+            })
+        })
+    }
+
+    fn locked(&self) -> MutexGuard<'_, HashMap<AgentId, Vec<StartSpan>>> {
+        self.spans.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// The record label of the office's own start of an agent, kept while that
@@ -117,6 +180,10 @@ impl OfficeLabels {
     fn locked(&self) -> MutexGuard<'_, HashMap<AgentId, &'static str>> {
         self.labels.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn now() -> Timestamp {
+    Timestamp::from_unix_millis(now_millis())
 }
 
 /// The person action that a watch follows: the bulk resume of 0013 or the
@@ -623,18 +690,23 @@ impl ResumeContext {
             kind: kind.to_owned(),
             fields,
         };
+        let kept_awake = request
+            .fields
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .and_then(|text| AgentId::from_str(text).ok())
+            .filter(|_| actor == Actor::Office);
         let label = match actor {
             Actor::Schedule(schedule) => self.labels.get(schedule),
-            Actor::Office => request
-                .fields
-                .get("agent_id")
-                .and_then(Value::as_str)
-                .and_then(|text| AgentId::from_str(text).ok())
+            Actor::Office => kept_awake
                 .and_then(|agent_id| self.office_labels.get(agent_id))
                 .map(Arc::from),
             Actor::User | Actor::Agent(_) => None,
         };
-        spawn_blocking(move || {
+        if let Some(agent_id) = kept_awake {
+            self.office_starts.begin(agent_id, now());
+        }
+        let response = spawn_blocking(move || {
             let _scope = match label {
                 Some(label) => ActorScope::enter_labeled(actor, label),
                 None => ActorScope::enter(actor),
@@ -648,7 +720,11 @@ impl ResumeContext {
                 ErrorCode::Internal,
                 format!("the start task failed: {error}"),
             )
-        })
+        });
+        if let Some(agent_id) = kept_awake {
+            self.office_starts.answered(agent_id, now());
+        }
+        response
     }
 
     /// Moves the wake to a task of its own and gives the answer of its first

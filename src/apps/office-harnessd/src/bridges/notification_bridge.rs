@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{AgentStore, Clock};
@@ -29,6 +29,12 @@ use super::terminal_events::AgentTerminalEvent;
 use super::wait_tracker::{Change, StatusChange, WaitTracker};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
+
+/// Tells whether the office starts an agent again by itself after its end, so
+/// the person hears of the outcome and not of each end (0088/FR-005).
+pub trait RetriedEnds: Send + Sync {
+    fn is_retried(&self, agent_id: AgentId) -> bool;
+}
 
 /// Turns the office's agent status events and the terminals' bells into
 /// notification rows (FR-006, 0003 T3b). The status frames are the ones the
@@ -63,6 +69,9 @@ pub struct NotificationBridge {
     /// The missed-runs notification of the minute that last had one, which a
     /// later round in the same minute extends (0025/FR-006).
     missed_notice: Arc<Mutex<Option<MissedNotice>>>,
+    /// Connected once the services that start an agent again exist; until
+    /// then every end notifies.
+    retried_ends: Arc<OnceLock<Arc<dyn RetriedEnds>>>,
     hub: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -107,10 +116,17 @@ impl NotificationBridge {
             waits,
             waiting_agents: Arc::default(),
             missed_notice: Arc::default(),
+            retried_ends: Arc::default(),
             hub,
             alerts,
             log,
         }
+    }
+
+    /// Lets the ends that the office repairs by itself join the list quietly.
+    pub fn connect_retried_ends(&self, retried_ends: Arc<dyn RetriedEnds>) {
+        // A second connection keeps the first: the server connects once.
+        let _ = self.retried_ends.set(retried_ends);
     }
 
     /// Runs until both sources are dropped.
@@ -575,7 +591,8 @@ impl NotificationBridge {
         let created = self.create_notification(agent_id, &agent, event, at, notification_detail);
         let announce_created = || {
             if let Some(notification) = &created {
-                self.hub.publish(&created_event(notification));
+                self.hub
+                    .publish(&self.announcement_of(agent_id, notification));
             }
         };
         if matches!(agent, Ok(None)) {
@@ -584,6 +601,22 @@ impl NotificationBridge {
         }
         let origin = created.as_ref().map(|notification| notification.id);
         queue(at, origin, &announce_created);
+    }
+
+    fn announcement_of(&self, agent_id: AgentId, notification: &Notification) -> Event {
+        let is_end = matches!(
+            notification.event,
+            NotificationEvent::Exited | NotificationEvent::Failed
+        );
+        let is_retried = is_end
+            && self
+                .retried_ends
+                .get()
+                .is_some_and(|ends| ends.is_retried(agent_id));
+        if is_retried {
+            return notification_presentation::notification_created_quietly_event(notification);
+        }
+        created_event(notification)
     }
 
     /// Creates the notification, copying the agent's name now; the row is

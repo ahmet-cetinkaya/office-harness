@@ -176,6 +176,9 @@ export function createNotificationController(
       queueLeftover(row);
       return;
     }
+    // The office still tries to repair this end by itself, and tells the
+    // person when it gives up (0003/FR-006 exception d).
+    if (event.is_quiet === true) return;
     if (await os.isAllowed()) {
       os.show(row.agent_id, osNotificationTitle(row), announcementText(row));
     }

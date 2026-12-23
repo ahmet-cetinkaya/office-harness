@@ -51,6 +51,8 @@ While the switch is on, the office starts the CEO by itself in these cases.
 - **The CLI ends by itself.** The office starts the CEO again after 10 seconds. A start that ends within 10 minutes is a short run. After one short run the wait is 60 seconds, and after two short runs in a row it is 5 minutes. A start that runs longer than 10 minutes sets the count of short runs to zero. The reason in the action record is "kept awake: the CLI ended by itself".
 - **The third short run in a row.** The office stops trying, puts the CEO on hold with the reason "kept awake: stopped trying after 3 short runs", and notifies you once. Release the hold or start the CEO yourself to begin again.
 
+While the office still tries, a failure or an exit of the CEO shows in the "Notifications" list only and sends no system notification. You get the system notification when the office gives up. A CEO that ends within 20 seconds after you, an agent, or a schedule started it notifies you at once, and so does one that ends while a hold covers it.
+
 The office does not start the CEO in these cases.
 
 - You stopped the CEO. It stays `stopped` across restarts until you start it, continue it, wake it, or give it a new task.

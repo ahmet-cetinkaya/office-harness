@@ -28,6 +28,16 @@ pub fn notification_created_event(notification: &Notification) -> Event {
     Event::new("notification.created", fields)
 }
 
+/// `notification.created` of a row that only joins the list: the client sends
+/// no system notification for it (0003/FR-006 exception d).
+#[must_use]
+pub fn notification_created_quietly_event(notification: &Notification) -> Event {
+    let mut fields = Map::new();
+    fields.insert("notification".to_owned(), notification_json(notification));
+    fields.insert("is_quiet".to_owned(), Value::Bool(true));
+    Event::new("notification.created", fields)
+}
+
 /// The wire form of one needs-you item (contract `needs_you.list`).
 #[must_use]
 pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
