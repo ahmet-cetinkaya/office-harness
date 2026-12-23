@@ -1,8 +1,8 @@
 ---
-status: approved
+status: completed
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-23
-spec: specs/changes/active/0096-secret-in-stored-text/SPEC.md
+spec: specs/changes/archive/0096-secret-in-stored-text/SPEC.md
 commits: per-task
 ---
 

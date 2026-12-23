@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-23
 shape: small
