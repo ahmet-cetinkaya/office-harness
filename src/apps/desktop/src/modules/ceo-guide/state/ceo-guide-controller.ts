@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { toCoreRequestError, type CoreClient } from "../../../core/api";
+import {
+  toCoreRequestError,
+  type CoreClient,
+  type ServerEvent,
+} from "../../../core/api";
 import {
   draftProblem,
   resetOffReason,
@@ -43,12 +47,15 @@ const INITIAL: CeoGuideSnapshot = {
   failure: null,
 };
 const CODE_INVALID = "invalid";
+const EVENT_SECRET_CHANGED = "secret.changed";
 const REQUEST_FAILED = "The request failed.";
 
 /** Owns the CEO guide card: the read, the approval, the save, and the reset. */
 export function createCeoGuideController(client: CoreClient) {
   const service = createCeoGuideService(client);
   let snapshot: CeoGuideSnapshot = INITIAL;
+  /** A secret changed the stored guide while the person edits it. */
+  let isViewStale = false;
   const listeners = new Set<(snapshot: CeoGuideSnapshot) => void>();
 
   function publish(change: Partial<CeoGuideSnapshot>): void {
@@ -61,6 +68,7 @@ export function createCeoGuideController(client: CoreClient) {
   }
 
   function showRead(view: CeoGuideView): void {
+    isViewStale = false;
     publish({
       phase: "reading",
       view,
@@ -73,6 +81,31 @@ export function createCeoGuideController(client: CoreClient) {
   const describeFailure = (rejection: unknown): string =>
     toCoreRequestError(rejection).message || REQUEST_FAILED;
 
+  /**
+   * Reads the guide again without a loading state. It waits while the person
+   * edits, so the typed text stays (0096 D7).
+   */
+  async function refresh(): Promise<void> {
+    isViewStale = true;
+    if (!isIn("reading")) return;
+    try {
+      const view = await service.get();
+      if (isIn("reading")) showRead(view);
+    } catch {
+      // The guide that shows stays; the next load or change reads it again.
+    }
+  }
+
+  function handleEvent(event: ServerEvent): void {
+    if (event.type === EVENT_SECRET_CHANGED) void refresh();
+  }
+
+  /** Back to the text; a guide that changed meanwhile is read again. */
+  function backToReading(change: Partial<CeoGuideSnapshot> = {}): void {
+    publish({ ...change, phase: "reading" });
+    if (isViewStale) void refresh();
+  }
+
   return {
     get snapshot(): CeoGuideSnapshot {
       return snapshot;
@@ -83,6 +116,15 @@ export function createCeoGuideController(client: CoreClient) {
       listeners.add(listener);
       listener(snapshot);
       return () => listeners.delete(listener);
+    },
+
+    /** Listens for the changes of a secret. Call it once. */
+    watch: async (): Promise<void> => {
+      try {
+        await client.watchEvents(handleEvent);
+      } catch {
+        // Without events the guide is read when the card opens.
+      }
     },
 
     /** Reads the guide; also the retry after a failed read. */
@@ -101,7 +143,7 @@ export function createCeoGuideController(client: CoreClient) {
     },
 
     cancelApproval(): void {
-      if (isIn("approving")) publish({ phase: "reading" });
+      if (isIn("approving")) backToReading();
     },
 
     /** The person confirmed the risk: the field starts from the guide in force. */
@@ -121,8 +163,7 @@ export function createCeoGuideController(client: CoreClient) {
     },
 
     cancelEdit(): void {
-      if (isIn("editing"))
-        publish({ phase: "reading", problem: null, failure: null });
+      if (isIn("editing")) backToReading({ problem: null, failure: null });
     },
 
     /** A refusal of the office keeps the text and names the rule. */
@@ -151,7 +192,7 @@ export function createCeoGuideController(client: CoreClient) {
     },
 
     cancelReset(): void {
-      if (isIn("confirmingReset")) publish({ phase: "reading" });
+      if (isIn("confirmingReset")) backToReading();
     },
 
     confirmReset: async (): Promise<void> => {
@@ -160,7 +201,7 @@ export function createCeoGuideController(client: CoreClient) {
       try {
         showRead(await service.reset());
       } catch (rejection) {
-        publish({ phase: "reading", failure: describeFailure(rejection) });
+        backToReading({ failure: describeFailure(rejection) });
       }
     },
   };

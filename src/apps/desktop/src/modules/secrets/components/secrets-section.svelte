@@ -9,7 +9,9 @@
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import {
+    DELETE_OFF_REASON,
     grantStatus,
+    LOCKED_RESET_NOTE,
     MAX_SECRETS,
     resetQuestion,
     lastChangeText,
@@ -40,6 +42,7 @@
 
   const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
+  const DELETE_REASON_ID = "secrets-delete-reason";
   const SUMMARY =
     "Keys that an agent reads through a grant. A saved value is never shown again. Never put a secret in a command-line argument.";
 
@@ -236,8 +239,8 @@
     <section aria-label="Reset the store" class="flex flex-col gap-2">
       <p class="text-ui text-fg">
         {#if isLocked}
-          Reads and saves are refused while the store is locked. If the key is
-          gone, reset the store and save the secrets again.
+          Reads, saves, and deletes are refused while the store is locked. If
+          the key is gone, reset the store and save the secrets again.
         {:else}
           No secret is saved, but the store may still keep its key. Reset the
           store to remove it; a new key is made at the next save.
@@ -335,10 +338,22 @@
               <Button
                 variant="secondary"
                 size="compact"
+                disabled={isLocked}
+                describedby={isLocked
+                  ? `${DELETE_REASON_ID}-${secret.name}`
+                  : undefined}
                 onclick={() => open({ kind: "delete", name: secret.name })}
               >
                 Delete<span class="sr-only"> {secret.name}</span>…
               </Button>
+              {#if isLocked}
+                <span
+                  id={`${DELETE_REASON_ID}-${secret.name}`}
+                  class="text-xs text-mut"
+                >
+                  {DELETE_OFF_REASON}
+                </span>
+              {/if}
             </div>
           </section>
         </li>
@@ -451,6 +466,9 @@
     <p class="text-mut">
       {resetQuestion(view.secrets.length)} Press Escape to cancel.
     </p>
+    {#if isLocked}
+      <p class="text-ui text-fg">{LOCKED_RESET_NOTE}</p>
+    {/if}
     {@render failureInPlace()}
     <DialogFooter>
       <Button variant="danger" disabled={isBusy} onclick={() => void reset()}>
