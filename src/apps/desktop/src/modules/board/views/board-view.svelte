@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import { ConfirmDialog } from "../../agent";
   import BoardAnnouncer from "../components/board-announcer.svelte";
   import BoardColumn from "../components/board-column.svelte";
@@ -313,17 +314,9 @@
   }
 </script>
 
-<section
-  aria-labelledby={HEADING_ID}
-  class="flex min-h-0 flex-1 flex-col gap-3"
->
-  <div
-    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
-  >
-    <h1 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
-      Tasks
-    </h1>
-    <div class="flex flex-wrap items-center gap-2">
+<section aria-labelledby={HEADING_ID} class="flex min-h-0 flex-1 flex-col">
+  <ViewHeader headingId={HEADING_ID} title="Tasks">
+    {#snippet actions()}
       <ProjectSwitcher
         {projects}
         value={projectChoice}
@@ -333,63 +326,65 @@
         size="compact"
         onclick={() => (formStatus = DEFAULT_NEW_CARD_STATUS)}>New card</Button
       >
-    </div>
-  </div>
+    {/snippet}
+  </ViewHeader>
+  <!-- The columns share the whole width of the region, however wide it is. -->
+  <div class="flex min-h-0 flex-1 flex-col gap-3 p-3">
+    {#if snapshot.alreadyThere !== null}
+      <p class="text-ui text-fg">{snapshot.alreadyThere}</p>
+    {/if}
+    {#if snapshot.hiddenText !== null}
+      <p class="text-ui text-fg">{snapshot.hiddenText}</p>
+    {/if}
 
-  {#if snapshot.alreadyThere !== null}
-    <p class="text-ui text-fg">{snapshot.alreadyThere}</p>
-  {/if}
-  {#if snapshot.hiddenText !== null}
-    <p class="text-ui text-fg">{snapshot.hiddenText}</p>
-  {/if}
-
-  {#if snapshot.phase === "loading"}
-    <p role="status" class="text-ui text-mut">Loading the board.</p>
-  {:else if snapshot.phase === "failed"}
-    <FailureMessage
-      lead="The board did not load."
-      message={snapshot.failure ?? ""}
-    />
-    <div>
-      <Button
-        variant="secondary"
-        size="compact"
-        onclick={() => void controller.load()}
-      >
-        Try again
-      </Button>
-    </div>
-  {:else if isBoardEmpty(snapshot.cards, snapshot.phase === "ready")}
-    <p class="text-ui text-mut">
-      The board has no cards yet. Use New card to add the first one.
-    </p>
-  {:else if hasNoCardsHere}
-    <p class="text-ui text-mut">This project has no cards.</p>
-  {/if}
-
-  <!-- A focus change anywhere in the board ends or keeps the focus rule. -->
-  <BoardColumns onfocusin={trackFocus}>
-    {#each COLUMNS as column (column.status)}
-      <BoardColumn
-        {column}
-        cards={cardsIn(shownCards, column.status)}
-        isLoaded={snapshot.phase === "ready"}
-        {projectNameOf}
-        {assigneeNameOf}
-        {assigneeLookOf}
-        {assigneePicture}
-        showProject={projectChoice === null}
-        onopen={(cardId) => openCardPage(cardId, false)}
-        onedit={(cardId) => openCardPage(cardId, true)}
-        ondelete={(cardId) => (cardToDeleteId = cardId)}
-        onmove={moveKeepingFocus}
-        onshift={shiftKeepingFocus}
-        onfocusstep={stepFocus}
-        onadd={() => (formStatus = column.status)}
-        ondrop={moveKeepingFocus}
+    {#if snapshot.phase === "loading"}
+      <p role="status" class="text-ui text-mut">Loading the board.</p>
+    {:else if snapshot.phase === "failed"}
+      <FailureMessage
+        lead="The board did not load."
+        message={snapshot.failure ?? ""}
       />
-    {/each}
-  </BoardColumns>
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void controller.load()}
+        >
+          Try again
+        </Button>
+      </div>
+    {:else if isBoardEmpty(snapshot.cards, snapshot.phase === "ready")}
+      <p class="text-ui text-mut">
+        The board has no cards yet. Use New card to add the first one.
+      </p>
+    {:else if hasNoCardsHere}
+      <p class="text-ui text-mut">This project has no cards.</p>
+    {/if}
+
+    <!-- A focus change anywhere in the board ends or keeps the focus rule. -->
+    <BoardColumns onfocusin={trackFocus}>
+      {#each COLUMNS as column (column.status)}
+        <BoardColumn
+          {column}
+          cards={cardsIn(shownCards, column.status)}
+          isLoaded={snapshot.phase === "ready"}
+          {projectNameOf}
+          {assigneeNameOf}
+          {assigneeLookOf}
+          {assigneePicture}
+          showProject={projectChoice === null}
+          onopen={(cardId) => openCardPage(cardId, false)}
+          onedit={(cardId) => openCardPage(cardId, true)}
+          ondelete={(cardId) => (cardToDeleteId = cardId)}
+          onmove={moveKeepingFocus}
+          onshift={shiftKeepingFocus}
+          onfocusstep={stepFocus}
+          onadd={() => (formStatus = column.status)}
+          ondrop={moveKeepingFocus}
+        />
+      {/each}
+    </BoardColumns>
+  </div>
 </section>
 
 <!-- A modal dialog hides the page behind it from a screen reader, so the one

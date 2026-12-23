@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { keepFocusFrom } from "$shared/ui/lost-focus";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import {
     decisionText,
     mergeEntries,
@@ -77,7 +78,7 @@
   let expandedAgentIds = $state<string[]>([]);
   let clippedAgentIds = $state<string[]>([]);
   let failure = $state<DismissFailure>(null);
-  let heading = $state<HTMLHeadingElement | null>(null);
+  let heading = $state<HTMLElement | null>(null);
   let root = $state<HTMLElement | null>(null);
   let answeringAgentIds = $state<string[]>([]);
   // The controller keeps the drafts; this copy makes a change show at once.
@@ -225,19 +226,7 @@
 </script>
 
 <section bind:this={root} aria-labelledby={HEADING_ID} class="flex flex-col">
-  <header class="flex h-10 items-center border-b border-hair px-3">
-    <h1
-      id={HEADING_ID}
-      bind:this={heading}
-      tabindex="-1"
-      class="text-ui font-bold text-fg"
-    >
-      Needs you
-      {#if count > 0}
-        <span class="font-normal text-mut">({count})</span>
-      {/if}
-    </h1>
-  </header>
+  <ViewHeader bind:heading headingId={HEADING_ID} title="Needs you" {count} />
   {#if jumpOffText !== null}
     <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
   {/if}
@@ -248,7 +237,9 @@
     {decisionNotice}
   </p>
   {#if failure !== null}
-    <FailureMessage lead="The item did not leave." message={failure} />
+    <div class="px-3 pt-2">
+      <FailureMessage lead="The item did not leave." message={failure} />
+    </div>
   {/if}
   {#if entries.length === 0}
     <p class="px-3 pt-2 text-ui text-mut">{EMPTY_TEXT}</p>

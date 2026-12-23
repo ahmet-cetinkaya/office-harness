@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import ViewHeader from "$shared/ui/view-header.svelte";
+
   type NotificationRow = {
     id: string;
     text: string;
@@ -16,7 +18,6 @@
   let list = $state<HTMLElement | null>(null);
 
   const HEADING_ID = "notifications-heading";
-  const HEADING_CLASS = "text-ui font-bold text-fg";
   const OPTION_CLASS =
     "min-h-7 w-full px-3 text-left text-ui text-fg hover:bg-s2";
 
@@ -35,9 +36,7 @@
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col">
-  <header class="flex h-10 items-center border-b border-hair px-3">
-    <h1 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Notifications</h1>
-  </header>
+  <ViewHeader headingId={HEADING_ID} title="Notifications" />
   {#if rows.length === 0}
     <p class="px-3 pt-2 text-ui text-mut">No notification has arrived.</p>
   {:else}
