@@ -1,0 +1,32 @@
+# QA report: 0104 The task page as a panel at the right of the board
+
+Date: 2026-12-23. System: Linux only. The browser tests run the page against a stand-in of the office core.
+
+## Automatic checks
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| FR-001, FR-002, SC-001, SC-002 | `board-panel.spec.ts`, `window-regions.spec.ts` | pass |
+| FR-003, SC-014 | `window-state.spec.ts`, `agent-actions.spec.ts`; no browser test opens an agent from the panel | pass |
+| FR-004 to FR-007, SC-009 to SC-011 | `board-panel.spec.ts`, `board-card-page.spec.ts`, `board-page-extras.spec.ts`, `window-accessibility.spec.ts`, `region-order.spec.ts` | pass |
+| FR-008, FR-009, FR-011, SC-005 to SC-007 | `card-page-state.spec.ts`, `board-writing.spec.ts`, `board-card-page.spec.ts`, `board-comments.spec.ts` | pass |
+| FR-010, SC-008 | `board-window-close.spec.ts`, `app-window-close.spec.ts`, `window_close.tests.rs` | pass in tests; see "Not done" |
+| FR-012, FR-013, SC-012, SC-013 | `board-panel.spec.ts`, `board-page-extras.spec.ts`, `board-card-page.spec.ts` | pass |
+| 0090/FR-003, FR-007, FR-009, FR-010, SC-004 | `board-sections.spec.ts`, `board-comments.spec.ts`, `board-attachments.spec.ts`, `board-activity.spec.ts` | pass |
+| PB-1 to PB-9 | the board tests of 0027 to 0030 and 0090 | pass |
+
+The look was checked by screenshots of both forms in the Light and the Dark theme against the approved mockup.
+
+## Changed with this change
+
+- A file dropped outside the card page did nothing in the app before, because the window did not pass drops to the page. The window now passes them on, so attaching a file by a drop (0090/FR-010) can work in the built app.
+
+## Size
+
+- The living file of the task board is past the size limit of a living spec, as it was before this change.
+
+## Not done
+
+- The built app was not driven: "Undo changes" by a pointer click, a close of the app window with and without unsaved text (the close button and Cmd+Q), and a drag of a real file onto the panel. These three need a person at the built app.
+- macOS and Windows were not seen.
+- A screen reader was not tried.

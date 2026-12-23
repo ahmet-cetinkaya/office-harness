@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0104-task-panel/SPEC.md
+status: completed
+spec: specs/changes/archive/0104-task-panel/SPEC.md
 commits: per-task
 approved_by: independent review, on the owner's behalf
 approved_at: 2026-12-23

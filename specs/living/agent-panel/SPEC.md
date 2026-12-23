@@ -200,7 +200,7 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 | Selected agent | The agent that the agent region shows. A window has one selected agent or none. |
 | Open an agent | Make an agent the selected agent and show its terminal with keyboard focus (FR-004). |
 | Select an agent | Make an agent the selected agent without opening it: keyboard focus stays where it is (FR-004). |
-| Agent whose Terminal tab shows in the focused window | The selected agent, while the agent region shows on the Terminal tab and the window has the system focus. At a width where one region shows at a time (0033), this holds only while the agent region shows. Where an earlier spec says "the agent whose terminal is open in the focused window", it means this agent. |
+| Agent whose Terminal tab shows in the focused window | The selected agent, while the agent region shows on the Terminal tab and the window has the system focus. At a width where one region shows at a time (0033), and while a card page shows (0104), this holds only while the agent region shows. Where an earlier spec says "the agent whose terminal is open in the focused window", it means this agent. |
 | Short Needs you list | The Needs you items in the navigation region, in a short form. The Needs you view keeps the full form of 0008/FR-002. |
 | Status bar | The line at the bottom edge of the window. |
 | Last view | As defined in 0003, with the attributes that Key entities gives. |
@@ -319,3 +319,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0095-one-notice-for-a-retried-ceo - 2026-12-23 - modified 0003/FR-006 and 0003/SC-004; its own entries are in [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 - 0082-view-tab-reorder - 2026-12-18 - new capability, folded into [View tabs](../view-tabs/SPEC.md); modified 0031/FR-003 and 0031/A3
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
+- 0104-task-panel - 2026-12-23 - modified the term Agent whose Terminal tab shows in the focused window; its new entries are in [Task page](../task-page/SPEC.md)

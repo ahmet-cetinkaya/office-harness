@@ -1,5 +1,6 @@
 ---
-status: approved
+status: shipped
+plan: specs/changes/archive/0104-task-panel/PLAN.md
 shape: full
 capability: task-page
 supersedes: 0090/FR-001, 0090/FR-003, 0090/FR-007, 0090/FR-009, 0090/FR-010, 0090/FR-013, 0090/FR-016, 0090/SC-003, 0090/SC-008, 0090/A4, 0027/FR-005, 0029/FR-004, 0029/FR-005, 0033/FR-001, 0033/FR-004, 0033/FR-005
