@@ -198,6 +198,7 @@ none
   - Items, but none meets the filters: the number of hidden items and "Clear filters" (FR-008; US3/S2).
   - Document shown: the frame with its border and label (FR-005; US1/S1).
   - Document loading: "Loading the document" in place of the frame; the actions work (FR-006).
+  - Last drawing did not end: "Show the document" in place of the frame; the actions work (FR-006).
   - Document missing or not shown: "The document is missing" or "The document cannot be shown", with the file name; the actions work (FR-006).
   - Items, but none shown: "Choose an item" in the place of the detail (FR-010).
   - Office-made item: what the office saw, the action "Open terminal", and no document area (FR-006; US3/S5).
