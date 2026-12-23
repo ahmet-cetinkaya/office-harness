@@ -14,11 +14,7 @@
     type ReferenceDraft,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
-  import {
-    isActive,
-    startsInProjectFolder,
-    type Agent,
-  } from "../modules/agent";
+  import { startsInProjectFolder, type Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { TrayStore } from "../modules/references";
@@ -319,13 +315,16 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const folderSigns = new Map<string, string>();
 
-  /** Changes when an agent that starts in the folder of its project may work in another folder. */
+  /**
+   * Changes when an agent that starts in the folder of its project may work in
+   * another folder. A restart of a running agent shows only as "starting".
+   */
   function folderSignOf(agent: Agent): string {
     if (!startsInProjectFolder(agent)) return "";
     const project = office.projects.find(
       (known) => known.id === agent.project_id,
     );
-    return `${isActive(agent.status)} ${project?.folder}`;
+    return `${agent.status} ${project?.folder}`;
   }
 
   // The file view of an agent follows it into the new folder of its project

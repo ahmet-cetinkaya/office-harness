@@ -55,6 +55,14 @@ async function openSite(
   await expect(agentRegion(page).getByText(SITE.folder)).toBeVisible();
 }
 
+function folderReads(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      window.__mockCore.calls.filter((call) => call.args.kind === "files.list")
+        .length,
+  );
+}
+
 function sentFolders(page: Page): Promise<unknown[]> {
   return page.evaluate(() =>
     window.__mockCore.calls
@@ -207,26 +215,37 @@ test("a missing folder is told beside it until the project gets another one", as
   await expect(agentRegion(page).getByText(MISSING_TEXT)).toHaveCount(0);
 });
 
-test("the file view follows an agent into the new folder at its next start", async ({
-  page,
-}) => {
-  await openSite(page);
-  await organizationTree(page).getByRole("treeitem", { name: /^Bo/ }).click();
-  await openFilesAction(page);
-  const files = page.getByRole("region", { name: "Files" });
-  await expect(files.getByText("/work/ada")).toBeVisible();
+// A stop shows the new folder, and a restart of a running agent goes from
+// "working" to "starting" with no stop between them.
+for (const nextStatus of ["stopped", "starting"]) {
+  test(`the file view follows a working agent that is ${nextStatus} into the new folder`, async ({
+    page,
+  }) => {
+    await openSite(page);
+    await organizationTree(page).getByRole("treeitem", { name: /^Bo/ }).click();
+    await openFilesAction(page);
+    const files = page.getByRole("region", { name: "Files" });
+    await expect(files.getByText("/work/ada")).toBeVisible();
+    const readsBefore = await folderReads(page);
+    await page.evaluate(
+      ([id, folder]) =>
+        window.__mockCore.board.moveProjectElsewhere(id, folder),
+      [SITE.id, NEW_FOLDER],
+    );
+    await expect.poll(() => folderReads(page)).toBeGreaterThan(readsBefore);
+    await expect(files.getByText("/work/ada")).toBeVisible();
 
-  await page.evaluate(
-    ([id, folder]) => {
-      window.__mockCore.board.moveProjectElsewhere(id, folder);
-      window.__mockCore.setFilesRoot(folder);
-      window.__mockCore.setAgentStatus("agent-bo", "stopped");
-    },
-    [SITE.id, NEW_FOLDER],
-  );
+    await page.evaluate(
+      ([folder, status]) => {
+        window.__mockCore.setFilesRoot(folder);
+        window.__mockCore.setAgentStatus("agent-bo", status);
+      },
+      [NEW_FOLDER, nextStatus],
+    );
 
-  await expect(files.getByText(NEW_FOLDER)).toBeVisible();
-});
+    await expect(files.getByText(NEW_FOLDER)).toBeVisible();
+  });
+}
 
 test("the request of a CEO shows both folders and the agents in Needs you", async ({
   page,

@@ -7,7 +7,7 @@ Date: 2026-12-23. System: Linux only. The CLIs were stand-ins; no real CLI ran.
 | Criterion | Evidence | Result |
 |---|---|---|
 | FR-001, SC-001, SC-003 | `project_folder.rs`, `project-folder.spec.ts` | pass |
-| FR-002, SC-002 | file view tests of the agent module, `project_folder.rs`; the browser test "the file view follows an agent into the new folder at its next start" | pass |
+| FR-002, SC-002 | file view tests of the agent module, `project_folder.rs`; the two browser tests "the file view follows a working agent that is stopped (or starting) into the new folder" | pass |
 | FR-003 | `project_folder.rs`, `project-folder.spec.ts` | pass |
 | FR-004, SC-005 | `wake_on_directive.rs`, the two tests of this change | pass |
 | 0074/FR-005, 0002/FR-008, SC-004 | `agent_confirmations.rs`, `agent_structure_switch.rs` | pass |
@@ -30,7 +30,7 @@ A project with a running agent, a stopped agent, and an agent with a folder of i
 
 ## Found on the way
 
-- An open Files tab kept the old folder after the agent started again in the new one. It now reads the folder again when the agent starts or stops and when the folder of the project changes.
+- An open Files tab kept the old folder after the agent started again in the new one. It now reads the folder again when the status of the agent changes, a restart without a stop included, and when the folder of the project changes.
 - The same refusal twice in a row was not announced again to a screen reader. The old reason now goes first.
 
 ## Not done
