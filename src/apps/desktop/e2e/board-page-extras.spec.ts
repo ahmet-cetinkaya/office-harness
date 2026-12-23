@@ -531,6 +531,69 @@ test("the comment box that is made while the person moves to Edit does not take 
   ).toBeFocused();
 });
 
+const commentOf = (card: Locator, text: string): Locator =>
+  card.locator("[data-part=comment]").filter({ hasText: text });
+
+test("a slow save of a comment does not take the focus from Edit on another comment (0090/FR-007)", async ({
+  page,
+}) => {
+  await openBoard(page, [
+    {
+      title: TITLE,
+      status: "todo",
+      comments: [{ text: "first" }, { text: "second" }],
+    },
+  ]);
+  const card = await openCard(page, TITLE);
+  const editBox = (comment: Locator): Locator =>
+    comment.getByRole("textbox", { name: "Edit the comment" });
+  const first = commentOf(card, "first");
+  const second = commentOf(card, "second");
+  await first.getByRole("button", { name: "Edit" }).press("Enter");
+  await expect(editBox(first)).toBeFocused();
+  await page.keyboard.type("typed ");
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayAnswerNext(ms),
+    SLOW_ANSWER_MS,
+  );
+  await first.getByRole("button", { name: "Save" }).press("Enter");
+  await second.getByRole("button", { name: "Edit" }).focus();
+  await expect(editBox(first)).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+
+  await expect(editBox(second)).toBeFocused();
+});
+
+test("a slow delete of a comment does not take the focus from Edit on another comment (0090/FR-007)", async ({
+  page,
+}) => {
+  await openBoard(page, [
+    {
+      title: TITLE,
+      status: "todo",
+      comments: [{ text: "first" }, { text: "second" }, { text: "third" }],
+    },
+  ]);
+  const card = await openCard(page, TITLE);
+  const third = commentOf(card, "third");
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayNext(ms),
+    SLOW_ANSWER_MS,
+  );
+  await commentOf(card, "first")
+    .getByRole("button", { name: "Delete" })
+    .press("Enter");
+  await third.getByRole("button", { name: "Edit" }).focus();
+  await expect(commentOf(card, "first")).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+
+  await expect(
+    third.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+});
+
 const spokenChoice = (card: Locator): Locator =>
   card.locator("[data-part=active-choice]");
 
