@@ -133,7 +133,7 @@ fn counts_teams_cards_tasks_and_task_sessions() {
         reference: "t1".to_owned(),
         name: "Core".to_owned(),
         project: None,
-        lead: "a1".to_owned(),
+        lead: Some("a1".to_owned()),
         members: Vec::new(),
         created_at: 1,
     });

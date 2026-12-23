@@ -1452,6 +1452,15 @@ export async function installMockCore(
       "The default CEO guide of the mock office.\n\nIt teaches the office.";
     const GUIDE_MAX_CHARS = 4000;
     let guideCustom: string | null = mock.ceoGuide?.customText ?? null;
+    /** The values that `secret.set` got, which the office replaces in the
+     * texts for the agents (0096). */
+    const secretValues = new Map<string, string>();
+    const withPlaceholders = (text: string): string =>
+      [...secretValues].reduce(
+        (replaced, [name, value]) =>
+          replaced.replaceAll(value, `[secret ${name}]`),
+        text,
+      );
     let guideHasNewerDefault = mock.ceoGuide?.hasNewerDefault ?? false;
     let guideSavedAt: number | null = guideCustom === null ? null : 1;
     const guideView = () => ({
@@ -2962,7 +2971,7 @@ export async function installMockCore(
         if (team.lead !== null) {
           return refuse(
             "conflict",
-            `the team ${team.name} has a lead now: ${nameOfAgent(team.lead.id)}`,
+            `the team already has a lead: ${nameOfAgent(team.lead.id)}`,
           );
         }
         changePlaces("lead.placed", () => {
@@ -5324,7 +5333,11 @@ export async function installMockCore(
         case "agent.persona.set": {
           const agent = findAgent(fields.agent_id);
           const before = agent.persona ?? null;
-          agent.persona = personaOf(fields.persona);
+          agent.persona = personaOf(
+            typeof fields.persona === "string"
+              ? withPlaceholders(fields.persona)
+              : fields.persona,
+          );
           if (agent.persona === before) return structuredClone(agent);
           pushEvent({
             type: "agent.definition.changed",
@@ -5358,7 +5371,7 @@ export async function installMockCore(
           const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
           const rule = systemPromptRule(text);
           if (rule !== null) refuse("invalid", rule);
-          changeSystemPrompt(agent.id, { customText: text });
+          changeSystemPrompt(agent.id, { customText: withPlaceholders(text) });
           return systemPromptOf(agent);
         }
         case "agent.system_prompt.restore": {
@@ -5666,7 +5679,7 @@ export async function installMockCore(
           const text = String(fields.text ?? "").replaceAll("\r\n", "\n");
           const rule = mock.ceoGuide?.saveRefusal ?? guideRule(text);
           if (rule !== null) refuse("invalid", rule);
-          guideCustom = text;
+          guideCustom = withPlaceholders(text);
           guideHasNewerDefault = false;
           guideSavedAt = Date.now();
           return guideView();
@@ -5782,6 +5795,8 @@ export async function installMockCore(
           if (value.length < 8) {
             refuse("invalid", "the secret value is shorter than 8 bytes");
           }
+          secretValues.set(name, value);
+          if (guideCustom !== null) guideCustom = withPlaceholders(guideCustom);
           const known = office.secrets.find((secret) => secret.name === name);
           if (known === undefined) {
             office.secrets.push({
@@ -5809,6 +5824,13 @@ export async function installMockCore(
         }
         case "secret.delete": {
           const name = String(fields.name);
+          if (office.secretStore.state === "locked") {
+            refuse(
+              "refused",
+              `the secret store is locked: ${String(office.secretStore.locked_reason)}`,
+            );
+          }
+          secretValues.delete(name);
           if (!office.secrets.some((secret) => secret.name === name)) {
             refuse("not_found", `no secret named ${name}`);
           }

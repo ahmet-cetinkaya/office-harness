@@ -1,0 +1,433 @@
+{
+  "format": "office-harness-office",
+  "version": 2,
+  "counts": {
+    "projects": 2,
+    "agents": 6,
+    "teams": 2,
+    "templates": 2,
+    "schedules": 4,
+    "cards": 4,
+    "tasks": 1,
+    "task_sessions": 2
+  },
+  "settings": {
+    "quiet_period_ms": "1500",
+    "output_line_limit": "400",
+    "stop_grace_ms": "5000",
+    "idle_sleep_minutes": "0",
+    "hook_status": "on",
+    "worktree_dependency_links": "off",
+    "temp_cap": "10",
+    "temp_idle_minutes": "30",
+    "schedule_cap": "50",
+    "limit_schedules_per_agent": "10",
+    "agents_manage_schedules": "off",
+    "agents_edit_definitions": "off",
+    "limit_directives_per_agent": "60",
+    "limit_directives_per_target": "20",
+    "limit_creates_per_agent": "10",
+    "limit_lifecycle_per_agent": "10",
+    "limit_reports_per_agent": "20",
+    "limit_secret_reads_per_agent": "20",
+    "limit_board_changes_per_agent": "60",
+    "limit_schedule_changes_per_agent": "20"
+  },
+  "projects": [
+    {
+      "ref": "p1",
+      "name": "Alpha",
+      "folder": "/work/alpha"
+    },
+    {
+      "ref": "p2",
+      "name": "Beta",
+      "folder": "/work/beta"
+    }
+  ],
+  "agents": [
+    {
+      "ref": "a1",
+      "name": "Ada",
+      "command": "claude",
+      "working_folder": "/work/alpha",
+      "project": "p1",
+      "role": "ceo",
+      "parent": null,
+      "team": null,
+      "created_at": 1700000000000,
+      "flags": [],
+      "startup_prompt": null,
+      "env_names": [],
+      "holds": [
+        {
+          "set_by": "person",
+          "reason": "Waiting for review",
+          "since": 1700000100000
+        }
+      ],
+      "archive": null,
+      "worktree_branch": null
+    },
+    {
+      "ref": "a2",
+      "name": "Lead Lin",
+      "command": "claude",
+      "working_folder": "/work/alpha",
+      "project": "p1",
+      "role": "lead",
+      "parent": {
+        "ref": "a1"
+      },
+      "team": "t1",
+      "created_at": 1700000300000,
+      "flags": [
+        "--model",
+        "opus"
+      ],
+      "startup_prompt": "Read the plan first.\nThen ask for the secret by name: [secret]",
+      "env_names": [
+        "API_KEY",
+        "REGION"
+      ],
+      "holds": [],
+      "archive": null,
+      "worktree_branch": "office/lin"
+    },
+    {
+      "ref": "a3",
+      "name": "Member Max",
+      "command": "claude",
+      "working_folder": "/work/alpha/sub",
+      "project": "p1",
+      "role": "member",
+      "parent": {
+        "ref": "a2"
+      },
+      "team": "t1",
+      "created_at": 1700000400000,
+      "flags": [],
+      "startup_prompt": null,
+      "env_names": [],
+      "holds": [
+        {
+          "set_by": "office",
+          "reason": "The plan limit was reached",
+          "since": 1700000200000
+        }
+      ],
+      "archive": null,
+      "worktree_branch": null
+    },
+    {
+      "ref": "a4",
+      "name": "Old Olga",
+      "command": "claude",
+      "working_folder": null,
+      "project": "p2",
+      "role": null,
+      "parent": {
+        "not_carried": "Former lead"
+      },
+      "team": null,
+      "created_at": 1700000500000,
+      "flags": [],
+      "startup_prompt": null,
+      "env_names": [],
+      "holds": [],
+      "archive": {
+        "archived_at": 1700001000000,
+        "archived_by": "person",
+        "archive_set": "set1"
+      },
+      "worktree_branch": null
+    },
+    {
+      "ref": "a5",
+      "name": "Solo Sam",
+      "command": "claude",
+      "working_folder": "/work/beta",
+      "project": null,
+      "role": null,
+      "parent": {
+        "not_carried": "Removed agent"
+      },
+      "team": null,
+      "created_at": 1700000600000,
+      "flags": [],
+      "startup_prompt": null,
+      "env_names": [],
+      "holds": [],
+      "archive": null,
+      "worktree_branch": null
+    },
+    {
+      "ref": "a6",
+      "name": "Web Wim",
+      "command": "claude",
+      "working_folder": "/work/alpha/sub",
+      "project": "p1",
+      "role": "member",
+      "parent": {
+        "ref": "a1"
+      },
+      "team": "t2",
+      "created_at": 1700000700000,
+      "flags": [],
+      "startup_prompt": null,
+      "env_names": [],
+      "holds": [],
+      "archive": null,
+      "worktree_branch": null
+    }
+  ],
+  "teams": [
+    {
+      "ref": "t1",
+      "name": "Core",
+      "project": "p1",
+      "lead": "a2",
+      "members": [
+        "a2",
+        "a3"
+      ],
+      "created_at": 1700000300000
+    },
+    {
+      "ref": "t2",
+      "name": "Web",
+      "project": "p1",
+      "lead": null,
+      "members": [
+        "a6"
+      ],
+      "created_at": 1700000700000
+    }
+  ],
+  "templates": [
+    {
+      "kind": "agent",
+      "name": "Reviewer",
+      "body": {
+        "additions": {
+          "env": [
+            {
+              "name": "API_KEY",
+              "value": null
+            }
+          ],
+          "flags": [
+            "--model",
+            "opus"
+          ],
+          "startup_prompt": "Review the change."
+        },
+        "body_version": 1,
+        "command": "claude",
+        "name_pattern": "reviewer-{n}",
+        "own_worktree": false,
+        "role": "member",
+        "working_folder": "/work/alpha"
+      }
+    },
+    {
+      "kind": "team",
+      "name": "Core team",
+      "body": {
+        "body_version": 1,
+        "lead": {
+          "additions": {
+            "env": [],
+            "flags": [],
+            "startup_prompt": null
+          },
+          "command": "claude",
+          "name_pattern": "lead",
+          "own_worktree": false,
+          "role": "lead",
+          "working_folder": "/work/alpha"
+        },
+        "members": [
+          {
+            "count": 3,
+            "entry": {
+              "additions": {
+                "env": [],
+                "flags": [],
+                "startup_prompt": null
+              },
+              "command": "claude",
+              "name_pattern": "worker-{n}",
+              "own_worktree": true,
+              "role": "member",
+              "working_folder": "/work/alpha"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "schedules": [
+    {
+      "name": "Morning check",
+      "text": "Report the state of the build.",
+      "target": {
+        "agent": {
+          "ref": "a2"
+        }
+      },
+      "repeat": {
+        "kind": "daily",
+        "date": null,
+        "time": "09:00",
+        "days": null,
+        "hours": null
+      },
+      "maker": {
+        "person": true
+      }
+    },
+    {
+      "name": "Weekly sweep",
+      "text": "Sweep the board.",
+      "target": {
+        "new_temp": {
+          "parent": {
+            "ref": "a2"
+          },
+          "command": "claude",
+          "working_folder": "/work/alpha",
+          "own_worktree": true
+        }
+      },
+      "repeat": {
+        "kind": "weekly",
+        "date": null,
+        "time": "08:30",
+        "days": "mon,thu",
+        "hours": null
+      },
+      "maker": {
+        "agent": {
+          "ref": "a2"
+        }
+      }
+    },
+    {
+      "name": "One time",
+      "text": "Close the release.",
+      "target": {
+        "agent": {
+          "not_carried": "Gone agent"
+        }
+      },
+      "repeat": {
+        "kind": "once",
+        "date": "2027-01-15",
+        "time": "10:00",
+        "days": null,
+        "hours": null
+      },
+      "maker": {
+        "agent": {
+          "not_carried": "Gone maker"
+        }
+      }
+    },
+    {
+      "name": "Every few hours",
+      "text": "Check the queue.",
+      "target": {
+        "new_temp": {
+          "parent": {
+            "not_carried": "Gone lead"
+          },
+          "command": "claude",
+          "working_folder": "/work/beta",
+          "own_worktree": false
+        }
+      },
+      "repeat": {
+        "kind": "every_hours",
+        "date": null,
+        "time": null,
+        "days": null,
+        "hours": 6
+      },
+      "maker": {
+        "person": true
+      }
+    }
+  ],
+  "cards": [
+    {
+      "title": "Write docs",
+      "note": "First draft\nsecond line",
+      "column": "todo",
+      "order": 1,
+      "project": "p1",
+      "assignee": {
+        "ref": "a3"
+      }
+    },
+    {
+      "title": "Fix build",
+      "note": "",
+      "column": "doing",
+      "order": 1,
+      "project": null,
+      "assignee": null
+    },
+    {
+      "title": "Wait for review",
+      "note": "",
+      "column": "blocked",
+      "order": 1,
+      "project": "p2",
+      "assignee": {
+        "not_carried": "Former agent"
+      }
+    },
+    {
+      "title": "Ship",
+      "note": "Done last week",
+      "column": "done",
+      "order": 1,
+      "project": null,
+      "assignee": {
+        "ref": "a1"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "T-1",
+      "name": "First task",
+      "first_sent_at": 1700000700000
+    }
+  ],
+  "task_sessions": [
+    {
+      "agent": {
+        "ref": "a3"
+      },
+      "task_id": "T-1",
+      "session_name": "first task",
+      "name_in_cli": true,
+      "started_at": 1700000800000,
+      "last_used_at": 1700000900000,
+      "last_text": "Working on it."
+    },
+    {
+      "agent": {
+        "not_carried": "Removed agent"
+      },
+      "task_id": "T-1",
+      "session_name": "older run",
+      "name_in_cli": false,
+      "started_at": 1700000750000,
+      "last_used_at": 1700000760000,
+      "last_text": null
+    }
+  ]
+}

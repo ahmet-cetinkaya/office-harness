@@ -170,6 +170,14 @@ export function firstSaveProblem(name: string, value: string): string | null {
   return nameProblem(name) ?? valueProblem(value);
 }
 
+/** Why Delete is off while the store is locked (0026/FR-009). */
+export const DELETE_OFF_REASON =
+  "A delete needs the open store. If its key is gone for good, only a reset removes the secret.";
+
+/** The office may not know the values of a locked store, so a reset can leave one in a text (0096). */
+export const LOCKED_RESET_NOTE =
+  "A text for an agent can still hold a value. Check the CEO guide, the system prompts, and the personas.";
+
 /** The note of a reset answer, or null when the reset left nothing to say. */
 export function readResetNote(answer: unknown): string | null {
   const { note } = asRecord(answer);

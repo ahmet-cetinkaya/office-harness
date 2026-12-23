@@ -79,7 +79,7 @@ pub fn export_agents<S: BuildHasher>(
                     .and_then(|project_id| refs.projects.get(project_id))
                     .cloned(),
                 role: row.role.as_deref().and_then(record_role),
-                parent: refs.agent_link(row.parent_agent_id.as_deref(), None),
+                parent: parent_link(row, &rows.agents, refs),
                 team: row
                     .team_id
                     .as_ref()
@@ -98,6 +98,21 @@ pub fn export_agents<S: BuildHasher>(
             })
         })
         .collect()
+}
+
+/// The parent of a record. An archived member whose parent was deleted keeps
+/// its place with no parent: a restore finds the parent from its team (0098),
+/// which a parent marked as left out would take away at the import.
+fn parent_link(row: &AgentRow, agents: &[AgentRow], refs: &ExportRefs) -> Link {
+    let parent_id = row.parent_agent_id.as_deref();
+    let is_archived_member = row.archive.is_some() && row.role.as_deref() == Some(ROLE_MEMBER);
+    let is_parent_deleted = !agents
+        .iter()
+        .any(|agent| Some(agent.id.as_str()) == parent_id);
+    if is_archived_member && is_parent_deleted {
+        return Link::None;
+    }
+    refs.agent_link(parent_id, None)
 }
 
 /// A label local to the file for each stored archive set (`s1`.., in the

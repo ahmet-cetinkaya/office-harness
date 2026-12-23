@@ -18,6 +18,8 @@ use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::SecretJournal;
 
+const READ_CAUSE: &str = "read";
+
 /// Runs the secret requests: the person's `secret.*` requests on the user
 /// connection, and an agent's `secret.available` and `secret.get` on the
 /// agent connection (0026). Every request that changes a secret or reads one
@@ -54,7 +56,7 @@ impl SecretGateway {
             redactor,
             alerts,
         };
-        gateway.refresh_redactor();
+        gateway.learn_values();
         gateway
     }
 
@@ -185,9 +187,11 @@ impl SecretGateway {
 
     fn finish_changed_by(&self, handled: Handled, changer: Actor) -> Response {
         if let Some(change) = &handled.event
-            && self.value_set_changed(change.cause)
+            && change.cause == READ_CAUSE
+            && self.redactor.knows_no_value()
         {
-            self.refresh_redactor();
+            // The store was locked at the start and opened since.
+            self.learn_values();
         }
         if let Some(entry) = &handled.entry {
             self.journal.write_changed_by(entry, changer);
@@ -198,22 +202,10 @@ impl SecretGateway {
         handled.response
     }
 
-    /// A save, a replace, a delete, or a reset changes which values the
-    /// office must replace. A read does not, unless the store was locked at
-    /// the start and opened since.
-    fn value_set_changed(&self, cause: &str) -> bool {
-        match cause {
-            "saved" | "replaced" | "deleted" | "reset" => true,
-            "read" => self.redactor.knows_no_value(),
-            _ => false,
-        }
-    }
-
     /// Gives the redactor the values that open now (FR-012).
-    fn refresh_redactor(&self) {
-        match self.service.open_all() {
-            Ok(values) => self.redactor.replace_all(values),
-            Err(error) => self.alerts.report_disk_failure(&error.to_string()),
+    fn learn_values(&self) {
+        if let Err(error) = self.service.learn_values() {
+            self.alerts.report_disk_failure(&error.to_string());
         }
     }
 

@@ -157,7 +157,7 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
     for (index, team) in document.teams.iter().enumerate() {
         let record = format!("teams[{index}]");
         resolve_optional(&record, "project", team.project.as_deref(), &refs.projects)?;
-        resolve_optional(&record, "lead", Some(&team.lead), &refs.agents)?;
+        resolve_optional(&record, "lead", team.lead.as_deref(), &refs.agents)?;
         for member in &team.members {
             resolve_optional(&record, "members", Some(member), &refs.agents)?;
         }

@@ -307,6 +307,7 @@
     void panel.sweep.watch();
     void panel.sleep.watch();
     void panel.secrets.watch();
+    void panel.ceoGuide.watch();
     void panel.temps.watch();
     void panel.schedules.watch();
     void panel.needsYou.watch();

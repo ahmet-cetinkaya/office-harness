@@ -7,13 +7,13 @@ use uuid::Uuid;
 
 use crate::value_objects::TeamName;
 
-/// A team: a name, an optional project, and exactly one lead (FR-002).
+/// A team: a name, an optional project, and at most one lead (FR-002, 0098).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Team {
     id: TeamId,
     name: TeamName,
     project_id: Option<ProjectId>,
-    lead_agent_id: AgentId,
+    lead_agent_id: Option<AgentId>,
     created_at: Timestamp,
 }
 
@@ -55,14 +55,14 @@ impl Team {
     pub fn new(
         name: TeamName,
         project_id: Option<ProjectId>,
-        lead_agent_id: AgentId,
+        lead_agent_id: impl Into<Option<AgentId>>,
         created_at: Timestamp,
     ) -> Self {
         Self {
             id: TeamId::generate(),
             name,
             project_id,
-            lead_agent_id,
+            lead_agent_id: lead_agent_id.into(),
             created_at,
         }
     }
@@ -73,14 +73,14 @@ impl Team {
         id: TeamId,
         name: TeamName,
         project_id: Option<ProjectId>,
-        lead_agent_id: AgentId,
+        lead_agent_id: impl Into<Option<AgentId>>,
         created_at: Timestamp,
     ) -> Self {
         Self {
             id,
             name,
             project_id,
-            lead_agent_id,
+            lead_agent_id: lead_agent_id.into(),
             created_at,
         }
     }
@@ -101,7 +101,7 @@ impl Team {
     }
 
     #[must_use]
-    pub fn lead_agent_id(&self) -> AgentId {
+    pub fn lead_agent_id(&self) -> Option<AgentId> {
         self.lead_agent_id
     }
 

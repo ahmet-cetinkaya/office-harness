@@ -185,7 +185,7 @@ fn a_new_lead_is_created_and_leads_the_saved_team() {
         .expect("team");
 
     let made = locked(&creator.made).clone();
-    assert_eq!(made, vec![team.lead_agent_id()]);
+    assert_eq!(made, vec![team.lead_agent_id().expect("a lead")]);
     assert_eq!(store.saved(), vec![team]);
     assert_eq!(*locked(&creator.removed), Vec::<AgentId>::new());
 }

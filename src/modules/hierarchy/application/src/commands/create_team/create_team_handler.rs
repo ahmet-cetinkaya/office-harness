@@ -8,7 +8,7 @@ use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::{ArchiveStore, HierarchyStore};
-use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, TeamClock};
+use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, KnownProjects, TeamClock};
 
 /// What `team.create` carries.
 #[derive(Debug, Clone)]
@@ -37,6 +37,9 @@ pub struct CreateTeamHandler {
     /// Where the archived agents are read, so an archived agent does not
     /// become the lead of a second team (0044 D2).
     archive: Option<Arc<dyn ArchiveStore>>,
+    /// Where the project of a team without a lead is checked; with a lead,
+    /// the create of the lead checks it.
+    projects: Option<Arc<dyn KnownProjects>>,
 }
 
 impl CreateTeamHandler {
@@ -47,6 +50,7 @@ impl CreateTeamHandler {
             clock,
             creator: None,
             archive: None,
+            projects: None,
         }
     }
 
@@ -54,6 +58,13 @@ impl CreateTeamHandler {
     #[must_use]
     pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
         self.archive = Some(archive);
+        self
+    }
+
+    /// Attaches the projects, which a team without a lead is checked against.
+    #[must_use]
+    pub fn with_projects(mut self, projects: Arc<dyn KnownProjects>) -> Self {
+        self.projects = Some(projects);
         self
     }
 
@@ -84,7 +95,7 @@ impl CreateTeamHandler {
         let snapshot = self.store.snapshot()?;
         // The lead is checked against the current tree first, so a refusal
         // writes nothing.
-        let placement = lead_placement(&team);
+        let placement = lead_placement(&team, request.lead_agent_id);
         check_placement(&snapshot.rows, placement)
             .map_err(HierarchyApplicationError::from_place)?;
         let parent = resolved_parent(&snapshot.rows, placement);
@@ -110,14 +121,12 @@ impl CreateTeamHandler {
         })?;
         let name = self.free_name(&request.name)?;
         // The lead does not exist yet, so the check uses a stand-in id.
-        let stand_in = Team::new(
-            name,
-            request.project_id,
-            AgentId::generate(),
-            self.clock.now(),
-        );
-        check_placement(&self.store.snapshot()?.rows, lead_placement(&stand_in))
-            .map_err(HierarchyApplicationError::from_place)?;
+        let stand_in = Team::new(name, request.project_id, None, self.clock.now());
+        check_placement(
+            &self.store.snapshot()?.rows,
+            lead_placement(&stand_in, AgentId::generate()),
+        )
+        .map_err(HierarchyApplicationError::from_place)?;
         let lead_agent_id = creator
             .create(request.lead)
             .map_err(CreatorError::into_application)?;
@@ -127,6 +136,49 @@ impl CreateTeamHandler {
             lead_agent_id,
         })
         .map_err(|failure| remove_lead(creator.as_ref(), lead_agent_id, failure))
+    }
+
+    /// Creates a team without a lead (0098); a lead and members are added
+    /// after it.
+    ///
+    /// # Errors
+    /// `Invalid` for a bad name, `Conflict` for a taken one, `NotFound` for a
+    /// project that does not exist, and `Storage` when a read or the write
+    /// fails.
+    pub fn handle_without_lead(
+        &self,
+        name: &str,
+        project_id: Option<ProjectId>,
+    ) -> Result<Team, HierarchyApplicationError> {
+        let exclusion = self.store.tree_exclusion();
+        let name = self.free_name(name)?;
+        self.require_known_project(project_id)?;
+        let team = Team::new(name, project_id, None, self.clock.now());
+        self.store
+            .save_team_and_place_lead_held(&exclusion, &team, None)?;
+        Ok(team)
+    }
+
+    fn require_known_project(
+        &self,
+        project_id: Option<ProjectId>,
+    ) -> Result<(), HierarchyApplicationError> {
+        let Some(project_id) = project_id else {
+            return Ok(());
+        };
+        let projects = self.projects.as_ref().ok_or_else(|| {
+            HierarchyApplicationError::Storage("no project list is attached".to_owned())
+        })?;
+        if projects
+            .exists(project_id)
+            .map_err(HierarchyApplicationError::Storage)?
+        {
+            Ok(())
+        } else {
+            Err(HierarchyApplicationError::NotFound(
+                "the project does not exist".to_owned(),
+            ))
+        }
     }
 
     fn refuse_archived_lead(
@@ -159,9 +211,9 @@ impl CreateTeamHandler {
 }
 
 /// The place a team's lead takes: under the CEO, leading this team.
-fn lead_placement(team: &Team) -> Placement {
+fn lead_placement(team: &Team, lead_agent_id: AgentId) -> Placement {
     Placement {
-        agent_id: team.lead_agent_id(),
+        agent_id: lead_agent_id,
         role: Role::Lead,
         parent_agent_id: None,
         team_id: Some(team.id()),

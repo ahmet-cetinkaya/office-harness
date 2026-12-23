@@ -198,10 +198,11 @@ impl ArchiveStore for MemoryOffice {
                 row,
                 set_id: write.set_id,
             }));
-        let (archived_teams, active_teams): (Vec<Team>, Vec<Team>) = tree
-            .teams
-            .drain(..)
-            .partition(|team| write.agent_ids.contains(&team.lead_agent_id()));
+        let (archived_teams, active_teams): (Vec<Team>, Vec<Team>) =
+            tree.teams.drain(..).partition(|team| {
+                team.lead_agent_id()
+                    .is_some_and(|lead| write.agent_ids.contains(&lead))
+            });
         tree.teams = active_teams;
         archived.teams.extend(archived_teams);
         locked(&self.holds).extend(write.kept_holds.iter().cloned());

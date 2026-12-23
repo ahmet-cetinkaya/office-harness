@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { hasPersona, personaProblem } from "../models/persona";
+  import { personaProblem } from "../models/persona";
   import type { FailureText } from "../state/office-controller";
   import PersonaField from "./persona-field.svelte";
 
@@ -52,10 +52,14 @@
     event.preventDefault();
     const problem = personaProblem(draft);
     isRuleFailure = problem !== null;
-    failure = problem ?? (await onsave(draft));
+    const sent = draft;
+    failure = problem ?? (await onsave(sent));
     if (failure !== null) return;
-    draft = hasPersona(draft) ? draft : "";
-    baseline = draft;
+    // The office can store another text than the typed one: a secret value
+    // becomes its placeholder, and a blank text none (0096/FR-003).
+    baseline = persona ?? "";
+    // What the person typed while the save ran stays in the field.
+    if (draft === sent) draft = baseline;
   }
 </script>
 

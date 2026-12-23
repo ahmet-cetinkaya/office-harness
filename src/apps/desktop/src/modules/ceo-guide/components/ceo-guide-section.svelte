@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { FIELD_CLASS } from "$shared/ui/field-class";
+  import SecretPlaceholderNote from "$shared/ui/secret-placeholder-note.svelte";
   import SettingsCard from "$shared/ui/settings-card.svelte";
   import {
     countText,
@@ -131,6 +132,7 @@
         value={isEditing ? snapshot.draft : view.text}
         oninput={(event) => controller.changeDraft(event.currentTarget.value)}
         class={`${FIELD_CLASS} w-full resize-y whitespace-pre-wrap`}></textarea>
+      <SecretPlaceholderNote text={isEditing ? snapshot.draft : view.text} />
       {#if isEditing}
         <p id={COUNT_ID} class="text-xs text-mut">
           {countText(snapshot.draft)}
