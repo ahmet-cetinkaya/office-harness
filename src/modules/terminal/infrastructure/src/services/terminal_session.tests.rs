@@ -148,15 +148,18 @@ impl RecordedEvents {
     }
 
     fn wait_for(&self, count: usize) {
-        let started = Instant::now();
-        while self.all().len() < count {
-            assert!(
-                started.elapsed() < WAIT_LIMIT,
-                "timed out waiting for {count} events: {:?}",
-                self.all()
-            );
-            thread::sleep(MIN_MONITOR_TICK);
-        }
+        wait_until(&format!("{count} events"), || self.all().len() >= count);
+    }
+}
+
+fn wait_until(what: &str, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(
+            started.elapsed() < WAIT_LIMIT,
+            "timed out waiting for {what}"
+        );
+        thread::sleep(MIN_MONITOR_TICK);
     }
 }
 
@@ -173,8 +176,7 @@ fn output_store_in(folder: &TempDir, agent_id: AgentId) -> OutputStore {
 }
 
 /// A session whose reader stands still once it answers a query of the child,
-/// because the child takes no input until
-/// `input_hold` is gone.
+/// because the child takes no input until `input_hold` is gone.
 struct HeldReader {
     session: Arc<TerminalSession>,
     events: Arc<RecordedEvents>,
@@ -228,15 +230,18 @@ impl HeldReader {
         }
     }
 
-    /// The events after `output`, which holds the reader until the next
-    /// quiet period was decided and reported.
-    fn events_after(mut self, output: &'static [u8]) -> Vec<TerminalEvent> {
+    /// The events after `output`, at least `count`. The output holds the
+    /// reader until the next quiet period was decided and reported.
+    fn events_after(mut self, output: &'static [u8], count: usize) -> Vec<TerminalEvent> {
         let known = self.events.all().len();
         self.output.send(output).expect("sent");
         self.events.wait_for(known + 1);
+        wait_until("the quiet period", || {
+            locked(&self.session.core).quiet_reported
+        });
         thread::sleep(NOTHING_MORE_WAIT);
-        assert!(locked(&self.session.core).quiet_reported);
         self.input_hold = None;
+        self.events.wait_for(known + count);
         thread::sleep(NOTHING_MORE_WAIT);
         self.events.all().split_off(known)
     }
@@ -248,7 +253,7 @@ impl HeldReader {
 // to end it.
 #[test]
 fn a_quiet_period_is_reported_after_the_output_before_it_while_the_reader_is_held() {
-    let events = HeldReader::after_typing().events_after(TEXT_WITH_A_QUERY);
+    let events = HeldReader::after_typing().events_after(TEXT_WITH_A_QUERY, 2);
 
     assert_eq!(
         events,
@@ -258,7 +263,7 @@ fn a_quiet_period_is_reported_after_the_output_before_it_while_the_reader_is_hel
 
 #[test]
 fn a_question_is_reported_after_the_output_that_shows_it_while_the_reader_is_held() {
-    let events = HeldReader::after_typing().events_after(QUESTION_WITH_A_QUERY);
+    let events = HeldReader::after_typing().events_after(QUESTION_WITH_A_QUERY, 3);
 
     assert_eq!(
         events,
