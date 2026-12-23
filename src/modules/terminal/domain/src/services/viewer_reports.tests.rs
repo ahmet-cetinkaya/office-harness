@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::is_typing;
+use super::{is_typing, viewer_report_length, without_reports};
+
+fn without_viewer_reports(input: &[u8]) -> Vec<u8> {
+    without_reports(input, viewer_report_length)
+}
 
 #[test]
 fn focus_changes_and_pointer_moves_are_not_typing() {
@@ -45,4 +49,28 @@ fn cut_or_unknown_answers_are_typing() {
     assert!(is_typing(b"\x1b[c"));
     assert!(is_typing(b"\x1b[>1$y"));
     assert!(is_typing(b"\x1b[?1;2cx"));
+}
+
+#[test]
+fn only_the_typed_bytes_are_left_without_the_reports() {
+    assert_eq!(
+        without_viewer_reports(b"\x1b]11;rgb:0000/0000/0000\x07a\x1b[I\r"),
+        b"a\r"
+    );
+    assert_eq!(without_viewer_reports(b"\x1b[?2004;2$y"), b"");
+}
+
+#[test]
+fn a_status_string_answer_is_not_typing() {
+    assert!(!is_typing(b"\x1bP1$r0m\x1b\\"));
+    assert!(!is_typing(b"\x1bP1$r61;1\"p\x1b\\\x1bP1$r2 q\x1b\\"));
+    assert!(!is_typing(b"\x1bP0$r\x1b\\"));
+    assert!(is_typing(b"\x1bP1$rsome words\x1b\\"));
+    assert!(is_typing(b"\x1bP1$r0m"));
+}
+
+#[test]
+fn a_colour_answer_holds_only_a_colour_value() {
+    assert!(is_typing(b"\x1b]11;rgb:delete the folder\x07"));
+    assert!(is_typing(b"\x1b];rgb:ffff\x07"));
 }

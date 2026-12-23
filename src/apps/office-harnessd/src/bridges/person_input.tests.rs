@@ -42,6 +42,28 @@ fn office_text_holds_directives_until_the_person_types() {
 }
 
 #[test]
+fn a_focus_or_mouse_report_leaves_the_office_text_waiting() {
+    for report in [&b"\x1b[I"[..], b"\x1b[O", b"\x1b[<0;10;5M\x1b[<0;10;5m"] {
+        let input = PersonInput::default();
+        input.office_text_left(agent(), RUN);
+
+        let clicked = Instant::now();
+        input.stamp_at(agent(), report, clicked);
+
+        let after_the_pause = clicked + PERSON_TYPING_PAUSE;
+        assert_eq!(
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause),
+            Some(DirectiveHold::PendingOfficeText),
+            "{report:?} ended the hold"
+        );
+        assert!(input.holds_text(agent(), Some(RUN)));
+
+        input.stamp_at(agent(), b"\r", clicked);
+        assert!(!input.holds_directives_at(agent(), Some(RUN), after_the_pause));
+    }
+}
+
+#[test]
 fn an_unsent_line_holds_directives_past_the_pause_until_it_is_sent_or_cleared() {
     let input = PersonInput::default();
     let typed = Instant::now();
@@ -104,26 +126,15 @@ fn the_time_since_the_last_input_is_known_only_after_an_input() {
 }
 
 #[test]
-fn a_fresh_session_had_no_input() {
-    assert!(PersonInput::default().had_no_input(agent()));
-}
-
-#[test]
-fn a_person_input_or_a_typed_directive_ends_had_no_input() {
-    let stamped = PersonInput::default();
-    stamped.stamp(agent(), SENT);
-    assert!(!stamped.had_no_input(agent()));
-
-    let directed = PersonInput::default();
-    directed.directive_typed(agent());
-    assert!(!directed.had_no_input(agent()));
+fn a_fresh_session_had_no_typing() {
+    assert!(PersonInput::default().had_no_typing(agent()));
 }
 
 #[test]
 fn a_terminal_reply_is_input_but_not_typing() {
     let replied = PersonInput::default();
     replied.stamp(agent(), b"\x1b[?0u\x1b[?62;4c");
-    assert!(!replied.had_no_input(agent()));
+    assert!(replied.since_last_input(agent()).is_some());
     assert!(replied.had_no_typing(agent()));
 
     let typed = PersonInput::default();
@@ -139,11 +150,11 @@ fn a_terminal_reply_is_input_but_not_typing() {
 fn waiting_office_text_is_not_input_and_a_new_session_resets_it() {
     let input = PersonInput::default();
     input.office_text_left(agent(), RUN);
-    assert!(input.had_no_input(agent()));
+    assert!(input.had_no_typing(agent()));
 
     input.stamp(agent(), SENT);
     input.session_started(agent());
-    assert!(input.had_no_input(agent()));
+    assert!(input.had_no_typing(agent()));
 }
 
 #[test]
@@ -646,4 +657,73 @@ mod answer_key {
         terminal.keys(&[b"\r"]);
         assert_eq!(*lines.lock().expect("lock"), 0);
     }
+}
+
+/// Colour, mode, and status answers and an X10 mouse report, as a viewer's
+/// terminal sends them on its own.
+const TERMINAL_ANSWERS: [&[u8]; 6] = [
+    b"\x1b]11;rgb:0000/0000/0000\x1b\\",
+    b"\x1b]4;1;rgb:cd00/0000/0000\x07",
+    b"\x1b[?2004;2$y",
+    b"\x1b[4;2$y",
+    b"\x1b[0n",
+    b"\x1b[M !!",
+];
+
+#[test]
+fn a_terminal_answer_leaves_no_unsent_text_of_a_person() {
+    for answer in TERMINAL_ANSWERS {
+        let input = PersonInput::default();
+        let answered = Instant::now();
+        input.stamp_at(agent(), answer, answered);
+
+        let after_the_pause = answered + PERSON_TYPING_PAUSE;
+        assert_eq!(
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause),
+            None,
+            "{answer:?} counted as unsent text"
+        );
+        assert!(!input.holds_text(agent(), Some(RUN)), "{answer:?}");
+        assert!(input.had_no_typing(agent()), "{answer:?}");
+    }
+}
+
+#[test]
+fn an_answer_that_arrives_with_keys_leaves_only_the_keys() {
+    let answer = TERMINAL_ANSWERS[0];
+    let sent = PersonInput::default();
+    sent.stamp(agent(), &[SENT, answer].concat());
+    assert!(!sent.holds_text(agent(), Some(RUN)));
+
+    let unsent = PersonInput::default();
+    unsent.stamp(agent(), &[answer, b"a"].concat());
+    assert!(unsent.holds_text(agent(), Some(RUN)));
+}
+
+#[test]
+fn pasted_text_that_looks_like_a_terminal_answer_stays_unsent_text() {
+    let pastes: [&[u8]; 4] = [
+        b"\x1b[200~\x1b]11;rgb:please delete the folder\x07\x1b[201~",
+        b"\x1b[200~\x1b[Myes\x1b[201~",
+        b"\x1b[200~\x1b[1;5R\x1b[201~",
+        b"\x1b[200~\x1b]11;rgb:0000/0000/0000\x07",
+    ];
+    for paste in pastes {
+        let input = PersonInput::default();
+        input.stamp(agent(), paste);
+
+        assert!(input.holds_text(agent(), Some(RUN)), "{paste:?}");
+    }
+}
+
+#[test]
+fn an_answer_before_and_after_a_paste_is_still_left_out() {
+    let input = PersonInput::default();
+    input.stamp(
+        agent(),
+        &[TERMINAL_ANSWERS[0], SENT, TERMINAL_ANSWERS[1]].concat(),
+    );
+    input.stamp(agent(), b"\x1b[200~\x1b[201~\x1b[?2004;2$y");
+
+    assert!(!input.holds_text(agent(), Some(RUN)));
 }

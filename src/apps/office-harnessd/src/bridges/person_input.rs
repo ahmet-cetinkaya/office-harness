@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use kernel::AgentId;
 use terminal_application::common::models::{RunId, ScreenQuestion};
-use terminal_domain::services::{InputDraft, QuestionKeys, SentLine, is_typing};
+use terminal_domain::services::{
+    InputDraft, QuestionKeys, SentLine, viewer_report_length, without_reports,
+};
 
 use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
@@ -220,9 +222,10 @@ impl PersonInput {
         }
     }
 
-    /// A person's input reached the terminal: it updates their unsent text,
-    /// and it ends the wait of any office text, since the person has seen
-    /// the terminal.
+    /// An input reached the terminal: it updates the person's unsent text.
+    /// Only a key or a paste of the person ends the wait of office text; a
+    /// report that the terminal sends on its own, such as a focus report at
+    /// a click, leaves that text at the input line (0012/FR-002).
     pub fn stamp(&self, agent_id: AgentId, bytes: &[u8]) {
         self.stamp_at(agent_id, bytes, Instant::now());
     }
@@ -230,7 +233,10 @@ impl PersonInput {
     fn stamp_at(&self, agent_id: AgentId, bytes: &[u8], at: Instant) {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
-        let typed_by_person = is_person_input(bytes);
+        // The terminal's own replies are no text at the input line, so the
+        // unsent text is read from the person's bytes alone.
+        let keys = person_bytes(bytes);
+        let typed_by_person = !keys.is_empty();
         self.settle_answer(agent_id);
         let question = typed_by_person
             .then(|| self.open_question(agent_id))
@@ -239,11 +245,12 @@ impl PersonInput {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
+            let office_text_waited = terminal.pending_office_text.is_some();
             if typed_by_person {
                 terminal.last_person_typing = Some(at);
+                terminal.pending_office_text = None;
             }
-            let office_text_waited = terminal.pending_office_text.take().is_some();
-            match terminal.read_input(bytes, question) {
+            match terminal.read_input(&keys, question) {
                 SentLine::WithText => true,
                 SentLine::Empty => office_text_waited,
                 SentLine::Nothing => false,
@@ -297,7 +304,7 @@ impl PersonInput {
     }
 
     /// The office typed text without Enter into `run`, which waits for the
-    /// person until their next input or the run's end.
+    /// person until their next key or paste, or the run's end.
     pub fn office_text_left(&self, agent_id: AgentId, run: RunId) {
         self.waits.wait_end(agent_id);
         self.locked()
@@ -316,21 +323,11 @@ impl PersonInput {
         }
     }
 
-    /// True when, since the agent's session started, no person's input
-    /// reached its terminal and the office typed no directive into it. Office
-    /// text that waits there (the startup prompt) is not input: a task joins
-    /// it (0052 D5).
-    #[must_use]
-    pub fn had_no_input(&self, agent_id: AgentId) -> bool {
-        self.locked().get(&agent_id).is_none_or(|terminal| {
-            terminal.last_input.is_none() && terminal.last_directive.is_none()
-        })
-    }
-
     /// True when, since the agent's session started, no person typed or
     /// pasted into its terminal and the office typed no directive into it.
-    /// Unlike `had_no_input`, the terminal's own replies to the program's
-    /// queries do not count.
+    /// The terminal's own replies to the program's queries do not count, and
+    /// office text that waits there (the startup prompt) is not input: a task
+    /// joins it (0052 D5).
     #[must_use]
     pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
         self.locked().get(&agent_id).is_none_or(|terminal| {
@@ -411,27 +408,21 @@ impl PersonInput {
     }
 }
 
-/// What a person typed or pasted, for the question hold: a terminal's own
-/// replies are not that. The replies that `is_typing` counts as typing are
-/// left out here too: a cursor position report (a person's Ctrl+F3 sends the
-/// same bytes, so the hold only ends later for it), and the answers to the
-/// kitty keyboard query and the color scheme report that Pi asks for.
-fn is_person_input(bytes: &[u8]) -> bool {
-    let mut kept = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if let Some(length) = terminal_report_length(&bytes[index..]) {
-            index += length;
-        } else {
-            kept.push(bytes[index]);
-            index += 1;
-        }
-    }
-    is_typing(&kept)
+/// What a person typed or pasted of an input, the one judge of that: a
+/// terminal's own replies are not that. The replies that `is_typing` counts
+/// as typing are left out here too: a cursor position report (a person's
+/// Ctrl+F3 sends the same bytes and edits no text), the status report, and
+/// the answers to the kitty keyboard query and the color scheme report that
+/// Pi asks for.
+fn person_bytes(bytes: &[u8]) -> Vec<u8> {
+    without_reports(bytes, |input| {
+        terminal_report_length(input).or_else(|| viewer_report_length(input))
+    })
 }
 
 /// The length of the report at the start of `input`: `ESC [ row ; column R`,
-/// or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
+/// `ESC [ 0 n`
+/// (status), or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
 /// scheme).
 fn terminal_report_length(input: &[u8]) -> Option<usize> {
     let body = input.strip_prefix(b"\x1b[")?;
@@ -445,6 +436,7 @@ fn terminal_report_length(input: &[u8]) -> Option<usize> {
     let is_report = match (private, body[numbers_end]) {
         (true, b'u' | b'n') => numbers_end > 0,
         (false, b'R') => body[..numbers_end].split(|byte| *byte == b';').count() == 2,
+        (false, b'n') => &body[..numbers_end] == b"0",
         _ => false,
     };
     is_report.then_some(input.len() - body.len() + numbers_end + 1)
