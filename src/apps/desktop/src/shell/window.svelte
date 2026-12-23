@@ -14,7 +14,7 @@
     type ReferenceDraft,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
-  import type { Agent } from "../modules/agent";
+  import { startsInProjectFolder, type Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { TrayStore } from "../modules/references";
@@ -300,7 +300,11 @@
     focusMiddleHeading();
   }
 
+  // Null for an agent that starts in the folder of its project: its file view
+  // knows the folder of the running session, which may be an older one of the
+  // project (0097/FR-002).
   function projectFolderOf(agent: Agent): string | null {
+    if (startsInProjectFolder(agent)) return null;
     return (
       office.projects.find((project) => project.id === agent.project_id)
         ?.folder ?? null

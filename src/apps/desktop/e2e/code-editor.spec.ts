@@ -134,14 +134,34 @@ test.describe("Open with editor (0043)", () => {
     expect(await editorCalls(page)).toEqual([]);
   });
 
-  test("opens the project folder of the agent", async ({ page }) => {
-    const files = await openFiles(page, { codeEditor: "zed" }, "project-site");
+  test("opens the project folder for an agent with its own folder", async ({
+    page,
+  }) => {
+    const withOwnFolder = {
+      ...agent("project-site"),
+      working_folder: AGENT_ROOT,
+    };
+    const files = await openFiles(
+      page,
+      { codeEditor: "zed", agents: [withOwnFolder] },
+      "project-site",
+    );
     await files.getByRole("button", { name: "Open with editor" }).click();
     await expect(
       files.getByText("The folder opened in the code editor."),
     ).toBeVisible();
     expect(await editorCalls(page)).toEqual([{ folder: PROJECT_FOLDER }]);
     await expectNoSeriousViolations(page);
+  });
+
+  test("opens the shown folder for an agent that starts in the project folder", async ({
+    page,
+  }) => {
+    // The session started before the project got its folder of now (0097).
+    const files = await openFiles(page, { codeEditor: "zed" }, "project-site");
+    await expect(files.getByText(AGENT_ROOT)).toBeVisible();
+    await files.getByRole("button", { name: "Open with editor" }).click();
+    expect(await editorCalls(page)).toEqual([{ folder: AGENT_ROOT }]);
   });
 
   test("opens the agent's folder when it has no project", async ({ page }) => {

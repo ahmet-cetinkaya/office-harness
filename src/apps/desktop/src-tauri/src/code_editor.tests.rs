@@ -81,7 +81,7 @@ fn a_network_folder_is_refused_even_when_the_office_knows_it() {
 }
 
 #[test]
-fn the_office_folders_are_the_project_working_and_worktree_folders() {
+fn the_office_folders_are_the_project_working_worktree_and_running_session_folders() {
     let projects = json!([{ "id": "p1", "folder": "/work/project" }]);
     let agents = json!([
         { "id": "a1", "working_folder": "/work/agent", "worktree": null },
@@ -90,6 +90,8 @@ fn the_office_folders_are_the_project_working_and_worktree_folders() {
             "working_folder": null,
             "worktree": { "folder": "/work/worktree" },
         },
+        { "id": "a3", "working_folder": null, "session_folder": "/work/before" },
+        { "id": "a4", "working_folder": null, "session_folder": null },
     ]);
     assert_eq!(
         office_folders(&projects, &agents),
@@ -97,6 +99,7 @@ fn the_office_folders_are_the_project_working_and_worktree_folders() {
             PathBuf::from("/work/project"),
             PathBuf::from("/work/agent"),
             PathBuf::from("/work/worktree"),
+            PathBuf::from("/work/before"),
         ]
     );
     assert_eq!(
