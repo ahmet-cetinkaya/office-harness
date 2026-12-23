@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use hierarchy_domain::entities::{Team, TeamId};
-use hierarchy_domain::{Placement, Role, check_placement, resolved_parent};
+use hierarchy_domain::{Placement, Role, check_placement, parent_in_team, resolved_parent};
 use kernel::AgentId;
 
+use crate::commands::place_change::place_and_record;
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeExclusion};
-use crate::common::ports::{AgentCreator, AgentSeed, CreatorError};
+use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, PlaceChangeJournal};
 
 /// Why a project that differs from the team's is refused (A6).
 const PROJECT_IS_TEAMS_MESSAGE: &str =
@@ -33,6 +34,8 @@ pub struct CreateRoleAgentHandler {
     /// Where the archived teams are read, so a lead is not placed over the
     /// archived team of another lead (0044 D2).
     archive: Option<Arc<dyn ArchiveStore>>,
+    /// Where the members that an arriving lead takes over are recorded.
+    journal: Option<Arc<dyn PlaceChangeJournal>>,
 }
 
 impl CreateRoleAgentHandler {
@@ -42,6 +45,7 @@ impl CreateRoleAgentHandler {
             store,
             creator,
             archive: None,
+            journal: None,
         }
     }
 
@@ -50,6 +54,13 @@ impl CreateRoleAgentHandler {
     #[must_use]
     pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
         self.archive = Some(archive);
+        self
+    }
+
+    /// Attaches the record of the members that an arriving lead takes over.
+    #[must_use]
+    pub fn with_journal(mut self, journal: Arc<dyn PlaceChangeJournal>) -> Self {
+        self.journal = Some(journal);
         self
     }
 
@@ -74,23 +85,32 @@ impl CreateRoleAgentHandler {
         _tree: &TreeExclusion<'_>,
     ) -> Result<AgentId, HierarchyApplicationError> {
         let snapshot = self.store.snapshot()?;
-        if request.role == Role::Lead {
+        // A member named by its team takes the parent that the team gives
+        // (0098); one named by its parent takes the parent's team (A6), which
+        // wins over whatever team the caller sent.
+        let joins_by_team = request.role == Role::Member
+            && request.parent_agent_id.is_none()
+            && request.team_id.is_some();
+        if request.role == Role::Lead || joins_by_team {
             self.require_active_team(request.team_id, &snapshot.teams)?;
         }
-        // A member's team is its lead's team (A6); the lead's team wins over
-        // whatever the caller sent. This is the check half of the place use
-        // case, before anything is created.
-        let team_id = match request.role {
-            Role::Member => member_team(&snapshot.rows, request.parent_agent_id)?,
-            other => request.team_id.filter(|_| other == Role::Lead),
+        let parent_agent_id = match request.team_id {
+            Some(team_id) if joins_by_team => parent_in_team(&snapshot.rows, team_id),
+            _ => request.parent_agent_id,
         };
+        let team_id = match request.role {
+            Role::Member if !joins_by_team => member_team(&snapshot.rows, parent_agent_id)?,
+            Role::Member | Role::Lead => request.team_id,
+            Role::Ceo => None,
+        };
+        refuse_temp_without_lead(&request.seed, &snapshot.teams, team_id)?;
         // The place is refused before anything is created, so a refused
         // create leaves no agent behind. The agent does not exist yet and
         // cannot collide with a row, so the check's id is a stand-in.
         let placement = Placement {
             agent_id: AgentId::generate(),
             role: request.role,
-            parent_agent_id: request.parent_agent_id,
+            parent_agent_id,
             team_id,
         };
         check_placement(&snapshot.rows, placement)
@@ -100,9 +120,11 @@ impl CreateRoleAgentHandler {
             .creator
             .create(seed)
             .map_err(CreatorError::into_application)?;
-        match self.store.place_agent(
+        match place_and_record(
+            self.store.as_ref(),
+            self.journal.as_deref(),
             agent_id,
-            Some(request.role),
+            request.role,
             resolved_parent(
                 &snapshot.rows,
                 Placement {
@@ -175,6 +197,24 @@ impl CreateRoleAgentHandler {
         }
         placing
     }
+}
+
+/// A temp needs a lead in its team: it would end under the CEO, where its end
+/// could take the team or its members with it (0098).
+fn refuse_temp_without_lead(
+    seed: &AgentSeed,
+    teams: &[Team],
+    team_id: Option<TeamId>,
+) -> Result<(), HierarchyApplicationError> {
+    let joins_team_without_lead = teams
+        .iter()
+        .any(|team| Some(team.id()) == team_id && team.lead_agent_id().is_none());
+    if seed.temp.is_some() && joins_team_without_lead {
+        return Err(HierarchyApplicationError::Refused(
+            "a temp cannot join a team without a lead; add a lead first".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// The seed with its team's project, when the team has one: a member's or

@@ -29,5 +29,6 @@ export function deskActionRow(desk: Desk, floor: Floor): DeskActionRow {
     agent: desk.agent,
     place: placeOf(desk, floor),
     archive: null,
+    hasNoLead: false,
   };
 }

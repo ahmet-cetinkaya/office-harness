@@ -14,7 +14,7 @@ use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_domain::{
     AgentAction, HierarchyError, Hold, ReportKind, ReportReceiver, Role, TeamId, TreeRow,
-    check_descendant, is_descendant_of, report_receiver,
+    check_descendant, is_descendant_of, lead_in_team, report_receiver,
 };
 use kernel::{Actor, AgentId, TextRedactor, visible_text};
 use serde_json::{Value, json};
@@ -28,7 +28,8 @@ use super::agent_definitions::{
 };
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
-use super::agent_structure::{answer_structure_request, is_structure_request};
+use super::agent_structure::{SWITCH_OFF_REFUSAL, answer_structure_request, is_structure_request};
+use super::agent_structure_changes::{LeadArrival, teams_without_lead};
 use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
@@ -746,6 +747,63 @@ async fn answer_whoami(state: &ServerState, grant: &AgentGrant, request: &Reques
     }
 }
 
+/// Whether the target sits in the caller's subtree, the fields that the
+/// request keeps or why it is refused, and the tree that both were read from.
+type GatedFields = (
+    bool,
+    Result<serde_json::Map<String, Value>, (ErrorCode, String)>,
+    Vec<TreeRow>,
+);
+
+/// Reads the tree once and judges the target and the fields of an office
+/// request against it.
+///
+/// # Errors
+/// The failure, journaled, of a tree that could not be read.
+async fn gated_fields(
+    state: &ServerState,
+    request: &Request,
+    caller: AgentId,
+    target: AgentId,
+) -> Result<GatedFields, Response> {
+    // The gates run on a fresh snapshot, on the blocking pool, before the
+    // gateway sees the request: an agent that names a stranger (as a target
+    // or as the parent of its create) reaches no use case at all (FR-008,
+    // FR-009), and a create's role must be one the caller's own place allows
+    // (A4). The caller itself is always inside its own subtree, placed or
+    // not — a member may create before it is placed, and the role rules then
+    // refuse what its place cannot pass. Past the self refusal above, a
+    // target equal to the caller is a create parent.
+    let tree_query = Arc::clone(&state.hierarchy_tree);
+    let kind = request.kind.clone();
+    let fields_in = request.fields.clone();
+    let inside = spawn_blocking(move || {
+        tree_query.store_snapshot().map(|rows| {
+            let target_ok = target == caller || check_descendant(&rows, caller, target).is_ok();
+            let fields = allowed_fields_of(&kind, &fields_in, caller, &rows);
+            (target_ok, fields, rows)
+        })
+    })
+    .await;
+    match inside {
+        Ok(Ok((target_ok, fields, rows))) => Ok((
+            target_ok,
+            fields.map_err(|(code, message)| (code, truncated(&message, MAX_REFUSAL_TEXT_CHARS))),
+            rows,
+        )),
+        Ok(Err(error)) => {
+            let message = truncated(&error.to_string(), MAX_REFUSAL_TEXT_CHARS);
+            journal_refusal(state, caller, &message);
+            Err(Response::failure(request.id, wire_code(&error), message))
+        }
+        Err(error) => {
+            let message = format!("the request task failed: {error}");
+            journal_refusal(state, caller, &message);
+            Err(Response::failure(request.id, ErrorCode::Internal, message))
+        }
+    }
+}
+
 /// Runs an office request (`agent.create`, `agent.start`, `agent.new_task`,
 /// `agent.stop`) from the caller's actor (0002, FR-008). Before anything
 /// runs, the request's own target must sit in the caller's subtree, checked
@@ -790,41 +848,9 @@ async fn answer_office_request(
     if let Some(response) = refuse_archived_target(state, caller, request, target).await {
         return response;
     }
-    // The gates run on a fresh snapshot, on the blocking pool, before the
-    // gateway sees the request: an agent that names a stranger (as a target
-    // or as the parent of its create) reaches no use case at all (FR-008,
-    // FR-009), and a create's role must be one the caller's own place allows
-    // (A4). The caller itself is always inside its own subtree, placed or
-    // not — a member may create before it is placed, and the role rules then
-    // refuse what its place cannot pass. Past the self refusal above, a
-    // target equal to the caller is a create parent.
-    let tree_query = Arc::clone(&state.hierarchy_tree);
-    let kind = request.kind.clone();
-    let fields_in = request.fields.clone();
-    let inside = spawn_blocking(move || {
-        tree_query.store_snapshot().map(|rows| {
-            let target_ok = target == caller || check_descendant(&rows, caller, target).is_ok();
-            let fields = allowed_fields_of(&kind, &fields_in, caller, &rows);
-            (target_ok, fields, rows)
-        })
-    })
-    .await;
-    let (descendant_ok, fields, rows) = match inside {
-        Ok(Ok((target_ok, fields, rows))) => (
-            target_ok,
-            fields.map_err(|(code, message)| (code, truncated(&message, MAX_REFUSAL_TEXT_CHARS))),
-            rows,
-        ),
-        Ok(Err(error)) => {
-            let message = truncated(&error.to_string(), MAX_REFUSAL_TEXT_CHARS);
-            journal_refusal(state, caller, &message);
-            return Response::failure(request.id, wire_code(&error), message);
-        }
-        Err(error) => {
-            let message = format!("the request task failed: {error}");
-            journal_refusal(state, caller, &message);
-            return Response::failure(request.id, ErrorCode::Internal, message);
-        }
+    let (descendant_ok, fields, rows) = match gated_fields(state, request, caller, target).await {
+        Ok(gated) => gated,
+        Err(response) => return response,
     };
     if !descendant_ok {
         return refuse_outside_subtree(state, caller, request);
@@ -836,15 +862,84 @@ async fn answer_office_request(
             return Response::failure(request.id, code, message);
         }
     };
+    if names_a_team(&fields) && !state.structure_agent_settings.agents_change_structure() {
+        return refuse(state, caller, request, SWITCH_OFF_REFUSAL.to_owned());
+    }
+    // The hold check reads the parent that the create really takes.
+    let target = parent_in_role(&fields).unwrap_or(target);
     let fields = match with_temp_choice(state, caller, request, fields).await {
         Ok(fields) => fields,
         Err(response) => return response,
     };
+    let arrival = match reserve_lead_arrival(state, caller, request, &fields, &rows).await {
+        Ok(arrival) => arrival,
+        Err(response) => return response,
+    };
     // The hold and the rate limits come last, after every 0002 rule, on the
     // same snapshot the rules read (spec A10).
-    if let Err(response) = guard_office_request(state, caller, request, target, rows).await {
+    if let Err(response) = guard_office_request(state, caller, request, target, rows.clone()).await
+    {
+        if let Some(arrival) = arrival {
+            arrival.cancel(state);
+        }
         return response;
     }
+    let response = forward_office_request(state, caller, request, fields).await;
+    if let Some(arrival) = arrival {
+        arrival.settle(state, caller, &rows, &response);
+    }
+    response
+}
+
+/// The slot of the structure limit that a create takes when its lead takes
+/// over members; `None` for every other request.
+///
+/// # Errors
+/// The answer to give: refused, or the teams could not be read.
+async fn reserve_lead_arrival(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    fields: &serde_json::Map<String, Value>,
+    rows: &[TreeRow],
+) -> Result<Option<LeadArrival>, Response> {
+    let Some(team) = team_of_new_lead(fields).filter(|team| {
+        rows.iter()
+            .any(|row| row.team_id == Some(*team) && row.role == Some(Role::Member))
+    }) else {
+        return Ok(None);
+    };
+    let team_name = match teams_without_lead(state).await {
+        Ok(mut teams) => teams.remove(&team),
+        Err(error) => {
+            journal_refusal(state, caller, &error);
+            return Err(Response::failure(request.id, ErrorCode::Internal, error));
+        }
+    };
+    match team_name {
+        Some(name) => LeadArrival::reserve(state, caller, request, name, rows)
+            .await
+            .map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The team that the checked `role` of a create makes a lead for.
+fn team_of_new_lead(fields: &serde_json::Map<String, Value>) -> Option<TeamId> {
+    let role = fields.get("role")?;
+    if role.get("kind")?.as_str()? != Role::Lead.as_str() {
+        return None;
+    }
+    TeamId::from_uuid_text(role.get("team_id")?.as_str()?)
+}
+
+/// Runs the checked request through the agent gateway as the caller.
+async fn forward_office_request(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    fields: serde_json::Map<String, Value>,
+) -> Response {
     let forwarded = Request {
         id: request.id,
         kind: request.kind.clone(),
@@ -1146,6 +1241,24 @@ fn allowed_fields_of(
     Ok(fields)
 }
 
+/// Whether the checked `role` of a create places the agent by a team: a lead,
+/// or a member of a team without one. Each changes the structure of the office
+/// (0098), unlike a member under a lead.
+fn names_a_team(fields: &serde_json::Map<String, Value>) -> bool {
+    fields
+        .get("role")
+        .is_some_and(|role| role.get("team_id").is_some())
+}
+
+/// The parent that the checked `role` of a create names.
+fn parent_in_role(fields: &serde_json::Map<String, Value>) -> Option<AgentId> {
+    fields
+        .get("role")
+        .and_then(|role| role.get("parent_agent_id"))
+        .and_then(Value::as_str)
+        .and_then(AgentId::from_uuid_text)
+}
+
 /// The fields the `role` object takes, and no others: a key outside this
 /// list is `invalid` before any place rule reads the role (the same closed
 /// allowlist the frame itself passes).
@@ -1233,6 +1346,21 @@ fn validated_place(
             "role.team_id is required for a lead; the team is the lead's place".to_owned(),
         ))?;
         return Ok((None, Some(team)));
+    }
+    // A CEO may name the team in place of the parent (0098). The lead of the
+    // team is then the parent, so its holds apply; a team without a lead is
+    // the CEO's own to fill.
+    if let Some(team) = team
+        && parent.is_none()
+        && caller_role == Some(Role::Ceo)
+    {
+        let Some(lead) = lead_in_team(rows, team) else {
+            return Ok((None, Some(team)));
+        };
+        if !is_descendant_of(rows, lead, caller) {
+            return Err((ErrorCode::Refused, PARENT_OUTSIDE_REFUSAL.to_owned()));
+        }
+        return Ok((Some(lead), None));
     }
     // A member's team is its lead's team (A6), so the caller names no team
     // for it; a named team would read as a place the lead does not give.

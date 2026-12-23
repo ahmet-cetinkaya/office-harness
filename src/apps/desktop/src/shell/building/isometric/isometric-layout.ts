@@ -234,6 +234,8 @@ export interface IsometricFloor {
   /** Where a note stands on screen: the left end of the back wall, past a lead room. */
   backLeft: number;
   sign: FloorSign;
+  /** Where the lead's plate would stand in an empty lead office; null on every other floor. */
+  emptyLeadPlate: ScreenBox | null;
   view: FloorView;
   desks: IsometricDesk[];
   /** What the overlay and the scene can use on screen, whatever the state (0064/D3). */
@@ -1212,6 +1214,9 @@ function reservedPlacesOf(floor: IsometricFloor): ReservedPlace[] {
     agentId: null,
     box: floorSignBoxOf(floor.sign, floor.top),
   });
+  if (floor.emptyLeadPlate !== null) {
+    places.push({ kind: "plate", agentId: null, box: floor.emptyLeadPlate });
+  }
   if (floor.floor.kind === "no-team") return places;
   places.push({
     kind: "floor-note",
@@ -1524,10 +1529,12 @@ function placeFloor(
     });
   };
 
-  if (plan.hasOffice) {
-    const leadX = leadRoom?.middle ?? gridLeft + plan.officeWidth / 2;
-    placeDesk(floor.lead, leadX, 0);
-  }
+  const leadX = leadRoom?.middle ?? gridLeft + plan.officeWidth / 2;
+  if (plan.hasOffice) placeDesk(floor.lead, leadX, 0);
+  const emptyLeadPlate =
+    leadRoom !== null && floor.lead === null
+      ? plateBoxOf(artBoxOf(leadX, floorY, deskFrontOf(0), view))
+      : null;
   const deskById = new Map(floor.others.map((desk) => [desk.agentId, desk]));
   plan.memberRows.forEach((rowIds, rowIndex) => {
     const firstColumn = firstColumnOf(plan, rowIndex);
@@ -1561,6 +1568,7 @@ function placeFloor(
     groundTop: wallFoot.y,
     backLeft: wallFoot.x,
     sign: floorSignOf(room, view, top, leadRoom),
+    emptyLeadPlate,
     view,
     desks,
     reservedPlaces: [],

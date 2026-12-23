@@ -29,7 +29,8 @@ use super::agent_call::journal_refusal;
 use super::agent_requests::refusal_text;
 use super::agent_structure::{SWITCH_OFF_REFUSAL, listed};
 use super::agent_structure_changes::{
-    LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_lead_in_subtree,
+    LEAD_REFUSAL, Rejection, agent_field, in_subtree, name_of, rejected, team_in_reach,
+    teams_without_lead,
 };
 use super::server_state::ServerState;
 
@@ -351,12 +352,14 @@ async fn team_delete_item(
     request: &Request,
     rows: &[TreeRow],
 ) -> Result<ConfirmationItem, Rejection> {
-    let lead = team_lead_in_subtree(request, caller, rows)?;
-    if let Some(reason) = state.hold_service.refusal(caller, lead, rows) {
+    let without_lead = teams_without_lead(state)
+        .await
+        .map_err(Rejection::Unreadable)?;
+    let reach = team_in_reach(request, caller, rows, &without_lead)?;
+    if let Some(reason) = state.hold_service.refusal(caller, reach.hold_target, rows) {
         return Err(Rejection::Refused(reason));
     }
-    let lead_row = rows.iter().find(|row| row.agent_id == lead);
-    let team = lead_row.and_then(|row| row.team_id);
+    let team = Some(reach.team);
     let tree = Arc::clone(&state.hierarchy_tree);
     let teams = spawn_blocking(move || tree.fetch())
         .await

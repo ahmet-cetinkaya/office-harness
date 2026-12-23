@@ -2,12 +2,12 @@
 <script lang="ts" module>
   import type { OrganizationRow } from "../models/organization-tree";
   import type { MenuAnchor } from "../models/row-actions";
-  import type { PlaceRequest } from "./place-dialogs.svelte";
+  import type { CreatedItem, PlaceRequest } from "./place-dialogs.svelte";
 
   /** What the row actions need of a row, a desk, or a floor. */
   export type RowActionSubject = Pick<
     OrganizationRow,
-    "key" | "id" | "kind" | "name" | "agent" | "place" | "archive"
+    "key" | "id" | "kind" | "name" | "agent" | "place" | "archive" | "hasNoLead"
   >;
 
   /** The add entries of a place that has no row, such as a floor of the Office view. */
@@ -71,6 +71,8 @@
     returnFocusToRestored: (agentId: string) => void | Promise<void>;
     /** The text of a done change, which the view shows and speaks. */
     onresult: (text: string) => void;
+    /** A dialog made a team or an agent; without it, focus goes back to the subject. */
+    oncreated?: (item: CreatedItem) => void;
     /** A new action starts: the text of the last change is out of date. */
     onresultclear: () => void;
     /** The menu closed, picked or not; a view that keeps the menu's subject drops it. */
@@ -87,6 +89,7 @@
     returnFocus,
     returnFocusToRestored,
     onresult,
+    oncreated,
     onresultclear,
     onmenuclose,
   }: Props = $props();
@@ -313,8 +316,9 @@
       case "new_agent":
         openPlaceRequest({ kind: "new_agent", projectId: subjectId }, subject);
         break;
-      case "new_member":
-        openPlaceRequest({ kind: "new_member", teamId: subjectId }, subject);
+      case "add_lead":
+      case "add_member":
+        openPlaceRequest({ kind: id, teamId: subjectId }, subject);
         break;
       case "from_template":
         openPlaceRequest(
@@ -390,6 +394,7 @@
     {hierarchy}
     {tree}
     {onresult}
+    {oncreated}
     onclose={closePlaceRequest}
   />
 {/if}

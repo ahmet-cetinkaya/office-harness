@@ -35,7 +35,7 @@ function temp(id: string, creator: string, extra: Partial<Agent> = {}): Agent {
 function team(
   id: string,
   createdAt: number,
-  lead: string,
+  lead: string | null,
   members: string[],
 ): HierarchyTreeTeam {
   return {
@@ -43,7 +43,7 @@ function team(
     name: id,
     project_id: null,
     created_at: createdAt,
-    lead: { id: lead, role: "lead" },
+    lead: lead === null ? null : { id: lead, role: "lead" },
     members: members.map((member) => ({ id: member, role: "member" })),
   };
 }
@@ -455,5 +455,42 @@ describe("floorCaption", () => {
       summary: "Floor 1 · 1 agent",
       needsYou: "1 need you",
     });
+  });
+});
+
+describe("a team without a lead (0098/FR-003)", () => {
+  const agents = [agent("ceo"), agent("m1"), agent("bo")];
+  const tree = treeOf("ceo", [
+    team("led", 1, "bo", []),
+    team("new", 2, null, ["m1"]),
+    team("empty", 3, null, []),
+  ]);
+  const teamFloorsOf = (
+    input: Pick<Partial<BuildingInput>, "search" | "projectChoice"> = {},
+  ) =>
+    build({ agents, tree, ...input }).floors.filter(
+      (floor) => floor.kind === "team",
+    );
+
+  test("shows with its members, an empty lead office, and the sign for no lead", () => {
+    expect(
+      teamFloorsOf().map(({ id, hasNoLead, lead, others }) => [
+        id,
+        hasNoLead,
+        lead?.name ?? null,
+        others.length,
+      ]),
+    ).toEqual([
+      ["empty", true, null, 0],
+      ["new", true, null, 1],
+      ["led", false, "bo", 0],
+    ]);
+  });
+
+  test("shows without agents only in its project choice and without a search", () => {
+    const idsOf = (input: Parameters<typeof teamFloorsOf>[0]) =>
+      teamFloorsOf(input).map((floor) => floor.id);
+    expect(idsOf({ search: "m1" })).toEqual(["new"]);
+    expect(idsOf({ projectChoice: "p-other" })).toEqual([]);
   });
 });

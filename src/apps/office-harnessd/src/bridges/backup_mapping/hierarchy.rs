@@ -29,8 +29,12 @@ pub struct HierarchyRecords {
 pub fn export_hierarchy(rows: &HierarchyBackupRows, refs: &mut ExportRefs) -> HierarchyRecords {
     let mut teams = Vec::new();
     for row in &rows.teams {
-        let Some(lead) = refs.agents.get(&row.lead_agent_id).cloned() else {
-            continue;
+        let lead = match &row.lead_agent_id {
+            Some(lead_agent_id) => match refs.agents.get(lead_agent_id) {
+                Some(reference) => Some(reference.clone()),
+                None => continue,
+            },
+            None => None,
         };
         let reference = format!("t{}", teams.len() + 1);
         refs.teams.insert(row.id.clone(), reference.clone());
@@ -121,7 +125,10 @@ fn team_rows(teams: &[Team], ids: &ImportIds) -> Vec<TeamBackupRow> {
                     .as_ref()
                     .and_then(|reference| ids.projects.get(reference))
                     .cloned(),
-                lead_agent_id: ids.agents.get(&team.lead)?.clone(),
+                lead_agent_id: match &team.lead {
+                    Some(lead) => Some(ids.agents.get(lead)?.clone()),
+                    None => None,
+                },
                 created_at: team.created_at,
             })
         })

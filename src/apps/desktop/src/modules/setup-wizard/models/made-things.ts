@@ -66,7 +66,3 @@ export function knownTeam(
     null
   );
 }
-
-export function agentName(office: OfficeView, agentId: string): string {
-  return office.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
-}
