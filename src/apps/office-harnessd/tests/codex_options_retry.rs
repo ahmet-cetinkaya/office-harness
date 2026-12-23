@@ -46,8 +46,16 @@ fn option_value() -> String {
     }
 }
 
+/// How long the office looks for the session of a start, as in the app. The
+/// test types the line that stores it only after it saw the statuses of the
+/// retry, which on a slow machine is later than the short window of the other
+/// test offices.
+const SESSION_LOOKUP: Duration = Duration::from_secs(15);
+
 async fn open_office() -> Office {
-    let clis = FakeClis::new().with_cli_version(CODEX_VERSION);
+    let clis = FakeClis::new()
+        .with_cli_version(CODEX_VERSION)
+        .with_attribution_timeout(SESSION_LOOKUP);
     Office::open_with_quiet_period(clis, QUIET_PERIOD_MS).await
 }
 
