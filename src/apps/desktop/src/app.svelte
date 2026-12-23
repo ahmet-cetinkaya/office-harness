@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import {
     createTauriCoreClient,
     readAppVersion,
@@ -44,6 +44,7 @@
   } from "./modules/report";
   import { createTrays } from "./modules/references";
   import { SchedulesView } from "./modules/schedule";
+  import { SetupWizard } from "./modules/setup-wizard";
   import { TempsView } from "./modules/temps";
   import {
     createHierarchyController,
@@ -60,6 +61,7 @@
     officeTextOf,
     type SceneState,
   } from "./shell/building/isometric/scene-state";
+  import { middleHeading } from "./shell/focus/focus-targets";
   import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
   import { createShowOpenedAgent } from "./shell/show-opened-agent";
@@ -269,6 +271,18 @@
       : null,
   );
 
+  // The setup shows above the Office view and leaves the person there
+  // (0078/FR-001, 0078/FR-008), also when it opened from Settings.
+  let isSetupOpen = $state(false);
+  $effect(() => panel.setup.subscribe((next) => (isSetupOpen = next.isOpen)));
+  let wasSetupOpen = false;
+  $effect(() => {
+    if (isSetupOpen === wasSetupOpen) return;
+    wasSetupOpen = isSetupOpen;
+    untrack(() => windowStore.openView("office"));
+    if (!isSetupOpen) void tick().then(() => middleHeading()?.focus());
+  });
+
   onMount(() => {
     void connection.start();
     void panel.office.controller.watch();
@@ -286,6 +300,7 @@
     void hierarchy.watch();
     void panel.templates.watch();
     void panel.board.watch();
+    void panel.setup.watch();
     void panel.backup.watch();
     void panel.protection.watch();
     void osNotificationTap();
@@ -301,6 +316,7 @@
     void panel.templates.load();
     void panel.board.load();
     void panel.schedules.refresh();
+    void panel.setup.connect();
   }
 
   // The office is loaded again on each new connection, because events that
@@ -502,6 +518,9 @@
       <LoginStartPanel {client} />
     {/snippet}
   </Window>
+  {#if isSetupOpen}
+    <SetupWizard controller={panel.setup} />
+  {/if}
   {#if pendingLeave !== null}
     <ConfirmDialog
       text={{

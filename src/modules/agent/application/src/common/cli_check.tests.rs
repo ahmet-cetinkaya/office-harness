@@ -76,6 +76,11 @@ fn a_non_zero_exit_with_a_word_is_not_signed_in_and_quotes_one_visible_line() {
     assert_eq!(result.outcome, CliCheckOutcome::NotSignedIn);
     let reason = result.reason.expect("reason");
     assert!(reason.starts_with("signin is not signed in"), "{reason}");
+    assert!(
+        reason.contains("in your own terminal, then choose \"Check again\"."),
+        "{reason}"
+    );
+    assert!(!reason.contains("start the agent"), "{reason}");
     let quoted = reason.rsplit("It showed: ").next().expect("quoted line");
     assert!(quoted.chars().count() <= 200, "{quoted}");
     assert!(!quoted.contains('\u{1b}'), "{quoted:?}");

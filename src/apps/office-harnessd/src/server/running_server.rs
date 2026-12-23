@@ -323,6 +323,12 @@ fn schedule_gateway(
     recorded_and_published(events, || {
         restore_kept_entries(services, &bridge, events, log);
     });
+    // The askers hear of these through their queues, so this waits for the
+    // kept entries: a line queued earlier would be restored a second time.
+    services.needs_you_bridge.stale_interrupted_confirmations();
+    services
+        .needs_you_bridge
+        .stale_confirmations_of_deleted_agents();
     // A delete or a move that the last run missed switches its schedules off now.
     bridge.forget_removed_targets();
     ScheduleRunner::new(RunnerParts {

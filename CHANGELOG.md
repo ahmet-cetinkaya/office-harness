@@ -39,6 +39,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - A middle click on a view tab, including a file tab, closes it like its close control. The Office tab ignores it.
 - A "Support the project" link in the navigation and in the About view. It opens https://ahmetcetinkaya.me/donate/ in your browser.
 - A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent in the new agent form or in its Settings tab, and read the briefing that the agent got in its Details tab. The agent can ask the office who it is.
+- A welcome and a five-step setup on the first start of an empty office: it checks your CLI and its sign-in, creates the CEO, and offers a first project and team and the look of the app. You can skip it, come back to it at the same step, and open it again from the "Setup guide" card in Settings.
 
 ### Changed
 
@@ -48,6 +49,8 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 - After a crash of the server, the "Resume interrupted" list also warns when a CLI still runs that replaced itself with another program right after its start.
 - "Save" in the CEO guide card is off until the text differs, so a click never turns the default guide into a custom one.
+- When you accept a change that a CEO or team lead agent asked for itself while that agent starts, the change waits for its next start and is not refused.
+- An agent now hears that its request to you is stale when the server stopped while your answer was being carried out.
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.
 - Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.

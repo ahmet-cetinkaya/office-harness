@@ -30,6 +30,7 @@ Changes of other capabilities that this file names:
 - 0003: [Agent panel](agent-panel.md)
 - 0013: [Resume all interrupted agents](bulk-resume.md)
 - 0001: [Server and terminal](server-and-terminal.md)
+- 0078: [Settings and About](settings-and-about.md); the CLI check of its setup (0078/FR-003) reuses the status commands, the timeout, and the quoting of 0019
 
 ## Change 0019: Check that the CLI is signed in before a start
 

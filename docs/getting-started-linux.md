@@ -92,7 +92,8 @@ Install and sign in to each CLI that you want to run as an agent, in your own te
 ## 3. First start
 
 1. Open the app. It shows "The office server is not running".
-2. Choose "Start server". The app connects, and the Office view shows "The office has no agents yet".
+2. Choose "Start server". The app connects and shows the setup of a new office.
+3. Follow the setup: check your CLI, create the CEO, and, if you want, add a project and a team and pick the look of the app. "Skip setup" closes it. You find it again in the "Setup guide" card of the "Agents" group in "Settings". See [Set up a new office](using-the-app.md#set-up-a-new-office).
 
 The first start also registers the server to start when you log in (a systemd user unit, or an XDG autostart entry). To check it, run `office-harnessd status` (on NixOS, `~/.local/opt/office-harness/office-harnessd status`).
 

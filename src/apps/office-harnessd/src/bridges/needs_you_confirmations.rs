@@ -30,7 +30,8 @@ pub const TEAM_DELETED_REASON: &str = "the team was deleted";
 /// The reason of the items that a delete of their project made stale.
 pub const PROJECT_DELETED_REASON: &str = "the project was deleted";
 /// The reason of an item that the last run left in `deciding`.
-const INTERRUPTED_REASON: &str = "the office stopped before the request was decided";
+const INTERRUPTED_REASON: &str = "the office stopped while it carried the request out, so the action may or \
+     may not have happened; check before you ask again";
 
 impl NeedsYouBridge {
     /// Joins the confirmation items; the first call counts.
@@ -177,8 +178,8 @@ impl NeedsYouBridge {
 
     /// An item that a stop or a crash left in `deciding` never ended, and
     /// its action may or may not have run, so it becomes stale: the asker
-    /// asks again and the checks of the accept run against the office as it
-    /// is now.
+    /// checks that and may ask again, and the checks of the accept run against
+    /// the office as it is now.
     pub fn stale_interrupted_confirmations(&self) {
         let stale =
             self.with_stale_items(|service| service.make_deciding_stale(INTERRUPTED_REASON));
