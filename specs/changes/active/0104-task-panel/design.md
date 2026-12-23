@@ -20,7 +20,14 @@ The description and its controls are one group. On `focusout` the store saves on
 
 ## Closing the app window
 
-A port in `core/` wraps `getCurrentWindow().onCloseRequested`; the browser tests inject a fake. The listener prevents the close while text is unsaved; "Discard" and "Save and close" call `destroy()`. The framework's listener calls `destroy()` itself for a close that is not prevented, so the capability file needs `core:window:allow-destroy` even for an ordinary close. This is the only new permission; its description line in `capabilities/default.json` is updated with it.
+The Rust side holds the window, so a page that does not respond can never make it impossible to close. The page does not use `onCloseRequested`: with that listener the framework blocks every close and only the page can end the window.
+
+- `set_unsaved_text(bool)`: the page sends it on each change of the answer, and `false` when it loads.
+- The window event `CloseRequested`: with nothing unsaved the window closes as today. With unsaved text Rust stops the close and sends its own event `office://close-requested`; the page asks.
+- `confirm_close_question()`: the page calls it when the question shows. Without it within 3 seconds, the next close request closes the window.
+- `close_window()`: used by "Discard" and "Save and close".
+
+The three commands get their lines in `build.rs`, `main.rs`, and `capabilities/default.json`, like every own command. No built-in window permission is added. A wait for a save is limited by the 2 seconds of 0028/FR-002.
 
 ## Announcements
 

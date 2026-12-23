@@ -29,14 +29,14 @@ The spec beside this plan, on branch `feat/task-page-panel`, stacked on `fix/boa
 - D1: The panel is a window region, not part of the board view. Why: it takes the place of the agent region.
 - D2: Unsaved text lives in a store, not in components (design.md).
 - D3: One `leave` rule serves every way out of a card.
-- D4: One new webview permission, `core:window:allow-destroy`.
+- D4: The Rust side holds the window while text is unsaved, through three own commands (design.md). No new built-in permission. Why: a page listener for the close request would block every close, so a hung page would trap the window (security review).
 - D5: One PR. Phased delivery was considered: a panel without the unsaved-text rules would lose text, so the parts do not ship apart.
 - Constitution check: there is no instruction file at the root; `docs/ARCHITECTURE.md` and `src/boundaries.spec.ts` hold the module rules, and D1 keeps them.
 
 ## Scope
 
-In: the desktop webview, one capability line, e2e tests, the living specs `task-page`, `task-board`, `window-accessibility`, `agent-panel`.
-Out: the server, the wire, the database, the New card dialog, and the Out of scope list of the spec.
+In: the desktop webview, three own commands of the desktop shell with their capability lines, e2e tests, the living specs `task-page`, `task-board`, `window-accessibility`, `agent-panel`.
+Out: the server, the wire between app and server, the database, the New card dialog, and the Out of scope list of the spec.
 
 ## Tasks
 
@@ -68,8 +68,8 @@ Depends: T3.
 
 ### T5 Closing the app window (D4; FR-010)
 
-Port in `core/`, capability line, fake in the e2e mock.
-Accept: a close with each of the 4 kinds of unsaved text asks, and with none closes (SC-008); on the real desktop app a close with nothing unsaved ends the window, and one with unsaved text asks. A quit that skips the close request (for example Cmd+Q on macOS) is checked and, if it loses text, written as a deviation, not hidden.
+The close decision as a pure Rust function with unit tests, the window event handler, the three commands with their capability lines, the event, and the page side with a fake in the e2e mock.
+Accept: Rust tests: nothing unsaved closes, also with a silent page; unsaved text stops the first close, and a second one after 3 seconds without a confirmation closes; a confirmed question keeps the window open. e2e: a close with each of the 4 kinds of unsaved text asks (SC-008), and a save with no answer keeps the question usable. On the real desktop app a close with nothing unsaved ends the window and one with unsaved text asks. A quit that skips the close request (for example Cmd+Q on macOS) is checked and, if it loses text, written as a deviation, not hidden.
 Depends: T4.
 
 ### T6 Comments, activity, attachments (0090/FR-007, FR-009, FR-010)
