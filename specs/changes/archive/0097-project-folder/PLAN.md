@@ -1,8 +1,8 @@
 ---
-status: in_progress
+status: completed
 approved_by: independent review, on the owner's behalf
 approved_at: 2026-12-23
-spec: specs/changes/active/0097-project-folder/SPEC.md
+spec: specs/changes/archive/0097-project-folder/SPEC.md
 commits: per-task
 ---
 

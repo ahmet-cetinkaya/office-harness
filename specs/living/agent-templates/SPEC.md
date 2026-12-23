@@ -22,12 +22,14 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0009/FR-001 | 0010 | Change 0009, Requirements |
+| 0009/FR-002 | 0097 | Change 0009, Requirements |
 | 0009/FR-003 | 0010 | Change 0009, Requirements |
 
 Changes of other capabilities that this file names:
 
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0010: [Agent worktrees and dependencies](../agent-worktree/SPEC.md)
+- 0097: [Organization view](../organization-view/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 
 ## Change 0009: Agent and team templates
@@ -50,7 +52,7 @@ The person builds the same kinds of agents and teams again and again: a CEO, a l
 ### Requirements
 
 - **0009/FR-001** (US1): THE SYSTEM SHALL let the user save an agent template with a template name, an agent name pattern, a CLI command, an optional working folder, office additions, an optional role, and the own worktree choice (0010), either as a new template or as a copy of an existing agent's definition.
-- **0009/FR-002** (US1): WHEN the user creates an agent from an agent template at a place in the tree, with an optional project, THE SYSTEM SHALL create one agent with the template's values, a name from the name pattern that is unique in the office, and, when the template has no working folder, the project's folder as working folder.
+- **0009/FR-002** (US1): WHEN the user creates an agent from an agent template at a place in the tree, with an optional project, THE SYSTEM SHALL create one agent with the template's values, a name from the name pattern that is unique in the office, and, when the template has no working folder, no working folder of its own, so that it starts in the project's folder. (modified by 0097; the office works like this today)
 - **0009/FR-003** (US2): THE SYSTEM SHALL let the user save a team template with a template name, one lead entry, and one or more member entries, where each entry is an agent template, with its own worktree choice, and each member entry has a count.
 - **0009/FR-004** (US2): WHEN the user creates a team from a team template with a team name, an optional project, and a parent, THE SYSTEM SHALL create the team, its lead under the parent, and each member under the lead, in one action.
 - **0009/FR-005** (US1, US2): IF any agent or the team of a template creation cannot be created, THEN THE SYSTEM SHALL create none of them and SHALL name each reason.
@@ -107,4 +109,5 @@ Modified by later changes: 0009/FR-001 (by 0010), 0009/FR-003 (by 0010).
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0009-agent-templates - 2026-11-28
+- 0097-project-folder - 2026-12-23 - modified 0009/FR-002; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
