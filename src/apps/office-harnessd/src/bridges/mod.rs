@@ -177,7 +177,7 @@ pub use screen_asks::{ScreenAskNotices, ScreenAsks};
 pub use secret_bridges::{AgentDirectoryBridge, SecretJournal};
 pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
-    SessionConfinement,
+    SessionConfinement, helper_launch,
 };
 pub use session_name_giver::{NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};

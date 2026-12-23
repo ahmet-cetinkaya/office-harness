@@ -278,7 +278,7 @@ pub fn build_agent_services(
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
     let current_sessions = Arc::new(current_sessions_of(&*agents, &*sessions, alerts));
     let status_options = agent_calls.hook_launch.option_offer();
-    let status_bridge = Arc::new(StatusCommandBridge::new(terminal.launcher.clone()));
+    let status_bridge = status_bridge(terminal);
     let wiring = Wiring {
         agents,
         projects: Arc::new(ProjectRepository::new(connection.clone())),
@@ -673,4 +673,11 @@ fn file_view_handler(wiring: &Wiring) -> FileViewHandler {
         Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.file_view),
     )
+}
+
+fn status_bridge(terminal: &TerminalServices) -> Arc<StatusCommandBridge> {
+    Arc::new(StatusCommandBridge::new(
+        terminal.launcher.clone(),
+        terminal.helpers.clone(),
+    ))
 }

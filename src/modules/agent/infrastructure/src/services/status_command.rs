@@ -6,7 +6,7 @@
 //! is written to a file or a log.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use agent_application::common::models::StatusRunResult;
@@ -15,12 +15,14 @@ use agent_application::common::sign_in_check::STATUS_OUTPUT_CAP_BYTES;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
+use crate::services::helper_launch::HelperLaunch;
 use crate::services::login_environment::Environment;
 
 /// Runs `program` with `arguments` in `folder`. The answer holds what the
 /// command printed on both streams, standard output first, cut to the cap.
 #[must_use]
 pub fn run_status_command(
+    helpers: &HelperLaunch,
     program: &Path,
     arguments: &[String],
     folder: &Path,
@@ -28,7 +30,10 @@ pub fn run_status_command(
     timeout: Duration,
 ) -> StatusRunResult {
     let deadline = Instant::now() + timeout;
-    let mut command = Command::new(program);
+    let mut command = match helpers.command(program) {
+        Ok(command) => command,
+        Err(reason) => return StatusRunResult::CouldNotRun(reason),
+    };
     command
         .args(arguments)
         .current_dir(folder)

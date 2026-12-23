@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_infrastructure::services::HelperLaunch;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use access_infrastructure::services::MemoryHookSecretStore;
@@ -54,7 +55,11 @@ fn fixture() -> Fixture {
     let log = crate::bootstrap::open_log(&config).expect("log");
     let secrets = Arc::new(MemoryHookSecretStore::new().expect("store"));
     let switch = Arc::new(Switch(AtomicBool::new(true)));
-    let claude = StatusHookFiles::new(folder.path().join("hooks"), log.clone());
+    let claude = StatusHookFiles::new(
+        folder.path().join("hooks"),
+        log.clone(),
+        HelperLaunch::unhidden_for_tests(),
+    );
     let files = StatusHookLaunch::new(
         claude.clone(),
         secrets.clone(),
@@ -353,7 +358,11 @@ mod run_options {
         let config = crate::config::Config::at(folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         let unbound = StatusHookLaunch::new(
-            StatusHookFiles::new(folder.path().join("hooks"), log.clone()),
+            StatusHookFiles::new(
+                folder.path().join("hooks"),
+                log.clone(),
+                HelperLaunch::unhidden_for_tests(),
+            ),
             Arc::new(MemoryHookSecretStore::new().expect("store")),
             Arc::new(Switch(AtomicBool::new(true))),
             log,

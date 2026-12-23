@@ -7,7 +7,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPresence};
@@ -20,6 +20,7 @@ use super::pi_sessions;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
+use crate::services::helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -58,25 +59,23 @@ const REASON_NO_ID: &str = "the session has no id";
 /// `CliAdapterRegistry` does.
 pub struct CliSessionPresence {
     time_limit: Duration,
+    helpers: HelperLaunch,
 }
 
 impl CliSessionPresence {
     #[must_use]
-    pub fn new() -> Self {
-        Self::with_time_limit(DEFAULT_TIME_LIMIT)
+    pub fn new(helpers: HelperLaunch) -> Self {
+        Self::with_time_limit(DEFAULT_TIME_LIMIT, helpers)
     }
 
     /// A shorter (or longer) limit for every check: the process of `opencode`
     /// and the reads of the others.
     #[must_use]
-    pub fn with_time_limit(time_limit: Duration) -> Self {
-        Self { time_limit }
-    }
-}
-
-impl Default for CliSessionPresence {
-    fn default() -> Self {
-        Self::new()
+    pub fn with_time_limit(time_limit: Duration, helpers: HelperLaunch) -> Self {
+        Self {
+            time_limit,
+            helpers,
+        }
     }
 }
 
@@ -96,7 +95,12 @@ impl SessionPresence for CliSessionPresence {
             Some("opencode") => self.check_opencode(query),
             _ => Err(REASON_UNSUPPORTED.to_owned()),
         };
-        outcome.map_or_else(Presence::Missing, |()| Presence::Present)
+        match outcome {
+            Ok(()) => Presence::Present,
+            // The CLI was not asked, so nothing says the session is gone.
+            Err(reason) if reason.contains(NOT_STARTED_UNHIDDEN) => Presence::Unchecked(reason),
+            Err(reason) => Presence::Missing(reason),
+        }
     }
 }
 
@@ -203,7 +207,7 @@ impl CliSessionPresence {
     /// `opencode` creates a missing session on `--session`, so the id is
     /// exported first: the export fails for an id that does not exist.
     fn check_opencode(&self, query: &PresenceQuery<'_>) -> Result<(), String> {
-        let mut command = Command::new(query.program);
+        let mut command = self.helpers.command(query.program)?;
         command
             .args(["session", "export"])
             .args(opencode_global_arguments(query.fixed_arguments))

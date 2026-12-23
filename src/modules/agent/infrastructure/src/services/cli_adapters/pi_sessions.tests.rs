@@ -2,6 +2,7 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+use crate::services::helper_launch::HelperLaunch;
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
@@ -870,7 +871,7 @@ fn the_check_through_the_registry_port_reads_pi_sessions() {
     };
 
     let presence = agent_application::common::interfaces::SessionPresence::check(
-        &crate::services::CliSessionPresence::new(),
+        &crate::services::CliSessionPresence::new(HelperLaunch::unhidden_for_tests()),
         &query,
     );
 

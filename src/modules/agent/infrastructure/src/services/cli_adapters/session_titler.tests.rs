@@ -67,7 +67,7 @@ fn set_title(
     limit: Duration,
 ) -> Result<(), String> {
     let arguments: Vec<String> = arguments.iter().map(|value| (*value).to_owned()).collect();
-    let titler = CliSessionTitler::with_time_limit(limit);
+    let titler = CliSessionTitler::with_time_limit(limit, HelperLaunch::unhidden_for_tests());
     let query = TitleQuery {
         program: &program.to_string_lossy(),
         fixed_arguments: &arguments,
@@ -377,5 +377,29 @@ fn the_process_gets_exactly_the_given_environment_and_folder() {
 #[test]
 fn a_title_is_given_ten_seconds() {
     assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
-    assert_eq!(CliSessionTitler::new().time_limit, DEFAULT_TIME_LIMIT);
+    assert_eq!(
+        CliSessionTitler::new(HelperLaunch::unhidden_for_tests()).time_limit,
+        DEFAULT_TIME_LIMIT
+    );
+}
+
+#[test]
+fn a_cli_that_cannot_run_hidden_gets_no_title_command() {
+    let helpers = HelperLaunch::new(|_| Err("a test reason".to_owned()));
+    let titler = CliSessionTitler::new(helpers);
+
+    let outcome = titler.set_title(&TitleQuery {
+        program: "opencode",
+        fixed_arguments: &[],
+        flags: &[],
+        cli_session_id: "ses_1",
+        title: "a title",
+        working_folder: Path::new("."),
+        environment: &[],
+    });
+
+    assert!(
+        outcome.is_err_and(|reason| reason.contains("a test reason")),
+        "the reason reaches the caller"
+    );
 }

@@ -127,7 +127,11 @@ impl StatusHookLaunch {
             }
         }
         Self::new(
-            StatusHookFiles::new(folder, log.clone()),
+            StatusHookFiles::new(
+                folder,
+                log.clone(),
+                agent_infrastructure::services::HelperLaunch::unhidden_for_tests(),
+            ),
             Arc::new(access_infrastructure::services::MemoryHookSecretStore::new().expect("store")),
             Arc::new(DefaultSettings),
             log,

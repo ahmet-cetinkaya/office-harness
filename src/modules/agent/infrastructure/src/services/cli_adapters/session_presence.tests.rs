@@ -20,7 +20,12 @@ fn environment(pairs: &[(&str, &Path)]) -> Vec<(String, String)> {
 }
 
 fn check(program: &str, arguments: &[String], environment: &[(String, String)]) -> Presence {
-    check_with(&CliSessionPresence::new(), program, arguments, environment)
+    check_with(
+        &CliSessionPresence::new(HelperLaunch::unhidden_for_tests()),
+        program,
+        arguments,
+        environment,
+    )
 }
 
 fn check_with(
@@ -265,7 +270,7 @@ fn opencode_check(program: &Path, arguments: &[String], limit: Duration) -> Pres
     let path = std::env::var("PATH").unwrap_or_default();
     let environment = vec![("PATH".to_owned(), path)];
     check_with(
-        &CliSessionPresence::with_time_limit(limit),
+        &CliSessionPresence::with_time_limit(limit, HelperLaunch::unhidden_for_tests()),
         &program.to_string_lossy(),
         arguments,
         &environment,
@@ -363,7 +368,10 @@ fn another_program_is_missing() {
 #[test]
 fn a_check_is_given_ten_seconds() {
     assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
-    assert_eq!(CliSessionPresence::new().time_limit, DEFAULT_TIME_LIMIT);
+    assert_eq!(
+        CliSessionPresence::new(HelperLaunch::unhidden_for_tests()).time_limit,
+        DEFAULT_TIME_LIMIT
+    );
 }
 
 #[test]
@@ -408,4 +416,21 @@ fn reading_files_before_the_deadline_stops_at_the_first_match() {
 
     assert_eq!(found, Ok(true));
     assert_eq!(read.into_inner(), [PathBuf::from("first.json")]);
+}
+
+#[test]
+fn a_cli_that_cannot_run_hidden_is_not_asked_and_leaves_the_session_unchecked() {
+    let helpers = HelperLaunch::new(|_| Err(format!("{NOT_STARTED_UNHIDDEN}: a test")));
+    let presence = CliSessionPresence::new(helpers);
+
+    let answer = presence.check(&PresenceQuery {
+        program: "opencode",
+        fixed_arguments: &[],
+        flags: &[],
+        cli_session_id: "ses_1",
+        working_folder: Path::new("."),
+        environment: &[],
+    });
+
+    assert!(matches!(answer, Presence::Unchecked(_)), "{answer:?}");
 }

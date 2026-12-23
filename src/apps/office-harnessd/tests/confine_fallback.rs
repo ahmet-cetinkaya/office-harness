@@ -297,3 +297,90 @@ async fn the_card_state_follows_a_not_hidden_and_a_hidden_session_and_no_session
     assert_eq!(answer["reason"], Value::Null);
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_helper_that_cannot_run_hidden_does_not_run_and_the_start_goes_on() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    let records = office.records_path().join("helpers");
+    office.clis.add_raw(
+        "claude",
+        &format!(
+            "case \"$1 $2\" in\n'--version '|'auth status') echo run >> '{}';;\n*) echo ready; sleep 30;;\nesac",
+            records.display()
+        ),
+    );
+    write_fault(&office, "namespace-limit");
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+
+    client.start(&agent).await;
+
+    client.wait_for_status(&agent, "working").await;
+    assert!(
+        !records.exists(),
+        "a helper ran while it could not be hidden"
+    );
+}
+
+#[tokio::test]
+async fn a_worktree_that_git_cannot_make_hidden_names_the_cause_and_works_later() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    office.clis.add(WAITING_CLI, "sleep 30");
+    let environment = std::env::vars().collect();
+    let git_program = agent_infrastructure::services::find_program(
+        "git",
+        &environment,
+        std::path::Path::new("/"),
+    )
+    .expect("git is installed");
+    office
+        .clis
+        .add_raw("git", &format!("exec '{}' \"$@\"", git_program.display()));
+    let repository = tempfile::tempdir().expect("repository");
+    for arguments in [
+        &["init", "--quiet", "--initial-branch=main"][..],
+        &["commit", "--quiet", "--allow-empty", "-m", "first"],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(["-c", "commit.gpgsign=false", "-c", "user.name=Test"])
+            .args(["-c", "user.email=test@example.com", "-C"])
+            .arg(repository.path())
+            .args(arguments)
+            .status()
+            .expect("git");
+        assert!(status.success());
+    }
+    let fields = json!({
+        "name": "Ana",
+        "command": WAITING_CLI,
+        "working_folder": repository.path(),
+        "own_worktree": true,
+    });
+    write_fault(&office, "namespace-limit");
+    let mut client = office.client().await;
+
+    let refused = client.ask("agent.create", fields.clone()).await;
+    fs::remove_file(
+        office
+            .serving
+            .office
+            .config
+            .hooks_folder_path()
+            .join("confine-fault"),
+    )
+    .expect("fault removed");
+    let made = client.ask("agent.create", fields).await;
+
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(
+        refused.to_string().contains("cannot be hidden"),
+        "{refused}"
+    );
+    assert_eq!(made["ok"], true, "{made}");
+}

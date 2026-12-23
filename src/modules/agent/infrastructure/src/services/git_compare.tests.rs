@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::services::helper_launch::HelperLaunch;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -1188,7 +1189,7 @@ mod with_a_logging_git {
                 git.display()
             ),
         );
-        let runner = GitRunner::new(script, &environment);
+        let runner = GitRunner::new(script, &environment, HelperLaunch::unhidden_for_tests());
         (
             GitCompare::new(Arc::new(LazyGitRunner::fixed(Some(runner)))),
             log,
