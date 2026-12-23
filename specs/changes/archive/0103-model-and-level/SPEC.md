@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-form
 approved_by: Ahmet Çetinkaya

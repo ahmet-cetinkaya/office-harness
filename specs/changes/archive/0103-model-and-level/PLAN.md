@@ -1,8 +1,8 @@
 ---
-status: approved
+status: completed
 approved_by: Ahmet Çetinkaya
 approved_at: 2026-12-23
-spec: specs/changes/active/0103-model-and-level/SPEC.md
+spec: specs/changes/archive/0103-model-and-level/SPEC.md
 commits: per-task
 ---
 
