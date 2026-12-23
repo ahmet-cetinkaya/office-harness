@@ -87,7 +87,7 @@ fn withdrawn_reasons(harness: &Harness) -> Vec<String> {
         .into_iter()
         .filter_map(|(_, change)| match change {
             KeptChange::Withdrawn(reason) => Some(reason),
-            KeptChange::CutOff | KeptChange::Typed => None,
+            KeptChange::CutOff | KeptChange::NameNotGiven(_) | KeptChange::Typed => None,
         })
         .collect()
 }

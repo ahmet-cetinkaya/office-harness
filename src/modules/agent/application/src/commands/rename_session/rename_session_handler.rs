@@ -89,7 +89,7 @@ impl RenameSessionHandler {
                 SessionNameChange::Cleared(self.formed_name(&agent, &run, &held)?)
             }
             // An agent that gives no name breaks the rule of an empty one.
-            (text, actor) => given_change(storable_name(text.unwrap_or_default(), &held)?, actor),
+            (text, actor) => given_change(&storable_name(text.unwrap_or_default(), &held)?, actor),
         };
         match self.stores.names.rename(run.id, &change)? {
             SessionNameWrite::NamedByPerson => {
@@ -161,7 +161,7 @@ impl RenameSessionHandler {
     }
 }
 
-fn given_change(name: GivenSessionName, actor: &Actor) -> SessionNameChange {
+fn given_change(name: &GivenSessionName, actor: &Actor) -> SessionNameChange {
     let name = name.as_str().to_owned();
     match actor {
         Actor::User => SessionNameChange::ByPerson(name),

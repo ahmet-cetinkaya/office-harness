@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The name command of a renamed session (0102 D4, D5a): one entry for each
+//! target, typed under the delivery conditions and never counted as a task.
+//! Each end of it that gives the CLI no name goes into the records of the
+//! asking agent and of the target.
+
+use kernel::AgentId;
+
+use super::{NAME_NOT_SHOWN, RENAMED_AGAIN, SendDirectiveHandler, WaitingDirective};
+use crate::commands::send_directive::directive_queue::{Origin, QueuedRename, RenamePush, Sender};
+use crate::common::errors::HierarchyApplicationError;
+use crate::common::ports::{KeptChange, NameCommandEnd, NameTyping};
+
+/// What the waiting list shows as the text of a name command: the entry holds
+/// no name, because a secret can change while it waits.
+const LISTED_TEXT: &str = "Give the CLI the new name of the session";
+
+impl SendDirectiveHandler {
+    /// Queues the name command of the renamed session `run_id` of `target` in
+    /// the place of an older one. `asker` is the agent that renamed it, `None`
+    /// for the person. The caller has checked the rename, and that the target
+    /// runs.
+    ///
+    /// # Errors
+    /// `Refused` when the queue is full or a server stop has begun; `Storage`
+    /// when the store could not keep the entry.
+    pub fn queue_rename(
+        &self,
+        target: AgentId,
+        run_id: &str,
+        asker: Option<AgentId>,
+    ) -> Result<(), HierarchyApplicationError> {
+        let (sender, sender_name) = asker.map_or_else(
+            || (Sender::Person, String::new()),
+            |asker| (Sender::Agent(asker), self.name_of(asker)),
+        );
+        let origin = Origin::SessionRename(QueuedRename {
+            run_id: run_id.to_owned(),
+            is_second_try: false,
+        });
+        let entry = self.entry(sender, sender_name, target, LISTED_TEXT, origin, false);
+        match self.queue.push_rename(entry) {
+            RenamePush::Added => Ok(()),
+            RenamePush::Replaced(replaced) => {
+                self.withdrawn_kept(&replaced, RENAMED_AGAIN);
+                Ok(())
+            }
+            RenamePush::Refused(refused) => Err(self.push_refusal(target, refused)),
+        }
+    }
+
+    /// Withdraws the name command that waits for `target`, for example
+    /// because the person cleared the name, and says whether one waited.
+    pub fn withdraw_rename(&self, target: AgentId, reason: &str) -> bool {
+        let waiting = self
+            .queue
+            .waiting_of(target)
+            .into_iter()
+            .find(|entry| entry.origin.rename().is_some());
+        let Some(entry) = waiting else {
+            return false;
+        };
+        let removed = self.queue.remove_by_office(target, entry.entry_id);
+        if let Some(removed) = &removed {
+            self.withdrawn_kept(removed, reason);
+        }
+        removed.is_some()
+    }
+
+    /// Types the name command at the head. The claim ends only when the host
+    /// answered, so nothing else is typed while it looks at the line; a
+    /// command that did not show goes back to the head once.
+    pub(super) fn deliver_name_command(&self, head: &WaitingDirective) {
+        let target = head.target;
+        let Some(commands) = &self.name_commands else {
+            self.queue.release(target);
+            return;
+        };
+        if !self.queue.take_head(head) {
+            self.queue.release(target);
+            return;
+        }
+        let end = match commands.type_command(head) {
+            Ok(NameTyping::Submitted) => NameCommandEnd::Submitted,
+            Ok(NameTyping::Removed) if self.returns_for_second_try(head) => return,
+            Ok(NameTyping::Removed) => NameCommandEnd::NotGiven(NAME_NOT_SHOWN.to_owned()),
+            Ok(NameTyping::OfficeOnly(reason)) => NameCommandEnd::NotGiven(reason),
+            Err(message) => {
+                NameCommandEnd::NotGiven(format!("the name command could not be typed: {message}"))
+            }
+        };
+        self.queue.finish(target, self.clock.steady_now());
+        if let NameCommandEnd::NotGiven(reason) = &end {
+            self.journal
+                .record_kept(head, KeptChange::NameNotGiven(reason.clone()));
+        }
+        commands.ended(head, end);
+        self.queue.typed_settled(target, head.entry_id);
+    }
+
+    fn returns_for_second_try(&self, head: &WaitingDirective) -> bool {
+        head.origin
+            .rename()
+            .is_some_and(|rename| !rename.is_second_try)
+            && self.queue.return_rename(head, self.clock.steady_now())
+    }
+
+    /// Tells the host that a name command left the queue without giving the
+    /// CLI its name. Any other entry has nothing to tell.
+    pub(super) fn name_command_ended(&self, entry: &WaitingDirective, reason: &str) {
+        if let (Some(_), Some(commands)) = (entry.origin.rename(), &self.name_commands) {
+            commands.ended(entry, NameCommandEnd::NotGiven(reason.to_owned()));
+        }
+    }
+}

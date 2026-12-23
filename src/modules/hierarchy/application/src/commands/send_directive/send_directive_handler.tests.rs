@@ -26,6 +26,9 @@ mod edit_by_person;
 #[path = "send_directive_answer.tests.rs"]
 mod answers;
 
+#[path = "send_directive_rename.tests.rs"]
+mod name_commands;
+
 #[path = "send_directive_references.tests.rs"]
 mod references;
 
