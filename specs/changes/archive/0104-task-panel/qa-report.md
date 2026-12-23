@@ -37,6 +37,10 @@ A debug build on Linux, with an empty home of its own on a virtual display and n
 
 - The jump to the next agent that needs you left the panel open, so the agent opened behind it. It now closes the panel first, and asks before unsaved text is lost (0104/FR-003).
 
+## Known limit
+
+- On macOS, Cmd+Q, Quit in the app menu or the Dock, and a logout end the app without a close of its window, so no question shows and unsaved text is lost (0104/FR-010). Found by reading the sources of the window library; not run on a Mac.
+
 ## Size
 
 - The task page living file passed 400 lines with this change and 0105, so writing on the card page moved to a new capability, task writing.
@@ -46,6 +50,5 @@ A debug build on Linux, with an empty home of its own on a virtual display and n
 ## Not done
 
 - A drag of a real file onto the panel in the built app. It needs a person at the app.
-- Cmd+Q, which is macOS only.
 - macOS and Windows were not seen.
 - A screen reader was not tried.

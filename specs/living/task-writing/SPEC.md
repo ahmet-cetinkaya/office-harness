@@ -41,6 +41,10 @@ Change specs merged here, each in part:
 - **0104/SC-007:** After an agent changes the description of an open card with unsaved text, the save overwrites nothing; "Save mine over it" keeps the person's description and every other field as the agent left it; "Take theirs" shows the agent's text and sends 0 changes; "Copy mine" puts the typed text on the clipboard and keeps the choice open (3 of 3). When the person changes the status between the agent's change and the save, the save overwrites nothing either (1 of 1).
 - **0104/SC-008:** A typed comment and a failed description survive 10 of 10 changes of the view and 1 of 1 loss and return of the connection. A close of the app window with each of the 4 kinds of unsaved text asks first (4 of 4), and with none asks nothing.
 
+## Known limits
+
+- **0104/FR-010 on macOS:** Cmd+Q, Quit in the app menu or the Dock, and a logout end the app without a close of its window, so no question shows and unsaved text is lost.
+
 ## History
 
 - 0090-task-page - 2026-12-22 - folded into [Task page](../task-page/SPEC.md); FR-004 to FR-006, FR-013 to FR-015, and SC-004 to SC-006 moved here on 2026-12-23 to keep that file within the size limit

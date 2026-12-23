@@ -79,6 +79,9 @@
   async function keepByLeaving(): Promise<void> {
     await tick();
     if (input === null || document.activeElement === input) return;
+    // A question that takes the focus is not a leave: the person has not yet
+    // chosen whether the title is kept (0104/FR-010).
+    if (document.activeElement?.closest("dialog") != null) return;
     await store.saveTitle();
     if (hasNoDraft()) await end(false);
   }

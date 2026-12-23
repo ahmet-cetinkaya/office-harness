@@ -60,8 +60,27 @@ for (const part of PARTS) {
     expect(await shell(page)).toMatchObject({ confirmations: 1, closes: 0 });
     await page.getByRole("button", { name: "Discard" }).click();
     await expect.poll(async () => (await shell(page)).closes).toBe(1);
+    expect((await keptCards(page))[0]).toMatchObject({
+      title: CARD.title,
+      note: CARD.note,
+    });
   });
 }
+
+test("Keep writing goes back to the typed title and saves nothing", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+  await type(page, "title");
+
+  await requestClose(page);
+  await page.getByRole("button", { name: "Keep writing" }).click();
+
+  const field = card.getByRole("textbox", { name: "Title" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(`${CARD.title} typed`);
+  expect((await keptCards(page))[0].title).toBe(CARD.title);
+});
 
 test("a close with nothing unsaved asks nothing", async ({ page }) => {
   await openCard(page);
