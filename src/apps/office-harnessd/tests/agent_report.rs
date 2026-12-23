@@ -24,7 +24,7 @@ use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
-use support::office_client::{Client, Office, wait_for};
+use support::office_client::{Client, ENDLESS_TYPING_PAUSE, Office, QUEUE_KEEPS_AWAKE, wait_for};
 
 /// The real server binary that the fake CLIs run as the helper.
 const HELPER: &str = env!("CARGO_BIN_EXE_office-harnessd");
@@ -790,6 +790,7 @@ async fn a_waiting_report_keeps_its_parent_awake() {
         ServerOptions {
             idle_sleep_tick: Duration::from_millis(50),
             idle_sleep_minute: Duration::from_millis(100),
+            person_typing_pause: ENDLESS_TYPING_PAUSE,
             ..ServerOptions::default()
         },
     )
@@ -801,7 +802,7 @@ async fn a_waiting_report_keeps_its_parent_awake() {
         &mut client,
         "ceo",
         Some((Role::Ceo, None)),
-        "echo 'Do you want to proceed? (y/n)'",
+        "echo ready",
     )
     .await;
     let lead = running_agent(
@@ -813,17 +814,30 @@ async fn a_waiting_report_keeps_its_parent_awake() {
     )
     .await;
     client.wait_for_status(&ceo, "waiting_for_input").await;
+    client.dismiss_needs_you(&ceo).await;
+    client.press_enter(&ceo).await;
     let sender = sender_of(records, "lead").await;
     let answer = report(&sender, "done", "all green").await;
     assert_eq!(answer["result"]["delivery"], "waiting", "{answer}");
     // A running child would keep its parent awake on its own.
     let stopped = client.ask("agent.stop", json!({"agent_id": lead})).await;
     assert_eq!(stopped["ok"], true, "{stopped}");
-    client.dismiss_needs_you(&ceo).await;
+    // So would the keep-awake switch of a CEO.
+    let switched = client
+        .ask(
+            "agent.keep_awake.set",
+            json!({"agent_id": ceo, "on": false}),
+        )
+        .await;
+    assert_eq!(switched["ok"], true, "{switched}");
 
     client.set_setting("idle_sleep_minutes", "5").await;
     tokio::time::sleep(AWAKE_WATCH).await;
 
+    assert_eq!(
+        office.sleep_refusal(&ceo).as_deref(),
+        Some(QUEUE_KEEPS_AWAKE)
+    );
     assert_eq!(client.status_of(&ceo).await, "waiting_for_input");
     office.serving.stop().await;
 }

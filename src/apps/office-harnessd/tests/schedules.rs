@@ -36,7 +36,9 @@ use office_harnessd::server::{ResumeResult, ServerOptions};
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
 use support::held_wakes;
-use support::office_client::{Client, Office, error_text, wait_for};
+use support::office_client::{
+    Client, ENDLESS_TYPING_PAUSE, Office, QUEUE_KEEPS_AWAKE, error_text, wait_for,
+};
 use support::running_office::serve_again_with;
 
 const MINUTE: i64 = 60_000;
@@ -1108,15 +1110,13 @@ async fn a_scheduled_directive_that_waits_in_a_queue_keeps_its_target_awake() {
         ServerOptions {
             idle_sleep_tick: TICK,
             idle_sleep_minute: IDLE_MINUTE,
+            person_typing_pause: ENDLESS_TYPING_PAUSE,
             ..options(time)
         },
         time,
     )
     .await;
-    world
-        .office
-        .clis
-        .add("cli-Ana", "echo 'Do you want to proceed? (y/n)'; sleep 30");
+    world.office.clis.add("cli-Ana", "echo ready; sleep 30");
     let agent = world
         .client
         .create_agent(&world.office, "Ana", "cli-Ana", None)
@@ -1127,8 +1127,9 @@ async fn a_scheduled_directive_that_waits_in_a_queue_keeps_its_target_awake() {
         .wait_for_status(&agent, "waiting_for_input")
         .await;
     world.client.dismiss_needs_you(&agent).await;
+    world.client.press_enter(&agent).await;
     let id = world
-        .saved("question", &agent, "kept text", every_hours(24))
+        .saved("typing", &agent, "kept text", every_hours(24))
         .await;
     world
         .client
@@ -1139,6 +1140,10 @@ async fn a_scheduled_directive_that_waits_in_a_queue_keeps_its_target_awake() {
     world.client.set_setting("idle_sleep_minutes", "5").await;
     tokio::time::sleep(AWAKE_WATCH).await;
 
+    assert_eq!(
+        world.office.sleep_refusal(&agent).as_deref(),
+        Some(QUEUE_KEEPS_AWAKE)
+    );
     assert_eq!(world.client.status_of(&agent).await, "waiting_for_input");
     let slept = world
         .actions_of(&agent)
