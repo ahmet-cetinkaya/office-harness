@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: small
 capability: task-page
 approved_by: Ahmet Çetinkaya (by delegated review)
