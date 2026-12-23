@@ -361,3 +361,88 @@ fn every_restore_set_holds_its_target_first() {
         assert_eq!(set.agent_ids.first(), Some(&target), "{set:?}");
     }
 }
+
+/// The member takes the lead that its team has at the restore (0098 SC-008).
+#[test]
+fn a_member_archived_before_a_change_of_lead_comes_back_under_the_new_lead() {
+    let (rows, teams) = archived_team_of_five();
+    let new_lead = agent(30);
+    let active = [
+        ceo_row(),
+        tree_row(
+            new_lead,
+            Some(Role::Lead),
+            Some(agent(CEO)),
+            Some(team_id(TEAM)),
+        ),
+    ];
+
+    let places = restore(&active, &teams, &rows[1..], &[], 3).expect("places");
+
+    assert_eq!(places[0].role, Some(Role::Member));
+    assert_eq!(places[0].parent_agent_id, Some(new_lead));
+}
+
+/// A team without a lead, and its member 3 archived under the CEO.
+fn archived_member_of_a_team_without_a_lead() -> (Vec<ArchivedRow>, Vec<Team>) {
+    let rows = vec![archived(
+        agent(3),
+        Some(Role::Member),
+        Some(agent(CEO)),
+        Some(team_id(TEAM)),
+        set_id(1),
+    )];
+    let team = Team::stored(
+        team_id(TEAM),
+        TeamName::parse("Web").expect("name"),
+        None,
+        None,
+        Timestamp::from_unix_millis(1),
+    );
+    (rows, vec![team])
+}
+
+#[test]
+fn a_member_of_a_team_without_a_lead_comes_back_under_the_ceo_or_the_person() {
+    let (rows, teams) = archived_member_of_a_team_without_a_lead();
+
+    let under_ceo = restore(&[ceo_row()], &teams, &rows, &[], 3).expect("places");
+    let under_person = restore(&[], &teams, &rows, &[], 3).expect("places");
+
+    assert_eq!(under_ceo[0].role, Some(Role::Member));
+    assert_eq!(under_ceo[0].parent_agent_id, Some(agent(CEO)));
+    assert_eq!(under_person[0].role, Some(Role::Member));
+    assert_eq!(under_person[0].parent_agent_id, None);
+}
+
+#[test]
+fn a_member_archived_before_its_team_got_a_lead_comes_back_under_that_lead() {
+    let (rows, teams) = archived_member_of_a_team_without_a_lead();
+    let lead = agent(30);
+    let active = [
+        ceo_row(),
+        tree_row(
+            lead,
+            Some(Role::Lead),
+            Some(agent(CEO)),
+            Some(team_id(TEAM)),
+        ),
+    ];
+
+    let places = restore(&active, &teams, &rows, &[], 3).expect("places");
+
+    assert_eq!(places[0].parent_agent_id, Some(lead));
+}
+
+/// The CEO goes to the archive with the members of a team without a lead, and
+/// both come back to their places.
+#[test]
+fn a_ceo_restores_with_the_members_of_a_team_without_a_lead() {
+    let (mut rows, teams) = archived_member_of_a_team_without_a_lead();
+    rows.push(archived(agent(CEO), Some(Role::Ceo), None, None, set_id(1)));
+
+    let places = restore(&[], &teams, &rows, &[], CEO).expect("places");
+
+    assert_eq!(place_of(&places, 3).role, Some(Role::Member));
+    assert_eq!(place_of(&places, 3).parent_agent_id, Some(agent(CEO)));
+}

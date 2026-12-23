@@ -283,7 +283,7 @@ fn tree_json(tree: &hierarchy_application::queries::tree::Tree) -> Value {
             "name": team.team.name().display(),
             "project_id": team.team.project_id().map(|id| id.as_uuid_text()),
             "created_at": team.team.created_at().as_unix_millis(),
-            "lead": agent_json(&team.lead),
+            "lead": team.lead.as_ref().map(agent_json),
             "members": team.members.iter().map(agent_json).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "unassigned": tree.unassigned.iter().map(agent_json).collect::<Vec<_>>(),
@@ -303,7 +303,7 @@ fn team_json(team: &hierarchy_domain::Team) -> Value {
         "id": team.id().as_uuid_text(),
         "name": team.name().display(),
         "project_id": team.project_id().map(|id| id.as_uuid_text()),
-        "lead_agent_id": team.lead_agent_id().as_uuid_text(),
+        "lead_agent_id": team.lead_agent_id().map(|id| id.as_uuid_text()),
         "created_at": team.created_at().as_unix_millis(),
     })
 }

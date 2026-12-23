@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::test_support::{FIXTURE, NOW_MS, sample};
+use crate::test_support::{FIXTURE, NOW_MS, TEAM_WITHOUT_LEAD_FIXTURE, sample};
 use crate::{AgentRole, HoldSetter, Link, Maker, RepeatKind, Target, codec, structural_checks};
 
 #[test]
@@ -96,4 +96,37 @@ fn carried_snapshot_is_sorted_and_in_the_agreed_format() {
             .iter()
             .all(|line| line.starts_with("column ") || line.starts_with("setting "))
     );
+}
+
+#[test]
+fn a_file_with_a_team_without_a_lead_reads_and_is_byte_stable() {
+    let document = codec::read(TEAM_WITHOUT_LEAD_FIXTURE.as_bytes()).expect("the file reads");
+
+    structural_checks::check(&document, NOW_MS).expect("a valid file");
+    assert_eq!(document.version, 2);
+    assert_eq!(document.teams[1].lead, None);
+    assert_eq!(
+        codec::write(&document).expect("written"),
+        TEAM_WITHOUT_LEAD_FIXTURE
+    );
+}
+
+#[test]
+fn only_a_team_without_a_lead_raises_the_format_version() {
+    let mut document = sample();
+    document.refresh_version();
+    assert_eq!(document.version, 1);
+
+    document.teams[0].lead = None;
+    document.refresh_version();
+    assert_eq!(document.version, 2);
+}
+
+#[test]
+fn the_old_version_refuses_a_team_without_a_lead() {
+    let text = TEAM_WITHOUT_LEAD_FIXTURE.replace("\"version\": 2,", "\"version\": 1,");
+
+    let refusal = codec::read(text.as_bytes()).expect_err("refused");
+
+    assert_eq!(refusal.field(), "lead");
 }

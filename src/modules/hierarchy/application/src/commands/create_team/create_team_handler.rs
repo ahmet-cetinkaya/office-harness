@@ -84,7 +84,7 @@ impl CreateTeamHandler {
         let snapshot = self.store.snapshot()?;
         // The lead is checked against the current tree first, so a refusal
         // writes nothing.
-        let placement = lead_placement(&team);
+        let placement = lead_placement(&team, request.lead_agent_id);
         check_placement(&snapshot.rows, placement)
             .map_err(HierarchyApplicationError::from_place)?;
         let parent = resolved_parent(&snapshot.rows, placement);
@@ -110,14 +110,12 @@ impl CreateTeamHandler {
         })?;
         let name = self.free_name(&request.name)?;
         // The lead does not exist yet, so the check uses a stand-in id.
-        let stand_in = Team::new(
-            name,
-            request.project_id,
-            AgentId::generate(),
-            self.clock.now(),
-        );
-        check_placement(&self.store.snapshot()?.rows, lead_placement(&stand_in))
-            .map_err(HierarchyApplicationError::from_place)?;
+        let stand_in = Team::new(name, request.project_id, None, self.clock.now());
+        check_placement(
+            &self.store.snapshot()?.rows,
+            lead_placement(&stand_in, AgentId::generate()),
+        )
+        .map_err(HierarchyApplicationError::from_place)?;
         let lead_agent_id = creator
             .create(request.lead)
             .map_err(CreatorError::into_application)?;
@@ -159,9 +157,9 @@ impl CreateTeamHandler {
 }
 
 /// The place a team's lead takes: under the CEO, leading this team.
-fn lead_placement(team: &Team) -> Placement {
+fn lead_placement(team: &Team, lead_agent_id: AgentId) -> Placement {
     Placement {
-        agent_id: team.lead_agent_id(),
+        agent_id: lead_agent_id,
         role: Role::Lead,
         parent_agent_id: None,
         team_id: Some(team.id()),

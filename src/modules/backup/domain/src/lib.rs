@@ -17,7 +17,9 @@ pub mod structural_checks;
 
 pub use codec::{check_size, read, write};
 pub use folders::{is_absolute_here, is_absolute_on_some_system};
-pub use format::{CHUNK_BYTES, FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES};
+pub use format::{
+    CHUNK_BYTES, FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, TEAM_WITHOUT_LEAD_VERSION,
+};
 pub use links::Link;
 pub use placeholders::{
     SECRET_NAME_MAX_CHARS, count_nameless, is_named_placeholder, is_secret_name, make_nameless,

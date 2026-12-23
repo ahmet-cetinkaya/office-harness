@@ -12,8 +12,8 @@ use hierarchy_application::common::interfaces::{
     TeamNameStore,
 };
 use hierarchy_domain::entities::TeamId;
-use hierarchy_domain::value_objects::Role;
-use hierarchy_domain::{Hold, HoldScope, HoldSetter, RestoredPlace, TreeRow};
+use hierarchy_domain::value_objects::{Role, TeamName};
+use hierarchy_domain::{Hold, HoldScope, HoldSetter, RestoredPlace, Team, TreeRow};
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::{Connection, params};
 
@@ -642,7 +642,7 @@ fn a_place_change_deletes_the_team_and_rewrites_a_moved_team() {
 
     let teams = store.snapshot().expect("the snapshot").teams;
     assert_eq!(teams.len(), 1);
-    assert_eq!(teams[0].lead_agent_id(), member);
+    assert_eq!(teams[0].lead_agent_id(), Some(member));
     assert_eq!(member_teams(&shared, member), Vec::<String>::new());
 }
 
@@ -731,7 +731,7 @@ fn the_archived_read_returns_the_agents_with_their_last_place_and_the_archived_t
     assert_eq!(member_row.set_id, set_id);
     assert_eq!(archived.teams.len(), 1);
     assert_eq!(archived.teams[0].id(), team_id);
-    assert_eq!(archived.teams[0].lead_agent_id(), lead);
+    assert_eq!(archived.teams[0].lead_agent_id(), Some(lead));
 }
 
 #[test]
@@ -976,7 +976,7 @@ fn the_start_up_repair_leaves_a_parentless_lead_without_a_parent_while_the_only_
     let (_ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
     let store = repository(&shared);
 
-    let moved = store.repair_parentless_leads().expect("the repair");
+    let moved = store.repair_parentless_places().expect("the repair");
 
     assert_eq!(moved, 0);
     assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
@@ -1004,7 +1004,7 @@ fn the_start_up_repair_counts_only_active_ceos_and_leaves_an_archived_lead_where
     archive(&shared, &[archived_lead], ArchiveSetId::generate());
 
     let moved = repository(&shared)
-        .repair_parentless_leads()
+        .repair_parentless_places()
         .expect("the repair");
 
     let connection = shared.lock().expect("database");
@@ -1081,4 +1081,206 @@ fn a_failed_adoption_after_a_ceo_restore_restores_nobody() {
     assert!(error.to_string().contains("adoption refused"), "{error}");
     assert_eq!(store.archived().expect("archived").agents.len(), 1);
     assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}
+
+/// A team without a lead, saved as `team.create` without a lead saves it.
+fn save_team_without_lead(store: &HierarchyRepository, name: &str) -> Team {
+    let team = Team::new(
+        TeamName::parse(name).expect("name"),
+        None,
+        None,
+        Timestamp::from_unix_millis(CREATED_AT),
+    );
+    store
+        .save_team_and_place_lead(&team, None)
+        .expect("team without a lead");
+    team
+}
+
+fn place_of(store: &HierarchyRepository, agent_id: AgentId) -> TreeRow {
+    store
+        .snapshot()
+        .expect("snapshot")
+        .rows
+        .into_iter()
+        .find(|row| row.agent_id == agent_id)
+        .expect("a placed agent")
+}
+
+/// The table is built again with a lead that can be empty (0098 D2): every
+/// team keeps its values and its place in the order.
+#[test]
+fn the_migration_keeps_every_team_and_its_order() {
+    let connection = Connection::open_in_memory().expect("database");
+    connection
+        .execute_batch(&schema_with(&SCRIPTS[..4]))
+        .expect("schema");
+    for (id, name, created_at) in [("t2", "Beta", 20), ("t1", "Alpha", 10)] {
+        connection
+            .execute(
+                "INSERT INTO hierarchy_teams \
+                 (id, name, name_key, project_id, lead_agent_id, created_at) \
+                 VALUES (?1, ?2, lower(?2), 'p', 'lead-' || ?1, ?3)",
+                params![id, name, created_at],
+            )
+            .expect("team row");
+    }
+
+    connection.execute_batch(SCRIPTS[4]).expect("migration");
+
+    let rows: Vec<(String, String, i64)> = connection
+        .prepare("SELECT id, lead_agent_id, created_at FROM hierarchy_teams ORDER BY rowid")
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .and_then(Iterator::collect)
+        })
+        .expect("teams");
+    assert_eq!(
+        rows,
+        [
+            ("t2".to_owned(), "lead-t2".to_owned(), 20),
+            ("t1".to_owned(), "lead-t1".to_owned(), 10)
+        ]
+    );
+    connection
+        .execute(
+            "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) \
+             VALUES ('t3', 'ALPHA', 'alpha', NULL)",
+            [],
+        )
+        .expect_err("a team name stays unique");
+}
+
+#[test]
+fn a_team_without_a_lead_is_in_the_active_list_and_not_in_the_archived_one() {
+    let shared = database();
+    let gone = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &gone, "Gus");
+        connection
+            .execute(
+                "UPDATE agent_agents SET archived_at = 1, archive_set_id = ?1",
+                params![ArchiveSetId::generate().as_uuid_text()],
+            )
+            .expect("archive");
+    }
+    let store = repository(&shared);
+    let team = save_team_without_lead(&store, "Web");
+
+    assert_eq!(store.snapshot().expect("snapshot").teams, [team]);
+    assert_eq!(store.archived().expect("archived").teams, []);
+    assert!(!store.team_name_is_archived("web").expect("read"));
+    assert!(store.team_name_taken("web").expect("read"));
+}
+
+#[test]
+fn a_team_without_a_lead_keeps_having_none_after_a_rename_and_a_delete_of_a_lead() {
+    let shared = database();
+    let lead = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &lead, "Bo");
+    }
+    let store = repository(&shared);
+    let team = save_team_without_lead(&store, "Web");
+
+    {
+        let exclusion = store.tree_exclusion();
+        store
+            .rename_team_held(
+                &exclusion,
+                team.id(),
+                &TeamName::parse("Docs").expect("name"),
+            )
+            .expect("rename");
+        store
+            .delete_teams_led_by_held(&exclusion, &[lead])
+            .expect("delete");
+    }
+
+    let teams = store.snapshot().expect("snapshot").teams;
+    assert_eq!(teams.len(), 1);
+    assert_eq!(teams[0].name().display(), "Docs");
+    assert_eq!(teams[0].lead_agent_id(), None);
+}
+
+#[test]
+fn a_new_ceo_takes_the_members_that_have_no_parent() {
+    let shared = database();
+    let [ceo, member] = [AgentId::generate(), AgentId::generate()];
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &ceo, "Cy");
+        agent(&connection, &member, "Mo");
+    }
+    let store = repository(&shared);
+    let team = save_team_without_lead(&store, "Web");
+    store
+        .place_agent(member, Some(Role::Member), None, Some(team.id()))
+        .expect("member");
+
+    store
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("ceo");
+
+    assert_eq!(place_of(&store, member).parent_agent_id, Some(ceo));
+}
+
+#[test]
+fn a_lead_that_arrives_takes_every_active_member_of_its_team() {
+    let shared = database();
+    let [ceo, lead, member, temp, archived] = std::array::from_fn(|_| AgentId::generate());
+    {
+        let connection = shared.lock().expect("database");
+        for (id, name) in [
+            (&ceo, "Cy"),
+            (&lead, "Bo"),
+            (&member, "Mo"),
+            (&temp, "Tu"),
+            (&archived, "Al"),
+        ] {
+            agent(&connection, id, name);
+        }
+    }
+    let store = repository(&shared);
+    store
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("ceo");
+    let team = save_team_without_lead(&store, "Web");
+    for (id, parent) in [(member, ceo), (temp, member), (archived, ceo)] {
+        store
+            .place_agent(id, Some(Role::Member), Some(parent), Some(team.id()))
+            .expect("member");
+    }
+    shared
+        .lock()
+        .expect("database")
+        .execute(
+            "UPDATE agent_agents SET archived_at = 1 WHERE id = ?1",
+            params![archived.as_uuid_text()],
+        )
+        .expect("archive");
+
+    store
+        .place_agent(lead, Some(Role::Lead), Some(ceo), Some(team.id()))
+        .expect("lead");
+
+    assert_eq!(place_of(&store, member).parent_agent_id, Some(lead));
+    assert_eq!(place_of(&store, temp).parent_agent_id, Some(member));
+    let stored_parent: String = shared
+        .lock()
+        .expect("database")
+        .query_row(
+            "SELECT parent_agent_id FROM agent_agents WHERE id = ?1",
+            params![archived.as_uuid_text()],
+            |row| row.get(0),
+        )
+        .expect("parent");
+    assert_eq!(stored_parent, ceo.as_uuid_text());
+    assert_eq!(
+        store.snapshot().expect("snapshot").teams[0].lead_agent_id(),
+        Some(lead)
+    );
 }

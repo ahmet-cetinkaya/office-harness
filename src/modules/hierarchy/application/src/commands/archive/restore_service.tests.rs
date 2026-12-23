@@ -158,7 +158,7 @@ impl ArchiveStore for MemoryOffice {
             write
                 .places
                 .iter()
-                .any(|place| place.agent_id == team.lead_agent_id())
+                .any(|place| Some(place.agent_id) == team.lead_agent_id())
         });
         archived.teams = still;
         tree.teams.extend(back);
