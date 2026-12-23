@@ -31,8 +31,6 @@ Screenshots of both forms in the Light and the Dark theme were taken, and the Da
 
 - The task page living file passed 400 lines with this change and 0105, so writing on the card page moved to a new capability, task writing.
 
-- The task page living file passed 400 lines with this change and 0105, so writing on the card page moved to a new capability, task writing.
-
 - The living file of the task board is past the size limit of a living spec, as it was before this change.
 
 ## Not done
