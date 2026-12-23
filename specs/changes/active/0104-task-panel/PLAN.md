@@ -69,7 +69,7 @@ Depends: T3.
 ### T5 Closing the app window (D4; FR-010)
 
 The close decision as a pure Rust function with unit tests, the window event handler, the three commands with their capability lines, the event, and the page side with a fake in the e2e mock.
-Accept: Rust tests: nothing unsaved closes, also with a silent page; unsaved text stops the first close, and a second one after 3 seconds without a confirmation closes; a confirmed question keeps the window open. e2e: a close with each of the 4 kinds of unsaved text asks (SC-008), and a save with no answer keeps the question usable. On the real desktop app a close with nothing unsaved ends the window and one with unsaved text asks. A quit that skips the close request (for example Cmd+Q on macOS) is checked and, if it loses text, written as a deviation, not hidden.
+Accept: Rust tests: nothing unsaved closes, also with a silent page; unsaved text stops the first close, and a second one after 3 seconds without a confirmation closes; a confirmed question keeps the window open; a page that confirms once and then stays silent does not hold the window; several requests within 3 seconds and one after them close it. e2e: a close with each of the 4 kinds of unsaved text asks (SC-008), and a save with no answer keeps the question usable. On the real desktop app a close with nothing unsaved ends the window and one with unsaved text asks. A quit that skips the close request (for example Cmd+Q on macOS) is checked and, if it loses text, written as a deviation, not hidden.
 Depends: T4.
 
 ### T6 Comments, activity, attachments (0090/FR-007, FR-009, FR-010)

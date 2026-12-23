@@ -27,6 +27,12 @@ The Rust side holds the window, so a page that does not respond can never make i
 - `confirm_close_question()`: the page calls it when the question shows. Without it within 3 seconds, the next close request closes the window.
 - `close_window()`: used by "Discard" and "Save and close".
 
+Three rules keep the way out:
+
+1. A confirmation counts for one close request only. Each close request sends the event again, and the page confirms again, also when the question shows already.
+2. The 3 seconds run from the first close request without a confirmation; further requests do not start them again.
+3. `close_window` ends the window with `destroy()`, or sets the unsaved mark to false first. `window.close()` would send a new close request, which the handler would stop again.
+
 The three commands get their lines in `build.rs`, `main.rs`, and `capabilities/default.json`, like every own command. No built-in window permission is added. A wait for a save is limited by the 2 seconds of 0028/FR-002.
 
 ## Announcements
