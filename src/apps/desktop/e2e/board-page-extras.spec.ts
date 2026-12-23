@@ -565,6 +565,35 @@ test("a slow save of a comment does not take the focus from Edit on another comm
   await expect(editBox(second)).toBeFocused();
 });
 
+test("a person who comes back to the comment during a slow save keeps a focus in the list (0090/FR-007)", async ({
+  page,
+}) => {
+  await openBoard(page, [
+    {
+      title: TITLE,
+      status: "todo",
+      comments: [{ text: "first" }, { text: "second" }],
+    },
+  ]);
+  const card = await openCard(page, TITLE);
+  const first = commentOf(card, "first");
+  const edit = first.getByRole("button", { name: "Edit" });
+  await edit.press("Enter");
+  await expect(
+    first.getByRole("textbox", { name: "Edit the comment" }),
+  ).toBeFocused();
+  await page.keyboard.type("typed ");
+  await page.evaluate(
+    (ms) => window.__mockCore.board.delayAnswerNext(ms),
+    SLOW_ANSWER_MS,
+  );
+  await first.getByRole("button", { name: "Save" }).press("Enter");
+  await commentOf(card, "second").getByRole("button", { name: "Edit" }).focus();
+  await first.getByRole("button", { name: "Cancel" }).focus();
+
+  await expect(edit).toBeFocused();
+});
+
 test("a slow delete of a comment does not take the focus from Edit on another comment (0090/FR-007)", async ({
   page,
 }) => {
