@@ -13,7 +13,7 @@ const LONG_TEXT = `${"The nightly run found a slow query in the report page. ".r
 const NARROW_VIEWPORT = { width: 320, height: 700 };
 /** Under 160 characters, so only wrapping can cut it. */
 const WRAPPING_SHORT_TEXT =
-  "The nightly run found a slow query in the report page and the fix needs a new index before the next release can go out.";
+  "The nightly run found a slow query in the report page and the fix needs a new index before the next release can go out on Monday, after the backup.";
 const SHOW_WHOLE_NAME = "Show the whole report";
 const SHOW_LESS_NAME = "Show less";
 

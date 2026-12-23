@@ -6,7 +6,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockCore, type MockCoreOptions } from "./support/mock-core";
-import { navigationRow, openView } from "./support/navigation";
+import { navigationRow, openView, shownView } from "./support/navigation";
 import {
   agent,
   officeScene,
@@ -530,11 +530,7 @@ test.describe("Accent", () => {
     );
     await openView(page, "About");
     await expect(
-      page
-        .getByRole("heading", { name: "About" })
-        .locator("..")
-        .locator("svg rect")
-        .first(),
+      shownView(page, "About").locator("svg rect").first(),
     ).toHaveAttribute("fill", NORD_TILE);
   });
 

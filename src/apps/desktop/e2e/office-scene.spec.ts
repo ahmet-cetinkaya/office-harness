@@ -708,6 +708,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   expect(findOpenMs).toBeLessThan(SC004_FIND_OPEN_LIMIT_MS);
   // At 360 the opened agent fills the window; Back shows the desks again.
   await page.getByRole("button", { name: "Back" }).click();
+  await page.getByLabel("Search agents").fill("");
+  await expect(desks(page)).toHaveCount(100);
 
   // The scale edge case holds too: every desk keeps its readable size and
   // the page scrolls instead of shrinking anything.
