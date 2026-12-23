@@ -51,6 +51,8 @@ const SETTLE: Duration = Duration::from_millis(900);
 const READY: &str = "echo ready";
 /// A CLI tail that takes the objective and then writes nothing.
 const TAKES_OBJECTIVE_THEN_SILENT: &str = "echo ready\nread line";
+/// A CLI tail that takes the objective and then asks the person.
+const TAKES_OBJECTIVE_THEN_ASKS: &str = "echo ready\nread line\necho 'Overwrite a.txt? [y/N]'";
 
 /// A CLI tail that keeps writing until `<records>/<flag>` exists, so its
 /// agent stays `working` and takes no report.
@@ -961,6 +963,26 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
     // and its idle limit has passed, so the temp ends.
     poster.report("Stop", "").await;
     fixture.wait_finished(1, END_LIMIT).await;
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_question_on_its_screen_keeps_a_temp_from_the_idle_end_after_its_item_is_dismissed() {
+    let mut fixture = Fixture::open().await;
+    fixture
+        .client
+        .set_setting("temp_idle_minutes", &IDLE_MINUTES.to_string())
+        .await;
+    let temp = fixture
+        .person_temp_running("asking", "wait", TAKES_OBJECTIVE_THEN_ASKS)
+        .await;
+    let temp = id_of(&temp);
+    wait_ask_open(&mut fixture.client, &temp).await;
+    fixture.client.dismiss_needs_you(&temp).await;
+
+    tokio::time::sleep(IDLE_LIMIT * 3).await;
+
+    assert_eq!(fixture.temp_count().await, 1, "the question keeps the temp");
     fixture.office.serving.stop().await;
 }
 

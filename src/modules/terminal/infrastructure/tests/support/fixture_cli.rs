@@ -25,6 +25,8 @@ const REDRAWS: usize = 12;
 const CLEARING_PROMPT: &str = "\x1b[2J\x1b[H> ";
 /// The same prompt drawn over itself from the top left, without a clear.
 const IN_PLACE_PROMPT: &str = "\x1b[H> ";
+/// How often the sign beside a question moves.
+const SIGN_GAP: Duration = Duration::from_millis(20);
 const SIZE_POLL: Duration = Duration::from_millis(50);
 const USAGE_EXIT_CODE: i32 = 64;
 /// How long `report-after-quiet` stays quiet before its report.
@@ -46,6 +48,7 @@ fn main() {
         "pause-resume" => pause_resume(argument(1), argument(2)),
         "idle-redraw" => idle_redraw(CLEARING_PROMPT, argument(1), argument(2)),
         "idle-redraw-in-place" => idle_redraw(IN_PLACE_PROMPT, argument(1), argument(2)),
+        "question" => question(argument(1), argument(2), argument(3)),
         "counter" => counter(number(argument(1)), number(argument(2))),
         "counter-on-file" => {
             wait_for_file(argument(1));
@@ -144,6 +147,22 @@ fn idle_redraw(prompt: &str, first_release: &str, second_release: &str) {
     }
     announce("\x1b[2;1Hhint");
     wait_for_file(second_release);
+}
+
+/// Shows a question until the first file exists, with a sign that moves
+/// beside it when `sign` is `moving`, clears it, and exits when the second
+/// file exists.
+fn question(sign: &str, answer: &str, exit_release: &str) {
+    announce("\x1b[2J\x1b[HOverwrite a.txt? [y/N]");
+    let mut signs = ["|", "/", "-"].iter().cycle();
+    while !std::path::Path::new(answer).exists() {
+        if let ("moving", Some(sign)) = (sign, signs.next()) {
+            announce(&format!("\x1b[2;1H{sign}"));
+        }
+        thread::sleep(SIGN_GAP);
+    }
+    announce("\x1b[2J\x1b[Hdone");
+    wait_for_file(exit_release);
 }
 
 fn counter(count: u32, delay_milliseconds: u64) {

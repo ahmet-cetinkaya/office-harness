@@ -157,6 +157,18 @@ impl NeedsYouBridge {
         self.publish_if_changed("recorded", agent_id, outcome);
     }
 
+    /// Gives the agent's item `event` in place of a permission ask, and tells
+    /// the clients. An item with another latest event stays, and an agent
+    /// without an item gets none.
+    pub fn replace_permission_ask(&self, agent_id: AgentId, event: AttentionEvent) {
+        let _turn = self.take_turn();
+        let session = self.sessions.key_of(agent_id);
+        let outcome = self
+            .service
+            .replace_permission_ask(agent_id, event, session);
+        self.publish_if_changed("replaced", agent_id, outcome);
+    }
+
     /// Records a report for the person on the agent's item, with the same
     /// order of origin, store, and publish as `record` (0015/FR-007).
     pub fn record_report(

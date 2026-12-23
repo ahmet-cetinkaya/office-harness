@@ -192,3 +192,20 @@ fn each_wait_end_tells_the_listener_of_every_clone() {
     let told = told.lock().unwrap_or_else(PoisonError::into_inner);
     assert_eq!(*told, vec![agent(), agent()]);
 }
+
+#[test]
+fn a_marked_change_is_prompted_and_tells_no_listener() {
+    let start = Instant::now();
+    let tracker = waiting_tracker(start);
+    let calls = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&calls);
+    tracker.on_wait_end(move |_| *counted.lock().expect("lock") += 1);
+
+    tracker.mark_prompted(agent());
+
+    assert_eq!(
+        tracker.classify_at(agent(), StatusChange::ToWorking, at(start, 20)),
+        Change::Prompted
+    );
+    assert_eq!(*calls.lock().expect("lock"), 0);
+}

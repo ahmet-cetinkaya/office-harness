@@ -24,15 +24,17 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0008/FR-001 | 0022 | Change 0008, Requirements |
-| 0008/FR-002 | 0015, 0024 | Change 0008, Requirements |
+| 0008/FR-002 | 0015, 0024, 0093 | Change 0008, Requirements |
 | 0008/FR-003 | 0015 | Change 0008, Requirements |
 | 0008/FR-004 | 0031, 0055, 0074 | Change 0008, Requirements |
 | 0008/FR-005 | 0015, 0022, 0055, 0074 | Change 0008, Requirements |
 | 0008/FR-010 | removed by 0031 | Change 0008, Requirements |
 | 0008/SC-005 | 0050 | Change 0008, Success criteria |
+| 0055/A7 | 0093 | Change 0055, Assumptions |
 
 Changes of other capabilities that this file names:
 
+- 0093: [A question on the screen](screen-question.md)
 - 0003: [Agent panel](agent-panel.md)
 - 0015: [Agent state and reports in the hierarchy](agent-reports.md)
 - 0024: [Exact agent status from CLI hooks](agent-status.md)
@@ -69,7 +71,7 @@ With 12 to 30 agents, the owner must find the agents that wait for him. Today 00
 ### Requirements
 
 - **0008/FR-001** (US1): WHEN an attention event occurs that 0003/FR-006 does not show as read on arrival, THE SYSTEM SHALL add an item for that agent to Needs you, or, if the agent already has an item, SHALL keep that one item and its wait time and record the new event as its latest event. A bell that 0003/FR-006 (a) coalesces still counts as an attention event for Needs you. An unprompted change to `waiting for input` is not an attention event for Needs you: THE SYSTEM SHALL NOT add an item for it and SHALL NOT change an existing item, its wait time, or its latest event because of it.
-- **0008/FR-002** (US1): THE SYSTEM SHALL show each item with the agent's name, project, latest event as the office saw it (for an exact session `finished its turn`, `its turn ended with an error`, or `asks permission`; otherwise quiet for the quiet period, bell, exit with its exit code, put on hold by the office with the limit it hit, or a report with its kind), and wait time, as text, and, while the item holds a report, the report's kind and its whole text in visible form.
+- **0008/FR-002** (US1): THE SYSTEM SHALL show each item with the agent's name, project, latest event as the office saw it (for an exact session `finished its turn`, `its turn ended with an error`, or `asks permission`; for any other session `asks permission` while a screen ask is open (0093/FR-001); otherwise quiet for the quiet period, bell, exit with its exit code, put on hold by the office with the limit it hit, or a report with its kind), and wait time, as text, and, while the item holds a report, the report's kind and its whole text in visible form. (modified by 0093)
 - **0008/FR-003** (US1): THE SYSTEM SHALL order the items in groups by their latest event, `failed` first, then `waiting for input`, bell, automatic hold (the resume hold of 0013 included), report, permission ask (`permission_asked`, 0024), and kept leftover (`leftover_kept`, 0017), then `exited`, and inside each group by wait time, longest first, and items with the same wait time by agent name.
 - **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, or an answer to that agent is submitted (0055/FR-005) and the item holds no report for the person that the office accepted after that answer, THE SYSTEM SHALL remove that agent's item from Needs you; selecting an agent without opening it (0031/FR-004) SHALL leave its item, and so SHALL an answer that waits (0055/FR-005); none of these SHALL remove a confirmation item of 0074, which stays until the person accepts or declines it or it turns stale (0074/FR-005). (modified by 0031, 0055, 0074)
 - **0008/FR-005** (US1): WHEN an agent with an item is deleted or changes to `stopped`, or, for an item that holds no report, changes to `starting`, makes a prompted change to `working`, gets a person input or office text in its terminal while it shows `working`, or has shown `working` without a break for longer than the work bound, or, for an item that holds no report and whose latest event is an automatic hold (the resume hold of 0013 included), has its hold released, THE SYSTEM SHALL remove that agent's item from Needs you; an unprompted change to `working` SHALL leave the item, its wait time, and its latest event unchanged while the stretch of `working` stays within the work bound; WHILE an answer from the item waits (0055/FR-005), only deletion, a change to `stopped`, and 0008/FR-004 SHALL remove the item; none of these SHALL remove a confirmation item of 0074, which shows stale WHEN its asking agent or its target is deleted or archived (0074/FR-005). (modified by 0015, 0022, 0055, 0074)
@@ -249,7 +251,7 @@ With 12 to 30 agents, the action that the person does most is to answer an agent
 - **0055/A4:** The text limit counts the characters as the person wrote them, before any bidirectional format character shows in visible form.
 - **0055/A5:** An answer belongs to its answer session: the session in which the agent sent the quoted report, or in which the latest event of an item without a report happened. The office sees a session change as a different CLI session id (Terms); a `/clear` that the person types in a CLI that reports no session change is not seen, so an answer can still reach a cleared conversation. That residual risk stays. A wake that continues the last session keeps that session and gets no startup prompt, so the answer waits only for the delivery conditions. A wake that falls back to a new session, or a new task session ahead of the answer, would put the answer into a conversation that never saw the report, so the office withdraws it (0055/FR-003).
 - **0055/A6:** The answer quotes the report that the field showed, whatever the latest event is (0015/FR-008); if the item holds another report or latest event at Send, the office refuses the answer (0055/FR-002).
-- **0055/A7:** For CLIs that report no permission ask exactly (for example gemini and opencode, and codex until 0057 ships), a permission prompt shows only as quiet for the quiet period, so its item is answerable; only the question check of 0012/FR-002 keeps the answer from being typed into the prompt. That residual risk stays.
+- **0055/A7:** For CLIs that report no permission ask exactly (for example gemini and opencode, and codex until 0057 ships), a permission prompt that is not a screen ask (0093) shows only as quiet for the quiet period, so its item is answerable; only the question check of 0012/FR-002 keeps the answer from being typed into the prompt. That residual risk stays. (modified by 0093)
 
 ### Out of scope
 
@@ -277,4 +279,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0031-window-regions - 2026-12-03 - folded in as modified and removed requirements only; its own requirements are in the [Agent panel](agent-panel.md)
 - 0055-answer-from-needs-you - 2026-12-16
 - 0074-ceo-office-control - 2026-12-18
+- 0093-question-on-screen - 2026-12-22 - modified 0008/FR-002 and 0055/A7; its own requirements are in [A question on the screen](screen-question.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

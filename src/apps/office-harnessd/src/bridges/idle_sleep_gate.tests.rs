@@ -171,6 +171,21 @@ fn a_waiting_item_keeps_the_agent_awake_while_the_screen_shows_an_open_question(
 }
 
 #[test]
+fn a_question_on_the_screen_is_the_reason_whatever_else_refuses_and_refuses_nothing_alone() {
+    for reason in [WAITS_IN_NEEDS_YOU, PERMISSION_ASK_OPEN, QUESTION_SHOWS] {
+        assert_eq!(
+            question_comes_first(Err(reason.to_owned()), || true),
+            Err(QUESTION_SHOWS.to_owned())
+        );
+        assert_eq!(
+            question_comes_first(Err(reason.to_owned()), || false),
+            Err(reason.to_owned())
+        );
+    }
+    assert_eq!(question_comes_first(Ok(()), || true), Ok(()));
+}
+
+#[test]
 fn a_waiting_item_keeps_the_agent_awake_while_its_screen_cannot_be_read() {
     let items = [item_of(AttentionKind::WaitingForInput)];
     // SC-006 counts 10 sleep checks.

@@ -15,6 +15,12 @@ pub enum TerminalEvent {
     /// separate changes (0050/FR-002). It is sent once for each change from
     /// quiet to active, not for each chunk of output.
     OutputResumed,
+    /// A question has stood on the screen for the quiet period, whatever else
+    /// moved (0093 Terms). It is sent before the `QuietPeriod` that ends at
+    /// the same moment.
+    QuestionShown,
+    /// The question of the last `QuestionShown` left the screen.
+    QuestionGone,
     /// The child rang the terminal bell: a `0x07` outside an OSC string. The
     /// notification bridge turns it into the "needs the user" notification.
     Bell,

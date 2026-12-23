@@ -62,6 +62,7 @@ mod runs {
     use terminal_domain::value_objects::{OutputKey, TerminalSize};
 
     use super::*;
+    use std::sync::atomic::Ordering;
 
     /// The status bridge records only stops at a sign-in screen; this keeps
     /// them for the tests that have one.
@@ -171,8 +172,24 @@ mod runs {
         }
     }
 
-    /// A runtime that only knows the current run.
-    struct RunOnly(RunId);
+    /// A runtime that only knows the current run and what the test sets.
+    struct RunOnly {
+        run: RunId,
+        /// How long the CLI drew nothing, and whether a question stands on
+        /// its screen.
+        screen: Mutex<(Option<Duration>, Option<bool>)>,
+        has_ended: AtomicBool,
+    }
+
+    impl RunOnly {
+        fn of(run: RunId) -> Self {
+            Self {
+                run,
+                screen: Mutex::default(),
+                has_ended: AtomicBool::new(false),
+            }
+        }
+    }
 
     impl TerminalRuntime for RunOnly {
         fn spawn(&self, _request: &SpawnTerminalRequest) -> Result<(), TerminalRuntimeError> {
@@ -216,15 +233,19 @@ mod runs {
         }
 
         fn is_running(&self, _agent_id: AgentId) -> bool {
-            true
+            !self.has_ended.load(Ordering::Relaxed)
         }
 
         fn current_run(&self, _agent_id: AgentId) -> Option<RunId> {
-            Some(self.0)
+            Some(self.run)
         }
 
         fn quiet_for(&self, _agent_id: AgentId) -> Option<Duration> {
-            None
+            self.screen.lock().expect("lock").0
+        }
+
+        fn question_stands(&self, _agent_id: AgentId) -> Option<bool> {
+            self.screen.lock().expect("lock").1
         }
     }
 
@@ -251,22 +272,36 @@ mod runs {
         let log = crate::bootstrap::open_log(&config).expect("log");
         let ends = Arc::new(EndsOnly::default());
         let records = Arc::new(StopRecords::default());
+        let runtime = Arc::new(RunOnly::of(current));
+        let hub = EventHub::new();
+        let alerts = StorageAlerts::new(log.clone());
+        let waits = crate::bridges::WaitTracker::default();
+        let hooks = crate::bridges::HookSessions::default();
         let bridge = AgentStatusBridge {
+            screen_asks: ScreenAsks {
+                change_status: ChangeAgentStatusHandler::new(store.clone()),
+                runtime: runtime.clone(),
+                hub: hub.clone(),
+                alerts: alerts.clone(),
+                hooks: hooks.clone(),
+                waits: waits.clone(),
+                notices: Arc::new(Notices::default()),
+            },
             change_status: ChangeAgentStatusHandler::new(store.clone()),
             end_session: EndSessionHandler::new(
                 ends.clone(),
                 Arc::new(crate::bridges::SystemClock),
             ),
-            runtime: Arc::new(RunOnly(current)),
-            hub: EventHub::new(),
+            runtime,
+            hub,
             order: StatusOrder::default(),
-            alerts: StorageAlerts::new(log.clone()),
+            alerts,
             log: log.clone(),
             calls: Arc::new(access_infrastructure::services::MemoryAgentCallStore::new()),
             sign_in_ends: SignInEnds::default(),
             journal: ActionJournal::new(records.clone(), Arc::new(crate::bridges::SystemClock)),
-            waits: crate::bridges::WaitTracker::default(),
-            hooks: crate::bridges::HookSessions::default(),
+            waits,
+            hooks,
             hook_launch: crate::bridges::StatusHookLaunch::for_tests(
                 log_folder.path().join("hooks"),
                 log,
@@ -408,6 +443,228 @@ mod runs {
         }
     }
 
+    /// What the person was told of a screen ask with no status frame.
+    #[derive(Debug, Default)]
+    struct Notices(Mutex<Vec<&'static str>>);
+
+    impl crate::bridges::ScreenAskNotices for Notices {
+        fn asks(&self, _agent_id: AgentId) {
+            self.0.lock().expect("lock").push("asks");
+        }
+
+        fn waits_without_ask(&self, _agent_id: AgentId) {
+            self.0.lock().expect("lock").push("waits without ask");
+        }
+    }
+
+    /// A bridge with one running session and a screen that the test sets.
+    struct AskFixture {
+        agent: AgentId,
+        bridge: AgentStatusBridge,
+        store: Arc<OneAgent>,
+        runtime: Arc<RunOnly>,
+        notices: Arc<Notices>,
+    }
+
+    impl AskFixture {
+        fn with_status(status: AgentStatus) -> Self {
+            let mut agent = running_agent();
+            agent.status = status;
+            let run = RunId(2);
+            let (mut bridge, store, _ends) = bridge_for(&agent, run);
+            let runtime = Arc::new(RunOnly::of(run));
+            let notices = Arc::new(Notices::default());
+            bridge.runtime = runtime.clone();
+            bridge.screen_asks.runtime = runtime.clone();
+            bridge.screen_asks.notices = notices.clone();
+            bridge.hooks.session_started(agent.id, Some(run), None);
+            Self {
+                agent: agent.id,
+                bridge,
+                store,
+                runtime,
+                notices,
+            }
+        }
+
+        fn sees(&self, event: TerminalEvent) -> &Self {
+            self.bridge.apply(AgentTerminalEvent {
+                at: std::time::Instant::now(),
+                agent_id: self.agent,
+                run: RunId(2),
+                event,
+            });
+            self
+        }
+
+        fn is_quiet_for(&self, quiet: Duration) -> &Self {
+            self.runtime.screen.lock().expect("lock").0 = Some(quiet);
+            self
+        }
+
+        /// Events were lost, and this is what the terminal says now.
+        fn reads_after_a_lag(&self, stands: bool) -> &Self {
+            self.runtime.screen.lock().expect("lock").1 = Some(stands);
+            self.bridge.read_screens_again();
+            self
+        }
+
+        fn reports(&self, kind: crate::server::HookEventKind) {
+            let report = crate::server::HookReport {
+                agent_id: self.agent,
+                session: String::new(),
+                kind,
+                from_helper: false,
+                session_title: None,
+            };
+            let _ = self.bridge.hooks.apply_report(&report, RunId(2));
+        }
+
+        fn state(&self) -> (AgentStatus, bool) {
+            (
+                self.store.0.lock().expect("lock").status,
+                self.bridge.hooks.ask_open(self.agent),
+            )
+        }
+
+        fn told(&self) -> Vec<&'static str> {
+            self.notices.0.lock().expect("lock").clone()
+        }
+    }
+
+    const ASKS: (AgentStatus, bool) = (AgentStatus::WaitingForInput, true);
+    const WORKS: (AgentStatus, bool) = (AgentStatus::Working, false);
+    const WAITS: (AgentStatus, bool) = (AgentStatus::WaitingForInput, false);
+    const STILL_DRAWS: Duration = Duration::from_millis(80);
+    const LONG_QUIET: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn a_question_on_the_screen_of_a_working_agent_opens_an_ask_that_output_does_not_end() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.sees(TerminalEvent::QuestionShown);
+        assert_eq!(fixture.state(), ASKS);
+        // The frame tells the person, so nothing else does.
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+
+        fixture
+            .sees(TerminalEvent::QuietPeriod)
+            .sees(TerminalEvent::OutputResumed)
+            .sees(TerminalEvent::QuestionShown);
+        assert_eq!(fixture.state(), ASKS);
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_question_on_the_screen_of_a_waiting_agent_is_told_once() {
+        let fixture = AskFixture::with_status(AgentStatus::WaitingForInput);
+        fixture.sees(TerminalEvent::QuestionShown);
+        fixture.sees(TerminalEvent::QuestionShown);
+        assert_eq!(fixture.state(), ASKS);
+        assert_eq!(fixture.told(), ["asks"]);
+    }
+
+    #[test]
+    fn a_question_that_left_shows_work_when_the_cli_draws() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture
+            .sees(TerminalEvent::QuestionShown)
+            .is_quiet_for(STILL_DRAWS)
+            .sees(TerminalEvent::QuestionGone);
+        assert_eq!(fixture.state(), WORKS);
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+        fixture.sees(TerminalEvent::QuietPeriod);
+        assert_eq!(fixture.state(), WAITS);
+    }
+
+    #[test]
+    fn a_question_that_left_a_quiet_cli_leaves_a_plain_wait() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture
+            .sees(TerminalEvent::QuestionShown)
+            .is_quiet_for(LONG_QUIET)
+            .sees(TerminalEvent::QuestionGone);
+        assert_eq!(fixture.state(), WAITS);
+        assert_eq!(fixture.told(), ["waits without ask"]);
+    }
+
+    #[test]
+    fn a_question_in_an_exact_session_changes_nothing_until_the_session_turns_late() {
+        use crate::server::HookEventKind;
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.reports(HookEventKind::TurnStarted);
+        fixture.sees(TerminalEvent::QuestionShown);
+        assert_eq!(fixture.state(), WORKS);
+
+        // The turn is silent for a whole quiet period: 0024/FR-014.
+        fixture.sees(TerminalEvent::QuietPeriod);
+        assert_eq!(fixture.state(), ASKS);
+    }
+
+    #[test]
+    fn the_first_report_ends_a_screen_ask() {
+        use crate::server::HookEventKind;
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.sees(TerminalEvent::QuestionShown);
+        fixture.reports(HookEventKind::TurnStarted);
+        assert!(!fixture.bridge.hooks.ask_open(fixture.agent));
+        assert!(!fixture.bridge.hooks.screen_ask_open(fixture.agent));
+        fixture.sees(TerminalEvent::QuestionGone);
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_exit_during_a_screen_ask_ends_the_session_and_the_ask() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture
+            .sees(TerminalEvent::QuestionShown)
+            .sees(TerminalEvent::Exited { exit_code: 0 });
+        assert_eq!(fixture.state(), (AgentStatus::Exited, false));
+    }
+
+    #[test]
+    fn a_question_that_a_stop_overtook_calls_nobody() {
+        let fixture = AskFixture::with_status(AgentStatus::Stopped);
+        fixture.runtime.has_ended.store(true, Ordering::Relaxed);
+        fixture.sees(TerminalEvent::QuestionShown);
+        assert_eq!(fixture.state().0, AgentStatus::Stopped);
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_redraw_after_an_ask_that_changed_no_status_is_no_new_wait() {
+        use crate::bridges::{Change, StatusChange};
+        let fixture = AskFixture::with_status(AgentStatus::WaitingForInput);
+        let waits = &fixture.bridge.waits;
+        let _first_wait = waits.classify(fixture.agent, StatusChange::ToWaitingForInput);
+        fixture
+            .sees(TerminalEvent::QuestionShown)
+            .is_quiet_for(LONG_QUIET)
+            .sees(TerminalEvent::QuestionGone);
+        assert_eq!(
+            waits.classify(fixture.agent, StatusChange::ToWorking),
+            Change::Unprompted
+        );
+    }
+
+    #[test]
+    fn a_lost_end_of_a_question_is_read_from_the_terminal() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture
+            .sees(TerminalEvent::QuestionShown)
+            .is_quiet_for(STILL_DRAWS)
+            .reads_after_a_lag(false);
+        assert_eq!(fixture.state(), WORKS);
+    }
+
+    #[test]
+    fn a_lost_start_of_a_question_is_read_from_the_terminal() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.reads_after_a_lag(true);
+        assert_eq!(fixture.state(), ASKS);
+        fixture.reads_after_a_lag(true);
+        assert_eq!(fixture.told(), Vec::<&str>::new());
+    }
+
     fn followed_bridge(agent: &Agent) -> (AgentStatusBridge, Arc<Followed>) {
         let (mut bridge, _store, _ends) = bridge_for(agent, RunId(2));
         let followed = Arc::new(Followed::default());
@@ -474,6 +731,33 @@ mod runs {
             *followed.0.lock().expect("lock"),
             [format!("{} RunId(2) dropped", agent.id)]
         );
+    }
+
+    #[tokio::test]
+    async fn a_lagged_receiver_reads_whether_a_question_stands() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.runtime.screen.lock().expect("lock").1 = Some(true);
+        let hooks = fixture.bridge.hooks.clone();
+        let agent = fixture.agent;
+        let (sender, receiver) = broadcast::channel(2);
+        for _ in 0..5 {
+            sender
+                .send(AgentTerminalEvent {
+                    at: std::time::Instant::now(),
+                    agent_id: agent,
+                    run: RunId(2),
+                    event: TerminalEvent::Bell,
+                })
+                .expect("receiver");
+        }
+
+        fixture.bridge.clone().spawn(receiver);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !hooks.ask_open(agent) {
+            assert!(std::time::Instant::now() < deadline, "no ask opened");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     #[tokio::test]

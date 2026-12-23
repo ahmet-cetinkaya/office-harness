@@ -103,6 +103,13 @@ pub trait TerminalRuntime: Send + Sync {
         None
     }
 
+    /// Whether a question stands on the agent's screen now (0093 Terms), for a
+    /// caller that may have missed an event. `None` when it is not running or
+    /// the runtime does not look for questions.
+    fn question_stands(&self, _agent_id: AgentId) -> Option<bool> {
+        None
+    }
+
     /// The screen of `run`, also after its child exited, or `None` when it is
     /// not the agent's latest run or the runtime keeps no screen copy.
     fn screen_of_run(&self, _agent_id: AgentId, _run: RunId) -> Option<ScreenView> {

@@ -543,3 +543,43 @@ fn a_cut_off_and_a_lost_answer_show_not_delivered_with_their_reasons() {
     assert_eq!(lost_answer.state, AnswerState::NotDelivered);
     assert_eq!(lost_answer.text, None);
 }
+
+#[test]
+fn a_permission_ask_gives_way_to_a_plain_wait_and_keeps_its_wait_time() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    needs_you
+        .record(agent, event(AttentionKind::PermissionAsked, 10), None, None)
+        .expect("record");
+
+    let replaced = needs_you
+        .replace_permission_ask(agent, event(AttentionKind::WaitingForInput, 20), None)
+        .expect("replace");
+
+    assert!(replaced);
+    let item = needs_you.item_of(agent).expect("read").expect("an item");
+    assert_eq!(item.latest.kind, AttentionKind::WaitingForInput);
+    assert_eq!(item.first_event_at, Timestamp::from_unix_millis(10));
+}
+
+#[test]
+fn another_latest_event_and_a_dismissed_item_are_not_replaced() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    let wait = || event(AttentionKind::WaitingForInput, 20);
+    assert!(
+        !needs_you
+            .replace_permission_ask(agent, wait(), None)
+            .expect("replace")
+    );
+    assert_eq!(needs_you.item_of(agent).expect("read"), None);
+
+    needs_you
+        .record(agent, event(AttentionKind::Bell, 10), None, None)
+        .expect("record");
+    assert!(
+        !needs_you
+            .replace_permission_ask(agent, wait(), None)
+            .expect("replace")
+    );
+}
