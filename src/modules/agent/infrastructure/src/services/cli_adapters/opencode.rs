@@ -6,6 +6,10 @@ use agent_application::common::interfaces::CliAdapter;
 use agent_application::common::models::{SessionCommand, SessionNaming, SessionPlan};
 
 use super::command_builder::{continue_command, new_session_command};
+use super::opencode_model::{
+    INLINE_CONFIGURATION, ModelRun, configuration_with_model, needs_own_server,
+};
+use super::session_presence::OPENCODE_STANDALONE_FLAG;
 
 /// `opencode` refuses a session id that does not start with this prefix
 /// ("Expected a string starting with \"ses\"", version 2.2.5).
@@ -35,9 +39,10 @@ impl CliAdapter for OpencodeAdapter {
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
         let cli_session_id = opencode_session_id(plan.proposed_cli_session_id, now_millis());
+        let run = ModelRun::of(plan.fixed_arguments);
         new_session_command(
-            plan,
-            &["--session", &cli_session_id],
+            &plan_of(plan, &run),
+            &session_arguments(plan, &cli_session_id),
             Some(cli_session_id.clone()),
         )
     }
@@ -47,7 +52,27 @@ impl CliAdapter for OpencodeAdapter {
         plan: &SessionPlan<'_>,
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
-        Some(continue_command(plan, &["--session", cli_session_id]))
+        let run = ModelRun::of(plan.fixed_arguments);
+        Some(continue_command(
+            &plan_of(plan, &run),
+            &session_arguments(plan, cli_session_id),
+        ))
+    }
+
+    fn run_variables(
+        &self,
+        fixed_arguments: &[String],
+        environment: &[(String, String)],
+    ) -> Result<Vec<(String, String)>, String> {
+        let Some(model) = ModelRun::of(fixed_arguments).model else {
+            return Ok(Vec::new());
+        };
+        let configuration = environment
+            .iter()
+            .find(|(name, _)| name == INLINE_CONFIGURATION)
+            .map(|(_, value)| value.as_str());
+        let value = configuration_with_model(configuration, &model)?;
+        Ok(vec![(INLINE_CONFIGURATION.to_owned(), value)])
     }
 
     /// The title is set through the CLI's own server after the first submit
@@ -55,6 +80,22 @@ impl CliAdapter for OpencodeAdapter {
     fn session_naming(&self) -> SessionNaming {
         SessionNaming::ServerTitle
     }
+}
+
+/// The plan with the arguments that the program itself understands.
+fn plan_of<'a>(plan: &SessionPlan<'a>, run: &'a ModelRun) -> SessionPlan<'a> {
+    SessionPlan {
+        fixed_arguments: &run.arguments,
+        ..*plan
+    }
+}
+
+fn session_arguments<'a>(plan: &SessionPlan<'_>, cli_session_id: &'a str) -> Vec<&'a str> {
+    let mut arguments = vec!["--session", cli_session_id];
+    if needs_own_server(plan.fixed_arguments, plan.flags) {
+        arguments.push(OPENCODE_STANDALONE_FLAG);
+    }
+    arguments
 }
 
 fn now_millis() -> u64 {

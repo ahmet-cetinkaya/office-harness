@@ -309,6 +309,9 @@ struct Prepared {
     folder: PathBuf,
     launch: PreparedLaunch,
     command: SessionCommand,
+    /// What the command adds to the environment of this run alone
+    /// (0103/FR-009).
+    run_variables: Vec<(String, String)>,
     adapter: Arc<dyn CliAdapter>,
     /// The command line carries the session name (0052 D11).
     named_at_start: bool,
@@ -822,6 +825,9 @@ impl SessionLauncher {
                 TerminalHostError::Failed(text) => PrepareError::NotStartable(text),
                 other => PrepareError::Refused(host_failure(other)),
             })?;
+        let run_variables = adapter
+            .run_variables(&fixed_arguments, &launch.environment)
+            .map_err(PrepareError::NotStartable)?;
         let proposed_cli_session_id = match kind {
             LaunchKind::TaskSession {
                 cli_session_id: Some(cli_session_id),
@@ -873,6 +879,7 @@ impl SessionLauncher {
             named_at_start: command.names_session,
             launch,
             command,
+            run_variables,
             adapter,
             general_reason,
             briefing,
@@ -971,7 +978,7 @@ impl SessionLauncher {
             program: prepared.launch.program.clone(),
             arguments: prepared.command.arguments.clone(),
             working_folder: prepared.folder.clone(),
-            environment: prepared.launch.environment.clone(),
+            environment: with_variables(&prepared.launch.environment, &prepared.run_variables),
             typed_input: prepared.command.typed_input.clone(),
             hook_style: hook_style_of(prepared),
             hook_note: prepared
@@ -1427,6 +1434,20 @@ fn definition_moved(agent: &Agent) -> ApplicationError {
         "the definition of agent {} changed during the start",
         agent.name
     ))
+}
+
+/// `environment` with `variables` in place of the ones of the same name.
+fn with_variables(
+    environment: &[(String, String)],
+    variables: &[(String, String)],
+) -> Vec<(String, String)> {
+    let is_replaced = |name: &str| variables.iter().any(|(variable, _)| variable == name);
+    environment
+        .iter()
+        .filter(|(name, _)| !is_replaced(name))
+        .chain(variables)
+        .cloned()
+        .collect()
 }
 
 enum PrepareError {

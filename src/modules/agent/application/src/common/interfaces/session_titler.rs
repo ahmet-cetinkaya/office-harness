@@ -10,6 +10,8 @@ pub struct TitleQuery<'a> {
     /// The arguments typed in the agent's command after the program
     /// (`opencode` reads `--server <url>` and `--standalone` from them).
     pub fixed_arguments: &'a [String],
+    /// The flags of the office additions.
+    pub flags: &'a [String],
     pub cli_session_id: &'a str,
     pub title: &'a str,
     pub working_folder: &'a Path,

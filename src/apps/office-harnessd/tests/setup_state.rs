@@ -15,7 +15,9 @@ use support::backup_transfer::export_text;
 use support::office_client::{Leave, Office};
 
 const KEY: &str = "setup_state";
-const IN_PROGRESS: &str = r#"{"state": "in_progress", "step": "ceo", "values": {"command": "claude", "ceoName": "Ada", "folder": "", "startCeo": true, "projectName": "", "projectFolder": "", "teamName": "", "leadName": ""}, "made": {"ceoId": null, "projectId": null, "teamId": null, "leadId": null}}"#;
+/// The text that the app writes, from the file that the app's own test reads.
+const IN_PROGRESS: &str =
+    include_str!("../../../modules/agent/domain/src/value_objects/setup_state.written.json");
 
 async fn stored_state(client: &mut support::office_client::Client) -> Value {
     client.ask("settings.get", json!({"key": KEY})).await

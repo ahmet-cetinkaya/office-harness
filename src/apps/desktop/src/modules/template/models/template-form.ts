@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  DEFAULT_PRESET,
   formatEnvironment,
   formatFlags,
   parseEnvironment,
@@ -51,7 +52,7 @@ export type DraftResult<Body> =
 export function emptyAgentDraft(namePattern = ""): AgentDraft {
   return {
     namePattern,
-    command: "",
+    command: DEFAULT_PRESET.program ?? "",
     workingFolder: "",
     flagsText: "",
     environmentText: "",

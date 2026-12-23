@@ -49,6 +49,13 @@ export type ImportPreviewEntry =
   | { name: string; save_name: string; kind: "agent"; body: AgentBody }
   | { name: string; save_name: string; kind: "team"; body: TeamBody };
 
+/** The command of each agent that a template makes. */
+export function commandsOf(template: Template): string[] {
+  if (template.kind === "agent") return [template.body.command];
+  const { lead, members } = template.body;
+  return [lead.command, ...members.map(({ entry }) => entry.command)];
+}
+
 /** The `body_version` that every body on the wire carries (data model). */
 export const BODY_VERSION = 1;
 

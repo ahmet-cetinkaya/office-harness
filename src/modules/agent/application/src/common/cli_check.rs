@@ -17,6 +17,7 @@ use crate::common::models::StatusRun;
 use crate::common::sign_in_check::{
     NoAnswerReason, NotSignedInSource, SignInAnswer, answer, not_signed_in_reason_at_setup,
 };
+use crate::common::sign_in_checker::has_other_arguments;
 
 const REASON_NO_KNOWN_CHECK: &str = "no_known_check";
 const REASON_OWN_ARGUMENTS: &str = "own_arguments";
@@ -120,7 +121,7 @@ impl CliCheck {
                 REASON_NO_KNOWN_CHECK,
             ));
         };
-        if !fixed_arguments.is_empty() {
+        if has_other_arguments(&program, &fixed_arguments) {
             return Ok(CliCheckResult::cannot_check(&program, REASON_OWN_ARGUMENTS));
         }
         let run = StatusRun {
@@ -145,7 +146,10 @@ impl CliCheck {
                 &program,
                 Some(not_signed_in_reason_at_setup(
                     &sign_in,
-                    NotSignedInSource::StatusCommand(&status),
+                    NotSignedInSource::StatusCommand {
+                        command: &status,
+                        has_model_options: !fixed_arguments.is_empty(),
+                    },
                     &line,
                 )),
             ),

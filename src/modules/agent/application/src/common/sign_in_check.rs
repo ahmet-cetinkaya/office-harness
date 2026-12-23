@@ -50,7 +50,11 @@ pub enum NoAnswerReason {
 /// How the office found that a CLI is not signed in.
 #[derive(Debug, Clone, Copy)]
 pub enum NotSignedInSource<'a> {
-    StatusCommand(&'a StatusCommand),
+    StatusCommand {
+        command: &'a StatusCommand,
+        /// The agent's command chooses a model or a level (0103).
+        has_model_options: bool,
+    },
     SignInScreen,
 }
 
@@ -135,15 +139,34 @@ fn not_signed_in_text(
 ) -> String {
     let cli = sign_in.cli;
     let found = match source {
-        NotSignedInSource::StatusCommand(command) => {
+        NotSignedInSource::StatusCommand { command, .. } => {
             format!("`{cli} {}` said so", command.arguments.join(" "))
         }
         NotSignedInSource::SignInScreen => "its first screen asks to sign in".to_owned(),
     };
     format!(
         "{cli} is not signed in: {found}. Sign in to {cli} in your own terminal, \
-         then {next_step}. It showed: {line}"
+         then {next_step}. {}It showed: {line}",
+        way_out(cli, source)
     )
+}
+
+/// The status command does not know a provider or a key that the CLI takes
+/// from its own settings. Many such agents name a model, so their reason also
+/// says how to start without the check (0019/FR-010).
+fn way_out(cli: &str, source: NotSignedInSource<'_>) -> String {
+    match source {
+        NotSignedInSource::StatusCommand {
+            command,
+            has_model_options: true,
+        } => format!(
+            "This answer can be wrong when {cli} takes its provider or its key from its own \
+             settings: then add another argument to the command, such as `{}`, and the office \
+             does not ask. ",
+            command.own_settings_example
+        ),
+        _ => String::new(),
+    }
 }
 
 /// The note of a start that went on because the check gave no answer

@@ -276,6 +276,24 @@ describe("the creates", () => {
     expect(setup.office.agents).toHaveLength(0);
   });
 
+  test("the CEO gets its own model, and a new command of the CLI step takes it back (0078/FR-004)", async () => {
+    const values = { ...VALUES, command: "claude" };
+    const setup = await connected(setupAt({ step: "ceo", values }));
+    setup.controller.changeValues({ ceoCommand: "claude --model opus" });
+    expect(setup.controller.snapshot.state?.values.command).toBe("claude");
+
+    setup.controller.changeValues({ command: "claude" });
+    expect(setup.controller.snapshot.state?.values.ceoCommand).not.toBe("");
+    setup.controller.changeValues({ command: "codex" });
+    expect(setup.controller.snapshot.state?.values.ceoCommand).toBe("");
+
+    setup.controller.changeValues({ ceoCommand: "codex -m gpt-5.5" });
+    await setup.controller.next();
+    expect(setup.office.agents[0]).toMatchObject({
+      command: "codex -m gpt-5.5",
+    });
+  });
+
   test("a refused CEO keeps the step with the reason and makes nothing", async () => {
     const setup = await connected(setupAt({ step: "ceo", values: VALUES }));
     setup.office.refusals["agent.create"] = "name CEO is already used";
