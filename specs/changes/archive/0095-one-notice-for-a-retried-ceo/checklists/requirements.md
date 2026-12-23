@@ -1,6 +1,6 @@
 # Requirements checklist: 0095
 
-Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: small).
+Checked on 2026-12-23 against `SPEC.md` (status: shipped, shape: small).
 
 - [x] The Intent names the problem, the decision, and who made it.
 - [x] Each modified entry holds its full text and keeps its id.

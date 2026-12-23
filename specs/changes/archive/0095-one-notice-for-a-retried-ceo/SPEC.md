@@ -1,10 +1,10 @@
 ---
-status: draft
+status: shipped
 shape: small
 capability: ceo-keep-awake
 supersedes: 0088/FR-005, 0003/FR-006, 0003/SC-004
-approved_by:
-approved_at:
+approved_by: independent review, on the owner's behalf
+approved_at: 2026-12-23
 ---
 
 # 0095: One system notification for a CEO that the office starts again
