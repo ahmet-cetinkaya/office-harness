@@ -14,7 +14,7 @@
     type ReferenceDraft,
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
-  import type { Agent } from "../modules/agent";
+  import { startsInProjectFolder, type Agent } from "../modules/agent";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { TrayStore } from "../modules/references";
@@ -215,7 +215,8 @@
 
   // The selected agent's part switch shows in the top bar, above the agent
   // region; the agent region, which has the agent, hands over its control.
-  let agentTabs = $state<AgentTabsControl | null>(null);
+  // Raw, because a proxy would never equal the control that `hide` compares.
+  let agentTabs = $state.raw<AgentTabsControl | null>(null);
   setContext<AgentTabsHost>(AGENT_TABS_HOST, {
     get isInTopBar() {
       return !isOneRegion;
@@ -300,12 +301,46 @@
     focusMiddleHeading();
   }
 
+  // Null for an agent that starts in the folder of its project: its file view
+  // knows the folder of the running session, which may be an older one of the
+  // project (0097/FR-002).
   function projectFolderOf(agent: Agent): string | null {
+    if (startsInProjectFolder(agent)) return null;
     return (
       office.projects.find((project) => project.id === agent.project_id)
         ?.folder ?? null
     );
   }
+
+  // What the folder of a file view depends on, by agent, when it was read last.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const folderSigns = new Map<string, string>();
+
+  /**
+   * Changes when an agent that starts in the folder of its project may work in
+   * another folder. A restart of a running agent shows only as "starting".
+   */
+  function folderSignOf(agent: Agent): string {
+    if (!startsInProjectFolder(agent)) return "";
+    const project = office.projects.find(
+      (known) => known.id === agent.project_id,
+    );
+    return `${agent.status} ${project?.folder}`;
+  }
+
+  // The file view of an agent follows it into the new folder of its project
+  // at its next start (0097/FR-002).
+  $effect(() => {
+    for (const agent of office.agents) {
+      const sign = folderSignOf(agent);
+      const lastSign = folderSigns.get(agent.id);
+      folderSigns.set(agent.id, sign);
+      if (lastSign === undefined || lastSign === sign) continue;
+      const key = fileTabKey({ kind: "workspace", agentId: agent.id });
+      const fileView = workspaceViews.get(key);
+      if (fileView !== undefined) untrack(() => void fileView.refreshIfMoved());
+    }
+  });
 
   // A closed tab ends its reveal (0039/FR-004) and drops its file view.
   $effect(() => {

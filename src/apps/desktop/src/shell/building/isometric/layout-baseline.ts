@@ -81,7 +81,7 @@ function buildingOf(office: BaselineOffice): Building {
   return buildBuilding({
     agents: [
       ...(office.hasCeo ? [agentOf("ceo")] : []),
-      ...teams.map(({ lead }) => agentOf(lead.id)),
+      ...teams.flatMap(({ lead }) => (lead === null ? [] : [agentOf(lead.id)])),
       ...members.map((id) => agentOf(id)),
       ...temps,
       ...idsOf("n", office.looseAgents).map((id) => agentOf(id)),

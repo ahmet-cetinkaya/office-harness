@@ -113,9 +113,10 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 
 1. Open the Organization view.
 2. Choose "New project". Type a name and the project folder, then choose "Create project".
-3. Choose "New team". Type the team name, choose the project, and type the name and command of the team lead. Without a project, type the lead's working folder.
+3. Choose "New team". Type the team name and choose the project.
 4. Choose "Create team".
-5. Open the menu of the team row (secondary click, or `Shift+F10`) and choose "New member" to add members under the lead.
+5. Open the menu of the team row (secondary click, or `Shift+F10`) and choose "Add lead". Type a name and choose "Create agent". In a team without a project, also type a working folder.
+6. Choose "Add member" in the same menu to add members under the lead.
 
 ## 6. Daily use
 

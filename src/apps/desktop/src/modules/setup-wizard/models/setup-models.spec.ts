@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
+import writtenState from "../../../../../../modules/agent/domain/src/value_objects/setup_state.written.json";
 import { allowsNext, cliResultText, readCliCheck } from "./cli-result";
 import {
   emptySetup,
@@ -33,6 +34,16 @@ describe("the stored setup state", () => {
     state.values.startCeo = false;
     state.made.ceoId = "agent-1";
     expect(readSetupState(writeSetupState(state))).toEqual(state);
+  });
+
+  // The server refuses a value that it does not know, and its test reads the
+  // same file.
+  test("holds exactly the values that the server's test accepts", () => {
+    const { step, values, made } = writtenState;
+    const state = setupAt({ step: step as SetupState["step"], values, made });
+    expect(JSON.parse(writeSetupState(state))).toEqual(writtenState);
+    expect(Object.keys(values)).toEqual(Object.keys(emptySetup().values));
+    expect(Object.keys(made)).toEqual(Object.keys(emptySetup().made));
   });
 
   test("a setup that is not started is the empty text", () => {

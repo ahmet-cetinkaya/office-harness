@@ -21,6 +21,7 @@ import {
   type OfficeView,
 } from "../models/made-things";
 import {
+  ceoCommandOf,
   emptySetup,
   type SetupMade,
   type SetupState,
@@ -278,8 +279,12 @@ export function createSetupController(
       await keepMade({ ceoId: existing.id });
       return;
     }
-    const { ceoName, command, folder } = current().values;
-    const input: NewAgent = { name: ceoName.trim(), command: command.trim() };
+    const { values } = current();
+    const { ceoName, folder } = values;
+    const input: NewAgent = {
+      name: ceoName.trim(),
+      command: ceoCommandOf(values).trim(),
+    };
     if (folder.trim() !== "") input.working_folder = folder.trim();
     const created = await createOrRefuse("The CEO was not created.", () =>
       service.createCeo(input),
@@ -311,20 +316,14 @@ export function createSetupController(
     const { values, made } = current();
     const existing = knownTeam(office, projectId, values, made);
     if (existing !== null) {
-      await keepMade({ teamId: existing.id, leadId: existing.lead.id });
+      await keepMade({ teamId: existing.id });
       return;
     }
     const name = values.teamName.trim();
     const teamId = await createOrRefuse(HIERARCHY_REFUSAL_LEAD, () =>
-      service.createTeam({
-        name,
-        project_id: projectId,
-        lead: { name: values.leadName.trim(), command: values.command.trim() },
-      }),
+      service.createTeam({ name, project_id: projectId }),
     );
-    const { tree } = await service.readOffice();
-    const lead = tree.teams.find((team) => team.id === teamId)?.lead;
-    await keepMade({ teamId, leadId: lead?.id ?? null });
+    await keepMade({ teamId });
     announce(`Team ${name} was created.`);
   }
 
@@ -336,7 +335,7 @@ export function createSetupController(
       madeProject(office, made) !== null;
     if (!isProjectWanted) return;
     const projectId = await makeProject(office);
-    const isTeamWanted = `${values.teamName}${values.leadName}`.trim() !== "";
+    const isTeamWanted = values.teamName.trim() !== "";
     // A skip while the project was made leaves the team unmade (FR-008).
     if (isTeamWanted && snapshot.isOpen) await makeTeam(office, projectId);
   }
@@ -437,7 +436,12 @@ export function createSetupController(
     },
 
     changeValues(values: Partial<SetupValues>): void {
-      change({ values: { ...current().values, ...values } });
+      const held = current().values;
+      // The CEO starts again from a new command of the CLI step (0078/FR-004).
+      const isNewCommand =
+        values.command !== undefined && values.command !== held.command;
+      const reset = isNewCommand ? { ceoCommand: "" } : {};
+      change({ values: { ...held, ...values, ...reset } });
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => void save(), SAVE_DELAY_MS);
     },

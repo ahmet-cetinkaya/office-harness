@@ -16,7 +16,7 @@ Requirement completeness:
 - [x] User experience lists the flow, the states with what covers them, and accessibility. No design file exists.
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized, and failure inputs.
 - [x] Key entities: none, no data is added.
-- [x] Changes to existing behavior include `PRESERVED` statements (7).
+- [x] Changes to existing behavior include `PRESERVED` statements (8).
 - [x] Assumptions (A1 to A17) and the dependency on 0098 are listed.
 - [x] Scope is bounded by explicit out-of-scope entries.
 
@@ -42,6 +42,7 @@ Readiness:
 - `opencode models` would leave a background service with the variables of one agent. The list command has `--standalone`, and FR-007 ends what is left of its process group. A17 names what can survive.
 - "The last option" is wrong for Codex, where `-m` wins over a later `-c model=`, and for Pi, where `--thinking` wins over a level in the name. Terms define the option that counts.
 - A chosen model would switch the sign-in check off. 0019/FR-010 no longer counts such an option as an own argument.
+- The check could refuse an agent that works through a gateway. 0019/FR-010 checks only own model names, and the reason names the way out.
 - A name in a list could carry an option or a quotation mark into the arguments. FR-004 leaves such a name out.
 - A model in the flags of the office additions would make the field wrong without a sign. FR-003 says so at the field.
 - "Names used before" could mean a new record or a look into the data of the program. FR-004 reads only the stored commands of the office and stores nothing.

@@ -25,6 +25,7 @@ export {
   type FloorEntries,
   type RowActionSubject,
 } from "./components/row-action-host.svelte";
+export { NO_LEAD_TEXT } from "./models/row-text";
 export type { PlaceRequest } from "./components/place-dialogs.svelte";
 export {
   rowActions,

@@ -112,3 +112,24 @@ describe("leadTeamChoices", () => {
     ).toEqual(["api", "web"]);
   });
 });
+
+describe("a team without a lead (0098)", () => {
+  const [web, api] = TREE.teams;
+  const tree: HierarchyTree = {
+    ...TREE,
+    teams: [web, { ...api, lead: null }],
+  };
+
+  test("a member that moves there gets the CEO, or nobody, as its parent", () => {
+    const firstLabel = (of: HierarchyTree) =>
+      agentMoveChoices(of, AGENTS, [SITE], "cy")[0].label;
+    expect(firstLabel(tree)).toBe("Team api, parent Ada");
+    expect(firstLabel({ ...tree, ceo: null })).toBe("Team api, no parent");
+  });
+
+  test("Make lead says that it has no lead", () => {
+    expect(leadTeamChoices(tree, AGENTS, "di")[0].label).toBe(
+      "Team api, no lead",
+    );
+  });
+});

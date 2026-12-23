@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { chooseOption } from "./support/choice-field";
 import type { MockCoreOptions, OfficeSeed } from "./support/mock-core";
+import { modelField, pickModel } from "./support/model-field";
 import { openAgentTab, openView } from "./support/navigation";
 import {
   agent,
@@ -91,7 +93,6 @@ async function fillProjectAndTeam(page: Page): Promise<void> {
   await field(page, "Project name").fill("Site");
   await field(page, "Project folder").fill("/work/site");
   await field(page, "Team name").fill("Web");
-  await field(page, "Team lead name").fill("Bo");
 }
 
 /** Closes the window and starts the app again against the same office. */
@@ -190,6 +191,36 @@ test("a change of the command turns Next off again (FR-003)", async ({
   await expect(button(page, "Next")).toBeDisabled();
 });
 
+test("the model and the level of the CEO step change only the CEO (0078/FR-004)", async ({
+  page,
+}) => {
+  await openSetup(page);
+  await button(page, "Start setup").click();
+  await expect(modelField(wizard(page))).toHaveCount(0);
+  await checkCli(page);
+  await button(page, "Next").click();
+  await expect(wizard(page, "CEO")).toBeVisible();
+
+  await pickModel(modelField(wizard(page)), "opus");
+  await chooseOption(
+    wizard(page).getByRole("combobox", { name: "Thinking level" }),
+    "high",
+  );
+  const chosen = "claude --model opus --effort high";
+  await expect(wizard(page)).toContainText(`Command: ${chosen}`);
+  await expectNoViolations(page);
+
+  await button(page, "Back").click();
+  await expect(field(page, "Command")).toHaveValue("");
+  await expect(button(page, "Next")).toBeEnabled();
+  await button(page, "Next").click();
+  await expect(modelField(wizard(page))).toHaveText("opus");
+  await makeCeo(page);
+  expect(await requestsOf(page, "agent.create")).toMatchObject([
+    { command: chosen },
+  ]);
+});
+
 test.describe("SC-004: the wizard does not show by itself", () => {
   const cases: Array<[string, OfficeSeed, Partial<MockCoreOptions>]> = [
     ["in an office with an agent", { agents: [agent("a", "Ada")] }, {}],
@@ -256,14 +287,14 @@ test.describe("SC-005: a return finds the same step and values, and nothing is m
       await expect(wizard(shown, "Look")).toBeVisible();
       await button(shown, "Back").click();
       await expect(wizard(shown)).toContainText("Project Site is made.");
-      await expect(wizard(shown)).toContainText("Team Web is made, led by Bo.");
+      await expect(wizard(shown)).toContainText("Team Web is made.");
       await button(shown, "Next").click();
       await button(shown, "Next").click();
       await button(shown, "Open the Office view").click();
       await expect(wizard(shown)).toHaveCount(0);
       const { agents, projects, hierarchy } = await kept(shown);
       expect([agents.length, projects.length, hierarchy.teams.length]).toEqual([
-        2, 1, 1,
+        1, 1, 1,
       ]);
     });
   }
@@ -401,7 +432,7 @@ test("SC-008: a refused CEO shows the reason under its field and makes nothing",
   expect((await kept(page)).agents).toHaveLength(0);
 });
 
-test("SC-009: the project, the team, and its lead show in the Organization view", async ({
+test("SC-009: the project and the team without a lead show in the Organization view", async ({
   page,
 }) => {
   await openSetup(page);
@@ -414,7 +445,11 @@ test("SC-009: the project, the team, and its lead show in the Organization view"
   await button(page, "Skip setup").click();
 
   await openView(page, "Organization");
-  for (const name of [/^Ada,/, /^Project Site,/, /^Team Web,/, /^Bo,/]) {
+  for (const name of [
+    /^Ada,/,
+    /^Project Site,/,
+    /^Team Web, no lead, 0 agents$/,
+  ]) {
     await expect(
       organizationTree(page).getByRole("treeitem", { name }),
     ).toBeVisible();

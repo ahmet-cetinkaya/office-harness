@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use agent_application::common::errors::ProjectInUse;
 use agent_domain::entities::Project;
 use agent_domain::value_objects::{DisplayName, ProjectId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
+use super::agent_repository::fill_origin_of_project_sessions;
 use crate::persistence::{PersistenceError, SharedConnection};
 
 const SELECT_PROJECT: &str = "SELECT id, name, folder FROM agent_projects";
@@ -118,6 +119,37 @@ impl ProjectRepository {
                 });
             }
             Ok(())
+        })
+    }
+
+    /// Gives the project another folder while its folder is still `current`,
+    /// after the sessions without a stored folder got `current`.
+    ///
+    /// # Errors
+    /// `NotFound` when the project does not exist.
+    pub fn set_folder(
+        &self,
+        id: ProjectId,
+        current: &Path,
+        folder: &Path,
+    ) -> Result<bool, PersistenceError> {
+        self.connection.with(|connection| {
+            let transaction = connection.transaction()?;
+            project_name(&transaction, id)?;
+            fill_origin_of_project_sessions(&transaction, id)?;
+            let changed = transaction.execute(
+                "UPDATE agent_projects SET folder = ?1 WHERE id = ?2 AND folder = ?3",
+                params![
+                    folder.to_string_lossy(),
+                    id.to_string(),
+                    current.to_string_lossy()
+                ],
+            )?;
+            if changed == 0 {
+                return Ok(false);
+            }
+            transaction.commit()?;
+            Ok(true)
         })
     }
 

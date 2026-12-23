@@ -7,7 +7,11 @@ export {
 export { createCountdownClock } from "./state/countdown-clock.svelte";
 export { default as KeepAwakeSwitch } from "./components/keep-awake-switch.svelte";
 export { default as CommandField } from "./components/command-field.svelte";
+export { default as ModelChoiceFields } from "./components/model-choice-fields.svelte";
+export { MODEL_SOURCE, type ModelSource } from "./models/model-source";
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
+export type { AgentFormPlace } from "./models/agent-form-place";
+export type { CreateOutcome } from "./state/office-controller";
 export { default as AgentDetails } from "./components/agent-details.svelte";
 export { default as BriefingSection } from "./components/briefing-section.svelte";
 export { default as PersonaEditor } from "./components/persona-editor.svelte";
@@ -27,6 +31,7 @@ export type {
   EnvironmentEntry,
   KeepAwakeState,
   NewAgent,
+  NewAgentRole,
   Project,
 } from "./models/agent";
 export type {
@@ -45,6 +50,7 @@ export {
   isActive,
   listStatusText,
   shownStatusText,
+  startsInProjectFolder,
   sessionNoteText,
   statusSourceText,
   statusText,
@@ -56,7 +62,13 @@ export {
   readPendingChange,
   type PendingChange,
 } from "./models/pending-change";
-export { DEFAULT_PRESET, programOf } from "./models/command-preset";
+export {
+  argumentsOf,
+  composeCommand,
+  DEFAULT_PRESET,
+  presetOfCommand,
+  programOf,
+} from "./models/command-preset";
 export {
   archiveFailure,
   restoreFailure,

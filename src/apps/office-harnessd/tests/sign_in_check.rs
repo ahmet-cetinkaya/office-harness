@@ -225,11 +225,14 @@ async fn a_command_with_only_a_model_and_a_level_is_checked_without_them() {
 
     for (name, command) in [
         ("Ana", "claude --model opus --effort=high"),
-        ("Bo", "codex -cmodel=m -c model_reasoning_effort=high"),
+        ("Bo", "codex -cmodel=gpt-5.5 -c model_reasoning_effort=high"),
     ] {
         let agent = client.create_agent(&office, name, command, None).await;
         client.start(&agent).await;
         assert_eq!(client.status_of(&agent).await, "failed", "{command}");
+        let sessions = client.sessions(&agent).await;
+        let reason = sessions[0]["exit_result"].as_str().expect("exit result");
+        assert!(reason.contains("This answer can be wrong"), "{reason}");
     }
 
     let calls = fs::read_to_string(status_calls).expect("status calls");
@@ -239,24 +242,44 @@ async fn a_command_with_only_a_model_and_a_level_is_checked_without_them() {
     );
 }
 
-/// Another key of the same option can change the sign-in, so it skips the
-/// check (0019/FR-010).
+/// A provider, a profile, settings, or a model of a gateway can work while
+/// the status command says not signed in (0103/SC-012).
 #[tokio::test]
-async fn another_configuration_value_of_codex_skips_the_check() {
+async fn a_command_that_can_use_another_provider_starts_without_the_check() {
     let office = Office::open().await;
-    office.clis.add_with_status_answer(
-        "codex",
-        &format!("if [ \"$1 $2\" = 'login status' ]; then {NOT_SIGNED_IN}; fi"),
-        KEEPS_RUNNING,
-    );
+    let status_calls = office.records_path().join("status-calls");
+    for (cli, status) in [("claude", "auth status"), ("codex", "login status")] {
+        office.clis.add_with_status_answer(
+            cli,
+            &format!(
+                "if [ \"$1 $2\" = '{status}' ]; then echo run >> {}; {NOT_SIGNED_IN}; fi",
+                status_calls.display()
+            ),
+            KEEPS_RUNNING,
+        );
+    }
     let mut client = office.client().await;
-    let agent = client
-        .create_agent(&office, "Ana", "codex -m m -c model_provider=mine", None)
-        .await;
 
-    client.start(&agent).await;
+    for (number, command) in [
+        "codex -c model_provider=gw",
+        "codex -m gpt-5.5 -c model_provider=gw",
+        "codex -m gpt-5.5 -p work",
+        "codex -m gpt-5.5 --oss",
+        "codex -m gw/model",
+        "claude --model opus --settings file",
+        "claude --model us.anthropic.claude-opus-4-8",
+        "claude --model my-gateway-model",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("Agent {number}");
+        let agent = client.create_agent(&office, &name, command, None).await;
+        client.start(&agent).await;
+        assert_ne!(client.status_of(&agent).await, "failed", "{command}");
+    }
 
-    assert_ne!(client.status_of(&agent).await, "failed");
+    assert!(!status_calls.exists());
 }
 
 #[tokio::test]

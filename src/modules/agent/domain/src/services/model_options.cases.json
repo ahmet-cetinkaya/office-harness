@@ -4,7 +4,6 @@
     "arguments": "",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "level", "value": "high", "arguments": "--effort high" },
@@ -16,7 +15,6 @@
     "arguments": "--x  y",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --x  y" },
       { "field": "level", "value": "high", "arguments": "--effort high --x  y" }
@@ -27,7 +25,6 @@
     "arguments": "",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m n" },
       {
@@ -43,7 +40,6 @@
     "arguments": "--x  y",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m n --x  y" },
       {
@@ -58,7 +54,6 @@
     "arguments": "",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "level", "value": "high", "arguments": "--effort high" },
@@ -70,7 +65,6 @@
     "arguments": "--x  y",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --x  y" },
       { "field": "level", "value": "high", "arguments": "--effort high --x  y" }
@@ -81,7 +75,6 @@
     "arguments": "",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "level", "value": "high", "arguments": "--thinking high" },
@@ -93,7 +86,6 @@
     "arguments": "--x  y",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --x  y" },
       {
@@ -108,7 +100,6 @@
     "arguments": "",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       {
@@ -124,7 +115,6 @@
     "arguments": "claude --x",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "claude --model n --x" },
       {
@@ -139,7 +129,6 @@
     "arguments": "--x --model a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -150,7 +139,6 @@
     "arguments": "--x --model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -161,7 +149,6 @@
     "arguments": "--x --effort low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -176,7 +163,6 @@
     "arguments": "--x --effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -191,7 +177,6 @@
     "arguments": "--model a --effort low",
     "model": { "value": "a", "count": 1 },
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --effort low" },
       {
@@ -208,7 +193,6 @@
     "arguments": "--model a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -222,7 +206,6 @@
     "arguments": "--x --model a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -233,7 +216,6 @@
     "arguments": "--x --model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -244,7 +226,6 @@
     "arguments": "--x --effort low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -259,7 +240,6 @@
     "arguments": "--x --effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -274,7 +254,6 @@
     "arguments": "--model a --effort low",
     "model": { "value": "a", "count": 1 },
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --effort low" },
       {
@@ -291,7 +270,6 @@
     "arguments": "--model a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -305,7 +283,6 @@
     "arguments": "-m a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -321,7 +298,6 @@
     "arguments": "--x -m a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -m n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -332,7 +308,6 @@
     "arguments": "-ma",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-mn" },
       { "field": "model", "value": null, "arguments": "" },
@@ -348,7 +323,6 @@
     "arguments": "--x -ma --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -mn --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -359,7 +333,6 @@
     "arguments": "-m=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -375,7 +348,6 @@
     "arguments": "--x -m=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -m=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -386,7 +358,6 @@
     "arguments": "--model a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -402,7 +373,6 @@
     "arguments": "--x --model a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -413,7 +383,6 @@
     "arguments": "--model=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -429,7 +398,6 @@
     "arguments": "--x --model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x --model=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -440,7 +408,6 @@
     "arguments": "-c model=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-c model=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -456,7 +423,6 @@
     "arguments": "--x -c model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -c model=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -467,7 +433,6 @@
     "arguments": "-c=model=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-c=model=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -483,7 +448,6 @@
     "arguments": "--x -c=model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -c=model=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -494,7 +458,6 @@
     "arguments": "-cmodel=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-cmodel=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -510,7 +473,6 @@
     "arguments": "--x -cmodel=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--x -cmodel=n --y z" },
       { "field": "model", "value": null, "arguments": "--x --y z" }
@@ -521,7 +483,6 @@
     "arguments": "--config model=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--config model=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -537,7 +498,6 @@
     "arguments": "--x --config model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "model",
@@ -552,7 +512,6 @@
     "arguments": "--config=model=a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--config=model=n" },
       { "field": "model", "value": null, "arguments": "" },
@@ -568,7 +527,6 @@
     "arguments": "--x --config=model=a --y z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "model",
@@ -583,7 +541,6 @@
     "arguments": "--x -c model_reasoning_effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -598,7 +555,6 @@
     "arguments": "-c model_reasoning_effort=\"low\"",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -612,7 +568,6 @@
     "arguments": "--x -c=model_reasoning_effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -627,7 +582,6 @@
     "arguments": "-c=model_reasoning_effort=\"low\"",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -641,7 +595,6 @@
     "arguments": "--x -cmodel_reasoning_effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -656,7 +609,6 @@
     "arguments": "-cmodel_reasoning_effort=\"low\"",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -670,7 +622,6 @@
     "arguments": "--x --config model_reasoning_effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -685,7 +636,6 @@
     "arguments": "--config model_reasoning_effort=\"low\"",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -699,7 +649,6 @@
     "arguments": "--x --config=model_reasoning_effort=low --y z",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -714,7 +663,6 @@
     "arguments": "--config=model_reasoning_effort=\"low\"",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -728,7 +676,6 @@
     "arguments": "-c \"model_reasoning_effort = 'low'\" --x",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -742,7 +689,6 @@
     "arguments": "-c \"model = \\\"a\\\"\"",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "model",
@@ -756,7 +702,6 @@
     "arguments": "-m m1 -c model_reasoning_effort=\"high\" --search",
     "model": { "value": "m1", "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -770,7 +715,6 @@
     "arguments": "-c sandbox_mode=x -m a",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-c sandbox_mode=x -m n" }
     ]
@@ -780,7 +724,6 @@
     "arguments": "-c sandbox_mode=x",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": []
   },
   {
@@ -788,7 +731,6 @@
     "arguments": "--effort high",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": []
   },
   {
@@ -796,7 +738,6 @@
     "arguments": "-c",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -810,7 +751,6 @@
     "arguments": "-c model=a -m b",
     "model": { "value": "b", "count": 2 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m n" },
       { "field": "model", "value": null, "arguments": "" }
@@ -821,7 +761,6 @@
     "arguments": "-m b -c model=a",
     "model": { "value": "b", "count": 2 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-m n" },
       { "field": "model", "value": null, "arguments": "" }
@@ -832,7 +771,6 @@
     "arguments": "-c model_reasoning_effort=low --x -c model_reasoning_effort=max",
     "model": null,
     "level": { "value": "max", "count": 2 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -846,7 +784,6 @@
     "arguments": "--model a --model b",
     "model": { "value": "b", "count": 2 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "c", "arguments": "--model c" },
       { "field": "model", "value": null, "arguments": "" }
@@ -857,7 +794,6 @@
     "arguments": "s  --model a  --model b  t",
     "model": { "value": "b", "count": 2 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "s --model n  t" },
       { "field": "model", "value": null, "arguments": "s t" }
@@ -868,7 +804,6 @@
     "arguments": "--thinking low --model p/m:high",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": "low", "count": 2 },
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -889,7 +824,6 @@
     "arguments": "--model p/a:low --model p/b",
     "model": { "value": "p/b", "count": 2 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       {
         "field": "level",
@@ -903,7 +837,6 @@
     "arguments": "--model p/m",
     "model": { "value": "p/m", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       {
@@ -918,7 +851,6 @@
     "arguments": "--model p/m:high --x",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n:high --x" },
       { "field": "model", "value": "n:low", "arguments": "--model n:low --x" },
@@ -932,7 +864,6 @@
     "arguments": "--model p/m",
     "model": { "value": "p/m", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "level", "value": "high", "arguments": "--model p/m#high" }
@@ -943,7 +874,6 @@
     "arguments": "--model p/m#high --x",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n#high --x" },
       { "field": "model", "value": "n#low", "arguments": "--model n#low --x" },
@@ -956,7 +886,6 @@
     "arguments": "--model=p/m",
     "model": { "value": "p/m", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n" },
       {
@@ -971,7 +900,6 @@
     "arguments": "--model=p/m:high --x",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n:high --x" },
       { "field": "model", "value": "n:low", "arguments": "--model=n:low --x" },
@@ -985,7 +913,6 @@
     "arguments": "--model=p/m",
     "model": { "value": "p/m", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n" },
       { "field": "level", "value": "high", "arguments": "--model=p/m#high" }
@@ -996,7 +923,6 @@
     "arguments": "--model=p/m#high --x",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n#high --x" },
       { "field": "model", "value": "n#low", "arguments": "--model=n#low --x" },
@@ -1009,7 +935,6 @@
     "arguments": "--x --thinking low",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "level", "value": "high", "arguments": "--x --thinking high" },
       { "field": "level", "value": null, "arguments": "--x" },
@@ -1025,7 +950,6 @@
     "arguments": "--x --thinking=low",
     "model": null,
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "level", "value": "high", "arguments": "--x --thinking=high" },
       { "field": "level", "value": null, "arguments": "--x" },
@@ -1041,7 +965,6 @@
     "arguments": "--model p/m:free",
     "model": { "value": "p/m:free", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": true,
     "picks": [{ "field": "model", "value": "n", "arguments": "--model n" }]
   },
   {
@@ -1049,7 +972,6 @@
     "arguments": "--model p/m:free:low",
     "model": { "value": "p/m:free", "count": 1 },
     "level": { "value": "low", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "level", "value": null, "arguments": "--model p/m:free" }
     ]
@@ -1059,7 +981,6 @@
     "arguments": "--model",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n" },
       { "field": "model", "value": null, "arguments": "" }
@@ -1070,7 +991,6 @@
     "arguments": "--model=",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n" },
       { "field": "model", "value": null, "arguments": "" }
@@ -1081,7 +1001,6 @@
     "arguments": "--model --x",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --x" },
       { "field": "model", "value": null, "arguments": "--x" }
@@ -1092,7 +1011,6 @@
     "arguments": "--model= --x",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model=n --x" },
       { "field": "model", "value": null, "arguments": "--x" }
@@ -1103,7 +1021,6 @@
     "arguments": "--model \"\" --x",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n --x" },
       { "field": "model", "value": null, "arguments": "--x" }
@@ -1114,7 +1031,6 @@
     "arguments": "-m",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [{ "field": "model", "value": "n", "arguments": "-m n" }]
   },
   {
@@ -1122,7 +1038,6 @@
     "arguments": "-m=",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [{ "field": "model", "value": "n", "arguments": "-m=n" }]
   },
   {
@@ -1130,7 +1045,6 @@
     "arguments": "-c model=",
     "model": { "value": null, "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "-c model=n" },
       { "field": "model", "value": null, "arguments": "" }
@@ -1141,7 +1055,6 @@
     "arguments": "-c model_reasoning_effort=\"\"",
     "model": null,
     "level": { "value": null, "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -1155,7 +1068,6 @@
     "arguments": "--model a --effort",
     "model": { "value": "a", "count": 1 },
     "level": { "value": null, "count": 1 },
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "level",
@@ -1169,7 +1081,6 @@
     "arguments": "--model #high",
     "model": { "value": null, "count": 1 },
     "level": { "value": "high", "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "model", "value": "n", "arguments": "--model n#high" },
       { "field": "model", "value": null, "arguments": "" }
@@ -1180,7 +1091,6 @@
     "arguments": "--model p/m#",
     "model": { "value": "p/m", "count": 1 },
     "level": { "value": null, "count": 1 },
-    "hasOnlyModelOptions": true,
     "picks": [
       { "field": "level", "value": null, "arguments": "--model p/m" },
       { "field": "model", "value": "n", "arguments": "--model n#" }
@@ -1191,7 +1101,6 @@
     "arguments": "--x -- --model a",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "model",
@@ -1210,7 +1119,6 @@
     "arguments": "-- -c model=a",
     "model": null,
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": []
   },
   {
@@ -1218,7 +1126,6 @@
     "arguments": "--append \"a  b\"   --model \"a\" --z",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       {
         "field": "model",
@@ -1233,7 +1140,6 @@
     "arguments": "\"--model=a\" C:\\dir\\",
     "model": { "value": "a", "count": 1 },
     "level": null,
-    "hasOnlyModelOptions": false,
     "picks": [
       { "field": "model", "value": "n", "arguments": "\"--model=n\" C:\\dir\\" }
     ]

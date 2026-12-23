@@ -802,18 +802,9 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
 
   // 1. The CEO, from the empty office's own create actions.
   await pressOn(page, "Create CEO");
-  await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await page.keyboard.type("Ada");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("claude");
-  await page.keyboard.press("Tab");
-  // Past the working folder and its choose-folder button.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Create agent" }),
-  ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -822,26 +813,24 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   });
   await expect(ceoRow).toBeVisible();
 
-  // 2. Two teams with a lead each, one request per team (FR-002).
-  // Using row menu or header buttons.
-  await page.getByRole("button", { name: "New team" }).focus();
-  for (const teamName of ["Backend", "Web"]) {
+  // 2. Two teams, each with its lead added in a second step (0098/FR-001).
+  for (const { teamName, leadName } of [
+    { teamName: "Backend", leadName: "Bo" },
+    { teamName: "Web", leadName: "El" },
+  ]) {
     await pressOn(page, "New team");
     await expect(page.getByRole("dialog", { name: "New team" })).toBeVisible();
-    await expect(page.getByLabel("Team name")).toBeFocused();
+    await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
     await page.keyboard.type(teamName);
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
-    await page.keyboard.type(teamName === "Backend" ? "Bo" : "El");
-    await page.keyboard.press("Tab");
-    await page.keyboard.type("claude");
-    await page.keyboard.press("Tab");
-    // Past the lead's working folder and its choose-folder button.
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("button", { name: "Create team", exact: true }),
-    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const teamRow = tree.getByRole("treeitem", {
+      name: `Team ${teamName}, no lead, 0 agents`,
+    });
+    await expect(teamRow).toBeFocused();
+    await pickRowAction(page, teamRow, "Add lead");
+    await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+    await page.keyboard.type(leadName);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -861,18 +850,10 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   ];
   for (const member of members) {
     const tRow = tree.getByRole("treeitem", { name: member.teamName });
-    await pickRowAction(page, tRow, "New member");
-    await expect(
-      page.getByRole("dialog", { name: /New member/ }),
-    ).toBeVisible();
+    await pickRowAction(page, tRow, "Add member");
+    await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
     await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
     await page.keyboard.type(member.name);
-    await page.keyboard.press("Tab");
-    await page.keyboard.type("claude");
-    await page.keyboard.press("Tab");
-    // Past the working folder and its choose-folder button.
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -906,7 +887,7 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   await expect(ceoRow).toBeVisible();
 
   const calls = await page.evaluate(() => window.__mockCore.calls);
-  const memberRoles = calls
+  const memberTeams = calls
     .filter(
       (call) =>
         call.command === "send_request" &&
@@ -916,28 +897,24 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
     )
     .map(
       (call) =>
-        (call.args.fields as { role: { parent_agent_id: string } }).role
-          .parent_agent_id,
+        (call.args.fields as { role: { team_id: string } }).role.team_id,
     );
-  expect(memberRoles).toHaveLength(4);
-  expect(memberRoles[0]).toBe(memberRoles[1]);
-  expect(memberRoles[2]).toBe(memberRoles[3]);
-  expect(memberRoles[0]).not.toBe(memberRoles[2]);
+  expect(memberTeams).toHaveLength(4);
+  expect(memberTeams[0]).toBe(memberTeams[1]);
+  expect(memberTeams[2]).toBe(memberTeams[3]);
+  expect(memberTeams[0]).not.toBe(memberTeams[2]);
   expect(await sentRequestKinds(page)).toContain("team.create");
   await expectNoSeriousViolations(page);
 });
 
-test("New team without a project sends the lead's working folder", async ({
+test("New team sends the name alone, without a project and a lead", async ({
   page,
 }) => {
   await openOffice(page, EMPTY_OFFICE_SEED);
 
   await pressOn(page, "New team");
   const dialog = page.getByRole("dialog", { name: "New team" });
-  await dialog.getByLabel("Team name").fill("Ops");
-  await dialog.getByLabel("Team lead name").fill("Lu");
-  await dialog.getByLabel("Team lead command").fill("claude");
-  await dialog.getByLabel("Team lead working folder").fill("/work/ops");
+  await dialog.getByLabel("Name", { exact: true }).fill("Ops");
   await dialog.getByRole("button", { name: "Create team" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -948,12 +925,7 @@ test("New team without a project sends the lead's working folder", async ({
         call.command === "send_request" && call.args.kind === "team.create",
     )
     .map((call) => call.args.fields);
-  expect(teamFields).toEqual([
-    {
-      name: "Ops",
-      lead: { name: "Lu", command: "claude", working_folder: "/work/ops" },
-    },
-  ]);
+  expect(teamFields).toEqual([{ name: "Ops" }]);
 });
 
 test("the permanent delete confirmation states the counted descendants and cancel deletes 0", async ({
@@ -1139,7 +1111,7 @@ test("a row menu offers only the create actions its place allows (FR-003)", asyn
   await page.keyboard.press("Shift+F10");
   const teamMenu = page.getByRole("menu", { name: "Actions for team Backend" });
   await expect(
-    teamMenu.getByRole("menuitem", { name: "New member" }),
+    teamMenu.getByRole("menuitem", { name: "Add member" }),
   ).toBeVisible();
   await expect(
     teamMenu.getByRole("menuitem", { name: "New team" }),
@@ -1156,7 +1128,7 @@ test("a row menu offers only the create actions its place allows (FR-003)", asyn
     projectMenu.getByRole("menuitem", { name: "New team" }),
   ).toBeVisible();
   await expect(
-    projectMenu.getByRole("menuitem", { name: "New member" }),
+    projectMenu.getByRole("menuitem", { name: "Add member" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
@@ -1190,7 +1162,7 @@ test("the header offers Create CEO only while no CEO exists (FR-004)", async ({
     .getByRole("button", { name: "Create CEO" });
   await expect(createCeo).toHaveCount(1);
   await pressOn(page, "Create CEO");
-  await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
 });
 
 test("a refused create shows the server's refusal text (FR-003)", async ({
@@ -1209,20 +1181,14 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
   });
 
   await pressOn(page, "Create CEO");
-  await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await page.keyboard.type("Bo");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("claude");
-  await page.keyboard.press("Tab");
-  // Past the working folder and its choose-folder button.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("alert")).toContainText(
-    "Invalid: the office already has a CEO: Chief",
+    "The agent was not created. invalid: the office already has a CEO: Chief",
   );
-  await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -1442,12 +1408,6 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await expectNoSeriousViolations(page);
   await page.keyboard.type("Ada");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("claude");
-  await page.keyboard.press("Tab");
-  // Past the working folder and its choose-folder button.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const ceoRow = tree.getByRole("treeitem", {
@@ -1455,7 +1415,7 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   });
   await expect(ceoRow).toBeVisible();
 
-  // Team with its lead by keyboard: Shift+Tab leaves the tree in one press
+  // Team by keyboard: Shift+Tab leaves the tree in one press
   // and walks back to the header's New team.
   await ceoRow.focus();
   await page.keyboard.press("Shift+Tab");
@@ -1463,15 +1423,9 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await tabBackTo(page, "New team");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "New team" })).toBeVisible();
-  await expect(page.getByLabel("Team name")).toBeFocused();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await expectNoSeriousViolations(page);
   await page.keyboard.type("Backend");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("Bo");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("claude");
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -1479,16 +1433,10 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   const teamRow = tree.getByRole("treeitem", {
     name: /^Team Backend/,
   });
-  await pickRowAction(page, teamRow, "New member");
-  await expect(page.getByRole("dialog", { name: /New member/ })).toBeVisible();
+  await pickRowAction(page, teamRow, "Add member");
+  await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await page.keyboard.type("Cy");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("claude");
-  await page.keyboard.press("Tab");
-  // Past the working folder and its choose-folder button.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(

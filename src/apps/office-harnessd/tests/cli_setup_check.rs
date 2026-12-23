@@ -189,10 +189,13 @@ async fn a_command_with_only_a_model_and_a_level_is_checked_without_them() {
     add_claude(&office, NOT_SIGNED_IN);
     let mut client = office.client().await;
 
-    let answer = check(&mut client, "claude --model x --effort high").await;
+    let answer = check(&mut client, "claude --model opus --effort high").await;
 
     assert_eq!(answer["result"]["outcome"], "not_signed_in", "{answer}");
     assert_eq!(status_runs(&office), ["auth status --text"]);
+    let gateway = check(&mut client, "claude --model my-gateway-model").await;
+    assert_eq!(gateway["result"]["reason"], "own_arguments", "{gateway}");
+    assert_eq!(status_runs(&office).len(), 1);
     office.serving.stop().await;
 }
 

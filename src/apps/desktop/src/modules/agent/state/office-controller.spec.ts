@@ -586,12 +586,15 @@ describe("office controller", () => {
     });
     const { controller, state } = observe(client);
 
-    const failure = await controller.createAgent({
+    const outcome = await controller.createAgent({
       name: "Ada",
       command: "claude",
     });
 
-    expect(failure).toBe("the name Ada is taken");
+    expect(outcome).toEqual({
+      kind: "refused",
+      reason: "the name Ada is taken",
+    });
     expect(state().agents).toEqual([]);
   });
 

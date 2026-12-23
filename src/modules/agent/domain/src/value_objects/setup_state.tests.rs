@@ -15,6 +15,18 @@ fn the_empty_text_is_not_started_and_a_full_state_is_kept_as_given() {
     );
 }
 
+/// The text that the app writes; the app's own test compares it too, so a new
+/// value cannot be stored on one side only.
+const WRITTEN_BY_THE_APP: &str = include_str!("setup_state.written.json");
+
+#[test]
+fn what_the_app_writes_is_accepted() {
+    assert_eq!(
+        parse_setup_state(KEY, WRITTEN_BY_THE_APP).as_deref(),
+        Ok(WRITTEN_BY_THE_APP)
+    );
+}
+
 #[test]
 fn every_state_and_step_word_is_accepted() {
     for state in STATES {

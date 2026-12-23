@@ -10,9 +10,9 @@ pub use agent_requests::{
     AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CliCheckRequest, CreateAgentRequest,
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest,
     KeepAwakeRequest, ModelListRequest, PersonaRequest, ProjectIdRequest, RenameProjectBody,
-    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
-    SleepAgentRequest, SystemPromptAgentRequest, SystemPromptSetRequest, TaskTextRequest,
-    TempDismissRequest, TempEndRequest, WakeAgentRequest, WorktreeInfoRequest,
+    ResumeAgentRequest, RolePlacement, SessionIdRequest, SetProjectFolderBody, SettingKeyRequest,
+    SettingRequest, SleepAgentRequest, SystemPromptAgentRequest, SystemPromptSetRequest,
+    TaskTextRequest, TempDismissRequest, TempEndRequest, WakeAgentRequest, WorktreeInfoRequest,
     WorktreeStatusRequest,
 };
 pub use fields::Fields;

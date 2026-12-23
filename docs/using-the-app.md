@@ -5,12 +5,22 @@
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
 2. The app connects to the server. A new office shows the setup of the next section. If you skip it, open the Organization view, which shows "The office is empty", and choose "Create the first agent".
 3. Enter a name, a command, and a working folder. You can also choose a project.
-   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Pi, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Pi, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it. Another preset keeps your arguments but takes the model and the thinking level out, because their names belong to one CLI. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Model and thinking level.** Both start at "Program default", so the CLI decides. Open "Model" to pick a name or to type one and choose "Use". See [Model and thinking level](#model-and-thinking-level).
    - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
 4. Select the agent and choose "Start agent".
 5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
 6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
 7. Close the app when you want. The agents keep running and the server keeps recording their output.
+
+## Model and thinking level
+
+Every form with a command has the two fields: New agent, Add lead, Add member, Create CEO, the Settings tab of an agent, the template forms, and the CEO step of the setup. Custom has neither, because the office does not know the options of another program.
+
+- The fields show what the command holds. A pick writes the option into the arguments, "Program default" takes it out, and what you type in the arguments shows in the fields. [Supported CLIs](supported-clis.md#model-and-thinking-level) lists the options.
+- For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For another CLI, type the name.
+- The levels are those of the CLI. Not every model has each level. For Codex and OpenCode, the field offers only "Program default". Type a level in the arguments for Codex, or after the model name for OpenCode, as in `provider/model#high`.
+- In the Settings tab, a change is used from the next start, also for a continued session. OpenCode uses it only for a new session. While the agent runs, both values show as text.
 
 ## The Office view
 
@@ -114,8 +124,8 @@ A selection starts at the terminal cursor. While a CLI shows a full-screen view,
 A new, empty office shows a welcome and then five steps above the Office view:
 
 1. **Command line.** Pick the CLI that your agents run and choose "Check". "Next" turns on when the CLI is found and signed in, or when the office cannot check the sign-in. If the CLI is not signed in, sign in to it in your own terminal and choose "Check again". The check starts no session.
-2. **CEO.** Enter the name and the working folder of the CEO. "Start the CEO when setup ends" is on by default.
-3. **Project and team.** Both are optional. A team needs a project and the name of its lead. "Skip this step" creates nothing.
+2. **CEO.** Enter the name and the working folder of the CEO. You can pick a model and a thinking level for the CEO alone. "Start the CEO when setup ends" is on by default.
+3. **Project and team.** Both are optional. A team needs a project. It starts without a lead: you, or the CEO, add a lead and members later in the "Organization" view. "Skip this step" creates nothing.
 4. **Look.** Pick the theme and the app icon color.
 5. **Done.** The step shows what the setup made. "Open the Office view" ends the setup and starts the CEO.
 

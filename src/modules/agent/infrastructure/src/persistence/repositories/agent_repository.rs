@@ -9,7 +9,7 @@ use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DefinitionWrite, DisplayName, KeepAwakeRow, Objective, PendingValue,
-    Persona, SystemPrompt, TaskSource, TaskText, TempMark, creator_text, parse_creator,
+    Persona, ProjectId, SystemPrompt, TaskSource, TaskText, TempMark, creator_text, parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
@@ -1003,6 +1003,25 @@ fn fill_session_origin(connection: &Connection, current: &Agent) -> Result<(), P
             folder.map(|folder| folder.to_string_lossy().into_owned()),
         ],
     )?;
+    Ok(())
+}
+
+/// Gives every session of the agents that start in the folder of the project
+/// the program and folder of now, where it has none (0097).
+pub(super) fn fill_origin_of_project_sessions(
+    connection: &Connection,
+    project_id: ProjectId,
+) -> Result<(), PersistenceError> {
+    let mut statement = connection.prepare(&format!("{SELECT_AGENT} WHERE project_id = ?1"))?;
+    let rows = statement
+        .query_map([project_id.to_string()], AgentRow::read)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for row in rows {
+        let agent = row.into_agent()?;
+        if agent.starts_in_project_folder() {
+            fill_session_origin(connection, &agent)?;
+        }
+    }
     Ok(())
 }
 

@@ -72,11 +72,20 @@ const form = (page: Page): Locator =>
 const saveButton = (page: Page): Locator =>
   form(page).getByRole("button", { name: "Save definition" });
 const nameField = (page: Page): Locator => form(page).getByLabel("Name");
-const commandField = (page: Page): Locator => form(page).getByLabel("Command");
+const commandField = (page: Page): Locator =>
+  form(page).getByLabel("Command", { exact: true });
+const presetField = (page: Page): Locator =>
+  form(page).getByLabel("Command preset");
 const folderField = (page: Page): Locator =>
   form(page).getByLabel("Working folder", { exact: true });
 const projectField = (page: Page): Locator =>
   form(page).getByLabel("Project", { exact: true });
+
+/** Writes the whole command, program included, as Custom takes it. */
+async function fillWholeCommand(page: Page, command: string): Promise<void> {
+  await chooseOption(presetField(page), { label: "Custom" });
+  await commandField(page).fill(command);
+}
 
 /** The `agent.update` requests that the window sent, as their fields. */
 async function updateRequests(page: Page): Promise<Record<string, unknown>[]> {
@@ -190,20 +199,22 @@ test("two windows that save different fields both keep their change (SC-009)", a
   await selectAgent(second, "Ada");
   await openAgentTab(second, "Settings");
 
-  await commandField(second).fill("codex --fast");
+  await chooseOption(presetField(second), { label: "Codex" });
+  await commandField(second).fill("--fast");
   await nameField(page).fill("Ada Lovelace");
   await saveDefinition(page);
   await expect(nameField(second)).toHaveValue("Ada Lovelace", {
     timeout: ITEM_UPDATE_BUDGET_MS,
   });
   await expect(form(second).getByText(CHANGED_ELSEWHERE_TEXT)).toHaveCount(0);
-  await expect(commandField(second)).toHaveValue("codex --fast");
+  await expect(commandField(second)).toHaveValue("--fast");
   await saveDefinition(second);
 
   for (const window of [page, second]) {
     const budget = { timeout: ITEM_UPDATE_BUDGET_MS };
     await expect(nameField(window)).toHaveValue("Ada Lovelace", budget);
-    await expect(commandField(window)).toHaveValue("codex --fast", budget);
+    await expect(presetField(window)).toHaveText("Codex", budget);
+    await expect(commandField(window)).toHaveValue("--fast", budget);
   }
   expect(await updateRequests(second)).toEqual([
     { agent_id: ADA, command: "codex --fast" },
@@ -245,7 +256,7 @@ const REFUSED_INPUTS: RefusedInput[] = [
     field: "command",
     focus: commandField,
     message: "command must not be empty",
-    edit: (page) => commandField(page).fill(""),
+    edit: (page) => fillWholeCommand(page, ""),
   },
   {
     title: "a relative working folder",
@@ -300,7 +311,7 @@ test("two refused fields are counted, and focus goes to the first one in form or
   page,
 }) => {
   await openDefinition(page);
-  await commandField(page).fill("");
+  await fillWholeCommand(page, "");
   await nameField(page).fill("");
   await saveDefinition(page);
 
@@ -369,7 +380,7 @@ test("a lock that arrives with unsaved values keeps them beside the locked field
   page,
 }) => {
   await openDefinition(page);
-  await commandField(page).fill("my-cli --flag");
+  await fillWholeCommand(page, "my-cli --flag");
   await folderField(page).fill("/work/elsewhere");
 
   await page.evaluate(() =>
@@ -438,7 +449,7 @@ test("a session from before a command change shows the reason and no Continue (S
   ).toHaveCount(1);
 
   await openAgentTab(page, "Settings");
-  await commandField(page).fill("other-cli");
+  await fillWholeCommand(page, "other-cli");
   await saveDefinition(page);
   await expect(form(page).getByText(SAVED_TEXT)).toBeVisible();
   await selectAgent(page, "Bo");
@@ -548,7 +559,7 @@ test("a kept change adds one action record entry without the command (SC-007)", 
   page,
 }) => {
   await openDefinition(page);
-  await commandField(page).fill("secret-looking --token abc");
+  await fillWholeCommand(page, "secret-looking --token abc");
   await nameField(page).fill("Ada Two");
   await saveDefinition(page);
   await expect(form(page).getByText(SAVED_TEXT)).toBeVisible();
@@ -564,7 +575,7 @@ test("the Settings tab asks before it discards unsaved definition changes (PB-4)
   page,
 }) => {
   await openDefinition(page);
-  await commandField(page).fill("changed-cli");
+  await fillWholeCommand(page, "changed-cli");
 
   await openAgentTab(page, "Details");
   const dialog = page.getByRole("dialog", { name: "Discard changes?" });

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Agent, Project } from "../../agent";
+import { listStatusText, type Agent, type Project } from "../../agent";
 import { roleText, type HierarchyTree } from "../../hierarchy";
 import {
   confirmationRowOf,
+  PROJECT_FOLDER_ACTION,
   rowOf,
   type ConfirmationEntry,
   type ConfirmationRow,
@@ -93,11 +94,10 @@ export function agentHierarchy(
     return { role: tree.ceo.role, teamName: null };
   }
   for (const team of tree.teams) {
-    const entry =
-      team.lead.id === agentId
-        ? team.lead
-        : team.members.find((member) => member.id === agentId);
-    if (entry !== undefined) return { role: entry.role, teamName: team.name };
+    const entry = [team.lead, ...team.members].find(
+      (agent) => agent?.id === agentId,
+    );
+    if (entry != null) return { role: entry.role, teamName: team.name };
   }
   return { role: null, teamName: null };
 }
@@ -146,5 +146,22 @@ export function needsYouConfirmationRowsOf(
       agent.name,
     ]),
   ]);
-  return entries.map((entry) => confirmationRowOf(entry, names, now));
+  // The item of a project folder says who runs in it now (0097/US2).
+  const namesWithStatus = new Map([
+    ...archivedAgents.map((agent): [string, string] => [
+      agent.id,
+      `${agent.name} (archived)`,
+    ]),
+    ...agents.map((agent): [string, string] => [
+      agent.id,
+      `${agent.name} (${listStatusText(agent, false)})`,
+    ]),
+  ]);
+  return entries.map((entry) =>
+    confirmationRowOf(
+      entry,
+      entry.action === PROJECT_FOLDER_ACTION ? namesWithStatus : names,
+      now,
+    ),
+  );
 }

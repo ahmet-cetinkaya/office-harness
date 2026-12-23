@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { HierarchyTree } from "../../hierarchy";
-import { directPlaceOf, needsPlace } from "./create-place";
+import { directPlaceOf, needsPlace, teamChoices } from "./create-place";
 
 const TREE: HierarchyTree = {
   ceo: { id: "ceo", role: "ceo" },
@@ -13,6 +13,14 @@ const TREE: HierarchyTree = {
       project_id: null,
       created_at: 1,
       lead: { id: "lead-1", role: "lead" },
+      members: [],
+    },
+    {
+      id: "team-2",
+      name: "web",
+      project_id: null,
+      created_at: 2,
+      lead: null,
       members: [],
     },
   ],
@@ -27,18 +35,20 @@ describe("create place", () => {
     expect(needsPlace(null)).toBe(false);
   });
 
-  test("a member goes under its team's lead", () => {
+  test("a lead and a member send their team, which gives the parent", () => {
     expect(directPlaceOf("member", TREE, "team-1")).toEqual({
-      parent_agent_id: "lead-1",
       team_id: "team-1",
+    });
+    expect(directPlaceOf("lead", TREE, "team-2")).toEqual({
+      team_id: "team-2",
     });
   });
 
-  test("a lead goes under the CEO", () => {
-    expect(directPlaceOf("lead", TREE, "team-1")).toEqual({
-      parent_agent_id: "ceo",
-      team_id: "team-1",
-    });
+  test("a lead can go only into a team without one, a member into every team", () => {
+    const namesFor = (role: "lead" | "member") =>
+      teamChoices(TREE, role).map(({ name }) => name);
+    expect(namesFor("lead")).toEqual(["web"]);
+    expect(namesFor("member")).toEqual(["api", "web"]);
   });
 
   test("a CEO and a template with no role send no place", () => {

@@ -11,6 +11,10 @@ const SHORT_OPTION_LENGTH: usize = 2;
 const CODEX_CONFIG_OPTIONS: [&str; 2] = ["-c", "--config"];
 const CODEX_MODEL_KEY: &str = "model";
 const CODEX_LEVEL_KEY: &str = "model_reasoning_effort";
+const CLAUDE_LONG_CONTEXT_MARK: &str = "[1m]";
+const CLAUDE_MODEL_ALIASES: [&str; 7] = [
+    "default", "best", "fable", "opus", "sonnet", "haiku", "opusplan",
+];
 const PI_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /// The value of the option that counts, and how many options of its kind the
@@ -139,15 +143,46 @@ pub fn without_model_options(program_stem: &str, arguments: &[String]) -> Vec<St
         .collect()
 }
 
-/// Whether every argument belongs to an option that only chooses the model or
-/// the level and has a value, so the sign-in check can judge the start
-/// (0019/FR-010). True without arguments. It serves the CLIs that have a status
-/// command, so it does not look at a level inside a model name.
+/// Whether every argument belongs to an option that chooses a model of the
+/// program's own service, or a level, so the arguments do not change the
+/// sign-in (0019/FR-010). Another model name can belong to a gateway, which
+/// the status command does not know. True without arguments.
 #[must_use]
-pub fn has_only_model_options(program_stem: &str, arguments: &[String]) -> bool {
+pub fn has_only_neutral_options(program_stem: &str, arguments: &[String]) -> bool {
     let found = known_options(program_stem, arguments);
     let covered: usize = found.iter().map(|option| option.words.len()).sum();
-    covered == arguments.len() && found.iter().all(|option| option.value.is_some())
+    covered == arguments.len()
+        && found
+            .iter()
+            .all(|option| is_neutral_option(program_stem, option))
+}
+
+fn is_neutral_option(program_stem: &str, option: &FoundOption) -> bool {
+    option
+        .value
+        .as_deref()
+        .is_some_and(|value| match option.kind {
+            OptionKind::Model => is_own_model_name(program_stem, value),
+            OptionKind::Level => value.chars().all(|letter| letter.is_ascii_alphabetic()),
+        })
+}
+
+/// Whether `name` is a model of the program's own service (0103 Terms). A
+/// program without a status command has no such names here.
+fn is_own_model_name(program_stem: &str, name: &str) -> bool {
+    let (name, is_known) = match program_stem {
+        "claude" => {
+            let name = name.strip_suffix(CLAUDE_LONG_CONTEXT_MARK).unwrap_or(name);
+            let is_known = CLAUDE_MODEL_ALIASES.contains(&name) || name.starts_with("claude-");
+            (name, is_known)
+        }
+        "codex" => (name, name.starts_with("gpt-") || name.starts_with("codex-")),
+        _ => return false,
+    };
+    is_known
+        && name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '.'))
 }
 
 fn known_options(program_stem: &str, arguments: &[String]) -> Vec<FoundOption> {

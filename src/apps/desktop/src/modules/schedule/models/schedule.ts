@@ -397,7 +397,7 @@ export function leadOptions(
   agents: readonly { id: string; name: string }[],
 ): LeadOption[] {
   return tree.teams.flatMap((team) => {
-    const lead = agents.find((agent) => agent.id === team.lead.id);
+    const lead = agents.find((agent) => agent.id === team.lead?.id);
     return lead === undefined
       ? []
       : [{ value: lead.id, label: `${lead.name} (${team.name})` }];
