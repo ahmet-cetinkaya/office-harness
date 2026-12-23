@@ -25,3 +25,20 @@ async fn a_wait_for_working_sees_a_start_that_already_went_quiet() {
 
     client.wait_for_status(&agent, "working").await;
 }
+
+#[tokio::test]
+async fn a_wait_for_working_sees_a_start_that_another_client_sent() {
+    let office = Office::open().await;
+    office.clis.add("quiet-cli", "echo ready\nsleep 30");
+    let mut starter = office.client().await;
+    let mut client = office.client().await;
+    let agent = starter
+        .create_agent(&office, "Ana", "quiet-cli", None)
+        .await;
+    starter.start(&agent).await;
+    while starter.status_of(&agent).await != "waiting_for_input" {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
+    client.wait_for_status(&agent, "working").await;
+}
