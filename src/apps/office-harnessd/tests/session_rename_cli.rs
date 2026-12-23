@@ -267,7 +267,11 @@ async fn a_command_that_never_shows_is_removed_and_the_next_directive_arrives_al
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     assert_eq!(pi.waiting_kinds().await, Vec::<Value>::new());
-    assert_eq!(pi.file("line"), "");
+    // The keys are written when the list is empty; the fake reads them later.
+    wait_for("the removed command", || {
+        pi.file("line").is_empty().then_some(())
+    })
+    .await;
     assert_eq!(pi.sent_lines(), Vec::<String>::new());
     let session = current_session(&mut pi.client, &member).await;
     assert_eq!(session["session_name"], NAME);
