@@ -35,12 +35,18 @@ impl HookPoster {
     /// `claude` session does. A session that the office launched with hooks
     /// keeps its own id, since the office drops reports of any other.
     pub fn for_agent(office: &Office, agent_id: &str) -> Self {
+        Self::for_agent_in_session(office, agent_id, HOOK_SESSION)
+    }
+
+    /// As `for_agent`, for a test with several agents: the office keeps one
+    /// secret per session id, so each agent needs its own.
+    pub fn for_agent_in_session(office: &Office, agent_id: &str, session: &str) -> Self {
         let services = &office.serving.office.services;
         let agent = AgentId::from_str(agent_id).expect("agent id");
         let session = services
             .hook_launch
             .session_of(agent)
-            .unwrap_or_else(|| HOOK_SESSION.to_owned());
+            .unwrap_or_else(|| session.to_owned());
         let secret = services
             .access
             .hook_secrets
