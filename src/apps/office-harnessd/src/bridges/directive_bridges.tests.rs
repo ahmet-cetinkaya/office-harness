@@ -484,6 +484,39 @@ fn a_waiting_startup_prompt_holds_a_plain_directive_but_not_a_task() {
     assert_eq!((plain, task), (Readiness::Busy, Readiness::Ready));
 }
 
+/// A click or a window switch sends a focus report, which is no key of the
+/// person, so a task still joins its own startup prompt after it.
+#[test]
+fn a_focus_report_before_or_after_the_startup_prompt_keeps_a_task_able_to_join_it() {
+    const FOCUS_REPORT: &[u8] = b"\x1b[I";
+    for is_report_first in [true, false] {
+        let agent_id = AgentId::generate();
+        let input = input_with_no_pause();
+        if is_report_first {
+            input.stamp(agent_id, FOCUS_REPORT);
+        }
+        input.office_text_left(agent_id, RUN);
+        if !is_report_first {
+            input.stamp(agent_id, FOCUS_REPORT);
+        }
+        let plain = readiness_of(
+            AgentStatus::WaitingForInput,
+            RecordingRuntime::idle(agent_id),
+            &input,
+        );
+        let task = task_readiness_of(
+            AgentStatus::WaitingForInput,
+            RecordingRuntime::idle(agent_id),
+            &input,
+        );
+        assert_eq!(
+            (plain, task),
+            (Readiness::Busy, Readiness::Ready),
+            "report first: {is_report_first}"
+        );
+    }
+}
+
 #[test]
 fn after_a_persons_input_a_task_waits_out_the_typing_pause() {
     let agent_id = AgentId::generate();

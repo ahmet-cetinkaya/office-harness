@@ -392,7 +392,8 @@ impl DirectiveTargetBridge {
             Some(DirectiveHold::PersonTyped) => return Ok(WaitCause::PersonTyped),
             Some(DirectiveHold::UnsentPersonText) => return Ok(WaitCause::UnsentPersonText),
             Some(DirectiveHold::PendingOfficeText)
-                if !(ignore_waiting_startup_prompt && self.person_input.had_no_input(agent_id)) =>
+                if !(ignore_waiting_startup_prompt
+                    && self.person_input.had_no_typing(agent_id)) =>
             {
                 return Ok(WaitCause::PendingOfficeText);
             }
