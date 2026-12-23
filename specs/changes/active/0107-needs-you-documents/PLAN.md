@@ -112,4 +112,4 @@ One queued heavy command per task where it can prove the whole task: server buil
 
 ## Final verification
 
-The security gate reads PR 2 and PR 3 (the frame, the file step, the refusals). The UX gate reads PR 3 in a running window, light and dark, with the keyboard and a screen reader. F1 runs once in the built app.
+The security gate reads PR 2 and PR 3 (the frame, the file step, the refusals). For PR 3 the hostile cases of SC-003 and SC-011, the forced end of the window included, run once in the real web view on Linux, not only in the test browser. The UX gate reads PR 3 in a running window, light and dark, with the keyboard and a screen reader. F1 runs once in the built app.
