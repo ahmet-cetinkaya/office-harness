@@ -2,14 +2,15 @@
 
 use agent_application::common::interfaces::CliAdapter;
 use agent_application::common::models::{
-    SessionCommand, SessionNaming, SessionPlan, SignIn, StatusCommand, StatusHookStyle,
+    RenameWay, SessionCommand, SessionNaming, SessionPlan, SignIn, StatusCommand, StatusHookStyle,
 };
 
 use super::command_builder::{continue_command, new_session_command};
 
 /// `claude`: the id is chosen at the start with `--session-id`, and a
-/// session continues with `--resume <id>` (research R3). A task run passes
-/// its session name with `--name` (0052 D2).
+/// session continues with `--resume <id>` (research R3). A task run and a
+/// continue of a renamed session pass the name with `--name` (0052 D2, 0102
+/// D5c).
 pub struct ClaudeAdapter;
 
 /// The longest session name that `claude` shows (0052 D11).
@@ -61,7 +62,11 @@ impl CliAdapter for ClaudeAdapter {
         plan: &SessionPlan<'_>,
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
-        Some(continue_command(plan, &["--resume", cli_session_id]))
+        let mut own_arguments = vec!["--resume", cli_session_id];
+        if let Some(session_name) = plan.session_name {
+            own_arguments.extend(["--name", session_name]);
+        }
+        Some(continue_command(plan, &own_arguments))
     }
 
     fn status_hook_style(&self) -> StatusHookStyle {
@@ -72,6 +77,12 @@ impl CliAdapter for ClaudeAdapter {
         SessionNaming::StartOption {
             max_chars: SESSION_NAME_MAX_CHARS,
         }
+    }
+
+    /// `/rename` tells the model that the user named the session, so the
+    /// office never types it for an agent's choice (0102/A1).
+    fn rename_way(&self) -> RenameWay {
+        RenameWay::PromptAnswer
     }
 
     fn sign_in(&self) -> SignIn {

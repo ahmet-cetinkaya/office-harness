@@ -352,6 +352,8 @@ pub enum KeptChange {
     CutOff,
     /// The entry was withdrawn before its typing, for this reason.
     Withdrawn(String),
+    /// The CLI did not take a name command, for this reason (0102/FR-003).
+    NameNotGiven(String),
     /// A scheduled entry whose run no longer exists was typed and submitted:
     /// no run settles for it, so this writes the record that the settle of a
     /// submitted run writes (0063/D10).
@@ -366,6 +368,9 @@ impl KeptChange {
         match self {
             Self::CutOff => Some("cut off: the background server ended during typing".to_owned()),
             Self::Withdrawn(reason) => Some(format!("withdrawn before typing: {reason}")),
+            Self::NameNotGiven(reason) => {
+                Some(format!("the CLI did not get the new name: {reason}"))
+            }
             Self::Typed => None,
         }
     }

@@ -10,6 +10,7 @@ pub(crate) mod kept_entry_fake;
 mod kept_entry_ports;
 mod place_change_ports;
 mod reference_ports;
+mod rename_ports;
 mod report_ports;
 mod subtree_ports;
 mod task_ports;
@@ -32,6 +33,7 @@ pub use kept_entry_ports::{
 };
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use reference_ports::ReferenceOutcomes;
+pub use rename_ports::{NameCommandEnd, NameCommands, NameTyping};
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,

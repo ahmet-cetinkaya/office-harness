@@ -145,6 +145,7 @@ describe("kind labels and senders", () => {
       "scheduled directive",
     );
     expect(kindLabel(entry({ kind: "startup_report" }))).toBe("startup report");
+    expect(kindLabel(entry({ kind: "session_rename" }))).toBe("session name");
   });
 
   test("a references entry is labeled and stays not editable as the server says", () => {

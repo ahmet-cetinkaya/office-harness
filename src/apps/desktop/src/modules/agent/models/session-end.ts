@@ -7,6 +7,11 @@ const NOT_SIGNED_IN_PREFIX = "not-signed-in: ";
 /** The server's form of a session that never started. */
 const NEVER_STARTED_PREFIX = "spawn-error: ";
 
+/** False for a run whose CLI never started: it holds no session. */
+export function hasStarted(exitResult: string | null): boolean {
+  return !(exitResult ?? "").startsWith(NEVER_STARTED_PREFIX);
+}
+
 /**
  * How a session ended, as text: the server's exit result with its machine
  * prefix replaced by words, so a sign-in reason reads as one sentence.

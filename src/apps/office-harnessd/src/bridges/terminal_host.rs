@@ -264,7 +264,8 @@ impl TerminalHost for TerminalHostBridge {
                 other => failed(&other),
             })?;
         let spawned_at = Instant::now();
-        self.confinement.started(request.agent_id, launch);
+        self.confinement
+            .started(request.agent_id, launch, request.works_outside_session);
         if let Some(watch) = &self.sign_in_watch {
             watch.start(
                 request.agent_id,

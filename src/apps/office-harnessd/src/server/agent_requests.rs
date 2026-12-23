@@ -47,10 +47,10 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NameInCli, NeedsYouBridge,
     PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal, RETRY_START_REQUEST,
-    ScheduleBridge, StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks, TempSnapshot,
-    TerminalEvents, take_recorded_events, temp_changed_event,
+    ScheduleBridge, SessionNameGiver, StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks,
+    TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
 };
 use crate::sweep::{ServerStopping, SweepGate};
 
@@ -114,6 +114,10 @@ const CANCELLED_PENDING_REASON: &str = "the person cancelled the change";
 /// The person's request for the keep-awake switch of a CEO (0088 FR-001).
 const KEEP_AWAKE_REQUEST: &str = "agent.keep_awake.set";
 const NOT_A_CEO_REFUSAL: &str = "only a CEO has the keep-awake switch";
+
+/// The request that names a session, whose answer also says whether the CLI
+/// shows the name (0102/FR-004).
+const RENAME_REQUEST: &str = "session.rename";
 
 const NO_TEMPS: &str = "temps are not available";
 
@@ -220,6 +224,8 @@ pub struct AgentGateway {
     retries: Option<Arc<GatewayRetries>>,
     /// Applies a waiting own change before a start (0074 D11).
     pending_apply: PendingApplyHook,
+    /// Gives the name of a renamed session to its CLI (0102).
+    session_names: Option<SessionNameGiver>,
 }
 
 impl AgentGateway {
@@ -267,6 +273,7 @@ impl AgentGateway {
             idle_setting: Arc::default(),
             retries: None,
             pending_apply: PendingApplyHook::default(),
+            session_names: None,
         }
     }
 
@@ -304,6 +311,13 @@ impl AgentGateway {
     #[must_use]
     pub fn with_temps(mut self, temps: TempHooks) -> Self {
         self.temps = Some(Arc::new(temps));
+        self
+    }
+
+    /// Lets a rename of a session reach its CLI (0102).
+    #[must_use]
+    pub fn with_session_names(mut self, names: SessionNameGiver) -> Self {
+        self.session_names = Some(names);
         self
     }
 
@@ -831,11 +845,43 @@ impl AgentGateway {
             self.events.publish(event);
         }
         let start = self.after_temp_request(request, &response, &deleting);
+        self.give_new_name(request, &mut response);
         Ran {
             response,
             start,
             changed,
             is_persona_changed,
+        }
+    }
+
+    /// Gives the name of a kept rename to the CLI and says in the answer
+    /// whether the CLI shows it. The events of the rename are published by
+    /// now, because this can take 10 seconds.
+    fn give_new_name(&self, request: &Request, response: &mut Response) {
+        let Some(names) = self
+            .session_names
+            .as_ref()
+            .filter(|_| request.kind == RENAME_REQUEST)
+        else {
+            return;
+        };
+        let Response::Success { result, .. } = response else {
+            return;
+        };
+        let agent_id = result["agent_id"]
+            .as_str()
+            .and_then(|text| AgentId::from_str(text).ok());
+        let (Some(agent_id), Some(fields)) = (agent_id, result.as_object_mut()) else {
+            return;
+        };
+        let (state, reason) = match names.give(agent_id, ActorScope::current()) {
+            NameInCli::Shown => ("shown", None),
+            NameInCli::Waiting => ("waiting", None),
+            NameInCli::OfficeOnly(reason) => ("office_only", Some(reason)),
+        };
+        fields.insert("cli".to_owned(), Value::from(state));
+        if let Some(reason) = reason {
+            fields.insert("reason".to_owned(), Value::from(reason));
         }
     }
 

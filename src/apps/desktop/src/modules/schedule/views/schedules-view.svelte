@@ -3,6 +3,8 @@
   import { onDestroy, onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { VIEW_BODY_CLASS } from "$shared/ui/view-body-class";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import { ConfirmDialog, type Agent } from "../../agent";
   import type { HierarchyTree } from "../../hierarchy";
   import {
@@ -134,151 +136,153 @@
     snapshot.schedules.find((item) => item.id === history?.scheduleId) ?? null,
   );
 
-  const VIEW_HEADING_CLASS = "text-ui font-bold text-fg";
   const FIELDS_CLASS =
     "grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-ui text-fg";
 </script>
 
-<div bind:this={body} class="flex flex-col gap-3">
-  <div
-    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
-  >
-    <h1 id={HEADING_ID} tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h1>
-    <Button size="compact" onclick={openNew}>New schedule</Button>
-  </div>
-  {#if snapshot.phase === "loading"}
-    <p role="status" class="text-ui text-mut">Loading the schedules.</p>
-  {/if}
-  {#if snapshot.failure !== null}
-    <FailureMessage
-      lead="The schedules did not load."
-      message={snapshot.failure}
-    />
-  {/if}
-  {#if snapshot.actionFailure !== null}
-    <FailureMessage
-      lead="The request was refused."
-      message={snapshot.actionFailure}
-    />
-  {/if}
-
-  <section aria-labelledby={HEADING_ID} class="flex flex-col gap-2">
-    {#if snapshot.phase === "ready" && snapshot.schedules.length === 0}
-      <p class="text-ui text-mut">{NO_SCHEDULES_TEXT}</p>
+<div bind:this={body} class="flex flex-col">
+  <ViewHeader headingId={HEADING_ID} title="Schedules">
+    {#snippet actions()}
+      <Button size="compact" onclick={openNew}>New schedule</Button>
+    {/snippet}
+  </ViewHeader>
+  <div class={VIEW_BODY_CLASS}>
+    {#if snapshot.phase === "loading"}
+      <p role="status" class="text-ui text-mut">Loading the schedules.</p>
     {/if}
-    <ul class="flex flex-col gap-2">
-      {#each snapshot.schedules as schedule (schedule.id)}
-        {@const rowId = `${uid}-row-${schedule.id}`}
-        {@const last = snapshot.lastRuns[schedule.id] ?? null}
-        {@const reason = offReasonText(schedule)}
-        <li>
-          <article
-            class="rounded-[10px] border border-hair p-3"
-            data-name={schedule.name}
-            aria-label={rowName(schedule)}
-            aria-describedby={`${rowId}-description`}
-          >
-            <h4 class="text-ui font-semibold break-words text-fg">
-              {schedule.name}
-            </h4>
-            <p id={`${rowId}-description`} class="sr-only">
-              {rowDescription(schedule, targetText(schedule, agents), last)}
-            </p>
-            <dl class={FIELDS_CLASS}>
-              <dt class="font-medium">Target</dt>
-              <dd class="break-words">{targetText(schedule, agents)}</dd>
-              <dt class="font-medium">Action</dt>
-              <dd class="break-words">{schedule.text}</dd>
-              <dt class="font-medium">Repeat</dt>
-              <dd>{repeatWords(schedule.repeat)}</dd>
-              <dt class="font-medium">Made by</dt>
-              <dd class="break-words">{makerText(schedule.maker)}</dd>
-              <dt class="font-medium">Last changed by</dt>
-              <dd class="break-words">{changerText(schedule.last_changer)}</dd>
-              <dt class="font-medium">Switch</dt>
-              <dd>{switchText(schedule)}</dd>
-              <dt class="font-medium">Next run</dt>
-              <dd>{dueText(schedule.next_due)}</dd>
-              <dt class="font-medium">Last run</dt>
-              <dd>{lastRunText(last)}</dd>
-              {#if schedule.last_temp}
-                {@const temp = schedule.last_temp}
-                <dt class="font-medium">Last temp</dt>
-                <dd class="flex flex-wrap items-center gap-2 break-words">
-                  <span>{temp.name}</span>
-                  {#if isRunningTemp(temp.id)}
-                    <Button
-                      size="compact"
-                      variant="secondary"
-                      onclick={(event) =>
-                        onopenagent(temp.id, event.currentTarget)}
-                    >
-                      Open {temp.name}
-                    </Button>
-                  {:else if snapshot.finishedTempIds.includes(temp.id)}
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      onclick={onopentemps}
-                    >
-                      Open finished entry of {temp.name}
-                    </Button>
-                  {/if}
+    {#if snapshot.failure !== null}
+      <FailureMessage
+        lead="The schedules did not load."
+        message={snapshot.failure}
+      />
+    {/if}
+    {#if snapshot.actionFailure !== null}
+      <FailureMessage
+        lead="The request was refused."
+        message={snapshot.actionFailure}
+      />
+    {/if}
+
+    <section aria-labelledby={HEADING_ID} class="flex flex-col gap-2">
+      {#if snapshot.phase === "ready" && snapshot.schedules.length === 0}
+        <p class="text-ui text-mut">{NO_SCHEDULES_TEXT}</p>
+      {/if}
+      <ul class="flex flex-col gap-2">
+        {#each snapshot.schedules as schedule (schedule.id)}
+          {@const rowId = `${uid}-row-${schedule.id}`}
+          {@const last = snapshot.lastRuns[schedule.id] ?? null}
+          {@const reason = offReasonText(schedule)}
+          <li>
+            <article
+              class="rounded-[10px] border border-hair p-3"
+              data-name={schedule.name}
+              aria-label={rowName(schedule)}
+              aria-describedby={`${rowId}-description`}
+            >
+              <h4 class="text-ui font-semibold break-words text-fg">
+                {schedule.name}
+              </h4>
+              <p id={`${rowId}-description`} class="sr-only">
+                {rowDescription(schedule, targetText(schedule, agents), last)}
+              </p>
+              <dl class={FIELDS_CLASS}>
+                <dt class="font-medium">Target</dt>
+                <dd class="break-words">{targetText(schedule, agents)}</dd>
+                <dt class="font-medium">Action</dt>
+                <dd class="break-words">{schedule.text}</dd>
+                <dt class="font-medium">Repeat</dt>
+                <dd>{repeatWords(schedule.repeat)}</dd>
+                <dt class="font-medium">Made by</dt>
+                <dd class="break-words">{makerText(schedule.maker)}</dd>
+                <dt class="font-medium">Last changed by</dt>
+                <dd class="break-words">
+                  {changerText(schedule.last_changer)}
                 </dd>
+                <dt class="font-medium">Switch</dt>
+                <dd>{switchText(schedule)}</dd>
+                <dt class="font-medium">Next run</dt>
+                <dd>{dueText(schedule.next_due)}</dd>
+                <dt class="font-medium">Last run</dt>
+                <dd>{lastRunText(last)}</dd>
+                {#if schedule.last_temp}
+                  {@const temp = schedule.last_temp}
+                  <dt class="font-medium">Last temp</dt>
+                  <dd class="flex flex-wrap items-center gap-2 break-words">
+                    <span>{temp.name}</span>
+                    {#if isRunningTemp(temp.id)}
+                      <Button
+                        size="compact"
+                        variant="secondary"
+                        onclick={(event) =>
+                          onopenagent(temp.id, event.currentTarget)}
+                      >
+                        Open {temp.name}
+                      </Button>
+                    {:else if snapshot.finishedTempIds.includes(temp.id)}
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        onclick={onopentemps}
+                      >
+                        Open finished entry of {temp.name}
+                      </Button>
+                    {/if}
+                  </dd>
+                {/if}
+                {#if schedule.last_missed !== null}
+                  <dt class="font-medium">Last missed</dt>
+                  <dd>{dueText(schedule.last_missed)}</dd>
+                {/if}
+              </dl>
+              {#if reason !== null}
+                <p class="mt-1 text-ui font-medium text-bad">{reason}</p>
               {/if}
-              {#if schedule.last_missed !== null}
-                <dt class="font-medium">Last missed</dt>
-                <dd>{dueText(schedule.last_missed)}</dd>
-              {/if}
-            </dl>
-            {#if reason !== null}
-              <p class="mt-1 text-ui font-medium text-bad">{reason}</p>
-            {/if}
-            <div class="mt-2 flex flex-wrap gap-1">
-              <Button
-                variant="secondary"
-                size="compact"
-                onclick={() => openEdit(schedule)}
-              >
-                Edit<span class="sr-only"> {schedule.name}</span>
-              </Button>
-              <Button
-                size="compact"
-                variant="secondary"
-                onclick={() =>
-                  void controller.switchTo(schedule.id, !schedule.on)}
-              >
-                Switch {schedule.on ? "off" : "on"}<span class="sr-only">
-                  {schedule.name}</span
+              <div class="mt-2 flex flex-wrap gap-1">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onclick={() => openEdit(schedule)}
                 >
-              </Button>
-              <Button
-                size="compact"
-                variant="secondary"
-                onclick={() => void controller.runNow(schedule.id)}
-              >
-                Run now<span class="sr-only"> {schedule.name}</span>
-              </Button>
-              <Button
-                size="compact"
-                variant="secondary"
-                onclick={() => void controller.openHistory(schedule.id)}
-              >
-                History<span class="sr-only"> of {schedule.name}</span>
-              </Button>
-              <Button
-                size="compact"
-                variant="outline-danger"
-                onclick={() => (deleteTarget = schedule)}
-              >
-                Delete<span class="sr-only"> {schedule.name}</span>
-              </Button>
-            </div>
-          </article>
-        </li>
-      {/each}
-    </ul>
-  </section>
+                  Edit<span class="sr-only"> {schedule.name}</span>
+                </Button>
+                <Button
+                  size="compact"
+                  variant="secondary"
+                  onclick={() =>
+                    void controller.switchTo(schedule.id, !schedule.on)}
+                >
+                  Switch {schedule.on ? "off" : "on"}<span class="sr-only">
+                    {schedule.name}</span
+                  >
+                </Button>
+                <Button
+                  size="compact"
+                  variant="secondary"
+                  onclick={() => void controller.runNow(schedule.id)}
+                >
+                  Run now<span class="sr-only"> {schedule.name}</span>
+                </Button>
+                <Button
+                  size="compact"
+                  variant="secondary"
+                  onclick={() => void controller.openHistory(schedule.id)}
+                >
+                  History<span class="sr-only"> of {schedule.name}</span>
+                </Button>
+                <Button
+                  size="compact"
+                  variant="outline-danger"
+                  onclick={() => (deleteTarget = schedule)}
+                >
+                  Delete<span class="sr-only"> {schedule.name}</span>
+                </Button>
+              </div>
+            </article>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  </div>
 </div>
 
 {#if form !== null}

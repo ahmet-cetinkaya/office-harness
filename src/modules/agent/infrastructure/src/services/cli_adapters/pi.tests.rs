@@ -241,6 +241,9 @@ fn for_generated_commands_the_office_adds_exactly_the_documented_arguments() {
                     .expect("continues");
                 let mut expected_continue = person.clone();
                 expected_continue.extend(words(&["--session-id", "id"]));
+                if let Some(name) = session_name {
+                    expected_continue.extend(words(&["--name", name]));
+                }
                 assert_eq!(continued.arguments, expected_continue, "{person:?}");
             }
         }

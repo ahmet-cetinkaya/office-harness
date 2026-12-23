@@ -30,6 +30,8 @@ mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
 mod kept_entry_journal;
+mod name_command_steps;
+mod name_command_writer;
 mod needs_you_answers;
 mod needs_you_bridge;
 mod needs_you_confirmations;
@@ -51,6 +53,7 @@ mod place_change_bridges;
 mod process_probe_bridge;
 mod program_status_plan;
 mod project_teams_bridge;
+mod prompt_titles;
 mod rate_limit_source;
 mod redacting_stores;
 mod reference_outcomes;
@@ -68,6 +71,7 @@ mod schedule_time;
 mod screen_asks;
 mod secret_bridges;
 mod session_confinement;
+mod session_name_giver;
 mod sign_in_watch;
 mod status_command_bridge;
 mod status_hook_files;
@@ -132,6 +136,7 @@ pub use idle_sleep_gate::{
     GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
 };
 pub use kept_entry_journal::KeptEntryJournal;
+pub use name_command_writer::NameCommandWriter;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use needs_you_confirmations::{
     ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,
@@ -174,6 +179,7 @@ pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
     SessionConfinement, helper_launch,
 };
+pub use session_name_giver::{NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};

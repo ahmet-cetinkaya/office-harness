@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
-    AnswerEntry, AnswerItemState, Origin, QueuedTask, QuotedAnswer, Sender, WaitingDirective,
+    AnswerEntry, AnswerItemState, Origin, QueuedRename, QueuedTask, QuotedAnswer, Sender,
+    WaitingDirective,
 };
 use hierarchy_application::common::ports::{
     KeptEntryStore, KeptLoad, KeptRow, KeptRowKey, LostRow,
@@ -109,6 +110,10 @@ enum OriginBody {
     Answer(Box<AnswerBody>),
     References,
     BriefingUpdate,
+    SessionRename {
+        run_id: String,
+        is_second_try: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -206,6 +211,10 @@ impl OriginBody {
             })),
             Origin::References => Self::References,
             Origin::BriefingUpdate => Self::BriefingUpdate,
+            Origin::SessionRename(rename) => Self::SessionRename {
+                run_id: rename.run_id.clone(),
+                is_second_try: rename.is_second_try,
+            },
         }
     }
 
@@ -248,6 +257,13 @@ impl OriginBody {
             }),
             Self::References => Origin::References,
             Self::BriefingUpdate => Origin::BriefingUpdate,
+            Self::SessionRename {
+                run_id,
+                is_second_try,
+            } => Origin::SessionRename(QueuedRename {
+                run_id: run_id.clone(),
+                is_second_try: *is_second_try,
+            }),
         })
     }
 }
@@ -300,7 +316,8 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::StartupReport { .. }
         | Origin::Answer(_)
         | Origin::References
-        | Origin::BriefingUpdate => (None, None),
+        | Origin::BriefingUpdate
+        | Origin::SessionRename(_) => (None, None),
     }
 }
 
@@ -365,7 +382,10 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
         origin,
         Origin::Answer(_) | Origin::References | Origin::OfficeNotice { .. }
     );
-    if (sender == Sender::Person) != is_person_origin {
+    // The person and an agent both rename a session (0102/FR-001).
+    let is_person_allowed = is_person_origin || origin.rename().is_some();
+    let is_person = sender == Sender::Person;
+    if (is_person && !is_person_allowed) || (!is_person && is_person_origin) {
         return None;
     }
     if origin_links(&origin) != (run_id, delivery_id.as_deref()) {

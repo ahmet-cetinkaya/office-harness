@@ -16,6 +16,7 @@ use terminal_application::common::interfaces::{
     ProcessInspector, TerminalEventSink, TerminalRuntime,
 };
 use terminal_domain::errors::TerminalError;
+use terminal_domain::services::times_command_shows;
 use terminal_domain::value_objects::OutputLimits;
 use terminal_infrastructure::services::{
     PortableTerminalRuntime, RuntimeSettings, SystemProcessInspector,
@@ -148,6 +149,7 @@ pub fn build_terminal_services(
     let waits = WaitTracker::new(quiet_period);
     let hook_sessions = HookSessions::new(waits.clone());
     let questions_of = Arc::clone(&runtime);
+    let screens_of = Arc::clone(&runtime);
     Ok(TerminalServices {
         handlers: Arc::new(TerminalHandlers::new(&runtime)),
         helpers,
@@ -163,6 +165,9 @@ pub fn build_terminal_services(
             .with_hook_sessions(hook_sessions.clone())
             .with_screen_questions(Box::new(move |agent_id| {
                 questions_of.screen_question(agent_id)
+            }))
+            .with_shown_texts(Box::new(move |agent_id, text| {
+                Some(times_command_shows(&screens_of.screen(agent_id)?, text))
             })),
         hook_sessions,
         sign_in_ends: SignInEnds::default(),

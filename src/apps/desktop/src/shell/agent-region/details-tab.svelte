@@ -100,6 +100,7 @@
     onnewtask={() => void controller.startNewTask(agent.id)}
     oncontinue={(sessionId) =>
       void controller.continueSession(agent.id, sessionId)}
+    onrenamesession={(name) => controller.renameSession(agent.id, name)}
     {asksDeleteElsewhere}
     ondelete={() => void deleteAgent()}
     {onarchive}

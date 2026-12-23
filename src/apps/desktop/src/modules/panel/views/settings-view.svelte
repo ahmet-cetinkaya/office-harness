@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { VIEW_BODY_CLASS } from "$shared/ui/view-body-class";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import { OfficeBackupSection } from "../../backup";
   import { AgentLanguageSection } from "../../agent-language";
   import { CeoGuideSection } from "../../ceo-guide";
@@ -74,21 +76,19 @@
   );
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex max-w-3xl flex-col gap-6">
-  <h1
-    id={HEADING_ID}
-    tabindex="-1"
-    class="flex min-h-10 items-center text-ui font-bold text-fg"
-  >
-    Settings
-  </h1>
-  {#key replaceCount}
-    {@render group(GROUPS.safety, safetyGroup)}
-    {@render group(GROUPS.agents, agentsGroup)}
-    {@render group(GROUPS.editor, editorGroup)}
-  {/key}
-  {@render group(GROUPS.appearance, appearanceGroup)}
-  {@render group(GROUPS.security, securityGroup)}
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <ViewHeader headingId={HEADING_ID} title="Settings" />
+  <div class={VIEW_BODY_CLASS}>
+    <div class="flex max-w-3xl flex-col gap-6">
+      {#key replaceCount}
+        {@render group(GROUPS.safety, safetyGroup)}
+        {@render group(GROUPS.agents, agentsGroup)}
+        {@render group(GROUPS.editor, editorGroup)}
+      {/key}
+      {@render group(GROUPS.appearance, appearanceGroup)}
+      {@render group(GROUPS.security, securityGroup)}
+    </div>
+  </div>
 </section>
 
 {#snippet group(

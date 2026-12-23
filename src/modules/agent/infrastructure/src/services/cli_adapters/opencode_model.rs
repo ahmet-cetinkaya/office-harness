@@ -2,55 +2,17 @@
 
 //! The model of an `opencode` command (0103/FR-009). The interactive program
 //! has no option for it, so the office takes the option out of the arguments
-//! and passes the model in the inline configuration of that run. A background
-//! service that already runs ignores that configuration, so the run gets a
-//! server of its own.
+//! and passes the model in the inline configuration of that run.
 
-use agent_domain::services::{passes_option, read_model_choice, without_model_options};
+use agent_domain::services::{read_model_choice, without_model_options};
 use serde_json::{Map, Value};
 
-use super::session_presence::{OPENCODE_SERVER_FLAG, OPENCODE_STANDALONE_FLAG};
+use super::opencode_server::subcommand_of;
 
 pub(super) const INLINE_CONFIGURATION: &str = "OPENCODE_CONFIG_CONTENT";
 const PROGRAM: &str = "opencode";
 const LEVEL_SEPARATOR: char = '#';
 const MODEL_FIELD: &str = "model";
-
-/// Options of the interactive program that take the next word as their value
-/// (version 2.5.1).
-const VALUE_OPTIONS: &[&str] = &[
-    "--server",
-    "--session",
-    "-s",
-    "--prompt",
-    "-p",
-    "--log-level",
-    "--completions",
-];
-
-/// The subcommands of version 2.5.1. Another first word is a folder to start
-/// the interactive program in.
-const SUBCOMMANDS: &[&str] = &[
-    "upgrade",
-    "update",
-    "uninstall",
-    "acp",
-    "api",
-    "debug",
-    "auth",
-    "mcp",
-    "plugin",
-    "models",
-    "stats",
-    "mini",
-    "run",
-    "session",
-    "service",
-    "reload",
-    "machine",
-    "pair",
-    "serve",
-];
 
 /// The fixed arguments of a run without their model option, and the model
 /// that the option named.
@@ -64,7 +26,7 @@ impl ModelRun {
     /// A command that starts a subcommand stays as it is typed.
     pub fn of(fixed_arguments: &[String]) -> Self {
         let arguments = without_model_options(PROGRAM, fixed_arguments);
-        if starts_subcommand(&arguments) {
+        if subcommand_of(&arguments).is_some() {
             return Self {
                 arguments: fixed_arguments.to_vec(),
                 model: None,
@@ -77,26 +39,6 @@ impl ModelRun {
     }
 }
 
-/// Whether the run has a server of its own, which no other process reaches:
-/// the person asked for it, or the office does because of the model. A named
-/// server is not the run's own.
-pub(super) fn runs_own_server(fixed_arguments: &[String], flags: &[String]) -> bool {
-    passes_either(OPENCODE_STANDALONE_FLAG, fixed_arguments, flags)
-        || needs_own_server(fixed_arguments, flags)
-}
-
-/// Whether the office adds the option for an own server. `opencode` refuses a
-/// second one, and cannot use a named server with it.
-pub(super) fn needs_own_server(fixed_arguments: &[String], flags: &[String]) -> bool {
-    ModelRun::of(fixed_arguments).model.is_some()
-        && !passes_either(OPENCODE_STANDALONE_FLAG, fixed_arguments, flags)
-        && !passes_either(OPENCODE_SERVER_FLAG, fixed_arguments, flags)
-}
-
-fn passes_either(option: &str, fixed_arguments: &[String], flags: &[String]) -> bool {
-    passes_option(fixed_arguments, &[option]) || passes_option(flags, &[option])
-}
-
 fn chosen_model(fixed_arguments: &[String]) -> Option<String> {
     let choice = read_model_choice(PROGRAM, fixed_arguments);
     let name = choice.model?.value?;
@@ -104,18 +46,6 @@ fn chosen_model(fixed_arguments: &[String]) -> Option<String> {
         Some(level) => format!("{name}{LEVEL_SEPARATOR}{level}"),
         None => name,
     })
-}
-
-fn starts_subcommand(arguments: &[String]) -> bool {
-    let mut words = arguments.iter().map(String::as_str);
-    while let Some(word) = words.next() {
-        if VALUE_OPTIONS.contains(&word) {
-            words.next();
-        } else if !word.starts_with('-') {
-            return SUBCOMMANDS.contains(&word);
-        }
-    }
-    false
 }
 
 /// The inline configuration that sets `model` and keeps every other part of
