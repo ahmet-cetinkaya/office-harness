@@ -204,7 +204,7 @@ async fn a_save_and_a_reset_each_reach_a_running_ceo_as_one_update_and_a_lead_ge
 }
 
 #[tokio::test]
-async fn a_stored_secret_value_in_the_guide_shows_as_its_name_and_the_stored_guide_is_unchanged() {
+async fn a_stored_secret_value_in_the_guide_is_stored_and_shown_as_its_name() {
     let office = Office::open().await;
     let mut client = office.client().await;
     let (secret_name, secret_value) = GUIDE_SECRET;
@@ -215,8 +215,11 @@ async fn a_stored_secret_value_in_the_guide_shows_as_its_name_and_the_stored_gui
     office.clis.add("claude", "sleep 60");
     let ceo = client.create_agent(&office, "Ceo", "claude", None).await;
     place(&office, &ceo, Role::Ceo, None);
-    let stored = format!("Use {secret_value} and \u{202e}reverse.");
-    save_guide(&mut client, &stored).await;
+    save_guide(
+        &mut client,
+        &format!("Use {secret_value} and \u{202e}reverse."),
+    )
+    .await;
     client.start(&ceo).await;
 
     let text = given_text(&mut client, &ceo).await;
@@ -235,7 +238,11 @@ async fn a_stored_secret_value_in_the_guide_shows_as_its_name_and_the_stored_gui
     let kept: String = connection
         .query_row("SELECT text FROM agent_ceo_guide", [], |row| row.get(0))
         .expect("the stored guide");
-    assert_eq!(kept, stored);
+    assert!(!kept.contains(secret_value), "{kept}");
+    assert_eq!(
+        kept,
+        format!("Use [secret {secret_name}] and \u{202e}reverse.")
+    );
     office.serving.stop().await;
 }
 

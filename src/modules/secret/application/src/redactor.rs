@@ -7,9 +7,23 @@ use secret_domain::{SecretName, SecretValue};
 use zeroize::Zeroizing;
 
 /// One value to replace and the placeholder that stands for it.
+#[derive(Clone)]
 struct Pattern {
     value: Zeroizing<Vec<u8>>,
     placeholder: Vec<u8>,
+}
+
+impl Pattern {
+    fn of(name: &SecretName, value: &SecretValue) -> Self {
+        Self {
+            value: Zeroizing::new(value.reveal().as_bytes().to_vec()),
+            placeholder: placeholder_of(name),
+        }
+    }
+}
+
+fn placeholder_of(name: &SecretName) -> Vec<u8> {
+    format!("[secret {name}]").into_bytes()
 }
 
 type Patterns = Arc<Vec<Pattern>>;
@@ -18,7 +32,9 @@ type Patterns = Arc<Vec<Pattern>>;
 /// the output that the office stores or sends (0026/FR-012). It holds the
 /// values open in memory, in buffers that clear when they drop; `replace_all`
 /// swaps them at each change. The longest value is tried first, so a value
-/// that holds another one is replaced whole.
+/// that holds another one is replaced whole. A value that is a part of the
+/// placeholder of a known name stays, so a second replacement of a text
+/// changes nothing (0096/FR-002).
 #[derive(Default)]
 pub struct SecretRedactor {
     patterns: Arc<RwLock<Patterns>>,
@@ -31,14 +47,53 @@ impl SecretRedactor {
     }
 
     /// Replaces the values the redactor knows.
-    pub fn replace_all(&self, values: Vec<(SecretName, SecretValue)>) {
-        let mut patterns: Vec<Pattern> = values
-            .into_iter()
-            .map(|(name, value)| Pattern {
-                value: Zeroizing::new(value.reveal().as_bytes().to_vec()),
-                placeholder: format!("[secret {name}]").into_bytes(),
-            })
+    pub fn replace_all(&self, values: &[(SecretName, SecretValue)]) {
+        self.know(values.iter().map(|(name, value)| (name, value)), &[]);
+    }
+
+    /// Replaces the values the redactor knows by `values`, and keeps what it
+    /// knows of the `unreadable` secrets: they are still stored, so their
+    /// values still count (0096 D8).
+    pub(crate) fn know<'values>(
+        &self,
+        values: impl Iterator<Item = (&'values SecretName, &'values SecretValue)>,
+        unreadable: &[SecretName],
+    ) {
+        let unreadable: Vec<_> = unreadable.iter().map(placeholder_of).collect();
+        let known = current(&self.patterns);
+        let still_stored = known
+            .iter()
+            .filter(|pattern| unreadable.contains(&pattern.placeholder))
+            .cloned();
+        self.keep(
+            values
+                .map(|(name, value)| Pattern::of(name, value))
+                .chain(still_stored)
+                .collect(),
+        );
+    }
+
+    /// A redactor of its own that knows these values besides the ones that
+    /// this one knows now, for the texts that a change of a secret rewrites
+    /// (0096/FR-002).
+    #[must_use]
+    pub fn also_knowing<'values>(
+        &self,
+        values: impl Iterator<Item = (&'values SecretName, &'values SecretValue)>,
+    ) -> Self {
+        let known = current(&self.patterns);
+        let patterns = known
+            .iter()
+            .cloned()
+            .chain(values.map(|(name, value)| Pattern::of(name, value)))
             .collect();
+        let wider = Self::new();
+        wider.keep(patterns);
+        wider
+    }
+
+    /// Keeps the patterns, the longest value first.
+    fn keep(&self, mut patterns: Vec<Pattern>) {
         patterns.sort_by_key(|pattern| std::cmp::Reverse(pattern.value.len()));
         *self
             .patterns
@@ -62,7 +117,7 @@ fn current(patterns: &RwLock<Patterns>) -> Patterns {
 
 impl TextRedactor for SecretRedactor {
     fn redact_text(&self, text: &str) -> String {
-        let (replaced, _) = scan(&current(&self.patterns), text.as_bytes(), true);
+        let (replaced, _) = scan(&current(&self.patterns), text.as_bytes(), InputEnd::Whole);
         // A value and a placeholder are whole UTF-8 text, so a replacement
         // never cuts a character. Were it ever not so, the text still carries
         // no value: it is never the original.
@@ -70,11 +125,18 @@ impl TextRedactor for SecretRedactor {
     }
 
     fn redact_cut_text(&self, text: &str) -> String {
-        let (replaced, begun) = scan(&current(&self.patterns), text.as_bytes(), false);
+        let (replaced, begun) = scan(&current(&self.patterns), text.as_bytes(), InputEnd::Cut);
         // What "begun" holds is the start of a value that the cut may have
         // shortened: it is dropped, not kept.
         drop(begun);
         String::from_utf8(replaced).unwrap_or_default()
+    }
+
+    fn snapshot(&self) -> Option<Box<dyn TextRedactor>> {
+        let fixed = Self {
+            patterns: Arc::new(RwLock::new(current(&self.patterns))),
+        };
+        Some(Box::new(fixed))
     }
 
     fn stream(&self) -> Box<dyn StreamRedactor> {
@@ -100,7 +162,7 @@ impl StreamRedactor for SecretStream {
         }
         let mut input = std::mem::take(&mut self.held);
         input.extend_from_slice(bytes);
-        let (output, held) = scan(&patterns, &input, false);
+        let (output, held) = scan(&patterns, &input, InputEnd::Continues);
         self.held = held;
         output
     }
@@ -110,23 +172,65 @@ impl StreamRedactor for SecretStream {
     }
 }
 
-/// Replaces each value in `input`. Unless `at_end`, the rest of the input
-/// that is a proper start of some value is not output but returned as held.
-fn scan(patterns: &[Pattern], input: &[u8], at_end: bool) -> (Vec<u8>, Vec<u8>) {
+/// What the end of the input means for a match that is not complete there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputEnd {
+    /// The text is whole: an unfinished match is plain text.
+    Whole,
+    /// More input follows: an unfinished match is held for it.
+    Continues,
+    /// The text was cut: only the start of a value is held, because the rest
+    /// of a value may be what the cut took.
+    Cut,
+}
+
+/// A `[secret NAME]` of a known name that stands in the input. A value that
+/// lies wholly inside it is a part of the name and stays (0096 D9). Only a
+/// known name counts: the shape alone would let an agent hide a value in it.
+struct Standing {
+    input_start: usize,
+    input_end: usize,
+    output_start: usize,
+}
+
+/// Replaces each value in `input`. The rest of the input that `end` tells to
+/// hold is not output but returned as held.
+fn scan(patterns: &[Pattern], input: &[u8], end: InputEnd) -> (Vec<u8>, Vec<u8>) {
     let mut output = Vec::with_capacity(input.len());
+    let mut standing: Option<Standing> = None;
     let mut at = 0;
     while at < input.len() {
         let rest = &input[at..];
-        if let Some(pattern) = patterns
-            .iter()
-            .find(|pattern| rest.starts_with(&pattern.value))
-        {
+        if standing.as_ref().is_some_and(|name| at >= name.input_end) {
+            standing = None;
+        }
+        if standing.is_none() {
+            standing = placeholder_at(patterns, rest).map(|length| Standing {
+                input_start: at,
+                input_end: at + length,
+                output_start: output.len(),
+            });
+        }
+        let protected_end = standing.as_ref().map_or(at, |name| name.input_end);
+        if let Some(pattern) = patterns.iter().find(|pattern| {
+            rest.starts_with(&pattern.value) && at + pattern.value.len() > protected_end
+        }) {
             output.extend_from_slice(&pattern.placeholder);
             at += pattern.value.len();
+            standing = None;
             continue;
         }
-        if !at_end && starts_a_value(patterns, rest) {
-            return (output, rest.to_vec());
+        if holds(patterns, rest, end) {
+            // The next chunk is read from the start of the placeholder again,
+            // so what stands inside it stays protected.
+            let from = match standing {
+                Some(name) if end == InputEnd::Continues => {
+                    output.truncate(name.output_start);
+                    name.input_start
+                }
+                _ => at,
+            };
+            return (output, input[from..].to_vec());
         }
         output.push(input[at]);
         at += 1;
@@ -134,10 +238,23 @@ fn scan(patterns: &[Pattern], input: &[u8], at_end: bool) -> (Vec<u8>, Vec<u8>) 
     (output, Vec::new())
 }
 
-fn starts_a_value(patterns: &[Pattern], rest: &[u8]) -> bool {
+/// The length of the placeholder of a known name that `rest` starts with.
+fn placeholder_at(patterns: &[Pattern], rest: &[u8]) -> Option<usize> {
     patterns
         .iter()
-        .any(|pattern| rest.len() < pattern.value.len() && pattern.value.starts_with(rest))
+        .find(|pattern| rest.starts_with(&pattern.placeholder))
+        .map(|pattern| pattern.placeholder.len())
+}
+
+fn holds(patterns: &[Pattern], rest: &[u8], end: InputEnd) -> bool {
+    let begins = |whole: &[u8]| rest.len() < whole.len() && whole.starts_with(rest);
+    match end {
+        InputEnd::Whole => false,
+        InputEnd::Continues => patterns
+            .iter()
+            .any(|pattern| begins(&pattern.value) || begins(&pattern.placeholder)),
+        InputEnd::Cut => patterns.iter().any(|pattern| begins(&pattern.value)),
+    }
 }
 
 #[cfg(test)]

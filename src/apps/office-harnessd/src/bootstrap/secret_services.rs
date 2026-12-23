@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use agent_application::common::interfaces::AgentStore;
 use agent_infrastructure::persistence::SharedConnection;
-use secret_application::{SecretPorts, SecretRedactor, SecretService, StoreKeyVault};
+use secret_application::{SecretPorts, SecretRedactor, SecretService, SecretTexts, StoreKeyVault};
 use secret_infrastructure::persistence::SecretRepository;
 use secret_infrastructure::{
     ChaChaRecordSealer, KeyFileVault, KeyringVault, OsStoreKeyGenerator, UnavailableKeyring,
@@ -29,8 +29,8 @@ pub fn enable_os_keyring() {
 /// the agent connection call.
 pub struct SecretServices {
     pub service: Arc<SecretService>,
-    /// Knows the secret values for the redaction (FR-012); the gateway keeps
-    /// it current at each change.
+    /// Knows the secret values for the redaction (FR-012); the service
+    /// keeps it current at each change.
     pub redactor: Arc<SecretRedactor>,
 }
 
@@ -43,6 +43,7 @@ pub fn build_secret_services(
     config: &Config,
     agents: Arc<dyn AgentStore>,
     redactor: Arc<SecretRedactor>,
+    texts: Arc<dyn SecretTexts>,
 ) -> SecretServices {
     let service = SecretService::new(SecretPorts {
         store: Arc::new(SecretRepository::new(connection.handle())),
@@ -52,6 +53,8 @@ pub fn build_secret_services(
         sealer: Arc::new(ChaChaRecordSealer),
         agents: Arc::new(AgentDirectoryBridge::new(agents)),
         clock: Arc::new(SystemClock),
+        texts,
+        redactor: Arc::clone(&redactor),
     });
     SecretServices {
         service: Arc::new(service),

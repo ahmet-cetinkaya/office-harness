@@ -86,9 +86,11 @@ impl SecretJournal {
                 text,
                 *failed,
             ),
-            JournalEntry::Change { target, text } => {
-                self.append(changer, *target, ActionKind::SecretChange, text, false);
-            }
+            JournalEntry::Change {
+                target,
+                text,
+                failed,
+            } => self.append(changer, *target, ActionKind::SecretChange, text, *failed),
         }
     }
 

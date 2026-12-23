@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { FIELD_CLASS } from "$shared/ui/field-class";
+  import SecretPlaceholderNote from "$shared/ui/secret-placeholder-note.svelte";
   import SwitchField from "$shared/ui/switch-field.svelte";
   import {
     restoreOffReason,
@@ -212,6 +213,7 @@
         "w-full resize-y whitespace-pre-wrap",
         !isExpertMode && "bg-s2",
       ]}></textarea>
+    <SecretPlaceholderNote text={isExpertMode ? editedText : view.text} />
     {#if isExpertMode}
       <p id={COUNT_ID} class="text-xs text-mut">
         {systemPromptCountText(editedText)}

@@ -20,6 +20,7 @@ pub enum JournalEntry {
     Change {
         target: Option<AgentId>,
         text: String,
+        failed: bool,
     },
 }
 

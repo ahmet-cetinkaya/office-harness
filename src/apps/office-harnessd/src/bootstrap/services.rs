@@ -49,8 +49,9 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, GateInputs,
-    NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog, SessionConfinement,
-    StatusHookFiles, StatusHookLaunch, SystemClock, status_options_offer,
+    NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge,
+    SessionConfinement, StatusHookFiles, StatusHookLaunch, StoredTextsBridge, SystemClock,
+    status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -322,7 +323,22 @@ pub fn start_with(
         config,
         Arc::clone(&agent_bridge_store),
         redactor,
+        Arc::new(StoredTextsBridge::new(
+            agent.briefing_texts.clone(),
+            &connection,
+            Arc::clone(&agent_bridge_store),
+            Arc::clone(&agent.handlers),
+            events.clone(),
+            (storage_alerts.clone(), log.clone()),
+        )),
     );
+    agent
+        .briefing_texts
+        .connect(Arc::new(SecretValuesBridge::new(
+            &secret.service,
+            Arc::clone(&secret.redactor),
+            storage_alerts.clone(),
+        )));
     let session_processes = Arc::new(SessionProcessRepository::new(connection.clone()));
     let schedule = build_schedule_services(&connection, Arc::clone(&agent.settings), log);
     let board_directory = BoardDirectory::new(
