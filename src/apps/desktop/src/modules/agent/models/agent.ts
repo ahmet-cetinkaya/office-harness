@@ -32,6 +32,17 @@ export function locksDefinition(status: string): boolean {
   return DEFINITION_LOCKING_STATUSES.includes(status);
 }
 
+/** True for an agent that starts in the folder of its project: it has neither a working folder nor a worktree of its own (0097 Terms, folder agent). */
+export function startsInProjectFolder(
+  agent: Pick<Agent, "working_folder" | "worktree" | "project_id">,
+): boolean {
+  return (
+    agent.project_id !== null &&
+    agent.working_folder === null &&
+    (agent.worktree ?? null) === null
+  );
+}
+
 /** The last task the office gave an agent, or a user set (0011). */
 export interface AgentTask {
   text: string;

@@ -19,7 +19,7 @@ const NO_SESSION_REASON: &str = "the agent's command does not support continuing
 struct Continues(Option<ContinueRefusal>);
 
 impl ContinueCheck for Continues {
-    fn can_continue_last(
+    fn can_wake_for_entry(
         &self,
         _agent_id: AgentId,
         _going_to_sleep: bool,
@@ -33,7 +33,7 @@ impl ContinueCheck for Continues {
 struct AskedWhileGoingToSleep(Mutex<Vec<bool>>);
 
 impl ContinueCheck for AskedWhileGoingToSleep {
-    fn can_continue_last(
+    fn can_wake_for_entry(
         &self,
         _agent_id: AgentId,
         going_to_sleep: bool,

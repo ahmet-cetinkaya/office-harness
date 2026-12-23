@@ -424,6 +424,14 @@ export function createOfficeController(
   }
 
   /** The reason a name field shows: the rule the name broke (0040/FR-005). */
+  function showProject(changed: Project): void {
+    update({
+      projects: snapshot.projects.map((project) =>
+        project.id === changed.id ? changed : project,
+      ),
+    });
+  }
+
   function describeName(rejection: unknown): string {
     return reasonText(toCoreRequestError(rejection)) || REQUEST_FAILED;
   }
@@ -728,17 +736,29 @@ export function createOfficeController(
       expectedName: string,
     ): Promise<FailureText> =>
       submit(async () => {
-        const renamed = await service.renameProject(
-          projectId,
-          name,
-          expectedName,
-        );
-        update({
-          projects: snapshot.projects.map((project) =>
-            project.id === renamed.id ? renamed : project,
-          ),
-        });
+        showProject(await service.renameProject(projectId, name, expectedName));
       }, describeName),
+
+    /** Gives a project another folder; the dialog shows the failure itself (0097/FR-001). */
+    setProjectFolder: (
+      projectId: string,
+      folder: string,
+      expectedFolder: string,
+    ): Promise<FailureText> =>
+      submit(async () => {
+        showProject(
+          await service.setProjectFolder(projectId, folder, expectedFolder),
+        );
+      }, describeName),
+
+    /** True only when the server looked and found no such folder (0097/FR-003). */
+    isProjectFolderMissing: async (projectId: string): Promise<boolean> => {
+      try {
+        return (await service.projectFolderExists(projectId)) === false;
+      } catch {
+        return false;
+      }
+    },
 
     /** Renames an agent from its inline field (0040/FR-005). */
     renameAgent: (

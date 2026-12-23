@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use agent_domain::entities::Agent;
-use kernel::{AgentId, TextRedactor};
+use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, Briefings, SystemPromptWrite};
 use crate::common::lookup::{refuse_archived, require_agent};
@@ -26,7 +27,7 @@ pub struct RestoreSystemPromptHandler {
     agents: Arc<dyn AgentStore>,
     briefings: Arc<dyn Briefings>,
     journal: ActionJournal,
-    redactor: Arc<dyn TextRedactor>,
+    gate: BriefingTextGate,
 }
 
 impl RestoreSystemPromptHandler {
@@ -35,13 +36,13 @@ impl RestoreSystemPromptHandler {
         agents: Arc<dyn AgentStore>,
         briefings: Arc<dyn Briefings>,
         journal: ActionJournal,
-        redactor: Arc<dyn TextRedactor>,
+        gate: BriefingTextGate,
     ) -> Self {
         Self {
             agents,
             briefings,
             journal,
-            redactor,
+            gate,
         }
     }
 
@@ -50,6 +51,7 @@ impl RestoreSystemPromptHandler {
     /// # Errors
     /// `NotFound` for an unknown agent and `Archived` for an archived one.
     pub fn handle(&self, agent_id: AgentId) -> Result<SystemPromptRestored, ApplicationError> {
+        let held = self.gate.hold();
         let mut agent = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&agent)?;
         let SystemPromptWrite::Written {
@@ -67,7 +69,7 @@ impl RestoreSystemPromptHandler {
         let detail = change_detail(
             Some(custom.as_str()),
             default_text.as_deref(),
-            &*self.redactor,
+            held.redactor(),
         );
         agent.system_prompt = None;
         self.journal.record_detailed(

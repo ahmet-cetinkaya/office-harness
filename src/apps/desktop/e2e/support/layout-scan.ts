@@ -14,8 +14,9 @@ export async function scanWindow(page: Page): Promise<string[]> {
         `sideways scroll ${root.scrollWidth} > ${root.clientWidth}`,
       );
     }
-    // The open view tabs scroll sideways, so their text past the edge is reachable.
-    const SCROLL_STRIP = "ul[aria-label='Open views']";
+    // The open view tabs and the board columns scroll sideways, so their text
+    // past the edge is reachable.
+    const SCROLL_STRIPS = "ul[aria-label='Open views'], [data-board-columns]";
     const isScrollable = (value: string) =>
       value === "auto" || value === "scroll";
     const isCut = (value: string) => value === "hidden" || value === "clip";
@@ -60,7 +61,7 @@ export async function scanWindow(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNodeContents(node);
       const box = range.getBoundingClientRect();
-      const isInScrollStrip = element.closest(SCROLL_STRIP) !== null;
+      const isInScrollStrip = element.closest(SCROLL_STRIPS) !== null;
       if (
         box.width > 0 &&
         box.right > window.innerWidth + 1 &&

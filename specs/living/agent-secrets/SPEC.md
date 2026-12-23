@@ -9,6 +9,7 @@ The person saves secrets in the office. The office seals each value and gives it
 Archived change specs merged here:
 
 - [0026-agent-secrets](../../changes/archive/0026-agent-secrets/SPEC.md)
+- [0096-secret-in-stored-text](../../changes/archive/0096-secret-in-stored-text/SPEC.md)
 - [0080-agent-private-files](../../changes/archive/0080-agent-private-files/SPEC.md) (updates the threat row T3 and A2 only; its entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 
 ## How to read this file
@@ -24,7 +25,9 @@ Modified requirements:
 |---|---|---|
 | 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
 | 0026/FR-005, 0026/FR-007 | 0074 | Change 0026, Requirements |
-| 0026/FR-012 | 0090 | Change 0026, Requirements |
+| 0026/FR-012 | 0090, 0096 | Change 0026, Requirements |
+| 0026/FR-009, 0026/FR-019 | 0096 | Change 0026, Requirements |
+| 0026/A13 | 0096 | Change 0026, Assumptions |
 
 Changes of other capabilities that this file names:
 
@@ -38,6 +41,7 @@ Changes of other capabilities that this file names:
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
+- 0068, 0073, 0079: [Agent briefing](../agent-briefing/SPEC.md)
 - 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
@@ -56,7 +60,7 @@ Today the person gives an agent an API key as an environment variable in the age
 - **0026/FR-006** (US2): WHEN a running agent asks the office for its secrets, THE SYSTEM SHALL answer the names and versions of the secrets that agent may read. WHEN it reads a granted secret by name, THE SYSTEM SHALL answer the current value and version, in the same session, without a restart of the agent.
 - **0026/FR-007** (US2, US4): IF an agent reads a secret that does not exist, was deleted, or was never granted to it, THEN THE SYSTEM SHALL answer `not_found` with one text that is the same in all three cases, so that an agent learns nothing about a secret it may not read. A user client cannot call the read request, and an agent cannot save, replace, or delete a secret, or grant a secret without the confirmation item of 0074/FR-005; both are refused as any request outside the caller's allowlist (0002). (modified by 0074)
 - **0026/FR-008** (US3): WHEN the person saves a value under the name of an existing secret, THE SYSTEM SHALL replace the value, raise the version by 1, keep the grants, and answer every later read with the new value. THE SYSTEM SHALL show for each grant the version that the agent read last and the time, or `not read yet`.
-- **0026/FR-009** (US4): WHEN the person deletes a secret, THE SYSTEM SHALL remove its sealed value and all its grants. WHEN an agent is deleted, THE SYSTEM SHALL remove its grants.
+- **0026/FR-009** (US4): WHEN the person deletes a secret, THE SYSTEM SHALL first do the replacement of 0096/FR-002 and then remove its sealed value and all its grants; WHILE the store is locked, THE SYSTEM SHALL refuse the delete (0026/FR-019) and SHALL say beside the Delete button that a delete needs the open store and that, when the store key is gone for good, only the reset removes the secret. WHEN an agent is deleted, THE SYSTEM SHALL remove its grants. (modified by 0096)
 - **0026/FR-010** (US2, US5): THE SYSTEM SHALL record every read of an agent, accepted or refused, in the action record with the agent as actor, the secret name, and the version when there was one, and SHALL record every save, replace, delete, grant, revoke, and reset of the person with the person as actor and the name, and SHALL NOT put a value in any of these entries.
 - **0026/FR-011** (US2): THE SYSTEM SHALL refuse a read while the office or the agent is on hold (0007/FR-004), and SHALL limit the reads of one agent to the number in the setting `limit_secret_reads_per_agent` per rolling 60 seconds (1 to 1000, default 20), as 0007 limits the other actions of an agent. A refusal names the hold or the limit.
 - **0026/FR-012** (US5): BEFORE the office stores or sends agent-supplied text, THE SYSTEM SHALL replace each exact occurrence of any stored secret value, also an occurrence that is split across two chunks of terminal output, by the placeholder `[secret NAME]`. This covers every place below, and no place is left to a caller's judgment:
@@ -70,14 +74,14 @@ Today the person gives an agent an API key as an environment variable in the age
   - (h) events and answers that the office sends to a client and that carry text from (a) to (g) or (i);
   - (i) the title and the body of a card, a comment, and the name of an attachment that an agent sends (0030, 0090), and the old and new values of the activity entries made from them.
 
-  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app, the content of an attachment file (0090/FR-012), or text that the office stored before the secret was saved (A13). (modified by 0090)
+  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app other than a briefing text (0096/FR-001, 0096/FR-002), the content of an attachment file (0090/FR-012), or text other than a briefing text that the office stored before the secret was saved (A13). (modified by 0090, 0096)
 - **0026/FR-013** (US5): THE SYSTEM SHALL NOT put a value, or any part of it, in the server log, in an error text, in a panic message, in a refusal reason, or in a debug print, and SHALL ask the OS not to write a memory dump of the server process where the OS lets a process do so (A5).
 - **0026/FR-014** (US5): THE SYSTEM SHALL NOT include a secret name, value, or grant in a template, in an export of templates (0009), or in any other file the person can export.
 - **0026/FR-015** (US4): WHEN the store is locked or its store key is lost, THE SYSTEM SHALL let the person reset the store after a confirmation that names how many secrets it will remove. A reset removes every secret, grant, and the store key, and the next save creates a new store key under FR-003.
 - **0026/FR-016** (US1): THE SYSTEM SHALL accept a secret name of 1 to 64 characters that starts with a letter A to Z and holds only the letters A to Z, digits, and underscore; a value of 8 to 8192 bytes of UTF-8 text without a NUL character; and at most 100 secrets. It SHALL refuse anything else with the reason named.
 - **0026/FR-017** (US1, US4): THE SYSTEM SHALL make every action of the Secrets card and its dialogs available from the keyboard (0001/FR-028), SHALL show the state of every grant and every version as text and not only as color, and SHALL confirm a delete and a reset in a dialog before it acts. (modified by 0049)
 - **0026/FR-018** (US1, US5): THE SYSTEM SHALL show every secret value field as masked input, only inside a dialog, SHALL empty it when the person saves, cancels, closes the dialog by its Close button or by Escape, or when the server refuses the value, and SHALL NOT keep a typed value in the app's saved state, its URL, its logs, or an error text. (modified by 0049)
-- **0026/FR-019** (US2, US4): WHILE the store is locked, THE SYSTEM SHALL refuse every read and every save with the reason `the secret store is locked: <custody>`, SHALL try the store key again at the next request without a server restart, and SHALL NOT overwrite or drop a sealed record.
+- **0026/FR-019** (US2, US4): WHILE the store is locked, THE SYSTEM SHALL refuse every read, every save, and every delete with the reason `the secret store is locked: <custody>`, SHALL try the store key again at the next request without a server restart, and SHALL NOT overwrite or drop a sealed record except by the person's reset (0026/FR-015). (modified by 0096)
 
 This change modified: 0002/FR-008, 0007/FR-007, 0007/FR-009. The final text is under the change that owns each id. The table of rate limits under Assumption A3 of 0007 gained one row, which is in Rate limits above.
 
@@ -167,7 +171,7 @@ The bare `A1` to `A14` in the text above and in the threat model name these assu
 - **A9:** The Secrets dialog is the person's "Settings" for this change. A full settings screen is a separate change.
 - **A10:** The person who reads the dialog is the owner. The office has one owner, so no per-person rights exist (0001).
 - **A12:** The office knows the values only while it holds them open. After a server start with a locked store it knows none, so it cannot replace a value in text that an agent produced during that time (FR-012). No agent can read a secret while the store is locked (FR-019), so such an agent holds a value only from an earlier read. Revoke and rotate answers it (A1).
-- **A13:** The office does not rewrite text that it stored before a secret was saved, or text of a value that was replaced by a newer one: the replacement works on what the office stores from then on. A person who saves a value that an agent already printed should rotate it (A1).
+- **A13:** Other than a briefing text (0096/FR-002), the office does not rewrite text that it stored before a secret was saved, or text of a value that was replaced by a newer one: the replacement works on what the office stores from then on. A person who saves a value that an agent already printed should rotate it (A1). (modified by 0096)
 - **A14:** The replacement is a weak oracle: an agent that holds no grant can send a guess in a directive to its own child and see whether it arrives as `[secret NAME]`. For a high-entropy key this tells it nothing in practice, and the minimum length (FR-016) keeps short values out.
 - **A11:** The sealing method, the crates, the table layout, and how the placeholder search runs on a stream are for the plan.
 
@@ -195,6 +199,76 @@ The bare `A1` to `A14` in the text above and in the threat model name these assu
 - **A reset that leaves the key, and the reset control (0026/FR-015).** A reset removes the secrets and grants first. The store keeps its custody mark until the key is gone, so a reset that cannot remove the key (a locked keyring) can be repeated, also with no secret left, and the next save does not find the old key in the keyring. The answer names why the key stayed, in plain words ("the keyring is locked"). When the key is gone but the custody mark cannot be cleared, the reset still counts: the answer carries a note and the record keeps the reset, and a repeated reset finishes the clearing. The Secrets dialog shows that note as plain text right after the reset, and the window's live region speaks it; a reset with no note shows and speaks nothing more. The Secrets dialog shows the reset control for a locked store, and also for a ready store with no secret, so the person can repeat a reset that left the key. After the person deleted the last secret the control shows too; a reset there only removes the key, and a new key is made at the next save.
 - **Edge cases, user stories, and the user experience** are in the archived spec.
 
+## Change 0096: A stored secret value does not stay in a briefing text
+
+The person can type or paste a secret value into the CEO guide, a system prompt, or a persona. Today the office stores the text as typed and replaces the value only when the text leaves the store. When the secret is replaced or deleted, the office forgets the old value, so a later briefing or record shows it in clear. After this change the stored text itself holds the placeholder `[secret NAME]`.
+
+**Briefing texts** in this spec: the custom CEO guide (0073), the custom system prompt of an agent (0079), and the persona of an agent (0068), also of an archived agent.
+
+### Requirements
+
+- **0096/FR-001:** WHEN the person saves a briefing text, in any form or request that writes one, THE SYSTEM SHALL replace each exact occurrence of a stored secret value by `[secret NAME]` before it stores the text, and SHALL store, answer, and record only the replaced text; the earlier text that the record of a save, a reset of the guide, a restore of a system prompt, or a cleared persona names SHALL be replaced with the values of the same moment. WHILE the office knows no value, THE SYSTEM SHALL try to open the store before the replacement (0026/FR-019), so that a store that was unlocked after the start counts at the first save. THE SYSTEM SHALL check the length limit of the text (0068/FR-006, 0073/FR-005, 0079/FR-006) on the typed text and again on the replaced text; IF the replaced text is too long, THEN THE SYSTEM SHALL refuse the save with the same rule, SHALL name no value, and SHALL keep the earlier text.
+- **0096/FR-002:** WHEN the person saves a new secret, replaces a value, deletes a secret, or resets the store, THE SYSTEM SHALL first replace in every briefing text each value that it knows, the old value and the new one included, and SHALL change the secret only after that. THE SYSTEM SHALL run every check of the request, open or make the store key, and seal a new value before it changes a text. IF the texts cannot be changed, THEN THE SYSTEM SHALL refuse the request, keep the secret, and say that the texts could not be changed. IF the texts were changed and the change of the secret then fails, THEN THE SYSTEM SHALL keep the placeholders, SHALL say in the answer that the texts were changed and the secret was not, and SHALL record the failure with the number of changed texts. THE SYSTEM SHALL let no save, reset, or restore of a briefing text run between the first step and the moment when it replaces the new set of values. A store that is locked at the end SHALL NOT make the office forget a value that it knows. THE SYSTEM SHALL leave a value alone where it is a part of the placeholder of a stored secret, so that a second replacement changes nothing. THE SYSTEM SHALL keep a text whole when a placeholder makes it longer than its limit, and SHALL add the number of changed texts, with no text and no value, to the action record entry of the secret change.
+- **0096/FR-003:** WHILE a briefing text that the desktop app shows holds a placeholder, THE SYSTEM SHALL show below the text a line that names each placeholder once and says that the agent does not get the value, for example "[secret API_KEY] stands for a stored secret. The agent does not get its value.", and SHALL give the line to a screen reader when it appears. WHEN a save is kept, THE SYSTEM SHALL show the stored text in the field, and not the typed one. The persona field SHALL say in its hint that a stored secret value is saved as its placeholder, because the new agent form closes after the save.
+
+### Must keep
+
+- **0096/PB-1:** The replacement in the briefing, in the whoami answer, in the views, and in the action record stays as it is (0068/FR-001, 0068/FR-008, 0079/PB-7). It is the second line of defense for a text that was stored while the office did not know the value.
+- **0096/PB-2:** The command, the flags, the environment variables, and the startup prompt that the person gives an agent stay as typed, because the agent starts with them.
+- **0096/PB-3:** Text from an agent is replaced when it arrives, as before (0026/FR-012).
+- **0096/PB-4:** A revoke of a grant and a reset work while the store is locked (0026/FR-005, 0026/FR-015).
+- **0096/PB-5:** No value is in a log, an event, an error, a refusal, or a record (0026/FR-010, 0026/FR-013).
+
+### Success criteria
+
+- **0096/SC-001:** With one stored secret, a save of a text with its value in each of the 4 ways (guide, system prompt, persona of an agent, persona of a new agent) leaves the value 0 times in the stored texts, and the answer holds the placeholder (4 of 4).
+- **0096/SC-002:** After SC-001 the secret is replaced in one run and deleted in another: the next briefing, the whoami answer, the views, and the record of the next save or reset hold the old value 0 times.
+- **0096/SC-003:** A text that already holds the value in the store, saved by an earlier version or before the secret was saved, holds the placeholder after a save of the secret, a replace, a delete, and a reset (4 of 4), for a running, a stopped, and an archived agent.
+- **0096/SC-004:** When the write of the texts fails, the request is refused and the secret and the texts are unchanged (replace and delete, 2 of 2). When the texts were changed and the write of the secret fails, the texts hold the placeholder, the running agent gets its update, and the answer and the record name the failure and the number of texts (save and delete, 2 of 2). When the office stops between the two steps, the text holds the placeholder, the secret still has its old value, and the repeated request ends well (1 of 1).
+- **0096/SC-005:** With a locked store a delete is refused with the locked reason and changes nothing; after the unlock it works without a restart (1 of 1).
+- **0096/SC-006:** In the built app each of the 3 fields shows the placeholder and the line of FR-003 after a save, with no reload (3 of 3).
+- **0096/SC-007:** A search for the test values in the server log, the events, the answers, the refusals, and the action record finds 0.
+- **0096/SC-008:** With a pause between the write and the record of a save and of a restore, a delete of the secret at the same time leaves the value 0 times in the action record (2 of 2).
+- **0096/SC-009:** An office that starts with a locked store, is unlocked, and then saves a text with a stored value, with no read of a secret in between, stores the value 0 times (1 of 1). A store that locks between the save of a secret and the end of the request leaves every known value known (1 of 1).
+- **0096/SC-010:** With a secret DB_PASSWORD and another secret with the value PASSWORD, a second run of the replacement changes 0 texts.
+
+### Edge cases
+
+| Input | Required behavior |
+|---|---|
+| The value is a part of a longer word. | It is replaced there too, as everywhere (0026/A3, 0026/A4). The rest of the word stays. |
+| One value holds another one. | The longer value is replaced first, as today. |
+| The replaced text is over the limit at a save. | Refused; the typed text stays in the field (FR-001). |
+| The replaced text is over the limit at a secret change. | The text stays whole and in use; the briefing is cut as 0068/FR-009 says. The person's next save of it must fit. |
+| The person wants the value back after a save. | The office has no copy. The person can type it again, and that save replaces it again. |
+| The person has unsaved text in a form while a secret changes. | The form keeps it as typed; the save replaces each value that is stored at that moment. A value that was replaced or deleted before the save is stored as typed. |
+| The replaced text equals the stored text. | A save of the guide or of a persona changes and records nothing, as today for an equal text. |
+| A secret change alters the text of a running agent. | The agent gets one briefing update, as for each change of the text (0068/FR-004). |
+| A text is saved while the store is still locked, and the office does not know the value. | It is stored as typed. The next change of a secret after the unlock replaces it (FR-002). |
+| The store is reset while it is locked. | The office replaces the values that it still knows. It may know none, so the confirmation says: "A text for an agent can still hold a value. Check the CEO guide, the system prompts, and the personas." |
+| A secret whose record does not open is deleted or replaced. | It goes ahead, because the person has no other way. The office may not know its old value, so a text can keep it. |
+| The person types `[secret NAME]`. | It stays as it is. |
+
+### Known limits
+
+- A secret that was replaced or deleted before this version: the office does not know the old value, so a text that holds it keeps it. The release notes tell the person to check the three texts.
+- The replacement is final. A value that is a common word of 8 or more letters is replaced in every briefing text, also of an archived agent, and a delete of the secret does not bring the word back (0026/A4). The release notes say so.
+- A copy of the data folder that was made earlier keeps the old text.
+- The replacement is exact (0026/A3): it does not find an encoded or a split value.
+- An action record entry and a given briefing that were stored before the secret was saved are not rewritten (0026/A13).
+
+### Assumptions
+
+- **A1:** A delete with a locked store is refused, not kept for the unlock. A kept delete needs a new state of a secret that the person must understand. No agent can read a secret while the store is locked, the person can revoke the grants, and a reset stays possible. A store whose key is gone for good is locked too, so there one secret cannot be deleted alone; the reset of all is the way out, and the app says so.
+- **A2:** The two steps are ordered and not one transaction. The order alone is safe: a stop in between leaves a placeholder in a text and the secret unchanged, never a value in clear.
+
+### Out of scope
+
+- The names of agents, teams, and projects. They reach the briefing too, with the value replaced there, but the store keeps them as typed, so the same gap stays for them.
+- Schedule texts, board cards, task names, and answers that the person types.
+- The office backup: it carries none of the three texts today, and that stays.
+- A migration, and a search through the stored texts at a start of the office.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -203,4 +277,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0049-settings-calm - 2026-12-17 - modified 0026/FR-017 and 0026/FR-018; the change itself is folded into [Settings and About](../settings-and-about/SPEC.md)
 - 0074-ceo-office-control - 2026-12-18
 - 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
+- 0096-secret-in-stored-text - 2026-12-23 - modified 0026/FR-009, 0026/FR-012, 0026/FR-019, 0026/A13, and, in [Agent briefing](../agent-briefing/SPEC.md), 0068/A4 and 0073/FR-010
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

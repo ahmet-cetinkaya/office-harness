@@ -17,6 +17,7 @@ import {
   sentFields,
   titleButton,
 } from "./support/board-page";
+import { PREVIEW_URL } from "./support/preview-address";
 import { agent } from "./support/window-fixtures";
 
 const TITLE = "Plan the notes";
@@ -84,7 +85,7 @@ function recordOutsideRequests(page: Page): string[] {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    const isOwn = url.startsWith("http://localhost:4173/");
+    const isOwn = url.startsWith(`${PREVIEW_URL}/`);
     if (!isOwn && !url.startsWith("data:")) outside.push(url);
   });
   return outside;

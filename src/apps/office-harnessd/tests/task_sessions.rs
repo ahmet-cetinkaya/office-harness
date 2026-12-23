@@ -51,6 +51,8 @@ const PASTE_END: &str = "\u{1b}[201~";
 /// them in base64.
 const PERSON_LINE: &str = "eA0=";
 const PERSON_LINE_TYPED: &str = "x\r";
+/// `ESC [ I`, the report of a gained focus, in base64.
+const FOCUS_REPORT: &str = "G1tJ";
 /// A short typing pause for the test office, so a hold ends in seconds.
 const SHORT_TYPING_PAUSE: Duration = Duration::from_secs(1);
 /// How long a test watches a terminal to see that nothing more arrives.
@@ -928,6 +930,30 @@ per_shape!(a_member_that_had_no_input_takes_the_task_in_its_run:
     Opencode => an_opencode_member_that_had_no_input_starts_again_and_types_the_prompt_and_the_task,
     Pi => a_pi_member_that_had_no_input_starts_again_and_types_the_prompt_and_the_task,
 );
+
+/// A focus report is no input of a person: the task still takes the run.
+#[tokio::test]
+async fn a_focus_report_leaves_a_member_without_input_for_a_task() {
+    let mut office = TaskOffice::open(CliShape::Gemini, Some(STARTUP_PROMPT)).await;
+    let focused = office
+        .client
+        .ask(
+            "terminal.input",
+            json!({"agent_id": office.member, "data": FOCUS_REPORT}),
+        )
+        .await;
+    assert_eq!(focused["ok"], true, "{focused}");
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+
+    let (_, member_entries) = office.wait_for_entries("task_session_opened", 1).await;
+    let detail = detail_of(&member_entries[0]);
+    assert!(detail.contains("the run's own session"), "{detail}");
+    assert_eq!(office.runs().len(), 1, "{:?}", office.runs());
+    Box::pin(office.stop()).await;
+}
 
 /// D5 for `opencode` (spec Deviation 8): it cannot start with a given id,
 /// so the run starts again with a new session id, not the run's own.

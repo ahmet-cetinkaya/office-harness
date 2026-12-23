@@ -16,6 +16,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - When the 3D office view cannot draw, the Office view shows an error in its place with a Try again button and a Report button. Report shows the text of a GitHub issue for you to read, and Open GitHub issue then opens it in your browser.
 - Pick the color of the app icon in Settings from 14 palettes. The window icon where the system allows it, the macOS Dock icon, and the accent color of the app follow your pick. The default accent color is teal.
 - An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
+- Change the folder of a project from its detail. The dialog names the agents that start there and says what changes for each of them. A CEO can ask for the same change, and you accept or decline it in Needs you.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
 - A "Needs you" list for agents that wait for input, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
 - Directives from you or from a parent agent to a running agent. You can see, withdraw, and edit waiting directives, and they survive a restart.
@@ -66,6 +67,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 ### Security
 
+- A stored secret value no longer stays in a CEO guide, a system prompt, or a persona: the office stores `[secret NAME]` in its place, when you save the text and again when you save, replace, or delete a secret. The value does not come back into the text, also when it is a common word. If you replaced or deleted a secret before this version, check these texts once. A secret can be deleted only while the secret store is open.
 - The server accepts only local clients that hold the office token, and it keeps its files readable by your user only.
 - The app never writes the configuration files of the CLIs that it runs.
 - On Windows, a link or a mapped drive in a path that an agent chooses no longer makes the server contact another computer. A working folder that you put on a share works as before.
