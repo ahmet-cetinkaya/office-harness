@@ -24,6 +24,8 @@ use support::secret_agents::{Caller, actions_of, call, kind_entries};
 const CHECK_PERIOD: Duration = Duration::from_secs(2);
 const RESULT_WAIT: Duration = Duration::from_secs(60);
 const STATUS_EVENT_WAIT: Duration = Duration::from_secs(2);
+const ASK_LIMIT: Duration = Duration::from_secs(20);
+const ASK_POLL: Duration = Duration::from_millis(25);
 const NOTICE_POLL: Duration = Duration::from_millis(100);
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
@@ -122,6 +124,27 @@ impl Fixture {
         self.office.clis.add("plain-cli", KEEPS_RUNNING);
         let ceo = self.ceo_id.clone();
         self.idle_member(name, "plain-cli", Role::Lead, &ceo).await
+    }
+
+    /// Waits until the item of the agent says that it asks permission.
+    async fn wait_for_permission_ask(&mut self, agent: &str) {
+        let deadline = tokio::time::Instant::now() + ASK_LIMIT;
+        loop {
+            let listed = self.client.ask("needs_you.list", json!({})).await;
+            let asks = listed["result"]["items"]
+                .as_array()
+                .expect("items")
+                .iter()
+                .any(|item| item["agent_id"] == agent && item["kind"] == "permission_asked");
+            if asks {
+                return;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no ask of {agent}: {listed}"
+            );
+            tokio::time::sleep(ASK_POLL).await;
+        }
     }
 
     async fn status(&mut self, agent: &str) -> String {
@@ -337,6 +360,16 @@ async fn an_open_question_and_text_at_the_input_line_refuse_the_sleep() {
     let asking = fixture
         .idle_member("Asking", "asking-cli", Role::Lead, &ceo)
         .await;
+    fixture
+        .assert_ceo_refused("agent.sleep", &asking, "open question")
+        .await;
+    // The reason stays the same once the question is an ask in Needs you, and
+    // after the person dismissed that item (0093/FR-001).
+    fixture.wait_for_permission_ask(&asking).await;
+    fixture
+        .assert_ceo_refused("agent.sleep", &asking, "open question")
+        .await;
+    fixture.client.dismiss_needs_you(&asking).await;
     fixture
         .assert_ceo_refused("agent.sleep", &asking, "open question")
         .await;

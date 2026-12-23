@@ -212,6 +212,11 @@ impl TerminalRuntime for PortableTerminalRuntime {
             .map(|session| session.screen())
     }
 
+    fn question_stands(&self, agent_id: AgentId) -> Option<bool> {
+        self.running_session(agent_id)
+            .map(|session| session.question_stands())
+    }
+
     fn screen_of_run(&self, agent_id: AgentId, run: RunId) -> Option<ScreenView> {
         self.sessions()
             .get(&agent_id)

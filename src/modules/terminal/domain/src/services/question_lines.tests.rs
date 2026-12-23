@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::time::{Duration, Instant};
+
 use super::*;
-use crate::services::shows_open_question;
+use crate::services::{QuestionChange, StandingQuestion, shows_open_question};
 
 /// The bottom rows of a screen of a real CLI, with invented commands, files,
 /// and answers.
@@ -22,6 +24,25 @@ fn screen(text: &str) -> ScreenView {
         rows,
         cursor_column: 0,
     }
+}
+
+const QUIET: Duration = Duration::from_secs(5);
+
+/// What the office reads in 3 quiet periods of `screen` while a sign above
+/// it moves every 0.1 s, as in the recordings.
+fn asks_beside_a_moving_sign(mut screen: ScreenView) -> Vec<(Duration, QuestionChange)> {
+    let start = Instant::now();
+    let mut question = StandingQuestion::new(QUIET);
+    screen.rows.insert(0, String::new());
+    (0..150)
+        .filter_map(|tick: u32| {
+            screen.rows[0] = format!("sign {}", tick % 8);
+            let passed = Duration::from_millis(100) * tick;
+            let now = start + passed;
+            let change = question.observe(question_lines(&screen), now, now)?;
+            Some((passed, change))
+        })
+        .collect()
 }
 
 #[test]
@@ -74,6 +95,11 @@ fn the_dialogs_of_gemini_and_opencode_are_questions_before_the_office_types() {
     for (dialog, lines) in dialogs {
         assert_eq!(question_lines(&dialog), lines);
         assert!(shows_open_question(&dialog), "{lines:?}");
+        assert_eq!(
+            asks_beside_a_moving_sign(dialog),
+            [(QUIET, QuestionChange::Shown)],
+            "{lines:?}"
+        );
     }
 }
 
@@ -95,6 +121,7 @@ fn work_and_finished_turns_of_gemini_and_opencode_have_no_question_line() {
         ("opencode-finished", recorded_screen!("opencode-finished")),
     ] {
         assert_eq!(question_lines(&quiet), Vec::<String>::new(), "{name}");
+        assert_eq!(asks_beside_a_moving_sign(quiet), [], "{name}");
     }
 }
 
@@ -179,4 +206,15 @@ fn words_of_a_question_in_an_answer_are_not_a_question_line() {
 fn an_answer_that_starts_with_a_filled_circle_and_a_number_reads_as_a_choice() {
     let answer = screen("● 1. Add the test\n  2. Run it\n\n> ");
     assert_eq!(question_lines(&answer), ["● 1. Add the test"]);
+}
+
+/// A known false match (0093/A3): prose can name both keys or two answers.
+#[test]
+fn a_sentence_that_names_both_keys_or_two_answers_reads_as_a_dialog() {
+    for sentence in [
+        "Enter saves, Escape cancels.",
+        "Pick always allow or reject.",
+    ] {
+        assert_eq!(question_lines(&screen(sentence)), [sentence]);
+    }
 }

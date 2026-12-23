@@ -14,7 +14,9 @@ use terminal_application::common::models::{
     Attachment, DeliveryStatus, LiveOutput, RunId, SubscriptionId,
 };
 use terminal_domain::events::TerminalEvent;
-use terminal_domain::services::{VisibleOutputRun, is_typing};
+use terminal_domain::services::{
+    QuestionChange, StandingQuestion, VisibleOutputRun, is_typing, question_lines,
+};
 use terminal_domain::value_objects::{ScreenView, TerminalSize};
 
 use crate::services::batch_confirmation::answer_after_interrupt;
@@ -104,6 +106,12 @@ struct SessionCore {
     /// When the child last changed the screen. Only such output ends the
     /// quiet period (0050/FR-001).
     last_output: Instant,
+    /// When a cell of the screen last changed, also by a stray redraw that
+    /// does not end the quiet period.
+    last_cell_change: Instant,
+    /// When the screen was last searched for a question.
+    question_looked_at: Option<Instant>,
+    question: StandingQuestion,
     quiet_reported: bool,
     /// The visible output after a quiet period that has not yet made a run
     /// (0050/FR-002).
@@ -127,6 +135,20 @@ impl SessionCore {
     /// change the status (0050/FR-002).
     fn ends_quiet(&mut self, at: Instant) -> bool {
         !self.quiet_reported || self.typed_since_quiet || self.resume_run.completes_with(at)
+    }
+
+    /// Looks for a question when the screen changed since the last look, or
+    /// when time alone can decide.
+    fn look_for_question(&mut self, now: Instant) -> Option<QuestionChange> {
+        let has_new_screen = self
+            .question_looked_at
+            .is_none_or(|looked| self.last_cell_change >= looked);
+        if !has_new_screen && !self.question.waits_for_time() {
+            return None;
+        }
+        self.question_looked_at = Some(now);
+        let lines = question_lines(&self.emulator.screen_view());
+        self.question.observe(lines, self.last_cell_change, now)
     }
 
     fn broadcast(&mut self, output: &LiveOutput) {
@@ -227,6 +249,9 @@ impl TerminalSession {
                 output_seen: false,
                 last_read: Instant::now(),
                 last_output: Instant::now(),
+                last_cell_change: Instant::now(),
+                question_looked_at: None,
+                question: StandingQuestion::new(quiet_period),
                 quiet_reported: false,
                 resume_run: VisibleOutputRun::default(),
                 typed_since_quiet: false,
@@ -261,6 +286,11 @@ impl TerminalSession {
 
     pub fn has_exited(&self) -> bool {
         locked(&self.lifecycle).exit_code.is_some()
+    }
+
+    /// Whether a question stands on the screen now (0093 Terms).
+    pub fn question_stands(&self) -> bool {
+        locked(&self.core).question.stands()
     }
 
     /// The time since the child last changed the screen, or since the start
@@ -512,7 +542,11 @@ impl TerminalSession {
                 events.push(TerminalEvent::Bell);
             }
             core.last_read = now;
-            if core.emulator.take_cell_change() && core.ends_quiet(now) {
+            let cell_changed = core.emulator.take_cell_change();
+            if cell_changed {
+                core.last_cell_change = now;
+            }
+            if cell_changed && core.ends_quiet(now) {
                 if core.quiet_reported {
                     events.push(TerminalEvent::OutputResumed);
                 }
@@ -593,12 +627,27 @@ impl TerminalSession {
             if locked(&self.core).last_read.elapsed() >= HELD_TAIL_RELEASE {
                 self.release_held_output();
             }
-            self.end_burst_when_quiet(quiet_period);
+            // One instant for both looks, and the question first: a still dialog
+            // is one event for the agent and not two (0093/FR-001).
+            let now = Instant::now();
+            self.look_for_question(now);
+            self.end_burst_when_quiet(quiet_period, now);
             self.publish_decided_events();
             if line_report_due.elapsed() >= LINE_REPORT_EVERY {
                 self.report_line_if_changed();
                 line_report_due = Instant::now();
             }
+        }
+    }
+
+    /// Decides whether a question came to the screen or left it.
+    fn look_for_question(&self, now: Instant) {
+        let mut core = locked(&self.core);
+        if let Some(change) = core.look_for_question(now) {
+            core.unpublished.push(match change {
+                QuestionChange::Shown => TerminalEvent::QuestionShown,
+                QuestionChange::Gone => TerminalEvent::QuestionGone,
+            });
         }
     }
 
@@ -622,11 +671,11 @@ impl TerminalSession {
 
     /// Decides one quiet period per burst of output, when it has been silent
     /// for that long.
-    fn end_burst_when_quiet(&self, quiet_period: Duration) {
+    fn end_burst_when_quiet(&self, quiet_period: Duration, now: Instant) {
         let mut core = locked(&self.core);
         let is_due = core.output_seen
             && !core.quiet_reported
-            && core.last_output.elapsed() >= quiet_period
+            && now.saturating_duration_since(core.last_output) >= quiet_period
             && !self.has_exited();
         if is_due {
             core.quiet_reported = true;

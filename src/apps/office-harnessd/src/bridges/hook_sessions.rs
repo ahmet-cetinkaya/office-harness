@@ -111,6 +111,14 @@ pub struct ReportOutcome {
     pub ask_opened: bool,
 }
 
+/// What the question on the screen did to the ask of a session whose status
+/// is not exact (0093).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenAskChange {
+    Opened,
+    Ended,
+}
+
 /// Where the reports of one run come from (0053 D7). A report of the other
 /// channel changes nothing, so a status report that a tool prints into the
 /// terminal of a `claude` or a general session is never read as a report.
@@ -243,6 +251,9 @@ struct SessionRecord {
     /// The open ask was opened by a helper sub-agent, so a tool or compaction
     /// report of the main conversation does not close it.
     ask_opened_by_helper: bool,
+    /// A question stands on the screen of the run (0093 Terms). It is kept for
+    /// an exact session too, whose screen counts once it is exact no more.
+    question_stands: bool,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
@@ -341,6 +352,7 @@ impl HookSessions {
                 hook_session: None,
                 last_report_at: None,
                 ask_opened_by_helper: false,
+                question_stands: false,
             },
         );
         self.notify(agent_id, Some(state));
@@ -401,10 +413,61 @@ impl HookSessions {
         self.set_note(agent_id, Some(note));
     }
 
-    /// True while the agent's exact session has a permission ask open.
+    /// True while the agent's session has a permission ask open: one that an
+    /// exact session reported, or a screen ask (0093).
     #[must_use]
     pub fn ask_open(&self, agent_id: AgentId) -> bool {
         self.state(agent_id).is_some_and(|state| state.ask_open)
+    }
+
+    /// Keeps whether a question stands on the screen of `run`.
+    pub fn set_question_stands(&self, agent_id: AgentId, run: RunId, stands: bool) {
+        if let Some(record) = self.locked().get_mut(&agent_id)
+            && record.run == Some(run)
+        {
+            record.question_stands = stands;
+        }
+    }
+
+    /// Opens or ends the ask of a session that is not exact, so that it is
+    /// open while a question stands. `None` when nothing changed. The reports
+    /// alone decide the ask of an exact session (0093/PB-1).
+    #[must_use]
+    pub fn follow_question(&self, agent_id: AgentId) -> Option<ScreenAskChange> {
+        let state = {
+            let mut sessions = self.locked();
+            let record = sessions.get_mut(&agent_id)?;
+            if record.state.source == StatusSource::Exact
+                || record.state.ask_open == record.question_stands
+            {
+                return None;
+            }
+            record.state.ask_open = record.question_stands;
+            record.state.clone()
+        };
+        let change = if state.ask_open {
+            ScreenAskChange::Opened
+        } else {
+            ScreenAskChange::Ended
+        };
+        self.notify(agent_id, Some(state));
+        Some(change)
+    }
+
+    /// True while a question on the screen decides the status.
+    #[must_use]
+    pub fn screen_ask_open(&self, agent_id: AgentId) -> bool {
+        self.state(agent_id)
+            .is_some_and(|state| state.ask_open && state.source != StatusSource::Exact)
+    }
+
+    /// The sessions with the run of each.
+    #[must_use]
+    pub fn runs(&self) -> Vec<(AgentId, RunId)> {
+        self.locked()
+            .iter()
+            .filter_map(|(agent_id, record)| Some((*agent_id, record.run?)))
+            .collect()
     }
 
     /// True while the office must not type into the agent's terminal because
@@ -576,10 +639,17 @@ impl HookSessions {
             return (TerminalVerdict::Pass, None);
         };
         if record.state.source != StatusSource::Exact {
-            return (
-                TerminalVerdict::Pass,
-                self.give_up_silent_channel(record, event),
-            );
+            let ask_decides = record.state.ask_open
+                && matches!(
+                    event,
+                    TerminalEvent::OutputResumed | TerminalEvent::QuietPeriod
+                );
+            let verdict = if ask_decides {
+                TerminalVerdict::Drop
+            } else {
+                TerminalVerdict::Pass
+            };
+            return (verdict, self.give_up_silent_channel(record, event));
         }
         match event {
             TerminalEvent::OutputResumed => (TerminalVerdict::Drop, None),

@@ -879,6 +879,14 @@ async fn twenty_answers_wait_while_a_question_shows_and_are_typed_after_it() {
     let mut fleet = Box::pin(Fleet::open(COUNT, shows_a_question_until_released)).await;
     fleet.start_waiting().await;
     for member in fleet.members.clone() {
+        // The question becomes an ask a moment after the wait (0093/FR-001).
+        // An ask after the report would be the latest event of the item, and
+        // such an item takes no answer.
+        fleet
+            .wait_for_item(&member, "its ask", |item| {
+                item.is_some_and(|item| item["kind"] == "permission_asked")
+            })
+            .await;
         fleet.report(&member, "question", REPORT_TEXT, REPORT_AT_MILLIS);
         fleet.send_accepted(&member, ANSWER_TEXT).await;
     }

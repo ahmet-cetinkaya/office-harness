@@ -6,8 +6,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::time::{Duration, Instant};
 
+use agent_application::common::interfaces::SleepGate;
+use kernel::AgentId;
 use office_harnessd::bootstrap::LoginSetup;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
@@ -26,6 +29,13 @@ const PROGRAM_THAT_DOES_NOT_RUN: &str = "/nonexistent/office-harnessd";
 /// CI runner can take more than 20 s for the first helper process.
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(25);
+/// A person's Enter alone, as `terminal.input` takes it in base64.
+const PERSON_ENTER: &str = "DQ==";
+/// A typing pause that no test outlasts, so the text that a person's input
+/// holds back stays in the queue.
+pub const ENDLESS_TYPING_PAUSE: Duration = Duration::from_secs(3600);
+/// Why the office does not put an agent with a filled queue to sleep.
+pub const QUEUE_KEEPS_AWAKE: &str = "a directive, a report, or an answer waits in its queue";
 /// A batch file's `echo` ends the value with a line ending; a shell's `printf`
 /// does not.
 const LINE_ENDINGS: [char; 2] = ['\r', '\n'];
@@ -135,6 +145,17 @@ impl Office {
             work_folder,
             records,
         }
+    }
+
+    /// Why the office would not put the agent to sleep now, whatever its idle
+    /// time is, or `None` when it would.
+    pub fn sleep_refusal(&self, agent_id: &str) -> Option<String> {
+        self.serving
+            .office
+            .services
+            .agent
+            .sleep_gate
+            .blocking_reason_except_idle(AgentId::from_str(agent_id).expect("agent id"))
     }
 
     pub async fn client(&self) -> Client {
@@ -327,6 +348,18 @@ impl Client {
             assert!(Instant::now() < deadline, "the agent never became {wanted}");
             tokio::time::sleep(POLL).await;
         }
+    }
+
+    /// Presses Enter as a person, who then counts as typing for the typing
+    /// pause: the office types nothing, and no text waits at the input line.
+    pub async fn press_enter(&mut self, agent_id: &str) {
+        let typed = self
+            .ask(
+                "terminal.input",
+                json!({"agent_id": agent_id, "data": PERSON_ENTER}),
+            )
+            .await;
+        assert_eq!(typed["ok"], true, "{typed}");
     }
 
     /// Stores one office setting and asserts that the server took it.
