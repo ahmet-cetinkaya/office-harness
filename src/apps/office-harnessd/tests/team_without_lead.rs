@@ -9,12 +9,21 @@
 
 mod support;
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use hierarchy_domain::Role;
+use agent_infrastructure::persistence::SharedConnection;
+use hierarchy_application::commands::send_directive::{Origin, Sender};
+use hierarchy_application::common::interfaces::HierarchyStore;
+use hierarchy_domain::{ReportKind, Role, Team, TeamName};
+use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
+use hierarchy_infrastructure::services::agent_places::AgentPlaces;
+use kernel::Timestamp;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
-use support::archive_office::{ok, running_placed};
+use support::agent_named;
+use support::archive_office::{busy_until, credential_body, ok, running_placed};
+use support::kept_lab::{Lab, entry};
 use support::office_client::{Client, Leave, Office, wait_for};
 use support::secret_agents::{Caller, agent_body, call, caller_of};
 
@@ -419,4 +428,168 @@ async fn the_person_accepts_the_delete_of_a_team_without_a_lead() {
 
     let tree = ok(&mut fixture.client, "hierarchy.tree", json!({})).await;
     assert_eq!(tree["teams"], json!([]), "{accepted}");
+}
+
+/// A CLI that stays busy until `<records>/go` exists, and then keeps what is
+/// typed to it in `<records>/<name>.typed`.
+fn busy_then_typed(records: &std::path::Path, name: &str) -> String {
+    format!(
+        "{}\nstty raw echo\ncat >> {}/{name}.typed",
+        busy_until(records, "go"),
+        records.display()
+    )
+}
+
+/// SC-003: a report that waits for the CEO and a directive that waits for a
+/// member are still typed after a lead arrived between them.
+#[tokio::test]
+async fn what_waited_before_the_lead_arrived_is_still_typed() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let records = office.records_path().to_path_buf();
+    let (_, ceo) = running_placed(
+        &office,
+        &mut client,
+        "ceo",
+        (Role::Ceo, None),
+        &busy_then_typed(&records, "ceo"),
+    )
+    .await;
+    let team = ok(&mut client, "team.create", json!({"name": "Web"})).await;
+    office.clis.add(
+        "mo",
+        &credential_body(&records, "mo", &busy_then_typed(&records, "mo")),
+    );
+    let answer = client
+        .ask(
+            "agent.create",
+            json!({"name": "mo", "command": "mo", "working_folder": office.work_path(),
+                   "role": {"kind": "member", "team_id": team["id"]}}),
+        )
+        .await;
+    let member = answer_ok(&answer)["id"].as_str().expect("id").to_owned();
+    client.start(&member).await;
+    let member_caller = caller_of(&records, "mo").await;
+    client.wait_for_status(&member, "working").await;
+    let report = call(
+        &member_caller,
+        "report.send",
+        &json!({"kind": "done", "text": "tests pass"}),
+    )
+    .await;
+    assert_eq!(answer_ok(&report)["delivery"], "waiting", "{report}");
+    let directive = call(
+        &ceo,
+        "directive.send",
+        &json!({"target_agent_id": member, "text": "ship it"}),
+    )
+    .await;
+    assert_eq!(answer_ok(&directive)["delivery"], "waiting", "{directive}");
+
+    office.clis.add("bo", "sleep 60\n");
+    let lead = client
+        .ask(
+            "agent.create",
+            json!({"name": "bo", "command": "bo", "working_folder": office.work_path(),
+                   "role": {"kind": "lead", "team_id": team["id"]}}),
+        )
+        .await;
+    answer_ok(&lead);
+    std::fs::write(records.join("go"), "").expect("release");
+
+    for (name, words) in [("ceo", "tests pass"), ("mo", "ship it")] {
+        wait_for(words, || {
+            std::fs::read_to_string(records.join(format!("{name}.typed")))
+                .unwrap_or_default()
+                .contains(words)
+                .then_some(())
+        })
+        .await;
+    }
+    office.serving.stop().await;
+}
+
+/// SC-003 and 0063/FR-002: the same two entries stay when the server starts
+/// again between the arrival of the lead and the typing.
+#[tokio::test]
+async fn what_waited_before_the_lead_arrived_is_kept_over_a_server_start() {
+    let lab = Lab::new();
+    let seed = lab.seed();
+    let ceo = seed.lead;
+    let member = agent_named(seed.services.machine.id, "Mo");
+    let lead = agent_named(seed.services.machine.id, "Bo");
+    for agent in [&member, &lead] {
+        seed.services.agents.insert(agent).expect("agent");
+    }
+    let (member, lead) = (member.id, lead.id);
+    let database = rusqlite::Connection::open(seed.config.database_path()).expect("database");
+    let store: Arc<dyn HierarchyStore> = Arc::new(HierarchyRepository::new(
+        SharedConnection::new(database).handle(),
+        AgentPlaces::new(),
+    ));
+    let team = Team::new(
+        TeamName::parse("Web").expect("name"),
+        None,
+        None,
+        Timestamp::from_unix_millis(1),
+    );
+    store.save_team_and_place_lead(&team, None).expect("team");
+    store
+        .place_agent(member, Some(Role::Member), Some(ceo), Some(team.id()))
+        .expect("member");
+    let report = Origin::Report {
+        text: "done: tests pass".to_owned(),
+        kind: ReportKind::Done,
+    };
+    seed.keep(
+        &entry(Sender::Agent(member), ceo, "tests pass", report),
+        false,
+    );
+    seed.keep(
+        &entry(Sender::Agent(ceo), member, "ship it", Origin::Directive),
+        false,
+    );
+    store
+        .place_agent(lead, Some(Role::Lead), Some(ceo), Some(team.id()))
+        .expect("lead");
+    seed.interrupt(ceo);
+    seed.interrupt(member);
+    drop(seed);
+
+    let restarted = lab.restart().await;
+
+    assert_eq!(restarted.waiting_texts(ceo), ["tests pass"]);
+    assert_eq!(restarted.waiting_texts(member), ["ship it"]);
+}
+
+/// SC-004: without a CEO the report of such a member reaches the person.
+#[tokio::test]
+async fn without_a_ceo_the_report_of_a_member_reaches_the_person() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let records = office.records_path().to_path_buf();
+    let team = ok(&mut client, "team.create", json!({"name": "Web"})).await;
+    office
+        .clis
+        .add("mo", &credential_body(&records, "mo", "echo ready"));
+    let answer = client
+        .ask(
+            "agent.create",
+            json!({"name": "mo", "command": "mo", "working_folder": office.work_path(),
+                   "role": {"kind": "member", "team_id": team["id"]}}),
+        )
+        .await;
+    let member = answer_ok(&answer)["id"].as_str().expect("id").to_owned();
+    client.start(&member).await;
+    let caller = caller_of(&records, "mo").await;
+
+    let report = call(
+        &caller,
+        "report.send",
+        &json!({"kind": "done", "text": "tests pass"}),
+    )
+    .await;
+
+    assert_eq!(answer_ok(&report)["receiver"], "person", "{report}");
+    office.serving.stop().await;
 }
