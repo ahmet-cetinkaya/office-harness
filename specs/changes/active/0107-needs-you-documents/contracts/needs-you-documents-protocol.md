@@ -33,6 +33,7 @@ Code `refused` unless named. The text is exact.
 | Content: not text | `the document is not a UTF-8 text file` |
 | Office total | `the documents of the office are at their limit of 100 MB` |
 | Storage | `the office could not keep the document` |
+| Too many refusals | `too many documents of yours were refused; try again in a minute` |
 | Choices (`invalid`) | `choices are at most 4 different texts of 1 to 80 characters` |
 
 ## User connection
@@ -58,7 +59,7 @@ Document object:
 
 Fields: `document_id`, `offset` (bytes, 0 or more).
 
-Answer: `{"data":"<base64>","end":true|false,"size":<bytes of the shown content>}`. At most 512 KiB of content in one part, as `board.attachment.read`. Secret values are replaced over the whole content before it is cut, so `size` can differ from the item's `size`. `not_found` with `the document is missing` when no file is there; `refused` with `the document cannot be shown` when it cannot be read.
+Answer: `{"data":"<base64>","end":true|false,"size":<bytes of the shown content>,"fingerprint":"<sha-256 of the shown content>"}`. A reader that sees another fingerprint than in the first part starts again at offset 0. At most 512 KiB of content in one part, as `board.attachment.read`. Secret values are replaced over the whole content before it is cut, so `size` can differ from the item's `size`. `not_found` with `the document is missing` when no file is there; `refused` with `the document cannot be shown` when it cannot be read.
 
 ### `needs_you.answer`
 
@@ -74,4 +75,4 @@ Added: optional `event_id`, the shown latest event. When it is given and is not 
 
 ## Action record (0107/FR-012)
 
-The entry of an accepted report or request adds, after its text: ` [document <name>, <size> bytes, <sha256>]` and ` [choices: a | b]`. The entry of the person's answer or decision adds ` [document <sha256>]`.
+The office's part stands first, before any text of the agent: `[document <name>, <size> bytes, <sha256>] [<n> choices]` on the entry of an accepted report or request, and `[document <sha256>]` on the entry of the person's answer or decision. The choices themselves follow the agent's text. The name has `[` and `]` shown in visible form there.

@@ -24,7 +24,7 @@ The entries of the [spec](SPEC.md), shipped. Design: [design.md](design.md), [da
 
 ## Decisions
 
-- Design decisions D1 to D8 of [design.md](design.md).
+- Design decisions D1 to D10 of [design.md](design.md).
 - Owner decisions, taken for him and his to change: layout list plus detail; a choice fills the field and Send sends; the document goes with its item (spec Clarifications).
 - One PR per side, after one small PR with the contract and types, so that neither side waits.
 
@@ -48,7 +48,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | Task | Content | Depends on | Acceptance |
 |---|---|---|---|
 | S1 | Document store under `private/documents` (write whole, read, remove, sweep at start), the private entry, migration 0009 | C1 | unit tests: 0600, no part left after a failed write, sweep removes only unnamed files; SC-005 restart part |
-| S2 | Take the file: the attachment file step with the data folder guard, the content rules, the office total, redaction of content, name, and choices | S1 | one test per row of the refusal table with the exact text (SC-002, SC-004); a link into the data folder; a swapped file |
+| S2 | Take the file: cheap checks first, then the attachment file step with the data folder guard (at most 1 MiB and one byte), the content rules, the office total, redaction after opening the store, the refusal limit, and the rewrite of kept copies in the 0096 step | S1 | one test per row of the refusal table with the exact text (SC-002, SC-004); a link into the data folder; a swapped file |
 | S3 | `report.send` with `document` and `choices`: check order of D4, rate slot given back, record text, replace and remove on a newer report, temp and parent refusals | S2 | integration tests: US1/S1, S3, S5; SC-006, SC-012 (reports); PB-3, PB-4 |
 | S4 | The confirmed requests with `document`; `needs_you.confirm` texts; cap and stale rules unchanged | S2 | US2/S1 to S3; SC-012 (requests); PB-5 |
 | S5 | `needs_you.document.read` (parts, redaction on show), `dismiss` with `event_id`, removal on every leave route | S3, S4 | SC-005, SC-006, SC-009 (server side); no agent request reaches a document |
@@ -58,8 +58,8 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 
 | Task | Content | Depends on | Acceptance |
 |---|---|---|---|
-| D1 | The preview: read in parts, the frame of the files module (exported through its index), label, border, loading, missing, and cannot-show states | C2 | US1/S4, SC-003, SC-011 with the fake core; unit tests of the part reader |
-| D2 | The detail: question, choices, actions, document, in the order of FR-006; choice into the field; answer and confirm with "the item changed" | D1 | SC-010, SC-009 (window side); US4; US2/S2 |
+| D1 | The preview: read in parts, one frame component for the files view and this one, Markdown in a worker with a time limit, the drawing note with "Show the document", label, border, loading, missing, and cannot-show states | C2 | US1/S4, SC-003, SC-011 with the fake core; unit tests of the part reader; the old file preview tests pass |
+| D2 | The detail: question, choices, actions, document, in the order of FR-006; choice into the field; answer and confirm with "the item changed"; Accept and Decline wait 500 ms | D1 | SC-014, SC-010, SC-009 (window side); US4; US2/S2 |
 | D3 | The screen: groups, filters, view kinds, counts, the list in the middle region and the detail in the agent region, narrow window, keyboard, next item, focus | D2 | SC-007, SC-008; US3; accessibility check with 0 serious violations; 360, 959, 960, 1300 px and 200% |
 | D4 | "Open terminal" keeps an item with a document; jump and short list unchanged | D3 | US3/S6, S7; PB-1 |
 
@@ -95,7 +95,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | SC-005, SC-006 | S1, S5 |
 | SC-007, SC-008 | D3 |
 | SC-009 | S5, D2 |
-| SC-010 | D2 |
+| SC-010, SC-014 | D2 |
 | SC-012 | S3, S4 |
 | SC-013 | S6 |
 | US1/S1 to S5 | S3, D1, D2 |

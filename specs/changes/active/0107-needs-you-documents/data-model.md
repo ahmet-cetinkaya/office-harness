@@ -4,7 +4,7 @@
 
 | Field | Type | Rule |
 |---|---|---|
-| `id` | UUID v4 | name of the file under `private/documents/` |
+| `id` | UUID v4 | name of the file under `private/documents/`; read only through a row that names it |
 | `name` | text | last part of the named path, secrets replaced, visible form |
 | `format` | `markdown` or `html` | from the ending |
 | `size` | integer | bytes of the kept copy |
@@ -21,4 +21,4 @@ One owner per document: a report of a needs-you item, or a confirmation item.
 
 ## Life
 
-A document is removed when its item leaves by any route, when a newer report for the person replaces its report, and at the start when no row names it. The office total is the sum of `size` of the rows.
+A change of a secret rewrites the file, the name, and the choices, and sets `size` and `fingerprint` again. A document is removed when its item leaves by any route, when a newer report for the person replaces its report, and at the start when no row names it. The office total is the sum of `size` of the rows.
