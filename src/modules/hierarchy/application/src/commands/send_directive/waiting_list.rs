@@ -26,6 +26,7 @@ pub enum EntryKind {
     OfficeNotice,
     StartupReport,
     BriefingUpdate,
+    SessionRename,
 }
 
 impl EntryKind {
@@ -44,6 +45,7 @@ impl EntryKind {
             Origin::OfficeNotice { .. } => Self::OfficeNotice,
             Origin::StartupReport { .. } => Self::StartupReport,
             Origin::BriefingUpdate => Self::BriefingUpdate,
+            Origin::SessionRename(_) => Self::SessionRename,
             Origin::Scheduled {
                 objective: false, ..
             } => Self::ScheduledDirective,
@@ -65,6 +67,7 @@ impl EntryKind {
             Self::OfficeNotice => "office_notice",
             Self::StartupReport => "startup_report",
             Self::BriefingUpdate => "briefing_update",
+            Self::SessionRename => "session_rename",
         }
     }
 }

@@ -228,6 +228,10 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_task_sessions.session_name", "derived"),
     ("agent_task_sessions.task_id", "derived"),
     ("agent_task_deliveries.task_id", "derived"),
+    // The name in a `session.rename` of an agent. The handler replaces the
+    // values again, also for the person, and each change of a secret does it
+    // in the stored name (0102).
+    ("agent_sessions.name", "frame"),
     // An own change of an agent arrives in the fields of `agent.update`; the
     // pending and the raw item values are the replaced frame values, and the
     // approved values are copies of a stored command or folder (0074).

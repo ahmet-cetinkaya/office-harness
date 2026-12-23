@@ -303,6 +303,8 @@ fn find_task_session_in(
     row.map(TaskSessionRow::into_task_session).transpose()
 }
 
+/// A name that this write replaces is one that the office formed again, so it
+/// is no name of the person any more (0102).
 fn update_task_session_in(
     connection: &Connection,
     session: &TaskSession,
@@ -311,6 +313,7 @@ fn update_task_session_in(
         .execute(
             "UPDATE agent_task_sessions SET name_in_cli = ?2, cli_session_id = ?3, \
              can_reopen = ?4, last_used_at = ?5, last_text = ?6, submitted_at = ?7, \
+             named_by_person = CASE WHEN session_name = ?8 THEN named_by_person ELSE 0 END, \
              session_name = ?8 WHERE id = ?1",
             params![
                 session.id.to_string(),

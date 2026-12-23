@@ -42,9 +42,9 @@ const CONFIRMATION_TERMS: [&str; 8] = [
     "secret.grant",
 ];
 
-/// The SHA-256 of the guide text of version 4. A change of the text with no
+/// The SHA-256 of the guide text of version 5. A change of the text with no
 /// new version fails this test: change both in one commit.
-const VERSION_4_SHA256: &str = "46eb6f1926ebde43b47268af53a5a617d968889294cb18e09db09597beb0988f";
+const VERSION_5_SHA256: &str = "b54dd0a45c36a91c1c69c338eb573a983e2c6ce6865e61a3981a359e450101f4";
 
 fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes())
@@ -89,6 +89,6 @@ fn the_guide_stays_short_and_plain() {
 
 #[test]
 fn the_text_of_the_guide_matches_its_version() {
-    assert_eq!(DEFAULT_CEO_GUIDE_VERSION, 4);
-    assert_eq!(sha256_hex(DEFAULT_CEO_GUIDE), VERSION_4_SHA256);
+    assert_eq!(DEFAULT_CEO_GUIDE_VERSION, 5);
+    assert_eq!(sha256_hex(DEFAULT_CEO_GUIDE), VERSION_5_SHA256);
 }

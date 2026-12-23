@@ -2,7 +2,7 @@
 
 use agent_domain::entities::TaskSession;
 
-use super::SessionView;
+use super::{SessionView, StoredSessionName};
 
 /// The task session that a line of `session.list` stands for, with the name
 /// of its task (0052 D14).
@@ -19,4 +19,6 @@ pub struct TaskSessionLine {
 pub struct SessionLine {
     pub view: SessionView,
     pub task: Option<TaskSessionLine>,
+    /// The name of the session that the run holds (0102/FR-004).
+    pub name: StoredSessionName,
 }

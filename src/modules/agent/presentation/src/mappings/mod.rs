@@ -13,7 +13,8 @@ pub use entities::{
 pub use events::{
     additions_changed_event, agent_changed_event, agent_deleted_event, agent_line_event,
     agent_status_event, agent_task_event, briefing_changed_event, definition_changed_event,
-    project_changed_event, setup_changed_event, system_prompt_changed_event,
+    project_changed_event, session_names_changed_event, setup_changed_event,
+    system_prompt_changed_event,
 };
 pub use file_view::{
     changes_json, commit_json, comparison_json, content_json, diff_json, history_json, listing_json,

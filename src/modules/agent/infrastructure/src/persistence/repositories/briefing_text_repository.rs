@@ -6,8 +6,9 @@ use rusqlite::{Transaction, params};
 
 use crate::persistence::{PersistenceError, SharedConnection};
 
-/// The three stored texts that reach a briefing (0096): the custom CEO guide,
-/// the system prompts, and the personas, of archived agents too.
+/// The stored texts that reach an agent (0096): the custom CEO guide, the
+/// system prompts, and the personas, of archived agents too, and the names of
+/// the sessions, which reach a CLI (0102/FR-008).
 pub struct BriefingTextRepository {
     connection: SharedConnection,
 }
@@ -50,6 +51,7 @@ impl BriefingTextRepository {
                 has_guide: replace_guide(&transaction, replaced)?,
                 personas: replace_column(&transaction, TextColumn::Persona, replaced)?,
                 system_prompts: replace_column(&transaction, TextColumn::SystemPrompt, replaced)?,
+                session_names: replace_session_names(&transaction, replaced)?,
             };
             transaction.commit()?;
             Ok(changed)
@@ -77,6 +79,44 @@ fn replace_guide(
         }
     }
     Ok(has_changed)
+}
+
+/// A table with session names and the column of its name. The names are fixed
+/// words, so they are safe in a statement.
+const SESSION_NAME_COLUMNS: [(&str, &str); 2] = [
+    ("agent_sessions", "name"),
+    ("agent_task_sessions", "session_name"),
+];
+
+/// The CLI keeps the name that it has, so a changed name is not in the CLI.
+fn replace_session_names(
+    transaction: &Transaction<'_>,
+    replaced: &dyn Fn(&str) -> String,
+) -> Result<Vec<AgentId>, PersistenceError> {
+    let mut changed: Vec<AgentId> = Vec::new();
+    for (table, column) in SESSION_NAME_COLUMNS {
+        let names: Vec<(String, String, String)> = transaction
+            .prepare(&format!(
+                "SELECT id, agent_id, {column} FROM {table} WHERE {column} IS NOT NULL"
+            ))?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        for (id, agent_id, name) in names {
+            let new_name = replaced(&name);
+            if new_name == name {
+                continue;
+            }
+            transaction.execute(
+                &format!("UPDATE {table} SET {column} = ?2, name_in_cli = 0 WHERE id = ?1"),
+                params![id, new_name],
+            )?;
+            let agent_id = agent_id.parse()?;
+            if !changed.contains(&agent_id) {
+                changed.push(agent_id);
+            }
+        }
+    }
+    Ok(changed)
 }
 
 fn replace_column(

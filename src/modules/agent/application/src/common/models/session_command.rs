@@ -64,6 +64,19 @@ impl SessionNaming {
     }
 }
 
+/// How a CLI takes a new name for a session that runs (0102 D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameWay {
+    /// A command at the input line: this text, then the name.
+    Typed { command: &'static str },
+    /// The answer to the next prompt report of the session (0102 D5b).
+    PromptAnswer,
+    /// The CLI's own title command, as a process of its own.
+    Title,
+    /// The CLI takes no new name; it stays in the office.
+    OfficeOnly,
+}
+
 /// The command line to start, and what goes with it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionCommand {

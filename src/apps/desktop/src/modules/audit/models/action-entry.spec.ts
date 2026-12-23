@@ -89,8 +89,8 @@ describe("task session entries (0052)", () => {
   test("the five task session actions read as text with a Detail line", () => {
     const texts: [string, string][] = [
       ["task_session_opened", "Opened a task session"],
-      ["task_session_named", "Named a task session in the CLI"],
-      ["task_name_in_office", "Kept the task session name in the office"],
+      ["task_session_named", "Named the session in the CLI"],
+      ["task_name_in_office", "Kept the session name in the office"],
       ["task_session_reopened", "Reopened a task session"],
       ["task_cut_off", "Cut off a task"],
     ];
@@ -100,6 +100,18 @@ describe("task session entries (0052)", () => {
         "Detail: task T-2",
       );
     }
+  });
+});
+
+describe("session rename entries (0102)", () => {
+  test("a rename reads as text with a Detail line", () => {
+    const renamed = {
+      ...entry(1),
+      action: "session_rename",
+      detail: 'from none to "Fix login"',
+    };
+    expect(actionText(renamed.action)).toBe("Renamed the session");
+    expect(detailText(renamed)).toBe('Detail: from none to "Fix login"');
   });
 });
 

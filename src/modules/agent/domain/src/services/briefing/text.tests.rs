@@ -461,7 +461,7 @@ fn the_longest_default_text_a_full_persona_and_twenty_members_cut_only_member_na
     assert!(briefing.text.chars().count() <= BRIEFING_MAX_CHARS);
     assert!(briefing.text.starts_with(longest_default.trim_end()));
     assert!(briefing.text.contains(&persona));
-    assert!(briefing.text.contains("and 3 more."));
+    assert!(briefing.text.contains("and 4 more."));
 }
 
 #[test]
@@ -573,4 +573,16 @@ fn a_cut_briefing_keeps_the_whole_language_line_at_each_stop() {
             Some(CutPart::SystemPrompt),
         ]
     );
+}
+
+/// A person who changes a word of a default text in Expert mode can save it.
+#[test]
+fn each_default_text_fits_the_limit_of_a_custom_system_prompt() {
+    for default_text in [
+        TEAM_LEAD_TEXT,
+        MEMBER_TEXT,
+        crate::services::DEFAULT_CEO_GUIDE,
+    ] {
+        assert!(default_text.chars().count() <= crate::value_objects::SYSTEM_PROMPT_MAX_CHARS);
+    }
 }

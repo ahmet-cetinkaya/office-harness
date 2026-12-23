@@ -25,6 +25,7 @@ use crate::commands::continue_session::ContinueSessionHandler;
 use crate::commands::create_agent::CreateAgentHandler;
 use crate::commands::delete_agent::DeleteAgentHandler;
 use crate::commands::end_session::EndSessionHandler;
+use crate::commands::rename_session::{RenameSessionHandler, RenameSessionStores};
 use crate::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use crate::commands::resume_agent::ResumeAgentHandler;
 use crate::commands::set_expert_mode::SetExpertModeHandler;
@@ -46,15 +47,15 @@ use crate::common::hook_options_gate::StatusOptionsOffer;
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters,
     Clock, CreatedWorktree, FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys,
-    SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
+    SessionNameStore, SessionProcessStore, SessionStore, SessionTracking, SettingsStore, SleepGate,
     StatusCommandRunner, SystemPromptWrite, TerminalHost, WorktreeCreate, WorktreeError,
     WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
     AgentActionEntry, BriefingView, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
-    ProbeError, ProcessKind, SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn,
-    StartTerminal, StatusCommand, StatusHookStyle, StatusRun, StatusRunResult, StoredProcess,
-    TrackedSession, TrackingRequest,
+    ProbeError, ProcessKind, SessionCommand, SessionNameChange, SessionNameWrite, SessionNaming,
+    SessionPlan, SessionProcess, SignIn, StartTerminal, StatusCommand, StatusHookStyle, StatusRun,
+    StatusRunResult, StoredProcess, StoredSessionName, TrackedSession, TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -1567,6 +1568,7 @@ pub struct Office {
     pub projects: Arc<MemoryProjects>,
     pub sessions: Arc<MemorySessions>,
     pub tasks: Arc<MemoryTasks>,
+    pub session_names: Arc<MemorySessionNames>,
     pub presence: Arc<FakePresence>,
     pub additions: Arc<MemoryAdditions>,
     pub settings: Arc<MemorySettings>,
@@ -1590,6 +1592,7 @@ impl Office {
             agents,
             sessions: Arc::new(MemorySessions::default()),
             tasks: Arc::new(MemoryTasks::default()),
+            session_names: Arc::new(MemorySessionNames::default()),
             presence: Arc::new(FakePresence::default()),
             additions: Arc::new(MemoryAdditions::default()),
             settings: Arc::new(MemorySettings::default()),
@@ -1773,6 +1776,23 @@ impl Office {
         SetPersonaHandler::new(self.agents.clone(), self.journal(), unreplaced_texts())
     }
 
+    /// The rename of a session, with the values that `gate` replaces.
+    #[must_use]
+    pub fn rename_session(&self, gate: BriefingTextGate) -> RenameSessionHandler {
+        RenameSessionHandler::new(
+            RenameSessionStores {
+                agents: self.agents.clone(),
+                projects: self.projects.clone(),
+                sessions: self.sessions.clone(),
+                tasks: self.tasks.clone(),
+                names: self.session_names.clone(),
+            },
+            Arc::new(FakeAdapters),
+            self.journal(),
+            gate,
+        )
+    }
+
     #[must_use]
     pub fn set_expert_mode(&self) -> SetExpertModeHandler {
         SetExpertModeHandler::new(self.agents.clone(), self.journal())
@@ -1825,6 +1845,7 @@ impl Office {
             self.sessions.clone(),
             Arc::new(FakeAdapters),
             self.tasks.clone(),
+            self.session_names.clone(),
         )
     }
 
@@ -2232,5 +2253,61 @@ impl kernel::TextRedactor for ForgettingRedactor {
 
     fn stream(&self) -> Box<dyn kernel::StreamRedactor> {
         kernel::NoRedaction.stream()
+    }
+}
+
+/// The names of the runs of `MemorySessions`, each run on its own: the chain
+/// of runs is the work of the real store.
+#[derive(Default)]
+pub struct MemorySessionNames {
+    names: Mutex<HashMap<SessionId, StoredSessionName>>,
+}
+
+impl MemorySessionNames {
+    pub fn put(&self, run_id: SessionId, name: StoredSessionName) {
+        locked(&self.names).insert(run_id, name);
+    }
+}
+
+impl SessionNameStore for MemorySessionNames {
+    fn name_of(&self, run_id: SessionId) -> Result<Option<StoredSessionName>, PortError> {
+        Ok(Some(
+            locked(&self.names)
+                .get(&run_id)
+                .cloned()
+                .unwrap_or_default(),
+        ))
+    }
+
+    fn names_of_agent(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<HashMap<SessionId, StoredSessionName>, PortError> {
+        Ok(locked(&self.names).clone())
+    }
+
+    fn rename(
+        &self,
+        run_id: SessionId,
+        change: &SessionNameChange,
+    ) -> Result<SessionNameWrite, PortError> {
+        let mut names = locked(&self.names);
+        let before = names.get(&run_id).cloned().unwrap_or_default();
+        let Some(after) = before.changed(change) else {
+            return Ok(SessionNameWrite::NamedByPerson);
+        };
+        names.insert(run_id, after.clone());
+        Ok(SessionNameWrite::Written { before, after })
+    }
+
+    fn mark_in_cli(&self, run_id: SessionId, shown: &str) -> Result<bool, PortError> {
+        let mut names = locked(&self.names);
+        let is_current = names
+            .get(&run_id)
+            .is_some_and(|name| name.name.as_deref() == Some(shown));
+        if is_current && let Some(name) = names.get_mut(&run_id) {
+            name.is_in_cli = true;
+        }
+        Ok(is_current)
     }
 }

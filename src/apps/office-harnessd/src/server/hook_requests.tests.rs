@@ -73,3 +73,20 @@ fn the_limiter_forgets_a_session_that_has_been_quiet() {
     assert!(limiter.admit("s2", start + IDLE_WINDOW_LIFETIME));
     assert_eq!(limiter.windows.len(), 1);
 }
+
+#[test]
+fn only_a_prompt_of_the_main_conversation_is_a_main_prompt() {
+    assert!(is_main_prompt(br#"{"hook_event_name":"UserPromptSubmit"}"#));
+    assert!(is_main_prompt(
+        br#"{"hook_event_name":"UserPromptSubmit","agent_id":null}"#
+    ));
+    for body in [
+        &br#"{"hook_event_name":"UserPromptSubmit","agent_id":"helper"}"#[..],
+        br#"{"hook_event_name":"PostToolUse"}"#,
+        br#"{"hook_event_name":"Stop"}"#,
+        b"{}",
+        b"not json",
+    ] {
+        assert!(!is_main_prompt(body), "{body:?}");
+    }
+}
