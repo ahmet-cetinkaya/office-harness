@@ -44,7 +44,7 @@ pub fn read_place_change(kind: &str, fields: &Fields) -> Result<PlaceChangeReque
                 .get("old_lead_stays")
                 .and_then(Value::as_bool)
                 .ok_or("old_lead_stays must be true or false")?,
-            expected_lead_id: required(fields, "expected_lead_id", AgentId::from_uuid_text)?,
+            expected_lead_id: nullable(fields, "expected_lead_id", AgentId::from_uuid_text)?,
         }),
         TEAM_DELETE => Ok(PlaceChangeRequest::TeamDelete {
             team_id: required(fields, "team_id", TeamId::from_uuid_text)?,

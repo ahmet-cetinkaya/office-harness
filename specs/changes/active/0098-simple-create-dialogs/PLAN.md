@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 approved_by: independent review, on the owner's behalf
 approved_at: 2026-12-23
 spec: specs/changes/active/0098-simple-create-dialogs/SPEC.md

@@ -59,19 +59,25 @@ impl HierarchyRepository {
     ///
     /// # Errors
     /// `Storage` on a SQLite error.
-    pub fn repair_parentless_leads(&self) -> Result<usize, HierarchyApplicationError> {
+    pub fn repair_parentless_places(&self) -> Result<usize, HierarchyApplicationError> {
         let places = &self.places;
-        self.locked(|connection| places.adopt_parentless_leads_into_the_only_ceo(connection))
+        self.locked(|connection| places.adopt_parentless_places_into_the_only_ceo(connection))
     }
 
     /// The teams of the active tree (`archived` false) or the archived teams,
     /// those whose lead is archived (0044 D2), in creation order.
     fn read_teams(connection: &Connection, archived: bool) -> Result<Vec<Team>, String> {
-        let membership = if archived { "IN" } else { "NOT IN" };
+        // `NOT IN` is not true for an empty lead, so a team without one is
+        // named on its own: it is never archived (0098).
+        let filter = if archived {
+            format!("lead_agent_id IN ({ARCHIVED_AGENT_IDS})")
+        } else {
+            format!("lead_agent_id IS NULL OR lead_agent_id NOT IN ({ARCHIVED_AGENT_IDS})")
+        };
         connection
             .prepare(&format!(
                 "SELECT id, name, project_id, lead_agent_id, created_at \
-                 FROM hierarchy_teams WHERE lead_agent_id {membership} ({ARCHIVED_AGENT_IDS}) \
+                 FROM hierarchy_teams WHERE {filter} \
                  ORDER BY rowid"
             ))
             .and_then(|mut statement| {
@@ -86,7 +92,7 @@ impl HierarchyRepository {
         let id: String = row.get(0)?;
         let name: String = row.get(1)?;
         let project_id: Option<String> = row.get(2)?;
-        let lead_agent_id: String = row.get(3)?;
+        let lead_agent_id: Option<String> = row.get(3)?;
         let created_at: i64 = row.get(4)?;
         Ok(Team::stored(
             TeamId::from_uuid_text(&id).ok_or(rusqlite::Error::InvalidQuery)?,
@@ -96,7 +102,9 @@ impl HierarchyRepository {
                     kernel::ProjectId::from_uuid_text(&text).ok_or(rusqlite::Error::InvalidQuery)
                 })
                 .transpose()?,
-            AgentId::from_uuid_text(&lead_agent_id).ok_or(rusqlite::Error::InvalidQuery)?,
+            lead_agent_id
+                .map(|text| AgentId::from_uuid_text(&text).ok_or(rusqlite::Error::InvalidQuery))
+                .transpose()?,
             Timestamp::from_unix_millis(created_at),
         ))
     }
@@ -172,29 +180,31 @@ impl HierarchyStore for HierarchyRepository {
                         team.name().display(),
                         team.name().key(),
                         team.project_id().map(|id| id.as_uuid_text()),
-                        team.lead_agent_id().as_uuid_text(),
+                        team.lead_agent_id().map(|id| id.as_uuid_text()),
                         team.created_at().as_unix_millis()
                     ],
                 )
                 .map_err(|error| error.to_string())?;
-            transaction
-                .execute(
-                    "INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) \
-                     VALUES (?1, ?2, ?3)",
-                    params![
-                        team.lead_agent_id().as_uuid_text(),
-                        team.id().as_uuid_text(),
-                        unix_now()
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-            places.write_place(
-                &transaction,
-                team.lead_agent_id(),
-                Some(Role::Lead),
-                parent_agent_id,
-                Some(team.id()),
-            )?;
+            if let Some(lead_agent_id) = team.lead_agent_id() {
+                transaction
+                    .execute(
+                        "INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) \
+                         VALUES (?1, ?2, ?3)",
+                        params![
+                            lead_agent_id.as_uuid_text(),
+                            team.id().as_uuid_text(),
+                            unix_now()
+                        ],
+                    )
+                    .map_err(|error| error.to_string())?;
+                places.write_place(
+                    &transaction,
+                    lead_agent_id,
+                    Some(Role::Lead),
+                    parent_agent_id,
+                    Some(team.id()),
+                )?;
+            }
             transaction.commit().map_err(|error| error.to_string())
         })
     }
@@ -256,7 +266,7 @@ impl HierarchyStore for HierarchyRepository {
             // In the same transaction: a CEO and the leads it adopts are
             // written together or not at all.
             if role == Some(Role::Ceo) {
-                places.adopt_parentless_leads(&transaction, agent_id)?;
+                places.adopt_parentless_places(&transaction, agent_id)?;
             }
             if let Some(team) = team_id {
                 transaction
@@ -280,6 +290,9 @@ impl HierarchyStore for HierarchyRepository {
                         )
                         .map(|_| ())
                         .map_err(|error| error.to_string())?;
+                    // Each member only gains the lead above it, so no hold
+                    // that covers it is lost (0098/FR-004).
+                    places.adopt_members(&transaction, agent_id, team)?;
                 }
             }
             transaction.commit().map_err(|error| error.to_string())
@@ -368,7 +381,7 @@ impl ArchiveStore for HierarchyRepository {
                 .iter()
                 .filter(|place| place.role == Some(Role::Ceo))
             {
-                places.adopt_parentless_leads(&transaction, ceo.agent_id)?;
+                places.adopt_parentless_places(&transaction, ceo.agent_id)?;
             }
             transaction.commit().map_err(|error| error.to_string())
         })
@@ -491,7 +504,7 @@ fn write_team_place(connection: &Connection, team: &Team) -> rusqlite::Result<()
             "UPDATE hierarchy_teams SET project_id = ?1, lead_agent_id = ?2 WHERE id = ?3",
             params![
                 team.project_id().map(|id| id.as_uuid_text()),
-                team.lead_agent_id().as_uuid_text(),
+                team.lead_agent_id().map(|id| id.as_uuid_text()),
                 team.id().as_uuid_text()
             ],
         )

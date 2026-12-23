@@ -172,7 +172,7 @@ fn valid_document() -> OfficeDocument {
         reference: "t1".to_owned(),
         name: "Core".to_owned(),
         project: Some("p1".to_owned()),
-        lead: "a2".to_owned(),
+        lead: Some("a2".to_owned()),
         members: vec!["a2".to_owned(), "a3".to_owned()],
         created_at: 1,
     });
@@ -265,12 +265,15 @@ fn a_new_temp_schedule_without_a_folder_is_refused() {
 }
 
 #[test]
-fn a_version_two_file_is_refused_as_not_read_by_this_build() {
-    let text = text_of(valid_document()).replace("\"version\": 1", "\"version\": 2");
+fn a_version_three_file_is_refused_as_not_read_by_this_build() {
+    let text = text_of(valid_document()).replace("\"version\": 1", "\"version\": 3");
 
     let refusal = refusal_of(text.as_bytes());
 
-    assert_eq!(refusal.reason(), "format version 2; this build reads 1");
+    assert_eq!(
+        refusal.reason(),
+        "format version 3; this build reads 1 and 2"
+    );
 }
 
 #[derive(Clone)]
@@ -849,4 +852,56 @@ fn paths_that_do_not_exist_and_a_fifo_path_preview_within_two_seconds() {
         started.elapsed() < PREVIEW_DEADLINE,
         "the preview waited on a path"
     );
+}
+
+/// The valid office with its team left without a lead: the lead agent is
+/// gone and the member sits under the CEO (0098).
+fn office_with_a_team_without_a_lead() -> OfficeDocument {
+    let mut document = valid_document();
+    document.agents.remove(1);
+    document.agents[1].parent = reference("a1");
+    document.teams[0].lead = None;
+    document.teams[0].members = vec!["a3".to_owned()];
+    document.schedules.clear();
+    document.refresh_version();
+    document
+}
+
+#[test]
+fn a_team_without_a_lead_is_accepted_with_its_member_under_the_ceo() {
+    accepted(office_with_a_team_without_a_lead());
+}
+
+#[test]
+fn a_member_without_a_parent_is_accepted_in_an_office_without_a_ceo() {
+    let mut document = office_with_a_team_without_a_lead();
+    document.agents.remove(0);
+    document.agents[0].parent = Link::None;
+
+    accepted(document);
+}
+
+#[test]
+fn an_archived_member_of_a_team_without_a_lead_is_accepted() {
+    let mut document = office_with_a_team_without_a_lead();
+    document.agents[1].archive = Some(archive());
+
+    accepted(document);
+}
+
+#[test]
+fn a_member_without_a_lead_in_a_team_that_has_one_is_refused() {
+    let mut document = valid_document();
+    document.agents[2].parent = reference("a1");
+
+    assert_names(&refused(document), "agents[2]", "parent");
+}
+
+#[test]
+fn a_team_that_says_it_has_no_lead_but_has_a_lead_agent_is_refused() {
+    let mut document = valid_document();
+    document.teams[0].lead = None;
+    document.refresh_version();
+
+    assert_names(&refused(document), "teams[0]", "lead");
 }

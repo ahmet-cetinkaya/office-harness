@@ -11,6 +11,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 pub(crate) const ARCHIVED_AGENT_IDS: &str =
     "SELECT id FROM agent_agents WHERE archived_at IS NOT NULL";
 
+/// An active agent that belongs under the CEO and has no parent: a lead
+/// (`?2`), or a member (`?3`) of a team without a lead.
+const PARENTLESS_PLACE: &str = "parent_agent_id IS NULL AND archived_at IS NULL \
+     AND (role = ?2 OR (role = ?3 AND team_id IN \
+         (SELECT id FROM hierarchy_teams WHERE lead_agent_id IS NULL)))";
+
 /// The actor text of the person in the archive columns, as the agent module
 /// writes and reads it for `Actor::User`.
 const ARCHIVED_BY_PERSON: &str = "user";
@@ -152,48 +158,89 @@ impl AgentPlaces {
     }
 
     /// Moves every active team lead that has no parent under the new CEO
-    /// (0002 A5), so the CEO's descendant rules cover the teams made before
-    /// it. An archived lead keeps its last place (0044 D2).
+    /// (0002 A5), and every member without a parent whose team has no lead
+    /// (0098), so the CEO's descendant rules cover them. An archived agent
+    /// keeps its last place (0044 D2).
     ///
     /// # Errors
     /// A SQLite error.
-    pub fn adopt_parentless_leads(
+    pub fn adopt_parentless_places(
         &self,
         connection: &Connection,
         ceo_id: AgentId,
     ) -> Result<(), String> {
         connection
             .execute(
+                &format!(
+                    "UPDATE agent_agents SET parent_agent_id = ?1 \
+                     WHERE {PARENTLESS_PLACE} AND id <> ?1"
+                ),
+                params![
+                    ceo_id.as_uuid_text(),
+                    Role::Lead.as_str(),
+                    Role::Member.as_str()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Puts every active member of a team that sits under no lead below the
+    /// lead that arrives (0098/FR-004). A temp keeps its parent, which is a
+    /// member and not the CEO.
+    ///
+    /// # Errors
+    /// A SQLite error.
+    pub fn adopt_members(
+        &self,
+        connection: &Connection,
+        lead_id: AgentId,
+        team_id: TeamId,
+    ) -> Result<(), String> {
+        connection
+            .execute(
                 "UPDATE agent_agents SET parent_agent_id = ?1 \
-                 WHERE role = ?2 AND parent_agent_id IS NULL AND id <> ?1 \
-                 AND archived_at IS NULL",
-                params![ceo_id.as_uuid_text(), Role::Lead.as_str()],
+                 WHERE team_id = ?2 AND role = ?3 AND archived_at IS NULL \
+                 AND (parent_agent_id IS NULL OR parent_agent_id IN \
+                     (SELECT id FROM agent_agents WHERE role = ?4 AND archived_at IS NULL))",
+                params![
+                    lead_id.as_uuid_text(),
+                    team_id.as_uuid_text(),
+                    Role::Member.as_str(),
+                    Role::Ceo.as_str()
+                ],
             )
             .map(|_| ())
             .map_err(|error| error.to_string())
     }
 
     /// The start-up repair of 0002 A5 for an office made before the fix:
-    /// when exactly one active CEO exists, every active team lead without a
-    /// parent moves under it. An archived CEO is not one to adopt under, and
-    /// an archived lead keeps its last place (0044 D2). Running it again
-    /// changes nothing. Answers how many leads moved.
+    /// when exactly one active CEO exists, every active place without a
+    /// parent that belongs under it moves there. An archived CEO is not one
+    /// to adopt under. Running it again changes nothing. Answers how many
+    /// agents moved.
     ///
     /// # Errors
     /// A SQLite error.
-    pub fn adopt_parentless_leads_into_the_only_ceo(
+    pub fn adopt_parentless_places_into_the_only_ceo(
         &self,
         connection: &Connection,
     ) -> Result<usize, String> {
         connection
             .execute(
-                "UPDATE agent_agents \
-                 SET parent_agent_id = (SELECT id FROM agent_agents \
-                     WHERE role = ?1 AND archived_at IS NULL) \
-                 WHERE role = ?2 AND parent_agent_id IS NULL AND archived_at IS NULL \
-                 AND (SELECT COUNT(*) FROM agent_agents \
-                     WHERE role = ?1 AND archived_at IS NULL) = 1",
-                params![Role::Ceo.as_str(), Role::Lead.as_str()],
+                &format!(
+                    "UPDATE agent_agents \
+                     SET parent_agent_id = (SELECT id FROM agent_agents \
+                         WHERE role = ?1 AND archived_at IS NULL) \
+                     WHERE {PARENTLESS_PLACE} \
+                     AND (SELECT COUNT(*) FROM agent_agents \
+                         WHERE role = ?1 AND archived_at IS NULL) = 1"
+                ),
+                params![
+                    Role::Ceo.as_str(),
+                    Role::Lead.as_str(),
+                    Role::Member.as_str()
+                ],
             )
             .map_err(|error| error.to_string())
     }

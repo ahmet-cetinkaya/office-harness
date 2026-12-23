@@ -49,7 +49,7 @@ fn a_lead_shows_on_its_rows_team_even_when_the_seat_column_is_stale() {
 
     assert_eq!(tree.teams.len(), 1);
     assert_eq!(tree.teams[0].team.id(), team_id);
-    assert_eq!(tree.teams[0].lead.agent_id, lead);
+    assert_eq!(tree.teams[0].lead.as_ref().expect("a lead").agent_id, lead);
     assert_eq!(tree.teams[0].members.len(), 1);
     assert_eq!(tree.teams[0].members[0].agent_id, member);
 }
@@ -129,4 +129,35 @@ fn an_archived_agent_without_a_role_has_an_empty_last_place() {
     assert_eq!(place.parent_name, None);
     assert_eq!(place.team_name, None);
     assert_eq!(place.project_id, None);
+}
+
+#[test]
+fn a_team_without_a_lead_shows_with_the_members_that_sit_under_the_ceo() {
+    let ceo = AgentId::from_u128(1);
+    let member = AgentId::from_u128(2);
+    let temp = AgentId::from_u128(3);
+    let team_id = TeamId::from_u128(10);
+    let rows = [
+        row(ceo, Some(Role::Ceo), None, None),
+        row(member, Some(Role::Member), Some(ceo), Some(team_id)),
+        row(temp, Some(Role::Member), Some(member), Some(team_id)),
+    ];
+    let team = Team::stored(
+        team_id,
+        TeamName::parse("Web").expect("team name"),
+        None,
+        None,
+        Timestamp::from_unix_millis(0),
+    );
+
+    let tree = assemble(&rows, &[team]);
+
+    assert_eq!(tree.teams.len(), 1);
+    assert!(tree.teams[0].lead.is_none());
+    let members: Vec<AgentId> = tree.teams[0]
+        .members
+        .iter()
+        .map(|agent| agent.agent_id)
+        .collect();
+    assert_eq!(members, [member]);
 }

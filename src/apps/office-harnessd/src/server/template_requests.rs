@@ -229,7 +229,7 @@ fn team_json(team: &Team) -> Value {
         "id": team.id().as_uuid_text(),
         "name": team.name().display(),
         "project_id": team.project_id().map(|id| id.as_uuid_text()),
-        "lead_agent_id": team.lead_agent_id().as_uuid_text(),
+        "lead_agent_id": team.lead_agent_id().map(|id| id.as_uuid_text()),
     })
 }
 

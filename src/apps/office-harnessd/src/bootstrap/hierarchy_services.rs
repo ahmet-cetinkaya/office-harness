@@ -509,7 +509,7 @@ fn restore_service(
 /// leads of an old office repaired. The tables exist: `migrate_all` ran.
 fn open_repository(connection: &SharedConnection, log: &ServerLog) -> Arc<HierarchyRepository> {
     let repository = HierarchyRepository::new(connection.handle(), AgentPlaces::new());
-    repair_parentless_leads(&repository, log);
+    repair_parentless_places(&repository, log);
     Arc::new(repository)
 }
 
@@ -554,8 +554,8 @@ fn build_hold_service(
 /// An office saved before 0002 A5 was fixed can hold a CEO and leads with
 /// no parent; they move under the CEO at start. A failure is logged and
 /// leaves the tree as it was, because the tree still shows those teams.
-fn repair_parentless_leads(repository: &HierarchyRepository, log: &ServerLog) {
-    match repository.repair_parentless_leads() {
+fn repair_parentless_places(repository: &HierarchyRepository, log: &ServerLog) {
+    match repository.repair_parentless_places() {
         Ok(0) => {}
         Ok(moved) => log.info(&format!("{moved} team leads moved under the CEO (0002 A5)")),
         Err(error) => log.error(&format!(

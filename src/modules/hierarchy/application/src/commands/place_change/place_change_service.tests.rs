@@ -558,7 +558,7 @@ fn a_lead_change_puts_the_members_and_the_staying_old_lead_under_the_new_lead() 
             team_id: team(WEB),
             new_lead_id: agent(WEB_MEMBER),
             old_lead_stays: true,
-            expected_lead_id: agent(WEB_LEAD),
+            expected_lead_id: Some(agent(WEB_LEAD)),
         })
         .expect("the lead change");
 
@@ -579,7 +579,10 @@ fn a_lead_change_puts_the_members_and_the_staying_old_lead_under_the_new_lead() 
         f.office.row(TEMP),
         row(TEMP, Some(Role::Member), Some(WEB_MEMBER), Some(WEB))
     );
-    assert_eq!(f.office.tree().teams[0].lead_agent_id(), agent(WEB_MEMBER));
+    assert_eq!(
+        f.office.tree().teams[0].lead_agent_id(),
+        Some(agent(WEB_MEMBER))
+    );
 }
 
 #[test]
@@ -590,13 +593,13 @@ fn a_lead_change_with_a_stale_lead_is_a_conflict_and_a_temp_cannot_lead() {
         team_id: team(WEB),
         new_lead_id: agent(WEB_MEMBER),
         old_lead_stays: false,
-        expected_lead_id: agent(WEB_OTHER),
+        expected_lead_id: Some(agent(WEB_OTHER)),
     });
     let temp = f.service.handle(PlaceChangeRequest::LeadChange {
         team_id: team(WEB),
         new_lead_id: agent(TEMP),
         old_lead_stays: false,
-        expected_lead_id: agent(WEB_LEAD),
+        expected_lead_id: Some(agent(WEB_LEAD)),
     });
 
     assert_eq!(

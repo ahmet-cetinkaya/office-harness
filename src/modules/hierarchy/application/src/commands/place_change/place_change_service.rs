@@ -34,7 +34,8 @@ pub enum PlaceChangeRequest {
         team_id: TeamId,
         new_lead_id: AgentId,
         old_lead_stays: bool,
-        expected_lead_id: AgentId,
+        /// `None` for a team that showed no lead (0098).
+        expected_lead_id: Option<AgentId>,
     },
     /// The client asked the counted question first; `confirm` must be true.
     /// `expected_agent_ids`, when given, is the set of agents the delete
@@ -190,9 +191,10 @@ impl PlaceChangeService {
         }
         if let PlaceChange::TeamMove { team, to_project } = change
             && let Ok(moved_team) = stored_team(snapshot, *team)
+            && let Some(lead_agent_id) = moved_team.lead_agent_id()
         {
             journal.team_moved(
-                moved_team.lead_agent_id(),
+                lead_agent_id,
                 moved_team.name().display(),
                 moved_team.project_id(),
                 *to_project,
@@ -286,8 +288,13 @@ fn checked_change(
         } => {
             let team = stored_team(snapshot, team_id)?;
             if team.lead_agent_id() != expected_lead_id {
-                let lead = stored_row(snapshot, team.lead_agent_id())
-                    .map_or_else(|_| team.lead_agent_id().to_string(), |row| row.name.clone());
+                let lead = team.lead_agent_id().map_or_else(
+                    || NO_PARENT.to_owned(),
+                    |id| {
+                        stored_row(snapshot, id)
+                            .map_or_else(|_| id.to_string(), |row| row.name.clone())
+                    },
+                );
                 return Err(stale(format!(
                     "the team {} changed its lead: it is now {lead}",
                     team.name().display()

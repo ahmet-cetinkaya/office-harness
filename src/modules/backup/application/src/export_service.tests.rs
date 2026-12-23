@@ -114,7 +114,7 @@ fn office_with_every_kind() -> OfficeDocument {
         reference: "t1".to_owned(),
         name: "Core".to_owned(),
         project: Some("p1".to_owned()),
-        lead: "a1".to_owned(),
+        lead: Some("a1".to_owned()),
         members: vec!["a2".to_owned()],
         created_at: 2,
     });

@@ -5,9 +5,14 @@
 /// The `format` key of every export file.
 pub const FORMAT_NAME: &str = "office-harness-office";
 
-/// The version this build writes and reads. A change to the carried set
-/// raises it (the reader refuses a newer version).
+/// The version this build writes for an office that an older build can also
+/// read. A change to the carried set raises it (the reader refuses a newer
+/// version).
 pub const FORMAT_VERSION: u32 = 1;
+
+/// The version of a file that holds a team without a lead (0098). The writer
+/// uses it only then, so every other file stays readable by older builds.
+pub const TEAM_WITHOUT_LEAD_VERSION: u32 = 2;
 
 /// The largest file, 32 MiB. The desktop core keeps its own copy in the wire
 /// crate because it may not depend on a module crate; a host test compares both.
