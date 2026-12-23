@@ -10,8 +10,8 @@ use agent_domain::value_objects::{
     AgentCommand, DisplayName, OfficeAdditions, SessionId, TaskSessionId,
 };
 use agent_infrastructure::persistence::{
-    AgentRepository, MachineRepository, SCRIPTS, SessionNameRepository, SessionRepository,
-    SharedConnection, TaskRepository,
+    AgentRepository, BriefingTextRepository, MachineRepository, SCRIPTS, SessionNameRepository,
+    SessionRepository, SharedConnection, TaskRepository,
 };
 use kernel::{AgentId, Timestamp};
 use rusqlite::Connection;
@@ -23,6 +23,7 @@ struct Office {
     sessions: SessionRepository,
     tasks: TaskRepository,
     names: SessionNameRepository,
+    texts: BriefingTextRepository,
 }
 
 fn new_office() -> Office {
@@ -51,7 +52,8 @@ fn new_office() -> Office {
         agent,
         sessions: SessionRepository::new(connection.clone()),
         tasks: TaskRepository::new(connection.clone()),
-        names: SessionNameRepository::new(connection),
+        names: SessionNameRepository::new(connection.clone()),
+        texts: BriefingTextRepository::new(connection),
     }
 }
 
@@ -197,4 +199,33 @@ fn a_change_of_another_field_keeps_the_giver_and_a_formed_name_drops_it() {
         .change_task_session(task_session.id, &mut { formed })
         .expect("changed");
     assert!(!office.name_of(run).is_named_by_person);
+}
+
+/// 0102/FR-008: the CLI keeps the old text, so the new one is not in it.
+#[test]
+fn a_replaced_value_changes_the_names_of_plain_and_of_task_sessions() {
+    let office = new_office();
+    let plain = office.run(None);
+    let task = office.run(None);
+    let _ = office.task_session(task);
+    let untouched = office.run(None);
+    office.rename(untouched, "Fix login");
+    for run in [plain, task] {
+        office.rename(run, "Use hunter2");
+        assert!(office.names.mark_in_cli(run, "Use hunter2").expect("mark"));
+    }
+
+    let changed = office
+        .texts
+        .replace_all(&|text| text.replace("hunter2", "[secret TOKEN]"))
+        .expect("replaced");
+
+    assert_eq!(changed.session_names, [office.agent.id]);
+    assert_eq!(changed.count(), 1);
+    for run in [plain, task] {
+        let stored = office.name_of(run);
+        assert_eq!(stored.name.as_deref(), Some("Use [secret TOKEN]"));
+        assert!(!stored.is_in_cli && stored.is_named_by_person);
+    }
+    assert_eq!(office.name_of(untouched).name.as_deref(), Some("Fix login"));
 }

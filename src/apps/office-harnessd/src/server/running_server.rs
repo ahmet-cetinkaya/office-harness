@@ -725,6 +725,7 @@ impl Server {
         ))
         .with_sweep_gate(sweep_gate.clone())
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
+        .with_session_names(services.hierarchy.session_names.clone())
         .with_temps(temp_hooks.clone())
         .with_hook_sessions(services.terminal.hook_sessions.clone())
         .with_keep_awake_states(keep_awake_states.clone())
@@ -797,6 +798,7 @@ impl Server {
             archive_guard: archive_guard(services),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
+            session_names: services.hierarchy.session_names.clone(),
             notification: notification_gateway(services),
             answer: answer_gateway(services, log, context.clone()),
             references: references_gateway(services, log, context.clone()),

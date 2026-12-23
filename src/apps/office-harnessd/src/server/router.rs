@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use axum::Json;
 use axum::Router;
@@ -15,16 +16,22 @@ use axum::routing::{get, post};
 use kernel::AgentId;
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
+use tokio::time::timeout;
 use wire::{HEALTH_PATH, MAX_FRAME_BYTES, MAX_HOOK_REPORT_BYTES, PROTOCOL_VERSION, WS_PATH};
 
 use super::agent_call::journal_refusal;
 use super::archive_guard::archived_reason;
 use super::connection::serve_connection;
+use super::hook_requests::{PROMPT_EVENT, is_main_prompt};
 use super::server_state::ServerState;
 use super::upgrade_check::check_upgrade;
 
 /// The route of a status-hook report; the session id is the path parameter.
 const HOOK_ROUTE: &str = "/v1/hook/{session}";
+
+/// How long the answer to a prompt report waits for the name of the session,
+/// so that the CLI goes on within the 2 seconds of 0024/FR-006.
+const TITLE_READ_LIMIT: Duration = Duration::from_secs(1);
 
 const BEARER_PREFIX: &str = "Bearer ";
 
@@ -77,22 +84,56 @@ async fn upgrade(
 /// A status-hook report of a `claude` session (0024). The answer is an empty
 /// `200` for a report taken and one empty `404` for every refusal, so the
 /// CLI reads no decision from it and a caller cannot tell a wrong secret from
-/// an unknown or ended session (FR-005, FR-008).
+/// an unknown or ended session (FR-005, FR-008). Only the answer to a prompt
+/// report can hold one thing, the new name of its session (0102/FR-007).
 async fn hook_report(
     State(state): State<ServerState>,
     Path(session): Path<String>,
     headers: HeaderMap,
     body: Body,
-) -> StatusCode {
-    if take_hook_report(&state, &session, &headers, body)
-        .await
-        .is_some()
-    {
-        return StatusCode::OK;
+) -> Response {
+    let Some(taken) = take_hook_report(&state, &session, &headers, body).await else {
+        // The line names no session, secret, or body.
+        state.log.refusal("a status hook report was refused");
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !taken.is_main_prompt {
+        return StatusCode::OK.into_response();
     }
-    // The line names no session, secret, or body.
-    state.log.refusal("a status hook report was refused");
-    StatusCode::NOT_FOUND
+    match new_session_name(&state, taken.agent_id, &session).await {
+        Some(name) => Json(session_title_answer(&name)).into_response(),
+        None => StatusCode::OK.into_response(),
+    }
+}
+
+/// A report that passed every check.
+struct TakenReport {
+    agent_id: AgentId,
+    is_main_prompt: bool,
+}
+
+/// The name that waits for this prompt report. A database that is busy gives
+/// none, and the name waits for the next one.
+async fn new_session_name(state: &ServerState, agent_id: AgentId, session: &str) -> Option<String> {
+    if !state.session_names.has_title_for(agent_id, session) {
+        return None;
+    }
+    let (names, asked) = (state.session_names.clone(), session.to_owned());
+    let read = spawn_blocking(move || names.title_for(agent_id, &asked));
+    let name = timeout(TITLE_READ_LIMIT, read).await.ok()?.ok()??;
+    state
+        .session_names
+        .title_answered(agent_id, session, name.clone());
+    Some(name)
+}
+
+fn session_title_answer(name: &str) -> Value {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": PROMPT_EVENT,
+            "sessionTitle": name,
+        }
+    })
 }
 
 /// The checks of a report in the order of their cost: the headers, the
@@ -103,7 +144,7 @@ async fn take_hook_report(
     session: &str,
     headers: &HeaderMap,
     body: Body,
-) -> Option<()> {
+) -> Option<TakenReport> {
     check_upgrade(headers, state.port).ok()?;
     let is_json = headers
         .get(CONTENT_TYPE)
@@ -128,7 +169,10 @@ async fn take_hook_report(
     }
     let bytes = to_bytes(body, MAX_HOOK_REPORT_BYTES).await.ok()?;
     state.hooks.deliver(agent_id, session, &bytes);
-    Some(())
+    Some(TakenReport {
+        agent_id,
+        is_main_prompt: is_main_prompt(&bytes),
+    })
 }
 
 /// A report in the name of an archived agent changes nothing and is recorded

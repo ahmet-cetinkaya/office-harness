@@ -8,14 +8,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use agent_application::commands::start_task_session::TitlePlace;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AgentStore, Clock, Presence, SessionPresence, SessionStore, TaskStore,
 };
-use agent_application::common::models::AgentAction;
+use agent_application::common::models::{AgentAction, TitlePlace};
 use agent_domain::entities::TaskSession;
 use agent_domain::value_objects::{SessionId, TaskSessionId};
 use kernel::{Actor, AgentId};
@@ -25,12 +24,12 @@ use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
 const NAMED_AFTER_SUBMIT: &str = "named after the submit";
-const NAMED_IN_CLI: &str = "named in the CLI";
-const KEPT_IN_OFFICE: &str = "name kept in the office";
+pub(super) const NAMED_IN_CLI: &str = "named in the CLI";
+pub(super) const KEPT_IN_OFFICE: &str = "name kept in the office";
 /// The check never writes what the CLI shows: a title that the CLI made
 /// itself can come from the prompt.
-const OTHER_TITLE: &str = "the CLI shows another title";
-const NO_TITLE: &str = "the CLI shows no title";
+pub(super) const OTHER_TITLE: &str = "the CLI shows another title";
+pub(super) const NO_TITLE: &str = "the CLI shows no title";
 const NOT_SHOWN_IN_TIME: &str = "the CLI did not show the name within the time limit";
 /// How long the CLI has to show the name after the submit (FR-007).
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -93,7 +92,19 @@ impl TaskSessionStores {
         failure: Option<&str>,
         detail: &str,
     ) {
-        let _actor = Self::sender_scope(sender);
+        self.record_as(Actor::Agent(sender), agents, action, failure, detail);
+    }
+
+    /// As `record`, for any actor.
+    pub(super) fn record_as(
+        &self,
+        actor: Actor,
+        agents: &[AgentId],
+        action: AgentAction,
+        failure: Option<&str>,
+        detail: &str,
+    ) {
+        let _actor = ActorScope::enter(actor);
         drop(take_recorded_events());
         for agent_id in agents {
             if let Err(error) =
@@ -185,6 +196,17 @@ pub const STORED_SESSION_POLL: Duration = Duration::from_millis(500);
 pub const STORED_SESSION_LIMIT: Duration = Duration::from_secs(10);
 
 impl TaskSessionStores {
+    /// `check` with the name that the task session has now: a rename that came
+    /// before the submit counts (0102).
+    pub(super) fn with_current_name(&self, mut check: NameCheck) -> NameCheck {
+        match self.tasks.find_task_session(check.task_session_id) {
+            Ok(Some(task_session)) => check.expected = task_session.session_name,
+            Ok(None) => {}
+            Err(error) => self.report(&error.to_string()),
+        }
+        check
+    }
+
     /// Settles the name of a task session by the stored session of its CLI:
     /// the name counts as shown when the CLI stores the session within the
     /// limit (0053 D10).
@@ -274,7 +296,8 @@ impl TaskNameChecks {
         }
     }
 
-    /// Drops the check of a task session that will get no submit.
+    /// Drops the check of a task session that will get no submit, or that was
+    /// renamed since (0102).
     pub(super) fn forget(&self, agent_id: AgentId, task_session_id: TaskSessionId) {
         let mut waiting = self.waiting();
         if waiting

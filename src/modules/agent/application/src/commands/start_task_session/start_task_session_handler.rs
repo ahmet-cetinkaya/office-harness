@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_domain::entities::{Agent, Session, TaskSession};
@@ -12,11 +11,10 @@ use crate::common::command_line::split_command;
 use crate::common::continuation::{adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
-    AgentStore, CliAdapter, CliAdapters, Clock, PresenceQuery, ProjectStore, SessionStore,
-    TaskStore, TitleQuery,
+    AgentStore, CliAdapter, CliAdapters, Clock, ProjectStore, SessionStore, TaskStore,
 };
 use crate::common::lookup::{refuse_archived, require_agent};
-use crate::common::models::{AgentAction, SessionNaming};
+use crate::common::models::{AgentAction, SessionNaming, TitlePlace};
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
 use crate::common::start_checks_scope::StartChecksScope;
@@ -85,45 +83,6 @@ pub enum NameStep {
     /// stored session where it runs (`pi`, 0053 D10). Only a start that
     /// passed a name has this step.
     StoredSession(TitlePlace),
-}
-
-/// The launch of a task run, kept for its name step (0052 D11, A2; 0053
-/// D10).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TitlePlace {
-    pub program: String,
-    pub fixed_arguments: Vec<String>,
-    /// The flags of the office additions.
-    pub flags: Vec<String>,
-    pub working_folder: PathBuf,
-    pub environment: Vec<(String, String)>,
-}
-
-impl TitlePlace {
-    /// The question that asks the CLI whether it stores `cli_session_id`.
-    #[must_use]
-    pub fn presence_query<'a>(&'a self, cli_session_id: &'a str) -> PresenceQuery<'a> {
-        PresenceQuery {
-            program: &self.program,
-            fixed_arguments: &self.fixed_arguments,
-            flags: &self.flags,
-            cli_session_id,
-            working_folder: &self.working_folder,
-            environment: &self.environment,
-        }
-    }
-
-    #[must_use]
-    pub fn query<'a>(&'a self, cli_session_id: &'a str, title: &'a str) -> TitleQuery<'a> {
-        TitleQuery {
-            program: &self.program,
-            fixed_arguments: &self.fixed_arguments,
-            cli_session_id,
-            title,
-            working_folder: &self.working_folder,
-            environment: &self.environment,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

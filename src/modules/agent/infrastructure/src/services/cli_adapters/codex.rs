@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::{CliAdapter, SessionTracking};
 use agent_application::common::models::{
-    SessionCommand, SessionPlan, SignIn, StatusCommand, StatusHookStyle, TrackingRequest,
+    RenameWay, SessionCommand, SessionPlan, SignIn, StatusCommand, StatusHookStyle, TrackingRequest,
 };
 
 use super::codex_sessions::{
@@ -27,6 +27,9 @@ const SIGN_IN: SignIn = SignIn {
     }),
     screen_words: &["sign in with chatgpt", "provide your own api key"],
 };
+
+/// Without a name after it, the command opens a dialog (0102 research).
+const RENAME_COMMAND: &str = "/rename ";
 
 const OWN_HOOK_OPTIONS_REASON: &str = "the command sets its own codex hook options";
 const NO_INTERACTIVE_SCREEN_REASON: &str = "the command runs codex without its interactive screen";
@@ -231,6 +234,12 @@ impl CliAdapter for CodexAdapter {
             self.timing,
             &self.pending,
         )))
+    }
+
+    fn rename_way(&self) -> RenameWay {
+        RenameWay::Typed {
+            command: RENAME_COMMAND,
+        }
     }
 
     fn sign_in(&self) -> SignIn {

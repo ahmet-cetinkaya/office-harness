@@ -16,6 +16,7 @@ mod session_process;
 mod session_view;
 mod sign_in;
 mod start_terminal;
+mod title_place;
 
 pub use additions_view::AdditionsView;
 pub use agent_action::{AgentAction, AgentActionEntry, AnswerEvent, entries_lost_detail};
@@ -31,7 +32,7 @@ pub use file_view::{
 pub use given_briefing::{BriefingSource, GivenBriefing};
 pub use office_action_entry::OfficeActionEntry;
 pub use session_command::{
-    SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
+    RenameWay, SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
 };
 pub use session_line::{SessionLine, TaskSessionLine};
 pub use session_name::{SessionNameChange, SessionNameWrite, StoredSessionName};
@@ -43,3 +44,4 @@ pub use sign_in::{SignIn, StatusCommand, StatusRun, StatusRunResult, UNSAFE_BATC
 pub use start_terminal::{
     PrepareLaunch, PreparedLaunch, StartTerminal, StatusHookStyle, StatusHooksRequest,
 };
+pub use title_place::TitlePlace;

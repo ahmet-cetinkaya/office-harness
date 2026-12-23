@@ -27,14 +27,15 @@ use crate::common::hook_options_gate::{
 };
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters, Clock,
-    FailureReporter, Presence, PresenceQuery, ProjectStore, SessionKeys, SessionPresence,
-    SessionStore, SessionTracking, SettingsStore, StatusCommandRunner, TerminalHost,
+    ContinueNames, FailureReporter, Presence, PresenceQuery, ProjectStore, SessionKeys,
+    SessionPresence, SessionStore, SessionTracking, SettingsStore, StatusCommandRunner,
+    TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
     AgentAction, BriefingSource, GivenBriefing, PrepareLaunch, PreparedLaunch, SessionCommand,
-    SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TrackedSession,
+    SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace, TrackedSession,
     TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
@@ -113,6 +114,9 @@ pub struct SessionLauncher {
     /// only checks sign-in.
     briefing_queue: Option<Arc<dyn BriefingQueue>>,
     journal: ActionJournal,
+    /// The names that a continue passes; none in a launcher that only checks
+    /// sign-in.
+    continue_names: Option<Arc<dyn ContinueNames>>,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
 }
@@ -360,6 +364,7 @@ impl SessionLauncher {
             processes: services.processes,
             session_keys: services.session_keys,
             briefing_queue: None,
+            continue_names: None,
             held_tracking: Arc::default(),
         }
     }
@@ -369,6 +374,14 @@ impl SessionLauncher {
     #[must_use]
     pub fn with_briefing_queue(mut self, queue: Arc<dyn BriefingQueue>) -> Self {
         self.briefing_queue = Some(queue);
+        self
+    }
+
+    /// Passes the name of a renamed session when a continue starts it and the
+    /// CLI does not show the name yet (0102 D5c).
+    #[must_use]
+    pub fn with_continue_names(mut self, names: Arc<dyn ContinueNames>) -> Self {
+        self.continue_names = Some(names);
         self
     }
 
@@ -496,28 +509,49 @@ impl SessionLauncher {
         if !matches!(decision, Ok(VersionDecision::Supported)) {
             return None;
         }
-        let (program, fixed_arguments) = split_command(&agent.command).ok()?;
+        let place = self.place_in(agent, folder, &additions).ok()?;
+        let query = place.presence_query(cli_session_id);
+        let presence = self.presence.check(&query);
+        Some(PresenceScope::enter(agent.id, &query, presence))
+    }
+
+    /// Where the CLI of `agent` runs, to read or set the name of its session
+    /// (0102 D6). It starts nothing.
+    ///
+    /// # Errors
+    /// As `prepare`, for the folder, the command, and the environment.
+    pub fn place_of(&self, agent: &Agent) -> Result<TitlePlace, ApplicationError> {
+        let folder = self.existing_working_folder(agent)?;
+        let additions = self.used_additions(agent, &LaunchKind::NewTask)?;
+        self.place_in(agent, &folder, &additions)
+    }
+
+    fn place_in(
+        &self,
+        agent: &Agent,
+        folder: &Path,
+        additions: &OfficeAdditions,
+    ) -> Result<TitlePlace, ApplicationError> {
+        let (program, fixed_arguments) = split_command(&agent.command)?;
         let launch = self
             .terminals
             .prepare(&PrepareLaunch {
                 program,
                 working_folder: folder.to_path_buf(),
-                environment_additions: environment_pairs(&additions),
+                environment_additions: environment_pairs(additions),
                 agent_id: agent.id,
                 session_id: SessionId::generate(),
                 status_hooks: StatusHooksRequest::Unsupported,
                 wants_name_option: false,
             })
-            .ok()?;
-        let place = LaunchPlace {
-            program: &launch.program,
-            working_folder: folder,
-            environment: &launch.environment,
-            flags: additions.flags(),
-        };
-        let query = place.presence_query(&fixed_arguments, cli_session_id);
-        let presence = self.presence.check(&query);
-        Some(PresenceScope::enter(agent.id, &query, presence))
+            .map_err(host_failure)?;
+        Ok(TitlePlace {
+            program: launch.program,
+            fixed_arguments,
+            flags: additions.flags().to_vec(),
+            working_folder: folder.to_path_buf(),
+            environment: launch.environment,
+        })
     }
 
     /// Whether the CLI still stores the session that `prepared` continues:
@@ -675,6 +709,11 @@ impl SessionLauncher {
         let mut outcome = self.begin_terminal(agent, kind, session, &launch, tracking)?;
         outcome.sign_in_note = sign_in_note;
         outcome.named_at_start = outcome.failure.is_none() && launch.named_at_start;
+        if let (LaunchKind::Continue { .. }, true, Some(names)) =
+            (kind, outcome.named_at_start, &self.continue_names)
+        {
+            names.given(agent.id, outcome.session.id);
+        }
         if outcome.failure.is_none() {
             outcome
                 .briefing_to_queue
@@ -799,7 +838,7 @@ impl SessionLauncher {
         } else {
             adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?
         };
-        let name = name_at_start(&*adapter, kind);
+        let name = self.name_at_start(&*adapter, kind);
         let mut launch = self
             .terminals
             .prepare(&PrepareLaunch {
@@ -851,7 +890,7 @@ impl SessionLauncher {
             // A task run types its startup prompt with the task (0052 D7).
             startup_prompt: additions.startup_prompt().filter(|_| !is_task_session),
             proposed_cli_session_id: &proposed_cli_session_id,
-            session_name: name.filter(|_| launch.takes_name_option),
+            session_name: name.as_deref().filter(|_| launch.takes_name_option),
             briefing_arguments: &briefing.arguments,
         };
         let unchecked = launch.clone();
@@ -1337,6 +1376,22 @@ impl SessionLauncher {
         }
     }
 
+    /// The session name that a start passes as an option, for a CLI that takes
+    /// one: the name of a task run (0052 D2), or the one that a continued
+    /// session got since (0102 D5c).
+    fn name_at_start(&self, adapter: &dyn CliAdapter, kind: &LaunchKind<'_>) -> Option<String> {
+        if !adapter.session_naming().is_start_option() {
+            return None;
+        }
+        match kind {
+            LaunchKind::NewTask => None,
+            LaunchKind::Continue { from, .. } => {
+                self.continue_names.as_ref()?.name_to_give(from.id)
+            }
+            LaunchKind::TaskSession { session_name, .. } => Some(session_name.as_str().to_owned()),
+        }
+    }
+
     fn existing_working_folder(&self, agent: &Agent) -> Result<PathBuf, ApplicationError> {
         if let Some(worktree) = &agent.worktree {
             require_linked_worktree(worktree)?;
@@ -1519,17 +1574,6 @@ fn session_command(
                     "the agent's command does not support continuing a session".to_owned(),
                 )),
             }),
-    }
-}
-
-/// The session name that a task run passes as a start option, for a CLI that
-/// takes one (0052 D2).
-fn name_at_start<'a>(adapter: &dyn CliAdapter, kind: &LaunchKind<'a>) -> Option<&'a str> {
-    match (kind, adapter.session_naming()) {
-        (LaunchKind::TaskSession { session_name, .. }, naming) if naming.is_start_option() => {
-            Some(session_name.as_str())
-        }
-        _ => None,
     }
 }
 

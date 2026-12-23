@@ -23,6 +23,14 @@ pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 /// when its terminal does not run.
 pub type ScreenQuestionReader = Box<dyn Fn(AgentId) -> Option<ScreenQuestion> + Send + Sync>;
 
+/// How often a text shows at an agent's input line now, or `None` when its
+/// terminal does not run.
+pub type ShownTextCounter = Box<dyn Fn(AgentId, &str) -> Option<usize> + Send + Sync>;
+
+/// How long a name command must be gone from the screen before its line counts
+/// as clear, so that a redraw does not pass for one (0102/FR-003).
+const LINE_CLEAR_AFTER: Duration = Duration::from_secs(1);
+
 /// Which of the person's holds keeps directives out of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectiveHold {
@@ -60,9 +68,49 @@ struct Answer {
     line_without_keys: InputDraft,
 }
 
+/// A name command that the office could not remove from the input line of
+/// `run`, because the person was there or the line kept it (0102/FR-003).
+#[derive(Debug, Clone)]
+pub struct LeftCommand {
+    run: RunId,
+    text: String,
+    /// How often the text showed before the office typed it.
+    shown_before: usize,
+    /// The screen showed the command, so its absence means something.
+    has_shown: bool,
+    gone_since: Option<Instant>,
+}
+
+impl LeftCommand {
+    #[must_use]
+    pub fn new(run: RunId, text: String, shown_before: usize, has_shown: bool) -> Self {
+        Self {
+            run,
+            text,
+            shown_before,
+            has_shown,
+            gone_since: None,
+        }
+    }
+
+    /// Reads the screen once more. True once the line is clear of the command.
+    fn is_gone(&mut self, times_shown: usize, now: Instant) -> bool {
+        if times_shown > self.shown_before {
+            self.has_shown = true;
+            self.gone_since = None;
+            return false;
+        }
+        self.has_shown
+            && now.duration_since(*self.gone_since.get_or_insert(now)) >= LINE_CLEAR_AFTER
+    }
+}
+
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
+    /// When a person last did anything there, a click too; the terminal's
+    /// own replies to the program's queries do not count.
+    last_person_action: Option<Instant>,
     /// When a person last typed or pasted; the terminal's own replies to
     /// the program's queries do not count.
     last_person_typing: Option<Instant>,
@@ -74,6 +122,8 @@ struct TerminalInput {
     /// The run into which the office typed text without Enter that waits
     /// for the person: a startup prompt or an unsubmitted directive.
     pending_office_text: Option<RunId>,
+    /// A name command that stays at the input line until the line is clear.
+    left_command: Option<LeftCommand>,
     /// When the office last typed a directive in (0019 A5).
     last_directive: Option<Instant>,
 }
@@ -93,6 +143,8 @@ pub struct PersonInput {
     hooks: Option<HookSessions>,
     /// Reads the question on an agent's screen (0094).
     screen_questions: Option<Arc<ScreenQuestionReader>>,
+    /// Looks for a left name command (0102).
+    shown_texts: Option<Arc<ShownTextCounter>>,
 }
 
 impl PersonInput {
@@ -117,6 +169,14 @@ impl PersonInput {
     #[must_use]
     pub fn with_screen_questions(mut self, reader: ScreenQuestionReader) -> Self {
         self.screen_questions = Some(Arc::new(reader));
+        self
+    }
+
+    /// Looks with `counter` whether a name command that the office left at an
+    /// input line is still there.
+    #[must_use]
+    pub fn with_shown_texts(mut self, counter: ShownTextCounter) -> Self {
+        self.shown_texts = Some(Arc::new(counter));
         self
     }
 
@@ -240,6 +300,9 @@ impl PersonInput {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
+            if !without_terminal_reports(bytes).is_empty() {
+                terminal.last_person_action = Some(at);
+            }
             let office_text_waited = terminal.pending_office_text.is_some();
             if typed_by_person {
                 terminal.last_person_typing = Some(at);
@@ -318,6 +381,52 @@ impl PersonInput {
         }
     }
 
+    /// Runs `write`, which sends keys of the office, only when the person did
+    /// nothing in the terminal at or after `since`. Both are one step: a key
+    /// of the person that comes now reaches the terminal after those keys
+    /// (0102 D5a).
+    pub fn write_unless_person_acted<T>(
+        &self,
+        agent_id: AgentId,
+        since: Instant,
+        write: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let terminals = self.locked();
+        let acted = terminals
+            .get(&agent_id)
+            .and_then(|terminal| terminal.last_person_action)
+            .is_some_and(|at| at >= since);
+        (!acted).then(write)
+    }
+
+    /// The office leaves a name command at the input line. It holds directives
+    /// until the person sends or clears the line, or until the screen showed
+    /// the command and shows it no more (0102/FR-003).
+    pub fn name_command_left(&self, agent_id: AgentId, command: LeftCommand) {
+        self.locked().entry(agent_id).or_default().left_command = Some(command);
+    }
+
+    /// Ends the wait of a left name command that the screen shows no more.
+    /// Nothing tells of that, so each reader calls this first. The screen is
+    /// read outside the lock.
+    fn settle_left_command(&self, agent_id: AgentId, now: Instant) {
+        let left = self
+            .locked()
+            .get(&agent_id)
+            .and_then(|terminal| terminal.left_command.clone());
+        let (Some(left), Some(counter)) = (left, &self.shown_texts) else {
+            return;
+        };
+        let Some(times_shown) = counter(agent_id, &left.text) else {
+            return;
+        };
+        if let Some(terminal) = self.locked().get_mut(&agent_id) {
+            terminal
+                .left_command
+                .take_if(|command| command.is_gone(times_shown, now));
+        }
+    }
+
     /// True when, since the agent's session started, no person's input
     /// reached its terminal and the office typed no directive into it. Office
     /// text that waits there (the startup prompt) is not input: a task joins
@@ -325,7 +434,9 @@ impl PersonInput {
     #[must_use]
     pub fn had_no_input(&self, agent_id: AgentId) -> bool {
         self.locked().get(&agent_id).is_none_or(|terminal| {
-            terminal.last_input.is_none() && terminal.last_directive.is_none()
+            terminal.last_input.is_none()
+                && terminal.last_directive.is_none()
+                && terminal.left_command.is_none()
         })
     }
 
@@ -336,7 +447,9 @@ impl PersonInput {
     #[must_use]
     pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
         self.locked().get(&agent_id).is_none_or(|terminal| {
-            terminal.last_person_typing.is_none() && terminal.last_directive.is_none()
+            terminal.last_person_typing.is_none()
+                && terminal.last_directive.is_none()
+                && terminal.left_command.is_none()
         })
     }
 
@@ -375,6 +488,7 @@ impl PersonInput {
         now: Instant,
     ) -> Option<DirectiveHold> {
         self.settle_answer(agent_id);
+        self.settle_left_command(agent_id, now);
         let terminals = self.locked();
         let terminal = terminals.get(&agent_id)?;
         if terminal
@@ -397,6 +511,7 @@ impl PersonInput {
     #[must_use]
     pub fn holds_text(&self, agent_id: AgentId, current_run: Option<RunId>) -> bool {
         self.settle_answer(agent_id);
+        self.settle_left_command(agent_id, Instant::now());
         self.locked()
             .get(&agent_id)
             .is_some_and(|terminal| terminal.has_waiting_text(current_run))
@@ -419,6 +534,10 @@ impl PersonInput {
 /// same bytes, so the hold only ends later for it), and the answers to the
 /// kitty keyboard query and the color scheme report that Pi asks for.
 fn is_person_input(bytes: &[u8]) -> bool {
+    is_typing(&without_terminal_reports(bytes))
+}
+
+fn without_terminal_reports(bytes: &[u8]) -> Vec<u8> {
     let mut kept = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
@@ -429,7 +548,7 @@ fn is_person_input(bytes: &[u8]) -> bool {
             index += 1;
         }
     }
-    is_typing(&kept)
+    kept
 }
 
 /// The length of the report at the start of `input`: `ESC [ row ; column R`,
@@ -469,7 +588,12 @@ impl TerminalInput {
         } else if let Some(answer) = &mut self.answer {
             let _ = answer.line_without_keys.feed(bytes);
         }
-        self.draft.feed(bytes)
+        let line_ends = self.draft.line_ends();
+        let sent = self.draft.feed(bytes);
+        if self.draft.line_ends() > line_ends {
+            self.left_command = None;
+        }
+        sent
     }
 
     fn end_question(&mut self, question: Question) {
@@ -481,7 +605,8 @@ impl TerminalInput {
 
     /// Office text from an older run is ignored.
     fn office_text_waits(&self, current_run: Option<RunId>) -> bool {
-        self.pending_office_text.is_some() && self.pending_office_text == current_run
+        let left_in = self.left_command.as_ref().map(|command| command.run);
+        current_run.is_some() && (self.pending_office_text == current_run || left_in == current_run)
     }
 
     fn has_waiting_text(&self, current_run: Option<RunId>) -> bool {

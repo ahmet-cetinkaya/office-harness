@@ -36,10 +36,10 @@ use agent_application::common::cli_check::CliCheck;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CheckHost, CliAdapters, Clock,
-    FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
-    LateProjectTeams, OfficeActionRecorder, ProjectStore, SessionKeys, SessionNameStore,
-    SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
-    TerminalHost, WorktreeManager,
+    ContinueNames, FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
+    LateContinueNames, LateProjectTeams, OfficeActionRecorder, ProjectStore, SessionKeys,
+    SessionNameStore, SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner,
+    TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -146,6 +146,11 @@ pub struct AgentServices {
     /// Held by every writer of a briefing text and by every change of a
     /// secret (0096); the host connects the secret store to it later.
     pub briefing_texts: BriefingTextGate,
+    pub session_names: Arc<dyn SessionNameStore>,
+    pub adapters: Arc<dyn CliAdapters>,
+    /// The names that a continue passes (0102 D5c); the host connects them
+    /// after the directive queue is built.
+    pub continue_names: Arc<LateContinueNames>,
 }
 
 /// The stores and services that the use cases share.
@@ -174,6 +179,7 @@ struct Wiring {
     /// built.
     briefings: Arc<LateBriefings>,
     briefing_queue: Arc<LateBriefingQueue>,
+    continue_names: Arc<LateContinueNames>,
     status_options: StatusOptionsOffer,
     redactor: Arc<dyn TextRedactor>,
     briefing_texts: BriefingTextGate,
@@ -294,6 +300,7 @@ pub fn build_agent_services(
         presence,
         briefings: Arc::new(LateBriefings::default()),
         briefing_queue: Arc::new(LateBriefingQueue::default()),
+        continue_names: Arc::new(LateContinueNames::default()),
         status_options,
         redactor: Arc::clone(&terminal.redactor),
         briefing_texts,
@@ -328,13 +335,7 @@ pub fn build_agent_services(
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.clock),
         ),
-        interrupt_agents: InterruptAgentsHandler::new(
-            Arc::clone(&wiring.agents),
-            Arc::clone(&wiring.settings),
-            Arc::clone(&wiring.sessions),
-            Arc::clone(&wiring.terminals),
-            Arc::clone(&wiring.clock),
-        ),
+        interrupt_agents: interrupt_handler(&wiring),
         sessions: Arc::clone(&wiring.sessions),
         finished_temps: Arc::new(FinishedTempRepository::new(connection.clone())),
         tasks: Arc::clone(&wiring.tasks),
@@ -349,7 +350,20 @@ pub fn build_agent_services(
         project_teams,
         briefings: Arc::clone(&wiring.briefings),
         briefing_queue: Arc::clone(&wiring.briefing_queue),
+        session_names: Arc::clone(&wiring.session_names),
+        adapters: Arc::clone(&wiring.adapters),
+        continue_names: Arc::clone(&wiring.continue_names),
     }
+}
+
+fn interrupt_handler(wiring: &Wiring) -> InterruptAgentsHandler {
+    InterruptAgentsHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.settings),
+        Arc::clone(&wiring.sessions),
+        Arc::clone(&wiring.terminals),
+        Arc::clone(&wiring.clock),
+    )
 }
 
 /// The terminal host the agent use cases start and stop CLIs through.
@@ -414,6 +428,7 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
         },
     )
     .with_briefing_queue(Arc::clone(&wiring.briefing_queue) as Arc<dyn BriefingQueue>)
+    .with_continue_names(Arc::clone(&wiring.continue_names) as Arc<dyn ContinueNames>)
 }
 
 /// Keys that cannot be read leave every agent with no conversation, so no

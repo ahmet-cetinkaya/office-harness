@@ -14,7 +14,7 @@ use tokio::sync::{Semaphore, watch};
 
 use crate::bridges::{
     BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NeedsYouBridge,
-    NotificationBridge, ScheduleAgentSettings, StructureAgentSettings,
+    NotificationBridge, ScheduleAgentSettings, SessionNameGiver, StructureAgentSettings,
 };
 
 use super::agent_requests::AgentGateway;
@@ -78,6 +78,8 @@ pub struct ServerState {
     /// The status-hook reports of the `claude` sessions (0024). The route
     /// answers with the session secret, never with the office token.
     pub hooks: HookGateway,
+    /// The names that the answer to a prompt report carries (0102/FR-007).
+    pub session_names: SessionNameGiver,
     pub notification: NotificationGateway,
     /// The user's `needs_you.answer` request, routed ahead of the
     /// notification gateway (0055).

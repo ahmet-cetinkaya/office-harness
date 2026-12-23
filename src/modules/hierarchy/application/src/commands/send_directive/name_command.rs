@@ -5,6 +5,7 @@
 //! Each end of it that gives the CLI no name goes into the records of the
 //! asking agent and of the target.
 
+use hierarchy_domain::EntryId;
 use kernel::AgentId;
 
 use super::{NAME_NOT_SHOWN, RENAMED_AGAIN, SendDirectiveHandler, WaitingDirective};
@@ -20,7 +21,7 @@ impl SendDirectiveHandler {
     /// Queues the name command of the renamed session `run_id` of `target` in
     /// the place of an older one. `asker` is the agent that renamed it, `None`
     /// for the person. The caller has checked the rename, and that the target
-    /// runs.
+    /// runs. The answer names the entry.
     ///
     /// # Errors
     /// `Refused` when the queue is full or a server stop has begun; `Storage`
@@ -30,7 +31,7 @@ impl SendDirectiveHandler {
         target: AgentId,
         run_id: &str,
         asker: Option<AgentId>,
-    ) -> Result<(), HierarchyApplicationError> {
+    ) -> Result<EntryId, HierarchyApplicationError> {
         let (sender, sender_name) = asker.map_or_else(
             || (Sender::Person, String::new()),
             |asker| (Sender::Agent(asker), self.name_of(asker)),
@@ -40,11 +41,12 @@ impl SendDirectiveHandler {
             is_second_try: false,
         });
         let entry = self.entry(sender, sender_name, target, LISTED_TEXT, origin, false);
+        let entry_id = entry.entry_id;
         match self.queue.push_rename(entry) {
-            RenamePush::Added => Ok(()),
+            RenamePush::Added => Ok(entry_id),
             RenamePush::Replaced(replaced) => {
                 self.withdrawn_kept(&replaced, RENAMED_AGAIN);
-                Ok(())
+                Ok(entry_id)
             }
             RenamePush::Refused(refused) => Err(self.push_refusal(target, refused)),
         }

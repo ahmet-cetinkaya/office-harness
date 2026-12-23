@@ -365,6 +365,15 @@ impl HookSessions {
         self.notify(agent_id, Some(state));
     }
 
+    /// True while the hooks of the agent's CLI post the reports of its run, so
+    /// the office can answer them (0102/FR-007).
+    #[must_use]
+    pub fn posts_reports(&self, agent_id: AgentId) -> bool {
+        self.locked()
+            .get(&agent_id)
+            .is_some_and(|record| matches!(record.channel, StatusChannel::Hooks { .. }))
+    }
+
     /// The run of the agent posts its reports under `session`: a report of
     /// another session, such as a late one of the run before, is dropped.
     pub fn bind_hook_session(&self, agent_id: AgentId, session: &str) {

@@ -669,3 +669,106 @@ mod answer_key {
         assert_eq!(*lines.lock().expect("lock"), 0);
     }
 }
+
+const NAME_COMMAND: &str = "/rename Fix login";
+const FOCUS_REPORT: &[u8] = b"\x1b[I";
+
+/// An input whose screen shows the name command as often as `shown` says.
+fn input_with_screen(shown: &Arc<Mutex<usize>>) -> PersonInput {
+    let shown = Arc::clone(shown);
+    PersonInput::default()
+        .with_shown_texts(Box::new(move |_, _| Some(*shown.lock().expect("lock"))))
+}
+
+fn left(has_shown: bool) -> LeftCommand {
+    LeftCommand::new(RUN, NAME_COMMAND.to_owned(), 0, has_shown)
+}
+
+fn hold_after_the_pause(input: &PersonInput, now: Instant) -> Option<DirectiveHold> {
+    input.directive_hold_at(agent(), Some(RUN), now + PERSON_TYPING_PAUSE)
+}
+
+#[test]
+fn a_click_or_a_deleted_letter_does_not_end_the_hold_of_a_left_name_command() {
+    let shown = Arc::new(Mutex::new(1));
+    for keys in [FOCUS_REPORT, b"x\x7f"] {
+        let input = input_with_screen(&shown);
+        let now = Instant::now();
+        input.stamp_at(agent(), FOCUS_REPORT, now);
+        input.name_command_left(agent(), left(true));
+        input.stamp_at(agent(), keys, now);
+
+        assert_eq!(
+            hold_after_the_pause(&input, now),
+            Some(DirectiveHold::PendingOfficeText),
+            "{keys:?}"
+        );
+        assert!(input.holds_text(agent(), Some(RUN)));
+        assert!(!input.had_no_typing(agent()));
+    }
+}
+
+#[test]
+fn a_key_that_sends_or_clears_the_line_ends_the_hold_of_a_left_name_command() {
+    let shown = Arc::new(Mutex::new(1));
+    for key in [b"\r", b"\x03", b"\x15"] {
+        let input = input_with_screen(&shown);
+        let now = Instant::now();
+        input.name_command_left(agent(), left(true));
+        input.stamp_at(agent(), key, now);
+        assert_eq!(hold_after_the_pause(&input, now), None, "{key:?}");
+    }
+}
+
+#[test]
+fn a_left_name_command_that_is_gone_from_the_screen_for_a_while_holds_no_more() {
+    let shown = Arc::new(Mutex::new(1));
+    let input = input_with_screen(&shown);
+    let now = Instant::now();
+    input.name_command_left(agent(), left(false));
+    assert!(input.holds_directives_at(agent(), Some(RUN), now));
+
+    *shown.lock().expect("lock") = 0;
+    assert!(input.holds_directives_at(agent(), Some(RUN), now));
+    *shown.lock().expect("lock") = 1;
+    let redrawn = now + LINE_CLEAR_AFTER;
+    assert!(input.holds_directives_at(agent(), Some(RUN), redrawn));
+    *shown.lock().expect("lock") = 0;
+    assert!(input.holds_directives_at(agent(), Some(RUN), redrawn));
+    assert!(!input.holds_directives_at(agent(), Some(RUN), redrawn + LINE_CLEAR_AFTER));
+}
+
+#[test]
+fn a_left_name_command_that_never_showed_waits_for_the_person() {
+    let shown = Arc::new(Mutex::new(0));
+    let input = input_with_screen(&shown);
+    let now = Instant::now();
+    input.name_command_left(agent(), left(false));
+    for seconds in [0, 5, 500] {
+        assert!(input.holds_directives_at(agent(), Some(RUN), now + Duration::from_secs(seconds)));
+    }
+    assert!(!input.holds_directives_at(agent(), Some(NEWER_RUN), now));
+}
+
+#[test]
+fn the_office_writes_only_while_the_person_does_nothing() {
+    let input = PersonInput::default();
+    let pasted_at = Instant::now();
+    assert_eq!(
+        input.write_unless_person_acted(agent(), pasted_at, || "written"),
+        Some("written")
+    );
+    // An answer of the terminal to a query of the CLI is no action.
+    input.stamp_at(agent(), b"\x1b[12;4R", pasted_at);
+    assert!(
+        input
+            .write_unless_person_acted(agent(), pasted_at, || ())
+            .is_some()
+    );
+    input.stamp_at(agent(), FOCUS_REPORT, pasted_at);
+    assert!(
+        input
+            .write_unless_person_acted(agent(), pasted_at, || ())
+            .is_none()
+    );
+}

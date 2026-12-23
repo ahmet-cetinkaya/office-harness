@@ -17,7 +17,7 @@ pub use batch_script_rules::{
     is_batch_script,
 };
 pub use input_draft::{InputDraft, SentLine};
-pub use input_line::shows_typed_text;
+pub use input_line::{shows_typed_text, times_command_shows};
 pub use open_question::{QuestionMarkers, shows_open_question, shows_open_question_with};
 pub use program_status_scanner::ProgramStatusScanner;
 pub use query_scanner::{FoundQuery, QueryScanner};
