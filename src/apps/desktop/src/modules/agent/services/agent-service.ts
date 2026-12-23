@@ -199,6 +199,10 @@ export function createAgentService(client: CoreClient) {
       })) as Agent,
     listSessions: async (agentId: string) =>
       asList<Session>(await send("session.list", { agent_id: agentId })),
+    /** Names the current session; null clears the name of the person (0102). */
+    renameSession: async (agentId: string, name: string | null) => {
+      await send("session.rename", { agent_id: agentId, name });
+    },
     continueSession: async (sessionId: string) => {
       await send("session.continue", { session_id: sessionId });
     },

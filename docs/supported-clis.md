@@ -32,12 +32,22 @@ The model and the thinking level of an agent are options in its command, so each
 | OpenCode        | `--model <name>` | after the name, as in `--model provider/name#high`         |
 | Pi              | `--model <name>` | `--thinking <level>`, or after the name, as in `name:high` |
 
-The interactive program of OpenCode has no option for the model. The office takes `--model` out of the command line and passes the model in the environment variable `OPENCODE_CONFIG_CONTENT` for that run. It adds `--standalone`, because a background service of OpenCode that already runs ignores the variable.
+The interactive program of OpenCode has no option for the model. The office takes `--model` out of the command line and passes the model in the environment variable `OPENCODE_CONFIG_CONTENT` for that run.
 
 - When you set `OPENCODE_CONFIG_CONTENT` yourself, the office changes only its model for the run. When the value is not a JSON object, the agent does not start, and the reason names the variable.
 - A continued session of OpenCode keeps the model and the level that it began with. An agent of OpenCode's own configuration that has a model keeps that model.
-- The name of a task session stays in the office only, because no other process can reach a session with `--standalone`.
-- With `--server` in the command or the additions, the office adds no `--standalone`, and that server can ignore the model.
+- With `--server` in the command or the additions, that server can ignore the model.
+
+## OpenCode runs on a server of its own
+
+The office adds `--standalone` to every start and continue of an OpenCode agent, on all systems. The agent then works on a server of its own inside its session, not on the background service of OpenCode that you may run yourself. A session that you began through that service continues the same way.
+
+- The name of a task session and the new name of a renamed session still reach OpenCode. The open screen of a running agent can show the old name until you open the session again.
+- With `--server`, `--no-standalone`, or `--standalone=false` in the command or the additions, the office leaves your choice as it is. The work of that agent can then happen outside its session, so the office does not call the session hidden from agent file reads. The same holds for a command that starts a subcommand other than `run` or `mini`.
+- OpenCode must take `--standalone`: version 2.2.5 or newer (checked with 2.2.5 and 2.5.1). Older versions were not checked; when such an agent ends at its start, its terminal shows what OpenCode answered.
+- A `--` in the command puts the office's option where OpenCode reads no option, so such an agent is not called hidden.
+- The office knows OpenCode by the name of the program. A wrapper script, or the program under another name, gets no `--standalone`, and the office cannot tell where its work happens.
+- After an update of the office, restart the server once. Agents that started before keep running as they did until then.
 
 ## Model lists
 
@@ -115,7 +125,7 @@ An agent whose command runs `pi` (the program name, with no folder, extension, o
 What the office adds to a Pi start:
 
 - A new session starts with `--session-id <id>`, where the office chooses the id. A continue starts with the same option and the recorded id, never by name and never as "the latest session".
-- A new task session also gets `--name <name>` as a start option, so that Pi's own `/resume` list shows the task name. The office never types the name into the terminal.
+- A new task session also gets `--name <name>` as a start option, so that Pi's own `/resume` list shows the task name. A later rename uses a command (see [Session names](#session-names)).
 - One environment value, `PI_PROGRAM_STATUS=1`. Pi then writes its status reports into its terminal output, and the office reads only the state of each report (`working`, `blocked`, `done`, `error`, or `idle`). It drops the message of a report and keeps nothing of it. The status is `exact` from the first report, and a Pi question shows as `asks permission`. The session has no settings file and no secret.
 
 The office never passes `--approve` or any other option that trusts the project, answers a question, or turns off a tool, extension, skill, or context file. Pi asks its own questions (project trust, first-time setup, sign-in, the dialogs of extensions). While one shows, the office types nothing into the terminal: the startup prompt and the directives wait until you answer it. The startup prompt is pasted only after Pi turns bracketed paste on. When Pi does not do that within 30 seconds, the office types nothing, and the session note says so. Then you type the prompt yourself.
@@ -136,3 +146,20 @@ When the command already chooses its own session (`--session`, `--session-id`, `
 - A Pi session gets a file only after its first message, so a session with no input cannot be continued.
 
 **Windows.** Whether the Windows terminal layer passes Pi's status reports through depends on the Windows build, so the office decides at run time. On Windows a Pi run starts with the reports on. When no report arrives within one quiet period after the first output, the run stays `estimated` with the reason "no status report from pi arrived, so the status is estimated (on Windows the terminal layer may not pass them)", and the next start tries again. This README states no Windows test result yet.
+
+## Session names
+
+You, a CEO, or a team lead can rename the current session of an agent. The office has the new name at once and also gives it to the CLI:
+
+| CLI | How the CLI gets the name | When |
+|---|---|---|
+| `claude` | in the answer to its status hook, or as a start option when the session continues | with the next message, or at the next continue |
+| `codex` | the office types `/rename <name>` | when the agent waits for input |
+| `pi` | the office types `/name <name>` | when the agent waits for input |
+| `opencode` | a command of its own, outside the terminal | at once |
+| `gemini`, `agy`, any other command | not at all | the name stays in the office |
+
+- The typed command follows the rules of a directive: it waits while the agent works, while a question is open, and while you type. It is no task: the task line stays, and no notification follows.
+- The office types it only while the CLI has its paste mode on, and presses Enter only when the input line shows the whole command. If the line does not show it, the office removes the text and tries once more. If you type or click in that moment, the office leaves the line to you, and directives wait until you send or clear it.
+- The office then reads the name back from the session data of the CLI. Only the exact name counts. A session that the CLI has not stored yet, which is one without a first message, keeps its name in the office.
+- `claude` gets the name in the background only while the session runs with the settings file of the office, which the hook status setting adds.

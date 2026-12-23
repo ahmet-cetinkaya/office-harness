@@ -6,6 +6,7 @@ import type { Session } from "./agent";
 import {
   CANNOT_BE_REOPENED,
   cannotContinueText,
+  currentSession,
   NAME_NOT_IN_CLI,
   offersContinue,
   sessionAccessibleName,
@@ -53,10 +54,24 @@ describe("sessionLabel", () => {
     expect(sessionLabel(run())).toBeNull();
   });
 
+  test("is the name alone for a named session with no task", () => {
+    expect(sessionLabel(run({ session_name: "Fix login" }))).toBe("Fix login");
+  });
+
   test("shows a control character in the name as a visible symbol", () => {
     expect(sessionLabel(taskSession({ session_name: "a\u0007" }))).toBe(
       "a␇, task T-2",
     );
+  });
+});
+
+describe("currentSession", () => {
+  test("is the newest session that started", () => {
+    const failed = run({ id: "s3", exit_result: "spawn-error: no such file" });
+    const running = run({ id: "s2" });
+
+    expect(currentSession([failed, running, run()])).toBe(running);
+    expect(currentSession([failed])).toBeUndefined();
   });
 });
 

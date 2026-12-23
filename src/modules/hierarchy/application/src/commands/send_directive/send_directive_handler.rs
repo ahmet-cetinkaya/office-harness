@@ -28,9 +28,9 @@ use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
-    KeptRow, KeptRowKey, KeptStoreAlerts, PersonChange, Readiness, ReceiverWakes, Receiving,
-    ReferenceOutcomes, ReportJournal, ScheduledOutcome, ScheduledOutcomes, StartBriefing,
-    TaskRegistry, TaskSessionOpener, TempObjectives,
+    KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness, ReceiverWakes,
+    Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
+    StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives,
 };
 
 /// How an accepted entry reaches its receiver (0059/D5).
@@ -140,6 +140,24 @@ const SESSION_CHANGED: &str = "the agent started a new session";
 /// its text was typed and did not show at the input line (0055/FR-003,
 /// 0091/D12).
 const TYPED_NOT_SHOWN: &str = "the text did not show at the input line";
+
+/// The reason of a name command that a server end dropped (0102/FR-003).
+const SERVER_ENDED: &str = "the background server ended";
+
+/// The reason of a name command whose place a newer rename took.
+const RENAMED_AGAIN: &str = "replaced by a newer rename";
+
+/// The reason of a name command that did not show at the input line twice.
+const NAME_NOT_SHOWN: &str =
+    "the CLI did not show the name command; the office removed its text again";
+
+/// The reason of a name command that found the person at the line and could
+/// not wait again, because a newer rename waits or the queue has closed.
+const LINE_IN_USE: &str =
+    "the person was at the input line, and the name command could not wait again";
+
+/// The refusal of a name command to a host that types none.
+const NO_NAME_COMMANDS: &str = "this office types no name commands";
 
 /// The refusal of a second answer to one target (0055/FR-002).
 const ANSWER_WAITS: &str =
@@ -286,6 +304,7 @@ pub struct SendDirectiveHandler {
     answer_outcomes: Option<Arc<dyn AnswerOutcomes>>,
     reference_outcomes: Option<Arc<dyn ReferenceOutcomes>>,
     answer_sessions: Option<Arc<dyn AnswerSessions>>,
+    name_commands: Option<Arc<dyn NameCommands>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
     task_opener: Option<Arc<dyn TaskSessionOpener>>,
     temp_objectives: Option<Arc<dyn TempObjectives>>,
@@ -374,6 +393,7 @@ impl SendDirectiveHandler {
             answer_outcomes: None,
             reference_outcomes: None,
             answer_sessions: None,
+            name_commands: None,
             task_registry: None,
             task_opener: None,
             temp_objectives: None,
@@ -464,6 +484,14 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_answer_sessions(mut self, sessions: Arc<dyn AnswerSessions>) -> Self {
         self.answer_sessions = Some(sessions);
+        self
+    }
+
+    /// Types the name commands of renamed sessions (0102 D4). Without it
+    /// every name command is refused.
+    #[must_use]
+    pub fn with_name_commands(mut self, name_commands: Arc<dyn NameCommands>) -> Self {
+        self.name_commands = Some(name_commands);
         self
     }
 
@@ -1236,11 +1264,20 @@ impl SendDirectiveHandler {
         };
         entries
             .iter()
-            .filter_map(|entry| match self.recheck_against(entry, &snapshot.rows) {
+            .filter_map(|entry| match self.recheck_at_start(entry, &snapshot.rows) {
                 Recheck::Refused(reason) => Some((entry.clone(), reason)),
                 Recheck::Allowed | Recheck::Unreadable => None,
             })
             .collect()
+    }
+
+    /// `recheck_against` at a server start, which ends every name command:
+    /// the session it belongs to ended with the server (0102/FR-003).
+    fn recheck_at_start(&self, entry: &WaitingDirective, rows: &[TreeRow]) -> Recheck {
+        if entry.origin.rename().is_some() {
+            return Recheck::Refused(SERVER_ENDED.to_owned());
+        }
+        self.recheck_against(entry, rows)
     }
 
     /// Records an entry that `refused_at_start` named, after its row was
@@ -1350,6 +1387,7 @@ impl SendDirectiveHandler {
         if self.person_message_withdrawn(&entry, WITHDRAWN_BY_PERSON) {
             return Ok(());
         }
+        self.name_command_ended(&entry, WITHDRAWN_BY_PERSON);
         if !self.settled_withdrawn_by_person(&entry) {
             self.journal
                 .record_by_person(&entry, PersonChange::Withdrawn);
@@ -2031,6 +2069,10 @@ impl SendDirectiveHandler {
                     self.deliver_briefing_update(head);
                     return;
                 }
+                if head.origin.rename().is_some() {
+                    self.deliver_name_command(head);
+                    return;
+                }
                 // Not taken: the person withdrew or edited it, so it stays
                 // untyped.
                 if !self.queue.take_head(head) {
@@ -2270,9 +2312,16 @@ impl SendDirectiveHandler {
             || matches!(head.sender, Sender::Agent(sender) if archiving.contains(sender))
     }
 
-    /// Why the schedule that made a waiting directive no longer allows it, or
-    /// `None` (0035/FR-009).
+    /// Why the schedule that made a waiting directive no longer allows it
+    /// (0035/FR-009), or why the host no longer allows a name command (0102
+    /// D4), or `None`.
     fn owner_refusal(&self, head: &WaitingDirective) -> Option<String> {
+        if head.origin.rename().is_some() {
+            return self.name_commands.as_ref().map_or_else(
+                || Some(NO_NAME_COMMANDS.to_owned()),
+                |commands| commands.refusal(head),
+            );
+        }
         let Origin::Scheduled { run_id, .. } = head.origin else {
             return None;
         };
@@ -2296,7 +2345,7 @@ impl SendDirectiveHandler {
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate => None,
-            Origin::Directive | Origin::TaskDirective(_) => {
+            Origin::Directive | Origin::TaskDirective(_) | Origin::SessionRename(_) => {
                 check_descendant(rows, sender, head.target)
                     .err()
                     .map(|error| error.to_string())
@@ -2341,6 +2390,10 @@ impl SendDirectiveHandler {
         {
             return;
         }
+        if directive.origin.rename().is_some() {
+            self.withdrawn_kept(directive, reason);
+            return;
+        }
         if let Some(task) = directive.origin.task() {
             self.task_withdrawn(directive.target, task);
         }
@@ -2363,6 +2416,7 @@ impl SendDirectiveHandler {
         }
         self.journal
             .record_kept(directive, KeptChange::Withdrawn(reason.to_owned()));
+        self.name_command_ended(directive, reason);
         self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
     }
 
@@ -2480,6 +2534,9 @@ mod task_steps;
 
 #[path = "waiting_list.rs"]
 mod waiting_list;
+
+#[path = "name_command.rs"]
+mod name_command;
 
 #[path = "receiver_wake.rs"]
 mod receiver_wake;

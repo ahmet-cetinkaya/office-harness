@@ -18,6 +18,7 @@
   import { isOpeningClick, type Press } from "../models/card-click";
   import {
     CARD_ITEM_ATTRIBUTE,
+    CARD_DRAG_TYPE,
     CARD_TITLE_ATTRIBUTE,
     focusStepOf,
     type FocusStep,
@@ -44,6 +45,8 @@
     onshift: (step: -1 | 1) => void;
     /** An arrow key, Home, or End on the focused card. */
     onfocusstep: (step: FocusStep) => void;
+    /** True while the card page shows this card. */
+    isOpen: boolean;
   }
 
   let {
@@ -60,6 +63,7 @@
     onmove,
     onshift,
     onfocusstep,
+    isOpen,
   }: Props = $props();
 
   const uid = $props.id();
@@ -194,6 +198,7 @@
     hasDragStarted = true;
     if (event.dataTransfer === null) return;
     event.dataTransfer.setData("text/plain", card.id);
+    event.dataTransfer.setData(CARD_DRAG_TYPE, card.id);
     event.dataTransfer.effectAllowed = "move";
   }
 </script>
@@ -210,13 +215,16 @@
   onpointerdown={recordPress}
   onclick={handleClick}
   onkeydown={handleKeydown}
-  class="flex cursor-pointer flex-col gap-1 rounded-[10px] border border-line bg-card p-2 hover:border-fg hover:bg-s2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foc"
+  class="flex cursor-pointer flex-col gap-1 rounded-[10px] border bg-card p-2 hover:bg-s2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foc {isOpen
+    ? 'border-pri shadow-[inset_0_0_0_2px_var(--pri)]'
+    : 'border-line hover:border-fg'}"
 >
   <div class="flex items-start gap-1">
     <button
       type="button"
       bind:this={titleButton}
       {...{ [CARD_TITLE_ATTRIBUTE]: card.id }}
+      aria-current={isOpen ? "true" : undefined}
       aria-describedby={descriptionId}
       dir="auto"
       class="min-h-6 min-w-0 flex-1 rounded-md text-left text-ui font-medium [overflow-wrap:break-word] text-fg hover:underline"

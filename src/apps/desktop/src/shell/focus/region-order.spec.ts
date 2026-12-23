@@ -6,8 +6,14 @@ import { REGIONS, regionAfter, type Region } from "./region-order";
 const always = () => true;
 
 describe("F6 and Shift+F6 cycle the regions", () => {
-  test("the order is navigation, middle, agent, status", () => {
-    expect(REGIONS).toEqual(["navigation", "middle", "agent", "status"]);
+  test("the order is navigation, middle, card, agent, status", () => {
+    expect(REGIONS).toEqual([
+      "navigation",
+      "middle",
+      "card",
+      "agent",
+      "status",
+    ]);
   });
 
   test("F6 visits every region once and returns to the start", () => {
@@ -17,7 +23,13 @@ describe("F6 and Shift+F6 cycle the regions", () => {
       current = regionAfter(current, 1, always);
       visited.push(current as Region);
     }
-    expect(visited).toEqual(["middle", "agent", "status", "navigation"]);
+    expect(visited).toEqual([
+      "middle",
+      "card",
+      "agent",
+      "status",
+      "navigation",
+    ]);
   });
 
   test("Shift+F6 visits the same regions backward", () => {
@@ -27,7 +39,13 @@ describe("F6 and Shift+F6 cycle the regions", () => {
       current = regionAfter(current, -1, always);
       visited.push(current as Region);
     }
-    expect(visited).toEqual(["status", "agent", "middle", "navigation"]);
+    expect(visited).toEqual([
+      "status",
+      "agent",
+      "card",
+      "middle",
+      "navigation",
+    ]);
   });
 
   test("outside every region, F6 starts at the first and Shift+F6 at the last", () => {
@@ -36,7 +54,9 @@ describe("F6 and Shift+F6 cycle the regions", () => {
   });
 
   test("a region that cannot take focus is skipped", () => {
-    const withoutAgent = (region: Region) => region !== "agent";
+    // The card page and the agent region never show together (0104).
+    const withoutAgent = (region: Region) =>
+      region !== "agent" && region !== "card";
     expect(regionAfter("middle", 1, withoutAgent)).toBe("status");
     expect(regionAfter("status", -1, withoutAgent)).toBe("middle");
   });

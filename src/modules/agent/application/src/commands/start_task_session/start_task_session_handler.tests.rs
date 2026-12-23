@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
-use crate::common::interfaces::{Presence, SessionPresence, TaskStore};
+use crate::common::interfaces::{Presence, PresenceQuery, SessionPresence, TaskStore};
 use crate::common::models::{AgentActionEntry, StatusRunResult};
 use crate::test_support::{FAKE_NAME_LIMIT, FakeAdapters, Office};
 

@@ -33,6 +33,8 @@
     onfocusstep: (cardId: string, step: FocusStep) => void;
     /** The person asked for a new card that starts in this column. */
     onadd: () => void;
+    /** The card that the card page shows, or null. */
+    openCardId: string | null;
     /** A card id was dropped on this column. */
     ondrop: (cardId: string, status: CardStatus) => void;
   }
@@ -53,6 +55,7 @@
     onshift,
     onfocusstep,
     onadd,
+    openCardId,
     ondrop,
   }: Props = $props();
 
@@ -102,6 +105,7 @@
         onmove={(status) => onmove(card.id, status)}
         onshift={(step) => onshift(card.id, step)}
         onfocusstep={(step) => onfocusstep(card.id, step)}
+        isOpen={card.id === openCardId}
       />
     {/each}
   </ul>

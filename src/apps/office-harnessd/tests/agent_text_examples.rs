@@ -375,7 +375,7 @@ async fn every_example_of_the_default_texts_is_accepted_from_its_role() {
     let temp_create = temp_create_of(&lead_examples);
     let member_examples = examples_of_markdown(MEMBER_TEXT);
     let guide_examples = examples_of_guide(DEFAULT_CEO_GUIDE);
-    assert_eq!(lead_examples.len(), 15);
+    assert_eq!(lead_examples.len(), 16);
     assert!(member_examples.len() >= 5, "{}", member_examples.len());
     assert!(guide_examples.len() >= 18, "{}", guide_examples.len());
 

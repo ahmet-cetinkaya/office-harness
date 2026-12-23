@@ -11,6 +11,7 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
+use agent_application::commands::rename_session::{RenameSessionHandler, RenameSessionStores};
 use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_expert_mode::SetExpertModeHandler;
@@ -36,10 +37,10 @@ use agent_application::common::cli_check::CliCheck;
 use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CheckHost, CliAdapters, Clock,
-    FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
-    LateProjectTeams, ModelListRunner, OfficeActionRecorder, ProjectStore, SessionKeys,
-    SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
-    TerminalHost, WorktreeManager,
+    ContinueNames, FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
+    LateContinueNames, LateProjectTeams, ModelListRunner, OfficeActionRecorder, ProjectStore,
+    SessionKeys, SessionNameStore, SessionPresence, SessionStore, SettingsStore, SleepGate,
+    StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::model_lists::ModelLists;
 use agent_application::common::session_ender::SessionEnder;
@@ -60,8 +61,8 @@ use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusH
 use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, CeoGuideRepository, FinishedTempRepository,
-    ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
-    SharedConnection, TaskRepository,
+    ProjectRepository, SessionNameRepository, SessionProcessRepository, SessionRepository,
+    SettingsRepository, SharedConnection, TaskRepository,
 };
 use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, LocalFolderCheck};
 use agent_presentation::{AgentHandlers, AgentUseCases};
@@ -148,6 +149,11 @@ pub struct AgentServices {
     /// Held by every writer of a briefing text and by every change of a
     /// secret (0096); the host connects the secret store to it later.
     pub briefing_texts: BriefingTextGate,
+    pub session_names: Arc<dyn SessionNameStore>,
+    pub adapters: Arc<dyn CliAdapters>,
+    /// The names that a continue passes (0102 D5c); the host connects them
+    /// after the directive queue is built.
+    pub continue_names: Arc<LateContinueNames>,
 }
 
 /// The stores and services that the use cases share.
@@ -157,6 +163,7 @@ struct Wiring {
     settings: Arc<dyn SettingsStore>,
     additions: Arc<dyn AdditionsStore>,
     sessions: Arc<dyn SessionStore>,
+    session_names: Arc<dyn SessionNameStore>,
     tasks: Arc<dyn TaskStore>,
     adapters: Arc<dyn CliAdapters>,
     clock: Arc<dyn Clock>,
@@ -176,6 +183,7 @@ struct Wiring {
     /// built.
     briefings: Arc<LateBriefings>,
     briefing_queue: Arc<LateBriefingQueue>,
+    continue_names: Arc<LateContinueNames>,
     status_options: StatusOptionsOffer,
     redactor: Arc<dyn TextRedactor>,
     briefing_texts: BriefingTextGate,
@@ -279,6 +287,7 @@ pub fn build_agent_services(
         settings: Arc::new(SettingsRepository::new(connection.clone())),
         additions: Arc::new(AdditionsRepository::new(connection.clone())),
         sessions,
+        session_names: Arc::new(SessionNameRepository::new(connection.clone())),
         tasks: Arc::new(TaskRepository::new(connection.clone())),
         adapters: Arc::new(CliAdapterRegistry::new(attribution)),
         model_list_runner: model_list_runner_of(terminal, &agent_calls),
@@ -296,6 +305,7 @@ pub fn build_agent_services(
         presence,
         briefings: Arc::new(LateBriefings::default()),
         briefing_queue: Arc::new(LateBriefingQueue::default()),
+        continue_names: Arc::new(LateContinueNames::default()),
         status_options,
         redactor: Arc::clone(&terminal.redactor),
         briefing_texts,
@@ -345,6 +355,9 @@ pub fn build_agent_services(
         project_teams,
         briefings: Arc::clone(&wiring.briefings),
         briefing_queue: Arc::clone(&wiring.briefing_queue),
+        session_names: Arc::clone(&wiring.session_names),
+        adapters: Arc::clone(&wiring.adapters),
+        continue_names: Arc::clone(&wiring.continue_names),
     }
 }
 
@@ -420,6 +433,7 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
         },
     )
     .with_briefing_queue(Arc::clone(&wiring.briefing_queue) as Arc<dyn BriefingQueue>)
+    .with_continue_names(Arc::clone(&wiring.continue_names) as Arc<dyn ContinueNames>)
 }
 
 /// Keys that cannot be read leave every agent with no conversation, so no
@@ -517,6 +531,22 @@ fn sessions_lister(wiring: &Wiring) -> ListSessionsHandler {
         Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.adapters),
         Arc::clone(&wiring.tasks),
+        Arc::clone(&wiring.session_names),
+    )
+}
+
+fn session_renamer(wiring: &Wiring) -> RenameSessionHandler {
+    RenameSessionHandler::new(
+        RenameSessionStores {
+            agents: Arc::clone(&wiring.agents),
+            projects: Arc::clone(&wiring.projects),
+            sessions: Arc::clone(&wiring.sessions),
+            tasks: Arc::clone(&wiring.tasks),
+            names: Arc::clone(&wiring.session_names),
+        },
+        Arc::clone(&wiring.adapters),
+        wiring.journal.clone(),
+        wiring.briefing_texts.clone(),
     )
 }
 
@@ -621,6 +651,7 @@ fn use_cases(
             Arc::clone(&wiring.redactor),
         ),
         list_sessions: sessions_lister(wiring),
+        rename_session: session_renamer(wiring),
         current_task: CurrentTaskHandler::new(
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.tasks),

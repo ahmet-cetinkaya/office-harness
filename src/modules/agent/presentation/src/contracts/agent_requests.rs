@@ -238,6 +238,32 @@ impl ResumeAgentRequest {
     }
 }
 
+/// `session.rename`: the agent whose current session gets the name. A `null`
+/// clears the name; a request without the field is a mistake and clears
+/// nothing.
+#[derive(Debug)]
+pub struct RenameSessionRequest {
+    pub agent_id: String,
+    pub name: Option<String>,
+}
+
+impl RenameSessionRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("session.rename", &["agent_id", "name"])?;
+        let agent_id = fields.required_text("agent_id")?;
+        if !body.contains_key("name") {
+            return Err("name is required".to_owned());
+        }
+        Ok(Self {
+            agent_id,
+            name: fields.optional_text("name")?,
+        })
+    }
+}
+
 /// `agent.wake`: the agent to wake. Only the office sends `continue_only`
 /// (never a new session) and the `detail` that the record keeps (0059).
 #[derive(Debug)]
