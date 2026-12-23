@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-23
 shape: full
 capability: agent-hierarchy
 supersedes: 0002/FR-008, 0007/FR-007, 0012/FR-005, 0024/FR-005, 0052/FR-003, 0074/FR-006, 0074/FR-007, 0074/FR-009, 0073/FR-001

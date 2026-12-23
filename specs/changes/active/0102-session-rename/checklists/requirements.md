@@ -1,6 +1,6 @@
 # Requirements checklist: 0102
 
-Checked on 2026-12-23 against `SPEC.md` (status: draft, shape: full).
+Checked on 2026-12-23 against `SPEC.md` (status: approved, shape: full).
 
 - [x] The Intent names the problem, the outcome, and who has it.
 - [x] Each story has a priority, a reason, an independent test, and scenarios.
