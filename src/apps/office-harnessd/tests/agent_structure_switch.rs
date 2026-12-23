@@ -23,7 +23,7 @@ const NEW_COMMAND: &str = "new-cli --distinct-flag";
 /// The requests of the protocol: the read, the seven structure changes, the
 /// seven confirmed requests, the own change, the continue, the session list
 /// and the rename of a session, and the list of confirmations.
-const PROTOCOL_REQUESTS: usize = 20;
+const PROTOCOL_REQUESTS: usize = 21;
 
 /// A running CEO over a stopped lead, whose request names the agents of the
 /// office.
@@ -91,6 +91,10 @@ fn protocol_requests(fixture: &Fixture) -> Vec<(&'static str, Value)> {
         ("agent.delete", json!({"agent_id": lead})),
         ("team.delete", json!({"team_id": id})),
         ("project.delete", json!({"project_id": id})),
+        (
+            "project.set_folder",
+            json!({"project_id": id, "folder": "/", "expected_folder": "/tmp"}),
+        ),
         ("secret.grant", json!({"name": "KEY", "agent_id": lead})),
         ("secret.revoke", json!({"name": "KEY", "agent_id": lead})),
         (

@@ -3,6 +3,7 @@
 //! The repositories as the stores that the agent use cases declare.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use agent_application::common::errors::{ApplicationError, PortError};
 use agent_application::common::interfaces::{
@@ -222,6 +223,10 @@ impl ProjectStore for ProjectRepository {
 
     fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PortError> {
         Ok(Self::rename(self, id, name)?)
+    }
+
+    fn set_folder(&self, id: ProjectId, current: &Path, folder: &Path) -> Result<bool, PortError> {
+        Ok(Self::set_folder(self, id, current, folder)?)
     }
 
     fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {

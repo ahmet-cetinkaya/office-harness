@@ -9,6 +9,7 @@ The person sees every project, team, and agent of the office in one tree, finds 
 Archived change specs merged here:
 
 - [0040-organization-screen](../../changes/archive/0040-organization-screen/SPEC.md), with its [inventory](../../changes/archive/0040-organization-screen/inventory.md), [layout](../../changes/archive/0040-organization-screen/layout.md), [replaced tests](../../changes/archive/0040-organization-screen/replaced-tests.md), and [QA report](../../changes/archive/0040-organization-screen/qa-report.md)
+- [0097-project-folder](../../changes/archive/0097-project-folder/SPEC.md), with its [QA report](../../changes/archive/0097-project-folder/qa-report.md)
 
 ## How to read this file
 
@@ -16,7 +17,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0040/FR-001, 0040/FR-007, and 0040/FR-008, by 0044 ([Agent archive](../agent-archive/SPEC.md)); and 0040/PB-3, by 0074 ([Agent hierarchy and directives](../agent-hierarchy/SPEC.md)); each shows its final text and ends with its "(modified by ...)" note.
+- Modified requirements: 0040/FR-003, by 0097; 0040/FR-001, 0040/FR-007, and 0040/FR-008, by 0044 ([Agent archive](../agent-archive/SPEC.md)); and 0040/PB-3, by 0074 ([Agent hierarchy and directives](../agent-hierarchy/SPEC.md)); each shows its final text and ends with its "(modified by ...)" note.
 
 Requirements of other capabilities that 0040 modified, with their final text there:
 
@@ -78,7 +79,7 @@ Today the person reads the agents in two middle views: the Agents view lists eve
 
 - **0040/FR-001** (US1, US5): WHILE the Organization view shows, THE SYSTEM SHALL show the active agents of the project choice in a tree with, at level 1, the CEO row first, then one project row per project in the order of the project list (by name, ignoring case), then the No project group WHILE it holds rows, then the Archived group last WHILE it holds rows (0044/FR-005); under a project row (or the No project group), its teams in the floor order of 0032 (the newest team first), then a No team group WHILE the project has agents without a team; under a team row, its lead first, then its members in the order of creation; under an agent row, its temps, and the temps of those temps at the next level, also when the parent is a member of a team; an agent without a team, and a temp without a parent, in the No team group of its own project, or of No project WHILE it has no project; and a team's lead or member whose own project differs from the team's project under that team, with its own project as text on its row. WHILE one project is chosen, THE SYSTEM SHALL show the row of another project, or the No project group, only above a shown agent row, and SHALL count in it only the agents of the project choice. Each agent row SHALL show the agent's name, "CEO", "lead", or "temp" where it applies, its status as text with a glyph and the notes `asks permission` and `compacting` (0024/FR-020), "On hold" while the agent is on hold, or "held by" and the ancestor's name while the hold of an ancestor covers it (0007/FR-004), a Needs you mark while it has an item, and a second line with the task line and its age (0011/FR-001) followed by the last output line, or the last output line alone while it has no task text. Each project and team row SHALL show its name and, as text, the number of agents under it in the project choice, the number of them that are running, and the number of them with an item, without archived agents. The tree SHALL show each change of these values within 2 seconds. (modified by 0044)
 - **0040/FR-002** (US1): THE SYSTEM SHALL show above the tree the search for an agent by name of 0031/A5 and the status filter All, Running, and Needs you, each choice with the number of agents of the project choice and the search that it shows, as text; SHALL show an agent row only WHILE the agent is in the project choice, its name holds the search text (ignoring case), and it meets the filter (Running: a running status; Needs you: an item), with every project, team, group, and agent row above a shown agent row also shown, and the CEO row by the same rule; WHILE the search is empty and the filter is All, SHALL also show every project row of the project choice with its team rows, also when no agent row shows under them; WHILE the search is not empty or the filter is not All, SHALL show every row above a matching agent row expanded, whatever its collapsed state, and WHEN both are cleared, SHALL show each row as the person last left it; SHALL keep the filter per window across switches between middle views and not keep it in the last view; and IF the search is not empty or the filter is not All, and no agent row shows, THEN THE SYSTEM SHALL say that no agent matches and offer one action that clears the search and sets the filter to All.
-- **0040/FR-003** (US1, US2): WHEN the person clicks a project or team row or presses Space on it, THE SYSTEM SHALL make it the selected item and show in the agent region, as the detail region: for a project, its name with Rename, its folder as read-only text, its counts of FR-001, its teams, and the actions New team, New agent, From template, and Delete project; for a team, its name with Rename, its project with Move to, its lead with its status and Change lead, its counts, and the actions New member, From template, and Delete team; WHILE a project or a team is the selected item, THE SYSTEM SHALL show its detail in the agent region and no agent terminal and no agent tab, and SHALL keep every agent running as before; WHILE the three regions show, THE SYSTEM SHALL keep keyboard focus on the row, and WHILE one region shows at a time, SHALL show the detail region with Back and move keyboard focus to its heading, where Back returns focus to the row. WHEN the person presses Enter on a project, team, or group row, THE SYSTEM SHALL expand or collapse it; a click or Space on a group row changes no selection. WHEN the person opens or selects an agent by any route (0031/FR-004), THE SYSTEM SHALL make that agent the selected item in place of a team or project. WHEN an item becomes the selected item by any route, THE SYSTEM SHALL expand the rows above it once, keep a later collapse by the person, and scroll its row into view; and WHILE the Organization view shows the selected item's row, SHALL mark it as selected with a sign that is not color alone. THE SYSTEM SHALL keep a selected agent in the last view and SHALL NOT keep a selected team or project there.
+- **0040/FR-003** (US1, US2): WHEN the person clicks a project or team row or presses Space on it, THE SYSTEM SHALL make it the selected item and show in the agent region, as the detail region: for a project, its name with Rename, its folder as text with Change folder (0097/FR-001), its counts of FR-001, its teams, and the actions New team, New agent, From template, and Delete project; for a team, its name with Rename, its project with Move to, its lead with its status and Change lead, its counts, and the actions New member, From template, and Delete team; WHILE a project or a team is the selected item, THE SYSTEM SHALL show its detail in the agent region and no agent terminal and no agent tab, and SHALL keep every agent running as before; WHILE the three regions show, THE SYSTEM SHALL keep keyboard focus on the row, and WHILE one region shows at a time, SHALL show the detail region with Back and move keyboard focus to its heading, where Back returns focus to the row. WHEN the person presses Enter on a project, team, or group row, THE SYSTEM SHALL expand or collapse it; a click or Space on a group row changes no selection. WHEN the person opens or selects an agent by any route (0031/FR-004), THE SYSTEM SHALL make that agent the selected item in place of a team or project. WHEN an item becomes the selected item by any route, THE SYSTEM SHALL expand the rows above it once, keep a later collapse by the person, and scroll its row into view; and WHILE the Organization view shows the selected item's row, SHALL mark it as selected with a sign that is not color alone. THE SYSTEM SHALL keep a selected agent in the last view and SHALL NOT keep a selected team or project there. (modified by 0097)
 - **0040/FR-004** (US3): THE SYSTEM SHALL offer in the Organization view header New project, New team, New agent (the temp choice of 0020 included), Create CEO WHILE no CEO exists, From template (0009), and "Resume interrupted" WHILE 0013/FR-001 offers it; and SHALL fill in the place from the row for each add action of a row action menu (FR-007): the project for New team, New agent, and From template on a project row, the team for New member and From template on a team row, and the CEO as the new lead's parent for New team on the CEO row. THE SYSTEM SHALL offer and accept only the roles that 0002/FR-001 allows at a place, and SHALL show the reason that the office gives for a refused create (0002/FR-003).
 - **0040/FR-005** (US3): WHEN the person renames a project, a team, or an agent, inline in its row (F2 or Rename in the row action menu) or in the detail region, THE SYSTEM SHALL save the name on Enter and keep the old name on Escape or when keyboard focus leaves the inline field; SHALL accept a name of 1 to 64 characters after the spaces at its ends are removed, unique among the projects, the teams, or the agents of the office without regard to case; IF the office refuses the name, THEN THE SYSTEM SHALL show the reason at the field, announce it, and keep the old name; IF the name changed in another window after the field opened, THEN THE SYSTEM SHALL save nothing and show the newer name at the field; SHALL record an agent's rename in its action record with the person as actor; SHALL show the new name in every window within 2 seconds; and SHALL NOT start, stop, or restart an agent or change a folder, a branch, or a worktree because of a rename.
 - **0040/FR-006** (US4, US6): WHEN the person picks Move to on a member or an agent without a role, THE SYSTEM SHALL offer as targets every team and the No team group of the agent's own project, except its current place, each with the name of the agent's new parent, make the agent a member of a chosen team with that team's lead as its parent, or an agent without a role for No team, and move its temps with it; WHEN the person picks Move to on a team, THE SYSTEM SHALL offer every project and No project, except its current place, and move the team with its lead and members. WHEN the person picks Change lead on a team row, in the team detail, or on the lead's agent row, or Make lead on the agent row of a member (for its own team) or of an agent without a role (for a team that the person picks), THE SYSTEM SHALL offer as the new lead each member of the team and each agent without a role that is not a temp, and ask whether the old lead stays in the team as a member (the default) or leaves it as an agent without a role; and on confirm SHALL, as one change, make the new lead the one lead of the team with the CEO as its parent WHILE a CEO exists and no parent otherwise, make every other member of the team, and the old lead when it stays, a member with the new lead as its parent, make an old lead that leaves an agent without a role in the No team group of its own project, and keep each temp under its parent. THE SYSTEM SHALL NOT offer Move to, Change lead, or Make lead for the CEO or a temp, and SHALL NOT offer Move to for a team lead. A change of place SHALL start, stop, or restart no agent, type nothing into any terminal, and send no notice to any agent; SHALL keep each agent's process, session, terminal output, working folder, own project, task text, item, notifications, and the window's selected item and agent tab; SHALL release no hold and keep each agent's hold state as it was: an agent that a hold covered before the change (its own hold or an ancestor's, 0007/FR-004) and that no held ancestor covers after it SHALL keep a hold of its own, with the actor and the reason of the nearest hold that covered it and the added reason that the hold was kept on a change of place, recorded as a hold under 0007/FR-010, shown in the list of held agents of 0007/FR-011, and named in its action record entry for the change, and an agent that the change puts under a held ancestor SHALL be covered by that hold as 0007/FR-004 says, with the hold named in the result of the change; SHALL apply the new tree at once to the rules of 0002/FR-008, 0007/FR-004, 0012/FR-005, 0015/FR-005, 0020/FR-004, and 0035; SHALL be recorded in the action record of each agent whose role or parent changed, or of the moved team's lead, with the person as actor and the old and new team, role, and parent; SHALL show in every window within 2 seconds; and SHALL keep keyboard focus on the changed row and scroll it into view. IF an agent or team is no longer at the place or in the role from which the choice opened, or the office refuses the change, THEN THE SYSTEM SHALL show the reason, show the current targets, and change nothing.
@@ -187,6 +188,129 @@ Today the person reads the agents in two middle views: the Agents view lists eve
 - 2026-12-12, MODIFIED 0031/SC-001 and 0033/SC-004: with no Safety row, the window has 10 middle views, not 11. The tests count 10 of 10 views. This follows from the owner decision above.
 - 2026-12-12, capability: the change ships as the new living spec `specs/living/organization-view/SPEC.md`, not into `specs/living/agent-panel/SPEC.md`, which was at its limit of 30 requirements. Its MODIFIED entries replace the text in place in the living specs that hold them. Split approved by the maintainer.
 
+## Change 0097: Folder of a project
+
+### Context
+
+A project has a name and a folder. The person can rename it, but its folder is read-only text: when the folder moves on the disk, or was wrong from the start, the only way out is to make the project again and move every agent. This change lets the person pick another folder for a project where its folder shows, and says before the save what that does to the agents that work there.
+
+| Fact before this change | Source |
+|---|---|
+| The detail region of a project shows its folder as read-only text. No request changes it. | 0040/FR-003 |
+| An agent without a working folder of its own starts in the folder of its project. | 0001/FR-012 |
+| A session that started in another folder is not continued; the next start is a new session with the reason. | 0037/FR-007 |
+| A directive or a report to an asleep agent whose last session cannot be continued is refused. The person's wake, a schedule, and the CEO's wake start a new session instead. | 0059/FR-001, 0018/FR-007, 0025/FR-010, 0088/FR-008 |
+| "Open with editor" opens the folder of the project of the agent, also when the Files tab shows another folder. | 0043/FR-005 |
+| A CEO reads the id and the name of each project, not its folder. | 0074/FR-001 |
+| An agent with its own worktree works in that worktree, whatever the folder of its project is. | 0037/FR-006 |
+| A project folder must be an absolute path. An import may bring a path of another system. | 0001/FR-013, 0061 |
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Folder agent | An agent of the project, archived ones and temps included, that has neither a working folder of its own nor its own worktree, so it starts in the folder of the project. An agent made from a template without a working folder is one. |
+| Moved session | The last session of a folder agent, when it started in another folder than the folder of the project now. |
+
+### Requirements
+
+- **0097/FR-001** (US1): WHEN the person activates "Change folder" in the detail region of a project, THE SYSTEM SHALL open a dialog with the folder of the project in a folder field with the choose-folder button of 0041, the folder agents by name with their status, and the sentences of the User experience that apply; WHEN the person saves, THE SYSTEM SHALL change the folder of the project and no other value, start, stop, or restart no agent, move or change no file, show the new folder in every window within 2 seconds, and add one entry to the action record of each folder agent with the old folder, the new folder, and the actor; and IF the new path is not absolute, does not name an existing folder, or the folder of the project changed after the dialog opened, THEN THE SYSTEM SHALL change nothing and show the reason at the field, with the newer folder in the last case.
+- **0097/FR-002** (US1): WHILE a folder agent runs in a session that started before the change, THE SYSTEM SHALL keep the folder of that session for everything that belongs to the running session (its terminal, its Files tab, and the "Open with editor" button of that tab), and SHALL use the new folder from the next start of the agent.
+- **0097/FR-003** (US1): WHILE the folder of a project does not exist on this machine, THE SYSTEM SHALL say so as text beside the folder in the detail region, with "Change folder" as the way out.
+- **0097/FR-004** (US1): WHEN a directive or a report wakes an asleep folder agent whose last session is a moved session, THE SYSTEM SHALL start the agent in a new session in the folder of the project now, as the person's wake does (0018/FR-007), with the reason in the wake entry, and SHALL refuse nothing for that reason; the same SHALL hold for an agent that is going to sleep and for an agent that ran during the change and fell asleep later.
+
+The entries that this change modified have their final text under their own change: 0040/FR-003 above, 0002/FR-008, 0074/FR-001, and 0074/FR-005 in [Agent hierarchy and directives](../agent-hierarchy/SPEC.md), 0018/FR-005, 0059/FR-001, and 0059/FR-004 in [Idle sleep](../idle-sleep/SPEC.md), 0043/FR-005 and 0043/FR-007 in [Open with editor](../open-with-editor/SPEC.md), and 0009/FR-002 in [Agent templates](../agent-templates/SPEC.md).
+
+### Preserved behaviors
+
+- **0097/PB-1:** An agent with a working folder of its own, and an agent with its own worktree, start in the same folder before and after the change (0037/FR-006).
+- **0097/PB-2:** A session that started in another folder is not continued: a wake or a resume starts a new session with the reason, and a pick of that session is refused (0037/FR-007).
+- **0097/PB-3:** The working folder of an agent itself still changes only while the agent is not running (0037/FR-003).
+- **0097/PB-4:** The new project form keeps its fields, checks, and messages (0040/FR-004).
+
+### User experience
+
+- Entry: "Change folder" beside the folder in the detail region of a project. The row action menu of a project does not get it.
+- States: open, saving (the button is off), refused (reason at the field, announced), saved (the dialog closes, focus goes back to "Change folder", and the window announces "Folder of Site changed.").
+- The list of folder agents is a list for a screen reader too, with the status of each agent as text. When it is long, it scrolls inside the dialog, and the keyboard reaches and scrolls it.
+- "This folder does not exist on this machine." is the description of the "Change folder" button, so a screen reader reads it with the button. It is not announced on its own when it appears.
+
+The project in the detail region:
+
+```text
+[folder icon] Project Site
+Name     Site
+Folder   /work/site                 [Change folder]
+         This folder does not exist on this machine.     (only when it is so)
+Agents   4 agents, 1 running
+```
+
+The dialog, with folder agents in each status:
+
+```text
++-- Change folder of Site -------------------------- x -+
+| Folder                                                |
+| [/work/site-new                      ] [Choose]       |
+|                                                       |
+| 4 agents start in this folder:                        |
+|   Bo, working       keeps the old folder until its    |
+|                     next start                        |
+|   Cy, stopped                                         |
+|   Ed, asleep        the next wake, also by a          |
+|                     directive, starts a new session   |
+|   Di, archived                                        |
+| Their next start is a new session: a session from the |
+| old folder cannot be continued.                       |
+| Agents with their own folder or worktree do not       |
+| change. No file is moved.                             |
+|-------------------------------------------------------|
+| [Save folder] [Cancel]                                |
++-------------------------------------------------------+
+```
+
+With no folder agent, the dialog says "No agent starts in this folder." in place of the list.
+
+The item in Needs you for a CEO:
+
+```text
+Ada (CEO) asks to change the folder of project Site
+  from  /work/site
+  to    /work/site-new
+  Affects: Bo (working), Cy (stopped), Ed (asleep), Di (archived)
+  [Accept] [Decline]
+```
+
+### Success criteria
+
+- **0097/SC-001:** After a change, a stopped folder agent and a restarted folder agent start in the new folder (2 of 2), and an agent with its own folder and one with its own worktree start in their old folder (2 of 2).
+- **0097/SC-002:** While a folder agent runs, a change of the folder leaves the same process and session (1 of 1), its Files tab shows the old folder until the session ends (1 of 1), and its next start is a new session with the reason (1 of 1).
+- **0097/SC-003:** Each of 4 refused saves (a relative path, a path that does not exist, a path that is a file, a folder changed in another window) changes 0 values and shows its reason.
+- **0097/SC-004:** A request of a CEO changes 0 values before accept and the shown folder after accept (1 of 1); the same request of a team lead, a member, and a temp is refused and recorded (3 of 3).
+- **0097/SC-005:** After a change, the first wake of an asleep folder agent by each of 5 wakers (the person, a directive, a report, a schedule, its CEO) starts a new session in the new folder with the reason (5 of 5), 0 of them is refused, and, for an agent without a startup prompt, the directive, the report, and the scheduled directive are typed there (3 of 3); a directive to an asleep agent whose session cannot be continued for another reason is refused as today (1 of 1).
+- **0097/SC-006:** While a folder agent runs, "Open with editor" opens the folder that its Files tab shows (1 of 1), and the folder that a CEO reads in the structure is accepted as the current folder of its request (1 of 1).
+- **0097/SC-007:** An automated accessibility scan finds 0 serious or critical violations in the open dialog, and the person reaches and saves the change with the keyboard alone.
+
+### Edge cases
+
+- The new folder is the current one: the save closes the dialog and records nothing.
+- An asleep folder agent: the first wake by anyone starts a new session with the reason (FR-004). The dialog lists it as asleep and says so before the save.
+- An asleep folder agent with a startup prompt: the new session shows that prompt without Enter, and a waiting directive or report waits behind it, as in every new session (0012/FR-002). It is withdrawn after 10 minutes with the reason, unless the person sends or clears the prompt before that (0012/FR-005).
+- An answer from Needs you wakes such an agent: the answer is withdrawn, because the agent started a new session (0055/FR-003).
+- The new session of such a wake ends by itself in the check period: nothing starts again, and the waiting entries are withdrawn with the reason (0059/FR-004).
+- A folder agent starts between the opening of the dialog and the save: the start uses either the old or the new folder, never a mix (0037/FR-005).
+- The project is deleted in another window: the dialog closes with the message that a delete dialog gives today.
+- The path came from another system through an import: it shows as text with the sentence of FR-003, and the person picks a folder of this machine.
+- The folder agents differ at acceptance from those that the item of a CEO shows: the item is stale and changes nothing (0074/FR-005).
+
+### Assumptions
+
+- **0097/A1:** The change is allowed while folder agents run. A lock would make the person stop a whole project for a change that only the next start uses.
+- **0097/A2:** A folder that does not exist is refused here, although the new project form takes one: here agents already depend on the folder.
+- **0097/A3:** The CEO needs the person for this change, because it touches agents that hold secret grants, whose folder a CEO may not change alone (0037/FR-008).
+- **0097/A4:** 0098 also changes 0040/FR-003 and 0002/FR-008. The change that ships second takes the text of the first one with its own clause.
+- **0097/A5:** Only a moved session gets a new session from a directive or a report. Every other reason why a session cannot be continued keeps the refusal of 0059, because there the person or the CLI has something to repair.
+
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.
@@ -194,3 +318,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0040-organization-screen - 2026-12-12 - new capability; 0040 named `agent-panel`, which was at its size limit; split approved by the maintainer
 - 0044-agent-archive - 2026-12-13 - modified 0040/FR-001, 0040/FR-007, and 0040/FR-008; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
 - 0074-ceo-office-control - 2026-12-18
+- 0097-project-folder - 2026-12-23 - modified 0040/FR-003

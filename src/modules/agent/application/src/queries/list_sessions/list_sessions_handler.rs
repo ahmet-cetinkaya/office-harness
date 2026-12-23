@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_domain::entities::Session;
+use agent_domain::entities::{Agent, Session};
 use kernel::AgentId;
 
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
@@ -11,7 +12,7 @@ use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
     AgentStore, CliAdapter, CliAdapters, ProjectStore, SessionNameStore, SessionStore, TaskStore,
 };
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{require_agent, running_session_folder};
 use crate::common::models::{SessionLine, SessionView};
 use crate::queries::list_sessions::task_session_line;
 
@@ -84,6 +85,15 @@ impl ListSessionsHandler {
             });
         }
         Ok(lines)
+    }
+
+    /// The folder of the session that `agent` runs now, for an agent that
+    /// starts in the folder of its project (0097/FR-002).
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn running_folder(&self, agent: &Agent) -> Result<Option<PathBuf>, ApplicationError> {
+        Ok(running_session_folder(&*self.sessions, agent)?)
     }
 }
 

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineConfig, devices } from "@playwright/test";
+import {
+  OWN_PORT,
+  PREVIEW_PORT,
+  PREVIEW_URL,
+} from "./e2e/support/preview-address";
 
-const previewUrl = "http://localhost:4173";
 // The window's three-region layout needs 1300 CSS px (0033/FR-004).
 const WIDE_VIEWPORT = { width: 1440, height: 900 };
 // The isometric office draws with WebGL, which a browser without a graphics
@@ -15,11 +19,11 @@ const SOFTWARE_WEBGL_ARGS = [
 export default defineConfig({
   testDir: "e2e",
   webServer: {
-    command: "bun run build && bun run preview",
-    url: previewUrl,
-    reuseExistingServer: !process.env.CI,
+    command: `bun run build && bunx vite preview --port ${PREVIEW_PORT} --strictPort`,
+    url: PREVIEW_URL,
+    reuseExistingServer: !process.env.CI && OWN_PORT === undefined,
   },
-  use: { baseURL: previewUrl },
+  use: { baseURL: PREVIEW_URL },
   projects: [
     {
       name: "chromium",

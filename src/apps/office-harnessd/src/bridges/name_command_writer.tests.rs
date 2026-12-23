@@ -181,7 +181,7 @@ fn a_command_that_shows_gets_one_enter_and_counts_as_no_input() {
     assert_eq!(typed.outcome, Some(NameTyping::Submitted));
     assert_eq!(typed.keys, [ENTER.to_vec()]);
     assert!(!typed.holds_directives());
-    assert!(typed.input.had_no_input(typed.agent_id));
+    assert!(typed.input.had_no_typing(typed.agent_id));
 }
 
 #[test]

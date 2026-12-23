@@ -58,6 +58,7 @@ pub enum ConfirmationAction {
     DeleteAgent,
     DeleteTeam,
     DeleteProject,
+    ChangeProjectFolder,
     GrantSecret,
     OwnChange,
 }
@@ -68,6 +69,7 @@ wire_words!(ConfirmationAction, "confirmation action", {
     DeleteAgent => "delete_agent",
     DeleteTeam => "delete_team",
     DeleteProject => "delete_project",
+    ChangeProjectFolder => "change_project_folder",
     GrantSecret => "grant_secret",
     OwnChange => "own_change",
 });
@@ -118,7 +120,7 @@ impl ConfirmationState {
 /// of Needs you entry: it never shares the one-item-per-agent row.
 ///
 /// `raw_new_command` and `raw_new_folder` are the values an accepted own
-/// change applies. They are kept for the host alone: no mapping, event, or
+/// change, or an accepted change of a project folder, applies. They are kept for the host alone: no mapping, event, or
 /// record may carry them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfirmationItem {
@@ -136,16 +138,18 @@ pub struct ConfirmationItem {
     pub expected_team_ids: Vec<String>,
     pub expected_team_id: Option<String>,
     /// SHA-256 of the target's raw command, folder, and project at request
-    /// time, for a grant or an own change.
+    /// time, for a grant or an own change, and of the raw folder of a project
+    /// for a change of it.
     pub target_fingerprint: Option<String>,
     /// For a grant only. Never a value.
     pub secret_name: Option<String>,
-    /// Own change: the shown (redacted) current and new values.
+    /// Own change, and the folder of a project: the shown (redacted) current
+    /// and new values.
     pub current_command: Option<String>,
     pub new_command: Option<String>,
     pub current_folder: Option<String>,
     pub new_folder: Option<String>,
-    /// Own change: the values to apply. Never shown, never sent.
+    /// The values to apply. Never shown, never sent.
     pub raw_new_command: Option<String>,
     pub raw_new_folder: Option<String>,
     /// Grant: the target's shown values, their marks, and the detail of the

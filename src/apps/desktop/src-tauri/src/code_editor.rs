@@ -42,7 +42,8 @@ pub enum OpenEditorError {
 }
 
 /// The folders that the editor may open: each project folder, and each
-/// agent's working folder and own worktree folder, from the answers of
+/// agent's working folder, own worktree folder, and folder of the session
+/// that it runs in its project (0097/FR-002), from the answers of
 /// `project.list` and `agent.list`.
 #[must_use]
 pub fn office_folders(projects: &Value, agents: &Value) -> Vec<PathBuf> {
@@ -51,6 +52,7 @@ pub fn office_folders(projects: &Value, agents: &Value) -> Vec<PathBuf> {
         [
             agent.get("working_folder"),
             agent.pointer("/worktree/folder"),
+            agent.get("session_folder"),
         ]
     });
     project_folders

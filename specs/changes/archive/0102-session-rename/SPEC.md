@@ -142,7 +142,7 @@ Every state is text and not color alone. The result reaches a screen reader (000
 - **A2:** Renaming when the agent works was safe in `codex` and `pi` in the box. The office still waits, because the rules of 0012/FR-002 protect an open question and the text of the person.
 - **A3:** A rename is small, so it sends no notification. The action record keeps the old name and the actor.
 - **A4:** The backup keeps the names of task sessions, as today, and carries no other session.
-- **A5:** The line of the default CEO guide and of the default team lead text gets the name of the new request, so that an agent knows it. This is approved (2026-12-23); the words are in the plan (D8).
+- **A5:** The line of the default CEO guide and of the default team lead text gets the name of the new request, so that an agent knows it. This is approved (2026-12-23); the words are in the plan (D8). Deviation, accepted on the same day: the team lead text leaves out the words "(name its current session)", because with them it has 4,008 characters and a person can save at most 4,000 (0079/FR-006).
 - **A6:** 0096 merges first, because FR-008 uses its step. 0097, 0098, and 0100 also change 0002/FR-008; each change that merges later adds its clause to the text that is on the main line then.
 
 ## Out of scope

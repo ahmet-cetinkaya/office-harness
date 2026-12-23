@@ -55,6 +55,17 @@ impl SessionOrigin {
     }
 }
 
+/// Whether `last` is a moved session (0097 Terms): `agent` starts in the
+/// folder of its project, and the session started in another folder than the
+/// one that `origin` gives now. Its place is taken by a new session, whoever
+/// wakes the agent.
+#[must_use]
+pub fn is_moved_session(agent: &Agent, last: &Session, origin: &SessionOrigin) -> bool {
+    agent.starts_in_project_folder()
+        && last.has_started()
+        && !agrees(last.folder.as_ref(), origin.folder.as_ref())
+}
+
 fn agrees<T: PartialEq>(stored: Option<&T>, current: Option<&T>) -> bool {
     match (stored, current) {
         (Some(stored), Some(current)) => stored == current,

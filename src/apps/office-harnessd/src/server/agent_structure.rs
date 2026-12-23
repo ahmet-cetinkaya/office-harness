@@ -182,13 +182,23 @@ impl OfficeView {
                         .as_str()
                         .is_some_and(|id| project_ids.contains(id))
             })
-            .map(|project| json!({"id": project["id"], "name": project["name"]}))
+            .map(|project| self.project_answer(project, redactor))
             .collect();
         json!({
             "projects": projects,
             "teams": teams,
             "agents": self.agents_answer(redactor),
         })
+    }
+
+    /// A CEO also reads the folder, which it names when it asks for another
+    /// one (0097).
+    fn project_answer(&self, project: &Value, redactor: &dyn TextRedactor) -> Value {
+        let mut answer = json!({"id": project["id"], "name": project["name"]});
+        if !self.is_lead() {
+            answer["folder"] = shown_text(&project["folder"], redactor);
+        }
+        answer
     }
 
     /// Every team whose lead is active; a lead sees its own team only.
@@ -278,11 +288,16 @@ fn add_own_fields(
         return;
     }
     for field in ["command", "working_folder"] {
-        let shown = agent[field].as_str().map_or(Value::Null, |text| {
-            Value::String(visible_text(&redactor.redact_text(text)))
-        });
-        entry.insert(field.to_owned(), shown);
+        entry.insert(field.to_owned(), shown_text(&agent[field], redactor));
     }
+}
+
+/// A text of the office as an agent reads it: with no secret value and in
+/// visible form.
+fn shown_text(value: &Value, redactor: &dyn TextRedactor) -> Value {
+    value.as_str().map_or(Value::Null, |text| {
+        Value::String(visible_text(&redactor.redact_text(text)))
+    })
 }
 
 /// The array answer of a person's list request, read under no actor.

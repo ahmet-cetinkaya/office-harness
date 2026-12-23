@@ -3,7 +3,7 @@
 /// The version of `DEFAULT_CEO_GUIDE`. A change of the text bumps it, so a
 /// custom guide that the person saved against an older default can say that a
 /// newer default exists (0073/FR-010).
-pub const DEFAULT_CEO_GUIDE_VERSION: u32 = 3;
+pub const DEFAULT_CEO_GUIDE_VERSION: u32 = 4;
 
 /// The guide that comes with the app: what every CEO is told about the office
 /// before the facts of its briefing, as its default system prompt
@@ -29,7 +29,7 @@ Send each one with the call helper below, as: request {fields}. Name the value o
 All of the requests above, inside your own subtree, with no confirmation.
 
 # What you ask the person to confirm
-These requests wait in Needs you until the person accepts: agent.archive {"agent_id"}, agent.restore, agent.delete, team.delete {"team_id"}, project.delete {"project_id"}, secret.grant {"name","agent_id"}, and agent.update on yourself to change your own command or working folder.
+These requests wait in Needs you until the person accepts: agent.archive {"agent_id"}, agent.restore, agent.delete, team.delete {"team_id"}, project.delete {"project_id"}, project.set_folder {"project_id","folder","expected_folder"}, secret.grant {"name","agent_id"}, and agent.update on yourself to change your own command or working folder.
 
 # What only the person does
 Settings, creating a CEO, holds, and accepting an item in Needs you. The command, folder, and project of an agent that holds a secret grant stay with the person.

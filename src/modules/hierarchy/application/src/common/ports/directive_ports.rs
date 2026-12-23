@@ -214,7 +214,7 @@ pub trait DirectiveTarget: Send + Sync {
     /// The first condition that keeps the office from typing into the target
     /// now, or `Ready` when none does (0058/FR-002). With `for_task` the head
     /// is a task directive: the startup prompt that the office typed into a
-    /// run that had no other input does not hold it, because the task joins
+    /// run that had no other typing does not hold it, because the task joins
     /// that prompt (0052 D5, D8).
     ///
     /// # Errors

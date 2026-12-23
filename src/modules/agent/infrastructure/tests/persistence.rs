@@ -2050,6 +2050,62 @@ fn the_fill_uses_the_project_folder_of_an_agent_without_a_working_folder() {
 }
 
 #[test]
+fn a_new_project_folder_first_fills_the_sessions_that_started_in_the_old_one() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let mut folder_agent = agent_named(&office, "Ana", Some(project.id));
+    folder_agent.working_folder = None;
+    office.agents.insert(&folder_agent).expect("agent");
+    let own_folder_agent = agent_named(&office, "Bo", Some(project.id));
+    office.agents.insert(&own_folder_agent).expect("agent");
+    let old = session_without_origin(&office, &folder_agent, 10);
+    let other = session_without_origin(&office, &own_folder_agent, 10);
+    let new_folder = PathBuf::from("/work/new-site");
+
+    let is_kept = office
+        .projects
+        .set_folder(project.id, &project.folder, &new_folder)
+        .expect("set");
+
+    assert!(is_kept);
+    let stored_project = office.projects.find(project.id).expect("find");
+    assert_eq!(stored_project.map(|it| it.folder), Some(new_folder));
+    let filled = office.sessions.find(old.id).expect("find").expect("old");
+    assert_eq!(filled.folder, Some(project.folder));
+    assert_eq!(office.sessions.find(other.id).expect("find"), Some(other));
+}
+
+#[test]
+fn a_project_folder_that_moved_meanwhile_keeps_the_newer_one_and_fills_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = None;
+    office.agents.insert(&agent).expect("agent");
+    let old = session_without_origin(&office, &agent, 10);
+
+    let is_kept = office
+        .projects
+        .set_folder(
+            project.id,
+            std::path::Path::new("/work/older"),
+            std::path::Path::new("/work/new-site"),
+        )
+        .expect("set");
+
+    assert!(!is_kept);
+    assert_eq!(
+        office.projects.find(project.id).expect("find"),
+        Some(project)
+    );
+    assert_eq!(office.sessions.find(old.id).expect("find"), Some(old));
+}
+
+#[test]
 fn a_rename_leaves_the_sessions_without_origin_as_they_are() {
     let folder = tempfile::tempdir().expect("folder");
     let office = open_office(&database_in(&folder));

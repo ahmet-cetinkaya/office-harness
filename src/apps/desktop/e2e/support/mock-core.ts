@@ -331,6 +331,8 @@ export interface OfficeSeed {
   /** The `system_language` setting. The one of the test browser when left out,
    *  so that the window has nothing to report. */
   systemLanguage?: string;
+  /** The folders that do not exist on the machine of the mock (0097). */
+  missingFolders?: string[];
   /** The `code_editor` setting (0043). No editor when left out. */
   codeEditor?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
@@ -603,6 +605,8 @@ export interface ConfirmationSeed {
   folder_mark?: "none" | "changed_by_agent" | "never_approved";
   mark_detail?: string | null;
   new_command?: string | null;
+  current_folder?: string | null;
+  new_folder?: string | null;
   reason?: string | null;
 }
 
@@ -651,6 +655,8 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /** The office reads another folder for the agent from now on (0097). */
+      setFilesRoot(root: string): void;
       /**
        * From now on `agent.files.changes` answers these files, as the agent's
        * writes would change them; `diffs` sets the text of a diff by path.
@@ -744,6 +750,8 @@ declare global {
          * links of the cards that named it, as the real server does. */
         deleteAgentElsewhere(agentId: string): Promise<void>;
         deleteProjectElsewhere(projectId: string): Promise<void>;
+        /** Another window gives a project another folder (0097). */
+        moveProjectElsewhere(projectId: string, folder: string): Promise<void>;
         /** Another window ends a temp: the office clears its cards' assignee. */
         endTempElsewhere(agentId: string): Promise<void>;
         /** Another window adds a card: the card exists and its event is sent. */
@@ -4594,6 +4602,42 @@ export async function installMockCore(
           });
           return project;
         }
+        case "project.folder_state":
+          return {
+            exists: !(mock.office?.missingFolders ?? []).includes(
+              office.projects.find((known) => known.id === fields.project_id)
+                ?.folder ?? "",
+            ),
+          };
+        case "project.set_folder": {
+          const project = office.projects.find(
+            (known) => known.id === fields.project_id,
+          );
+          if (project === undefined) {
+            return refuse("not_found", "not found: the project does not exist");
+          }
+          const folder = String(fields.folder);
+          if (project.folder !== fields.expected_folder) {
+            refuse(
+              "conflict",
+              `the folder of the project is now ${project.folder}`,
+            );
+          }
+          if (folder === project.folder) return project;
+          if (!folder.startsWith("/")) {
+            refuse("invalid", "the folder must be an absolute path");
+          }
+          if (mock.office?.missingFolders?.includes(folder)) {
+            refuse("invalid", "this folder does not exist on this machine");
+          }
+          project.folder = folder;
+          pushEvent({
+            type: "project.changed",
+            cause: "folder_changed",
+            project_id: project.id,
+          });
+          return { ...project };
+        }
         case "project.delete": {
           const usingAgents = office.agents
             .filter((agent) => agent.project_id === fields.project_id)
@@ -6800,6 +6844,9 @@ export async function installMockCore(
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
         },
+        setFilesRoot: (root: string) => {
+          mock.files.root = root;
+        },
         delayFileView: (ms: number) => {
           mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
@@ -7090,6 +7137,15 @@ export async function installMockCore(
           },
           deleteProjectElsewhere: async (projectId: string) => {
             await answer("project.delete", { project_id: projectId });
+          },
+          moveProjectElsewhere: async (projectId: string, folder: string) => {
+            await answer("project.set_folder", {
+              project_id: projectId,
+              folder,
+              expected_folder: office.projects.find(
+                (known) => known.id === projectId,
+              )?.folder,
+            });
           },
           endTempElsewhere: async (agentId: string) => {
             await answer("temp.end", { agent_id: agentId });

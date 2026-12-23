@@ -3,8 +3,9 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use agent_domain::entities::Agent;
+use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::AgentStatus;
+use agent_domain::value_objects::{ExitResult, OfficeAdditions, SessionId};
 use kernel::Timestamp;
 
 use super::*;
@@ -113,8 +114,12 @@ impl FileView for RecordingView {
 
 fn handler(office: &Office) -> (FileViewHandler, Arc<RecordingView>) {
     let view = Arc::new(RecordingView::default());
-    let handler =
-        FileViewHandler::new(office.agents.clone(), office.projects.clone(), view.clone());
+    let handler = FileViewHandler::new(
+        office.agents.clone(),
+        office.projects.clone(),
+        office.sessions.clone(),
+        view.clone(),
+    );
     (handler, view)
 }
 
@@ -142,6 +147,58 @@ fn an_agent_without_a_working_folder_is_viewed_at_its_project_folder() {
     handler.history(agent.id, 0).expect("history");
 
     assert_eq!(view.roots(), [project.folder]);
+}
+
+/// A session of `agent` that started in `folder` and still runs.
+fn run_session(office: &Office, agent: &Agent, folder: &Path) {
+    let session = Session::begin(
+        SessionId::generate(),
+        agent.id,
+        None,
+        None,
+        OfficeAdditions::default(),
+        Timestamp::from_unix_millis(1),
+    )
+    .with_origin(Some("claude".to_owned()), Some(folder.to_path_buf()));
+    office.sessions.insert(&session).expect("session");
+}
+
+#[test]
+fn a_running_agent_is_viewed_at_the_folder_of_its_session_until_it_ends() {
+    let office = Office::new();
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let agent = agent_in_project("Ana", project.id);
+    office.agents.insert(&agent).expect("agent");
+    let old_folder = absolute_folder("old-site");
+    run_session(&office, &agent, &old_folder);
+    let (handler, view) = handler(&office);
+
+    handler.list(agent.id, "").expect("while it runs");
+    office
+        .sessions
+        .end_running(
+            agent.id,
+            &ExitResult::Code(0),
+            Timestamp::from_unix_millis(2),
+        )
+        .expect("end");
+    handler.list(agent.id, "").expect("after the end");
+
+    assert_eq!(view.roots(), [old_folder, project.folder]);
+}
+
+#[test]
+fn an_agent_with_its_own_folder_is_not_viewed_at_the_folder_of_its_session() {
+    let office = Office::new();
+    let folder = absolute_folder("work");
+    let agent = office.add_agent("Ana", "claude", &folder, AgentStatus::Stopped);
+    run_session(&office, &agent, &absolute_folder("elsewhere"));
+    let (handler, view) = handler(&office);
+
+    handler.list(agent.id, "").expect("list");
+
+    assert_eq!(view.roots(), [folder]);
 }
 
 #[test]
