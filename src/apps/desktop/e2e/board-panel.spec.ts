@@ -4,11 +4,13 @@
 
 import { expect, test, type Locator } from "@playwright/test";
 import {
+  ADA,
   announcements,
   cardIdOf,
   cardPage,
   descriptionOf,
   expectNoSeriousViolations,
+  leaveQuestion,
   openBoard,
   recordAnnouncements,
   renameCard,
@@ -17,6 +19,7 @@ import {
   titleOf,
 } from "./support/board-page";
 import { openView } from "./support/navigation";
+import { item, JUMP_KEY } from "./support/window-fixtures";
 
 const CARD = { title: "Fix it", status: "todo" as const };
 const HEIGHT = 800;
@@ -293,4 +296,61 @@ test("Alt+PageDown acts from the panel, not from the board (0090/FR-016)", async
   await page.keyboard.press("Alt+PageDown");
 
   await expect(cardPage(page, "Second")).toBeVisible();
+});
+
+test("the same card and typed text stay when the window crosses 900 px (FR-002)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE, {}, { width: 1440, height: HEIGHT });
+  await titleButton(page, "First").click();
+  const card = cardPage(page);
+  await startDescription(card);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Typed.");
+  const editor = card.getByRole("textbox", { name: "Description" });
+
+  await page.setViewportSize({ width: 800, height: HEIGHT });
+  await expect(page.locator("[data-region='middle']")).toBeHidden();
+  await expect(editor).toContainText("Typed.");
+  await page.setViewportSize({ width: 1440, height: HEIGHT });
+
+  await expect(page.locator("[data-region='middle']")).toBeVisible();
+  await expect(cardPage(page, "First")).toBeVisible();
+  await expect(editor).toContainText("Typed.");
+});
+
+const ADA_WAITS = { needsYou: [item(ADA.id, "bell", 5_000)] };
+
+test("opening an agent closes the panel and shows the agent (US1/S6)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE, ADA_WAITS);
+  await titleButton(page, "First").click();
+  await expect(cardPage(page, "First")).toBeVisible();
+
+  await page.keyboard.press(JUMP_KEY);
+
+  await expect(cardPage(page)).toBeHidden();
+  await expect(page.locator("[data-region='agent']")).toBeVisible();
+});
+
+test("an agent does not open over text that is not saved (SC-006)", async ({
+  page,
+}) => {
+  await openBoard(page, THREE, ADA_WAITS);
+  await titleButton(page, "First").click();
+  const card = cardPage(page);
+  await startDescription(card);
+  await page.keyboard.type("Mine.");
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+
+  await page.keyboard.press(JUMP_KEY);
+  await expect(leaveQuestion(page)).toBeVisible();
+  await page.getByRole("button", { name: "Keep writing" }).click();
+
+  await expect(cardPage(page, "First")).toBeVisible();
+  await expect(page.locator("[data-region='agent']")).toBeHidden();
+  await expect(
+    card.getByRole("textbox", { name: "Description" }),
+  ).toContainText("Mine.");
 });

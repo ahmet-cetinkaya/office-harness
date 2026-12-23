@@ -3,13 +3,15 @@
 // Writing in place on the card page: nothing typed is lost, and nothing of
 // another is overwritten (0104).
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   cardIdOf,
   cardPage,
   descriptionOf,
   keptCards,
+  leaveQuestion,
   openBoard,
+  sentFields,
   startDescription,
   titleButton,
 } from "./support/board-page";
@@ -92,4 +94,89 @@ test("a comment edit whose answer comes after a view change ends with the new te
     "First words. More.",
   );
   await expect(box).toHaveCount(0);
+});
+
+// SC-007: the three ways out of a conflict.
+const conflictOn = async (page: Page) => {
+  await openBoard(page, [CARD]);
+  const cardId = await cardIdOf(page, CARD.title);
+  await titleButton(page, CARD.title).click();
+  const card = cardPage(page);
+  await startDescription(card);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Mine.");
+  await page.evaluate(
+    (id) =>
+      window.__mockCore.board.changeAsAgent(id, "Lead", {
+        note: "Agent text.",
+      }),
+    cardId,
+  );
+  await descriptionOf(card)
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(card.getByText("The description now:")).toBeVisible();
+  expect((await keptCards(page))[0].note).toBe("Agent text.");
+  return card;
+};
+
+test("Save mine over it keeps the person's description (SC-007)", async ({
+  page,
+}) => {
+  const card = await conflictOn(page);
+
+  await card.getByRole("button", { name: "Save mine over it" }).click();
+
+  await expect
+    .poll(async () => (await keptCards(page))[0].note)
+    .toBe("Old text. Mine.");
+});
+
+test("Take theirs shows the agent's text and sends nothing (SC-007)", async ({
+  page,
+}) => {
+  const card = await conflictOn(page);
+  const sent = (await sentFields(page, "board.update")).length;
+
+  await card.getByRole("button", { name: "Take theirs" }).click();
+
+  await expect(card.getByRole("textbox", { name: "Description" })).toHaveText(
+    "Agent text.",
+  );
+  expect(await sentFields(page, "board.update")).toHaveLength(sent);
+});
+
+test("Copy mine puts the typed text on the clipboard and keeps the choice (SC-007)", async ({
+  page,
+}) => {
+  const card = await conflictOn(page);
+
+  await card.getByRole("button", { name: "Copy mine" }).click();
+
+  await expect
+    .poll(() => page.evaluate(() => window.__mockCore.readClipboard()))
+    .toBe("Old text. Mine.");
+  await expect(card.getByRole("button", { name: "Take theirs" })).toBeVisible();
+});
+
+test("a save with no answer keeps the card, the text, and asks before another card (SC-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [CARD, { title: "Other", status: "todo" }]);
+  await titleButton(page, CARD.title).click();
+  const card = cardPage(page);
+  await startDescription(card);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Mine.");
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+
+  await titleButton(page, "Other").click();
+
+  await expect(leaveQuestion(page)).toBeVisible();
+  await page.getByRole("button", { name: "Keep writing" }).click();
+  await expect(cardPage(page, CARD.title)).toBeVisible();
+  await expect(card.getByRole("textbox", { name: "Description" })).toHaveText(
+    "Old text. Mine.",
+  );
+  await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
 });
