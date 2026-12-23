@@ -598,6 +598,8 @@ fn the_answer_and_the_ids_round_trip_through_a_save() {
         text: "which?".to_owned(),
         at: Timestamp::from_unix_millis(12),
         session: Some("root-1".to_owned()),
+        choices: Vec::new(),
+        document: None,
     });
     item.answer = Some(ItemAnswer {
         entry: "entry-1".to_owned(),
