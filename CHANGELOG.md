@@ -51,6 +51,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - An open "Briefing" section in the details of an agent that does not run now follows a change of its team, its project, or the name of another agent.
 - Opening another agent no longer drops unsaved changes in the Settings tab. The app asks first, as it does for another tab, a team, or a project.
 - The app icon in the navigation and the About view is the stepped OH building, in the color you pick in Settings, and not the old "oh" text mark.
+- A CEO whose command ends right after its start is now always started again, and held when that fails too. Before, the office could miss that end and leave the CEO down with no notice.
 - The release workflow writes the checksums and creates the draft release from the installer files, not from the bundle folders that the build jobs upload them in.
 - The office no longer types a waiting text into a choice or a sign-in of Gemini CLI that stands in a frame, or into a question of OpenCode.
 

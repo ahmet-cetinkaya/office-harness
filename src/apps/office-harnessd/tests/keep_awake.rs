@@ -679,7 +679,30 @@ async fn under_an_agent_hold_the_start_waits_and_runs_after_the_release() {
 /// first keep-awake start, with one notice and no start after the hold.
 #[tokio::test]
 async fn a_command_that_ends_at_once_is_held_by_the_resume_hold_with_one_notice() {
-    let mut fixture = Fixture::open_claude(options(), "exit 1", "exit 0").await;
+    Box::pin(assert_held_when_the_command_ends_at_once(options())).await;
+}
+
+/// The same for a new CEO that the loop meets only after its command ended:
+/// with a tick this long, the create, the start, and the end fall between
+/// two rounds.
+#[tokio::test]
+async fn a_command_that_ends_before_the_loop_sees_the_ceo_is_held_too() {
+    let slow_tick = ServerOptions {
+        keep_awake_tick: Duration::from_secs(2),
+        ..options()
+    };
+    Box::pin(assert_held_when_the_command_ends_at_once(slow_tick)).await;
+}
+
+async fn assert_held_when_the_command_ends_at_once(options: ServerOptions) {
+    // On a slow machine a command that ends at once can take over a second,
+    // and an end after the check period is no refused continue. The hold comes
+    // with the end, so a long period does not slow the test.
+    let options = ServerOptions {
+        resume_check_period: Duration::from_secs(10),
+        ..options
+    };
+    let mut fixture = Fixture::open_claude(options, "exit 1", "exit 0").await;
     fixture.client.start(&fixture.ceo).await;
 
     let deadline = Instant::now() + STATUS_WAIT;

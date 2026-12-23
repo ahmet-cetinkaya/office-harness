@@ -37,6 +37,7 @@ fn input(status: AgentStatus, now: i64) -> Input {
         row: KeepAwakeRow::default(),
         is_start_pass: false,
         latest_session: None,
+        latest_session_started_at: None,
         last_end_at: None,
         may_still_run: false,
         now: at(now),
@@ -465,8 +466,8 @@ fn a_switch_turned_on_after_the_loop_saw_it_off_starts_the_ceo_at_once() {
     }
 }
 
-/// A CEO that the loop never saw (a restored archived CEO, or one that a
-/// round that failed left out) is no switch change, even with a session.
+/// A CEO that the loop never saw (one that just got the role) is no switch
+/// change, even with a session.
 #[test]
 fn a_ceo_with_no_memory_is_not_started_without_a_switch_change() {
     for status in NOT_RUNNING {
@@ -479,6 +480,56 @@ fn a_ceo_with_no_memory_is_not_started_without_a_switch_change() {
         assert_eq!(outcome.action, Action::Nothing, "{status:?}");
         assert_eq!(outcome.memory.next_start_at, None, "{status:?}");
     }
+}
+
+fn exited_with_a_session_from(started_at: i64) -> Input {
+    Input {
+        latest_session: Some(new_session()),
+        latest_session_started_at: Some(at(started_at)),
+        ..input(AgentStatus::Exited, START)
+    }
+}
+
+/// FR-003: a CEO that was made, started, and ended between two rounds had an
+/// unexpected end, although the loop never saw it run.
+#[test]
+fn a_new_ceo_that_ended_between_two_rounds_is_started_after_the_first_wait() {
+    let ended = exited_with_a_session_from(START - 500);
+
+    let memory = Memory::of_first_meeting(&ended, Some(at(START - SECOND)));
+    let outcome = decide(&ended, &memory, &timing());
+
+    assert_eq!(kind_of(&outcome), StateKind::RetryWait);
+    assert_eq!(outcome.memory.next_start_at, Some(at(START + 10 * SECOND)));
+    assert_eq!(outcome.memory.next_reason, StartReason::EndedByItself);
+}
+
+#[test]
+fn a_first_meeting_with_an_older_session_or_before_any_round_counts_no_end() {
+    let ended = exited_with_a_session_from(START - MINUTE);
+
+    for last_round_at in [Some(at(START - SECOND)), None] {
+        let memory = Memory::of_first_meeting(&ended, last_round_at);
+
+        assert_eq!(memory, Memory::default());
+    }
+}
+
+/// The loop reads the status before the session, so a start between the two
+/// shows the new session with the status `stopped`. Its end must still count.
+#[test]
+fn an_end_counts_when_the_start_came_between_the_reads_of_a_stopped_ceo() {
+    let ended = exited_with_a_session_from(START);
+    let read_during_the_start = Input {
+        status: AgentStatus::Stopped,
+        ..ended.clone()
+    };
+
+    let stopped = decide(&read_during_the_start, &Memory::default(), &timing());
+    let outcome = decide(&ended, &stopped.memory, &timing());
+
+    assert_eq!(kind_of(&stopped), StateKind::StoppedByPerson);
+    assert_eq!(kind_of(&outcome), StateKind::RetryWait);
 }
 
 #[test]
