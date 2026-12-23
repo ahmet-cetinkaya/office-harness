@@ -94,3 +94,14 @@ fn a_lone_escape_holds_the_line_until_a_later_enter() {
     // An Alt chord comes in one input; its Enter does not send the line.
     assert!(after(&[b"draft", b"\x1b\r"]).is_unsent());
 }
+
+#[test]
+fn only_a_key_that_sends_or_clears_the_line_ends_it() {
+    let mut draft = InputDraft::default();
+    let _ = draft.feed(b"a\x7f\x1b[I\x1b[200~x\r\x1b[201~");
+    assert_eq!(draft.line_ends(), 0);
+    let _ = draft.feed(b"\r");
+    let _ = draft.feed(b"\x15");
+    let _ = draft.feed(b"\x03");
+    assert_eq!(draft.line_ends(), 3);
+}

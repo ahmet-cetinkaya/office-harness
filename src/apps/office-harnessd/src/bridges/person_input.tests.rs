@@ -727,3 +727,142 @@ fn an_answer_before_and_after_a_paste_is_still_left_out() {
 
     assert!(!input.holds_text(agent(), Some(RUN)));
 }
+
+const NAME_COMMAND: &str = "/rename Fix login";
+const FOCUS_REPORT: &[u8] = b"\x1b[I";
+
+/// An input whose screen shows the name command as often as `shown` says.
+fn input_with_screen(shown: &Arc<Mutex<usize>>) -> PersonInput {
+    let shown = Arc::clone(shown);
+    PersonInput::default()
+        .with_shown_texts(Box::new(move |_, _| Some(*shown.lock().expect("lock"))))
+}
+
+fn left(has_shown: bool) -> LeftCommand {
+    LeftCommand::new(RUN, NAME_COMMAND.to_owned(), 0, has_shown)
+}
+
+fn hold_after_the_pause(input: &PersonInput, now: Instant) -> Option<DirectiveHold> {
+    input.directive_hold_at(agent(), Some(RUN), now + PERSON_TYPING_PAUSE)
+}
+
+#[test]
+fn a_click_or_a_deleted_letter_does_not_end_the_hold_of_a_left_name_command() {
+    let shown = Arc::new(Mutex::new(1));
+    for keys in [FOCUS_REPORT, b"x\x7f"] {
+        let input = input_with_screen(&shown);
+        let now = Instant::now();
+        input.stamp_at(agent(), FOCUS_REPORT, now);
+        input.name_command_left(agent(), left(true));
+        input.stamp_at(agent(), keys, now);
+
+        assert_eq!(
+            hold_after_the_pause(&input, now),
+            Some(DirectiveHold::PendingOfficeText),
+            "{keys:?}"
+        );
+        assert!(input.holds_text(agent(), Some(RUN)));
+        assert!(!input.had_no_typing(agent()));
+    }
+}
+
+#[test]
+fn a_key_that_sends_or_clears_the_line_ends_the_hold_of_a_left_name_command() {
+    let shown = Arc::new(Mutex::new(1));
+    for key in [b"\r", b"\x03", b"\x15"] {
+        let input = input_with_screen(&shown);
+        let now = Instant::now();
+        input.name_command_left(agent(), left(true));
+        input.stamp_at(agent(), key, now);
+        assert_eq!(hold_after_the_pause(&input, now), None, "{key:?}");
+    }
+}
+
+#[test]
+fn a_left_name_command_that_is_gone_from_the_screen_for_a_while_holds_no_more() {
+    let shown = Arc::new(Mutex::new(1));
+    let input = input_with_screen(&shown);
+    let now = Instant::now();
+    input.name_command_left(agent(), left(false));
+    assert!(input.holds_directives_at(agent(), Some(RUN), now));
+
+    *shown.lock().expect("lock") = 0;
+    assert!(input.holds_directives_at(agent(), Some(RUN), now));
+    *shown.lock().expect("lock") = 1;
+    let redrawn = now + LINE_CLEAR_AFTER;
+    assert!(input.holds_directives_at(agent(), Some(RUN), redrawn));
+    *shown.lock().expect("lock") = 0;
+    assert!(input.holds_directives_at(agent(), Some(RUN), redrawn));
+    assert!(!input.holds_directives_at(agent(), Some(RUN), redrawn + LINE_CLEAR_AFTER));
+}
+
+#[test]
+fn a_left_name_command_that_never_showed_waits_for_the_person() {
+    let shown = Arc::new(Mutex::new(0));
+    let input = input_with_screen(&shown);
+    let now = Instant::now();
+    input.name_command_left(agent(), left(false));
+    for seconds in [0, 5, 500] {
+        assert!(input.holds_directives_at(agent(), Some(RUN), now + Duration::from_secs(seconds)));
+    }
+    assert!(!input.holds_directives_at(agent(), Some(NEWER_RUN), now));
+}
+
+fn pasted_into(input: &PersonInput) -> PersonActions {
+    let ((), actions) = input
+        .write_at_free_line(agent(), RUN, || ())
+        .expect("the line is free");
+    actions
+}
+
+#[test]
+fn the_office_writes_only_while_the_person_does_nothing() {
+    let input = PersonInput::default();
+    let before = pasted_into(&input);
+    assert_eq!(
+        input.write_unless_person_acted(agent(), before, || "written"),
+        Some("written")
+    );
+    // An answer of the terminal to a query of the CLI is no action.
+    for answer in [&b"\x1b[12;4R"[..], TERMINAL_ANSWERS[0], TERMINAL_ANSWERS[2]] {
+        input.stamp(agent(), answer);
+    }
+    assert!(
+        input
+            .write_unless_person_acted(agent(), before, || ())
+            .is_some()
+    );
+    input.stamp(agent(), FOCUS_REPORT);
+    assert!(
+        input
+            .write_unless_person_acted(agent(), before, || ())
+            .is_none()
+    );
+}
+
+/// M1 of the code review: the time of a key is taken before the key waits for
+/// its turn, so it can be older than a paste that the key follows.
+#[test]
+fn a_key_with_an_older_time_than_the_paste_still_counts() {
+    let input = PersonInput::default();
+    let pressed_at = Instant::now();
+    let before = pasted_into(&input);
+    input.stamp_at(agent(), b"x", pressed_at);
+    assert!(
+        input
+            .write_unless_person_acted(agent(), before, || ())
+            .is_none()
+    );
+}
+
+#[test]
+fn the_office_puts_no_text_behind_a_person_at_the_line() {
+    let now = Instant::now();
+    let typed_long_ago = now.checked_sub(PERSON_TYPING_PAUSE * 2).expect("a time");
+    for (keys, at) in [(&b"fix the"[..], typed_long_ago), (b"x\x7f", now)] {
+        let input = PersonInput::default();
+        input.stamp_at(agent(), keys, at);
+        let written = input.write_at_free_line(agent(), RUN, || panic!("{keys:?}"));
+        assert!(written.is_none());
+    }
+}

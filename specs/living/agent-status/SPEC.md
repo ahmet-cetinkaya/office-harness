@@ -20,11 +20,12 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: 0024/FR-014 (by 0050), 0024/FR-015, 0024/FR-018, and 0024/FR-025 (by 0093), 0024/FR-021 (by 0053, 0057, and 0093), 0024/FR-023 (by 0057), 0024/SC-008 (by 0057 and 0093), 0050/FR-002 (by 0093), 0024 Terms, Estimated session (by 0093). The entry under its own change keeps the original id with the final text.
+- Modified requirements: 0024/FR-005 (by 0102), 0024/FR-014 (by 0050), 0024/FR-015, 0024/FR-018, and 0024/FR-025 (by 0093), 0024/FR-021 (by 0053, 0057, and 0093), 0024/FR-023 (by 0057), 0024/SC-008 (by 0057 and 0093), 0050/FR-002 (by 0093), 0024 Terms, Estimated session (by 0093). The entry under its own change keeps the original id with the final text.
 
 Changes of other capabilities that this file names:
 
 - 0093: [A question on the screen](../screen-question/SPEC.md)
+- 0102: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0003: [Agent panel](../agent-panel/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
@@ -48,7 +49,7 @@ The office guesses what an agent does from its terminal output: after a quiet pe
 - **0024/FR-002** (US3): THE SYSTEM SHALL keep the office settings file in the office's own storage, outside every CLI's configuration files and folders, readable only by the OS user who owns the office, SHALL put only the status hooks of this change into it, and SHALL NOT create, change, or delete any file in a CLI's configuration files or folders.
 - **0024/FR-003** (US3): THE SYSTEM SHALL leave every hook and setting that the CLI would use without the office settings file in effect, and every hook of the person SHALL run as without it.
 - **0024/FR-004** (US3): IF the agent's command or its office additions already pass a settings option to the CLI, THEN THE SYSTEM SHALL NOT add the office settings file, SHALL treat the session as estimated, and SHALL say why in the agent's details.
-- **0024/FR-005** (US3): THE SYSTEM SHALL make the status hooks report only: they SHALL NOT allow, deny, block, or change any action, prompt, tool, or permission decision of the CLI, and SHALL NOT add text to what the CLI shows or reads.
+- **0024/FR-005** (US3): THE SYSTEM SHALL make the status hooks report only: they SHALL NOT allow, deny, block, or change any action, prompt, tool, or permission decision of the CLI, and SHALL NOT add text to what the CLI shows or reads, except that the answer to a prompt report of a `claude` session can hold the new name of that session (0102/FR-007) and nothing else. (modified by 0102)
 - **0024/FR-006** (US3): THE SYSTEM SHALL NOT let one report delay the CLI by more than 2 seconds, and a refused or failed report SHALL NOT stop, block, or change the CLI's work.
 - **0024/FR-007** (US4): THE SYSTEM SHALL make one session secret per session, SHALL accept a report only with the secret of the session it names, SHALL NOT let that secret do anything but deliver reports of that session, and SHALL NOT show it in any view, notification, action record, or log, store it in the office's database or the agent's stored additions, or put it on the command line of the CLI. The CLI's own environment holds the secret, so the CLI's tools can read it, and a terminal print of it can reach the stored output that the CLI itself produces (A3).
 - **0024/FR-008** (US4): THE SYSTEM SHALL accept reports only from the same machine (0001/FR-008), and IF a report names an unknown session, a session that ended, or carries a wrong secret, THEN THE SYSTEM SHALL change nothing and SHALL give the same answer in all three cases.
@@ -344,4 +345,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0057-codex-hook-status - 2026-12-17
 - 0080-agent-private-files - 2026-12-20 (A3 only)
 - 0093-question-on-screen - 2026-12-22 - modified 0024/FR-015, 0024/FR-018, 0024/FR-021, 0024/FR-025, 0024/SC-008, 0050/FR-002, and the term Estimated session; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
+- 0102-session-rename - 2026-12-23 - modified 0024/FR-005; the change itself is folded into [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

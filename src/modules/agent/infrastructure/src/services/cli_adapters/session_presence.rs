@@ -24,7 +24,7 @@ use crate::services::helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
-const PI_STEM: &str = "pi";
+pub(super) const PI_STEM: &str = "pi";
 const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const CLAUDE_CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
 const CLAUDE_FOLDER: &str = ".claude";
@@ -121,21 +121,34 @@ fn check_agy(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String>
 }
 
 fn check_claude(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
-    let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
-        .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
-        .ok_or_else(|| REASON_NO_HOME.to_owned())?;
-    let projects = config.join(CLAUDE_PROJECTS_FOLDER);
-    let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
-    let found = files_under(&projects, CLAUDE_DEPTH, deadline)?
-        .iter()
-        .any(|file| file_name(file) == Some(transcript.as_str()));
-    found_or(found, || {
+    let projects = claude_projects_folder(query)?;
+    let transcript = claude_transcript(query, &projects, deadline)?;
+    found_or(transcript.is_some(), || {
         format!(
             "no transcript of session {} in {}",
             query.cli_session_id,
             projects.display()
         )
     })
+}
+
+pub(super) fn claude_projects_folder(query: &PresenceQuery<'_>) -> Result<PathBuf, String> {
+    let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
+        .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
+        .ok_or_else(|| REASON_NO_HOME.to_owned())?;
+    Ok(config.join(CLAUDE_PROJECTS_FOLDER))
+}
+
+/// The transcript of the session, or `None` when `projects` holds none.
+pub(super) fn claude_transcript(
+    query: &PresenceQuery<'_>,
+    projects: &Path,
+    deadline: Instant,
+) -> Result<Option<PathBuf>, String> {
+    let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
+    Ok(files_under(projects, CLAUDE_DEPTH, deadline)?
+        .into_iter()
+        .find(|file| file_name(file) == Some(transcript.as_str())))
 }
 
 fn check_codex(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {

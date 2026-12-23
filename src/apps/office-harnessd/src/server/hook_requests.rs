@@ -18,6 +18,9 @@ const RATE_WINDOW: Duration = Duration::from_secs(1);
 /// limiter holds state only for sessions that reported lately.
 const IDLE_WINDOW_LIFETIME: Duration = Duration::from_secs(60);
 
+/// The hook event of `claude` and `codex` for a prompt that was submitted.
+pub const PROMPT_EVENT: &str = "UserPromptSubmit";
+
 /// The event kinds that a status hook reports (0024 Terms). A kind that the
 /// server does not know is no event (0024/FR-022).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +38,7 @@ impl HookEventKind {
     #[must_use]
     pub fn from_cli_event(name: &str) -> Option<Self> {
         match name {
-            "UserPromptSubmit" | "PostToolUse" => Some(Self::TurnStarted),
+            PROMPT_EVENT | "PostToolUse" => Some(Self::TurnStarted),
             "Stop" | "Interrupt" => Some(Self::TurnStopped),
             "StopFailure" => Some(Self::TurnFailed),
             "PermissionRequest" => Some(Self::PermissionAsked),
@@ -87,6 +90,17 @@ pub fn read_session_title(body: &[u8]) -> Option<String> {
     serde_json::from_slice::<TitleBody>(body)
         .ok()?
         .session_title
+}
+
+/// True for the prompt report of the main conversation, the one report whose
+/// answer may carry the name of the session (0102/FR-007). The kind does not
+/// tell it: a tool report starts a turn too.
+#[must_use]
+pub fn is_main_prompt(body: &[u8]) -> bool {
+    serde_json::from_slice::<ReportBody>(body).is_ok_and(|body| {
+        body.hook_event_name.as_deref() == Some(PROMPT_EVENT)
+            && body.agent_id.is_none_or(|value| value.is_null())
+    })
 }
 
 /// The kind and the helper flag of a body, or `None` for a body that is not

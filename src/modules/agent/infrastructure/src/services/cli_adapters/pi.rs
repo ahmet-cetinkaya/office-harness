@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_application::common::interfaces::CliAdapter;
-use agent_application::common::models::{CliVersion, SessionCommand, SessionNaming, SessionPlan};
+use agent_application::common::models::{
+    CliVersion, RenameWay, SessionCommand, SessionNaming, SessionPlan,
+};
 
 use super::command_builder::{continue_command, new_session_command};
 
@@ -10,6 +12,8 @@ const MINIMUM_VERSION: CliVersion = CliVersion::new(1, 6, 1);
 
 /// The longest session name that `pi` shows.
 const NAME_MAX_CHARS: usize = 100;
+
+const NAME_COMMAND: &str = "/name ";
 
 /// The note when the command chooses its own `pi` session (0053 D12 N1).
 pub const OWN_SESSION_NOTE: &str =
@@ -152,7 +156,11 @@ impl CliAdapter for PiAdapter {
         if refusal_of(plan).is_some() {
             return None;
         }
-        let mut command = continue_command(plan, &["--session-id", cli_session_id]);
+        let mut own_arguments = vec!["--session-id", cli_session_id];
+        if let Some(name) = plan.session_name {
+            own_arguments.extend(["--name", name]);
+        }
+        let mut command = continue_command(plan, &own_arguments);
         command.without_terminal_interface = runs_without_interface(plan);
         Some(command)
     }
@@ -164,6 +172,12 @@ impl CliAdapter for PiAdapter {
     fn session_naming(&self) -> SessionNaming {
         SessionNaming::StartOptionChecked {
             max_chars: NAME_MAX_CHARS,
+        }
+    }
+
+    fn rename_way(&self) -> RenameWay {
+        RenameWay::Typed {
+            command: NAME_COMMAND,
         }
     }
 
