@@ -76,6 +76,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const NOTHING_MORE_WAIT: Duration = Duration::from_millis(200);
 /// Text, and a question for the cursor position, which the terminal answers.
 const TEXT_WITH_A_QUERY: &[u8] = b"answer\x1b[6n";
+const QUESTION_WITH_A_QUERY: &[u8] = b"\r\nRun the command? (y/n)\x1b[6n";
 
 /// The child's output, one chunk per send, until the sender is gone.
 struct SentOutput(Receiver<&'static [u8]>);
@@ -171,58 +172,100 @@ fn output_store_in(folder: &TempDir, agent_id: AgentId) -> OutputStore {
     OutputStore::create(folder.path(), &key, limits).expect("store")
 }
 
+/// A session whose reader stands still once it answers a query of the child,
+/// because the child takes no input until
+/// `input_hold` is gone.
+struct HeldReader {
+    session: Arc<TerminalSession>,
+    events: Arc<RecordedEvents>,
+    output: Sender<&'static [u8]>,
+    input_hold: Option<Sender<()>>,
+    _child_hold: Sender<()>,
+    _folder: TempDir,
+}
+
+impl HeldReader {
+    /// A child that printed a line, was quiet, and was then typed to.
+    fn after_typing() -> Self {
+        let folder = TempDir::new().expect("temp folder");
+        let agent_id = AgentId::generate();
+        let size = TerminalSize::new(80, 24).expect("size");
+        let (output, sent_output) = channel();
+        let (input_hold, held_input) = channel();
+        let (child_hold, held_child) = channel();
+        let events = Arc::new(RecordedEvents::default());
+        let session = TerminalSession::start(SessionParts {
+            agent_id,
+            pty: SpawnedPty {
+                master: native_pty_system()
+                    .openpty(pty_size(size))
+                    .expect("pty")
+                    .master,
+                child: Box::new(HeldChild(Mutex::new(held_child))),
+                reader: Box::new(SentOutput(sent_output)),
+                writer: Box::new(HeldInput(held_input)),
+                runs_through_batch_interpreter: false,
+            },
+            emulator: ScreenEmulator::new(size, 100),
+            redaction: NoRedaction.stream(),
+            store: output_store_in(&folder, agent_id),
+            size,
+            quiet_period: QUIET_PERIOD,
+            scan_program_status: false,
+            sink: Arc::clone(&events) as Arc<dyn TerminalEventSink>,
+            run: RunId(1),
+        });
+        output.send(b"ready").expect("sent");
+        events.wait_for(2);
+        locked(&session.core).typed_since_quiet = true;
+        Self {
+            session,
+            events,
+            output,
+            input_hold: Some(input_hold),
+            _child_hold: child_hold,
+            _folder: folder,
+        }
+    }
+
+    /// The events after `output`, which holds the reader until the next
+    /// quiet period was decided and reported.
+    fn events_after(mut self, output: &'static [u8]) -> Vec<TerminalEvent> {
+        let known = self.events.all().len();
+        self.output.send(output).expect("sent");
+        self.events.wait_for(known + 1);
+        thread::sleep(NOTHING_MORE_WAIT);
+        assert!(locked(&self.session.core).quiet_reported);
+        self.input_hold = None;
+        thread::sleep(NOTHING_MORE_WAIT);
+        self.events.all().split_off(known)
+    }
+}
+
 // The thread that reads the output can stand still between its look at the
-// screen and its report; here it answers a child that takes no input. The
-// quiet period that passes meanwhile must not be reported before that output,
-// or the agent shows `working` with nothing left to end it.
+// screen and its report. What the other thread decides meanwhile must not be
+// reported before that output, or the agent shows `working` with nothing left
+// to end it.
 #[test]
 fn a_quiet_period_is_reported_after_the_output_before_it_while_the_reader_is_held() {
-    let folder = TempDir::new().expect("temp folder");
-    let agent_id = AgentId::generate();
-    let size = TerminalSize::new(80, 24).expect("size");
-    let (output, sent_output) = channel();
-    let (input_hold, held_input) = channel();
-    let (child_hold, held_child) = channel();
-    let events = Arc::new(RecordedEvents::default());
-    let session = TerminalSession::start(SessionParts {
-        agent_id,
-        pty: SpawnedPty {
-            master: native_pty_system()
-                .openpty(pty_size(size))
-                .expect("pty")
-                .master,
-            child: Box::new(HeldChild(Mutex::new(held_child))),
-            reader: Box::new(SentOutput(sent_output)),
-            writer: Box::new(HeldInput(held_input)),
-            runs_through_batch_interpreter: false,
-        },
-        emulator: ScreenEmulator::new(size, 100),
-        redaction: NoRedaction.stream(),
-        store: output_store_in(&folder, agent_id),
-        size,
-        quiet_period: QUIET_PERIOD,
-        scan_program_status: false,
-        sink: Arc::clone(&events) as Arc<dyn TerminalEventSink>,
-        run: RunId(1),
-    });
-    output.send(b"ready").expect("sent");
-    events.wait_for(2);
-    locked(&session.core).typed_since_quiet = true;
-
-    output.send(TEXT_WITH_A_QUERY).expect("sent");
-    events.wait_for(3);
-    drop::<Sender<()>>(input_hold);
-    events.wait_for(4);
-    thread::sleep(NOTHING_MORE_WAIT);
+    let events = HeldReader::after_typing().events_after(TEXT_WITH_A_QUERY);
 
     assert_eq!(
-        events.all(),
+        events,
+        [TerminalEvent::OutputResumed, TerminalEvent::QuietPeriod]
+    );
+}
+
+#[test]
+fn a_question_is_reported_after_the_output_that_shows_it_while_the_reader_is_held() {
+    let events = HeldReader::after_typing().events_after(QUESTION_WITH_A_QUERY);
+
+    assert_eq!(
+        events,
         [
-            TerminalEvent::FirstOutput,
-            TerminalEvent::QuietPeriod,
             TerminalEvent::OutputResumed,
+            TerminalEvent::QuestionShown,
             TerminalEvent::QuietPeriod,
         ]
     );
-    drop::<Sender<()>>(child_hold);
 }
