@@ -4,7 +4,7 @@
 
 //! A server with fake CLIs, and a client that numbers its own requests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -197,6 +197,11 @@ pub struct Client {
     /// answers concurrent requests in any order, so a skipped answer is
     /// kept here instead of being dropped.
     answered: HashMap<u32, Value>,
+    /// The agents that reported `working` since this client last changed
+    /// something. Under load that status is over before a wait looks. The
+    /// next change and each wait forget it, so a later wait never takes an
+    /// old report.
+    has_worked: HashSet<String>,
 }
 
 impl Client {
@@ -206,6 +211,7 @@ impl Client {
             wire,
             next_id: 1,
             answered: HashMap::new(),
+            has_worked: HashSet::new(),
         }
     }
 
@@ -252,6 +258,14 @@ impl Client {
 
     /// Sends a request without waiting for its answer.
     pub async fn send(&mut self, kind: &str, fields: Value) -> u32 {
+        match (kind, fields["agent_id"].as_str()) {
+            // A start leaves the reports of agents started before it.
+            ("agent.start", Some(agent_id)) => {
+                self.has_worked.remove(agent_id);
+            }
+            ("agent.list", _) => {}
+            _ => self.has_worked.clear(),
+        }
         let id = self.next_id;
         self.next_id += 1;
         let mut body = fields;
@@ -266,7 +280,7 @@ impl Client {
             return answer;
         }
         loop {
-            let message = self.wire.receive_json().await;
+            let message = self.receive().await;
             let answer_id = message["id"]
                 .as_u64()
                 .and_then(|found| u32::try_from(found).ok());
@@ -280,11 +294,23 @@ impl Client {
         }
     }
 
+    /// The next message of the server.
+    async fn receive(&mut self) -> Value {
+        let message = self.wire.receive_json().await;
+        if message["type"] == "agent.status"
+            && message["status"] == "working"
+            && let Some(agent_id) = message["agent_id"].as_str()
+        {
+            self.has_worked.insert(agent_id.to_owned());
+        }
+        message
+    }
+
     /// Reads events until one of the type `kind` arrives. Answers that turn
     /// up meanwhile are kept for `answer_of`.
     pub async fn next_event(&mut self, kind: &str) -> Value {
         loop {
-            let message = self.wire.receive_json().await;
+            let message = self.receive().await;
             if message["type"] == kind {
                 return message;
             }
@@ -358,12 +384,20 @@ impl Client {
             .to_owned()
     }
 
+    /// Waits until the agent has the status `wanted`. A wait for `working`
+    /// also ends when the agent has already reported it.
     pub async fn wait_for_status(&mut self, agent_id: &str, wanted: &str) {
         let deadline = Instant::now() + WAIT_LIMIT;
-        while self.status_of(agent_id).await != wanted {
+        loop {
+            let status = self.status_of(agent_id).await;
+            let has_worked = wanted == "working" && self.has_worked.contains(agent_id);
+            if status == wanted || has_worked {
+                break;
+            }
             assert!(Instant::now() < deadline, "the agent never became {wanted}");
             tokio::time::sleep(POLL).await;
         }
+        self.has_worked.remove(agent_id);
     }
 
     /// Presses Enter as a person, who then counts as typing for the typing
