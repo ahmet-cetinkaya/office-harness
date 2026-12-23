@@ -13,6 +13,7 @@ mod answer_bridge;
 mod answer_outcomes;
 mod answer_wake;
 mod archive_bridges;
+mod attachment_copy_folder;
 mod backup_failpoints;
 pub mod backup_mapping;
 pub mod backup_rules;
@@ -97,7 +98,7 @@ mod waiting_list_watch;
 mod wake_book;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
-pub use agent_attachment_files::{COPY_FOLDER_NAME, WorkingFolder, open_agent_file};
+pub use agent_attachment_files::{WorkingFolder, open_agent_file};
 pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
 pub use agent_named_path::{may_open_agent_folders, may_open_agent_path};
@@ -108,6 +109,7 @@ pub use answer_bridge::{
 pub use answer_outcomes::AnswerOutcomesBridge;
 pub use answer_wake::{AnswerWake, WakeStages};
 pub use archive_bridges::{ArchiveAgentsBridge, ArchiveJournalBridge};
+pub use attachment_copy_folder::COPY_FOLDER_NAME;
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
 pub use briefing_facts::{AppliedCeoGuide, BriefingFactsBridge};

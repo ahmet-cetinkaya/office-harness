@@ -5,6 +5,7 @@ use std::sync::Arc;
 use access_application::commands::authenticate_agent_call::AgentAuthenticationHandler;
 use access_application::commands::authenticate_connection::AuthenticationHandler;
 use agent_application::common::briefing_service::BriefingService;
+use agent_application::queries::file_view::FileViewHandler;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_application::commands::send_report::SendReportHandler;
@@ -72,6 +73,8 @@ pub struct ServerState {
     /// Tells the paths of an agent, a hook, and a terminal whether an agent
     /// is archived (0044 D10, D11).
     pub archive_guard: ArchiveGuard,
+    /// Finds the folder that an agent works in now.
+    pub agent_files: FileViewHandler,
     /// Journals the refusals the agent-call gateway itself rejects; the use
     /// case journals the attempts it runs.
     pub directive_journal: Arc<DirectiveJournalBridge>,

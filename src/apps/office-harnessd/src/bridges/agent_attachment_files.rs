@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The file steps of the attachment requests of an agent (0090/D13). The
-//! agent names a path in its working folder, and the office reads or writes
-//! only inside that folder:
+//! agent names a path in the folder that it works in, its working folder below, and
+//! the office reads or writes only inside that folder:
 //!
 //! - `open_agent_file` reads the file that a path names. The path is resolved
 //!   once, to find the parts of it under the working folder. Then the working
@@ -29,19 +29,16 @@ use board_presentation::{AgentFile, CopyFile, CopyFolder};
 use private_fs::agent_path::followed_inside;
 
 use super::agent_named_path::may_open_agent_path;
+use super::attachment_copy_folder::{COPY_FOLDER_NAME, open_or_make};
 use super::office_data_folder::DataFolderGuard;
-
-/// The one folder of the working folder where the office writes.
-pub const COPY_FOLDER_NAME: &str = ".office-attachments";
 
 const NOT_IN_WORKING_FOLDER: &str =
     "the path is not a file in the working folder; give a path inside the working folder";
-const IN_DATA_FOLDER: &str = "the path is in the data folder of the office";
+pub(super) const IN_DATA_FOLDER: &str = "the path is in the data folder of the office";
 const NOT_REGULAR_FILE: &str = "the path is not a regular file";
 const FILE_CHANGED: &str = "the file changed while it was opened";
 const FILE_NOT_OPENED: &str = "the file could not be opened safely";
 const WORKING_FOLDER_UNSAFE: &str = "the working folder could not be opened safely";
-const COPY_FOLDER_UNSAFE: &str = "the copy folder is not a plain folder";
 const COPY_EXISTS: &str = "a file of that name is already in the copy folder";
 const COPY_NOT_MADE: &str = "the copy file could not be made";
 const COPY_NAME_UNSAFE: &str = "the name of the copy is not one file name";
@@ -193,25 +190,34 @@ impl WorkingFolder {
 
 impl CopyFolder for WorkingFolder {
     fn create_copy(&self, file_name: &str) -> Result<Box<dyn CopyFile>, String> {
-        create_copy_between(&self.path, &self.guard, file_name, &|| {})
+        let steps = CopySteps {
+            after_open: &|| {},
+            while_making: &|| {},
+        };
+        create_copy_between(&self.path, &self.guard, file_name, &steps)
             .map(|copy| Box::new(copy) as Box<dyn CopyFile>)
     }
 }
 
-/// `create_copy` with a step after the working folder is open, which the
-/// tests use to swap a part of the path.
+/// The steps that the tests put into a copy: one after the working folder is
+/// open, and one after each step of making the copy folder.
+struct CopySteps<'a> {
+    after_open: &'a dyn Fn(),
+    while_making: &'a dyn Fn(),
+}
+
+/// `create_copy` with steps where the tests swap a part of the path.
 fn create_copy_between(
     working_folder: &Path,
     guard: &DataFolderGuard,
     file_name: &str,
-    between_open_and_create: &dyn Fn(),
+    steps: &CopySteps,
 ) -> Result<FolderCopy, String> {
     if file_name.contains(['/', '\\', '\0']) {
         return Err(COPY_NAME_UNSAFE.to_owned());
     }
     let working = fs::canonicalize(working_folder).map_err(|_| WORKING_FOLDER_UNSAFE.to_owned())?;
-    let made =
-        platform::create_in_copy_folder(&working, guard, file_name, between_open_and_create)?;
+    let made = platform::create_in_copy_folder(&working, guard, file_name, steps)?;
     Ok(FolderCopy {
         file: made.file,
         path: working.join(COPY_FOLDER_NAME).join(file_name),
@@ -268,23 +274,21 @@ struct MadeCopy {
 #[cfg(unix)]
 mod platform {
     use std::fs::{self, File, OpenOptions};
-    use std::os::fd::{AsRawFd, RawFd};
+    use std::os::fd::{AsRawFd, OwnedFd, RawFd};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::path::Path;
 
     use nix::errno::Errno;
     use nix::fcntl::{AtFlags, OFlag, openat};
-    use nix::sys::stat::{Mode, SFlag, fstat, fstatat, mkdirat};
+    use nix::sys::stat::{Mode, SFlag, fstat, fstatat};
     use nix::unistd::{UnlinkatFlags, close, unlinkat};
 
     use super::{
-        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NOT_MADE, DataFolderGuard,
-        FILE_CHANGED, FILE_NOT_OPENED, IN_DATA_FOLDER, MadeCopy, NOT_IN_WORKING_FOLDER,
-        NOT_REGULAR_FILE, OpenSteps, WORKING_FOLDER_UNSAFE,
+        COPY_EXISTS, COPY_NOT_MADE, CopySteps, DataFolderGuard, FILE_CHANGED, FILE_NOT_OPENED,
+        IN_DATA_FOLDER, MadeCopy, NOT_IN_WORKING_FOLDER, NOT_REGULAR_FILE, OpenSteps,
+        WORKING_FOLDER_UNSAFE, open_or_make,
     };
 
-    /// 0700.
-    const COPY_FOLDER_MODE: Mode = Mode::S_IRWXU;
     /// 0600.
     const COPY_FILE_MODE: Mode = Mode::S_IRUSR.union(Mode::S_IWUSR);
     /// A handle of an open file reached by its number, which is how a file
@@ -306,13 +310,13 @@ mod platform {
     /// The handles of the working folder and the copy folder.
     pub(super) struct Held {
         _working_folder: File,
-        copy_folder: FolderHandle,
+        copy_folder: OwnedFd,
     }
 
     impl Held {
         pub(super) fn remove_copy(&self, file_name: &str, _path: &Path) {
             let _ = unlinkat(
-                Some(self.copy_folder.0),
+                Some(self.copy_folder.as_raw_fd()),
                 file_name,
                 UnlinkatFlags::NoRemoveDir,
             );
@@ -409,32 +413,17 @@ mod platform {
         working: &Path,
         guard: &DataFolderGuard,
         file_name: &str,
-        between_open_and_create: &dyn Fn(),
+        steps: &CopySteps,
     ) -> Result<MadeCopy, String> {
         let working_folder = open_working_folder(working)?;
-        between_open_and_create();
+        (steps.after_open)();
         let working_fd = working_folder.as_raw_fd();
         // Before the copy folder is made, so nothing is written in the data
         // folder.
         if !guard.admits_open(working_fd, working_fd) {
             return Err(IN_DATA_FOLDER.to_owned());
         }
-        match mkdirat(Some(working_fd), COPY_FOLDER_NAME, COPY_FOLDER_MODE) {
-            Ok(()) | Err(Errno::EEXIST) => {}
-            Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
-        }
-        let copy_folder = FolderHandle(
-            openat(
-                Some(working_fd),
-                COPY_FOLDER_NAME,
-                OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
-                Mode::empty(),
-            )
-            .map_err(|_| COPY_FOLDER_UNSAFE.to_owned())?,
-        );
-        if !guard.admits_open(copy_folder.0, working_fd) {
-            return Err(IN_DATA_FOLDER.to_owned());
-        }
+        let copy_folder = open_or_make(&working_folder, guard, steps.while_making)?;
         let file = create_file(&copy_folder, file_name)?;
         Ok(MadeCopy {
             file,
@@ -466,10 +455,10 @@ mod platform {
     /// Makes the file with `O_EXCL` against the copy folder handle, so a file
     /// or a link of that name is refused, and writes through a second open of
     /// the same file by its handle number.
-    fn create_file(copy_folder: &FolderHandle, file_name: &str) -> Result<File, String> {
+    fn create_file(copy_folder: &OwnedFd, file_name: &str) -> Result<File, String> {
         let made = FolderHandle(
             openat(
-                Some(copy_folder.0),
+                Some(copy_folder.as_raw_fd()),
                 file_name,
                 OFlag::O_WRONLY
                     | OFlag::O_CREAT
@@ -485,11 +474,18 @@ mod platform {
         );
         let file = reopen_by_number(made.0, true).ok_or_else(|| COPY_NOT_MADE.to_owned());
         if file.is_err() {
-            let _ = unlinkat(Some(copy_folder.0), file_name, UnlinkatFlags::NoRemoveDir);
+            let _ = unlinkat(
+                Some(copy_folder.as_raw_fd()),
+                file_name,
+                UnlinkatFlags::NoRemoveDir,
+            );
         }
         file
     }
 }
+
+#[cfg(windows)]
+pub(super) use platform::open_folder;
 
 /// Windows: std has no device and inode compare and no `openat`, so every
 /// open refuses a reparse point (a link or a junction opens as itself, and its
@@ -507,9 +503,9 @@ mod platform {
     };
 
     use super::{
-        COPY_EXISTS, COPY_FOLDER_NAME, COPY_FOLDER_UNSAFE, COPY_NAME_UNSAFE, COPY_NOT_MADE,
-        DataFolderGuard, FILE_CHANGED, FILE_NOT_OPENED, IN_DATA_FOLDER, MadeCopy, NOT_REGULAR_FILE,
-        OpenSteps, WORKING_FOLDER_UNSAFE,
+        COPY_EXISTS, COPY_FOLDER_NAME, COPY_NAME_UNSAFE, COPY_NOT_MADE, CopySteps, DataFolderGuard,
+        FILE_CHANGED, FILE_NOT_OPENED, IN_DATA_FOLDER, MadeCopy, NOT_REGULAR_FILE, OpenSteps,
+        WORKING_FOLDER_UNSAFE, open_or_make,
     };
 
     /// The open working folder and copy folder.
@@ -574,32 +570,23 @@ mod platform {
         working: &Path,
         guard: &DataFolderGuard,
         file_name: &str,
-        between_open_and_create: &dyn Fn(),
+        steps: &CopySteps,
     ) -> Result<MadeCopy, String> {
         // A colon would name a stream of a file, not a file.
         if file_name.contains(':') {
             return Err(COPY_NAME_UNSAFE.to_owned());
         }
         let working_folder = open_folder(working, WORKING_FOLDER_UNSAFE)?;
-        between_open_and_create();
+        (steps.after_open)();
         if !guard.admits(working, working) {
             return Err(IN_DATA_FOLDER.to_owned());
         }
-        let copy_path = working.join(COPY_FOLDER_NAME);
-        match fs::create_dir(&copy_path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(_) => return Err(COPY_FOLDER_UNSAFE.to_owned()),
-        }
-        let copy_folder = open_folder(&copy_path, COPY_FOLDER_UNSAFE)?;
-        if !guard.admits(&copy_path, working) {
-            return Err(IN_DATA_FOLDER.to_owned());
-        }
+        let copy_folder = open_or_make(working, guard, steps.while_making)?;
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(copy_path.join(file_name))
+            .open(working.join(COPY_FOLDER_NAME).join(file_name))
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::AlreadyExists {
                     COPY_EXISTS.to_owned()
@@ -618,7 +605,7 @@ mod platform {
 
     /// A folder handle that is no reparse point, held with a share mode
     /// without delete, so it cannot be renamed or removed while it is open.
-    fn open_folder(path: &Path, refusal: &str) -> Result<File, String> {
+    pub(in super::super) fn open_folder(path: &Path, refusal: &str) -> Result<File, String> {
         let handle = OpenOptions::new()
             .read(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)

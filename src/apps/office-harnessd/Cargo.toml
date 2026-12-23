@@ -69,6 +69,8 @@ tokio.workspace = true
 # The agent-call helper is a WebSocket client of the loopback server.
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
+# The name of a copy folder until it is complete (0105).
+uuid.workspace = true
 wire = { path = "../../shared/wire" }
 
 # The server asks the OS for no memory dump (0026/FR-013) and moves the private
@@ -86,6 +88,8 @@ nix = { workspace = true, features = [
     "socket",
     "user",
 ] }
+# A rename that refuses a name that is there, on Linux and macOS (0105).
+rustix = { version = "1.1", features = ["fs"] }
 
 # The agent file steps open every path part as itself, never through a link
 # (0090 D13); the constants come from the version that private-fs uses.
