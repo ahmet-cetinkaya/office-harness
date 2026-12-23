@@ -5,6 +5,7 @@
 //! same list at the same time.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use kernel::{AgentId, Timestamp};
@@ -31,12 +32,16 @@ pub struct ModelListAnswer {
     pub failure: Option<ModelListFailure>,
 }
 
+/// A keyed hash of variables, so that their values, which can be secrets, do
+/// not stay in memory after the run.
+type VariablesHash = [u64; 2];
+
 /// Lists are kept apart by the variables, because another key or provider
 /// can give other models.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct ListKey {
     program: ModelListProgram,
-    variables: Vec<(String, String)>,
+    variables: VariablesHash,
 }
 
 #[derive(Debug, Default)]
@@ -61,6 +66,9 @@ pub struct ModelLists {
 struct KnownLists {
     lists: Mutex<HashMap<ListKey, KnownList>>,
     run_ended: Condvar,
+    /// Two random keys of this server run. One 64-bit hash alone could, very
+    /// rarely, give one agent the list of another environment.
+    hash_keys: [RandomState; 2],
 }
 
 impl ModelLists {
@@ -93,9 +101,10 @@ impl ModelLists {
         agent_id: Option<AgentId>,
         is_refresh: bool,
     ) -> Result<ModelListAnswer, ApplicationError> {
+        let variables = self.variables_of(agent_id)?;
         let key = ListKey {
             program,
-            variables: self.variables_of(agent_id)?,
+            variables: self.known.hash_of(&variables),
         };
         let mut lists = self.lists();
         let known = lists.entry(key.clone()).or_default();
@@ -113,7 +122,7 @@ impl ModelLists {
         }
         known.is_running = true;
         drop(lists);
-        Ok(self.run(&key))
+        Ok(self.run(&key, &variables))
     }
 
     fn variables_of(
@@ -138,7 +147,7 @@ impl ModelLists {
     }
 
     /// Runs the list command without the lock, so another list is not held up.
-    fn run(&self, key: &ListKey) -> ModelListAnswer {
+    fn run(&self, key: &ListKey, variables: &[(String, String)]) -> ModelListAnswer {
         let running = RunningList {
             known: &self.known,
             key,
@@ -146,7 +155,7 @@ impl ModelLists {
         };
         let outcome = self
             .runner
-            .run(key.program, &key.variables)
+            .run(key.program, variables)
             .map(|models| ReadModelList {
                 models,
                 read_at: self.clock.now(),
@@ -182,6 +191,10 @@ impl ModelLists {
 impl KnownLists {
     fn lock(&self) -> MutexGuard<'_, HashMap<ListKey, KnownList>> {
         self.lists.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hash_of(&self, variables: &[(String, String)]) -> VariablesHash {
+        self.hash_keys.each_ref().map(|key| key.hash_one(variables))
     }
 }
 

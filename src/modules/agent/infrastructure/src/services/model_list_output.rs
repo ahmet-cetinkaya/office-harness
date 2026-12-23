@@ -171,10 +171,12 @@ fn lines_of(stdout: &str, read: impl Fn(&str) -> Option<ListedModel>) -> Option<
     )
 }
 
-/// `name` or `name (label)`.
+/// `name (label)`, or a name alone. A single plain word is a heading, such as
+/// `Models:`: a model name has a version or a second part.
 fn agy_model(line: &str) -> Option<ListedModel> {
     let Some((name, rest)) = line.split_once(char::is_whitespace) else {
-        return Some(named(line));
+        let is_name = line.contains(|character: char| character == '-' || character.is_numeric());
+        return is_name.then(|| named(line));
     };
     let label = rest.trim().strip_prefix('(')?.strip_suffix(')')?;
     Some(ListedModel {

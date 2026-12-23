@@ -11,7 +11,6 @@ use terminal_domain::services::is_batch_script;
 use terminal_infrastructure::services::resolve_npm_shim;
 
 use super::session_confinement::SessionConfinement;
-use super::status_command_bridge::home_folder;
 use super::terminal_launcher::{PrepareRequest, PreparedProgram, TerminalLauncher};
 
 const TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -45,7 +44,11 @@ impl ModelListRunner for ModelListBridge {
         listed: ModelListProgram,
         variables: &[(String, String)],
     ) -> Result<Vec<ListedModel>, ModelListFailure> {
-        let folder = home_folder();
+        // Another folder could hold files that the program runs, so without a
+        // home folder there is no list.
+        let folder = std::env::home_dir()
+            .filter(|folder| folder.is_absolute())
+            .ok_or(ModelListFailure::EndedWithError)?;
         let prepared = self
             .launcher
             .prepare(&PrepareRequest {

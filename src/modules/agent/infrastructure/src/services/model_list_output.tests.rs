@@ -77,7 +77,7 @@ fn opencode_gives_one_name_per_line() {
 fn agy_gives_a_name_with_its_label() {
     let models = read(
         ModelListProgram::Antigravity,
-        "model-a (Model A (High))\nmodel-b\nSome other text\n",
+        "Models:\nModels\nmodel-a (Model A (High))\nmodel-b\nSome other text\n",
     )
     .expect("models");
 

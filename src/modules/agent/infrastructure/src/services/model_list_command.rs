@@ -64,7 +64,11 @@ pub fn run_model_list_command(
     let (stdout, stderr) = exited_output(&mut child, stdout.as_ref(), stderr.as_ref());
     end_tree(&mut child);
     let status = child.wait().map_err(|_| ModelListFailure::EndedWithError)?;
-    let (stdout, printed_bytes) = stdout.unwrap_or_default();
+    // A process that left the group can hold the pipe open, and then nobody
+    // knows what the program printed.
+    let Some((stdout, printed_bytes)) = stdout else {
+        return Err(ModelListFailure::Unreadable);
+    };
     if printed_bytes > OUTPUT_LIMIT_BYTES {
         return Err(ModelListFailure::Unreadable);
     }
@@ -77,3 +81,7 @@ pub fn run_model_list_command(
         },
     )
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "model_list_command.tests.rs"]
+mod tests;
