@@ -15,6 +15,7 @@
   import { countsText } from "../models/row-text";
   import { renameTarget } from "../state/rename-target";
   import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
+  import PlaceIcon from "./place-icon.svelte";
   import RenameField from "./rename-field.svelte";
 
   interface Props {
@@ -154,8 +155,9 @@
       bind:this={heading}
       id={HEADING_ID}
       tabindex="-1"
-      class="{HEADING_CLASS} px-3 pt-3"
+      class="{HEADING_CLASS} flex items-center gap-1.5 px-3 pt-3"
     >
+      <PlaceIcon kind={place.kind} />
       {team !== null ? `Team ${team.name}` : `Project ${project?.name}`}
     </h2>
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
