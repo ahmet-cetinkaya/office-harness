@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::AgentAction;
@@ -18,6 +19,10 @@ use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::SecretJournal;
 
+/// The requests that change which values the office replaces.
+const VALUE_CHANGES: [&str; 3] = ["secret.set", "secret.delete", "secret.reset"];
+const READ_CAUSE: &str = "read";
+
 /// Runs the secret requests: the person's `secret.*` requests on the user
 /// connection, and an agent's `secret.available` and `secret.get` on the
 /// agent connection (0026). Every request that changes a secret or reads one
@@ -31,6 +36,7 @@ pub struct SecretGateway {
     holds: Arc<HoldService>,
     tree: Arc<TreeQuery>,
     redactor: Arc<SecretRedactor>,
+    briefing_texts: BriefingTextGate,
     alerts: StorageAlerts,
 }
 
@@ -41,10 +47,11 @@ impl SecretGateway {
         journal: SecretJournal,
         events: EventHub,
         guards: (Arc<HoldService>, Arc<TreeQuery>),
-        redactor: Arc<SecretRedactor>,
+        values: (Arc<SecretRedactor>, BriefingTextGate),
         alerts: StorageAlerts,
     ) -> Self {
         let (holds, tree) = guards;
+        let (redactor, briefing_texts) = values;
         let gateway = Self {
             service,
             journal,
@@ -52,9 +59,10 @@ impl SecretGateway {
             holds,
             tree,
             redactor,
+            briefing_texts,
             alerts,
         };
-        gateway.refresh_redactor();
+        gateway.learn_values();
         gateway
     }
 
@@ -68,7 +76,7 @@ impl SecretGateway {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || {
-            let handled = answer_user_request(&gateway.service, request);
+            let handled = gateway.answer_held(request);
             gateway.finish(handled)
         })
         .await
@@ -81,7 +89,7 @@ impl SecretGateway {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || {
-            let handled = answer_user_request(&gateway.service, request);
+            let handled = gateway.answer_held(request);
             gateway.finish_changed_by(handled, Actor::Agent(caller))
         })
         .await
@@ -177,6 +185,16 @@ impl SecretGateway {
         self.finish(answer_get(&self.service, caller, request))
     }
 
+    /// Answers a user request. One that changes the values holds the gate of
+    /// the briefing texts until the office replaces the new values, so no text
+    /// is stored or recorded between the two steps (0096/FR-002).
+    fn answer_held(&self, request: Request) -> Handled {
+        let _held = VALUE_CHANGES
+            .contains(&request.kind.as_str())
+            .then(|| self.briefing_texts.hold_for_values());
+        answer_user_request(&self.service, request)
+    }
+
     /// Records what the request said to record, tells the clients, and
     /// returns the answer.
     fn finish(&self, handled: Handled) -> Response {
@@ -185,9 +203,11 @@ impl SecretGateway {
 
     fn finish_changed_by(&self, handled: Handled, changer: Actor) -> Response {
         if let Some(change) = &handled.event
-            && self.value_set_changed(change.cause)
+            && change.cause == READ_CAUSE
+            && self.redactor.knows_no_value()
         {
-            self.refresh_redactor();
+            // The store was locked at the start and opened since.
+            self.learn_values();
         }
         if let Some(entry) = &handled.entry {
             self.journal.write_changed_by(entry, changer);
@@ -198,22 +218,12 @@ impl SecretGateway {
         handled.response
     }
 
-    /// A save, a replace, a delete, or a reset changes which values the
-    /// office must replace. A read does not, unless the store was locked at
-    /// the start and opened since.
-    fn value_set_changed(&self, cause: &str) -> bool {
-        match cause {
-            "saved" | "replaced" | "deleted" | "reset" => true,
-            "read" => self.redactor.knows_no_value(),
-            _ => false,
-        }
-    }
-
-    /// Gives the redactor the values that open now (FR-012).
-    fn refresh_redactor(&self) {
-        match self.service.open_all() {
-            Ok(values) => self.redactor.replace_all(values),
-            Err(error) => self.alerts.report_disk_failure(&error.to_string()),
+    /// Gives the redactor the values that open now (FR-012), under the gate,
+    /// so an older set never replaces a newer one (0096 D8).
+    fn learn_values(&self) {
+        let _held = self.briefing_texts.hold_for_values();
+        if let Err(error) = self.service.learn_values() {
+            self.alerts.report_disk_failure(&error.to_string());
         }
     }
 

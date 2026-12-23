@@ -202,14 +202,12 @@ impl AgentRow {
         agent.temp = self.temp.into_temp();
         agent.definition_version = self.definition_version;
         agent.archive = self.archive.into_mark();
-        // A stored persona passed the rules when it was written; one that a
-        // later rule refuses reads as no persona rather than hiding the agent.
-        agent.persona = self
-            .persona
-            .and_then(|text| Persona::parse(&text).ok().flatten());
+        // A stored text passed the rules when it was written; one that a later
+        // rule refuses reads as none rather than hiding the agent.
+        agent.persona = self.persona.and_then(|text| Persona::stored(&text));
         agent.system_prompt = self
             .system_prompt
-            .and_then(|text| SystemPrompt::parse(&text).ok());
+            .and_then(|text| SystemPrompt::stored(&text));
         agent.is_expert_mode = self.is_expert_mode;
         agent.keep_awake = self.keep_awake;
         Ok(agent)

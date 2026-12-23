@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, TextRedactor, Timestamp};
 use secret_domain::{Custody, SealedRecord, SecretId, SecretName, SecretVersion, StoreKey};
 use thiserror::Error;
 
@@ -148,4 +148,15 @@ impl From<StoreError> for crate::SecretServiceError {
             is_disk_failure: error.is_disk_failure,
         }
     }
+}
+
+/// The stored texts of the office that reach an agent (0096). A change of a
+/// secret replaces the values in them before it changes the secret.
+pub trait SecretTexts: Send + Sync {
+    /// Replaces each value that `redactor` knows in every text, all or none,
+    /// and answers how many texts changed.
+    ///
+    /// # Errors
+    /// The reason, which holds no text and no value; no text changed then.
+    fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String>;
 }

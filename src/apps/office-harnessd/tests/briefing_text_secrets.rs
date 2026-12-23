@@ -16,7 +16,7 @@ use office_harnessd::server::ServerOptions;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use support::office_client::{Client, Leave, Office, error_text};
-use support::secret_agents::{contains, data_folder_bytes, save};
+use support::secret_agents::{contains, data_folder_bytes, running_agent, save};
 
 const NAME: &str = "API_KEY";
 const VALUE: &str = "old-marker-value-0096";
@@ -197,12 +197,13 @@ async fn each_change_of_a_secret_replaces_the_value_in_the_texts_stored_before()
         let archived = expert(&mut client, &office, "Ben").await;
         let answer = client.archive(&archived).await;
         assert_eq!(answer["ok"], true, "{answer}");
+        let (running, _) = running_agent(&office, &mut client, "worker").await;
         if change != "save" {
             assert_eq!(save(&mut client, NAME, VALUE).await["ok"], true);
         }
         store_as_before(
             &office.serving.office.config.database_path(),
-            &[&stopped, &archived],
+            &[&stopped, &archived, &running],
             &text_with_value(),
         );
 
@@ -217,9 +218,9 @@ async fn each_change_of_a_secret_replaces_the_value_in_the_texts_stored_before()
             }
         }
 
-        assert_all_replaced(&office, 5);
+        assert_all_replaced(&office, 7);
         let details = recorded_details(&office);
-        assert!(details.contains("5 texts changed"), "{change}: {details}");
+        assert!(details.contains("7 texts changed"), "{change}: {details}");
         assert!(!details.contains(VALUE), "{change}");
         office.serving.stop().await;
     }
@@ -238,7 +239,9 @@ async fn a_locked_store_refuses_a_delete_and_takes_it_after_the_unlock() {
 
     assert_eq!(error_text(&refused).0, "refused", "{refused}");
     assert!(
-        error_text(&refused).1.starts_with("the secret store is locked"),
+        error_text(&refused)
+            .1
+            .starts_with("the secret store is locked"),
         "{refused} is not {LOCKED}"
     );
     let listed = kept(&mut client, "secret.list", json!({})).await;
@@ -269,5 +272,97 @@ async fn a_store_that_opens_after_a_locked_start_counts_at_the_first_save() {
     saved_in_four_ways(&mut client, &office).await;
 
     assert_all_replaced(&office, 4);
+    office.serving.stop().await;
+}
+
+/// Makes each write of a secret fail, as a full disk does.
+const FAILING_SECRETS: &str = "\
+    CREATE TRIGGER no_insert BEFORE INSERT ON secret_secrets \
+    BEGIN SELECT RAISE(ABORT, 'the disk is full'); END; \
+    CREATE TRIGGER no_delete BEFORE DELETE ON secret_secrets \
+    BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;";
+const WORKING_SECRETS: &str = "DROP TRIGGER no_insert; DROP TRIGGER no_delete;";
+
+fn run_sql(office: &Office, statements: &str) {
+    database(office)
+        .execute_batch(statements)
+        .expect("statements");
+}
+
+/// The state after the failure is also the one that a stop of the office
+/// between the two steps leaves, so the repeat shows the way out of both.
+#[tokio::test]
+async fn a_secret_that_fails_after_the_texts_changed_is_told_and_the_repeat_ends_well() {
+    for change in ["save", "delete"] {
+        let office = Office::open().await;
+        let mut client = office.client().await;
+        let (agent_id, _) = running_agent(&office, &mut client, "claude").await;
+        let id = json!({"agent_id": agent_id});
+        let persona = json!({"agent_id": agent_id, "persona": text_with_value()});
+        kept(&mut client, "agent.persona.set", persona).await;
+        let request = if change == "delete" {
+            assert_eq!(save(&mut client, NAME, VALUE).await["ok"], true);
+            let database_path = office.serving.office.config.database_path();
+            store_as_before(&database_path, &[&agent_id], &text_with_value());
+            ("secret.delete", json!({"name": NAME}))
+        } else {
+            ("secret.set", json!({"name": NAME, "value": VALUE}))
+        };
+        run_sql(&office, FAILING_SECRETS);
+
+        let sent = client.send(request.0, request.1.clone()).await;
+        while client.next_event("secret.changed").await["cause"] != "store" {}
+        let failed = client.answer_of(sent).await;
+
+        let message = error_text(&failed).1.to_owned();
+        assert!(
+            message.contains("texts changed, but the secret was not"),
+            "{failed}"
+        );
+        assert!(!message.contains(VALUE));
+        assert!(recorded_details(&office).contains(&message));
+        assert!(
+            stored_texts(&office)
+                .iter()
+                .all(|text| *text == replaced_text())
+        );
+        let briefing = kept(&mut client, "agent.briefing.get", id).await;
+        assert!(briefing.to_string().contains(PLACEHOLDER), "{briefing}");
+
+        run_sql(&office, WORKING_SECRETS);
+        kept(&mut client, request.0, request.1).await;
+        office.serving.stop().await;
+    }
+}
+
+/// The CLI starts with these, so a placeholder there would break it
+/// (0096/PB-2).
+#[tokio::test]
+async fn the_start_settings_of_an_agent_stay_as_typed() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    assert_eq!(save(&mut client, NAME, VALUE).await["ok"], true);
+    let additions = json!({
+        "flags": [format!("--key={VALUE}")],
+        "env": [{"name": "SERVICE_KEY", "value": VALUE}],
+        "startup_prompt": text_with_value(),
+    });
+    let command = format!("claude --token {VALUE}");
+    client
+        .create_agent(&office, "Ana", &command, Some(additions.clone()))
+        .await;
+
+    assert_eq!(save(&mut client, NAME, NEW_VALUE).await["ok"], true);
+
+    let stored: (String, String) = database(&office)
+        .query_row(
+            "SELECT command, additions FROM agent_agents \
+             JOIN agent_office_additions ON agent_office_additions.agent_id = agent_agents.id",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("start settings");
+    assert_eq!(stored.0, command);
+    assert_eq!(stored.1.matches(VALUE).count(), 3, "{}", stored.1);
     office.serving.stop().await;
 }

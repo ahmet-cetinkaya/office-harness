@@ -10,11 +10,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, TextRedactor, Timestamp};
 use rusqlite::Connection;
 use secret_application::{
-    AgentDirectory, SecretClock, SecretPorts, SecretService, SecretServiceError, SecretStore,
-    StoreError, StoreKeyVault, StoreState, StoredSecret, VaultError,
+    AgentDirectory, SecretClock, SecretPorts, SecretRedactor, SecretService, SecretServiceError,
+    SecretStore, SecretTexts, StoreError, StoreKeyVault, StoreState, StoredSecret, VaultError,
 };
 use secret_domain::{
     Custody, LockedReason, MAX_SECRETS, SealedRecord, SecretId, SecretName, SecretValue,
@@ -80,6 +80,31 @@ impl AgentDirectory for Agents {
     }
 }
 
+/// One stored text of the office, which can refuse a change, and which can
+/// lock the keyring once it was changed.
+#[derive(Default)]
+struct Texts {
+    text: Mutex<String>,
+    fails: AtomicBool,
+    locks: Mutex<Option<Arc<FakeKeyring>>>,
+}
+
+impl SecretTexts for Texts {
+    fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        if self.fails.load(Ordering::SeqCst) {
+            return Err("the disk is full".to_owned());
+        }
+        let mut text = self.text.lock().expect("lock");
+        let replaced = redactor.redact_text(&text);
+        let changed = usize::from(*text != replaced);
+        *text = replaced;
+        if let Some(keyring) = &*self.locks.lock().expect("lock") {
+            keyring.locked.store(true, Ordering::SeqCst);
+        }
+        Ok(changed)
+    }
+}
+
 struct FixedClock;
 
 impl SecretClock for FixedClock {
@@ -92,6 +117,8 @@ struct Office {
     folder: tempfile::TempDir,
     keyring: Arc<FakeKeyring>,
     agents: Arc<Agents>,
+    texts: Arc<Texts>,
+    redactor: Arc<SecretRedactor>,
     service: SecretService,
     repository: SecretRepository,
 }
@@ -110,6 +137,8 @@ fn office() -> Office {
     let repository = SecretRepository::new(Arc::new(Mutex::new(connection)));
     let keyring = Arc::new(FakeKeyring::default());
     let agents = Arc::new(Agents::default());
+    let texts = Arc::new(Texts::default());
+    let redactor = Arc::new(SecretRedactor::new());
     let service = SecretService::new(SecretPorts {
         store: Arc::new(repository.clone()),
         keyring: keyring.clone(),
@@ -118,11 +147,15 @@ fn office() -> Office {
         sealer: Arc::new(ChaChaRecordSealer),
         agents: agents.clone(),
         clock: Arc::new(FixedClock),
+        texts: texts.clone(),
+        redactor: redactor.clone(),
     });
     Office {
         folder,
         keyring,
         agents,
+        texts,
+        redactor,
         service,
         repository,
     }
@@ -295,7 +328,8 @@ fn a_replace_raises_the_version_keeps_the_grants_and_answers_the_new_value() {
     let summary = office
         .service
         .save(name("API_KEY"), &value(NEW_MARKER))
-        .expect("replace");
+        .expect("replace")
+        .outcome;
 
     assert_eq!(summary.version.number(), 2);
     assert_eq!(summary.grants.len(), 1);
@@ -570,7 +604,7 @@ fn a_reset_needs_the_confirmed_count_and_removes_everything_and_the_key() {
     );
     assert_eq!(office.service.list().expect("list").1.len(), 2);
 
-    let outcome = office.service.reset(2).expect("reset");
+    let outcome = office.service.reset(2).expect("reset").outcome;
     assert_eq!(outcome.removed, 2);
     assert_eq!(outcome.key_left, None);
 
@@ -589,7 +623,7 @@ fn a_reset_whose_key_stays_says_why_and_still_removes_the_secrets() {
     save(&office, "A_KEY", MARKER);
     office.keyring.refuses_remove.store(true, Ordering::SeqCst);
 
-    let outcome = office.service.reset(1).expect("reset");
+    let outcome = office.service.reset(1).expect("reset").outcome;
 
     assert_eq!(outcome.removed, 1);
     assert_eq!(
@@ -605,7 +639,7 @@ fn a_locked_keyring_is_told_in_plain_words_when_a_reset_cannot_remove_the_key() 
     save(&office, "A_KEY", MARKER);
     office.keyring.locks_remove.store(true, Ordering::SeqCst);
 
-    let outcome = office.service.reset(1).expect("reset");
+    let outcome = office.service.reset(1).expect("reset").outcome;
 
     assert_eq!(outcome.key_left.as_deref(), Some("the keyring is locked"));
 }
@@ -626,9 +660,11 @@ fn a_reset_whose_custody_mark_stays_is_still_a_reset_and_a_repeat_finishes_it() 
         sealer: Arc::new(ChaChaRecordSealer),
         agents: office.agents.clone(),
         clock: Arc::new(FixedClock),
+        texts: office.texts.clone(),
+        redactor: office.redactor.clone(),
     });
 
-    let outcome = service.reset(1).expect("reset");
+    let outcome = service.reset(1).expect("reset").outcome;
 
     assert_eq!(outcome.removed, 1);
     assert_eq!(
@@ -640,7 +676,7 @@ fn a_reset_whose_custody_mark_stays_is_still_a_reset_and_a_repeat_finishes_it() 
     assert!(office.keyring.load().expect("load").is_none());
 
     store.fails.store(false, Ordering::SeqCst);
-    let repeated = service.reset(0).expect("second reset");
+    let repeated = service.reset(0).expect("second reset").outcome;
     assert_eq!(repeated.key_left, None);
     assert_eq!(service.state().expect("state"), StoreState::Empty);
 }
@@ -651,7 +687,7 @@ fn a_reset_after_a_failed_key_removal_removes_the_key_and_a_new_key_goes_to_the_
     save(&office, "A_KEY", MARKER);
     let old_key = office.keyring.held.lock().expect("lock").expect("old key");
     office.keyring.refuses_remove.store(true, Ordering::SeqCst);
-    office.service.reset(1).expect("reset");
+    drop(office.service.reset(1).expect("reset"));
     // The custody stays while the key stays, so the key is not forgotten.
     assert_eq!(
         office.service.state().expect("state"),
@@ -659,7 +695,7 @@ fn a_reset_after_a_failed_key_removal_removes_the_key_and_a_new_key_goes_to_the_
     );
 
     office.keyring.refuses_remove.store(false, Ordering::SeqCst);
-    let outcome = office.service.reset(0).expect("second reset");
+    let outcome = office.service.reset(0).expect("second reset").outcome;
     assert_eq!(outcome.key_left, None);
     assert_eq!(office.service.state().expect("state"), StoreState::Empty);
     assert!(office.keyring.load().expect("load").is_none());
@@ -713,4 +749,135 @@ fn a_damaged_record_is_unreadable_and_a_read_gives_no_value() {
 
     assert_eq!(error.to_string(), "the secret API_KEY cannot be read");
     assert!(secrets[0].unreadable);
+}
+
+fn set_text(office: &Office, text: &str) {
+    text.clone_into(&mut office.texts.text.lock().expect("lock"));
+}
+
+fn text_of(office: &Office) -> String {
+    office.texts.text.lock().expect("lock").clone()
+}
+
+#[test]
+fn each_change_of_a_secret_replaces_its_values_in_the_texts_first() {
+    let office = office();
+    set_text(&office, MARKER);
+    let saved = office
+        .service
+        .save(name("API_KEY"), &value(MARKER))
+        .expect("save");
+    assert_eq!(saved.changed_texts, 1);
+    assert_eq!(text_of(&office), "[secret API_KEY]");
+
+    set_text(&office, &format!("{MARKER} {NEW_MARKER}"));
+    office
+        .service
+        .save(name("API_KEY"), &value(NEW_MARKER))
+        .expect("replace");
+    assert_eq!(text_of(&office), "[secret API_KEY] [secret API_KEY]");
+    assert_eq!(office.redactor.redact_text(MARKER), MARKER);
+
+    set_text(&office, NEW_MARKER);
+    office.service.delete(&name("API_KEY")).expect("delete");
+    assert_eq!(text_of(&office), "[secret API_KEY]");
+    assert!(office.redactor.knows_no_value());
+}
+
+#[test]
+fn texts_that_cannot_change_refuse_the_change_of_the_secret() {
+    let office = office();
+    save(&office, "API_KEY", MARKER);
+    let before = office.repository.list().expect("list");
+    office.texts.fails.store(true, Ordering::SeqCst);
+
+    let refused = [
+        office
+            .service
+            .save(name("API_KEY"), &value(NEW_MARKER))
+            .expect_err("replace"),
+        office.service.delete(&name("API_KEY")).expect_err("delete"),
+    ];
+
+    for error in refused {
+        assert!(
+            matches!(error, SecretServiceError::TextsNotChanged { .. }),
+            "{error}"
+        );
+    }
+    assert_eq!(office.repository.list().expect("list"), before);
+    assert_eq!(office.redactor.redact_text(MARKER), "[secret API_KEY]");
+}
+
+#[test]
+fn a_secret_that_fails_after_the_texts_changed_says_so() {
+    let office = office();
+    save(&office, "API_KEY", MARKER);
+    let connection = Connection::open(office.folder.path().join("office.db")).expect("open");
+    connection
+        .execute_batch(
+            "CREATE TRIGGER no_delete BEFORE DELETE ON secret_secrets \
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END; \
+             CREATE TRIGGER no_update BEFORE UPDATE ON secret_secrets \
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;",
+        )
+        .expect("triggers");
+
+    set_text(&office, MARKER);
+    let replace = office
+        .service
+        .save(name("API_KEY"), &value(NEW_MARKER))
+        .expect_err("replace");
+    set_text(&office, MARKER);
+    let delete = office.service.delete(&name("API_KEY")).expect_err("delete");
+
+    for error in [replace, delete] {
+        assert!(
+            matches!(
+                error,
+                SecretServiceError::OnlyTextsChanged {
+                    changed_texts: 1,
+                    ..
+                }
+            ),
+            "{error}"
+        );
+    }
+    assert_eq!(text_of(&office), "[secret API_KEY]");
+    assert_eq!(office.redactor.redact_text(MARKER), "[secret API_KEY]");
+}
+
+#[test]
+fn a_store_that_locks_during_a_save_takes_no_known_value_away() {
+    let office = office();
+    save(&office, "FIRST_KEY", MARKER);
+    *office.texts.locks.lock().expect("lock") = Some(office.keyring.clone());
+
+    save(&office, "OTHER_KEY", NEW_MARKER);
+    office.service.learn_values().expect("learn");
+
+    assert_eq!(
+        office
+            .redactor
+            .redact_text(&format!("{MARKER} {NEW_MARKER}")),
+        "[secret FIRST_KEY] [secret OTHER_KEY]"
+    );
+}
+
+#[test]
+fn a_locked_store_refuses_a_delete_and_a_reset_still_works() {
+    let office = office();
+    save(&office, "API_KEY", MARKER);
+    set_text(&office, MARKER);
+    office.keyring.locked.store(true, Ordering::SeqCst);
+
+    assert_eq!(
+        office.service.delete(&name("API_KEY")).expect_err("locked"),
+        SecretServiceError::Locked(LockedReason::KeyringLocked)
+    );
+    assert_eq!(text_of(&office), MARKER, "a refused delete changes no text");
+
+    let reset = office.service.reset(1).expect("reset");
+    assert_eq!(reset.changed_texts, 1);
+    assert_eq!(text_of(&office), "[secret API_KEY]");
 }

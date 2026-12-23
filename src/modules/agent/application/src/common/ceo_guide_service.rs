@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use agent_domain::services::{DEFAULT_CEO_GUIDE, DEFAULT_CEO_GUIDE_VERSION};
 use agent_domain::value_objects::CeoGuideText;
-use kernel::{Actor, TextRedactor, visible_lines, visible_text};
+use kernel::{Actor, visible_lines, visible_text};
 
+use crate::common::briefing_text_gate::{BriefingTextGate, HeldBriefingTexts};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{CeoGuideStore, Clock, OfficeActionRecorder};
 use crate::common::models::{
@@ -20,10 +21,9 @@ pub struct CeoGuideService {
     store: Arc<dyn CeoGuideStore>,
     recorder: Arc<dyn OfficeActionRecorder>,
     clock: Arc<dyn Clock>,
-    redactor: Arc<dyn TextRedactor>,
     /// Held from the read to the record of a change, so that the old text of
     /// each record is the text that the change replaced.
-    changing: Arc<Mutex<()>>,
+    gate: BriefingTextGate,
 }
 
 impl CeoGuideService {
@@ -32,14 +32,13 @@ impl CeoGuideService {
         store: Arc<dyn CeoGuideStore>,
         recorder: Arc<dyn OfficeActionRecorder>,
         clock: Arc<dyn Clock>,
-        redactor: Arc<dyn TextRedactor>,
+        gate: BriefingTextGate,
     ) -> Self {
         Self {
             store,
             recorder,
             clock,
-            redactor,
-            changing: Arc::new(Mutex::new(())),
+            gate,
         }
     }
 
@@ -64,15 +63,17 @@ impl CeoGuideService {
     }
 
     /// Saves `text` as the guide of the office with the current version of
-    /// the default. A save of the text that is already saved with the current
-    /// version writes and records nothing.
+    /// the default, each stored secret value in it replaced (0096/FR-001). A
+    /// save of the text that is already saved with the current version writes
+    /// and records nothing.
     ///
     /// # Errors
     /// `Invalid` with the rule that the text breaks, so nothing is saved;
     /// `Storage` when the guide cannot be read, written, or recorded.
     pub fn save(&self, text: &str) -> Result<CeoGuideView, ApplicationError> {
-        let text = CeoGuideText::parse(text)?;
-        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let typed = CeoGuideText::parse(text)?;
+        let held = self.gate.hold();
+        let text = CeoGuideText::parse(&held.replaced(typed.as_str()))?;
         let before = self.store.find()?;
         let unchanged = before.as_ref().is_some_and(|saved| {
             saved.text == text.as_str() && saved.default_version == DEFAULT_CEO_GUIDE_VERSION
@@ -86,7 +87,7 @@ impl CeoGuideService {
             saved_at: self.clock.now(),
         };
         self.store.save(&saved)?;
-        self.record_change(before.as_ref(), Some(&saved))?;
+        self.record_change(&held, before.as_ref(), Some(&saved))?;
         Ok(self.view_of(Some(&saved)))
     }
 
@@ -96,12 +97,12 @@ impl CeoGuideService {
     /// # Errors
     /// `Storage` when the guide cannot be read, written, or recorded.
     pub fn reset(&self) -> Result<CeoGuideView, ApplicationError> {
-        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = self.gate.hold();
         let Some(before) = self.store.find()? else {
             return Ok(self.view_of(None));
         };
         self.store.delete()?;
-        self.record_change(Some(&before), None)?;
+        self.record_change(&held, Some(&before), None)?;
         Ok(self.view_of(None))
     }
 
@@ -120,20 +121,19 @@ impl CeoGuideService {
 
     /// The text with each stored secret value replaced, in visible form.
     fn shown(&self, text: &str) -> String {
-        visible_lines(&self.redactor.redact_text(text))
+        visible_lines(&self.gate.redactor().redact_text(text))
     }
 
     fn record_change(
         &self,
+        held: &HeldBriefingTexts<'_>,
         before: Option<&StoredCeoGuide>,
         after: Option<&StoredCeoGuide>,
     ) -> Result<(), ApplicationError> {
         // A record detail is one line, so a line feed shows as its sign.
         let text_of = |guide: Option<&StoredCeoGuide>| {
             visible_text(
-                &self
-                    .redactor
-                    .redact_text(guide.map_or(DEFAULT_CEO_GUIDE, |guide| guide.text.as_str())),
+                &held.replaced(guide.map_or(DEFAULT_CEO_GUIDE, |guide| guide.text.as_str())),
             )
         };
         let detail = format!("from \"{}\" to \"{}\"", text_of(before), text_of(after));

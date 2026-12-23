@@ -577,7 +577,10 @@ fn secret_gateway(services: &Services, events: &EventHub) -> SecretGateway {
             Arc::clone(&services.hierarchy.holds),
             Arc::clone(&services.hierarchy.tree),
         ),
-        Arc::clone(&services.secret.redactor),
+        (
+            Arc::clone(&services.secret.redactor),
+            services.agent.briefing_texts.clone(),
+        ),
         services.storage_alerts.clone(),
     );
     gateway.forget_deleted_agents();

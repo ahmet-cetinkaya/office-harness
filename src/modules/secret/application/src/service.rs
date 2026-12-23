@@ -9,14 +9,18 @@ use secret_domain::{
 
 use crate::errors::SecretServiceError;
 use crate::models::{
-    AvailableSecret, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
+    AvailableSecret, Changed, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
 };
 use crate::ports::{RecordSealer, StoreKeyVault, VaultError};
 use crate::provision::{load_store_key, provision_store_key};
+use crate::redactor::SecretRedactor;
 use crate::store_ports::{
-    AgentDirectory, SecretClock, SecretStore, StoreError, StoreKeyGenerator, StoredGrant,
-    StoredSecret,
+    AgentDirectory, SecretClock, SecretStore, SecretTexts, StoreError, StoreKeyGenerator,
+    StoredGrant, StoredSecret,
 };
+
+/// A secret with its value, opened.
+type OpenedSecret = (SecretName, SecretValue);
 
 type Result<T> = std::result::Result<T, SecretServiceError>;
 
@@ -29,6 +33,11 @@ pub struct SecretPorts {
     pub sealer: Arc<dyn RecordSealer>,
     pub agents: Arc<dyn AgentDirectory>,
     pub clock: Arc<dyn SecretClock>,
+    /// The texts that a change of a secret rewrites first (0096).
+    pub texts: Arc<dyn SecretTexts>,
+    /// What the office replaces in its texts and output (FR-012). The service
+    /// keeps it current at each change.
+    pub redactor: Arc<SecretRedactor>,
 }
 
 /// The secret requests: the person's save, delete, grant, revoke, list, and
@@ -87,25 +96,66 @@ impl SecretService {
 
     /// Saves a new secret, or replaces the value of an existing one (FR-001,
     /// FR-008). The first save creates the store key and chooses its custody.
+    /// The old and the new value leave the stored texts before the secret
+    /// changes, and only after everything that can fail early (0096 D3).
     ///
     /// # Errors
-    /// `TooManySecrets`, `Locked`, or `Storage`.
-    pub fn save(&self, name: SecretName, value: &SecretValue) -> Result<SecretSummary> {
+    /// `TooManySecrets`, `Locked`, `TextsNotChanged`, `OnlyTextsChanged`, or
+    /// `Storage`.
+    pub fn save(&self, name: SecretName, value: &SecretValue) -> Result<Changed<SecretSummary>> {
         let _write = self.write_guard();
         let key = self.key_for_save()?;
-        let stored = match self.ports.store.find(&name)? {
-            None => self.insert_new(&key, name, value)?,
-            Some(existing) => self.replace_value(&key, existing, value)?,
+        let existing = self.ports.store.find(&name)?;
+        let is_new = existing.is_none();
+        let stored = match existing {
+            None => self.sealed_new(&key, name, value)?,
+            Some(existing) => self.sealed_again(&key, existing, value)?,
         };
-        Ok(summarize(&stored, false))
+        let opened = self.opened_with(&key)?;
+        let changed_texts = self.replace_in_texts(&opened, Some((&stored.name, value)))?;
+        let write = if is_new {
+            self.ports.store.insert(&stored)
+        } else {
+            self.ports.store.replace(
+                &stored.id,
+                stored.version,
+                &stored.sealed,
+                stored.updated_at,
+            )
+        };
+        write.map_err(|error| after_texts(changed_texts, error))?;
+        self.ports
+            .redactor
+            .know_only(all_but(&opened, &stored.name).chain([(&stored.name, value)]));
+        Ok(Changed {
+            outcome: summarize(&stored, false),
+            changed_texts,
+        })
     }
 
+    /// Deletes a secret after its value left the stored texts (0096 D3). A
+    /// locked store refuses it, because the office could not find the value.
+    ///
     /// # Errors
-    /// `NoSuchSecret` or `Storage`.
-    pub fn delete(&self, name: &SecretName) -> Result<()> {
+    /// `NoSuchSecret`, `Locked`, `TextsNotChanged`, `OnlyTextsChanged`, or
+    /// `Storage`.
+    pub fn delete(&self, name: &SecretName) -> Result<Changed<()>> {
         let _write = self.write_guard();
         let stored = self.find_for_person(name)?;
-        Ok(self.ports.store.delete(&stored.id)?)
+        let opened = match self.ports.store.custody()? {
+            Some(custody) => self.opened_with(&self.open_key(custody)?)?,
+            None => Vec::new(),
+        };
+        let changed_texts = self.replace_in_texts(&opened, None)?;
+        self.ports
+            .store
+            .delete(&stored.id)
+            .map_err(|error| after_texts(changed_texts, error))?;
+        self.ports.redactor.know_only(all_but(&opened, name));
+        Ok(Changed {
+            outcome: (),
+            changed_texts,
+        })
     }
 
     /// # Errors
@@ -197,29 +247,50 @@ impl SecretService {
     /// the old key in the keyring and put the new one in the key file
     /// (FR-003).
     ///
+    /// The values leave the stored texts first, as far as the office knows
+    /// them: a reset works while the store does not open (0096/FR-002).
+    ///
     /// # Errors
-    /// `ConfirmCountDiffers` or `Storage`.
-    pub fn reset(&self, confirmed_count: usize) -> Result<ResetOutcome> {
+    /// `ConfirmCountDiffers`, `TextsNotChanged`, `OnlyTextsChanged`, or
+    /// `Storage`.
+    pub fn reset(&self, confirmed_count: usize) -> Result<Changed<ResetOutcome>> {
         let _write = self.write_guard();
         let current = self.ports.store.list()?.len();
         if current != confirmed_count {
             return Err(SecretServiceError::ConfirmCountDiffers { current });
         }
         let custody = self.ports.store.custody()?;
-        let removed = self.ports.store.reset()?;
+        // A key that cannot be read stops no reset: it is the only way out of
+        // such a store (0026/FR-015).
+        let opened = self.open_all().ok().flatten().unwrap_or_default();
+        let changed_texts = self.replace_in_texts(&opened, None)?;
+        let removed = self
+            .ports
+            .store
+            .reset()
+            .map_err(|error| after_texts(changed_texts, error))?;
+        self.ports.redactor.replace_all(&[]);
+        Ok(Changed {
+            outcome: self.remove_key(custody, removed),
+            changed_texts,
+        })
+    }
+
+    /// Removes the store key after a reset, and tells what stayed.
+    fn remove_key(&self, custody: Option<Custody>, removed: usize) -> ResetOutcome {
         let Some(custody) = custody else {
-            return Ok(ResetOutcome {
+            return ResetOutcome {
                 removed,
                 key_left: None,
                 note: None,
-            });
+            };
         };
         if let Err(error) = self.vault_for(custody).remove() {
-            return Ok(ResetOutcome {
+            return ResetOutcome {
                 removed,
                 key_left: Some(key_left_reason(&error)),
                 note: None,
-            });
+            };
         }
         // The key is gone, so the reset happened: a custody mark that cannot
         // be cleared is told in the outcome, and the record keeps the reset.
@@ -231,29 +302,68 @@ impl SecretService {
             .clear_custody()
             .err()
             .map(|error| custody_not_cleared(&error));
-        Ok(ResetOutcome {
+        ResetOutcome {
             removed,
             key_left: None,
             note,
-        })
+        }
     }
 
-    /// Every secret that opens, with its value, for the redaction (FR-012).
-    /// A locked or empty store gives none.
+    /// Gives the redactor every value that opens now (FR-012). A locked store
+    /// takes no value from it (0096 D8).
     ///
     /// # Errors
     /// `Storage`.
-    pub fn open_all(&self) -> Result<Vec<(SecretName, SecretValue)>> {
-        let StoreState::Ready(custody) = self.state()? else {
-            return Ok(Vec::new());
+    pub fn learn_values(&self) -> Result<()> {
+        if let Some(values) = self.open_all()? {
+            self.ports.redactor.replace_all(&values);
+        }
+        Ok(())
+    }
+
+    /// Every secret that opens, with its value; none for an empty store, and
+    /// `None` for a locked one.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn open_all(&self) -> Result<Option<Vec<OpenedSecret>>> {
+        let Some(custody) = self.ports.store.custody()? else {
+            return Ok(Some(Vec::new()));
         };
-        let key = self.open_key(custody)?;
+        match self.open_key(custody) {
+            Ok(key) => self.opened_with(&key).map(Some),
+            Err(SecretServiceError::Locked(_)) => Ok(None),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// The first step of a change of a secret: every value that the office
+    /// knows, the opened ones, and `new_value` leave the stored texts.
+    fn replace_in_texts(
+        &self,
+        opened: &[OpenedSecret],
+        new_value: Option<(&SecretName, &SecretValue)>,
+    ) -> Result<usize> {
+        let values = opened
+            .iter()
+            .map(|(name, value)| (name, value))
+            .chain(new_value);
+        let redactor = self.ports.redactor.also_knowing(values);
+        self.ports
+            .texts
+            .replace_values(&redactor)
+            .map_err(|message| SecretServiceError::TextsNotChanged { message })
+    }
+
+    /// Every secret that opens with `key`. A record that does not open gives
+    /// none.
+    fn opened_with(&self, key: &StoreKey) -> Result<Vec<OpenedSecret>> {
         let mut values = Vec::new();
         for stored in self.ports.store.list()? {
             if let Ok(value) = self
                 .ports
                 .sealer
-                .open(&key, &binding_of(&stored), &stored.sealed)
+                .open(key, &binding_of(&stored), &stored.sealed)
             {
                 values.push((stored.name, value));
             }
@@ -333,7 +443,8 @@ impl SecretService {
         Ok(key)
     }
 
-    fn insert_new(
+    /// A new secret, sealed and not yet written.
+    fn sealed_new(
         &self,
         key: &StoreKey,
         name: SecretName,
@@ -350,7 +461,7 @@ impl SecretService {
             name: name.clone(),
             version,
         };
-        let stored = StoredSecret {
+        Ok(StoredSecret {
             id,
             name,
             version,
@@ -358,12 +469,11 @@ impl SecretService {
             created_at: now,
             updated_at: now,
             grants: Vec::new(),
-        };
-        self.ports.store.insert(&stored)?;
-        Ok(stored)
+        })
     }
 
-    fn replace_value(
+    /// The next version of a secret, sealed and not yet written.
+    fn sealed_again(
         &self,
         key: &StoreKey,
         mut stored: StoredSecret,
@@ -372,12 +482,6 @@ impl SecretService {
         stored.version = stored.version.next();
         stored.updated_at = self.ports.clock.now();
         stored.sealed = self.seal(key, &binding_of(&stored), value)?;
-        self.ports.store.replace(
-            &stored.id,
-            stored.version,
-            &stored.sealed,
-            stored.updated_at,
-        )?;
         Ok(stored)
     }
 
@@ -414,6 +518,30 @@ impl SecretService {
 
     fn summary_of(&self, name: &SecretName) -> Result<SecretSummary> {
         Ok(summarize(&self.find_for_person(name)?, false))
+    }
+}
+
+/// The opened secrets without the one that a change is about.
+fn all_but<'opened>(
+    opened: &'opened [OpenedSecret],
+    changed: &SecretName,
+) -> impl Iterator<Item = (&'opened SecretName, &'opened SecretValue)> {
+    opened
+        .iter()
+        .filter(move |(name, _)| name != changed)
+        .map(|(name, value)| (name, value))
+}
+
+/// The failure of a change whose first step is done: it says so when a text
+/// changed.
+fn after_texts(changed_texts: usize, error: StoreError) -> SecretServiceError {
+    let cause = SecretServiceError::from(error);
+    if changed_texts == 0 {
+        return cause;
+    }
+    SecretServiceError::OnlyTextsChanged {
+        changed_texts,
+        cause: Box::new(cause),
     }
 }
 

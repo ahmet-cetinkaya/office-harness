@@ -5,6 +5,7 @@ use crate::common::actor_scope::ActorScope;
 use crate::common::errors::PortError;
 use crate::common::interfaces::WorktreeError;
 use crate::common::models::AgentActionEntry;
+use crate::test_support::unreplaced_texts;
 use crate::test_support::{FakeWorktrees, Office, absolute_folder, project_named};
 use agent_domain::enums::AgentStatus;
 
@@ -197,6 +198,7 @@ fn an_agent_whose_additions_cannot_be_saved_is_not_left_behind() {
         office.settings.clone(),
         ActionJournal::new(office.recorder.clone(), Office::clock()),
         office.machine_id,
+        unreplaced_texts(),
     );
 
     let error = handler.handle(request("Ana")).expect_err("save fails");
@@ -306,6 +308,7 @@ fn a_failed_additions_save_discards_the_worktree() {
         office.settings.clone(),
         ActionJournal::new(office.recorder.clone(), Office::clock()),
         office.machine_id,
+        unreplaced_texts(),
     )
     .with_worktrees(worktrees.clone());
 
@@ -705,6 +708,7 @@ fn a_scheduled_temp_that_loses_a_name_race_takes_the_next_number() {
         office.settings.clone(),
         office.journal(),
         office.machine_id,
+        unreplaced_texts(),
     );
 
     let agent = handler

@@ -27,6 +27,16 @@ pub enum SecretServiceError {
     CannotRead { name: String },
     #[error("the store holds {current} secrets, not the number confirmed")]
     ConfirmCountDiffers { current: usize },
+    /// The texts stay as they were, and so does the secret (0096/FR-002).
+    #[error("the texts for the agents could not be changed, so the secret was not: {message}")]
+    TextsNotChanged { message: String },
+    /// The texts hold the placeholder already when the secret fails to change
+    /// (0096/FR-002).
+    #[error("{changed_texts} texts changed, but the secret was not: {cause}")]
+    OnlyTextsChanged {
+        changed_texts: usize,
+        cause: Box<SecretServiceError>,
+    },
     #[error("secret storage failed: {message}")]
     Storage {
         message: String,

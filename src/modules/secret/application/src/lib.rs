@@ -13,13 +13,13 @@ mod store_ports;
 
 pub use errors::SecretServiceError;
 pub use models::{
-    AvailableSecret, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
+    AvailableSecret, Changed, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
 };
 pub use ports::{RecordSealer, SealError, StoreKeyVault, VaultError};
 pub use provision::{load_store_key, provision_store_key};
 pub use redactor::SecretRedactor;
 pub use service::{SecretPorts, SecretService};
 pub use store_ports::{
-    AgentDirectory, SecretClock, SecretStore, StoreError, StoreKeyGenerator, StoredGrant,
-    StoredSecret,
+    AgentDirectory, SecretClock, SecretStore, SecretTexts, StoreError, StoreKeyGenerator,
+    StoredGrant, StoredSecret,
 };

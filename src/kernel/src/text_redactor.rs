@@ -15,6 +15,14 @@ pub trait TextRedactor: Send + Sync {
         self.redact_text(text)
     }
 
+    /// A redactor that keeps replacing what this one replaces now, also after
+    /// this one changes; `None` when it never changes. A text that is read
+    /// first and replaced later takes it before the read, so a value that is
+    /// forgotten in between is still replaced (0096 D10).
+    fn snapshot(&self) -> Option<Box<dyn TextRedactor>> {
+        None
+    }
+
     /// A redactor for one stream of output, which keeps what it needs between
     /// chunks, so an occurrence split across two chunks is still replaced.
     fn stream(&self) -> Box<dyn StreamRedactor>;
