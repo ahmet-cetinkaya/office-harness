@@ -89,6 +89,9 @@ pub enum AgentAction {
     ExpertModeOff,
     /// The person switched the keep-awake switch of a CEO (0088).
     KeepAwakeChange,
+    /// The project of an agent that starts in the folder of its project got
+    /// another folder (0097/FR-001).
+    ProjectFolderChange,
     /// The person saved or reset the CEO guide of the office; the detail
     /// holds the old and the new text in visible form (0073/FR-007).
     GuideChange,

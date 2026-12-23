@@ -21,6 +21,9 @@ use agent_application::commands::set_expert_mode::SetExpertModeHandler;
 use agent_application::commands::set_keep_awake::SetKeepAwakeHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_persona::SetPersonaHandler;
+use agent_application::commands::set_project_folder::{
+    FolderRefusal, SetProjectFolderHandler, SetProjectFolderRequest as SetProjectFolder,
+};
 use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_system_prompt::SetSystemPromptHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
@@ -42,6 +45,7 @@ use agent_application::queries::get_system_prompt::GetSystemPromptHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
+use agent_application::queries::project_folder_state::ProjectFolderStateHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
 use agent_domain::entities::{Agent, DefinitionField};
 use agent_domain::enums::AgentStatus;
@@ -58,9 +62,10 @@ use crate::contracts::{
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest, Fields,
     FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest,
     FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest,
-    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
-    SettingRequest, SleepAgentRequest, SystemPromptAgentRequest, SystemPromptSetRequest,
-    TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
+    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SetProjectFolderBody,
+    SettingKeyRequest, SettingRequest, SleepAgentRequest, SystemPromptAgentRequest,
+    SystemPromptSetRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
+    WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
@@ -75,6 +80,7 @@ use crate::mappings::{
 const PROJECT_CREATED: &str = "created";
 const PROJECT_DELETED: &str = "deleted";
 const PROJECT_RENAMED: &str = "renamed";
+const PROJECT_FOLDER_CHANGED: &str = "folder_changed";
 
 /// The host sends every request whose type starts with one of these to
 /// `AgentHandlers`, except `agent.actions`.
@@ -120,6 +126,8 @@ pub struct AgentUseCases {
     pub create_project: CreateProjectHandler,
     pub delete_project: DeleteProjectHandler,
     pub rename_project: RenameProjectHandler,
+    pub set_project_folder: SetProjectFolderHandler,
+    pub project_folder_state: ProjectFolderStateHandler,
     pub list_projects: ListProjectsHandler,
     /// The CLI check of the first-run setup (0078); it needs no agent.
     pub cli_check: CliCheck,
@@ -263,6 +271,8 @@ impl AgentHandlers {
             "project.create" => self.create_project(request),
             "project.delete" => self.delete_project(request),
             "project.rename" => self.rename_project(request),
+            "project.set_folder" => self.set_project_folder(request),
+            "project.folder_state" => self.project_folder_state(request),
             "agent.list" => self.list_agents(),
             "agent.list_archived" => self.list_archived_agents(),
             "agent.create" => self.create_agent(request),
@@ -345,6 +355,33 @@ impl AgentHandlers {
             .map_err(rename_refusal)?;
         Ok(Success::result(project_json(&project))
             .with_event(project_changed_event(PROJECT_RENAMED, project.id)))
+    }
+
+    fn set_project_folder(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = SetProjectFolderBody::read(&request.fields).map_err(HandlerError::invalid)?;
+        let project_id: ProjectId = parse_id("project_id", &body.project_id)?;
+        let saved = self
+            .use_cases
+            .set_project_folder
+            .handle(&SetProjectFolder {
+                project_id,
+                folder: PathBuf::from(body.folder),
+                expected_folder: PathBuf::from(body.expected_folder),
+            })
+            .map_err(folder_refusal)?;
+        let success = Success::result(project_json(&saved.project));
+        if !saved.is_changed {
+            return Ok(success);
+        }
+        Ok(success.with_event(project_changed_event(PROJECT_FOLDER_CHANGED, project_id)))
+    }
+
+    /// `exists` is null for a network path, which nobody looked at.
+    fn project_folder_state(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = ProjectIdRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let project_id: ProjectId = parse_id("project_id", &body.project_id)?;
+        let exists = self.use_cases.project_folder_state.handle(project_id)?;
+        Ok(Success::result(serde_json::json!({ "exists": exists })))
     }
 
     /// The active agents. An archived agent shows in `agent.list_archived`
@@ -727,10 +764,16 @@ impl AgentHandlers {
     }
 
     /// The agent as `agent.list` shows it, with the task session of its
-    /// latest run (0052 D14).
+    /// latest run (0052 D14) and the folder of the session that it runs now
+    /// in the folder of its project (0097/FR-002).
     fn agent_wire(&self, agent: &Agent) -> Result<Value, HandlerError> {
         let task = self.use_cases.current_task.handle(agent.id)?;
-        Ok(agent_json_with_task(agent, task.as_ref()))
+        let session_folder = self.use_cases.list_sessions.running_folder(agent)?;
+        let mut wire = agent_json_with_task(agent, task.as_ref());
+        wire["session_folder"] = session_folder
+            .map(|folder| folder.to_string_lossy().into_owned())
+            .into();
+        Ok(wire)
     }
 
     fn list_sessions(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -955,6 +998,24 @@ fn rename_refusal(refusal: RenameRefusal) -> HandlerError {
             HandlerError::with_code(wire::ErrorCode::Conflict, refusal.to_string())
         }
         RenameRefusal::Other(error) => error.into(),
+    }
+}
+
+/// A broken folder rule answers `invalid`, and a folder that changed answers
+/// `conflict` with the folder of now; both name the field and the rule.
+fn folder_refusal(refusal: FolderRefusal) -> HandlerError {
+    let message = refusal.to_string();
+    let (code, rule, current) = match refusal {
+        FolderRefusal::Relative => (wire::ErrorCode::Invalid, "relative", None),
+        FolderRefusal::NotAFolder => (wire::ErrorCode::Invalid, "not_a_folder", None),
+        FolderRefusal::Stale { current } => (wire::ErrorCode::Conflict, "stale", Some(current)),
+        FolderRefusal::Other(error) => return error.into(),
+    };
+    HandlerError {
+        fields: Some(serde_json::json!([
+            { "field": "folder", "rule": rule, "message": message, "current": current }
+        ])),
+        ..HandlerError::with_code(code, message)
     }
 }
 

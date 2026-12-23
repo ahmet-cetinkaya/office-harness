@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::common::actor_scope::ActorScope;
+use crate::common::interfaces::ProjectStore as _;
 use crate::test_support::Office;
 
 /// An agent whose first session ended with `result`, in `status`.
@@ -633,7 +634,7 @@ fn the_check_passes_for_a_continuable_session() {
     let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Asleep);
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, false),
+        office.resume_agent().can_wake_for_entry(agent.id, false),
         Ok(())
     );
 }
@@ -644,7 +645,7 @@ fn the_check_says_unreadable_and_not_a_reason_when_the_agent_cannot_be_read() {
 
     let refusal = office
         .resume_agent()
-        .can_continue_last(AgentId::generate(), false)
+        .can_wake_for_entry(AgentId::generate(), false)
         .expect_err("no such agent");
 
     assert!(
@@ -659,7 +660,7 @@ fn the_check_names_a_cli_without_continue_support() {
     let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, false),
+        office.resume_agent().can_wake_for_entry(agent.id, false),
         Err(ContinueRefusal::Reason(NO_CONTINUE_REASON.to_owned()))
     );
 }
@@ -675,7 +676,7 @@ fn the_check_names_a_session_that_never_started() {
     );
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, false),
+        office.resume_agent().can_wake_for_entry(agent.id, false),
         Err(ContinueRefusal::Reason(
             "the session never started".to_owned()
         ))
@@ -693,7 +694,7 @@ fn the_check_names_another_origin() {
         .expect("status");
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, false),
+        office.resume_agent().can_wake_for_entry(agent.id, false),
         Err(ContinueRefusal::Reason(OTHER_ORIGIN_REASON.to_owned()))
     );
 }
@@ -710,7 +711,7 @@ fn the_check_names_a_session_without_the_cli_session_id() {
 
     let ContinueRefusal::Reason(reason) = office
         .resume_agent()
-        .can_continue_last(agent.id, false)
+        .can_wake_for_entry(agent.id, false)
         .expect_err("no id")
     else {
         panic!("a reason, not a failed lookup");
@@ -727,13 +728,13 @@ fn a_running_session_with_an_id_passes_only_for_an_agent_going_to_sleep() {
     office.start_agent().handle(agent.id).expect("start");
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, false),
+        office.resume_agent().can_wake_for_entry(agent.id, false),
         Err(ContinueRefusal::Reason(
             "the session is still running".to_owned()
         ))
     );
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, true),
+        office.resume_agent().can_wake_for_entry(agent.id, true),
         Ok(())
     );
 }
@@ -744,7 +745,7 @@ fn a_cli_without_continue_support_is_refused_even_for_an_agent_going_to_sleep() 
     let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
 
     assert_eq!(
-        office.resume_agent().can_continue_last(agent.id, true),
+        office.resume_agent().can_wake_for_entry(agent.id, true),
         Err(ContinueRefusal::Reason(NO_CONTINUE_REASON.to_owned()))
     );
 }
@@ -883,5 +884,86 @@ fn a_continue_only_wake_of_a_session_the_cli_lost_is_a_conflict_that_starts_noth
     assert_eq!(
         wakes[0].detail.as_deref(),
         Some(format!("{WAKE_DETAIL}; not continued: {LOST_REASON}").as_str())
+    );
+}
+
+/// An asleep agent that started in the folder of its project, which has
+/// another folder since then (0097).
+fn asleep_agent_of_a_moved_project(office: &Office) -> (Agent, std::path::PathBuf) {
+    let old_folder = TempDir::new().expect("folder").keep();
+    let new_folder = TempDir::new().expect("folder").keep();
+    let project = agent_domain::entities::Project {
+        folder: old_folder.clone(),
+        ..crate::test_support::project_named("Site")
+    };
+    office.projects.insert(&project).expect("project");
+    let agent = crate::test_support::agent_in_project("Ana", project.id);
+    office.agents.insert(&agent).expect("agent");
+    office.start_agent().handle(agent.id).expect("start");
+    office
+        .end_session()
+        .handle(agent.id, &ExitResult::Signal)
+        .expect("end");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+    let is_kept = office
+        .projects
+        .set_folder(project.id, &old_folder, &new_folder)
+        .expect("move");
+    assert!(is_kept);
+    (agent, new_folder)
+}
+
+#[test]
+fn a_directive_wakes_an_agent_of_a_moved_project_in_a_new_session_in_the_new_folder() {
+    let office = Office::new();
+    let (agent, new_folder) = asleep_agent_of_a_moved_project(&office);
+
+    let check = office.resume_agent().can_wake_for_entry(agent.id, false);
+    let outcome = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect("wake");
+
+    assert_eq!(check, Ok(()));
+    assert!(!outcome.continued);
+    assert_eq!(outcome.start.session.folder, Some(new_folder));
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(
+        wakes[0].detail.as_deref(),
+        Some(
+            format!(
+                "{WAKE_DETAIL}; new session: Started with another command or folder; \
+                 it cannot be continued."
+            )
+            .as_str()
+        )
+    );
+}
+
+#[test]
+fn an_agent_with_another_own_folder_is_still_refused_for_a_directive() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Stopped);
+    office.change_definition(
+        agent.id,
+        &agent_domain::entities::DefinitionChange {
+            working_folder: Some(TempDir::new().expect("folder").keep()),
+            ..agent_domain::entities::DefinitionChange::default()
+        },
+    );
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+
+    let check = office.resume_agent().can_wake_for_entry(agent.id, false);
+
+    assert!(
+        matches!(check, Err(ContinueRefusal::Reason(_))),
+        "{check:?}"
     );
 }

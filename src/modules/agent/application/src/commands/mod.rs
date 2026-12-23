@@ -15,6 +15,7 @@ pub mod set_expert_mode;
 pub mod set_keep_awake;
 pub mod set_office_additions;
 pub mod set_persona;
+pub mod set_project_folder;
 pub mod set_setting;
 pub mod set_system_prompt;
 pub mod set_task_text;

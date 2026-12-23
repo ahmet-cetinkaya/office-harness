@@ -1716,3 +1716,262 @@ async fn edge_a_server_end_before_the_wake_keeps_the_entry_starts_no_wake_and_a_
     assert_eq!(harness.actions(&pair.lead, "wake").await.len(), 1);
     harness.stop().await;
 }
+
+/// An office whose fake CLI also writes the folder that it starts in to
+/// `pwd-<name>`, and a project with the folder `old` beside a folder `new`.
+struct MovedProject {
+    harness: Harness,
+    project: String,
+    old: String,
+    new: String,
+}
+
+impl MovedProject {
+    async fn open() -> Self {
+        let office = Box::pin(Office::open_with_options(FakeClis::new(), short_options())).await;
+        let records = office.records_path().to_owned();
+        let script = claude_script(&records, TAKES_THE_LINE, TAKES_THE_LINE).replacen(
+            "\ncd ",
+            &format!("\npwd >> {}/pwd-$OFFICE_KEY\ncd ", records.display()),
+            1,
+        );
+        let mut harness = Box::pin(Harness::open_with_script(office, script)).await;
+        let folder = |name: &str| {
+            let path = Path::new(harness.office.work_path()).join(name);
+            fs::create_dir(&path).expect("project folder");
+            fs::canonicalize(path)
+                .expect("canonical")
+                .display()
+                .to_string()
+        };
+        let (old, new) = (folder("old-site"), folder("new-site"));
+        let created = harness
+            .client
+            .ask("project.create", json!({"name": "Site", "folder": old}))
+            .await;
+        let project = created["result"]["id"].as_str().expect("id").to_owned();
+        Self {
+            harness,
+            project,
+            old,
+            new,
+        }
+    }
+
+    /// An agent that starts in the folder of the project.
+    async fn folder_agent(
+        &mut self,
+        name: &str,
+        command: &str,
+        role: Role,
+        parent: &str,
+    ) -> String {
+        let answer = self
+            .harness
+            .client
+            .ask(
+                "agent.create",
+                json!({
+                    "name": name,
+                    "command": command,
+                    "project_id": self.project,
+                    "additions": {"env": [{"name": "OFFICE_KEY", "value": name}]},
+                }),
+            )
+            .await;
+        let id = answer["result"]["id"].as_str().expect("id").to_owned();
+        self.harness.place(&id, role, Some(parent));
+        id
+    }
+
+    async fn move_folder(&mut self) {
+        let moved = self
+            .harness
+            .client
+            .ask(
+                "project.set_folder",
+                json!({
+                    "project_id": self.project,
+                    "folder": self.new,
+                    "expected_folder": self.old,
+                }),
+            )
+            .await;
+        assert_eq!(moved["result"]["folder"], self.new.as_str(), "{moved}");
+    }
+
+    fn folders_of(&self, name: &str) -> Vec<String> {
+        fs::read_to_string(
+            self.harness
+                .office
+                .records_path()
+                .join(format!("pwd-{name}")),
+        )
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+    }
+
+    /// Asserts that the agent called `name` started once in the old folder
+    /// and then once, in a new session, in the new one.
+    async fn assert_woken_in_the_new_folder(&mut self, name: &str, agent: &str) {
+        self.harness
+            .client
+            .wait_for_status(agent, "waiting_for_input")
+            .await;
+        assert_eq!(
+            self.folders_of(name),
+            [self.old.clone(), self.new.clone()],
+            "{name}"
+        );
+        let runs = self.harness.runs_of(name);
+        assert_eq!(Harness::continues_in(&runs), 0, "{name}: {runs:?}");
+        let wakes = self.harness.actions(agent, "wake").await;
+        assert_eq!(wakes.len(), 1, "{name}: {wakes:?}");
+        let detail = wakes[0]["reason"].to_string() + &wakes[0]["detail"].to_string();
+        assert!(detail.contains("new session: "), "{name}: {wakes:?}");
+    }
+}
+
+#[tokio::test]
+async fn change_0097_every_waker_starts_an_agent_of_a_moved_project_in_a_new_session_there() {
+    let mut site = Box::pin(MovedProject::open()).await;
+    let records = site.harness.office.records_path().to_owned();
+    site.harness
+        .office
+        .clis
+        .add("ceo-cli", &dumping_body(&records, "ceo", "echo ready"));
+    let root = site.harness.root.clone();
+    let lead = site.folder_agent("Lead", "claude", Role::Lead, &root).await;
+    let by_directive = site
+        .folder_agent("Directed", "claude", Role::Member, &lead)
+        .await;
+    let by_person = site
+        .folder_agent("Person", "claude", Role::Member, &lead)
+        .await;
+    let by_ceo = site
+        .folder_agent("Ceo", "claude", Role::Member, &lead)
+        .await;
+    let by_schedule = site
+        .folder_agent("Schedule", "claude", Role::Member, &lead)
+        .await;
+    let asleep = [&lead, &by_directive, &by_person, &by_ceo, &by_schedule];
+    site.harness.put_to_sleep(&asleep.map(String::as_str)).await;
+
+    site.move_folder().await;
+
+    let directive = site
+        .harness
+        .send_directive(&lead, &by_directive, "directive-0097");
+    assert_eq!(directive, DirectiveOutcome::WaitingForWake { position: 1 });
+    let report = site.harness.send_report(&by_person, "report-0097");
+    assert!(
+        matches!(
+            report,
+            ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 1 })
+        ),
+        "{report:?}"
+    );
+    let woken = site
+        .harness
+        .client
+        .ask("wake.start", json!({"agent_id": by_person}))
+        .await;
+    assert_eq!(woken["ok"], true, "{woken}");
+    let scheduled = site
+        .harness
+        .client
+        .ask(
+            "schedule.save",
+            json!({
+                "name": "hourly",
+                "text": "schedule-0097",
+                "target_agent_id": by_schedule,
+                "repeat": {"kind": "every_hours", "hours": 1},
+                "on": true,
+            }),
+        )
+        .await;
+    let schedule = scheduled["result"]["schedule"]["id"].clone();
+    site.harness
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": schedule}))
+        .await;
+    wake_as_ceo(&mut site.harness, &records, &by_ceo).await;
+
+    site.harness.wait_typed("Directed", "directive-0097").await;
+    site.harness.wait_typed("Lead", "report-0097").await;
+    site.harness.wait_typed("Schedule", "schedule-0097").await;
+    for (name, agent) in [
+        ("Directed", &by_directive),
+        ("Lead", &lead),
+        ("Schedule", &by_schedule),
+        ("Person", &by_person),
+        ("Ceo", &by_ceo),
+    ] {
+        site.assert_woken_in_the_new_folder(name, agent).await;
+    }
+    site.harness.stop().await;
+}
+
+/// The boss wakes `agent` from inside its own session (0088/FR-008).
+async fn wake_as_ceo(harness: &mut Harness, records: &Path, agent: &str) {
+    let root = harness.root.clone();
+    let changed = harness
+        .client
+        .ask(
+            "agent.update",
+            json!({"agent_id": root, "command": "ceo-cli"}),
+        )
+        .await;
+    assert_eq!(changed["ok"], true, "{changed}");
+    harness.client.start(&root).await;
+    let (credential, server_file) = credential_of(records, "ceo").await;
+    let answer = call_helper(
+        "agent.wake",
+        &credential,
+        &server_file,
+        &json!({"agent_id": agent}),
+    )
+    .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
+#[tokio::test]
+async fn change_0097_an_agent_that_ran_during_the_move_and_slept_later_is_woken_in_the_new_folder()
+{
+    let mut site = Box::pin(MovedProject::open()).await;
+    let root = site.harness.root.clone();
+    let lead = site.folder_agent("Lead", "claude", Role::Lead, &root).await;
+    let member = site
+        .folder_agent("Member", "claude", Role::Member, &lead)
+        .await;
+    site.harness.client.start(&member).await;
+    site.harness
+        .client
+        .wait_for_status(&member, "waiting_for_input")
+        .await;
+
+    site.move_folder().await;
+    assert_eq!(
+        site.harness.client.status_of(&member).await,
+        "waiting_for_input"
+    );
+    site.harness.client.dismiss_needs_you(&member).await;
+    site.harness
+        .client
+        .set_setting("idle_sleep_minutes", IDLE_MINUTES)
+        .await;
+    site.harness.client.wait_for_status(&member, "asleep").await;
+    site.harness
+        .client
+        .set_setting("idle_sleep_minutes", LONG_IDLE_MINUTES)
+        .await;
+    site.harness
+        .send_directive(&lead, &member, "directive-0097");
+
+    site.harness.wait_typed("Member", "directive-0097").await;
+    site.assert_woken_in_the_new_folder("Member", &member).await;
+    site.harness.stop().await;
+}
