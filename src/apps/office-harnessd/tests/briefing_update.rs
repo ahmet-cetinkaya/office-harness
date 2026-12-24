@@ -34,15 +34,19 @@ const UPDATE_BOUND: Duration = Duration::from_secs(2);
 const QUIET_SPAN: Duration = Duration::from_millis(2500);
 /// The first words of every briefing.
 const BRIEFING_START: &str = "You are ";
+/// The first words of every update of a running session (0106/FR-001): of a
+/// change note, and of a whole text that replaces the earlier one.
+const UPDATE_START: &str = "The office changed what you were told";
 const RESTARTS: usize = 5;
 /// A stored secret whose value stands in a persona (0068 SC-004).
 const PERSONA_SECRET: (&str, &str) = ("API_KEY", "hq7Lm29xZpa1");
 
 /// A fake CLI that waits for input and appends what it is typed to
-/// `<records>/<name>.typed`.
+/// `<records>/<name>.typed`. A line feed shows as one, as in a real CLI, and
+/// not as `^J`: else the office does not see a text with a short last line.
 fn typing_cli(records: &Path, name: &str) -> String {
     format!(
-        "echo ready\nstty raw echo\ncat >> {}/{name}.typed",
+        "echo ready\nstty raw echo -echoctl\ncat >> {}/{name}.typed",
         records.display()
     )
 }
@@ -55,7 +59,7 @@ fn typing_cli(records: &Path, name: &str) -> String {
 fn submitting_cli(records: &Path, name: &str) -> String {
     format!(
         r#"echo ready
-stty raw echo
+stty raw echo -echoctl
 cat | bash -c 'while IFS= read -r -d "$(printf "\r")" text; do
 printf "%s\r" "$text" >> {}/{name}.typed
 printf "\033[2J\033[H"
@@ -130,7 +134,7 @@ async fn a_persona_change_and_a_new_direct_member_each_reach_a_running_lead_with
     client.wait_for_status(&lead, "waiting_for_input").await;
     tokio::time::sleep(QUIET_SPAN).await;
     assert!(
-        !typed(&records, "lead").contains(BRIEFING_START),
+        !typed(&records, "lead").contains(UPDATE_START),
         "the start gave the briefing as an argument, so nothing was typed"
     );
 
@@ -171,6 +175,7 @@ async fn a_shell_agent_and_a_stopped_agent_get_no_update() {
     tokio::time::sleep(QUIET_SPAN).await;
 
     assert!(!typed(&records, "shell").contains(BRIEFING_START));
+    assert!(!typed(&records, "shell").contains(UPDATE_START));
     assert!(!typed_path(&records, "stopped").exists());
     assert_eq!(waiting_entries(&mut client, &shell).await, 0);
     assert_eq!(waiting_entries(&mut client, &stopped).await, 0);
@@ -197,7 +202,7 @@ async fn restarts_with_an_unchanged_briefing_type_no_update() {
     client.wait_for_status(&agent, "waiting_for_input").await;
     tokio::time::sleep(QUIET_SPAN).await;
 
-    assert!(!typed(&records, "agent").contains(BRIEFING_START));
+    assert!(!typed(&records, "agent").contains(UPDATE_START));
     assert_eq!(waiting_entries(&mut client, &agent).await, 0);
     office.serving.stop().await;
 }
@@ -237,10 +242,6 @@ async fn set_system_prompt(client: &mut Client, agent_id: &str, text: &str) {
     assert_eq!(answer["ok"], true, "{answer}");
 }
 
-/// The first words of the identity line of the facts, which the default
-/// texts never repeat.
-const OWN_IDENTITY_LINE: &str = "You are Ana,";
-
 /// The heading that the default text of the member role carries.
 const DEFAULT_TEXT_HEADING: &str = "## Where you stand in the office";
 
@@ -263,7 +264,7 @@ async fn a_saved_custom_text_and_a_restore_each_reach_a_running_agent_once_and_a
     assert_eq!(on["ok"], true, "{on}");
     tokio::time::sleep(QUIET_SPAN).await;
     assert!(
-        !typed(&records, "agent").contains(OWN_IDENTITY_LINE),
+        !typed(&records, "agent").contains(UPDATE_START),
         "turning Expert mode on changes no briefing"
     );
 
@@ -274,7 +275,7 @@ async fn a_saved_custom_text_and_a_restore_each_reach_a_running_agent_once_and_a
     set_system_prompt(&mut client, &agent, "Own words, one.").await;
     tokio::time::sleep(QUIET_SPAN).await;
     assert_eq!(
-        typed(&records, "agent").matches(OWN_IDENTITY_LINE).count(),
+        typed(&records, "agent").matches(UPDATE_START).count(),
         1,
         "a save of the text in use types nothing"
     );
@@ -287,10 +288,7 @@ async fn a_saved_custom_text_and_a_restore_each_reach_a_running_agent_once_and_a
     let restore_took = typed_within(&records, "agent", DEFAULT_TEXT_HEADING, restored_at).await;
     tokio::time::sleep(QUIET_SPAN).await;
 
-    assert_eq!(
-        typed(&records, "agent").matches(OWN_IDENTITY_LINE).count(),
-        2
-    );
+    assert_eq!(typed(&records, "agent").matches(UPDATE_START).count(), 2);
     assert!(save_took <= UPDATE_BOUND, "{save_took:?}");
     assert!(restore_took <= UPDATE_BOUND, "{restore_took:?}");
     office.serving.stop().await;
@@ -362,5 +360,76 @@ async fn a_change_of_the_language_reaches_a_running_agent_once_and_a_stopped_one
         Instant::now(),
     )
     .await;
+    office.serving.stop().await;
+}
+
+/// A system prompt long enough that a note without it is the shorter text.
+const LONG_PROMPT: &str = "Follow the rules of this office in every step of your work, and say \
+so when one of them stands in the way. Read before you write, check what you claim, and keep \
+what you report short.";
+const NOTE_START: &str = "The office changed what you were told (";
+
+/// The briefing section of the agent.
+async fn briefing_section(client: &mut Client, agent_id: &str) -> serde_json::Value {
+    let view = client
+        .ask("agent.briefing.get", json!({"agent_id": agent_id}))
+        .await;
+    assert_eq!(view["ok"], true, "{view}");
+    view["result"].clone()
+}
+
+#[tokio::test]
+async fn a_change_types_only_what_changed_and_the_section_keeps_the_whole_text() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office
+        .clis
+        .add("claude", &submitting_cli(&records, "member"));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Boss", "bash", None).await;
+    let member = client.create_agent(&office, "Mia", "claude", None).await;
+    place(&office, &lead, Role::Ceo, None);
+    let on = client
+        .ask(
+            "agent.expert_mode.set",
+            json!({"agent_id": member, "is_on": true}),
+        )
+        .await;
+    assert_eq!(on["ok"], true, "{on}");
+    set_system_prompt(&mut client, &member, LONG_PROMPT).await;
+    set_persona(&mut client, &member, "Careful with tests").await;
+    client.start(&member).await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    let at_start = briefing_section(&mut client, &member).await;
+
+    let changed_at = Instant::now();
+    place(&office, &member, Role::Lead, Some(&lead));
+    typed_within(&records, "member", "Your lead is Boss", changed_at).await;
+    let first = typed(&records, "member");
+    assert!(first.contains(NOTE_START), "{first}");
+    assert!(
+        !first.contains("Follow the rules of this office"),
+        "{first}"
+    );
+    assert!(!first.contains("Careful with tests"), "{first}");
+
+    tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+    let removed_at = Instant::now();
+    set_persona(&mut client, &member, "").await;
+    typed_within(&records, "member", "persona: none any more.", removed_at).await;
+
+    tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+    let section = briefing_section(&mut client, &member).await;
+    let text = section["text"].as_str().expect("text");
+    assert!(
+        text.contains("Follow the rules of this office"),
+        "{section}"
+    );
+    assert!(text.contains("Your lead is Boss"), "{section}");
+    let note = section["note_text"].as_str().expect("note");
+    assert!(note.ends_with("persona: none any more."), "{section}");
+    assert!(section["noted_at"].is_i64(), "{section}");
+    assert_eq!(section["way"], at_start["way"]);
+    assert_eq!(section["given_at"], at_start["given_at"]);
     office.serving.stop().await;
 }

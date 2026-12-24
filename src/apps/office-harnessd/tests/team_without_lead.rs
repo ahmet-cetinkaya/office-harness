@@ -359,7 +359,10 @@ async fn a_running_member_is_told_once_about_its_new_lead() {
     })
     .await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
-    assert_eq!(read().matches("You are ").count(), 1, "{}", read());
+    let notes = read()
+        .matches("The office changed what you were told")
+        .count();
+    assert_eq!(notes, 1, "{}", read());
 }
 
 /// The person's switch stops a CEO from placing anyone into a team that it

@@ -248,6 +248,7 @@ fn view_of(state: BriefingState, given: GivenBriefing) -> BriefingView {
         cut_parts: given.cut_parts,
         current_text: None,
         delivery: None,
+        note: given.note,
     }
 }
 
@@ -261,6 +262,7 @@ fn never_briefed(current: Briefing) -> BriefingView {
         cut_parts: current.cut_parts,
         current_text: None,
         delivery: None,
+        note: None,
     }
 }
 
@@ -283,6 +285,7 @@ fn no_briefing_for_command(command: &AgentCommand) -> Option<BriefingView> {
         cut_parts: Vec::new(),
         current_text: None,
         delivery: None,
+        note: None,
     })
 }
 
@@ -308,6 +311,7 @@ fn could_not_be_given(given: Option<GivenBriefing>, reason: String) -> BriefingV
             cut_parts: Vec::new(),
             current_text: None,
             delivery: None,
+            note: None,
         },
     }
 }

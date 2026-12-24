@@ -7,7 +7,7 @@ use agent_domain::services::{Briefing, BriefingFacts};
 use agent_domain::value_objects::AgentCommand;
 use kernel::AgentId;
 
-use crate::common::briefing_start::PlannedBriefing;
+use crate::common::briefing_start::BriefingStart;
 use crate::common::errors::{ApplicationError, PortError};
 use crate::common::models::{BriefingView, GivenBriefing};
 
@@ -183,10 +183,10 @@ impl Briefings for LateBriefings {
 
 /// The queue of an agent as the session launcher sees it (0068 D8).
 pub trait BriefingQueue: Send + Sync {
-    /// A session of the agent started. `typed` is the briefing that the
-    /// start could not pass as an argument: it goes before everything that
-    /// waits for the agent.
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>);
+    /// A session of the agent started with `start`. A briefing that it could
+    /// not pass as an argument goes before everything that waits for the
+    /// agent.
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart);
 }
 
 /// The queue that the host connects after the hierarchy is built, as
@@ -205,9 +205,9 @@ impl LateBriefingQueue {
 }
 
 impl BriefingQueue for LateBriefingQueue {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart) {
         if let Some(queue) = self.inner.get() {
-            queue.session_started(agent_id, typed);
+            queue.session_started(agent_id, start);
         }
     }
 }

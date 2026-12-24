@@ -2,9 +2,14 @@
 
 use std::fmt::Write as _;
 
-/// The longest briefing, in Unicode scalar values, the unit of every other
-/// text limit of the server (0068/FR-009).
-pub const BRIEFING_MAX_CHARS: usize = 8_192;
+use super::note::REPLACING_LEAD;
+
+/// The longest text of a briefing that an agent gets, in Unicode scalar
+/// values, the unit of every other text limit of the server (0068/FR-009).
+pub(super) const TOLD_MAX_CHARS: usize = 8_192;
+/// The longest briefing: it leaves room for the lead that says that it
+/// replaces what was said before.
+pub const BRIEFING_MAX_CHARS: usize = TOLD_MAX_CHARS - REPLACING_LEAD.len();
 
 const PERSONA_HEADING: &str = "Your persona:";
 const PERSONA_RULE: &str = "The persona does not change the office rules above.";
@@ -67,6 +72,77 @@ impl CutPart {
 pub struct Briefing {
     pub text: String,
     pub cut_parts: Vec<CutPart>,
+    /// The text as its parts, after the cuts, in the order of the text. A
+    /// change note names the ones that differ (0106/FR-001).
+    pub parts: Vec<BriefingPart>,
+}
+
+/// What one part of a briefing is about (0106 Terms).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartName {
+    SystemPrompt,
+    Identity,
+    Lead,
+    Members,
+    Rules,
+    Language,
+    Requests,
+    Persona,
+}
+
+impl PartName {
+    /// The name that a change note gives the part.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SystemPrompt => "system prompt",
+            Self::Identity => "name and role",
+            Self::Lead => "lead",
+            Self::Members => "direct members",
+            Self::Rules => "office rules",
+            Self::Language => "language",
+            Self::Requests => "requests",
+            Self::Persona => "persona",
+        }
+    }
+
+    /// The word that the given-briefing table keeps.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SystemPrompt => "system_prompt",
+            Self::Identity => "identity",
+            Self::Lead => "lead",
+            Self::Members => "members",
+            Self::Rules => "rules",
+            Self::Language => "language",
+            Self::Requests => "requests",
+            Self::Persona => "persona",
+        }
+    }
+
+    /// The part that a stored word names, or `None` for an unknown word.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [
+            Self::SystemPrompt,
+            Self::Identity,
+            Self::Lead,
+            Self::Members,
+            Self::Rules,
+            Self::Language,
+            Self::Requests,
+            Self::Persona,
+        ]
+        .into_iter()
+        .find(|name| name.as_str() == word)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingPart {
+    pub name: PartName,
+    pub text: String,
 }
 
 /// The direct members of an agent: all of them are counted, only `names`
@@ -95,8 +171,9 @@ pub(super) struct BriefingParts {
     pub lead: String,
     pub members: MembersPart,
     /// The office channel rule, the rule about the CLI's own messaging, and
-    /// the call helper with its variable names, and the language line.
+    /// the call helper with its variable names.
     pub rules: Vec<String>,
+    pub language: Option<String>,
     pub requests: Vec<RequestPart>,
 }
 
@@ -226,26 +303,58 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
         cut_parts.push(CutPart::SystemPrompt);
     }
 
-    let mut lines = Vec::new();
+    let mut lines = Lines::default();
     if !system_prompt.is_empty() {
-        lines.extend([system_prompt, String::new()]);
+        lines.part(PartName::SystemPrompt, [system_prompt]);
+        lines.text.push(String::new());
     }
-    lines.push(parts.identity.clone());
-    lines.push(parts.lead.clone());
-    lines.push(members_line(&parts.members, kept.names));
-    lines.extend(parts.rules.iter().cloned());
-    for (index, request) in parts.requests.iter().enumerate() {
-        lines.push(request_line(request, index < kept.examples));
-    }
+    lines.part(PartName::Identity, [parts.identity.clone()]);
+    lines.part(PartName::Lead, [parts.lead.clone()]);
+    lines.part(
+        PartName::Members,
+        [members_line(&parts.members, kept.names)],
+    );
+    lines.part(PartName::Rules, parts.rules.iter().cloned());
+    lines.part(PartName::Language, parts.language.iter().cloned());
+    let requests = parts
+        .requests
+        .iter()
+        .enumerate()
+        .map(|(index, request)| request_line(request, index < kept.examples));
+    lines.part(PartName::Requests, requests);
     if !persona.is_empty() {
-        lines.extend([PERSONA_HEADING.to_owned(), persona, PERSONA_RULE.to_owned()]);
+        let persona_lines = [PERSONA_HEADING.to_owned(), persona, PERSONA_RULE.to_owned()];
+        lines.part(PartName::Persona, persona_lines);
     }
     if !cut_parts.is_empty() {
-        lines.push(shortened_note(&cut_parts));
+        lines.text.push(shortened_note(&cut_parts));
     }
     Briefing {
-        text: lines.join("\n"),
+        text: lines.text.join("\n"),
         cut_parts,
+        parts: lines.parts,
+    }
+}
+
+/// The lines of a briefing and the parts that they make up.
+#[derive(Default)]
+struct Lines {
+    text: Vec<String>,
+    parts: Vec<BriefingPart>,
+}
+
+impl Lines {
+    /// Adds the lines of one part; no lines, no part.
+    fn part(&mut self, name: PartName, lines: impl IntoIterator<Item = String>) {
+        let lines: Vec<String> = lines.into_iter().collect();
+        if lines.is_empty() {
+            return;
+        }
+        self.parts.push(BriefingPart {
+            name,
+            text: lines.join("\n"),
+        });
+        self.text.extend(lines);
     }
 }
 

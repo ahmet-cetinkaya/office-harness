@@ -85,6 +85,8 @@ impl Fixture {
             source: BriefingSource::SessionStart,
             reason: None,
             cut_parts,
+            parts: Vec::new(),
+            note: None,
         };
         self.service.record_given(&given).expect("record");
         given

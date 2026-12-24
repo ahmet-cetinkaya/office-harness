@@ -90,6 +90,28 @@
         <p role="status" class="text-xs text-mut">{copyResult}</p>
       </div>
     {/if}
+    {#if shown.note !== null}
+      <h4 class="text-ui font-semibold text-fg">{shown.note.line}</h4>
+      <div
+        role="textbox"
+        aria-label="Last change note"
+        aria-readonly="true"
+        aria-multiline="true"
+        tabindex="0"
+        class={TEXT_CLASS}
+      >
+        {shown.note.text}
+      </div>
+      <div>
+        <Button
+          size="compact"
+          variant="secondary"
+          onclick={() => void copy(shown.note?.text ?? "")}
+        >
+          Copy change note
+        </Button>
+      </div>
+    {/if}
     {#if shown.currentText !== null}
       <p class="text-ui font-semibold text-fg">The briefing it gets next</p>
       <div

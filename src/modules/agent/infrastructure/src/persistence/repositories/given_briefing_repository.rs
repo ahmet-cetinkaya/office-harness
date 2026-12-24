@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::models::{BriefingSource, GivenBriefing};
-use agent_domain::services::{BriefingWay, CutPart};
+use agent_application::common::models::{BriefingSource, ChangeNote, GivenBriefing};
+use agent_domain::services::{BriefingPart, BriefingWay, CutPart, PartName};
 use kernel::{AgentId, Timestamp};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
@@ -28,7 +28,8 @@ impl GivenBriefingRepository {
         self.connection.with(|connection| {
             Ok(connection
                 .query_row(
-                    "SELECT text, given_at, way, source, reason, cut_parts \
+                    "SELECT text, given_at, way, source, reason, cut_parts, \
+                     parts, note_text, noted_at \
                      FROM agent_given_briefings WHERE agent_id = ?1",
                     [agent_id.to_string()],
                     |row| read_row(agent_id, row),
@@ -45,10 +46,12 @@ impl GivenBriefingRepository {
         self.connection.with(|connection| {
             connection.execute(
                 "INSERT INTO agent_given_briefings \
-                 (agent_id, text, given_at, way, source, reason, cut_parts) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                 (agent_id, text, given_at, way, source, reason, cut_parts, parts, \
+                 note_text, noted_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
                  ON CONFLICT (agent_id) DO UPDATE SET text = ?2, given_at = ?3, way = ?4, \
-                 source = ?5, reason = ?6, cut_parts = ?7",
+                 source = ?5, reason = ?6, cut_parts = ?7, parts = ?8, note_text = ?9, \
+                 noted_at = ?10",
                 params![
                     given.agent_id.to_string(),
                     given.text,
@@ -57,6 +60,12 @@ impl GivenBriefingRepository {
                     given.source.as_str(),
                     given.reason,
                     column_of(&given.cut_parts),
+                    stored_parts(&given.parts),
+                    given.note.as_ref().map(|note| &note.text),
+                    given
+                        .note
+                        .as_ref()
+                        .map(|note| note.noted_at.as_unix_millis()),
                 ],
             )?;
             Ok(())
@@ -78,7 +87,41 @@ fn read_row(agent_id: AgentId, row: &Row<'_>) -> rusqlite::Result<GivenBriefing>
         reason: row.get(4)?,
         cut_parts: parts_of(cut_parts.as_deref().unwrap_or_default())
             .ok_or_else(|| invalid_column(5, "cut part"))?,
+        parts: read_parts(row.get(6)?).ok_or_else(|| invalid_column(6, "briefing part"))?,
+        note: read_note(row)?,
     })
+}
+
+fn read_note(row: &Row<'_>) -> rusqlite::Result<Option<ChangeNote>> {
+    let text: Option<String> = row.get(7)?;
+    let noted_at: Option<i64> = row.get(8)?;
+    Ok(text.zip(noted_at).map(|(text, noted_at)| ChangeNote {
+        text,
+        noted_at: Timestamp::from_unix_millis(noted_at),
+    }))
+}
+
+/// Each part as its word and its text; NULL when no part is known.
+fn stored_parts(parts: &[BriefingPart]) -> Option<String> {
+    if parts.is_empty() {
+        return None;
+    }
+    let pairs: Vec<(&str, &str)> = parts
+        .iter()
+        .map(|part| (part.name.as_str(), part.text.as_str()))
+        .collect();
+    Some(serde_json::json!(pairs).to_string())
+}
+
+fn read_parts(column: Option<String>) -> Option<Vec<BriefingPart>> {
+    let Some(column) = column else {
+        return Some(Vec::new());
+    };
+    let pairs: Vec<(String, String)> = serde_json::from_str(&column).ok()?;
+    pairs
+        .into_iter()
+        .map(|(word, text)| PartName::parse(&word).map(|name| BriefingPart { name, text }))
+        .collect()
 }
 
 /// NULL when nothing was cut.
