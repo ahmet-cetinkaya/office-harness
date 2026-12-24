@@ -23,6 +23,7 @@
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
   import { CARD_DRAG_TYPE } from "../models/card-focus";
+  import { NO_FILES_HANDED, isWithoutItsFiles } from "../models/file-transfer";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
@@ -449,8 +450,9 @@
 
   // The files of a pick, a drop, or a paste go up one after another; each one
   // that is kept shows at once, and each refusal names its file and its rule.
+  // A drop or a paste brings no file when the system withholds them.
   async function addFiles(files: File[]): Promise<void> {
-    if (files.length === 0) return;
+    if (files.length === 0) return void (uploadFailures = [NO_FILES_HANDED]);
     uploadFailures = [];
     uploadingCount += files.length;
     const outcomes = await controller.addAttachments(cardId, files);
@@ -482,7 +484,10 @@
   function dropFiles(event: DragEvent): void {
     if (card === null || event.defaultPrevented || !isFileDrag(event)) return;
     event.preventDefault();
-    void addFiles([...(event.dataTransfer?.files ?? [])]);
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (files.length > 0 || isWithoutItsFiles(event.dataTransfer)) {
+      void addFiles(files);
+    }
   }
 
   async function openBodyLink(address: string): Promise<void> {

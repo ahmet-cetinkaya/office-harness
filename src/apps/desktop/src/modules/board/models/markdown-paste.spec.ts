@@ -5,6 +5,7 @@ import { judgePaste, type ClipboardSnapshot } from "./markdown-paste";
 
 const clipboard = (parts: Partial<ClipboardSnapshot>): ClipboardSnapshot => ({
   fileCount: 0,
+  isWithoutItsFiles: false,
   html: "",
   plain: "",
   ...parts,
@@ -17,6 +18,12 @@ describe("judgePaste", () => {
     });
     expect(
       judgePaste(clipboard({ fileCount: 1, html: "<img src=x>", plain: "a" })),
+    ).toEqual({ kind: "picture" });
+  });
+
+  test("the path of a file that was not handed over is not read as text", () => {
+    expect(
+      judgePaste(clipboard({ isWithoutItsFiles: true, plain: "/a/b.txt" })),
     ).toEqual({ kind: "picture" });
   });
 

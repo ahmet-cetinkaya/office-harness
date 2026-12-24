@@ -89,6 +89,37 @@ async function sendFile(
   );
 }
 
+const NO_FILES_TEXT =
+  "This system does not hand dropped files to the app. Use Attach instead.";
+const FILE_PATH = "/home/me/note.txt";
+
+/** Sends a drop or a paste that names files and hands over none of them, as the
+ * web view of Linux does. A picture of the page also holds HTML. */
+async function sendWithoutFiles(
+  target: Locator,
+  kind: "drop" | "paste",
+  extraTypes: string[] = [],
+): Promise<void> {
+  await target.evaluate(
+    (element, spec) => {
+      const options = { bubbles: true, cancelable: true };
+      const [event, field] =
+        spec.kind === "drop"
+          ? [new DragEvent("drop", options), "dataTransfer"]
+          : [new ClipboardEvent("paste", options), "clipboardData"];
+      const transfer = {
+        types: ["Files", "text/plain", ...spec.extraTypes],
+        files: [],
+        items: [],
+        getData: (type: string) => (type === "text/plain" ? spec.path : ""),
+      };
+      Object.defineProperty(event, field, { value: transfer });
+      element.dispatchEvent(event);
+    },
+    { kind, extraTypes, path: FILE_PATH },
+  );
+}
+
 const PNG_FILE = {
   name: "image.png",
   type: "image/png",
@@ -162,6 +193,48 @@ test("a drop adds a file", async ({ page }) => {
   await sendFile(card, "drop", PNG_FILE);
 
   await expect(itemNamed(card, "image.png")).toBeVisible();
+});
+
+test("a drop whose files the system withholds says so and names Attach (0090/FR-010)", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+
+  await sendWithoutFiles(card, "drop");
+
+  await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT);
+  await expect(itemsOf(card)).toHaveCount(0);
+
+  await sendFile(card, "drop", PNG_FILE);
+  await expect(itemNamed(card, "image.png")).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+});
+
+for (const kind of ["drop", "paste"] as const) {
+  test(`a ${kind} on the description whose files the system withholds says so and writes no path (0090/FR-010)`, async ({
+    page,
+  }) => {
+    const card = await openCard(page, [], { note: "Kept text" });
+    await startDescription(card);
+    const editor = card.getByRole("textbox", { name: "Description" });
+    await editor.click();
+
+    await sendWithoutFiles(editor, kind);
+
+    await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT);
+    await expect(editor).toHaveText("Kept text");
+  });
+}
+
+test("a picture of the page that is dropped on it brings no message", async ({
+  page,
+}) => {
+  const card = await openCard(page);
+
+  await sendWithoutFiles(card, "drop", ["text/html"]);
+
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(itemsOf(card)).toHaveCount(0);
 });
 
 test("a pasted image goes to the attachment flow from the comment box and puts nothing in the text (0090/FR-005)", async ({

@@ -41,7 +41,8 @@
 
   function addPicked(): void {
     if (picker === null) return;
-    onAdd([...(picker.files ?? [])]);
+    const files = [...(picker.files ?? [])];
+    if (files.length > 0) onAdd(files);
     // The same file can be picked again after a refusal.
     picker.value = "";
   }
