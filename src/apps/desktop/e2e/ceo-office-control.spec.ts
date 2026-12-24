@@ -429,9 +429,9 @@ test.describe("confirmation items", () => {
     await item.getByRole("button", { name: "Open terminal of Ada" }).click();
 
     await expect(agentHeading(page)).toHaveText(/Ada/);
-    await expect(item).toContainText("State: Waiting for you");
     await expect(listItems(page)).toHaveCount(1);
     await listItems(page).click();
+    await expect(item).toContainText("State: Waiting for you");
     await expect(item.getByRole("button", { name: /^Accept/ })).toBeVisible();
   });
 

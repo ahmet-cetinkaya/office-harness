@@ -239,6 +239,9 @@ test.describe("answering with the keyboard (SC-010)", () => {
       ),
     });
     await listItems(page).first().focus();
+    // The focus mark shows for the keyboard, so the keys bring the focus here.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
 
     const cut: string[] = [];
     for (let step = 0; step < FIVE_NAMES.length; step += 1) {

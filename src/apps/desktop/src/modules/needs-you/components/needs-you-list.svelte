@@ -161,42 +161,46 @@
                 type="button"
                 data-needs-you-key={entry.key}
                 data-agent-id={entry.agentId}
-                aria-label={entryName(entry)}
                 aria-current={isShown ? "true" : undefined}
-                class="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-l-4 px-3 py-1 text-left text-ui text-fg hover:bg-s2 {isShown
+                class="relative flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-l-4 px-3 py-1 text-left text-ui text-fg hover:bg-s2 focus-visible:-outline-offset-2 {isShown
                   ? 'border-pri bg-s2'
                   : 'border-transparent'}"
                 onclick={() => onshow(entry)}
                 onkeydown={move}
               >
-                {#if agent !== undefined}
-                  <span class="block w-5 shrink-0">
-                    {@render character(agent)}
+                <!-- The name holds more than the row shows, in another order, so
+                  it is text of its own and the drawn row is for the eye. -->
+                <span class="sr-only">{entryName(entry)}</span>
+                <span aria-hidden="true" class="contents">
+                  {#if agent !== undefined}
+                    <span class="block w-5 shrink-0">
+                      {@render character(agent)}
+                    </span>
+                  {/if}
+                  <span class="font-mono font-medium">
+                    {entry.type === "item"
+                      ? entry.row.agentName
+                      : entry.row.askerName}
                   </span>
-                {/if}
-                <span class="font-mono font-medium">
-                  {entry.type === "item"
-                    ? entry.row.agentName
-                    : entry.row.askerName}
-                </span>
-                <span class="min-w-0 break-words text-acc">
-                  {entry.type === "item"
-                    ? entry.row.event
-                    : entry.row.actionText}
-                </span>
-                <span class="ml-auto text-xs text-mut"
-                  >{shortWait(entry.row.wait)}</span
-                >
-                <span class="w-full text-xs text-mut">
-                  {kindName(entry)}{entry.row.document === null
-                    ? ""
-                    : " · has a document"}
-                </span>
-                {#if entry.type === "item" && entry.row.answer.stateText !== null}
-                  <span class="w-full text-xs text-acc">
-                    {entry.row.answer.stateText}
+                  <span class="min-w-0 break-words text-acc">
+                    {entry.type === "item"
+                      ? entry.row.event
+                      : entry.row.actionText}
                   </span>
-                {/if}
+                  <span class="ml-auto text-xs text-mut"
+                    >{shortWait(entry.row.wait)}</span
+                  >
+                  <span class="w-full text-xs text-mut">
+                    {kindName(entry)}{entry.row.document === null
+                      ? ""
+                      : " · has a document"}
+                  </span>
+                  {#if entry.type === "item" && entry.row.answer.stateText !== null}
+                    <span class="w-full text-xs text-acc">
+                      {entry.row.answer.stateText}
+                    </span>
+                  {/if}
+                </span>
               </button>
             </li>
           {/each}

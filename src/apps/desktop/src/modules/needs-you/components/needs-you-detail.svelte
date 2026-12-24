@@ -4,6 +4,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import { EMPTY_TEXT } from "../models/needs-you";
   import {
     CHANGE_TEXT,
@@ -91,6 +92,15 @@
     held?.type === "item" ? `${held.key} ${held.row.reportId}` : held?.key,
   );
   let root = $state<HTMLElement | null>(null);
+  const headingOfDetail = () =>
+    root?.querySelector<HTMLElement>("[data-detail-heading]");
+
+  // A field or a button can go by itself with the focus in it.
+  $effect.pre(() => {
+    void entries;
+    void held;
+    void keepFocusFrom(root, headingOfDetail);
+  });
 
   async function showCurrent(): Promise<void> {
     if (held === null) return;
@@ -101,7 +111,7 @@
     if (current == null) return;
     screen.show(current);
     await tick();
-    root?.querySelector<HTMLElement>("[data-detail-heading]")?.focus();
+    headingOfDetail()?.focus();
   }
 
   // Escape in the answer field closes only the field, which takes the event.

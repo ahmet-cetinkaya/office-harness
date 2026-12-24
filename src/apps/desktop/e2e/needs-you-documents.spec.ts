@@ -204,13 +204,20 @@ test.describe("the document of an item", () => {
       page,
       context,
     }) => {
+      // A request that the content policy blocks still raises the request
+      // event, so only one that reaches the network or completes is a leak.
       const reached: string[] = [];
-      context.on("request", (sent) => {
+      await context.route(/hostile/, (route) => {
+        reached.push(route.request().url());
+        return route.abort();
+      });
+      context.on("requestfinished", (sent) => {
         if (sent.url().includes("hostile")) reached.push(sent.url());
       });
       const opened: unknown[] = [];
       context.on("page", (popup) => opened.push(popup));
       page.on("dialog", (dialog) => opened.push(dialog));
+      await applyAppPolicy(page);
       await openNeedsYou(page, {
         needsYou: [reportItem("Sam", { name: `plan.${format}`, format })],
         documents: { "doc-Sam": HOSTILE_HTML },
@@ -364,7 +371,21 @@ test.describe("choices and actions", () => {
 
     await expect(listItems(page)).toHaveCount(1);
     expect(await requestsOf(page, "needs_you.confirm")).toHaveLength(1);
-    // The focus of the next item is never on a decision.
+  });
+
+  test("a decision shows the next item with the focus on its heading (SC-008)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      confirmations: [request("q1", "Bo"), request("q2", "Cy")],
+    });
+    await arrived(page);
+
+    await needsYouDetail(page)
+      .getByRole("button", { name: "Accept the request of Maya" })
+      .press("Enter");
+
+    await expect(listItems(page)).toHaveCount(1);
     await expect(
       needsYouDetail(page).locator("[data-detail-heading]"),
     ).toBeFocused();
@@ -502,20 +523,28 @@ test.describe("one screen", () => {
         await openView(page, /^Needs you/);
       }
       const check = async () => {
-        const overflow = await page.evaluate(
-          () =>
-            [...document.querySelectorAll("[data-region]")].filter(
-              (region) =>
-                (region as HTMLElement).checkVisibility() &&
-                [region, ...region.querySelectorAll("*")].some(
-                  (element) =>
-                    getComputedStyle(element).overflowX === "auto" &&
-                    element.scrollWidth > element.clientWidth,
-                ),
-            ).length,
+        const sideways = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-region]")]
+            .filter((region) => (region as HTMLElement).checkVisibility())
+            .flatMap((region) => [region, ...region.querySelectorAll("*")])
+            .filter(
+              (element) =>
+                getComputedStyle(element).overflowX === "auto" &&
+                element.scrollWidth > element.clientWidth,
+            )
+            .map((scroller) => {
+              const edge = scroller.getBoundingClientRect().right;
+              const widest = [...scroller.querySelectorAll("*")]
+                .filter((inner) => inner.getBoundingClientRect().right > edge)
+                .map((inner) => inner.outerHTML.slice(0, 160));
+              return `${scroller.scrollWidth - scroller.clientWidth} px: ${widest.join(" | ")}`;
+            }),
         );
-        expect(overflow).toBe(0);
-        const report = await new AxeBuilder({ page }).analyze();
+        expect(sideways).toEqual([]);
+        // The document frame runs no script, so axe cannot enter it.
+        const report = await new AxeBuilder({ page })
+          .exclude("iframe")
+          .analyze();
         expect(
           report.violations.filter((violation) =>
             SERIOUS_IMPACTS.includes(violation.impact ?? ""),

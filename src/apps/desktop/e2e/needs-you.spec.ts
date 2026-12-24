@@ -198,7 +198,7 @@ test.describe("the Needs you section", () => {
     const rows = listItems(page);
     await expect(rows).toHaveCount(5);
     const names = await rows.evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute("aria-label")),
+      elements.map((element) => element.querySelector(".sr-only")?.textContent),
     );
     expect(names[0]).toMatch(/^Bo, project Api, Reports, bell, waiting \d+ s$/);
     expect(names[1]).toMatch(
@@ -529,12 +529,15 @@ test.describe("the window title count", () => {
     await expect.poll(() => titleCounts(page)).toEqual([3]);
     await openNeedsYouView(page);
 
+    await showItem(page, "Cy");
     await arrived(page);
     await page.getByRole("button", { name: "Dismiss Cy" }).click();
     await expect.poll(() => titleCounts(page)).toEqual([3, 2]);
 
+    await showItem(page, "Ada");
     await arrived(page);
     await page.getByRole("button", { name: "Dismiss Ada" }).click();
+    await showItem(page, "Bo");
     await arrived(page);
     await page.getByRole("button", { name: "Dismiss Bo" }).click();
     await expect.poll(() => titleCounts(page)).toEqual([3, 2, 1, 0]);
@@ -609,9 +612,10 @@ test.describe("announcements", () => {
       ],
     });
     await openNeedsYouView(page);
+    await showItem(page, "Ada");
     await arrived(page);
     await page.getByRole("button", { name: "Dismiss Ada" }).click();
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Item of Ada dismissed.");
     const spoken = await liveRegion(page).locator("span").elementHandle();
 
     await openView(page, "Office");
@@ -621,7 +625,7 @@ test.describe("announcements", () => {
 
     // The region stays mounted, so its text node is the one spoken before.
     expect(await spoken?.evaluate((node) => node.isConnected)).toBe(true);
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Item of Ada dismissed.");
   });
 
   test("the count is announced in a view that is not Organization", async ({

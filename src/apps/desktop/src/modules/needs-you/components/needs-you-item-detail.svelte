@@ -5,7 +5,6 @@
   import { onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import { visibleText } from "../../agent";
   import { decisionText } from "../models/confirmation";
   import {
@@ -53,12 +52,6 @@
   let isDeciding = $state(false);
   let root = $state<HTMLElement | null>(null);
   let heading = $state<HTMLHeadingElement | null>(null);
-
-  // A field or a button can go by itself with the focus in it.
-  $effect.pre(() => {
-    void entry;
-    void keepFocusFrom(root, () => heading);
-  });
 
   // A field that was left open takes no focus when the item shows again.
   let shouldFocusField = $state(false);
@@ -181,10 +174,11 @@
               <Button
                 variant="secondary"
                 size="compact"
-                onclick={() => pick(choice, row.choices)}>{choice}</Button
+                onclick={() => pick(choice, row.choices)}
+                ><span class="[overflow-wrap:anywhere]">{choice}</span></Button
               >
             {:else}
-              <span class="break-words">{choice}</span>
+              <span class="[overflow-wrap:anywhere]">{choice}</span>
             {/if}
           </li>
         {/each}

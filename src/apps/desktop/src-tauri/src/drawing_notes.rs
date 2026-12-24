@@ -39,6 +39,8 @@ fn write_note(folder: &Path, note: &Path, is_drawing: bool) -> io::Result<()> {
     }
 }
 
+// `map_err` hands the error over by value.
+#[allow(clippy::needless_pass_by_value)]
 fn failure(reason: impl ToString) -> ApiError {
     ApiError::new(DRAWING_NOTE_FAILED, reason.to_string())
 }
