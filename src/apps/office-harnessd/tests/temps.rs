@@ -45,7 +45,9 @@ const POLL: Duration = Duration::from_millis(50);
 /// How long a question may take to show on a loaded machine; the wait ends as
 /// soon as it shows.
 const ASK_LIMIT: Duration = Duration::from_secs(60);
-/// The longest idle limit, so that no temp ends before its test lowers it.
+/// The longest idle limit. A test of an open question starts with it and lowers
+/// it only once the question shows: on a loaded machine a temp with the short
+/// limit ends idle before it asks.
 const LONGEST_IDLE_MINUTES: u32 = 1_440;
 
 /// Twice the quiet period of the fake office: a typed objective is echoed,
@@ -943,7 +945,7 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
     let mut fixture = Fixture::open().await;
     fixture
         .client
-        .set_setting("temp_idle_minutes", &IDLE_MINUTES.to_string())
+        .set_setting("temp_idle_minutes", &LONGEST_IDLE_MINUTES.to_string())
         .await;
     let temp = fixture
         .person_temp_running("asking", "wait", TAKES_OBJECTIVE_THEN_SILENT)
@@ -960,6 +962,10 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
         .ask("needs_you.dismiss", json!({"agent_id": temp}))
         .await;
     assert_eq!(dismissed["ok"], true, "{dismissed}");
+    fixture
+        .client
+        .set_setting("temp_idle_minutes", &IDLE_MINUTES.to_string())
+        .await;
 
     tokio::time::sleep(IDLE_LIMIT * 3).await;
 
@@ -974,8 +980,6 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
 #[tokio::test]
 async fn a_question_on_its_screen_keeps_a_temp_from_the_idle_end_after_its_item_is_dismissed() {
     let mut fixture = Fixture::open().await;
-    // Lowered only once the question shows: on a loaded machine a temp with
-    // the short limit ends idle before it asks.
     fixture
         .client
         .set_setting("temp_idle_minutes", &LONGEST_IDLE_MINUTES.to_string())
