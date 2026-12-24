@@ -422,6 +422,27 @@ mod unix_cases {
     }
 
     #[test]
+    fn a_gitignore_that_the_office_did_not_make_stays_when_the_making_fails() {
+        let folders = folders();
+
+        let result = copy_with_steps(&folders, &|| {
+            for name in names_in(folders.working.path()) {
+                let gitignore = folders.working.path().join(name).join(".gitignore");
+                if !gitignore.exists() {
+                    fs::write(gitignore, b"own").expect("the file of another program");
+                }
+            }
+        });
+
+        assert_eq!(result.err().as_deref(), Some(COPY_FOLDER_NOT_MADE));
+        let left = names_in(folders.working.path());
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_ne!(left[0], COPY_FOLDER_NAME);
+        let gitignore = folders.working.path().join(&left[0]).join(".gitignore");
+        assert_eq!(fs::read(gitignore).expect("gitignore"), b"own");
+    }
+
+    #[test]
     fn two_first_copies_at_the_same_time_share_one_complete_copy_folder() {
         let folders = folders();
         let both = std::sync::Barrier::new(2);

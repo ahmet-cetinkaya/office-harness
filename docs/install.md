@@ -24,10 +24,10 @@ The installers are not signed. Your OS can warn you when you open them. Use an i
 - **macOS:** open the `.dmg` and move the app to the Applications folder. macOS can refuse to open an app that is not signed. If it does, open System Settings, go to Privacy & Security, and choose the option to open the app anyway.
 - **Windows:** start the `.exe`. Windows SmartScreen can show a "Windows protected your PC" notice for an unsigned installer. Choose "More info", then "Run anyway".
 
-The exact wording of these OS notices depends on the OS version. The macOS and Windows installers have not been tested by hand yet (see [Known limits](operations.md#known-limits)).
+The exact wording of these OS notices depends on the OS version. The macOS installer has not been tested by hand yet, and the Windows installer only once, in a virtual machine with an earlier build (see [Known limits](operations.md#known-limits)).
 
 ## Build the Linux installers yourself
 
 You need the tools of the [Development](development.md#development) section. In the repository root, run `bun install --frozen-lockfile`. Then run `bun run tauri build` in `src/apps/desktop`. The installers appear in `target/release/bundle/deb/` and `target/release/bundle/appimage/`. The build also makes `.dmg` and `.exe` targets only on macOS and Windows. Install the `.deb` as shown above, or start the AppImage. The app starts `office-harnessd` for you, and it needs no other setup.
 
-To update, install the new package over the old one. Copy `office.db` first, because the database upgrade cannot go back (see [Known limits](operations.md#known-limits)). To remove the app, run `sudo apt remove office-harness`. The data folder stays (see [Data folder](operations.md#data-folder)).
+To update, install the new package over the old one. Copy `private/office.db` of the data folder first, because the database upgrade cannot go back (see [Known limits](operations.md#known-limits)). To remove the app, run `sudo apt remove office-harness`. The data folder stays (see [Data folder](operations.md#data-folder)).
