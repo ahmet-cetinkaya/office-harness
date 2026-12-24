@@ -369,7 +369,8 @@
   its close control does; Office has none, so it ignores the click. A held tab
   drags to a new slot among its own group, which the drop indicator marks. -->
 <!-- The strip shows no scroll bar: WebKitGTK draws an overlay bar over the
-  lower half of the tabs, and the bar takes every press there. The edge fades
+  lower half of the tabs, and the bar takes every press there. WebKit before
+  Safari 18.2 knows only the pseudo-element for this. The edge fades
   and the scroll buttons show that more tabs sit past the edge. The close
   control is 24 px wide, the least target size, though its glyph is small. -->
 <!-- The strip's padding keeps the 2 px focus ring, set off by 2 px, inside
@@ -395,7 +396,7 @@
       bind:this={list}
       aria-label="Open views"
       onscroll={measureOverflow}
-      class="flex scroll-px-3 [scrollbar-width:none] gap-1 overflow-x-auto px-1 py-1"
+      class="flex scroll-px-3 [scrollbar-width:none] gap-1 overflow-x-auto px-1 py-1 [&::-webkit-scrollbar]:hidden"
     >
       {#each openTabs as view, index (view)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
