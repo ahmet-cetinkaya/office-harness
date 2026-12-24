@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
-  import { hasOverlayScrollBars } from "./overlay-scroll-bars";
+  import { hidePageScrollBars } from "./overlay-scroll-bars";
 
   interface Props {
     title: string;
@@ -53,8 +53,6 @@
   let heading = $state<HTMLHeadingElement | null>(null);
   /** True while the body scrolls and holds no control (0045/FR-010). */
   let isBodyFocusable = $state(false);
-  /** Read by app.css, which hides the scroll bars of the page behind. */
-  const hidesBarsBehind = hasOverlayScrollBars();
 
   /** Puts focus on the title again, for a dialog whose page changes. */
   export function focusTitle(): void {
@@ -74,6 +72,9 @@
     const isScrolling = body.scrollHeight > body.clientHeight;
     isBodyFocusable = isScrolling && firstControl() === null;
   }
+
+  // The removal of the component ends it, whatever removed the dialog.
+  onMount(hidePageScrollBars);
 
   // showModal makes the page behind the dialog inert, so Tab stays inside it.
   // The component is mounted only while the dialog is open, so its removal
@@ -120,7 +121,6 @@
 the whole dialog scrolls as one (0045/FR-003). -->
 <dialog
   bind:this={dialog}
-  data-hides-bars-behind={hidesBarsBehind ? "" : undefined}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
   onkeydown={refuseEscape}
