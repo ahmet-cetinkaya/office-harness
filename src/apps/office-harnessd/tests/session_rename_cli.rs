@@ -391,6 +391,9 @@ impl ClaudeOffice {
         let mut client = office.client().await;
         let agent = client.create_agent(&office, "Ana", "claude", None).await;
         client.start(&agent).await;
+        // Enter pressed before the CLI has set up its terminal arrives as a
+        // line feed, and the session is never stored.
+        client.wait_for_status(&agent, "waiting_for_input").await;
         let poster = HookPoster::for_agent(&office, &agent);
         Self {
             office,
