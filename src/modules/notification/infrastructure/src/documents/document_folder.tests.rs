@@ -70,6 +70,15 @@ fn a_write_that_fails_leaves_no_part() {
 }
 
 #[test]
+fn a_folder_in_the_place_of_a_document_reads_as_missing() {
+    let parent = TempDir::new().expect("temp");
+    let folder = folder_in(&parent);
+    fs::create_dir(folder.folder.join(ID)).expect("folder in the way");
+
+    assert_eq!(folder.read(ID), Ok(None));
+}
+
+#[test]
 fn an_id_that_is_no_uuid_reaches_no_file() {
     let parent = TempDir::new().expect("temp");
     let folder = folder_in(&parent);

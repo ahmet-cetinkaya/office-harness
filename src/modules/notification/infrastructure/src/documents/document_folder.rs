@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::DocumentFiles;
@@ -34,6 +34,15 @@ fn storage_failure(error: &io::Error) -> NotificationApplicationError {
 /// else could name another file.
 fn is_document_id(text: &str) -> bool {
     Uuid::parse_str(text).is_ok_and(|id| id.to_string() == text)
+}
+
+/// The content of a regular file, or `None` for another entry: a folder has
+/// none, and a pipe would block the reader.
+fn read_regular_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Ok(None);
+    }
+    fs::read(path).map(Some)
 }
 
 fn remove_if_present(path: PathBuf) -> io::Result<()> {
@@ -108,9 +117,11 @@ impl DocumentFiles for DocumentFolder {
     }
 
     fn read(&self, document_id: &str) -> Result<Option<Vec<u8>>, NotificationApplicationError> {
-        let read = self.path_of(document_id).and_then(fs::read);
+        let read = self
+            .path_of(document_id)
+            .and_then(|path| read_regular_file(&path));
         match read {
-            Ok(content) => Ok(Some(content)),
+            Ok(content) => Ok(content),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(storage_failure(&error)),
         }

@@ -45,6 +45,13 @@ fn fingerprint_of(content: &[u8]) -> String {
     hex::encode(Sha256::digest(content))
 }
 
+fn no_text_failure() -> NotificationApplicationError {
+    NotificationApplicationError::Storage {
+        message: "a kept document is no UTF-8 text".to_owned(),
+        is_disk_failure: false,
+    }
+}
+
 /// The kept copies of the documents of the Needs you items (0107/FR-003).
 ///
 /// A file belongs to the office only while an item names it. A copy that was
@@ -87,31 +94,28 @@ impl Shelf {
     fn text_of(&self, document_id: &str) -> Result<Option<String>, NotificationApplicationError> {
         self.files
             .read(document_id)?
-            .map(|content| {
-                String::from_utf8(content).map_err(|_| NotificationApplicationError::Storage {
-                    message: "a kept document is no UTF-8 text".to_owned(),
-                    is_disk_failure: false,
-                })
-            })
+            .map(|content| String::from_utf8(content).map_err(|_| no_text_failure()))
             .transpose()
     }
 
     /// The text of a copy, or `None` after the removal of one that is no
-    /// readable text: nobody can use it, and it could hold a value that no
-    /// change of a secret reaches.
+    /// text: nobody can use it, and it could hold a value that no change of a
+    /// secret reaches. A read that fails removes nothing, because the next
+    /// one can succeed.
     fn text_or_removal(
         &self,
         document_id: &str,
         report_removal: &dyn Fn(&NotificationApplicationError),
     ) -> Result<Option<String>, NotificationApplicationError> {
-        match self.text_of(document_id) {
-            Err(cause) => {
-                self.files.remove(document_id)?;
-                report_removal(&cause);
-                Ok(None)
-            }
-            text => text,
+        let Some(content) = self.files.read(document_id)? else {
+            return Ok(None);
+        };
+        if let Ok(text) = String::from_utf8(content) {
+            return Ok(Some(text));
         }
+        self.files.remove(document_id)?;
+        report_removal(&no_text_failure());
+        Ok(None)
     }
 
     /// The document after `replaced` ran over its name and its file, which
@@ -244,7 +248,7 @@ impl KeptDocuments {
     /// reports (0107/FR-004). How many of these texts changed. The caller lets
     /// no copy be taken and no item be written meanwhile.
     ///
-    /// A copy that is no readable text is removed, and `report_removal` gets
+    /// A copy that is no text is removed, and `report_removal` gets
     /// the cause. Its item stays and has a missing document then.
     ///
     /// # Errors

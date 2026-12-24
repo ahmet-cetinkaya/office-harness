@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use kernel::{AgentId, NoRedaction, StreamRedactor, TextRedactor, Timestamp};
 use notification_domain::{
@@ -338,6 +339,22 @@ fn a_changed_secret_leaves_the_copy_the_name_and_the_choices_of_every_item() {
 
 fn no_removal(cause: &NotificationApplicationError) {
     panic!("a copy was removed: {cause}");
+}
+
+#[test]
+fn a_read_that_fails_refuses_the_change_and_removes_no_copy() {
+    let office = Office::default();
+    let documents = office.documents();
+    let copy = kept(&documents, "say hunter2");
+    office.report_names(copy.document().clone());
+    let id = copy.document().id.clone();
+    drop(copy);
+    office.files.read_fails.store(true, Ordering::SeqCst);
+
+    let outcome = documents.replace_values(&str::to_owned, &no_removal);
+
+    assert!(outcome.is_err());
+    assert_eq!(office.files.ids(), [id]);
 }
 
 #[test]
