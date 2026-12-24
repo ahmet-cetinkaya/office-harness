@@ -134,3 +134,56 @@ describe("Rendered or Source (US3/S5, PB-2)", () => {
     expect(nextPreviewView("rendered", "Enter")).toBeNull();
   });
 });
+
+describe("hints that reach a host", () => {
+  test("never reach the frame, also not inside a frame of the file", () => {
+    const html = `<link rel="dns-prefetch" href="//a.test"><LINK
+rel=preconnect href=//b.test></link>
+<iframe srcdoc="&lt;link rel=preconnect href=https://c.test&gt;"></iframe>`;
+
+    for (const frameDocument of [
+      htmlPreviewDocument(html),
+      markdownPreviewDocument(html),
+    ]) {
+      expect(frameDocument).not.toMatch(/<\/?(link|iframe)[\s/>]/i);
+      expect(frameDocument).toContain(
+        '<meta http-equiv="x-dns-prefetch-control" content="off">',
+      );
+    }
+  });
+});
+
+describe("links of the file", () => {
+  test("get an address of nothing before their own, for every way to write one", () => {
+    const links = [
+      '<a href="https://a.test/">',
+      "<A\nhref=https://a.test/>",
+      "<a/href=https://a.test/ target=_top>",
+      '<area download href="https://a.test/">',
+      '<svg><a xlink:href="https://a.test/"><text>a</text></a></svg>',
+    ];
+
+    for (const link of links) {
+      for (const frameDocument of [
+        htmlPreviewDocument(link),
+        markdownPreviewDocument(link),
+      ]) {
+        expect(frameDocument).toMatch(
+          /<(a|area) href=about:blank xlink:href=about:blank target=_blank /i,
+        );
+        expect(frameDocument).not.toMatch(
+          /<(a|area)(?! href=about:blank)[\s/>]/i,
+        );
+      }
+    }
+    expect(markdownPreviewDocument("[a](https://a.test/)")).toContain(
+      '<a href=about:blank xlink:href=about:blank target=_blank  href="https://a.test/">',
+    );
+  });
+
+  test("leave other elements that start with the same letter alone", () => {
+    expect(htmlPreviewDocument("<article><abbr>a</abbr></article>")).toContain(
+      "<article><abbr>a</abbr></article>",
+    );
+  });
+});
