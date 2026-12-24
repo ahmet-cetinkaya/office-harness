@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /// Kinds of data that the file never holds (SPEC: What the file carries).
-const NOT_HELD_KINDS: [&str; 10] = [
+const NOT_HELD_KINDS: [&str; 14] = [
     "secrets and their grants",
     "environment values (the names are kept, every value is empty)",
     "the secret store key and the office token",
@@ -9,7 +9,11 @@ const NOT_HELD_KINDS: [&str; 10] = [
     "sessions, CLI session ids, and stored terminal output",
     "the action record, Needs you items, and notifications",
     "state of a running office: office hold, queued directives and reports, schedule run history, open task deliveries",
-    "card comments, card activity, and card attachments (the attachment folder too)",
+    "card comments, card activity, card times, and card attachments (the attachment folder too)",
+    "your approvals of the command and folder of an agent",
+    "personas, changed system prompts, and Expert mode of the agents, and a changed CEO guide",
+    "the keep-awake switch of a CEO (it is on after an import)",
+    "the switch for structure changes by agents (it is on after an import), its limit, and the agent language",
     "temps and finished temp entries",
     "settings of this machine: editor command, shortcuts, terminal look, last view",
 ];
