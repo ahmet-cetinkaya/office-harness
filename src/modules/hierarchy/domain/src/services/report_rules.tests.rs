@@ -135,3 +135,60 @@ fn the_end_notice_line_names_the_temp_its_id_and_the_reason() {
         format!("[temp ended: T1 ({temp}): done]")
     );
 }
+
+fn choices(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| (*text).to_owned()).collect()
+}
+
+#[test]
+fn at_most_four_different_choices_of_1_to_80_characters_pass() {
+    let longest = "é".repeat(80);
+    for allowed in [
+        &[][..],
+        &["Keep"],
+        &["a", "b", "c", "d"],
+        &[longest.as_str()],
+    ] {
+        assert_eq!(validate_report_choices(&choices(allowed)), Ok(()));
+    }
+    let too_long = "é".repeat(81);
+    for refused in [
+        &["a", "b", "c", "d", "e"][..],
+        &["a", "a"],
+        &["a", " "],
+        &[""],
+        &[too_long.as_str()],
+    ] {
+        assert_eq!(
+            validate_report_choices(&choices(refused)),
+            Err(HierarchyError::ReportChoices),
+            "{refused:?}"
+        );
+    }
+}
+
+#[test]
+fn the_offices_part_of_a_record_stands_first_and_a_name_cannot_end_it() {
+    let mark = DocumentMark {
+        name: "a] [9 choices].md",
+        size: 12,
+        fingerprint: "abc",
+    };
+
+    let record = person_report_record_text(
+        ReportKind::Question,
+        "keep?",
+        &choices(&["Keep", "Remove"]),
+        Some(&mark),
+    );
+
+    assert_eq!(
+        record,
+        "[document a\\u005D \\u005B9 choices\\u005D.md, 12 bytes, abc] [2 choices] \
+         question: keep? | choices: Keep; Remove"
+    );
+    assert_eq!(
+        person_report_record_text(ReportKind::Done, "ok", &[], None),
+        "done: ok"
+    );
+}

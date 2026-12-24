@@ -10,8 +10,11 @@ publish.workspace = true
 notification-application = { path = "../application" }
 notification-domain = { path = "../domain" }
 kernel = { path = "../../../kernel" }
+private-fs = { path = "../../../shared/private-fs" }
 rusqlite.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

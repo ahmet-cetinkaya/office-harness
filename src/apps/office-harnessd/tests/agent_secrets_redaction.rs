@@ -205,6 +205,11 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("notification_notifications.detail", "derived"),
     ("notification_needs_you.report_text", "derived"),
     ("notification_needs_you.latest_detail", "derived"),
+    // The choices of a report are a field of `report.send`; the name of a
+    // document is made of the path in it and passes the redactor again (0107).
+    ("notification_needs_you.report_choices", "frame"),
+    ("notification_needs_you.document_name", "derived"),
+    ("notification_confirmations.document_name", "derived"),
     ("notification_needs_you.report_kind", "derived"),
     ("notification_needs_you.answer_quoted_kind", "derived"),
     // A hold or wake reason in it is built from replaced names.
@@ -287,6 +292,13 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "notification_needs_you.answer_state",
     "notification_needs_you.answer_report_id",
     "notification_needs_you.answer_text",
+    // The id, the fixed word, and the hash of a kept document (0107).
+    "notification_needs_you.document_id",
+    "notification_needs_you.document_format",
+    "notification_needs_you.document_fingerprint",
+    "notification_confirmations.document_id",
+    "notification_confirmations.document_format",
+    "notification_confirmations.document_fingerprint",
     // The ids of a task session, its runs and deliveries, the CLI's own
     // session id, and the fixed words of a delivery end (0052).
     "agent_sessions.task_session_id",

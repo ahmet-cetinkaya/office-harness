@@ -225,7 +225,11 @@ async fn a_replaced_or_moved_team_delete_is_stale_and_runs_nothing() {
     let first = opened(&fixture.ceo, "team.delete", &fields).await;
     let second = opened(&fixture.ceo, "team.delete", &fields).await;
     let replaced = confirm(&mut fixture.client, &first, true).await;
-    assert_eq!(error_text(&replaced).0, "conflict", "{replaced}");
+    assert_eq!(
+        error_text(&replaced),
+        ("conflict", "the item changed"),
+        "{replaced}"
+    );
 
     let olga_team = ok(&mut fixture.client, "hierarchy.tree", json!({})).await;
     let olga = olga_team["teams"]
@@ -1174,7 +1178,7 @@ async fn a_project_that_changed_makes_its_folder_item_stale() {
     .await;
     let after_delete = confirm(&mut fixture.client, &deleted, true).await;
     assert_eq!(
-        after_delete["error"]["message"], "the request is no longer open",
+        after_delete["error"]["message"], "the item is gone",
         "{after_delete}"
     );
 }
@@ -1186,4 +1190,208 @@ fn archive_of(agent: &str) -> Value {
         "expected_temp_ids": [],
         "expected_team_ids": [],
     })
+}
+
+const PLAN: &str = "# The old table goes\n";
+
+fn write_plan(fixture: &Fixture) {
+    std::fs::write(
+        std::path::Path::new(fixture.office.work_path()).join("plan.md"),
+        PLAN,
+    )
+    .expect("file of the agent");
+}
+
+fn kept_copies(fixture: &Fixture) -> usize {
+    std::fs::read_dir(fixture.office.serving.office.config.documents_folder_path())
+        .expect("documents folder")
+        .count()
+}
+
+/// The detail of the only record entry of `kind`.
+async fn detail_of(client: &mut Client, agent_id: &str, kind: &str) -> String {
+    let entries = actions_of(client, agent_id).await;
+    let found = kind_entries(&entries, kind);
+    assert_eq!(found.len(), 1, "{found:?}");
+    found[0]["detail"].as_str().expect("detail").to_owned()
+}
+
+#[tokio::test]
+async fn a_request_shows_its_document_and_records_the_copy_that_the_person_saw() {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    let request = json!({"agent_id": fixture.ann, "document": "plan.md",
+        "expected_agent_ids": [fixture.ann], "expected_temp_ids": [], "expected_team_ids": []});
+
+    let answer = call(&fixture.ceo, "agent.archive", &request).await;
+
+    assert_eq!(answer["result"]["document"]["name"], "plan.md", "{answer}");
+    let item = confirmations(&mut fixture.client).await.remove(0);
+    let read = json!({"document_id": item["document"]["id"], "offset": 0});
+    let shown = ok(&mut fixture.client, "needs_you.document.read", read.clone()).await;
+    assert_eq!(shown["size"], PLAN.len(), "{shown}");
+    let refused = call(&fixture.ceo, "needs_you.document.read", &read).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let requested = detail_of(
+        &mut fixture.client,
+        &fixture.ceo_id,
+        "confirmation_requested",
+    )
+    .await;
+    let office_part = format!("[document plan.md, {} bytes, ", PLAN.len());
+    assert!(requested.starts_with(&office_part), "{requested}");
+
+    let item_id = answer["result"]["item_id"].as_str().expect("item id");
+    let accepted = confirm(&mut fixture.client, item_id, true).await;
+
+    assert_eq!(accepted["result"]["state"], "accepted", "{accepted}");
+    let decided = detail_of(&mut fixture.client, &fixture.ceo_id, "confirmation_decided").await;
+    let fingerprint = shown["fingerprint"].as_str().expect("fingerprint");
+    assert!(
+        decided.starts_with(&format!("[document {fingerprint}] accepted:")),
+        "{decided}"
+    );
+    assert_eq!(kept_copies(&fixture), 0);
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_refused_document_or_a_choice_makes_no_item_and_a_newer_request_replaces_the_copy() {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    let olga = fixture.olga.clone();
+    let grant = |extra: Value| {
+        let mut fields = json!({"name": "DEPLOY_KEY", "agent_id": olga});
+        fields
+            .as_object_mut()
+            .expect("fields")
+            .extend(extra.as_object().expect("fields").clone());
+        fields
+    };
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    for (extra, text) in [
+        (
+            json!({"choices": ["yes"]}),
+            "a document and choices go only with a report for the person",
+        ),
+        (
+            json!({"document": "plan.txt"}),
+            "document is the path of one .md or .html file",
+        ),
+        (
+            json!({"document": "missing.md"}),
+            "the document is not a file in your folder",
+        ),
+    ] {
+        let refused = call(&fixture.ceo, "secret.grant", &grant(extra)).await;
+        assert_eq!(refused["error"]["message"], text, "{refused}");
+    }
+    assert_eq!(
+        confirmations(&mut fixture.client).await,
+        Vec::<Value>::new()
+    );
+    assert_eq!(kept_copies(&fixture), 0);
+
+    let first = opened(
+        &fixture.ceo,
+        "secret.grant",
+        &grant(json!({"document": "plan.md"})),
+    )
+    .await;
+    opened(
+        &fixture.ceo,
+        "secret.grant",
+        &grant(json!({"document": "plan.md"})),
+    )
+    .await;
+
+    assert_eq!(kept_copies(&fixture), 1);
+    let stale = confirm(&mut fixture.client, &first, true).await;
+    assert_eq!(error_text(&stale), ("conflict", "the item changed"));
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_request_over_the_cap_reads_no_document() {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    for index in 0..MAX_OPEN_ITEMS {
+        let name = format!("KEY_{index}");
+        save(&mut fixture.client, &name, SECRET_VALUE).await;
+        let grant = json!({"name": name, "agent_id": fixture.olga});
+        opened(&fixture.ceo, "secret.grant", &grant).await;
+    }
+
+    // The missing file would give another reason if the office read it.
+    for document in ["plan.md", "missing.md"] {
+        let grant = json!({"name": "DEPLOY_KEY", "agent_id": fixture.olga, "document": document});
+        let refused = call(&fixture.ceo, "secret.grant", &grant).await;
+        assert_eq!(
+            error_text(&refused).1,
+            "10 requests wait for the person; wait until the person answers one"
+        );
+    }
+
+    assert_eq!(kept_copies(&fixture), 0);
+    fixture.office.serving.stop().await;
+}
+
+/// The person's decline of an archive request with a document, after `look`
+/// ran on the office: the detail of its record entry.
+async fn decline_recorded_after(look: impl AsyncFnOnce(&mut Fixture, &str)) -> String {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    let mut request = archive_of(&fixture.ann);
+    request["document"] = json!("plan.md");
+    let item_id = opened(&fixture.ceo, "agent.archive", &request).await;
+    let item = confirmations(&mut fixture.client).await.remove(0);
+    let document_id = item["document"]["id"].as_str().expect("document id");
+
+    look(&mut fixture, document_id).await;
+    confirm(&mut fixture.client, &item_id, false).await;
+
+    let decided = detail_of(&mut fixture.client, &fixture.ceo_id, "confirmation_decided").await;
+    fixture.office.serving.stop().await;
+    decided
+}
+
+#[tokio::test]
+async fn a_decision_names_no_copy_that_the_person_did_not_load() {
+    let not_opened = Box::pin(decline_recorded_after(async |_, _| {})).await;
+    let missing = Box::pin(decline_recorded_after(async |fixture, document_id| {
+        let folder = fixture.office.serving.office.config.documents_folder_path();
+        std::fs::remove_file(folder.join(document_id)).expect("remove the copy");
+        let read = json!({"document_id": document_id, "offset": 0});
+        let answer = fixture.client.ask("needs_you.document.read", read).await;
+        assert_eq!(error_text(&answer).1, "the document is missing");
+    }))
+    .await;
+
+    assert!(
+        not_opened.starts_with("[document not opened] declined:"),
+        "{not_opened}"
+    );
+    assert!(
+        missing.starts_with("[document missing] declined:"),
+        "{missing}"
+    );
+}
+
+#[tokio::test]
+async fn an_own_change_takes_a_document() {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+
+    let answer = call(
+        &fixture.ceo,
+        "agent.update",
+        &json!({"agent_id": fixture.ceo_id, "command": "ceo --quiet", "document": "plan.md"}),
+    )
+    .await;
+
+    assert_eq!(answer["result"]["document"]["name"], "plan.md", "{answer}");
+    let item = confirmations(&mut fixture.client).await.remove(0);
+    assert_eq!(item["document"]["name"], "plan.md", "{item}");
+    fixture.office.serving.stop().await;
 }

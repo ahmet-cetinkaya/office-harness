@@ -69,6 +69,7 @@ use crate::bridges::{
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
+use notification_presentation::DocumentHandlers;
 
 /// The loopback WebSocket server, bound and announced in `server.json` but
 /// not yet serving.
@@ -489,6 +490,10 @@ fn notification_gateway(services: &Services) -> NotificationGateway {
     NotificationGateway::new(
         Arc::new(services.notification.handlers.clone()),
         services.needs_you_bridge.clone(),
+        DocumentHandlers::new(
+            services.notification.documents.clone(),
+            services.secret.redactor.clone(),
+        ),
     )
 }
 
@@ -814,6 +819,7 @@ impl Server {
             templates: template_gateway(services),
             resume,
             temps,
+            documents: Arc::clone(&services.documents),
             schedules,
             schedule_agent_settings: Arc::clone(&services.schedule.agent_settings),
             definition_agent_settings: Arc::new(DefinitionAgentSettings::new(
