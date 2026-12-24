@@ -152,7 +152,7 @@
           <span class="min-w-0 break-words">{group.name}</span>
           <span>{group.entries.length}</span>
         </h2>
-        <ul class="flex flex-col py-1">
+        <ul class="flex flex-col p-1">
           {#each group.entries as entry (entry.key)}
             {@const agent = agentById.get(entry.agentId)}
             {@const isShown = screen.held?.key === entry.key}
@@ -162,7 +162,7 @@
                 data-needs-you-key={entry.key}
                 data-agent-id={entry.agentId}
                 aria-current={isShown ? "true" : undefined}
-                class="relative flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-l-4 px-3 py-1 text-left text-ui text-fg hover:bg-s2 focus-visible:-outline-offset-2 {isShown
+                class="relative flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-l-4 px-2 py-1 text-left text-ui text-fg hover:bg-s2 {isShown
                   ? 'border-pri bg-s2'
                   : 'border-transparent'}"
                 onclick={() => onshow(entry)}
