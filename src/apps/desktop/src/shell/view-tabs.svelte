@@ -368,9 +368,10 @@
   its own, and a tab list may own only tabs. A middle click on a tab does what
   its close control does; Office has none, so it ignores the click. A held tab
   drags to a new slot among its own group, which the drop indicator marks. -->
-<!-- The edge fades hint that more tabs sit past the edge where scrollbars
-  overlay the content and stay hidden until scrolled. The close control is
-  24 px wide, the least target size, though its glyph is small. -->
+<!-- The strip shows no scroll bar: WebKitGTK draws an overlay bar over the
+  lower half of the tabs, and the bar takes every press there. The edge fades
+  and the scroll buttons show that more tabs sit past the edge. The close
+  control is 24 px wide, the least target size, though its glyph is small. -->
 <!-- The strip's padding keeps the 2 px focus ring, set off by 2 px, inside
   the box that clips it. -->
 {#snippet scrollButton(direction: -1 | 1, isAtEdge: boolean)}
@@ -394,7 +395,7 @@
       bind:this={list}
       aria-label="Open views"
       onscroll={measureOverflow}
-      class="flex scroll-px-3 gap-1 overflow-x-auto px-1 py-1"
+      class="flex scroll-px-3 [scrollbar-width:none] gap-1 overflow-x-auto px-1 py-1"
     >
       {#each openTabs as view, index (view)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

@@ -2,7 +2,6 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
-use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc;
 use std::thread;
@@ -13,7 +12,7 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{EnvEntry, OfficeAdditions};
 
 use super::*;
-use crate::test_support::Office;
+use crate::test_support::{Office, absolute_folder};
 
 const PROGRAM: ModelListProgram = ModelListProgram::Codex;
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -177,7 +176,7 @@ fn those_who_ask_at_the_same_time_share_one_run() {
         }
         let second = scope.spawn(|| setup.lists.ask(PROGRAM, None, true).expect("answer"));
         // The second one has to wait: it can only end after the release.
-        thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(500));
         assert!(!second.is_finished());
         release.send(()).expect("release");
         [first, second]
@@ -194,9 +193,12 @@ fn those_who_ask_at_the_same_time_share_one_run() {
 #[test]
 fn an_agent_with_variables_of_its_own_gets_a_list_of_its_own() {
     let setup = setup(FakeRunner::giving(vec![Ok(models("a")), Ok(models("b"))]));
-    let agent = setup
-        .office
-        .add_agent("Ana", "codex", Path::new("/work"), AgentStatus::Stopped);
+    let agent = setup.office.add_agent(
+        "Ana",
+        "codex",
+        &absolute_folder("work"),
+        AgentStatus::Stopped,
+    );
     let variables = vec![EnvEntry::parse("MY_KEY", Some("one")).expect("entry")];
     let additions = OfficeAdditions::new(Vec::new(), variables, None).expect("additions");
     setup

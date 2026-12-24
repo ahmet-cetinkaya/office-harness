@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#[cfg(unix)]
 use crate::services::helper_launch::HelperLaunch;
 use std::fmt::Write as _;
 use std::fs;

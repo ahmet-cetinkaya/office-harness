@@ -32,19 +32,43 @@ img { max-width: 100%; }
 blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid GrayText; }
 `;
 
+/** Keeps the web view from looking up the hosts of ordinary links. */
+const NO_LOOKUP_META =
+  '<meta http-equiv="x-dns-prefetch-control" content="off">';
+
 /**
  * The first base element wins, so every link without its own target opens a
  * window, which the sandbox refuses: a link does nothing (0039 A4).
  */
-const PREVIEW_HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}"><base target="_blank">`;
+const PREVIEW_HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}">${NO_LOOKUP_META}<base target="_blank">`;
 
 /**
  * A link element makes some web views connect to another host (preconnect,
- * dns-prefetch), which the frame's policy does not govern. The policy stops
- * every other use of the element, so each one loses its name (0107/SC-003).
+ * dns-prefetch), which the frame's policy does not govern, and a frame in the
+ * file can hide one in its `srcdoc`. The policy stops every other use of both,
+ * so each becomes a meta element: it draws nothing, needs no end tag, and may
+ * stand in the head, so the page around it keeps its shape.
  */
-function withoutLinkElements(html: string): string {
-  return html.replace(/<(\/?)link(?=[\s/>])/gi, "<$1x-link");
+function withoutHostHints(html: string): string {
+  return html.replace(/<(\/?)(?:link|iframe)(?=[\s/>])/gi, "<$1meta");
+}
+
+/**
+ * A click on a link that opens a window makes WebKit connect to its host
+ * before the sandbox refuses the window. The first of two equal attributes
+ * wins, so an address and a target at the front replace those of the file.
+ * A link in a drawing can keep its address in xlink:href.
+ */
+function withoutLinkTargets(html: string): string {
+  return html.replace(
+    /<(a|area)(?=[\s/>])/gi,
+    "<$1 href=about:blank xlink:href=about:blank target=_blank ",
+  );
+}
+
+/** The html of a file, changed so that nothing in it reaches another host. */
+function withoutHosts(html: string): string {
+  return withoutLinkTargets(withoutHostHints(html));
 }
 
 /**
@@ -52,11 +76,11 @@ function withoutLinkElements(html: string): string {
  * first, so the parser puts it in the head before anything of the file.
  */
 export function htmlPreviewDocument(html: string): string {
-  return `${PREVIEW_HEAD}${withoutLinkElements(html)}`;
+  return `${PREVIEW_HEAD}${withoutHosts(html)}`;
 }
 
 /** The document of the preview frame for a markdown file, rendered as GitHub does. */
 export function markdownPreviewDocument(markdown: string): string {
   const body = marked.parse(markdown, { async: false, gfm: true });
-  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${PREVIEW_STYLE}</style></head><body>${withoutLinkElements(body)}</body></html>`;
+  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${PREVIEW_STYLE}</style></head><body>${withoutHosts(body)}</body></html>`;
 }
