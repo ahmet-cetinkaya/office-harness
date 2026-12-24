@@ -100,12 +100,18 @@ pub struct SignInWatch {
 
 impl SignInWatch {
     /// Watches the agent's current run in the background. The words are the
-    /// CLI's own; a CLI without words, or a session whose startup prompt
-    /// holds one of them, is never watched (0019/FR-011).
-    pub fn start(&self, agent_id: AgentId, sign_in: SignIn, startup_prompt: Option<&str>) {
-        let prompt_holds_a_word = startup_prompt
-            .is_some_and(|prompt| line_with_word(prompt, sign_in.screen_words).is_some());
-        if sign_in.screen_words.is_empty() || prompt_holds_a_word {
+    /// CLI's own; a CLI without words, or a session that starts with a text
+    /// that holds one of them, is never watched, because the CLI can show
+    /// that text (0019/FR-011).
+    pub fn start<'a>(
+        &self,
+        agent_id: AgentId,
+        sign_in: SignIn,
+        mut start_texts: impl Iterator<Item = &'a str>,
+    ) {
+        let start_holds_a_word =
+            start_texts.any(|text| line_with_word(text, sign_in.screen_words).is_some());
+        if sign_in.screen_words.is_empty() || start_holds_a_word {
             return;
         }
         let Some(run) = self.runtime.current_run(agent_id) else {

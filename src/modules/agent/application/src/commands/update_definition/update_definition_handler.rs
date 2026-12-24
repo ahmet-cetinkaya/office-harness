@@ -7,7 +7,7 @@ use agent_domain::entities::{
 };
 use agent_domain::value_objects::{
     AgentChangeMark, ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite,
-    DisplayName, PendingValue,
+    DisplayName, OwnChange, PendingValue,
 };
 use kernel::{Actor, AgentId};
 
@@ -193,18 +193,17 @@ impl UpdateDefinitionHandler {
         Ok(current.status.locks_definition())
     }
 
-    /// Keeps an accepted own change of `field` until the agent stops.
+    /// Keeps an accepted own change, whole or not at all, until the agent stops.
     ///
     /// # Errors
     /// The storage failure, or `NotFound`.
     pub fn set_pending(
         &self,
         agent_id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PortError> {
-        self.agents.set_pending(agent_id, field, value, item_id)
+        self.agents.set_pending(agent_id, change, item_id)
     }
 
     /// Takes the pending value of `field`, which clears it.

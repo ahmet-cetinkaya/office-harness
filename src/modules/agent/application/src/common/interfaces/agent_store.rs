@@ -4,7 +4,7 @@ use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, KeepAwakeRow, Objective,
-    PendingValue, Persona, SystemPrompt, TaskText,
+    OwnChange, PendingValue, Persona, SystemPrompt, TaskText,
 };
 use kernel::AgentId;
 
@@ -130,19 +130,19 @@ pub trait AgentStore: Send + Sync {
         Err(unsupported("approve settings"))
     }
 
-    /// Stores an accepted own change that waits for the agent to stop. A newer
-    /// value of the same field replaces it.
+    /// Stores an accepted own change that waits for the agent to stop, all
+    /// its fields or none. A newer value of the same field replaces it; a
+    /// field that is not part of `change` keeps its own.
     ///
     /// # Errors
     /// `NotFound` when the agent does not exist.
     fn set_pending(
         &self,
         id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PortError> {
-        let _ = (id, field, value, item_id);
+        let _ = (id, change, item_id);
         Err(unsupported("keep a pending change"))
     }
 
