@@ -14,7 +14,7 @@ use audit_domain::ActionKind;
 use hierarchy_application::common::ports::{ArchiveAgents, ArchiveJournal, SubtreeActionError};
 use kernel::AgentId;
 
-use super::person_entries::PersonEntries;
+use super::change_entries::ChangeEntries;
 use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
@@ -63,14 +63,14 @@ impl ArchiveAgents for ArchiveAgentsBridge {
 /// Writes one `archive` or `restore` entry per agent with the person as actor
 /// and tells the clients with `action.recorded`.
 pub struct ArchiveJournalBridge {
-    entries: PersonEntries,
+    entries: ChangeEntries,
 }
 
 impl ArchiveJournalBridge {
     #[must_use]
     pub fn new(record: RecordActionHandler, hub: EventHub, alerts: StorageAlerts) -> Self {
         Self {
-            entries: PersonEntries::new(record, hub, alerts),
+            entries: ChangeEntries::new(record, hub, alerts),
         }
     }
 }
@@ -78,11 +78,11 @@ impl ArchiveJournalBridge {
 impl ArchiveJournal for ArchiveJournalBridge {
     fn archived(&self, agent_id: AgentId, detail: &str) {
         self.entries
-            .write(ActionKind::Archive, agent_id, detail.to_owned());
+            .write_of_person(ActionKind::Archive, agent_id, detail.to_owned());
     }
 
     fn restored(&self, agent_id: AgentId, detail: &str) {
         self.entries
-            .write(ActionKind::Restore, agent_id, detail.to_owned());
+            .write_of_person(ActionKind::Restore, agent_id, detail.to_owned());
     }
 }
