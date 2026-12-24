@@ -101,6 +101,10 @@ test("with many views open the strip shows no scroll bar, which would take the p
     page.getByRole("button", { name: "Scroll views left" }),
   ).toBeVisible();
   await expect(strip).toHaveCSS("scrollbar-width", "none");
+  const olderWebKitBar = await strip.evaluate(
+    (element) => getComputedStyle(element, "::-webkit-scrollbar").display,
+  );
+  expect(olderWebKitBar).toBe("none");
 });
 
 test("with many views open, scroll buttons bring the last tab fully into view", async ({
