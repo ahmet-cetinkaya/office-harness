@@ -6,8 +6,8 @@ mod file_view;
 
 pub use entities::{
     additions_json, agent_json, agent_json_with_task, archived_agent_json, briefing_view_json,
-    ceo_guide_json, cli_check_json, finished_temp_json, project_json, session_json,
-    session_line_json, setting_json, system_prompt_view_json, task_json, temp_json,
+    ceo_guide_json, cli_check_json, finished_temp_json, model_list_json, project_json,
+    session_json, session_line_json, setting_json, system_prompt_view_json, task_json, temp_json,
     worktree_info_json, worktree_json, worktree_outcome_json, worktree_status_json,
 };
 pub use events::{

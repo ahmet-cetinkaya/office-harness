@@ -24,6 +24,7 @@
   } from "./modules/panel";
   import {
     ConfirmDialog,
+    createAgentService,
     isActive,
     MODEL_SOURCE,
     type Agent,
@@ -102,6 +103,7 @@
       ...panel.office.snapshot.archivedAgents.map((agent) => agent.command),
       ...panel.templates.snapshot.templates.flatMap(commandsOf),
     ],
+    askModels: createAgentService(client).listModels,
   });
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
@@ -498,58 +500,48 @@
       onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
+  {:else if shownView === "tasks"}
+    <BoardView
+      controller={panel.board}
+      page={panel.cardPage}
+      projects={panel.office.snapshot.projects}
+      agents={panel.office.snapshot.agents}
+      archivedAgents={panel.office.snapshot.archivedAgents}
+      {assigneePicture}
+      projectChoice={effectiveChoice(
+        panel.office.snapshot.projects,
+        panel.projectChoice,
+      )}
+      onprojectchoice={panel.setProjectChoice}
+      oncardpage={(page) => (cardPage = page)}
+    />
+  {:else if shownView === "needs-you"}
+    <NeedsYouView
+      store={panel}
+      onopen={openFrom("needs-you-item")}
+      {character}
+      {shortWait}
+      {teamNames}
+    />
+  {:else if shownView === "templates"}
+    <TemplatesView controller={panel.templates} />
+  {:else if shownView === "temps"}
+    <TempsView controller={panel.temps} />
+  {:else if shownView === "schedules"}
+    <SchedulesView
+      controller={panel.schedules}
+      agents={panel.office.snapshot.agents}
+      tree={treeSnapshot.tree}
+      onopenagent={openFrom("schedule")}
+      onopentemps={() => windowStore.openView("temps")}
+      highlightName={highlightedScheduleName}
+    />
+  {:else if shownView === "notifications"}
+    <NotificationsView rows={notificationRows} onopen={openNotification} />
+  {:else if shownView === "about"}
+    <AboutView />
   {:else}
-    <!-- The board takes the whole region: its columns share the width, and it
-      scrolls inside its own area. -->
-    <div
-      class={shownView === "tasks"
-        ? "flex min-h-0 flex-1 flex-col p-6"
-        : "mx-auto max-w-6xl p-6"}
-    >
-      {#if shownView === "tasks"}
-        <BoardView
-          controller={panel.board}
-          page={panel.cardPage}
-          projects={panel.office.snapshot.projects}
-          agents={panel.office.snapshot.agents}
-          archivedAgents={panel.office.snapshot.archivedAgents}
-          {assigneePicture}
-          projectChoice={effectiveChoice(
-            panel.office.snapshot.projects,
-            panel.projectChoice,
-          )}
-          onprojectchoice={panel.setProjectChoice}
-          oncardpage={(page) => (cardPage = page)}
-        />
-      {:else if shownView === "needs-you"}
-        <NeedsYouView
-          store={panel}
-          onopen={openFrom("needs-you-item")}
-          {character}
-          {shortWait}
-          {teamNames}
-        />
-      {:else if shownView === "templates"}
-        <TemplatesView controller={panel.templates} />
-      {:else if shownView === "temps"}
-        <TempsView controller={panel.temps} />
-      {:else if shownView === "schedules"}
-        <SchedulesView
-          controller={panel.schedules}
-          agents={panel.office.snapshot.agents}
-          tree={treeSnapshot.tree}
-          onopenagent={openFrom("schedule")}
-          onopentemps={() => windowStore.openView("temps")}
-          highlightName={highlightedScheduleName}
-        />
-      {:else if shownView === "notifications"}
-        <NotificationsView rows={notificationRows} onopen={openNotification} />
-      {:else if shownView === "about"}
-        <AboutView />
-      {:else}
-        <SettingsView store={panel} onannounce={announce} />
-      {/if}
-    </div>
+    <SettingsView store={panel} onannounce={announce} />
   {/if}
 {/snippet}
 

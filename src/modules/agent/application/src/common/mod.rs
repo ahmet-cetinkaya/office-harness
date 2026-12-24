@@ -18,6 +18,7 @@ pub mod errors;
 pub mod hook_options_gate;
 pub mod interfaces;
 pub mod lookup;
+pub mod model_lists;
 pub mod models;
 pub mod presence_scope;
 pub mod session_ender;

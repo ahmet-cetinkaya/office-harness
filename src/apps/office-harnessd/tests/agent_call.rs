@@ -1487,6 +1487,31 @@ async fn an_agent_cannot_run_the_cli_check() {
     office.serving.stop().await;
 }
 
+/// 0103/FR-007: only a window of the person asks a program for its models.
+#[tokio::test]
+async fn an_agent_cannot_ask_for_a_model_list() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+
+    let outcome = call_as_session(
+        &credential,
+        &server_file,
+        "agent.model_list",
+        &json!({"preset": "codex"}).to_string(),
+    )
+    .await;
+
+    let answer = refusal_of(&outcome);
+    assert_eq!(answer["error"]["code"], "refused", "{answer}");
+    office.serving.stop().await;
+}
+
 /// A lead starts its member over agent-call (FR-008): the answer is the
 /// session the start made, the member runs, and the record keeps the start
 /// with the lead as the actor.

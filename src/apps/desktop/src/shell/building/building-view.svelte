@@ -10,6 +10,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ReportButton from "$shared/ui/report-button.svelte";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import {
     INITIAL_HIERARCHY,
     type HierarchyController,
@@ -157,6 +158,9 @@
   $effect(() => hierarchy.subscribe((next) => (tree = next.tree)));
 
   const office = $derived(panel.office.snapshot);
+  const hasOfficeControls = $derived(
+    office.phase === "ready" && office.agents.length > 0,
+  );
   const controller = $derived(panel.office.controller);
 
   // A choice that names a project the office no longer has shows every
@@ -862,49 +866,18 @@
   role="region"
   aria-labelledby={HEADING_ID}
   style:--header-height="{headerHeight}px"
-  class="mx-auto flex max-w-6xl flex-col"
+  class="flex flex-col"
 >
-  <div
-    bind:this={headerElement}
-    bind:offsetHeight={headerHeight}
-    class="sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hair bg-card px-3 py-2"
-  >
-    <h1
-      id={HEADING_ID}
-      data-view-heading
-      tabindex="-1"
-      class="text-ui font-bold text-fg"
-    >
-      Office<span class="sr-only"> building</span>
-    </h1>
-    {#if office.phase === "ready" && office.agents.length > 0}
-      <span aria-hidden="true" class="text-mut">/</span>
-      <ProjectSwitcher
-        projects={office.projects}
-        value={choice}
-        onchange={onProjectChoice}
-      />
-      <div class="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-        <AgentSearch bind:value={searchText} />
-        <Button
-          variant="secondary"
-          size="compact"
-          describedby={NEXT_WAITING_HINT_ID}
-          onclick={goToNextWaiting}
-        >
-          Next waiting
-        </Button>
-        <span id={NEXT_WAITING_HINT_ID} class="sr-only">
-          Moves focus to the desk of the next agent that needs you. N on a desk
-          does the same.
-        </span>
-        {#if noWaitingMessage !== null}
-          <p class="text-xs text-mut" data-no-waiting>{noWaitingMessage}</p>
-        {/if}
-      </div>
-    {/if}
-  </div>
-  <div class="flex flex-col gap-3 px-3 py-3">
+  <ViewHeader
+    bind:element={headerElement}
+    bind:height={headerHeight}
+    headingId={HEADING_ID}
+    title="Office"
+    spokenTitleEnd="building"
+    context={hasOfficeControls ? projectChoiceControl : undefined}
+    actions={hasOfficeControls ? officeControls : undefined}
+  />
+  <div class="mx-auto flex w-full max-w-6xl flex-col gap-3 p-3">
     {#if office.notice !== null}
       <FailureMessage
         lead={office.notice.lead}
@@ -1052,3 +1025,31 @@
     onclose={closeRename}
   />
 {/if}
+
+{#snippet projectChoiceControl()}
+  <span aria-hidden="true" class="text-mut">/</span>
+  <ProjectSwitcher
+    projects={office.projects}
+    value={choice}
+    onchange={onProjectChoice}
+  />
+{/snippet}
+
+{#snippet officeControls()}
+  <AgentSearch bind:value={searchText} />
+  <Button
+    variant="secondary"
+    size="compact"
+    describedby={NEXT_WAITING_HINT_ID}
+    onclick={goToNextWaiting}
+  >
+    Next waiting
+  </Button>
+  <span id={NEXT_WAITING_HINT_ID} class="sr-only">
+    Moves focus to the desk of the next agent that needs you. N on a desk does
+    the same.
+  </span>
+  {#if noWaitingMessage !== null}
+    <p class="text-xs text-mut" data-no-waiting>{noWaitingMessage}</p>
+  {/if}
+{/snippet}

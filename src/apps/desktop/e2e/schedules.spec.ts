@@ -474,6 +474,47 @@ test.describe("notifications", () => {
     await expect(shownView(page, "Schedules")).toBeVisible();
   });
 
+  test("the schedule that a notification names shows below the header", async ({
+    page,
+  }) => {
+    const names = Array.from({ length: 12 }, (_, index) => `job ${index + 1}`);
+    const named = names[5];
+    await openOffice(page, {
+      agents: AGENTS,
+      schedules: names.map((name) => schedule({ id: `id-${name}`, name })),
+      notifications: [
+        {
+          id: "n-missed",
+          agent_id: null,
+          agent_name: named,
+          event: "schedule",
+          detail: null,
+          created_at: Date.now(),
+          read_at: null,
+        },
+      ],
+    });
+    await openView(page, /^Notifications/);
+    await shownView(page, "Notifications")
+      .getByRole("button", { name: named })
+      .click();
+
+    const view = shownView(page, "Schedules");
+    const header = view.locator("[data-view-header]");
+    const row = view.locator(`article[data-name="${named}"]`);
+    await expect
+      .poll(() =>
+        page
+          .locator("[data-scroll-area]")
+          .evaluate((area) => Math.round(area.scrollTop)),
+      )
+      .toBeGreaterThan(0);
+    const headerBox = (await header.boundingBox())!;
+    const headerEnd = headerBox.y + headerBox.height;
+    const rowTop = (await row.boundingBox())!.y;
+    expect(Math.abs(rowTop - headerEnd)).toBeLessThanOrEqual(1);
+  });
+
   test("a missed-runs row that arrives again with its id is one row", async ({
     page,
   }) => {

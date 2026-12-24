@@ -3,9 +3,10 @@
 use agent_application::commands::delete_agent::WorktreeOutcome;
 use agent_application::common::cli_check::CliCheckResult;
 use agent_application::common::interfaces::WorktreeInfo;
+use agent_application::common::model_lists::ModelListAnswer;
 use agent_application::common::models::{
-    AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, SessionLine,
-    SessionView, TaskSessionLine,
+    AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, ListedModel,
+    SessionLine, SessionView, TaskSessionLine,
 };
 use agent_application::queries::get_system_prompt::{SystemPromptSource, SystemPromptView};
 use agent_application::queries::worktrees::WorktreeStatusView;
@@ -13,7 +14,7 @@ use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
     AgentWorktree, ArchiveMark, OfficeAdditions, Persona, TaskText, TempMark, creator_text,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The agent with no task session: a new agent holds none.
 #[must_use]
@@ -198,6 +199,31 @@ pub fn cli_check_json(result: &CliCheckResult) -> Value {
         fields.insert("reason".to_owned(), Value::String(reason.clone()));
     }
     fields
+}
+
+/// The answer of `agent.model_list`: the newest known list, if there is one,
+/// and why the last run gave none.
+#[must_use]
+pub fn model_list_json(answer: &ModelListAnswer) -> Value {
+    let mut fields = Map::new();
+    if let Some(list) = &answer.list {
+        let models = list.models.iter().map(listed_model_json).collect();
+        fields.insert("models".to_owned(), Value::Array(models));
+        fields.insert("read_at".to_owned(), json!(list.read_at.as_unix_millis()));
+    }
+    if let Some(failure) = answer.failure {
+        fields.insert("failure".to_owned(), json!(failure.as_str()));
+    }
+    Value::Object(fields)
+}
+
+fn listed_model_json(model: &ListedModel) -> Value {
+    json!({
+        "name": model.name,
+        "label": model.label,
+        "levels": model.levels,
+        "default_level": model.default_level,
+    })
 }
 
 #[must_use]

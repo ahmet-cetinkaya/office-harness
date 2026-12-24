@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import SelectField from "$shared/ui/select-field.svelte";
+  import { listingText } from "../models/model-list";
   import {
+    asksForLevels,
     levelNotes,
     levelsOf,
     levelText,
@@ -16,11 +18,14 @@
     settings: ModelSettings;
     /** Gets the picked level, or null for the program default. */
     onpick: (level: string | null) => void;
+    /** Runs when the list opens. */
+    onopen: () => void;
   }
 
-  let { label, settings, onpick }: Props = $props();
+  let { label, settings, onpick, onopen }: Props = $props();
 
   const PROGRAM_DEFAULT_VALUE = "";
+  const STATE_VALUE = "state of the list";
   const notesId = $props.id();
   const choice = $derived(
     readModelChoice(settings.program, settings.argumentsText),
@@ -31,12 +36,28 @@
   const value = $derived(
     choice?.level == null ? PROGRAM_DEFAULT_VALUE : shownText,
   );
+  const isAskShown = $derived(
+    asksForLevels(settings.program) &&
+      (settings.listing.isAsking || settings.listing.failure !== null),
+  );
+  const stateOptions = $derived(
+    isAskShown
+      ? [
+          {
+            value: STATE_VALUE,
+            label: listingText(settings.program, settings.listing),
+            isDisabled: true,
+          },
+        ]
+      : [],
+  );
   const options = $derived([
     { value: PROGRAM_DEFAULT_VALUE, label: PROGRAM_DEFAULT },
-    ...levelsOf(settings.program).map((level) => ({
+    ...levelsOf(settings).map(({ level, isDefault }) => ({
       value: level,
-      label: level,
+      label: isDefault ? `${level} (default of the model)` : level,
     })),
+    ...stateOptions,
   ]);
 
   function pick(picked: string): void {
@@ -51,6 +72,7 @@
     descriptionId={notesId}
     unlistedText={shownText}
     isDisabled={choice === null}
+    onopen={() => asksForLevels(settings.program) && onopen()}
     bind:value={() => value, pick}
   />
   <FieldNotes id={notesId} notes={levelNotes(settings)} />

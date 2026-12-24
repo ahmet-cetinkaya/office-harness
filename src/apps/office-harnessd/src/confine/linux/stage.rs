@@ -124,7 +124,9 @@ fn spawn_first_process(
 fn fault_for_tests(arguments: &ShimArguments) -> Result<(), Cause> {
     const FAULT_FILE: &str = "hooks/confine-fault";
     const HANG: &str = "hang";
-    const HANG_TIME: std::time::Duration = std::time::Duration::from_secs(8);
+    // Far past the server's wait for the status, so that a test on a loaded
+    // machine still finds the shim in the session.
+    const HANG_TIME: std::time::Duration = std::time::Duration::from_secs(30);
 
     let Ok(fault) = std::fs::read_to_string(arguments.data_folder.join(FAULT_FILE)) else {
         return Ok(());

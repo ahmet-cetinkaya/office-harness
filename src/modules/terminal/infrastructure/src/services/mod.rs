@@ -11,6 +11,7 @@ mod pty_host;
 mod screen_emulator;
 mod terminal_session;
 
+pub use npm_shim::resolve_npm_shim;
 pub use output_store::{AppendOutcome, OutputStore};
 pub use portable_terminal_runtime::{PortableTerminalRuntime, RuntimeSettings};
 pub use process_inspection::SystemProcessInspector;
