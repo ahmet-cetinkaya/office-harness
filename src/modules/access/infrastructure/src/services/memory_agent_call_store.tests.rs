@@ -40,6 +40,16 @@ fn an_agent_never_sees_the_credential_of_another() {
 }
 
 #[test]
+fn only_a_running_agent_keeps_its_credential() {
+    let store = MemoryAgentCallStore::new();
+    store.issue(agent(1), "s1").expect("issue");
+    store.issue(agent(2), "s2").expect("issue");
+    store.revoke_ended(&|running| running == agent(2));
+    assert!(store.current(agent(1)).is_none());
+    assert!(store.current(agent(2)).is_some());
+}
+
+#[test]
 fn the_debug_text_hides_the_token() {
     let store = MemoryAgentCallStore::new();
     let credential = store.issue(agent(1), "s1").expect("issue");

@@ -325,6 +325,20 @@ impl StatusHookLaunch {
         }
     }
 
+    /// The agent is about to stop: its secret goes at once. Its settings file
+    /// stays until `end`, because the CLI still runs.
+    pub fn revoke(&self, agent_id: AgentId) {
+        self.inner.secrets.revoke_agent(agent_id);
+    }
+
+    /// Ends the session of each agent that does not run.
+    pub fn end_sessions_that_ended(&self, is_running: impl Fn(AgentId) -> bool) {
+        let agents: Vec<AgentId> = self.sessions().keys().copied().collect();
+        for agent_id in agents.into_iter().filter(|agent_id| !is_running(*agent_id)) {
+            self.end(agent_id);
+        }
+    }
+
     /// The server stops: every session ends, so every secret and file goes
     /// (0024/FR-010).
     pub fn end_all(&self) {
