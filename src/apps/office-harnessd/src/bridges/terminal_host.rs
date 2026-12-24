@@ -340,7 +340,11 @@ impl TerminalHostBridge {
             watch.start(
                 request.agent_id,
                 request.sign_in,
-                request.typed_input.as_deref(),
+                request
+                    .arguments
+                    .iter()
+                    .chain(&request.typed_input)
+                    .map(String::as_str),
             );
         }
         let run = self.runtime.current_run(request.agent_id);
