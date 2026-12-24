@@ -31,17 +31,25 @@ const ADDED_DATA_FOLDER: &str = "/usr/share";
 /// The `AppImage` that a process runs from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppImage {
-    folder: PathBuf,
+    /// The folder as the runtime named it and, when it lies behind a symlink,
+    /// the real one: the start scripts write some values with each of them.
+    folders: Vec<PathBuf>,
 }
 
 impl AppImage {
     /// The `AppImage` of this process, if it runs from one.
     #[must_use]
     pub fn of_this_process() -> Option<Self> {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        Self::at(std::env::var_os(FOLDER_VARIABLE)?)
+        Self::named_by(std::env::var_os(FOLDER_VARIABLE))
+    }
+
+    /// The `AppImage` of a process that has this value of `FOLDER_VARIABLE`.
+    /// Only Linux runs one: elsewhere the variable is the person's own.
+    #[must_use]
+    pub fn named_by(folder: Option<impl Into<PathBuf>>) -> Option<Self> {
+        folder
+            .filter(|_| cfg!(target_os = "linux"))
+            .and_then(Self::at)
     }
 
     /// The `AppImage` in this folder. An empty or relative path and the root
@@ -49,7 +57,13 @@ impl AppImage {
     #[must_use]
     pub fn at(folder: impl Into<PathBuf>) -> Option<Self> {
         let folder = folder.into();
-        (folder.has_root() && folder.parent().is_some()).then_some(Self { folder })
+        if !folder.has_root() || folder.parent().is_none() {
+            return None;
+        }
+        let real = folder.canonicalize().ok().filter(|real| *real != folder);
+        Some(Self {
+            folders: std::iter::once(folder).chain(real).collect(),
+        })
     }
 
     /// The part of a variable that is not from the `AppImage`: the same value
@@ -91,7 +105,7 @@ impl AppImage {
     }
 
     fn holds(&self, path: &Path) -> bool {
-        path.starts_with(&self.folder)
+        self.folders.iter().any(|folder| path.starts_with(folder))
     }
 }
 

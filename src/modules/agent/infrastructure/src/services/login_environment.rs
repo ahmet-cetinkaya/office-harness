@@ -142,7 +142,8 @@ impl LoginEnvironment {
 
     /// Resolves the environment, falling back from the interactive login
     /// shell to the account shell and then to the server's own environment.
-    /// The server's own variables are removed from every result.
+    /// The server's own variables are removed from every result. A shell starts
+    /// without those of the `AppImage`, so what it answers is the person's.
     #[cfg(unix)]
     fn resolve_from_system(&self, server_environment: &Environment) -> ResolvedEnvironment {
         let mut own = without_server_variables(server_environment);
@@ -191,33 +192,37 @@ impl LoginEnvironment {
 
 fn resolved(variables: &Environment, warning: Option<&str>) -> ResolvedEnvironment {
     ResolvedEnvironment {
-        variables: without_server_variables(variables),
+        variables: without_session_variables(variables),
         warning: warning.map(str::to_owned),
     }
 }
 
-/// Removes the server's own variables, the shell session's, and what the
-/// `AppImage` of the server set for its own libraries.
-fn without_server_variables(environment: &Environment) -> Environment {
-    let app_image = environment
-        .get(app_image::FOLDER_VARIABLE)
-        .and_then(AppImage::at);
+/// The server's own environment without the shell session's variables and
+/// without what the `AppImage` of the server set for its own libraries.
+fn without_server_variables(server_environment: &Environment) -> Environment {
+    let variables = without_session_variables(server_environment);
+    let Some(app_image) = AppImage::named_by(server_environment.get(app_image::FOLDER_VARIABLE))
+    else {
+        return variables;
+    };
+    variables
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let outside = app_image.outside_value(name.as_ref(), value.as_ref())?;
+            Some((name, outside.into_string().ok()?))
+        })
+        .collect()
+}
+
+/// Removes the office's reserved variables and those of a shell session.
+fn without_session_variables(environment: &Environment) -> Environment {
     environment
         .iter()
         .filter(|(name, _)| {
             !SHELL_SESSION_VARIABLES.contains(&name.as_str())
                 && !name.starts_with(agent_domain::value_objects::RESERVED_ENV_PREFIX)
         })
-        .filter_map(|(name, value)| {
-            let value = match &app_image {
-                Some(app_image) => app_image
-                    .outside_value(name.as_ref(), value.as_ref())?
-                    .into_string()
-                    .ok()?,
-                None => value.clone(),
-            };
-            Some((name.clone(), value))
-        })
+        .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
 }
 

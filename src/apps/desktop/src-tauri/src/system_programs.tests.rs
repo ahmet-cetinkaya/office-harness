@@ -18,7 +18,7 @@ fn shell(script: &str) -> Command {
 /// an app inside the `AppImage`.
 fn launcher_in_the_app_image(seen: &Path) -> Command {
     let mut launcher = shell(&format!(
-        "echo \"lib=[$LD_LIBRARY_PATH] theme=[$GTK_THEME] own=[$OWN_VALUE]\" > '{}'",
+        "echo \"lib=[$LD_LIBRARY_PATH] theme=[$GTK_THEME] own=[$OWN_VALUE] folder=[$PWD]\" > '{}'",
         seen.display()
     ));
     launcher.envs(environment_in_the_app_image());
@@ -50,7 +50,10 @@ fn a_launcher_gets_the_environment_of_the_person() {
 
     assert_eq!(
         std::fs::read_to_string(seen).expect("the launcher ran"),
-        "lib=[/opt/ana/lib] theme=[] own=[of the person]\n"
+        format!(
+            "lib=[/opt/ana/lib] theme=[] own=[of the person] folder=[{}]\n",
+            std::env::home_dir().expect("home folder").display()
+        )
     );
 }
 

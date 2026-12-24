@@ -43,11 +43,16 @@ pub fn open_with_default_program(target: impl AsRef<OsStr>) -> io::Result<()> {
 /// `AppImage` that this process runs from, if there is one.
 pub fn leave_app_image(command: &mut Command) {
     if let Some(app_image) = AppImage::of_this_process() {
-        apply(command, &app_image.changes_for_outside(std::env::vars_os()));
+        leave(command, &app_image.changes_for_outside(std::env::vars_os()));
     }
 }
 
-fn apply(command: &mut Command, changes: &[(OsString, Option<OsString>)]) {
+/// Gives the program this environment and the home folder as its current one:
+/// that of the app lies in the `AppImage` and is gone when the app has closed.
+fn leave(command: &mut Command, changes: &[(OsString, Option<OsString>)]) {
+    if let Some(home) = std::env::home_dir().filter(|home| home.is_dir()) {
+        command.current_dir(home);
+    }
     for (name, value) in changes {
         match value {
             Some(value) => command.env(name, value),
@@ -63,7 +68,7 @@ fn open_from_app_image(
 ) -> io::Result<()> {
     let mut first_failure = None;
     for mut launcher in launchers {
-        apply(&mut launcher, changes);
+        leave(&mut launcher, changes);
         match start_launcher(&mut launcher) {
             Ok(()) => return Ok(()),
             // A launcher that is not installed says less than one that failed.

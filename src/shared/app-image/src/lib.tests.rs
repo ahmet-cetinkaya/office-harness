@@ -103,6 +103,35 @@ fn only_what_differs_is_a_change() {
     );
 }
 
+/// The start program finds its folder by its real path, and the start scripts
+/// use the path that they were given.
+#[cfg(unix)]
+#[test]
+fn a_folder_behind_a_symlink_goes_by_both_of_its_paths() {
+    let temporary = tempfile::tempdir().expect("folder");
+    let real = temporary.path().canonicalize().expect("path").join("real");
+    std::fs::create_dir(&real).expect("real folder");
+    let link = temporary.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("symlink");
+    let app_image = AppImage::at(&link).expect("an absolute folder");
+
+    for folder in [&link, &real] {
+        let value = format!("{}/usr/lib:/opt/ana/lib", folder.display());
+        assert_eq!(
+            app_image.outside_value(OsStr::new("LD_LIBRARY_PATH"), OsStr::new(&value)),
+            Some(OsString::from("/opt/ana/lib")),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn only_linux_runs_an_app_image() {
+    let app_image = AppImage::named_by(Some(FOLDER));
+    assert_eq!(app_image.is_some(), cfg!(target_os = "linux"));
+    assert_eq!(AppImage::named_by(None::<PathBuf>), None);
+}
+
 #[test]
 fn an_empty_or_relative_path_and_the_root_folder_name_no_app_image() {
     for folder in ["", "office", "/"] {
