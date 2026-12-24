@@ -65,6 +65,8 @@ Notes for NixOS:
 
 ### B. Debian, Ubuntu, and other apt systems
 
+The package needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system `apt` can install the package, but the app does not start; build from source there (see [Install](install.md#build-the-linux-installers-yourself)).
+
 1. Download the `.deb` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
 2. Install the package:
 
