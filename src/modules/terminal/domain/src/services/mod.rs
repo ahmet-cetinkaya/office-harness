@@ -4,6 +4,7 @@ mod batch_script_rules;
 mod input_draft;
 mod input_line;
 mod open_question;
+mod opencode_start_screen;
 mod program_status_scanner;
 mod query_scanner;
 mod question_keys;
@@ -19,6 +20,7 @@ pub use batch_script_rules::{
 pub use input_draft::{InputDraft, SentLine};
 pub use input_line::{shows_typed_text, times_command_shows};
 pub use open_question::{QuestionMarkers, shows_open_question, shows_open_question_with};
+pub use opencode_start_screen::OpencodeStartScreen;
 pub use program_status_scanner::ProgramStatusScanner;
 pub use query_scanner::{FoundQuery, QueryScanner};
 pub use question_keys::QuestionKeys;

@@ -43,6 +43,8 @@ const TASK_TEXT: &str = "fix the login form";
 const FOLLOW_UP_TEXT: &str = "also check the logout";
 /// The startup prompt, an empty line, and the task, then Enter (D7).
 const PROMPT_AND_TASK: &str = "review me\n\nfix the login form\r";
+/// What only a briefing of the member holds.
+const BRIEFING_NAME_LINE: &str = "You are Member";
 /// Bracketed paste marks, which the office puts around text that it types
 /// into a CLI that turned bracketed paste on (`pi` does).
 const PASTE_START: &str = "\u{1b}[200~";
@@ -173,6 +175,16 @@ async fn lead_credential(office: &Office) -> (String, String) {
     )
 }
 
+/// The inputs of the run without a typed briefing, which can come at any time
+/// between the others. A briefing that shares its input with another text
+/// takes that text along, so a wrong mix is not hidden.
+fn typed_besides_briefing(run: &Run) -> String {
+    run.typed()
+        .split_inclusive('\r')
+        .filter(|input| !input.contains(BRIEFING_NAME_LINE))
+        .collect()
+}
+
 /// A lead over a member whose fake CLI has the shape of one adapter.
 struct TaskOffice {
     shape: CliShape,
@@ -251,12 +263,16 @@ impl TaskOffice {
         runs_of(self.office.records_path())
     }
 
-    /// Waits until the terminal of start `index` has received `typed`.
+    /// Waits until the terminal of start `index` has received `typed`, besides
+    /// a briefing that the office typed as an input of its own.
     async fn wait_for_typed(&self, index: usize, typed: &str) -> Vec<Run> {
         let deadline = Instant::now() + WAIT_LIMIT;
         loop {
             let runs = self.runs();
-            if runs.get(index).is_some_and(|run| run.typed() == typed) {
+            if runs
+                .get(index)
+                .is_some_and(|run| typed_besides_briefing(run) == typed)
+            {
                 return runs;
             }
             assert!(
@@ -972,6 +988,29 @@ async fn an_opencode_member_that_had_no_input_starts_again_with_a_new_id() {
     Box::pin(office.stop()).await;
 }
 
+/// A briefing that is typed waits for the startup prompt, and the task that
+/// joins this prompt does not wait for the briefing: the briefing follows the
+/// task.
+#[tokio::test]
+async fn the_typed_briefing_of_an_opencode_member_follows_the_task_that_took_its_startup_prompt() {
+    let office = TaskOffice::open(CliShape::Opencode, Some(STARTUP_PROMPT)).await;
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+
+    let typed = wait_for("the briefing after the task", || {
+        let runs = office.runs();
+        let typed = runs.get(1)?.typed().to_owned();
+        typed.contains(BRIEFING_NAME_LINE).then_some(typed)
+    })
+    .await;
+    assert!(typed.starts_with(PROMPT_AND_TASK), "{typed}");
+    assert_eq!(typed.matches(BRIEFING_NAME_LINE).count(), 1, "{typed}");
+    assert_eq!(office.runs()[0].typed(), STARTUP_PROMPT);
+    Box::pin(office.stop()).await;
+}
+
 /// D5 for `claude`: the run starts again with the same session id and the
 /// name.
 #[tokio::test]
@@ -1373,9 +1412,9 @@ impl TaskOffice {
     async fn wait_for_continue(&self, shape: CliShape, cli_session_id: &str, typed: &str) -> usize {
         let continues = continue_arguments(shape, cli_session_id);
         wait_for("the continue of the session", || {
-            self.runs()
-                .iter()
-                .position(|run| run.has_arguments(&continues) && run.typed() == typed)
+            self.runs().iter().position(|run| {
+                run.has_arguments(&continues) && typed_besides_briefing(run) == typed
+            })
         })
         .await
     }
