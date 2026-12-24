@@ -253,7 +253,7 @@ fn request_parts(cli_variable: &str) -> Vec<RequestPart> {
         },
         RequestPart {
             line:
-                "- report.send: a report to your lead, or to the person with \"for_person\":true."
+                "- report.send: a report to your lead, or to the person with \"for_person\":true. A report to the person may add \"document\" (a .md or .html file, at most 1 MiB) and up to 4 \"choices\" of 80 characters each."
                     .to_owned(),
             example: call("report.send", Some(r#"{"kind":"done","text":"<text>"}"#)),
         },
