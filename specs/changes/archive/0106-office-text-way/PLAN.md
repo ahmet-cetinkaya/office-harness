@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0106-office-text-way/SPEC.md
+status: completed
+spec: specs/changes/archive/0106-office-text-way/SPEC.md
 commits: per-task
 approved_by: Ahmet Çetinkaya
 approved_at: 2026-12-23

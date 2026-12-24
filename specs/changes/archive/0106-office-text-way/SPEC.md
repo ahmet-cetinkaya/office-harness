@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-briefing
 supersedes:
@@ -166,11 +166,11 @@ Independent test: start each program with a stand-in that refuses the setting.
 
 ## Deviations
 
-- 2026-12-24: 0103/FR-009, 0103/SC-010, 0103/A13: changed here so that session names keep reaching `opencode` → moved: the fix of 0080 made the same change on the main line. The owner has not confirmed this yet.
+- 2026-12-24: 0103/FR-009, 0103/SC-010, 0103/A13: changed here so that session names keep reaching `opencode` → moved: the fix of 0080 made the same change on the main line. Approved by delegated review, 2026-12-24.
 - 2026-12-24: 0080/FR-002: the copied text now starts from the living text of this day. The clause of this change is the same.
-- 2026-12-24: 0068/FR-009: a briefing has at most 8,192 characters → the limit holds for the whole text that an agent gets, so a briefing keeps the 92 characters of the sentence that it replaces what was said before free, and its cuts begin that much earlier. The owner has not confirmed this yet.
-- 2026-12-24: 0106/FR-002: (the command names a server or starts a subcommand) → amended: the main line now also knows a command that switches the own server off. The owner has not confirmed this yet.
-- 2026-12-24: 0106/US3: (the section claims no more than the office knows) → amended: what a session got is not stored, so after a restart of the background server a stopped agent whose start text was never typed shows the earlier briefing as given until its next start. The owner has not confirmed this yet.
-- 2026-12-24: 0068/FR-002: `pi` takes the briefing as start instructions → amended: `pi` 1.10.0 reads the person's own `APPEND_SYSTEM.md` only when no option passes such instructions, so with that file, or when the office cannot tell, the briefing is typed and the section says why. The owner has not confirmed this yet.
-- 2026-12-24: 0106/FR-002: (the inline configuration cannot be read, the command names a server) → amended: the next way is also taken when the command holds `--`, because the own server is then not certain, and when the person's `instructions` are not a list. The owner has not confirmed this yet.
+- 2026-12-24: 0068/FR-009: a briefing has at most 8,192 characters → the limit holds for the whole text that an agent gets, so a briefing keeps the 92 characters of the sentence that it replaces what was said before free, and its cuts begin that much earlier. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/FR-002: (the command names a server or starts a subcommand) → amended: the main line now also knows a command that switches the own server off. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/US3: (the section claims no more than the office knows) → amended: what a session got is not stored, so after a restart of the background server a stopped agent whose start text was never typed shows the earlier briefing as given until its next start. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0068/FR-002: `pi` takes the briefing as start instructions → amended: `pi` 1.10.0 reads the person's own `APPEND_SYSTEM.md` only when no option passes such instructions, so with that file, or when the office cannot tell, the briefing is typed and the section says why. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/FR-002: (the inline configuration cannot be read, the command names a server) → amended: the next way is also taken when the command holds `--`, because the own server is then not certain, and when the person's `instructions` are not a list. Approved by delegated review, 2026-12-24.
 - 2026-12-24: 0106/FR-002, 0106/US3 (S2), 0068/A1: the next way of `opencode` is the first prompt → amended: the next way is `typed`, and the briefing is never passed as `--prompt`, because `opencode` 2.5.1 can send the prompt of its start to a model of another provider (0068, Deviation 7). `typed` waits until the start screen names the model. Decided on the owner's behalf.

@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0047-new-agent-form-choices](../../changes/archive/0047-new-agent-form-choices/SPEC.md)
 - [0066-antigravity-preset](../../changes/archive/0066-antigravity-preset/SPEC.md)
 - [0103-model-and-level](../../changes/archive/0103-model-and-level/SPEC.md)
+- [0108-shell-command-hint](../../changes/archive/0108-shell-command-hint/SPEC.md)
 
 ## How to read this file
 
@@ -389,6 +390,43 @@ This change modified: 0047/FR-004 (final text under Change 0047), 0078/FR-004 (s
 - Fields for Custom, also for a known program such as `gemini` or a program with a path. The person types the command as today.
 - The command of a new-temp schedule, which keeps its plain text field (0034/FR-008).
 
+## Change 0108: A hint for an agent that runs a plain shell
+
+### Intent
+
+An agent can run any program, so also a plain shell. The office types each directive into the terminal, and a shell runs it as a command, also when the sender meant it as a sentence. The guide of the supported programs says so, but the person who fills in the form does not see it. This change shows it at the Command field.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Plain shell | A command whose program is `sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`, `nu`, `pwsh`, `powershell`, or `cmd`, compared without its folder, its letter case, and the ending `.exe`, and whose arguments, if any, all start with `-`. With any other argument the shell runs that script or command and does not read what the office types. |
+
+### Requirements
+
+- **0108/FR-001:** WHILE the command of a form is a plain shell, THE SYSTEM SHALL show after the hint of the Command field: "This program is a shell. It runs each message from the office as a command, even a plain sentence." It SHALL show this in every form that has the Command field (0103/FR-001), and a screen reader SHALL read it with the field.
+
+### Preserved behaviors
+
+- **0108/PB-1:** The hint refuses nothing: an agent with a plain shell is created, saved, and started as before.
+- **0108/PB-2:** For every other command, and for each preset with a program, the hint of the Command field is as before (0047/FR-002).
+
+### Success criteria
+
+- **0108/SC-001:** The hint shows for `bash`, `/bin/zsh -l`, `PowerShell.exe -NoLogo`, and `fish` (4 of 4), and does not show for `claude`, `my-cli`, `bash run-agent.sh`, `bash -c claude`, and an empty command (0 of 5).
+- **0108/SC-002:** In the new agent form the hint appears when the person types `bash`, is part of the description of the field, and leaves when the person types `my-cli`; the agent with `bash` is created with the command `bash` (1 of 1).
+
+### Edge cases
+
+- A shell under another name, or a program that itself reads commands, such as `python`: no hint. The office knows only the names above.
+- `cmd` with an option that starts with `/`, such as `cmd /K`: no hint, although it reads the terminal.
+- A shell whose path holds a space: no hint, because the form reads the first word as the program (0047/FR-006).
+
+### Out of scope
+
+- A refusal, a question, or another way to deliver a directive to a shell.
+- The same hint in the list of agents or before a directive is sent.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.
@@ -396,3 +434,4 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0047-new-agent-form-choices - 2026-12-16 - new capability; 0047 named `agent-panel`, which would pass its size limit; split approved on the owner's behalf, he may overturn it
 - 0066-antigravity-preset - 2026-12-16
 - 0103-model-and-level - 2026-12-23 - modified 0047/FR-004 and 0047/US1; modified 0001/FR-020, 0019/FR-010, 0019/SC-009, and 0078/FR-004 in other capabilities
+- 0108-shell-command-hint - 2026-12-24
