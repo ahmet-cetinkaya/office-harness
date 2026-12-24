@@ -9,6 +9,8 @@ const SERIOUS_IMPACTS = ["serious", "critical"];
 
 const TAB_PRESSES = 20;
 const SHIFT_TAB_LIMIT = 6;
+const WHEEL_TURNS = 20;
+const WHEEL_PX = 200;
 
 /** One kind of dialog for the dismissal checks (0045/SC-004 to SC-006). */
 interface DialogKind {
@@ -156,6 +158,18 @@ function footerGapsBelow(dialog: Locator): Promise<number[]> {
     body.scrollTop = body.scrollHeight;
     return [atTop, gapBelowFooter()];
   });
+}
+
+/** The boxes of the dialog, itself included, that scroll from side to side. */
+function scrollersSideways(dialog: Locator): Promise<string[]> {
+  return dialog.evaluate((element) =>
+    [element, ...element.querySelectorAll("*")]
+      .filter((box) =>
+        ["auto", "scroll"].includes(getComputedStyle(box).overflowX),
+      )
+      .filter((box) => box.scrollWidth > box.clientWidth)
+      .map((box) => box.className),
+  );
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -325,6 +339,7 @@ test.describe("0045 dialog footer and header close button", () => {
     const footer = dialog.locator("[data-dialog-footer]");
     const footerBox = await footer.boundingBox();
     expect(footerBox?.y).toBeLessThan(360);
+    expect(await scrollersSideways(dialog)).toEqual([]);
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
     // Check wide history dialog
@@ -339,6 +354,40 @@ test.describe("0045 dialog footer and header close button", () => {
     const historyBody = historyDialog.locator("[data-dialog-body]");
     const historyBox = await historyBody.boundingBox();
     expect(historyBox?.height).toBeGreaterThanOrEqual(80);
+    expect(await scrollersSideways(historyDialog)).toEqual([]);
+  });
+
+  test("the wheel at the end of a long form does not move the dialog", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+    await openView(page, "Organization");
+    await page.getByRole("button", { name: "New agent" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "New agent" });
+    const title = dialog.getByRole("heading", { name: "New agent" });
+    const body = dialog.locator("[data-dialog-body]");
+    const titlePlace = await title.boundingBox();
+
+    await body.hover();
+    for (let turn = 0; turn < WHEEL_TURNS; turn++) {
+      await page.mouse.wheel(0, WHEEL_PX);
+    }
+
+    await expect
+      .poll(() =>
+        body.evaluate(
+          ({ scrollTop, scrollHeight, clientHeight }) =>
+            scrollTop > 0 && scrollHeight - clientHeight - scrollTop < 1,
+        ),
+      )
+      .toBe(true);
+    expect(
+      await dialog.evaluate(
+        ({ scrollHeight, clientHeight }) => scrollHeight - clientHeight,
+      ),
+    ).toBe(0);
+    expect(await title.boundingBox()).toEqual(titlePlace);
   });
 
   // Some versions of WebKit take a full height inside a dialog that is as high
@@ -357,6 +406,10 @@ test.describe("0045 dialog footer and header close button", () => {
         element.computedStyleMap().get("height")?.toString(),
       );
       expect(height, kind.title).toBe("auto");
+      await expect(
+        content.locator(":scope > [data-dialog-body]"),
+        kind.title,
+      ).toHaveCSS("flex-basis", "auto");
       await page.keyboard.press("Escape");
     }
   });
