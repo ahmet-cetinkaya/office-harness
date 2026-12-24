@@ -49,3 +49,14 @@ fn an_open_session_left_the_start_screen() {
     let screen = read(&["  Hello", "  ┃", "  ┃  Build · Some Model Some Provider"]);
     assert_eq!(screen, OpencodeStartScreen::Left);
 }
+
+#[test]
+fn an_open_session_that_quotes_the_placeholder_left_the_start_screen() {
+    let screen = read(&[
+        "  The input box shows \"Ask anything\" first.",
+        "  assert!(row.contains(\"Ask anything\"));",
+        "",
+        "  ┃",
+    ]);
+    assert_eq!(screen, OpencodeStartScreen::Left);
+}

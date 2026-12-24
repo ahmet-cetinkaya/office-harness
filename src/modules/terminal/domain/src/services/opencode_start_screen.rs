@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use super::open_question::BOX_DRAWING;
 use crate::value_objects::ScreenView;
 
 /// The placeholder in the empty input box of the start screen.
@@ -33,7 +34,7 @@ impl OpencodeStartScreen {
         let Some(input_row) = screen
             .rows
             .iter()
-            .position(|row| row.contains(INPUT_PLACEHOLDER))
+            .position(|row| starts_with_the_placeholder(row))
         else {
             return Self::Left;
         };
@@ -49,6 +50,15 @@ impl OpencodeStartScreen {
             Self::Loading
         }
     }
+}
+
+/// True for the input row, and false for a line of output that only quotes the
+/// placeholder.
+fn starts_with_the_placeholder(row: &str) -> bool {
+    row.trim_start_matches(|character: char| {
+        character.is_whitespace() || BOX_DRAWING.contains(&character)
+    })
+    .starts_with(INPUT_PLACEHOLDER)
 }
 
 #[cfg(test)]
