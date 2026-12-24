@@ -6,19 +6,22 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use agent_application::common::briefing_service::BriefingService;
-use agent_application::common::briefing_start::PlannedBriefing;
+use agent_application::common::briefing_start::BriefingStart;
 use agent_application::common::interfaces::{AgentStore, BriefingQueue};
-use agent_application::common::models::GivenBriefing;
+use agent_application::common::models::{GivenBriefing, SessionHolds};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::{Briefing, briefing_kind, command_program_stem};
 use agent_presentation::mappings::briefing_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
-use hierarchy_application::common::ports::StartBriefing;
+use hierarchy_application::common::ports::{StartBriefing, StartHolds};
 use kernel::{AgentId, Timestamp};
 
 use crate::bootstrap::ServerLog;
 use crate::server::EventHub;
+
+/// Why the Briefing section says that a start typed its briefing late.
+const UNBUILT_AT_START: &str = "The briefing could not be built when the session started";
 
 /// One pass of the watch; with the build it keeps the 2-second bound of
 /// 0068/FR-004.
@@ -51,17 +54,27 @@ impl BriefingQueueBridge {
 }
 
 impl BriefingQueue for BriefingQueueBridge {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+    fn session_started(&self, agent_id: AgentId, started: &BriefingStart) {
         let Some(handler) = self.handler.upgrade() else {
             return;
         };
-        handler.briefing_session_started(agent_id);
-        if let Some(planned) = typed {
-            let start = StartBriefing {
-                reason: planned.reason.clone(),
-            };
-            handler.push_briefing_update_first(agent_id, start);
-        }
+        let holds = start_holds(started.holds);
+        handler.briefing_session_started(agent_id, holds);
+        let reason = match &started.to_queue {
+            Some(planned) => planned.reason.clone(),
+            // The watch types it when a build works.
+            None if started.is_unbuilt => Some(UNBUILT_AT_START.to_owned()),
+            None => return,
+        };
+        handler.push_briefing_update_first(agent_id, StartBriefing { reason, holds });
+    }
+}
+
+fn start_holds(holds: SessionHolds) -> StartHolds {
+    match holds {
+        SessionHolds::Nothing => StartHolds::Nothing,
+        SessionHolds::Given => StartHolds::Given,
+        SessionHolds::Other => StartHolds::Other,
     }
 }
 
@@ -160,7 +173,7 @@ fn watch_pass(
             }
         }
         let state = SectionState {
-            given_at: given.as_ref().map(|given| given.given_at),
+            given_at: given.as_ref().map(GivenBriefing::last_told_at),
             differs,
             is_running,
         };

@@ -175,6 +175,8 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     // names and fixed words that were replaced (0068).
     ("agent_agents.persona", "frame"),
     ("agent_given_briefings.text", "derived"),
+    ("agent_given_briefings.parts", "derived"),
+    ("agent_given_briefings.note_text", "derived"),
     ("agent_agents.temp_objective", "frame"),
     ("agent_office_additions.additions", "frame"),
     ("agent_finished_temps.name", "derived"),

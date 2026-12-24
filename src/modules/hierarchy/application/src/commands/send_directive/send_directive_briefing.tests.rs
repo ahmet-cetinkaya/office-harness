@@ -8,10 +8,19 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
-use crate::common::ports::{BriefingText, StartBriefing, UnreadableBriefing};
+use crate::common::ports::{BriefingText, StartBriefing, StartHolds, UnreadableBriefing};
 
 const FIRST: &str = "You are Member, member in this office.";
 const SECOND: &str = "You are Member, team lead in this office.";
+
+/// What the fake answers to type.
+#[derive(Default, Clone)]
+enum Typed {
+    #[default]
+    Current,
+    Note(String),
+    Nothing,
+}
 
 /// The briefing of the agent as the agent module would answer it.
 #[derive(Default)]
@@ -21,6 +30,8 @@ struct FakeBriefingTexts {
     recorded: Mutex<Vec<String>>,
     recorded_starts: Mutex<Vec<Option<StartBriefing>>>,
     failures: Mutex<Vec<String>>,
+    asked_holds: Mutex<Vec<StartHolds>>,
+    typed: Mutex<Typed>,
     refuses_updates: AtomicBool,
     given_unreadable: AtomicBool,
 }
@@ -46,10 +57,19 @@ impl BriefingTexts for FakeBriefingTexts {
         !self.refuses_updates.load(Ordering::SeqCst)
     }
 
-    fn current(&self, _agent_id: AgentId) -> Option<BriefingText> {
+    fn current(&self, _agent_id: AgentId, holds: StartHolds) -> Option<BriefingText> {
+        locked(&self.asked_holds).push(holds);
+        let typed = locked(&self.typed).clone();
         locked(&self.current).clone().map(|text| BriefingText {
+            typed: match &typed {
+                Typed::Current => Some(text.clone()),
+                Typed::Note(note) => Some(note.clone()),
+                Typed::Nothing => None,
+            },
+            is_note: !matches!(typed, Typed::Current),
             text,
             cut_parts: Vec::new(),
+            parts: Vec::new(),
         })
     }
 
@@ -94,6 +114,7 @@ fn push_current(harness: &Harness, family: &Family, texts: &FakeBriefingTexts) -
 fn batch_start() -> StartBriefing {
     StartBriefing {
         reason: Some("the stub is a batch file".to_owned()),
+        holds: StartHolds::Nothing,
     }
 }
 
@@ -342,7 +363,9 @@ fn a_new_session_forgets_the_withdrawn_briefing() {
         .withdraw_by_person(family.member, update.entry_id, update.version)
         .expect("withdrawn");
 
-    harness.handler.briefing_session_started(family.member);
+    harness
+        .handler
+        .briefing_session_started(family.member, StartHolds::Nothing);
     assert!(
         harness
             .handler
@@ -465,7 +488,9 @@ fn the_briefing_of_a_start_is_typed_even_when_it_equals_the_given_one() {
     let texts = FakeBriefingTexts::with_current(FIRST);
     texts.set_given(FIRST);
     let harness = briefing_harness(&family, &texts);
-    harness.handler.briefing_session_started(family.member);
+    harness
+        .handler
+        .briefing_session_started(family.member, StartHolds::Nothing);
     assert!(
         harness
             .handler
@@ -582,7 +607,9 @@ fn a_withdrawn_or_superseded_start_is_not_queued_again() {
             .handler
             .push_briefing_update_first(family.member, batch_start())
     );
-    harness.handler.briefing_session_started(family.member);
+    harness
+        .handler
+        .briefing_session_started(family.member, StartHolds::Nothing);
     texts.set_current(Some(FIRST));
     assert!(!harness.handler.push_unqueued_start(family.member));
 }
@@ -632,4 +659,155 @@ fn no_update_goes_in_for_an_agent_asleep_or_going_to_sleep() {
     harness.set_readiness(Readiness::Ready);
     harness.deliver_all();
     assert!(harness.handler.push_unqueued_start(family.member));
+}
+
+#[test]
+fn a_change_note_is_typed_and_the_whole_briefing_is_kept_as_given() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(SECOND);
+    let harness = briefing_harness(&family, &texts);
+    texts.set_given(FIRST);
+    *locked(&texts.typed) = Typed::Note("Your role changed.".to_owned());
+
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+
+    assert_eq!(
+        harness.texts_written(),
+        vec!["Your role changed.".to_owned()]
+    );
+    assert_eq!(locked(&texts.recorded).clone(), vec![SECOND.to_owned()]);
+    assert!(!push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn a_start_whose_session_holds_the_briefing_types_nothing_and_is_not_queued_again() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    *locked(&texts.typed) = Typed::Nothing;
+    assert!(
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(locked(&texts.recorded).len(), 0);
+    assert!(!harness.handler.push_unqueued_start(family.member));
+}
+
+/// What the session of the member holds when its next update is built.
+fn holds_at_next_update(
+    harness: &Harness,
+    family: &Family,
+    texts: &FakeBriefingTexts,
+) -> StartHolds {
+    texts.set_current(Some(SECOND));
+    assert!(push_current(harness, family, texts));
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    *locked(&texts.asked_holds).last().expect("a build")
+}
+
+/// The row of an earlier session says nothing about this one, so its next
+/// update may not be a note of what changed since that row.
+#[test]
+fn a_session_whose_start_text_was_withdrawn_still_holds_what_its_start_found() {
+    for holds in [StartHolds::Nothing, StartHolds::Other] {
+        let family = family();
+        let texts = FakeBriefingTexts::with_current(FIRST);
+        let harness = briefing_harness(&family, &texts);
+        harness.set_readiness(Readiness::Busy);
+        harness
+            .handler
+            .briefing_session_started(family.member, holds);
+        let start = StartBriefing {
+            holds,
+            ..batch_start()
+        };
+        assert!(
+            harness
+                .handler
+                .push_briefing_update_first(family.member, start)
+        );
+        let waiting = waiting_update(&harness, &family);
+        harness
+            .handler
+            .withdraw_by_person(family.member, waiting.entry_id, waiting.version)
+            .expect("withdrawn");
+
+        assert_eq!(holds_at_next_update(&harness, &family, &texts), holds);
+    }
+}
+
+#[test]
+fn a_session_holds_the_given_briefing_only_after_a_submitted_text() {
+    let outcomes = [
+        (true, Delivery::Submitted, StartHolds::Nothing),
+        (false, Delivery::Unsubmitted, StartHolds::Nothing),
+        (false, Delivery::Submitted, StartHolds::Given),
+    ];
+    for (fails, delivery, expected) in outcomes {
+        let family = family();
+        let texts = FakeBriefingTexts::with_current(FIRST);
+        let harness = briefing_harness(&family, &texts);
+        *locked(&harness.writer.failing) = fails.then_some(family.member);
+        *locked(&harness.writer.delivery) = delivery;
+        harness
+            .handler
+            .briefing_session_started(family.member, StartHolds::Nothing);
+        harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start());
+        harness.deliver_all();
+
+        assert_eq!(holds_at_next_update(&harness, &family, &texts), expected);
+    }
+}
+
+#[test]
+fn a_new_session_that_holds_the_given_briefing_forgets_what_the_last_one_held() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    for holds in [StartHolds::Nothing, StartHolds::Given] {
+        harness
+            .handler
+            .briefing_session_started(family.member, holds);
+    }
+
+    assert_eq!(
+        holds_at_next_update(&harness, &family, &texts),
+        StartHolds::Given
+    );
+}
+
+#[test]
+fn a_session_whose_briefing_could_not_be_built_gets_it_when_a_build_works() {
+    let family = family();
+    let texts = Arc::new(FakeBriefingTexts::default());
+    // The row of an earlier session, with the same text.
+    texts.set_given(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness
+        .handler
+        .briefing_session_started(family.member, StartHolds::Nothing);
+    assert!(
+        !harness
+            .handler
+            .push_briefing_update_first(family.member, batch_start())
+    );
+    texts.set_current(Some(FIRST));
+
+    assert!(harness.handler.push_unqueued_start(family.member));
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+    assert_eq!(
+        locked(&texts.asked_holds).last(),
+        Some(&StartHolds::Nothing)
+    );
 }

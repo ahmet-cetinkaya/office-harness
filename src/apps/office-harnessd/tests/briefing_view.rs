@@ -41,6 +41,8 @@ fn a_given_briefing_survives_a_restart_and_shows_as_given() {
         source: BriefingSource::SessionStart,
         reason: None,
         cut_parts: vec![CutPart::RequestExamples],
+        parts: Vec::new(),
+        note: None,
     };
     first.briefing.record_given(&given).expect("record");
     drop(first);
@@ -79,6 +81,8 @@ fn a_persona_set_after_the_briefing_shows_as_a_change_for_the_next_start() {
             source: BriefingSource::SessionStart,
             reason: None,
             cut_parts: Vec::new(),
+            parts: Vec::new(),
+            note: None,
         })
         .expect("record");
     let persona = Persona::parse("Careful with tests").expect("persona");

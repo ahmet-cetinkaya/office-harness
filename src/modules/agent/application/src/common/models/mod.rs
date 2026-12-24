@@ -30,7 +30,7 @@ pub use file_view::{
     CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,
     FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
-pub use given_briefing::{BriefingSource, GivenBriefing};
+pub use given_briefing::{BriefingSource, ChangeNote, GivenBriefing, SessionHolds};
 pub use model_list::{ListedModel, ModelListFailure, ModelListProgram};
 pub use office_action_entry::OfficeActionEntry;
 pub use session_command::{

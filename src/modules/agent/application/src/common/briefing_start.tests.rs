@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_domain::enums::AgentStatus;
+use agent_domain::services::PartName;
 use kernel::Timestamp;
 use tempfile::TempDir;
 
@@ -72,7 +73,11 @@ fn plan_with(
 }
 
 fn given_before(case: &Case, text: &str, way: BriefingWay) {
-    case.office.briefings.put_given(GivenBriefing {
+    case.office.briefings.put_given(given_row(case, text, way));
+}
+
+fn given_row(case: &Case, text: &str, way: BriefingWay) -> GivenBriefing {
+    GivenBriefing {
         agent_id: case.agent.id,
         text: text.to_owned(),
         given_at: Timestamp::from_unix_millis(SESSION_STARTED_MILLIS),
@@ -80,7 +85,9 @@ fn given_before(case: &Case, text: &str, way: BriefingWay) {
         source: BriefingSource::SessionStart,
         reason: None,
         cut_parts: Vec::new(),
-    });
+        parts: Vec::new(),
+        note: None,
+    }
 }
 
 fn kept_way(start: &BriefingStart) -> Option<BriefingWay> {
@@ -156,8 +163,9 @@ fn a_session_that_is_not_the_latest_or_started_after_the_row_gets_the_briefing_a
         }),
     );
 
-    assert_eq!(older.arguments, ["-i", TEXT]);
-    assert_eq!(newer.arguments, ["-i", TEXT]);
+    for start in [older, newer] {
+        assert_replaces_all(&start.arguments[1]);
+    }
 }
 
 // `codex resume` keeps the developer instructions of its first start, as a
@@ -225,8 +233,19 @@ fn a_first_prompt_kind_passes_the_prompt_at_a_new_session_and_only_a_change_at_a
 
     assert_eq!(new.arguments, ["-i", TEXT]);
     assert_eq!(kept_way(&new), Some(BriefingWay::FirstPrompt));
-    assert_eq!(same, BriefingStart::default());
-    assert_eq!(changed.arguments, ["-i", TEXT]);
+    assert!(same.arguments.is_empty() && same.to_keep.is_none() && same.to_queue.is_none());
+    assert_eq!(same.holds, SessionHolds::Given);
+    assert_replaces_all(&changed.arguments[1]);
+}
+
+/// The session may hold another text, so the whole briefing says that it
+/// replaces it (0106/FR-001).
+fn assert_replaces_all(passed: &str) {
+    assert!(
+        passed.starts_with("The office changed what you were told."),
+        "{passed}"
+    );
+    assert!(passed.ends_with(TEXT), "{passed}");
 }
 
 #[test]
@@ -256,7 +275,8 @@ fn a_continued_typed_session_queues_nothing_when_the_briefing_is_the_one_given()
     given_before(&case, "an older text", BriefingWay::Typed);
     let changed = plan(&case, "claude", &[], true, Some(continuing(true)));
 
-    assert_eq!(same, BriefingStart::default());
+    assert!(same.arguments.is_empty() && same.to_keep.is_none() && same.to_queue.is_none());
+    assert_eq!(same.holds, SessionHolds::Given);
     assert_eq!(changed.to_queue.expect("queued").text, TEXT);
 }
 
@@ -286,8 +306,36 @@ fn a_build_that_fails_starts_without_a_briefing_and_keeps_the_reason() {
 
     let start = plan(&broken, "claude", &[], false, None);
 
-    assert_eq!(start, BriefingStart::default());
+    assert!(start.arguments.is_empty() && start.to_keep.is_none() && start.to_queue.is_none());
+    assert!(start.is_unbuilt);
+    assert_eq!(start.holds, SessionHolds::Nothing);
     let failures = broken.office.briefings.failures();
     assert_eq!(failures.len(), 1);
     assert_eq!(failures[0].0, case.agent.id);
+}
+
+#[test]
+fn a_continued_first_prompt_session_gets_only_what_changed_and_the_row_keeps_the_whole_text() {
+    let case = case();
+    let lead = |text: &str| BriefingPart {
+        name: PartName::Lead,
+        text: text.to_owned(),
+    };
+    let current = TEXT.repeat(10);
+    case.office.briefings.say(&current);
+    let mut row = given_row(&case, "an older text", BriefingWay::FirstPrompt);
+    row.parts = vec![lead("Your lead is the person.")];
+    case.office.briefings.put_given(row);
+
+    let start = plan(&case, "gemini", &[], false, Some(continuing(true)));
+
+    // The stand-in briefing names no part, so every given part is gone.
+    assert_eq!(
+        start.arguments[1],
+        "The office changed what you were told (lead). What follows replaces what you were told \
+         before about these.\nlead: none any more."
+    );
+    let kept = start.to_keep.expect("kept");
+    assert_eq!(kept.text, current);
+    assert_eq!(kept.note.as_deref(), Some(start.arguments[1].as_str()));
 }

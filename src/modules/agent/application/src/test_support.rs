@@ -40,7 +40,7 @@ use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
-use crate::common::briefing_start::PlannedBriefing;
+use crate::common::briefing_start::BriefingStart;
 use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::hook_options_gate::StatusOptionsOffer;
@@ -1485,8 +1485,8 @@ impl FakeBriefings {
 }
 
 impl BriefingQueue for FakeBriefings {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
-        if typed.is_some() {
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart) {
+        if start.to_queue.is_some() {
             self.queued.lock().expect("queued").push(agent_id);
         }
     }
@@ -1507,6 +1507,7 @@ impl Briefings for FakeBriefings {
         text.map(|text| Briefing {
             text,
             cut_parts: Vec::new(),
+            parts: Vec::new(),
         })
         .ok_or_else(|| ApplicationError::Internal("no briefing in this test".to_owned()))
     }

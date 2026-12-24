@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::StatusEvent;
-use agent_domain::services::{BriefingWay, passes_option};
+use agent_domain::services::{Briefing, BriefingWay, passes_option};
 use agent_domain::value_objects::{
     AgentWorktree, ExitResult, OfficeAdditions, SessionId, SessionName, TaskSessionId,
 };
@@ -34,9 +34,9 @@ use crate::common::interfaces::{
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    AgentAction, BriefingSource, GivenBriefing, PrepareLaunch, PreparedLaunch, SessionCommand,
-    SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace, TrackedSession,
-    TrackingRequest,
+    AgentAction, BriefingSource, ChangeNote, GivenBriefing, PrepareLaunch, PreparedLaunch,
+    SessionCommand, SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace,
+    TrackedSession, TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -721,7 +721,7 @@ impl SessionLauncher {
             outcome
                 .briefing_to_queue
                 .clone_from(&launch.briefing.to_queue);
-            self.tell_briefing_queue(agent.id, outcome.briefing_to_queue.as_ref());
+            self.tell_briefing_queue(agent.id, &launch.briefing);
         }
         Ok(outcome)
     }
@@ -1081,9 +1081,9 @@ impl SessionLauncher {
     /// last session needed no update for. A queued briefing is built again
     /// when it is typed; its given row is kept when the paste is confirmed
     /// (0068 D7).
-    fn tell_briefing_queue(&self, agent_id: kernel::AgentId, typed: Option<&PlannedBriefing>) {
+    fn tell_briefing_queue(&self, agent_id: kernel::AgentId, start: &BriefingStart) {
         if let Some(queue) = &self.briefing_queue {
-            queue.session_started(agent_id, typed);
+            queue.session_started(agent_id, start);
         }
     }
 
@@ -1096,7 +1096,35 @@ impl SessionLauncher {
         let Some(planned) = planned else {
             return;
         };
-        let given = GivenBriefing {
+        let given = self.given_row(agent_id, planned);
+        if let Err(error) = self.briefings.record_given(&given) {
+            self.report_unkept(&error);
+        }
+        if planned.way != BriefingWay::None {
+            self.record_gift(agent_id, planned);
+        }
+    }
+
+    /// A start that passed a change note keeps the way and the time of the
+    /// last whole text; any other start gives the whole text now.
+    fn given_row(&self, agent_id: kernel::AgentId, planned: &PlannedBriefing) -> GivenBriefing {
+        let before = planned
+            .note
+            .as_ref()
+            .and_then(|_| self.briefings.given(agent_id).ok().flatten());
+        if let (Some(before), Some(note)) = (before, &planned.note) {
+            let current = Briefing {
+                text: planned.text.clone(),
+                cut_parts: planned.cut_parts.clone(),
+                parts: planned.parts.clone(),
+            };
+            let note = ChangeNote {
+                text: note.clone(),
+                noted_at: self.now(),
+            };
+            return before.noted(current, note);
+        }
+        GivenBriefing {
             agent_id,
             text: planned.text.clone(),
             given_at: self.now(),
@@ -1104,12 +1132,8 @@ impl SessionLauncher {
             source: BriefingSource::SessionStart,
             reason: planned.reason.clone(),
             cut_parts: planned.cut_parts.clone(),
-        };
-        if let Err(error) = self.briefings.record_given(&given) {
-            self.report_unkept(&error);
-        }
-        if planned.way != BriefingWay::None {
-            self.record_gift(agent_id, planned);
+            parts: planned.parts.clone(),
+            note: planned.earlier_note.clone(),
         }
     }
 

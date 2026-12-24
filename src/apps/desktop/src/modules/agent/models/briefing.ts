@@ -28,6 +28,9 @@ export interface BriefingView {
   /** For `changed`: the briefing the office would give now. */
   current_text: string | null;
   delivery: BriefingDelivery | null;
+  /** The last change note of the session, and its time in Unix ms. */
+  note_text: string | null;
+  noted_at: number | null;
 }
 
 export const BRIEFING_LOADING_TEXT = "Loading the briefing";
@@ -94,6 +97,8 @@ export function readBriefing(value: unknown): BriefingView | null {
     delivery: DELIVERIES.includes(fields.delivery)
       ? (fields.delivery as BriefingDelivery)
       : null,
+    note_text: optionalText(fields.note_text),
+    noted_at: typeof fields.noted_at === "number" ? fields.noted_at : null,
   };
 }
 
@@ -113,11 +118,22 @@ export interface BriefingSectionText {
   text: string | null;
   /** The briefing the agent gets next, in visible form, for a changed one. */
   currentText: string | null;
+  /** The last change note with its time, read before its text; null without one. */
+  note: { line: string; text: string } | null;
 }
 
 function givenLine(view: BriefingView): string | null {
   if (view.way === null || view.given_at === null) return null;
   return `Given by ${WAY_TEXT[view.way]} on ${formatTimestamp(view.given_at)}`;
+}
+
+function noteOf(view: BriefingView): BriefingSectionText["note"] {
+  const text = shownText(view.note_text);
+  if (text === null || view.noted_at === null) return null;
+  return {
+    line: `Last change note on ${formatTimestamp(view.noted_at)}`,
+    text,
+  };
 }
 
 function shortenedLine(view: BriefingView): string | null {
@@ -158,5 +174,6 @@ export function briefingSectionText(view: BriefingView): BriefingSectionText {
     changedLine: changedLine(view),
     text: shownText(view.text),
     currentText: view.state === "changed" ? shownText(view.current_text) : null,
+    note: noteOf(view),
   };
 }

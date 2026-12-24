@@ -24,7 +24,8 @@ use support::office_client::{Client, Office, error_text, wait_for};
 use support::secret_agents::{call, running_agent, save};
 
 const GUIDE_TITLE: &str = "CEO guide to this office";
-const BRIEFING_START: &str = "You are Ceo,";
+/// The first words of every update of a running session (0106/FR-001).
+const NOTE_START: &str = "The office changed what you were told";
 const CUSTOM_GUIDE: &str = "The custom guide of the person.";
 /// The bound of 0073/FR-007 between a change and the typed update.
 const UPDATE_BOUND: Duration = Duration::from_secs(2);
@@ -148,7 +149,7 @@ async fn a_saved_guide_replaces_the_default_at_the_next_start_and_a_reset_brings
 }
 
 fn updates_typed(records: &Path, name: &str) -> usize {
-    typed(records, name).matches(BRIEFING_START).count()
+    typed(records, name).matches(NOTE_START).count()
 }
 
 #[tokio::test]

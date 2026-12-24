@@ -2,12 +2,13 @@
 
 use agent_domain::entities::Agent;
 use agent_domain::services::{
-    Briefing, BriefingKind, BriefingWay, CODEX_INSTRUCTIONS_KEY, CutPart, WayChoice,
-    briefing_arguments, briefing_kind, choose_way,
+    Briefing, BriefingKind, BriefingPart, BriefingWay, CODEX_INSTRUCTIONS_KEY, CutPart, Telling,
+    WayChoice, briefing_arguments, briefing_kind, choose_way, telling,
 };
 use kernel::Timestamp;
 
 use crate::common::interfaces::Briefings;
+use crate::common::models::{ChangeNote, GivenBriefing, SessionHolds};
 
 /// Why a continued `claude` or `codex` session gets its briefing through the queue.
 const FIRST_START_ONLY: &str = "The CLI keeps the instructions of its first start";
@@ -28,6 +29,11 @@ pub struct BriefingStart {
     /// continued session of a CLI that keeps the instructions of its first
     /// start.
     pub to_queue: Option<PlannedBriefing>,
+    /// What the session holds of the briefing until a queued text reaches it.
+    pub holds: SessionHolds,
+    /// The briefing could not be built, so the session starts without it and
+    /// gets it when a later build works.
+    pub is_unbuilt: bool,
 }
 
 impl BriefingStart {
@@ -60,6 +66,14 @@ pub struct PlannedBriefing {
     pub way: BriefingWay,
     pub reason: Option<String>,
     pub cut_parts: Vec<CutPart>,
+    pub parts: Vec<BriefingPart>,
+    /// The change note that this start passes in place of the text
+    /// (0106/FR-001).
+    pub note: Option<String>,
+    /// The note of an earlier run of the session, which the row keeps.
+    pub earlier_note: Option<ChangeNote>,
+    /// For a queued briefing: what the session holds when it is typed.
+    pub holds: SessionHolds,
 }
 
 /// What the start knows about the program and the session.
@@ -100,23 +114,23 @@ pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Brief
                 way: choice.way,
                 reason: choice.reason.map(str::to_owned),
                 cut_parts: Vec::new(),
+                parts: Vec::new(),
+                note: None,
+                earlier_note: None,
+                holds: SessionHolds::Nothing,
             }),
             ..BriefingStart::default()
         };
     };
-    match unchanged_since_given(briefings, facts) {
-        Ok((current, is_given)) => {
-            let planned = PlannedBriefing {
-                text: current.text,
-                way: choice.way,
-                reason: choice.reason.map(str::to_owned),
-                cut_parts: current.cut_parts,
-            };
-            plan_way(kind, facts, planned, is_given)
-        }
+    match current_and_given(briefings, facts) {
+        Ok((current, given)) => plan_way(kind, facts, choice, current, given.as_ref()),
         Err(reason) => {
             briefings.record_failure(facts.agent.id, reason);
-            BriefingStart::default()
+            BriefingStart {
+                holds: session_holds(facts.continued, given_before(briefings, facts).as_ref()),
+                is_unbuilt: true,
+                ..BriefingStart::default()
+            }
         }
     }
 }
@@ -134,50 +148,89 @@ fn choose_accepted_way(kind: Option<BriefingKind>, facts: &StartFacts<'_>) -> Wa
     choice
 }
 
-/// The current briefing, and whether the session that the start continues
-/// got exactly it: the given row holds this text, by a way that carries text,
-/// and was kept at or after the start of that session, which is the latest
-/// of the agent. A new session needs no comparison, and a row that cannot be
-/// read counts as not given, so the next start writes a fresh one.
-fn unchanged_since_given(
+/// The current briefing and, for a continued session, the given one.
+fn current_and_given(
     briefings: &dyn Briefings,
     facts: &StartFacts<'_>,
-) -> Result<(Briefing, bool), String> {
+) -> Result<(Briefing, Option<GivenBriefing>), String> {
     let current = briefings
         .current(facts.agent.id)
         .map_err(|error| error.to_string())?;
-    let Some(continued) = facts.continued else {
-        return Ok((current, false));
+    Ok((current, given_before(briefings, facts)))
+}
+
+/// The given briefing, for a continued session. A row that cannot be read
+/// counts as not given, so the next start writes a fresh one.
+fn given_before(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Option<GivenBriefing> {
+    facts
+        .continued
+        .and_then(|_| briefings.given(facts.agent.id).ok().flatten())
+}
+
+/// What the session that the start continues holds. The given row is its own
+/// when it is the latest session of the agent and the row was told at or after
+/// its start; any other session may hold a text that the office does not know.
+fn session_holds(
+    continued: Option<ContinuedSession>,
+    given: Option<&GivenBriefing>,
+) -> SessionHolds {
+    let (Some(continued), Some(given)) = (continued, given) else {
+        return SessionHolds::Nothing;
     };
-    let given = briefings.given(facts.agent.id).ok().flatten();
-    let is_given = continued.is_latest
-        && given.is_some_and(|given| {
-            given.way != BriefingWay::None
-                && given.text == current.text
-                && given.given_at >= continued.started_at
-        });
-    Ok((current, is_given))
+    if given.way == BriefingWay::None {
+        SessionHolds::Nothing
+    } else if continued.is_latest && given.last_told_at() >= continued.started_at {
+        SessionHolds::Given
+    } else {
+        SessionHolds::Other
+    }
 }
 
 fn plan_way(
     kind: BriefingKind,
     facts: &StartFacts<'_>,
-    planned: PlannedBriefing,
-    is_given: bool,
+    choice: WayChoice,
+    current: Briefing,
+    given: Option<&GivenBriefing>,
 ) -> BriefingStart {
     let is_continue = facts.continued.is_some();
+    let holds = session_holds(facts.continued, given);
+    let told = telling(&current, holds.holding(given));
+    let is_given = told == Telling::Nothing;
     // A continued session that the briefing already reached needs nothing
     // new, and a program with no way gets no text.
-    let is_nothing_new = is_continue && is_given && planned.way != BriefingWay::StartInstructions;
-    if is_nothing_new || planned.way == BriefingWay::None {
-        return BriefingStart::default();
+    let is_nothing_new = is_given && choice.way != BriefingWay::StartInstructions;
+    if is_nothing_new || choice.way == BriefingWay::None {
+        return BriefingStart {
+            holds,
+            ..BriefingStart::default()
+        };
     }
-    match planned.way {
+    let (passed, note) = match told {
+        Telling::Note(note) => (note.clone(), Some(note)),
+        Telling::Whole(whole) => (whole, None),
+        Telling::Nothing => (current.text.clone(), None),
+    };
+    let planned = PlannedBriefing {
+        text: current.text,
+        way: choice.way,
+        reason: choice.reason.map(str::to_owned),
+        cut_parts: current.cut_parts,
+        parts: current.parts,
+        note,
+        earlier_note: given
+            .filter(|_| is_given)
+            .and_then(|given| given.note.clone()),
+        holds,
+    };
+    match choice.way {
         BriefingWay::StartInstructions if is_continue => {
             continued_start_instructions(kind, planned, is_given)
         }
-        BriefingWay::StartInstructions | BriefingWay::FirstPrompt => argument_start(kind, planned),
+        BriefingWay::StartInstructions => argument_start(kind, planned, None),
+        BriefingWay::FirstPrompt => argument_start(kind, planned, Some(&passed)),
         BriefingWay::Typed | BriefingWay::None => BriefingStart {
+            holds,
             to_queue: Some(planned),
             ..BriefingStart::default()
         },
@@ -194,7 +247,7 @@ fn continued_start_instructions(
     is_given: bool,
 ) -> BriefingStart {
     if is_given {
-        return argument_start(kind, planned);
+        return argument_start(kind, planned, None);
     }
     let queued = PlannedBriefing {
         way: BriefingWay::Typed,
@@ -203,16 +256,24 @@ fn continued_start_instructions(
     };
     BriefingStart {
         to_keep: None,
+        holds: queued.holds,
         to_queue: Some(queued),
-        ..argument_start(kind, planned)
+        ..argument_start(kind, planned, None)
     }
 }
 
-fn argument_start(kind: BriefingKind, planned: PlannedBriefing) -> BriefingStart {
+/// `passed` is the text of the argument when it is not the whole briefing.
+fn argument_start(
+    kind: BriefingKind,
+    planned: PlannedBriefing,
+    passed: Option<&str>,
+) -> BriefingStart {
+    let text = passed.unwrap_or(&planned.text);
     BriefingStart {
-        arguments: briefing_arguments(kind, planned.way, &planned.text),
+        arguments: briefing_arguments(kind, planned.way, text),
         to_keep: Some(planned),
-        to_queue: None,
+        holds: SessionHolds::Given,
+        ..BriefingStart::default()
     }
 }
 
