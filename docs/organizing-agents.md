@@ -55,7 +55,7 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **Hold the office.** Open the "Safety" group of the "Settings" view and choose "Hold office". The group then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` (`Cmd+Shift+H` on macOS) while the keyboard focus is anywhere in the window. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
 
-**Hold one agent.** Select the agent and choose "Hold agent" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release agent" in the same place to end it. Releasing the office does not release agent holds.
+**Hold one agent.** Select the agent and choose "Hold" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release" in the same place to end it. Releasing the office does not release agent holds.
 
 **What a hold refuses.** While the office is on hold, the office refuses every agent-made `directive.send`, `agent.create`, `agent.start`, `agent.stop`, `agent.new_task`, `agent.sleep`, and `agent.wake`. While one agent is on hold, the office refuses these actions when the held agent or an agent under it asks for them, and when the held agent or an agent under it is the target. The parent and the CEO of a held agent are refused too when they act on it. Each refusal reaches the asking agent as the answer to its request, and the action record keeps it.
 
