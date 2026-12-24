@@ -7,6 +7,7 @@
     argumentsOf,
     COMMAND_PRESETS,
     composeCommand,
+    isPlainShell,
     presetById,
     presetOfCommand,
   } from "../models/command-preset";
@@ -43,6 +44,8 @@
   }: Props = $props();
 
   const CUSTOM_HINT = "The CLI program and its fixed arguments.";
+  const SHELL_HINT =
+    "This program is a shell. It runs each message from the office as a command, even a plain sentence.";
   const presetOptions = COMMAND_PRESETS.map((preset) => ({
     value: preset.id,
     label: preset.label,
@@ -139,7 +142,9 @@
       />
     </div>
   {/if}
-  <p id={hintId} class="text-xs text-mut">{shownHint}</p>
+  <p id={hintId} class="text-xs text-mut">
+    {isPlainShell(value) ? `${shownHint} ${SHELL_HINT}` : shownHint}
+  </p>
 </div>
 <SelectField
   label={labelOf("Command preset")}

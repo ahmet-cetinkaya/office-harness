@@ -12,8 +12,8 @@ use notification_application::common::interfaces::{
 use notification_application::queries::list_notifications::LIST_LIMIT;
 use notification_domain::{
     AnswerState, AttentionEvent, AttentionKind, ConfirmationAction, ConfirmationItem,
-    ConfirmationState, ConfirmationTargetKind, ItemAnswer, ItemReport, NeedsYouItem, Notification,
-    NotificationEvent, NotificationId,
+    ConfirmationState, ConfirmationTargetKind, DocumentFormat, ItemAnswer, ItemDocument,
+    ItemReport, NeedsYouItem, Notification, NotificationEvent, NotificationId,
 };
 use notification_infrastructure::persistence::{
     ConfirmationRepository, NeedsYouRepository, NotificationRepository, SCRIPTS,
@@ -598,8 +598,8 @@ fn the_answer_and_the_ids_round_trip_through_a_save() {
         text: "which?".to_owned(),
         at: Timestamp::from_unix_millis(12),
         session: Some("root-1".to_owned()),
-        choices: Vec::new(),
-        document: None,
+        choices: vec!["Keep, \"all\"".to_owned(), "Remove".to_owned()],
+        document: Some(document()),
     });
     item.answer = Some(ItemAnswer {
         entry: "entry-1".to_owned(),
@@ -614,6 +614,16 @@ fn the_answer_and_the_ids_round_trip_through_a_save() {
     repository.save(&item).expect("save");
 
     assert_eq!(repository.find(item.agent_id).expect("find"), Some(item));
+}
+
+fn document() -> ItemDocument {
+    ItemDocument::new(
+        "plan.md".to_owned(),
+        DocumentFormat::Markdown,
+        12,
+        "a".repeat(64),
+        Timestamp::from_unix_millis(11),
+    )
 }
 
 fn memory_office_items() -> NeedsYouRepository {
@@ -657,6 +667,7 @@ fn a_confirmation_reads_back_with_every_field() {
     item.new_command = Some("new".to_owned());
     item.raw_new_command = Some("raw".to_owned());
     item.command_mark = Some("none".to_owned());
+    item.document = Some(document());
     open_item(&repository, &item);
 
     let read = repository.get(&item.id).expect("get");
@@ -993,4 +1004,33 @@ fn a_prune_deletes_decided_items_before_the_cutoff_and_keeps_open_ones() {
     assert_eq!(repository.get(&old.id).expect("get"), None);
     assert!(repository.get(&recent.id).expect("get").is_some());
     assert!(repository.get(&open.id).expect("get").is_some());
+}
+
+#[test]
+fn a_row_from_before_the_documents_has_no_choice_and_no_document() {
+    let connection = Connection::open_in_memory().expect("open");
+    for script in &SCRIPTS[..8] {
+        connection.execute_batch(script).expect("migrate");
+    }
+    let agent = AgentId::generate();
+    connection
+        .execute(
+            "INSERT INTO notification_needs_you \
+             (agent_id, first_event_at, latest_kind, latest_at, report_kind, report_text, \
+              report_at, waits_only, latest_id, report_id, answer_state) \
+             VALUES (?1, 1, 'report', 1, 'question', 'which?', 1, 0, ?2, ?2, 'none')",
+            [agent.to_string(), NotificationId::generate().as_uuid_text()],
+        )
+        .expect("old row");
+    connection.execute_batch(SCRIPTS[8]).expect("migrate");
+    let repository = NeedsYouRepository::new(Arc::new(Mutex::new(connection)));
+
+    let report = repository
+        .find(agent)
+        .expect("find")
+        .and_then(|item| item.report)
+        .expect("report");
+
+    assert_eq!(report.choices, Vec::<String>::new());
+    assert_eq!(report.document, None);
 }

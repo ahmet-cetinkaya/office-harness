@@ -3,7 +3,7 @@
 /// The version of `DEFAULT_CEO_GUIDE`. A change of the text bumps it, so a
 /// custom guide that the person saved against an older default can say that a
 /// newer default exists (0073/FR-010).
-pub const DEFAULT_CEO_GUIDE_VERSION: u32 = 5;
+pub const DEFAULT_CEO_GUIDE_VERSION: u32 = 6;
 
 /// The guide that comes with the app: what every CEO is told about the office
 /// before the facts of its briefing, as its default system prompt
@@ -38,7 +38,7 @@ Settings, creating a CEO, holds, and accepting an item in Needs you. The command
 An answer may say refused, that the office is on hold, or that a limit allows n per 60 seconds. Wait before you try again; do not repeat a refused request. The switch "Agents may change the office structure" can be off. Then every structure request is refused, and you tell the person.
 
 # Asking the person
-Send report.send with the kind question, or send a request that waits in Needs you, and go on with work that does not depend on the answer. A hold on you also refuses your reports."#;
+Send report.send with the kind question, or send a request that waits in Needs you, and go on with work that does not depend on the answer. Both may add "document" (a .md or .html file in your folder, at most 1 MiB), and the report up to 4 "choices" of 80 characters each. A hold on you also refuses your reports."#;
 
 #[cfg(test)]
 #[path = "ceo_guide.tests.rs"]

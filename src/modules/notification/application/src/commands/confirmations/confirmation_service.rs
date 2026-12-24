@@ -88,6 +88,46 @@ impl ConfirmationService {
         self.store.claim(item_id)
     }
 
+    /// Whether an open item of the same asker, action, and target stands
+    /// where `item_id` stood (0107).
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn has_successor(&self, item_id: &str) -> Result<bool, NotificationApplicationError> {
+        let Some(old) = self.store.get(item_id)? else {
+            return Ok(false);
+        };
+        Ok(self
+            .store
+            .list_open()?
+            .iter()
+            .any(|open| open.id != old.id && open.has_key_of(&old)))
+    }
+
+    /// Checks the asker's cap before `item` has its document, and gives the
+    /// id of the document of the open item that `item` will replace. `open`
+    /// checks the cap again when it stores the item.
+    ///
+    /// # Errors
+    /// `Refused` over the cap, `Storage`.
+    pub fn check_room(&self, item: &ConfirmationItem) -> Result<Option<String>, OpenError> {
+        let (replaced, others): (Vec<_>, Vec<_>) = self
+            .store
+            .list_open()?
+            .into_iter()
+            .filter(|open| open.asker_id == item.asker_id)
+            .partition(|open| open.has_key_of(item));
+        if others.len() >= MAX_OPEN_PER_ASKER {
+            return Err(OpenError::Refused {
+                reason: REASON_TOO_MANY_OPEN,
+            });
+        }
+        Ok(replaced
+            .into_iter()
+            .find_map(|open| open.document)
+            .map(|document| document.id))
+    }
+
     /// Ends a claimed item as accepted, stale, or refused. True when the item
     /// was deciding; any other state is not an end of deciding and changes
     /// nothing.

@@ -237,6 +237,8 @@ impl World {
                 kind: ReportKind::Info,
                 text: text.to_owned(),
                 for_person: false,
+                choices: Vec::new(),
+                document: None,
             })
             .expect("the report is accepted")
     }

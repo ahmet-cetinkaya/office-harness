@@ -20,13 +20,61 @@ impl Pattern {
             placeholder: placeholder_of(name),
         }
     }
+
+    fn can_start_with(&self, byte: u8) -> bool {
+        self.value.first() == Some(&byte) || self.placeholder.first() == Some(&byte)
+    }
 }
 
 fn placeholder_of(name: &SecretName) -> Vec<u8> {
     format!("[secret {name}]").into_bytes()
 }
 
-type Patterns = Arc<Vec<Pattern>>;
+type Patterns = Arc<PatternSet>;
+
+/// The patterns of one moment, the longest value first.
+#[derive(Default)]
+struct PatternSet {
+    longest_first: Vec<Arc<Pattern>>,
+    /// For each byte, the patterns whose value or placeholder starts with it,
+    /// in the same order. Most bytes of a text start none, so a scan compares
+    /// little; no byte has an entry while no value is known.
+    starting_with: Vec<Vec<Arc<Pattern>>>,
+}
+
+impl PatternSet {
+    fn new(mut patterns: Vec<Pattern>) -> Self {
+        patterns.sort_by_key(|pattern| std::cmp::Reverse(pattern.value.len()));
+        let longest_first: Vec<_> = patterns.into_iter().map(Arc::new).collect();
+        let starting_with = (0..=u8::MAX)
+            .map(|byte| {
+                longest_first
+                    .iter()
+                    .filter(|pattern| pattern.can_start_with(byte))
+                    .cloned()
+                    .collect()
+            })
+            .collect();
+        Self {
+            longest_first,
+            starting_with,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.longest_first.is_empty()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Pattern> {
+        self.longest_first.iter().map(Arc::as_ref)
+    }
+
+    fn starting_with(&self, byte: u8) -> &[Arc<Pattern>] {
+        self.starting_with
+            .get(usize::from(byte))
+            .map_or(&[], Vec::as_slice)
+    }
+}
 
 /// Replaces the exact value of every secret by `[secret NAME]` in the text and
 /// the output that the office stores or sends (0026/FR-012). It holds the
@@ -92,13 +140,12 @@ impl SecretRedactor {
         wider
     }
 
-    /// Keeps the patterns, the longest value first.
-    fn keep(&self, mut patterns: Vec<Pattern>) {
-        patterns.sort_by_key(|pattern| std::cmp::Reverse(pattern.value.len()));
+    fn keep(&self, patterns: Vec<Pattern>) {
         *self
             .patterns
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(patterns);
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Arc::new(PatternSet::new(patterns));
     }
 
     #[must_use]
@@ -195,11 +242,17 @@ struct Standing {
 
 /// Replaces each value in `input`. The rest of the input that `end` tells to
 /// hold is not output but returned as held.
-fn scan(patterns: &[Pattern], input: &[u8], end: InputEnd) -> (Vec<u8>, Vec<u8>) {
+fn scan(known: &PatternSet, input: &[u8], end: InputEnd) -> (Vec<u8>, Vec<u8>) {
     let mut output = Vec::with_capacity(input.len());
     let mut standing: Option<Standing> = None;
     let mut at = 0;
     while at < input.len() {
+        let patterns = known.starting_with(input[at]);
+        if patterns.is_empty() {
+            output.push(input[at]);
+            at += 1;
+            continue;
+        }
         let rest = &input[at..];
         if standing.as_ref().is_some_and(|name| at >= name.input_end) {
             standing = None;
@@ -239,14 +292,14 @@ fn scan(patterns: &[Pattern], input: &[u8], end: InputEnd) -> (Vec<u8>, Vec<u8>)
 }
 
 /// The length of the placeholder of a known name that `rest` starts with.
-fn placeholder_at(patterns: &[Pattern], rest: &[u8]) -> Option<usize> {
+fn placeholder_at(patterns: &[Arc<Pattern>], rest: &[u8]) -> Option<usize> {
     patterns
         .iter()
         .find(|pattern| rest.starts_with(&pattern.placeholder))
         .map(|pattern| pattern.placeholder.len())
 }
 
-fn holds(patterns: &[Pattern], rest: &[u8], end: InputEnd) -> bool {
+fn holds(patterns: &[Arc<Pattern>], rest: &[u8], end: InputEnd) -> bool {
     let begins = |whole: &[u8]| rest.len() < whole.len() && whole.starts_with(rest);
     match end {
         InputEnd::Whole => false,

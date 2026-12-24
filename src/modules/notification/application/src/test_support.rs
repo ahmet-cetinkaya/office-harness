@@ -2,18 +2,20 @@
 
 //! In-memory fake of the store port, shared by the unit tests.
 
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
-    ConfirmationAction, ConfirmationItem, ConfirmationState, NeedsYouItem, Notification,
-    NotificationEvent, NotificationId,
+    ConfirmationAction, ConfirmationItem, ConfirmationState, ItemDocument, NeedsYouItem,
+    Notification, NotificationEvent, NotificationId,
 };
 
 use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{
-    AgentNameLookup, ConfirmationStore, NeedsYouStore, NotificationClock, NotificationStore,
-    StoredOpening,
+    AgentNameLookup, ConfirmationStore, DocumentFiles, NeedsYouStore, NotificationClock,
+    NotificationStore, StoredOpening,
 };
 use crate::queries::list_notifications::LIST_LIMIT;
 
@@ -379,6 +381,24 @@ impl ConfirmationStore for MemoryConfirmations {
             .cloned())
     }
 
+    fn list_documents(&self) -> Result<Vec<(String, ItemDocument)>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter()
+            .filter_map(|item| Some((item.id.clone(), item.document.clone()?)))
+            .collect())
+    }
+
+    fn set_document(
+        &self,
+        item_id: &str,
+        document: &ItemDocument,
+    ) -> Result<(), NotificationApplicationError> {
+        if let Some(item) = locked(&self.0).iter_mut().find(|item| item.id == item_id) {
+            item.document = Some(document.clone());
+        }
+        Ok(())
+    }
+
     fn prune(&self, cutoff: Timestamp) -> Result<usize, NotificationApplicationError> {
         let mut items = locked(&self.0);
         let before = items.len();
@@ -389,5 +409,55 @@ impl ConfirmationStore for MemoryConfirmations {
                     .is_none_or(|decided_at| decided_at >= cutoff)
         });
         Ok(before - items.len())
+    }
+}
+
+/// Keeps the document files in memory; `fails` makes each write fail.
+#[derive(Default)]
+pub struct MemoryDocuments {
+    pub files: Mutex<BTreeMap<String, Vec<u8>>>,
+    pub fails: bool,
+    /// Set to let every read fail.
+    pub read_fails: AtomicBool,
+}
+
+impl MemoryDocuments {
+    pub fn ids(&self) -> Vec<String> {
+        locked(&self.files).keys().cloned().collect()
+    }
+}
+
+impl DocumentFiles for MemoryDocuments {
+    fn write(&self, document_id: &str, content: &[u8]) -> Result<(), NotificationApplicationError> {
+        if self.fails {
+            return Err(NotificationApplicationError::Storage {
+                message: "no space".to_owned(),
+                is_disk_failure: true,
+            });
+        }
+        locked(&self.files).insert(document_id.to_owned(), content.to_vec());
+        Ok(())
+    }
+
+    fn read(&self, document_id: &str) -> Result<Option<Vec<u8>>, NotificationApplicationError> {
+        if self.read_fails.load(Ordering::SeqCst) {
+            return Err(NotificationApplicationError::Storage {
+                message: "too many open files".to_owned(),
+                is_disk_failure: false,
+            });
+        }
+        Ok(locked(&self.files).get(document_id).cloned())
+    }
+
+    fn remove(&self, document_id: &str) -> Result<(), NotificationApplicationError> {
+        locked(&self.files).remove(document_id);
+        Ok(())
+    }
+
+    fn sweep(&self, kept: &HashSet<String>) -> Result<usize, NotificationApplicationError> {
+        let mut files = locked(&self.files);
+        let before = files.len();
+        files.retain(|id, _| kept.contains(id));
+        Ok(before - files.len())
     }
 }

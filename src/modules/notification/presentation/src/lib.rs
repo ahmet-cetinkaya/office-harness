@@ -16,8 +16,8 @@ pub use contracts::{
     ReadAgentRequest, ReadDocumentRequest,
 };
 pub use handlers::{
-    NEEDS_YOU_REQUEST_PREFIX, NeedsYouHandlers, NeedsYouUseCases, NotificationHandlers,
-    NotificationUseCases, REQUEST_PREFIX,
+    DocumentHandlers, NEEDS_YOU_REQUEST_PREFIX, NeedsYouHandlers, NeedsYouUseCases,
+    NotificationHandlers, NotificationUseCases, REQUEST_PREFIX,
 };
 pub use mappings::{
     confirmation_json, needs_you_changed_event, needs_you_item_json, notification_created_event,

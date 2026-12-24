@@ -260,6 +260,8 @@ impl Harness {
                 kind: ReportKind::Info,
                 text: text.to_owned(),
                 for_person: false,
+                choices: Vec::new(),
+                document: None,
             })
             .expect("the report is accepted")
     }
@@ -733,6 +735,8 @@ async fn sc_005_twenty_entries_to_agents_that_do_not_run_are_refused_and_no_agen
                     kind: ReportKind::Info,
                     text: "done".to_owned(),
                     for_person: false,
+                    choices: Vec::new(),
+                    document: None,
                 })
                 .expect_err("a report to a parent that does not run is refused")
                 .to_string()

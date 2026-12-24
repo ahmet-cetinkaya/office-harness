@@ -10,8 +10,9 @@ use crate::commands::send_directive::{DirectivePorts, REPORT_SHARE};
 use crate::common::interfaces::{HoldStore, TreeExclusion, TreeSnapshot};
 use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{
-    Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveWriter, HoldClock,
-    HoldJournal, HoldNotifier, RateLimitSource, Readiness, Receiving, WaitCause,
+    DeliveredReport, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveWriter,
+    HoldClock, HoldJournal, HoldNotifier, KeptDocument, PersonReport, RateLimitSource, Readiness,
+    Receiving, WaitCause,
 };
 
 const CEO: u128 = 1;
@@ -113,11 +114,16 @@ struct Targets {
     asleep: Mutex<Option<AgentId>>,
     busy: Mutex<bool>,
     gone: Mutex<bool>,
+    temp: Mutex<Option<AgentId>>,
     /// What `receiving` answers; `None` answers from `is_running`.
     receiving: Mutex<Option<Receiving>>,
 }
 
 impl DirectiveTarget for Targets {
+    fn is_temp(&self, agent_id: AgentId) -> bool {
+        *locked(&self.temp) == Some(agent_id)
+    }
+
     fn is_running(&self, agent_id: AgentId) -> Result<bool, String> {
         Ok(*locked(&self.stopped) != Some(agent_id))
     }
@@ -172,6 +178,7 @@ enum Entry {
 /// Records every port call a test reads back.
 #[derive(Default)]
 struct Recorder {
+    refuses_document: Mutex<Option<String>>,
     entries: Mutex<Vec<Entry>>,
     delivered: Mutex<Vec<(AgentId, ReportKind, String)>>,
     typed: Mutex<Vec<(AgentId, String)>>,
@@ -203,8 +210,20 @@ impl ReportJournal for Recorder {
 }
 
 impl PersonReports for Recorder {
-    fn deliver(&self, sender: AgentId, kind: ReportKind, text: &str) {
-        locked(&self.delivered).push((sender, kind, text.to_owned()));
+    fn deliver(&self, report: &PersonReport<'_>) -> Result<DeliveredReport, String> {
+        if let Some(reason) = locked(&self.refuses_document).clone() {
+            return Err(reason);
+        }
+        locked(&self.delivered).push((report.sender, report.kind, report.text.to_owned()));
+        Ok(DeliveredReport {
+            choices: report.choices.to_vec(),
+            document: report.document.map(|path| KeptDocument {
+                name: path.to_owned(),
+                size: 3,
+                fingerprint: "abc".to_owned(),
+                copied_at: Timestamp::from_unix_millis(NOW_MILLIS),
+            }),
+        })
     }
 }
 
@@ -381,6 +400,8 @@ fn report(sender: u128, text: &str, for_person: bool) -> Report {
         kind: ReportKind::Question,
         text: text.to_owned(),
         for_person,
+        choices: Vec::new(),
+        document: None,
     }
 }
 
@@ -402,7 +423,7 @@ fn the_ceo_reaches_the_person_with_the_text_in_visible_form() {
         .handler
         .handle(&report(CEO, "pick\nA \u{1b}[31m or \u{202e}B", false));
 
-    assert_eq!(delivery, Ok(ReportDelivery::NeedsYou));
+    assert_eq!(delivery, Ok(ReportDelivery::NeedsYou(None)));
     let visible = "pick␊A ␛[31m or \\u202EB".to_owned();
     assert_eq!(
         *locked(&harness.recorder.delivered),
@@ -424,7 +445,7 @@ fn a_member_reaches_the_person_when_it_asks_for_the_person() {
 
     let delivery = harness.handler.handle(&report(MEMBER, "a key?", true));
 
-    assert_eq!(delivery, Ok(ReportDelivery::NeedsYou));
+    assert_eq!(delivery, Ok(ReportDelivery::NeedsYou(None)));
     assert_eq!(locked(&harness.recorder.delivered).len(), 1);
     assert!(locked(&harness.recorder.typed).is_empty());
 }
@@ -554,7 +575,7 @@ fn a_no_room_refusal_takes_no_slot_of_the_reports_limit() {
 
     let for_person = harness.handler.handle(&report(last_member, "help", true));
 
-    assert_eq!(for_person, Ok(ReportDelivery::NeedsYou));
+    assert_eq!(for_person, Ok(ReportDelivery::NeedsYou(None)));
 }
 
 #[test]
@@ -727,7 +748,7 @@ fn a_blank_or_long_report_is_refused_and_takes_no_limit_slot() {
     for _ in 0..RateLimits::default().report {
         assert_eq!(
             harness.handler.handle(&report(CEO, "ok", false)),
-            Ok(ReportDelivery::NeedsYou)
+            Ok(ReportDelivery::NeedsYou(None))
         );
     }
 }
@@ -827,4 +848,99 @@ fn a_refused_report_is_journaled_in_visible_form() {
         *locked(&harness.recorder.refused_texts),
         vec!["\\u202Eevil ␛[2J".to_owned()]
     );
+}
+
+fn report_with_document(sender: u128, for_person: bool) -> Report {
+    Report {
+        choices: vec!["Keep".to_owned(), "Remove".to_owned()],
+        document: Some("plan.md".to_owned()),
+        ..report(sender, "keep?", for_person)
+    }
+}
+
+#[test]
+fn a_report_for_the_person_tells_the_kept_document_and_records_it_first() {
+    let harness = harness();
+
+    let delivery = harness
+        .handler
+        .handle(&report_with_document(MEMBER, true))
+        .expect("accepted");
+
+    let ReportDelivery::NeedsYou(Some(document)) = delivery else {
+        panic!("no document: {delivery:?}");
+    };
+    assert_eq!(document.name, "plan.md");
+    assert_eq!(
+        *locked(&harness.recorder.entries),
+        vec![Entry::Accepted {
+            sender: id(MEMBER),
+            receiver: id(MEMBER),
+            text: "[document plan.md, 3 bytes, abc] [2 choices] question: keep? \
+                   | choices: Keep; Remove"
+                .to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn a_document_or_a_choice_for_a_parent_is_refused_before_the_person_hears() {
+    let harness = harness();
+    let only_choices = Report {
+        document: None,
+        ..report_with_document(MEMBER, false)
+    };
+
+    for refused in [report_with_document(MEMBER, false), only_choices] {
+        assert_eq!(
+            harness.handler.handle(&refused),
+            Err(HierarchyApplicationError::Refused(
+                FOR_PERSON_ONLY.to_owned()
+            ))
+        );
+    }
+
+    assert!(locked(&harness.recorder.typed).is_empty());
+    assert_eq!(refusal_reasons(&harness.recorder), [FOR_PERSON_ONLY; 2]);
+}
+
+#[test]
+fn the_done_report_of_a_temp_takes_no_document_and_an_info_report_does() {
+    let harness = harness();
+    *locked(&harness.targets.temp) = Some(id(MEMBER));
+    let with_kind = |kind| Report {
+        kind,
+        ..report_with_document(MEMBER, true)
+    };
+
+    assert_eq!(
+        harness.handler.handle(&with_kind(ReportKind::Done)),
+        Err(HierarchyApplicationError::Refused(
+            NOT_WITH_THE_END.to_owned()
+        ))
+    );
+    assert!(harness.handler.handle(&with_kind(ReportKind::Info)).is_ok());
+}
+
+#[test]
+fn a_refused_document_uses_no_slot_and_is_recorded() {
+    let harness = harness();
+    *locked(&harness.recorder.refuses_document) = Some("the document is empty".to_owned());
+    for _ in 0..20 {
+        assert_eq!(
+            harness.handler.handle(&report_with_document(MEMBER, true)),
+            Err(HierarchyApplicationError::Refused(
+                "the document is empty".to_owned()
+            ))
+        );
+    }
+    *locked(&harness.recorder.refuses_document) = None;
+
+    assert!(
+        harness
+            .handler
+            .handle(&report_with_document(MEMBER, true))
+            .is_ok()
+    );
+    assert_eq!(refusal_reasons(&harness.recorder).len(), 20);
 }

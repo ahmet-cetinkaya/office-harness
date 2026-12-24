@@ -13,6 +13,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
+use super::agent_call::{CHOICES_FIELD, DOCUMENT_FIELD};
 use super::agent_call::{
     DEFINITION_UPDATE, KEEP_AWAKE_FIELD, KEEP_AWAKE_PERSON_ONLY, MAX_REFUSAL_TEXT_CHARS,
     journal_refusal, refuse_archived_target, refuse_outside_subtree, smuggled_field, target_of,
@@ -164,14 +165,14 @@ async fn check_caller(
     }
     // An own command or folder is the one change of the agent itself that
     // the person may accept; a persona has no such change.
-    if target == caller_id
-        && request.kind == DEFINITION_UPDATE
-        && let Some(change) = own_change_named(request)
-    {
-        if let Some(refusal) = secret_holder_refusal(state, caller_id, request, target).await {
-            return Err(refusal);
+    if target == caller_id && request.kind == DEFINITION_UPDATE {
+        let plain = without_attachments(request);
+        if let Some(change) = own_change_named(&plain) {
+            if let Some(refusal) = secret_holder_refusal(state, caller_id, &plain, target).await {
+                return Err(refusal);
+            }
+            return Err(request_own_change(state, caller_id, request, &change, &rows).await);
         }
-        return Err(request_own_change(state, caller_id, request, &change, &rows).await);
     }
     // The agent itself is no descendant of itself, so its own definition is
     // refused here too.
@@ -183,6 +184,15 @@ async fn check_caller(
         rows,
         asker_name: caller.map_or_default(|caller| caller.name),
     })
+}
+
+/// The request without the fields of a confirmation item (0107), which the
+/// definition rules do not take.
+fn without_attachments(request: &Request) -> Request {
+    let mut plain = request.clone();
+    plain.fields.remove(DOCUMENT_FIELD);
+    plain.fields.remove(CHOICES_FIELD);
+    plain
 }
 
 /// The refusal of an `agent.create` that holds a persona while the switch is

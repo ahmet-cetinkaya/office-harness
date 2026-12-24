@@ -41,6 +41,7 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::ServerLog;
+use crate::bridges::DocumentIntake;
 
 /// What every connection needs; cloned for each of them.
 #[derive(Clone)]
@@ -111,6 +112,8 @@ pub struct ServerState {
     /// The user's `temp.*` requests, and the ender that the done report of a
     /// temp calls (0020). The agent connection never routes requests to it.
     pub temps: TempGateway,
+    /// Takes the documents of confirmed requests (0107).
+    pub documents: Arc<DocumentIntake>,
     /// The user's `schedule.*` requests (0025). The agent connection never
     /// routes requests to it; the agent-call gateway refuses them.
     pub schedules: ScheduleGateway,

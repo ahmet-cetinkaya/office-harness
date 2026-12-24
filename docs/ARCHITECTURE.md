@@ -511,7 +511,8 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
     ├── server.log           # the server log
     ├── secrets.key          # store key file, only where the OS keyring is not used (secret)
     ├── secret-office-id     # names this office in the keyring (secret)
-    └── output/<session>.log # capped recent output (terminal)
+    ├── output/<session>.log # capped recent output (terminal)
+    └── documents/<id>       # kept documents of Needs you items (notification)
 ```
 
 - **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`; script 0002 adds the project, the assignee, the changer, and the revision) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.

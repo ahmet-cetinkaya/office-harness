@@ -15,4 +15,5 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0006_notification_agent_optional.sql"),
     include_str!("0007_needs_you_answer.sql"),
     include_str!("0008_confirmations.sql"),
+    include_str!("0009_needs_you_documents.sql"),
 ];

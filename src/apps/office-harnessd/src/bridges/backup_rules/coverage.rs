@@ -430,9 +430,12 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
     ("secret-office-id", SECRET_FILE),
     ("secrets.key", SECRET_FILE),
     ("output", OFFICE_FILE),
+    ("documents", OFFICE_FILE),
     (
         "private",
-        Coverage::NotCarried("holds the database, the token, the keys, the log, and the output"),
+        Coverage::NotCarried(
+            "holds the database, the token, the keys, the log, the output, and the documents",
+        ),
     ),
     (
         "MOVED-private-files.txt",

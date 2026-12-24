@@ -15,7 +15,8 @@ use notification_application::commands::create_notification::{
 use notification_application::commands::needs_you::NeedsYouClearReason;
 use notification_application::common::errors::NotificationApplicationError;
 use notification_domain::{
-    AttentionEvent, AttentionKind, ItemReport, Notification, NotificationEvent, NotificationId,
+    AttentionEvent, AttentionKind, ItemDocument, ItemReport, Notification, NotificationEvent,
+    NotificationId,
 };
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::events::TerminalEvent;
@@ -34,6 +35,15 @@ use crate::server::EventHub;
 /// the person hears of the outcome and not of each end (0088/FR-005).
 pub trait RetriedEnds: Send + Sync {
     fn is_retried(&self, agent_id: AgentId) -> bool;
+}
+
+/// A report for the person as the item keeps it.
+#[derive(Debug, Clone)]
+pub struct NewReport<'a> {
+    pub kind: &'a str,
+    pub text: String,
+    pub choices: Vec<String>,
+    pub document: Option<ItemDocument>,
 }
 
 /// Turns the office's agent status events and the terminals' bells into
@@ -532,18 +542,31 @@ impl NotificationBridge {
 
     /// Records a report for the person (0015/FR-007): a `report`
     /// notification naming the kind, coalesced while one is unread, and the
-    /// report on the agent's item. `text` is already in visible form.
-    pub fn record_report(&self, agent_id: AgentId, kind: &str, text: String) {
+    /// report on the agent's item. `text` is already in visible form. True
+    /// when the item is stored.
+    #[must_use]
+    pub fn record_report(&self, agent_id: AgentId, report: NewReport<'_>) -> bool {
+        let NewReport {
+            kind,
+            text,
+            choices,
+            document,
+        } = report;
+        let mut is_stored = false;
         self.notify_then_queue(
             agent_id,
             NotificationEvent::Report,
             Some(kind.to_owned()),
             |at, origin, announce_created| {
-                let report = ItemReport::new(kind.to_owned(), text, at);
-                self.needs_you
-                    .record_report(agent_id, report, origin, announce_created);
+                let mut report = ItemReport::new(kind.to_owned(), text, at);
+                report.choices = choices;
+                report.document = document;
+                is_stored =
+                    self.needs_you
+                        .record_report(agent_id, report, origin, announce_created);
             },
         );
+        is_stored
     }
 
     fn record(
