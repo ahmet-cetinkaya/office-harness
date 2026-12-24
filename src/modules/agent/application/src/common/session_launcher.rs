@@ -18,7 +18,8 @@ use crate::common::action_journal::ActionJournal;
 use crate::common::briefing_gifts::BriefingGifts;
 use crate::common::briefing_option::BriefingOption;
 use crate::common::briefing_start::{
-    BriefingStart, ContinuedSession, PlannedBriefing, StartFacts, plan_briefing,
+    BriefingStart, CLAUDE_SNAPSHOT_VERSION, ContinuedSession, PlannedBriefing, StartFacts,
+    plan_briefing,
 };
 use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
@@ -30,15 +31,15 @@ use crate::common::hook_options_gate::{
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters, Clock,
     ContinueNames, FailureReporter, InstructionsStart, Presence, PresenceQuery, ProjectStore,
-    SessionKeys, SessionPresence, SessionStore, SessionTracking, SettingsStore,
+    RunVariables, SessionKeys, SessionPresence, SessionStore, SessionTracking, SettingsStore,
     StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    BriefingSource, ChangeNote, GivenBriefing, PrepareLaunch, PreparedLaunch, SessionCommand,
-    SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace, TrackedSession,
-    TrackingRequest,
+    BriefingSource, ChangeNote, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
+    SessionCommand, SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace,
+    TrackedSession, TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -311,8 +312,16 @@ enum Readiness {
     CannotContinue(String),
 }
 
+/// What is known of a start before its command is built.
+struct LaunchChecks {
+    decision: VersionDecision,
+    /// Why the start passes no instructions file, when its writing failed.
+    file_refusal: Option<&'static str>,
+}
+
 struct Prepared {
     folder: PathBuf,
+    decision: VersionDecision,
     launch: PreparedLaunch,
     command: SessionCommand,
     /// What the command adds to the environment of this run alone
@@ -561,7 +570,7 @@ impl SessionLauncher {
                 session_id: SessionId::generate(),
                 status_hooks: StatusHooksRequest::Unsupported,
                 wants_name_option: false,
-                wants_snapshot_option: false,
+                setting_version: None,
             })
             .map_err(host_failure)?;
         Ok(TitlePlace {
@@ -695,6 +704,12 @@ impl SessionLauncher {
             sign_in_note,
             ..
         } = prepared;
+        let readiness = match readiness {
+            Readiness::Ready(launch) => {
+                self.with_written_instructions(agent, &additions, session_id, kind, *launch)?
+            }
+            other => other,
+        };
         let launch = match readiness {
             Readiness::Ready(launch) => *launch,
             Readiness::CannotContinue(reason) => return Err(cannot_continue(&reason)),
@@ -829,12 +844,47 @@ impl SessionLauncher {
         if let (VersionDecision::General(reason), LaunchKind::Continue { .. }) = (&decision, kind) {
             return Ok(Readiness::CannotContinue(reason.clone()));
         }
-        match self.build_launch(agent, folder, additions, session_id, kind, decision) {
-            Ok(prepared) => Ok(Readiness::Ready(Box::new(prepared))),
-            Err(PrepareError::NotStartable(text)) => Ok(Readiness::NotStartable(text)),
-            Err(PrepareError::CannotContinue(reason)) => Ok(Readiness::CannotContinue(reason)),
-            Err(PrepareError::Refused(error)) => Err(error),
+        let checks = LaunchChecks {
+            decision,
+            file_refusal: None,
+        };
+        let built = self.build_launch(agent, folder, additions, session_id, kind, checks);
+        readiness_of(built)
+    }
+
+    /// Writes the instructions file of a start that passes one. A start whose
+    /// file cannot be written is built once more for the next briefing way
+    /// (0106/FR-002).
+    fn with_written_instructions(
+        &self,
+        agent: &Agent,
+        additions: &OfficeAdditions,
+        session_id: SessionId,
+        kind: &LaunchKind<'_>,
+        launch: Prepared,
+    ) -> Result<Readiness, ApplicationError> {
+        let Some(text) = &launch.briefing.instructions else {
+            return Ok(Readiness::Ready(Box::new(launch)));
+        };
+        if self
+            .terminals
+            .write_instructions(agent.id, session_id, text)
+            .is_ok()
+        {
+            return Ok(Readiness::Ready(Box::new(launch)));
         }
+        let checks = LaunchChecks {
+            decision: launch.decision,
+            file_refusal: Some(INSTRUCTIONS_FILE_NOT_WRITTEN),
+        };
+        let folder = &launch.folder;
+        let built = self
+            .build_launch(agent, folder, additions, session_id, kind, checks)
+            .map(|mut rebuilt| {
+                rebuilt.command.note = rebuilt.command.note.or(launch.command.note);
+                rebuilt
+            });
+        readiness_of(built)
     }
 
     fn build_launch(
@@ -844,19 +894,21 @@ impl SessionLauncher {
         additions: &OfficeAdditions,
         session_id: SessionId,
         kind: &LaunchKind<'_>,
-        decision: VersionDecision,
+        checks: LaunchChecks,
     ) -> Result<Prepared, PrepareError> {
         let (program, fixed_arguments) =
             split_command(&agent.command).map_err(PrepareError::Refused)?;
         let own_adapter =
             adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?;
-        let (adapter, version, general_reason) = match decision {
+        let (adapter, version, general_reason) = match checks.decision.clone() {
             VersionDecision::Supported(version) => (Arc::clone(&own_adapter), version, None),
             VersionDecision::General(reason) => (self.adapters.general(), None, Some(reason)),
         };
         let name = self.name_at_start(&*adapter, kind);
         let user_arguments = [fixed_arguments.as_slice(), additions.flags()].concat();
         let are_start_instructions_refused = self.briefing_option.is_refused(agent.id);
+        let setting_version = setting_version_of(&program, &user_arguments, &*own_adapter)
+            .filter(|_| !are_start_instructions_refused);
         let mut launch = self
             .terminals
             .prepare(&PrepareLaunch {
@@ -874,27 +926,13 @@ impl SessionLauncher {
                     additions,
                 ),
                 wants_name_option: name.is_some(),
-                wants_snapshot_option: briefing_kind(&program) == Some(BriefingKind::Claude)
-                    && !are_start_instructions_refused
-                    && !passes_snapshot_option(&user_arguments),
+                setting_version,
             })
             .map_err(|error| match error {
                 TerminalHostError::Failed(text) => PrepareError::NotStartable(text),
                 other => PrepareError::Refused(host_failure(other)),
             })?;
-        let run_variables = adapter
-            .run_variables(&fixed_arguments, &launch.environment)
-            .map_err(PrepareError::NotStartable)?;
-        let proposed_cli_session_id = match kind {
-            LaunchKind::TaskSession {
-                cli_session_id: Some(cli_session_id),
-                ..
-            } => (*cli_session_id).to_owned(),
-            _ => draw_unused_cli_session_id(&*self.sessions, session_id.to_string(), || {
-                SessionId::generate().to_string()
-            })
-            .map_err(|error| PrepareError::Refused(error.into()))?,
-        };
+        let proposed_cli_session_id = self.proposed_cli_session_id(session_id, kind)?;
         let is_task_session = matches!(kind, LaunchKind::TaskSession { .. });
         let briefing = plan_briefing(
             &*self.briefings,
@@ -904,16 +942,20 @@ impl SessionLauncher {
                 user_arguments: &user_arguments,
                 is_batch_script: launch.is_batch_script,
                 are_start_instructions_refused,
-                adapter_refusal: own_adapter.start_instructions_refusal(&InstructionsStart {
-                    arguments: &user_arguments,
-                    working_folder: folder,
-                    environment: &launch.environment,
-                    version,
+                adapter_refusal: checks.file_refusal.or_else(|| {
+                    own_adapter.start_instructions_refusal(&InstructionsStart {
+                        arguments: &user_arguments,
+                        working_folder: folder,
+                        environment: &launch.environment,
+                        instructions_file: &launch.instructions_file,
+                        version: version.or(setting_version.filter(|_| launch.takes_setting)),
+                    })
                 }),
-                takes_snapshot_option: launch.takes_snapshot_option,
+                takes_snapshot_option: launch.takes_setting,
                 continued: self.continued_session(agent, kind),
             },
         );
+        let run_variables = run_variables_of(&*adapter, &fixed_arguments, &launch, &briefing)?;
         let mut plan = SessionPlan {
             fixed_arguments: &fixed_arguments,
             flags: additions.flags(),
@@ -939,6 +981,7 @@ impl SessionLauncher {
         }
         Ok(Prepared {
             folder: folder.to_path_buf(),
+            decision: checks.decision,
             named_at_start: command.names_session,
             launch,
             command,
@@ -947,6 +990,25 @@ impl SessionLauncher {
             general_reason,
             briefing,
         })
+    }
+
+    /// The id that the start proposes to the CLI: the one of a task session
+    /// that is reopened, else one that no session has.
+    fn proposed_cli_session_id(
+        &self,
+        session_id: SessionId,
+        kind: &LaunchKind<'_>,
+    ) -> Result<String, PrepareError> {
+        match kind {
+            LaunchKind::TaskSession {
+                cli_session_id: Some(cli_session_id),
+                ..
+            } => Ok((*cli_session_id).to_owned()),
+            _ => draw_unused_cli_session_id(&*self.sessions, session_id.to_string(), || {
+                SessionId::generate().to_string()
+            })
+            .map_err(|error| PrepareError::Refused(error.into())),
+        }
     }
 
     /// What the start asks of the host for the status hooks. A CLI with run
@@ -1034,7 +1096,8 @@ impl SessionLauncher {
         prepared: &Prepared,
         tracking: Option<Box<dyn SessionTracking>>,
     ) -> Result<StartOutcome, ApplicationError> {
-        self.insert_session(agent, &session)?;
+        self.insert_session(agent, &session)
+            .inspect_err(|_| self.terminals.remove_instructions(session.agent_id))?;
         let started = self.terminals.start(&StartTerminal {
             agent_id: agent.id,
             session_id: session.id,
@@ -1066,7 +1129,7 @@ impl SessionLauncher {
             self.briefing_gifts
                 .keep_start(self.given_row(agent.id, planned));
         }
-        let setting_names = prepared.briefing.setting_names;
+        let setting_names = setting_names_of(prepared);
         if !setting_names.is_empty() {
             self.briefing_option
                 .record_passed(agent.id, session.id, setting_names);
@@ -1495,6 +1558,47 @@ fn definition_moved(agent: &Agent) -> ApplicationError {
     ))
 }
 
+/// What the command and the briefing of a start add to its environment.
+fn run_variables_of(
+    adapter: &dyn CliAdapter,
+    fixed_arguments: &[String],
+    launch: &PreparedLaunch,
+    briefing: &BriefingStart,
+) -> Result<Vec<(String, String)>, PrepareError> {
+    let instructions_file = briefing
+        .instructions
+        .as_ref()
+        .map(|_| launch.instructions_file.as_path());
+    adapter
+        .run_variables(&RunVariables {
+            fixed_arguments,
+            environment: &launch.environment,
+            instructions_file,
+        })
+        .map_err(PrepareError::NotStartable)
+}
+
+/// How the CLI names the settings that carried the briefing of the start: the
+/// name of the instructions file when it passed one, because no other word is
+/// the setting's alone.
+fn setting_names_of(prepared: &Prepared) -> Vec<String> {
+    let file_name = prepared
+        .briefing
+        .instructions
+        .as_ref()
+        .and_then(|_| prepared.launch.instructions_file.file_name())
+        .map(|name| name.to_string_lossy().into_owned());
+    match file_name {
+        Some(name) => vec![name],
+        None => prepared
+            .briefing
+            .setting_names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect(),
+    }
+}
+
 /// `environment` with `variables` in place of the ones of the same name.
 fn with_variables(
     environment: &[(String, String)],
@@ -1509,6 +1613,28 @@ fn with_variables(
         .collect()
 }
 
+/// The lowest version that takes a setting which a start of `program` would
+/// pass for its briefing; `None` when no such setting needs a check here.
+fn setting_version_of(
+    program: &str,
+    user_arguments: &[String],
+    adapter: &dyn CliAdapter,
+) -> Option<CliVersion> {
+    if briefing_kind(program) == Some(BriefingKind::Claude) {
+        return (!passes_snapshot_option(user_arguments)).then_some(CLAUDE_SNAPSHOT_VERSION);
+    }
+    adapter.instructions_version()
+}
+
+fn readiness_of(built: Result<Prepared, PrepareError>) -> Result<Readiness, ApplicationError> {
+    match built {
+        Ok(prepared) => Ok(Readiness::Ready(Box::new(prepared))),
+        Err(PrepareError::NotStartable(text)) => Ok(Readiness::NotStartable(text)),
+        Err(PrepareError::CannotContinue(reason)) => Ok(Readiness::CannotContinue(reason)),
+        Err(PrepareError::Refused(error)) => Err(error),
+    }
+}
+
 enum PrepareError {
     /// The program cannot start: the agent fails, and the request succeeds.
     NotStartable(String),
@@ -1518,6 +1644,9 @@ enum PrepareError {
     /// The request is refused and nothing changes.
     Refused(ApplicationError),
 }
+
+/// Why the briefing goes the next way when its file cannot be written.
+const INSTRUCTIONS_FILE_NOT_WRITTEN: &str = "The office could not write the instructions file";
 
 /// The note that tells the host why a session gets no office settings file
 /// of its own (0024/FR-004): the agent's command or its office additions

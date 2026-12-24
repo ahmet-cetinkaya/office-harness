@@ -502,6 +502,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 ├── server.json              # port, pid, protocol, version, start nonce
 ├── server.lock              # held while the server runs
 ├── hooks/                   # office settings files of claude sessions, one for each session
+├── instructions/            # briefing of each running opencode session; a hidden session sees its own only
 ├── attachments/             # files attached to cards, each under its own id (board)
 ├── bin/                     # copies of the server for the start at login
 ├── worktrees/               # own git worktrees of agents (agent)

@@ -48,6 +48,7 @@ mod runs {
     use std::time::Duration;
 
     use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
+    use agent_application::common::briefing_text_gate::BriefingTextGate;
     use agent_application::common::errors::PortError;
     use agent_application::common::interfaces::{AgentStore, SessionStore};
     use agent_domain::entities::{Agent, Session};
@@ -304,6 +305,11 @@ mod runs {
             hooks,
             hook_launch: crate::bridges::StatusHookLaunch::for_tests(
                 log_folder.path().join("hooks"),
+                log.clone(),
+            ),
+            instructions: crate::bridges::InstructionsFiles::new(
+                log_folder.path().join("instructions"),
+                BriefingTextGate::new(Arc::new(kernel::NoRedaction)),
                 log,
             ),
             program_status: Arc::new(Followed::default()),

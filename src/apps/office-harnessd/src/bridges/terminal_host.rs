@@ -4,12 +4,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use access_application::common::interfaces::AgentCallStore;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::errors::TerminalHostError;
 use agent_application::common::interfaces::TerminalHost;
 use agent_application::common::models::{
     PrepareLaunch, PreparedLaunch, StartTerminal, StatusHookStyle,
 };
 use agent_domain::services::program_stem;
+use agent_domain::value_objects::SessionId;
 use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
@@ -19,6 +21,7 @@ use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
 use super::hook_sessions::{HelperAsks, HookSessions, SessionStart, StatusChannel};
+use super::instructions_files::InstructionsFiles;
 use super::pending_retries::{PendingRetries, SpawnedRun};
 use super::person_input::PersonInput;
 use super::program_status_plan::{
@@ -61,6 +64,8 @@ pub struct TerminalHostBridge {
     /// Makes the secret, and for `claude` the settings file, of each session
     /// with status hooks, and takes them back at its end (0024, 0057).
     hook_launch: StatusHookLaunch,
+    /// The file of each session that takes its briefing from one (0106).
+    instructions: InstructionsFiles,
     confinement: Arc<SessionConfinement>,
     /// The runs with the status options, the stop marks, and the starts
     /// that wait for their retry without the options (0057 D11).
@@ -74,6 +79,9 @@ pub struct AgentCalls {
     pub helper: CallHelper,
     /// The secrets and settings files of the status hooks (0024, 0057).
     pub hook_launch: StatusHookLaunch,
+    pub instructions: InstructionsFiles,
+    /// The gate of the briefing texts, which `instructions` holds too.
+    pub briefing_texts: BriefingTextGate,
     /// The shim that hides the private files from a session (0080).
     pub confinement: Arc<SessionConfinement>,
 }
@@ -110,6 +118,7 @@ impl TerminalHostBridge {
             sign_in_watch: None,
             hook_sessions: HookSessions::default(),
             hook_launch: agent_calls.hook_launch,
+            instructions: agent_calls.instructions,
             confinement: agent_calls.confinement,
             pending_retries: PendingRetries::default(),
         }
@@ -185,10 +194,10 @@ impl TerminalHost for TerminalHostBridge {
             && self
                 .hook_launch
                 .takes_name_option(&program, &prepared.environment);
-        let takes_snapshot_option = request.wants_snapshot_option
-            && self
-                .hook_launch
-                .takes_snapshot_option(&program, &prepared.environment);
+        let takes_setting = request.setting_version.is_some_and(|minimum| {
+            self.hook_launch
+                .version_at_least(&program, &prepared.environment, minimum)
+        });
         Ok(PreparedLaunch {
             is_batch_script: is_batch_script(&program),
             program,
@@ -196,7 +205,8 @@ impl TerminalHost for TerminalHostBridge {
             hook_arguments: hooks.arguments,
             hook_note: Some(hooks.note),
             takes_name_option,
-            takes_snapshot_option,
+            takes_setting,
+            instructions_file: self.instructions.path_of(&request.session_id.to_string()),
         })
     }
 
@@ -222,7 +232,59 @@ impl TerminalHost for TerminalHostBridge {
         }
     }
 
+    fn write_instructions(
+        &self,
+        agent_id: AgentId,
+        session_id: SessionId,
+        text: &str,
+    ) -> Result<(), TerminalHostError> {
+        self.instructions
+            .write(agent_id, &session_id.to_string(), text)
+            .map_err(|error| failed(&error))
+    }
+
+    fn remove_instructions(&self, agent_id: AgentId) {
+        self.instructions.end(agent_id);
+    }
+
     fn start(&self, request: &StartTerminal) -> Result<(), TerminalHostError> {
+        self.start_session(request)
+            .inspect_err(|_| self.instructions.end(request.agent_id))
+    }
+
+    fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalHostError> {
+        // Every stop passes here, so the exit of the run it ends is never
+        // taken for a start that `codex` refused (0057 D11).
+        if let Some(run) = self.runtime.current_run(agent_id) {
+            self.pending_retries.mark_stop(agent_id, run);
+        }
+        self.runtime
+            .stop(agent_id, grace)
+            .map_err(|error| match error {
+                TerminalRuntimeError::NotRunning(_) => TerminalHostError::NotRunning,
+                other => TerminalHostError::Failed(other.to_string()),
+            })
+    }
+
+    fn take_pending_retry(&self, agent_id: AgentId) -> bool {
+        self.pending_retries.take(agent_id).is_some()
+    }
+}
+
+/// What the spawn of one session gets of the office settings file (0024).
+struct SpawnHooks {
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
+    /// The reason that the hook state starts with.
+    reason: Option<String>,
+    /// Where the reports of the run come from.
+    channel: StatusChannel,
+    /// The run got the status options on its command line.
+    has_run_options: bool,
+}
+
+impl TerminalHostBridge {
+    fn start_session(&self, request: &StartTerminal) -> Result<(), TerminalHostError> {
         let size = TerminalSize::new(DEFAULT_COLUMNS, DEFAULT_ROWS).map_err(|e| failed(&e))?;
         // The session's output file is named by its id.
         let output_key =
@@ -245,6 +307,9 @@ impl TerminalHost for TerminalHostBridge {
             &request.session_id.to_string(),
             &request.program,
             hooks.arguments,
+            self.instructions
+                .file_of_start(request.agent_id, &request.session_id.to_string())
+                .as_deref(),
         );
         self.launcher
             .spawn_prepared(SpawnRequest {
@@ -315,38 +380,6 @@ impl TerminalHost for TerminalHostBridge {
         Ok(())
     }
 
-    fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalHostError> {
-        // Every stop passes here, so the exit of the run it ends is never
-        // taken for a start that `codex` refused (0057 D11).
-        if let Some(run) = self.runtime.current_run(agent_id) {
-            self.pending_retries.mark_stop(agent_id, run);
-        }
-        self.runtime
-            .stop(agent_id, grace)
-            .map_err(|error| match error {
-                TerminalRuntimeError::NotRunning(_) => TerminalHostError::NotRunning,
-                other => TerminalHostError::Failed(other.to_string()),
-            })
-    }
-
-    fn take_pending_retry(&self, agent_id: AgentId) -> bool {
-        self.pending_retries.take(agent_id).is_some()
-    }
-}
-
-/// What the spawn of one session gets of the office settings file (0024).
-struct SpawnHooks {
-    arguments: Vec<String>,
-    environment: Vec<(String, String)>,
-    /// The reason that the hook state starts with.
-    reason: Option<String>,
-    /// Where the reports of the run come from.
-    channel: StatusChannel,
-    /// The run got the status options on its command line.
-    has_run_options: bool,
-}
-
-impl TerminalHostBridge {
     /// Types the startup prompt: a Pi agent waits for its questions to be
     /// answered (0053 D9), every other agent pastes at the first output.
     fn type_startup_prompt(

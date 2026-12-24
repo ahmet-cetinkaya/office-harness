@@ -4,10 +4,13 @@ use super::*;
 
 #[test]
 fn the_first_version_in_a_text_is_read() {
-    assert_eq!(parse_version("2.1.322 (Claude Code)"), Some([2, 1, 322]));
+    assert_eq!(
+        parse_version("2.1.322 (Claude Code)"),
+        Some(CliVersion::new(2, 1, 322))
+    );
     assert_eq!(
         parse_version("claude version v10.20.30-beta"),
-        Some([10, 20, 30])
+        Some(CliVersion::new(10, 20, 30))
     );
     assert_eq!(parse_version("no version here"), None);
     assert_eq!(parse_version("1.2"), None);
@@ -17,9 +20,9 @@ fn the_first_version_in_a_text_is_read() {
 
 #[test]
 fn a_version_below_the_minimum_does_not_support_hooks() {
-    assert!([2, 1, 294] < MIN_HOOK_VERSION);
-    assert!([2, 1, 295] >= MIN_HOOK_VERSION);
-    assert!([3, 0, 0] >= MIN_HOOK_VERSION);
+    assert!(CliVersion::new(2, 1, 294) < MIN_HOOK_VERSION);
+    assert!(CliVersion::new(2, 1, 295) >= MIN_HOOK_VERSION);
+    assert!(CliVersion::new(3, 0, 0) >= MIN_HOOK_VERSION);
     assert!(MIN_NAME_VERSION <= MIN_HOOK_VERSION);
 }
 

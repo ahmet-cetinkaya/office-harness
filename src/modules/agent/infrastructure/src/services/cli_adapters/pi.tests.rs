@@ -286,6 +286,7 @@ fn instructions_refusal(
             ("HOME".to_owned(), home.display().to_string()),
             ("USERPROFILE".to_owned(), home.display().to_string()),
         ],
+        instructions_file: Path::new("/instructions/s.md"),
         version,
     })
 }

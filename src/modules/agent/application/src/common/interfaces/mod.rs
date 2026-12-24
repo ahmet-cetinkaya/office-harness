@@ -40,7 +40,7 @@ pub use briefing::{
 };
 pub use ceo_guide_store::CeoGuideStore;
 pub use check_host::CheckHost;
-pub use cli_adapter::{CliAdapter, CliAdapters, InstructionsStart, SessionTracking};
+pub use cli_adapter::{CliAdapter, CliAdapters, InstructionsStart, RunVariables, SessionTracking};
 pub use clock::Clock;
 pub use continue_names::{ContinueNames, LateContinueNames};
 pub use failure_reporter::FailureReporter;

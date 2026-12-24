@@ -13,7 +13,7 @@ use crate::common::models::GivenBriefing;
 struct PassedSetting {
     session: SessionId,
     /// How the CLI names the settings that it was passed.
-    names: &'static [&'static str],
+    names: Vec<String>,
 }
 
 /// A briefing that a start passed as start instructions, and that the CLI may
@@ -45,12 +45,7 @@ pub struct BriefingOption {
 }
 
 impl BriefingOption {
-    pub(crate) fn record_passed(
-        &self,
-        agent_id: AgentId,
-        session: SessionId,
-        names: &'static [&'static str],
-    ) {
+    pub(crate) fn record_passed(&self, agent_id: AgentId, session: SessionId, names: Vec<String>) {
         self.state()
             .passed
             .insert(agent_id, PassedSetting { session, names });
@@ -59,16 +54,12 @@ impl BriefingOption {
     /// How the CLI names the settings that carried the briefing into
     /// `session`; `None` when that start passed none.
     #[must_use]
-    pub fn setting_names_of(
-        &self,
-        agent_id: AgentId,
-        session: SessionId,
-    ) -> Option<&'static [&'static str]> {
+    pub fn setting_names_of(&self, agent_id: AgentId, session: SessionId) -> Option<Vec<String>> {
         self.state()
             .passed
             .get(&agent_id)
             .filter(|passed| passed.session == session)
-            .map(|passed| passed.names)
+            .map(|passed| passed.names.clone())
     }
 
     /// The agent's CLI refused the setting, so its briefing was not given.

@@ -322,7 +322,7 @@ fn no_briefing_for_command(command: &AgentCommand) -> Option<BriefingView> {
     if kind.is_some() {
         return None;
     }
-    let choice = choose_way(kind, &[], false);
+    let choice = choose_way(kind, &[], false, None);
     Some(BriefingView {
         state: BriefingState::NoBriefing,
         text: String::new(),

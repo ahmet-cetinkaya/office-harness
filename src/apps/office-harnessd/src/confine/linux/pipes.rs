@@ -8,20 +8,21 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, fcntl};
 use nix::unistd::{close, read};
 
 use crate::confine::cause::Cause;
+use crate::confine::cover::Cover;
 
 /// The byte of a check that passed.
 pub const CHECK_PASSED: u8 = 0;
 /// The byte that lets the first process go on.
 const RELEASE: u8 = 1;
-/// Ends each path of a release; no path holds it.
-const PATH_END: u8 = 0;
+/// Ends each field of a release; no path holds it.
+const FIELD_END: u8 = 0;
 
 const OWN_DESCRIPTORS: &str = "/proc/self/fd";
 
@@ -87,41 +88,47 @@ pub fn read_verdict(end: OwnedFd) -> Result<(), Cause> {
     }
 }
 
-/// Lets the first process go on and tells it the paths to check: each path
-/// ended by a zero byte, then the release byte. They travel here, not on
+/// Lets the first process go on and tells it the covers to check: the path
+/// of each and the name of the file it shows (empty for none), each ended by
+/// a zero byte, then the release byte. They travel here, not on
 /// its command line, which is readable inside the session.
 ///
 /// # Errors
 /// `Unexpected` when the first process cannot be told.
-pub fn send_release(mut pipe: File, covered: &[PathBuf]) -> Result<(), Cause> {
+pub fn send_release(mut pipe: File, covers: &[Cover]) -> Result<(), Cause> {
     let mut message = Vec::new();
-    for path in covered {
-        message.extend_from_slice(path.as_os_str().as_bytes());
-        message.push(PATH_END);
+    for cover in covers {
+        let own_file = cover.own_file.as_deref().unwrap_or_default();
+        for field in [cover.path.as_os_str(), own_file] {
+            message.extend_from_slice(field.as_bytes());
+            message.push(FIELD_END);
+        }
     }
     message.push(RELEASE);
     pipe.write_all(&message).map_err(|_| Cause::Unexpected)
 }
 
-/// The paths of the release on an end that the process got by its number,
+/// The covers of the release on an end that the process got by its number,
 /// or `None` when the stage ended before it sent the release. The end is
 /// closed after.
 #[must_use]
-pub fn read_release(descriptor: i32) -> Option<Vec<PathBuf>> {
+pub fn read_release(descriptor: i32) -> Option<Vec<Cover>> {
     let message = read_to_end(descriptor);
     let _ = close(descriptor);
-    let paths = message?;
-    let paths = paths.strip_suffix(&[RELEASE])?;
-    let paths = paths.strip_suffix(&[PATH_END]).unwrap_or(paths);
-    if paths.is_empty() {
-        return Some(Vec::new());
+    let message = message?;
+    let mut fields = message
+        .strip_suffix(&[RELEASE])?
+        .split_inclusive(|byte| *byte == FIELD_END)
+        .map(|field| OsStr::from_bytes(field.strip_suffix(&[FIELD_END]).unwrap_or(field)));
+    let mut covers = Vec::new();
+    while let Some(path) = fields.next() {
+        let own_file = fields.next()?;
+        covers.push(Cover {
+            path: path.into(),
+            own_file: (!own_file.is_empty()).then(|| own_file.to_owned()),
+        });
     }
-    Some(
-        paths
-            .split(|byte| *byte == PATH_END)
-            .map(|path| PathBuf::from(OsStr::from_bytes(path)))
-            .collect(),
-    )
+    Some(covers)
 }
 
 fn read_to_end(descriptor: i32) -> Option<Vec<u8>> {

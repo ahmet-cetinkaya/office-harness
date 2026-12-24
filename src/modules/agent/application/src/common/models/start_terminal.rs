@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use agent_domain::value_objects::SessionId;
 use kernel::AgentId;
 
-use super::SignIn;
+use super::{CliVersion, SignIn};
 
 /// How a CLI takes the office's status hooks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,10 +49,9 @@ pub struct PrepareLaunch {
     /// The start would pass the session name as a start option, so the host
     /// checks that the CLI version takes one (0052 D2).
     pub wants_name_option: bool,
-    /// The start would pass the option that makes a continued session take
-    /// new start instructions, so the host checks that the CLI version takes
-    /// it (0106/FR-003).
-    pub wants_snapshot_option: bool,
+    /// The lowest version that takes a setting which the start would pass, so
+    /// the host checks that the CLI is not older (0106/FR-003).
+    pub setting_version: Option<CliVersion>,
 }
 
 /// The program found on the login `PATH`, and the complete environment the
@@ -73,9 +72,12 @@ pub struct PreparedLaunch {
     /// The CLI version takes the session name as a start option; false when
     /// the start did not ask (0052 D2).
     pub takes_name_option: bool,
-    /// The CLI version takes the option of `wants_snapshot_option`; false
-    /// when the start did not ask.
-    pub takes_snapshot_option: bool,
+    /// The CLI answered `PrepareLaunch::setting_version` or a later version;
+    /// false when the start did not ask.
+    pub takes_setting: bool,
+    /// Where the instructions file of the session goes, for a CLI that takes
+    /// its start instructions from one (0106/FR-002).
+    pub instructions_file: PathBuf,
 }
 
 /// What the terminal host needs to start one session. The host adds the size.

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
@@ -49,9 +50,10 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
-    DocumentIntake, GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge,
-    RedactingActionLog, SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch,
-    StoredTextsBridge, SystemClock, helper_launch, status_options_offer,
+    DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge, NotificationBridge,
+    ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge, SessionConfinement,
+    StatusHookFiles, StatusHookLaunch, StoredTextsBridge, SystemClock, helper_launch,
+    status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -106,6 +108,8 @@ pub struct Services {
     /// Makes and ends the secrets, and the settings files of `claude`
     /// sessions, of the status hooks (0024, 0057).
     pub hook_launch: StatusHookLaunch,
+    /// The instructions files of the running sessions (0106/FR-002).
+    pub instructions: InstructionsFiles,
     /// What each running session got: hidden from the private files or
     /// not (0080).
     pub confinement: Arc<SessionConfinement>,
@@ -217,6 +221,12 @@ pub fn start_with(
         log.clone(),
         status_options.unwrap_or_else(status_options_offer),
     );
+    let briefing_texts = BriefingTextGate::new(Arc::clone(&terminal.redactor));
+    let instructions = InstructionsFiles::new(
+        config.instructions_folder_path(),
+        briefing_texts.clone(),
+        log.clone(),
+    );
     let server_program = std::env::current_exe().map_err(StartupError::ServerPath)?;
     let confinement = Arc::new(SessionConfinement::new(ConfinementParts {
         server_program: session_shim.unwrap_or_else(|| {
@@ -227,6 +237,7 @@ pub fn start_with(
         }),
         data_folder: config.data_folder.clone(),
         hooks_folder: config.hooks_folder_path(),
+        instructions_folder: config.instructions_folder_path(),
         layout: config.layout,
         runtime: Arc::clone(&terminal.runtime),
         record: RecordActionHandler::new(Arc::new(RedactingActionLog::new(
@@ -241,6 +252,7 @@ pub fn start_with(
     // Set once here; the slot is empty until now.
     let _ = confinement_slot.set(Arc::clone(&confinement));
     hook_launch.sweep_stale();
+    instructions.sweep_stale();
     confinement.sweep_stale();
     let agent_calls = AgentCalls {
         store: access.agent_calls.clone(),
@@ -249,6 +261,8 @@ pub fn start_with(
             server_file: config.server_file_path().display().to_string(),
         },
         hook_launch: hook_launch.clone(),
+        instructions: instructions.clone(),
+        briefing_texts: briefing_texts.clone(),
         confinement: Arc::clone(&confinement),
     };
     let agent = build_agent_services(
@@ -349,7 +363,7 @@ pub fn start_with(
         Arc::clone(&agent_bridge_store),
         redactor,
         Arc::new(StoredTextsBridge::new(
-            agent.briefing_texts.clone(),
+            (briefing_texts, instructions.clone()),
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
@@ -412,6 +426,7 @@ pub fn start_with(
         orphan_sweep,
         session_processes,
         hook_launch,
+        instructions,
         confinement,
         hook_reports: None,
     };
