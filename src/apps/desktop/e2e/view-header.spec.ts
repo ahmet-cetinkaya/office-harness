@@ -22,6 +22,9 @@ const VIEWS = [
 ];
 const WIDE = { width: 1280, height: 800 };
 const NARROW = { width: 420, height: 800 };
+// A scroll stops at a whole pixel and the layout does not, so with some fonts
+// a control ends a part of a pixel above the end of the header.
+const SCROLL_ROUNDING_PX = 1;
 const OFFICE = company({ teamSizes: [3], looseAgents: 1 });
 
 interface HeaderBox {
@@ -110,7 +113,7 @@ test("the header stays while the view scrolls and hides no focused control", asy
     .evaluate((area) => area.scrollTo(0, area.scrollHeight));
   expect(await headerOf(page, "Settings")).toMatchObject({ top: 0 });
 
-  const hiddenControls = await settings.evaluate((view) => {
+  const hiddenControls = await settings.evaluate((view, rounding) => {
     const header = view.querySelector("[data-view-header]") as HTMLElement;
     const controls = [
       ...view.querySelectorAll<HTMLElement>("button:enabled, select, textarea"),
@@ -120,9 +123,9 @@ test("the header stays while the view scrolls and hides no focused control", asy
       .filter((control) => {
         control.focus();
         const headerEnd = header.getBoundingClientRect().bottom;
-        return control.getBoundingClientRect().top < headerEnd;
+        return control.getBoundingClientRect().top <= headerEnd - rounding;
       })
       .map((control) => control.textContent?.trim());
-  });
+  }, SCROLL_ROUNDING_PX);
   expect(hiddenControls).toEqual([]);
 });

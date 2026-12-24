@@ -538,3 +538,24 @@ test("SC-001: a file tab moves among the file tabs only (0082/FR-008)", async ({
   expect(await fileNames()).toEqual(["big.log", "Ada files", "image.bin"]);
   expect(await viewTabNames(page)).toEqual(viewNames);
 });
+
+test("the shown tab is whole in a strip that overflows, with its close control", async ({
+  page,
+}) => {
+  await page.setViewportSize(NARROW);
+  await openWindow(page, OFFICE);
+
+  for (const name of ALL_VIEWS) {
+    await openView(page, new RegExp(`^${name}`));
+    await expect(viewTabButton(page, name)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(async () => {
+      const shown = (await viewTab(page, name).boundingBox())!;
+      const box = (await strip(page).boundingBox())!;
+      expect(shown.x).toBeGreaterThanOrEqual(box.x);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(box.x + box.width);
+    }).toPass({ timeout: 2_000 });
+  }
+});
