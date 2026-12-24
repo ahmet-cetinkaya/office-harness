@@ -28,6 +28,7 @@ const ERROR_LINE: &str = "Error loading config.toml: invalid hooks";
 const BRIEFING_KEY: &str = "developer_instructions";
 const BRIEFING_KEY_ERROR: &str =
     "Error: unknown configuration field developer_instructions for -c/--config.";
+const BRIEFING_GIVEN: &str = "briefing_given";
 const BRIEFING_START: &str = "You are Ana,";
 const NOT_ACCEPTED: &str = "codex did not accept the status options";
 const OFFICE_ONLY_RETRY: &str = "agent.retry_start is made by the office only";
@@ -270,6 +271,15 @@ async fn a_retried_run_that_lives_on_keeps_the_options_off_that_release() {
     client.start(&agent).await;
     run_at(&office, 1).await;
     tokio::time::sleep(RETRY_WINDOW + Duration::from_secs(1)).await;
+    client.wait_for_given_briefing(&agent).await;
+    let entries = client
+        .ask("agent.actions", json!({"agent_id": agent}))
+        .await;
+    let given = entries["result"].as_array().expect("entries");
+    let given = given
+        .iter()
+        .filter(|entry| entry["action"] == BRIEFING_GIVEN);
+    assert_eq!(given.count(), 1, "one entry for both runs: {entries}");
     client.ask("agent.stop", json!({"agent_id": agent})).await;
     client.wait_for_status(&agent, "stopped").await;
     office

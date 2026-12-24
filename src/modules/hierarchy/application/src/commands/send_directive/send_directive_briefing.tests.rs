@@ -811,3 +811,29 @@ fn a_session_whose_briefing_could_not_be_built_gets_it_when_a_build_works() {
         Some(&StartHolds::Nothing)
     );
 }
+
+/// The row of an earlier session with the same text says nothing about a
+/// session that never got it.
+#[test]
+fn a_start_text_whose_typing_failed_is_typed_again_although_an_earlier_session_got_it() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    texts.set_given(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    harness
+        .handler
+        .briefing_session_started(family.member, StartHolds::Nothing);
+    *locked(&harness.writer.failing) = Some(family.member);
+    harness
+        .handler
+        .push_briefing_update_first(family.member, batch_start());
+    harness.deliver_all();
+    assert!(!harness.handler.holds_given_briefing(family.member));
+    *locked(&harness.writer.failing) = None;
+
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+
+    assert_eq!(locked(&texts.recorded).clone(), vec![FIRST.to_owned()]);
+    assert!(harness.handler.holds_given_briefing(family.member));
+}

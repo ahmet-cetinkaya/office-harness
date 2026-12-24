@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use agent_application::commands::resume_agent::{ContinueRefusal, ResumeAgentHandler};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_gifts::BriefingGifts;
 use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::errors::ApplicationError;
 use agent_application::common::interfaces::{AgentStore, Clock};
@@ -993,6 +994,7 @@ pub struct BriefingTextsBridge {
     clock: Arc<dyn Clock>,
     recorder: ActionJournal,
     alerts: StorageAlerts,
+    gifts: BriefingGifts,
 }
 
 impl BriefingTextsBridge {
@@ -1003,6 +1005,7 @@ impl BriefingTextsBridge {
         clock: Arc<dyn Clock>,
         recorder: ActionJournal,
         alerts: StorageAlerts,
+        gifts: BriefingGifts,
     ) -> Self {
         Self {
             briefing,
@@ -1010,6 +1013,7 @@ impl BriefingTextsBridge {
             clock,
             recorder,
             alerts,
+            gifts,
         }
     }
 }
@@ -1064,6 +1068,7 @@ impl BriefingTextsBridge {
             cut_parts: current.cut_parts,
             parts: current.parts,
             note: None,
+            has_typed_text: true,
         }
     }
 }
@@ -1144,6 +1149,8 @@ impl BriefingTexts for BriefingTextsBridge {
         briefing: BriefingText,
         start: Option<&StartBriefing>,
     ) {
+        // A run that took a paste took its start instructions too.
+        self.gifts.settle(agent_id);
         let given = self.typed_row(agent_id, briefing, start);
         if let Err(error) = self.briefing.record_given(&given) {
             self.report_storage(&error);

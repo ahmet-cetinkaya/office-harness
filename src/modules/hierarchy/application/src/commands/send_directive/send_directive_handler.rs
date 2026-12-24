@@ -1865,6 +1865,13 @@ impl SendDirectiveHandler {
         self.unqueued_starts().remove(&target);
     }
 
+    /// Whether the given briefing of `target` reached the session that runs
+    /// now. Without it, the row tells of an earlier session (0068/FR-005).
+    #[must_use]
+    pub fn holds_given_briefing(&self, target: AgentId) -> bool {
+        self.session_holds(target) == StartHolds::Given
+    }
+
     /// What the session of `target` holds. One that started before the server
     /// did not outlive it, so an agent without an entry holds the given one.
     fn session_holds(&self, target: AgentId) -> StartHolds {
@@ -2170,7 +2177,8 @@ impl SendDirectiveHandler {
             .settled_briefings()
             .get(&target)
             .is_some_and(|text| *text == briefing.text);
-        let is_given = given.as_deref() == Some(briefing.text.as_str());
+        let is_given =
+            self.holds_given_briefing(target) && given.as_deref() == Some(briefing.text.as_str());
         if start.is_none() && (is_settled || is_given) {
             self.drop_briefing_update(head);
             return;

@@ -744,3 +744,47 @@ fn an_office_from_before_keep_awake_keeps_every_agent_with_the_switch_on() {
         .expect("rows");
     assert_eq!(rows, 0, "the state goes with its agent");
 }
+
+/// A row from before the change note may have lost that its session holds a
+/// typed text, so it counts as one that does (0106/FR-001).
+#[test]
+fn a_given_briefing_from_before_the_change_note_counts_as_typed_into_the_session() {
+    const TYPED_TEXT_VERSION: usize = 23;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..TYPED_TEXT_VERSION - 1],
+        &[],
+    )
+    .expect("the version before");
+    connection
+        .execute_batch(
+            "INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, machine_id, status, created_at)
+             VALUES ('old', 'Ana', 'ana', 'claude', 'm1', 'stopped', 1),
+                    ('new', 'Bo', 'bo', 'claude', 'm1', 'stopped', 1),
+                    ('typed', 'Cem', 'cem', 'claude', 'm1', 'stopped', 1);
+             INSERT INTO agent_given_briefings (agent_id, text, given_at, way, source, parts)
+             VALUES ('old', 'You are Ana.', 5, 'start_instructions', 'session_start', NULL),
+                    ('new', 'You are Bo.', 5, 'start_instructions', 'session_start', '[]'),
+                    ('typed', 'You are Cem.', 5, 'typed', 'session_start', '[]');",
+        )
+        .expect("rows before");
+
+    run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    let holds_typed_text = |agent: &str| -> bool {
+        connection
+            .query_row(
+                "SELECT has_typed_text FROM agent_given_briefings WHERE agent_id = ?1",
+                [agent],
+                |row| row.get(0),
+            )
+            .expect("row")
+    };
+    assert_eq!(
+        ["old", "new", "typed"].map(holds_typed_text),
+        [true, false, true]
+    );
+}

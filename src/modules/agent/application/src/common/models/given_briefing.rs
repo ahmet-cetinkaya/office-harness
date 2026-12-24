@@ -45,6 +45,9 @@ pub struct GivenBriefing {
     pub parts: Vec<BriefingPart>,
     /// The last change note of the session, since its last whole briefing.
     pub note: Option<ChangeNote>,
+    /// The session also holds a text of the office that was typed or passed
+    /// as its prompt, which new start instructions would contradict.
+    pub has_typed_text: bool,
 }
 
 /// A change note that reached an agent (0106/FR-001).
@@ -91,6 +94,7 @@ impl GivenBriefing {
             cut_parts: current.cut_parts,
             parts: current.parts,
             note: Some(note),
+            has_typed_text: true,
             ..self
         }
     }

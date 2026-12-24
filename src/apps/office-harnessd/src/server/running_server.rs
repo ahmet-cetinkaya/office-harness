@@ -138,6 +138,7 @@ fn spawn_terminal_bridges(
             stopping: Arc::clone(&services.agent.stopping),
             person_input: services.terminal.person_input.clone(),
         }),
+        briefing_gifts: Some(services.agent.sign_in_checks.briefing_gifts().clone()),
     }
     .spawn(services.terminal.events.subscribe());
     services

@@ -49,6 +49,10 @@ pub struct PrepareLaunch {
     /// The start would pass the session name as a start option, so the host
     /// checks that the CLI version takes one (0052 D2).
     pub wants_name_option: bool,
+    /// The start would pass the option that makes a continued session take
+    /// new start instructions, so the host checks that the CLI version takes
+    /// it (0106/FR-003).
+    pub wants_snapshot_option: bool,
 }
 
 /// The program found on the login `PATH`, and the complete environment the
@@ -69,6 +73,9 @@ pub struct PreparedLaunch {
     /// The CLI version takes the session name as a start option; false when
     /// the start did not ask (0052 D2).
     pub takes_name_option: bool,
+    /// The CLI version takes the option of `wants_snapshot_option`; false
+    /// when the start did not ask.
+    pub takes_snapshot_option: bool,
 }
 
 /// What the terminal host needs to start one session. The host adds the size.

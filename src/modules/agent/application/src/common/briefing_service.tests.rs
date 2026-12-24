@@ -87,6 +87,7 @@ impl Fixture {
             cut_parts,
             parts: Vec::new(),
             note: None,
+            has_typed_text: false,
         };
         self.service.record_given(&given).expect("record");
         given
@@ -372,4 +373,43 @@ fn a_secret_deleted_between_the_read_and_the_build_does_not_show_its_value() {
 
     assert!(current.text.contains("Use [secret API_KEY]."));
     assert!(!format!("{current:?}{who:?}").contains(VALUE));
+}
+
+struct SessionThatHolds(bool);
+
+impl SessionBriefings for SessionThatHolds {
+    fn holds_given(&self, _agent_id: AgentId) -> bool {
+        self.0
+    }
+}
+
+#[test]
+fn a_briefing_that_only_an_earlier_session_got_does_not_show_as_given() {
+    for (holds, state) in [
+        (true, BriefingState::Briefed),
+        (false, BriefingState::NeverBriefed),
+    ] {
+        let fixture = Fixture::new();
+        fixture.give_current();
+        fixture
+            .service
+            .clone()
+            .connect_sessions(Arc::new(SessionThatHolds(holds)));
+
+        let view = fixture.view(true);
+
+        assert_eq!(view.state, state);
+        assert_eq!(view.given_at.is_some(), holds);
+    }
+}
+
+#[test]
+fn a_program_without_a_briefing_keeps_its_reason_whatever_the_session_got() {
+    let fixture = Fixture::new();
+    fixture.give(String::new(), BriefingWay::None, Vec::new());
+    fixture
+        .service
+        .connect_sessions(Arc::new(SessionThatHolds(false)));
+
+    assert_eq!(fixture.view(true).state, BriefingState::NoBriefing);
 }

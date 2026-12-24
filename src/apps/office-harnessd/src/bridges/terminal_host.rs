@@ -185,6 +185,10 @@ impl TerminalHost for TerminalHostBridge {
             && self
                 .hook_launch
                 .takes_name_option(&program, &prepared.environment);
+        let takes_snapshot_option = request.wants_snapshot_option
+            && self
+                .hook_launch
+                .takes_snapshot_option(&program, &prepared.environment);
         Ok(PreparedLaunch {
             is_batch_script: is_batch_script(&program),
             program,
@@ -192,6 +196,7 @@ impl TerminalHost for TerminalHostBridge {
             hook_arguments: hooks.arguments,
             hook_note: Some(hooks.note),
             takes_name_option,
+            takes_snapshot_option,
         })
     }
 
