@@ -48,11 +48,14 @@ fn a_launcher_gets_the_environment_of_the_person() {
 
     open_from_app_image(vec![launcher_in_the_app_image(&seen)], &changes()).expect("opened");
 
+    // The shell names its folder by the real path.
+    let home = std::env::home_dir().expect("home folder");
+    let home = home.canonicalize().expect("real home folder");
     assert_eq!(
         std::fs::read_to_string(seen).expect("the launcher ran"),
         format!(
             "lib=[/opt/ana/lib] theme=[] own=[of the person] folder=[{}]\n",
-            std::env::home_dir().expect("home folder").display()
+            home.display()
         )
     );
 }
