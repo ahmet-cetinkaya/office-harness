@@ -649,7 +649,7 @@ The window has four regions: the navigation, the middle region, the agent region
 - **`commands.rs` and `channels.rs`:** the Tauri commands that the webview calls, and the channels for events and terminal frames.
 - **`template_files.rs`:** saves and opens template files through the dialog plugin.
 - **`office_files.rs` and `office_transfer.rs` (0061):** the save and open dialogs of the office file, the chunked transfer, and the joined preview and result pages. The export file is created owner-only before its first byte (`private-fs::create_new_private_file`), written beside the target, and renamed over it; a target inside the data folder is refused.
-- **`system_programs.rs`:** starts the default browser, mail, and PDF program and the code editor. From an AppImage they start without the variables of the AppImage (`shared/app-image`).
+- **`system_programs.rs`:** starts the default browser, mail, and PDF program and the code editor. From an AppImage they, and the sidecar that changes the login item with `systemctl`, start without the variables of the AppImage (`shared/app-image`).
 - **`window_close.rs` (0104):** holds a close of the app window while the page reports unsaved text, and lets the next close through when the page shows no question within 3 seconds. The page owns the question (`modules/board/services/app-window-close.ts`).
 - **Capabilities** grant the webview only the commands and channels that it uses. A strict content security policy applies, and the webview renders no raw HTML.
 
