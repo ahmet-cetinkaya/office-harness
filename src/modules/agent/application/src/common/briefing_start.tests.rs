@@ -66,6 +66,7 @@ fn plan_with(
         user_arguments: &user_arguments,
         is_batch_script: false,
         are_start_instructions_refused: false,
+        adapter_refusal: None,
         takes_snapshot_option: true,
         continued: None,
     };
@@ -282,6 +283,7 @@ fn a_cli_that_refused_the_start_instructions_gets_the_briefing_through_the_queue
     for (program, setting) in [
         ("codex", "developer_instructions"),
         ("claude", "append-system-prompt"),
+        ("pi", "append-system-prompt"),
     ] {
         for continued in [None, Some(continuing(true))] {
             let passed = plan(&case, program, &[], false, continued);
@@ -420,4 +422,75 @@ fn a_continued_first_prompt_session_gets_only_what_changed_and_the_row_keeps_the
     let kept = start.to_keep.expect("kept");
     assert_eq!(kept.text, current);
     assert_eq!(kept.note.as_deref(), Some(start.arguments[1].as_str()));
+}
+
+#[test]
+fn a_continued_pi_session_takes_a_changed_briefing_and_gets_it_typed_only_after_a_typed_text() {
+    for has_typed_text in [false, true] {
+        let case = case();
+        let mut row = given_row(&case, "an older text", BriefingWay::StartInstructions);
+        row.has_typed_text = has_typed_text;
+        case.office.briefings.put_given(row);
+
+        let start = plan(&case, "pi", &[], false, Some(continuing(true)));
+
+        assert_eq!(start.arguments, ["--append-system-prompt", TEXT]);
+        assert_eq!(start.to_queue.is_some(), has_typed_text);
+        assert_eq!(start.to_keep.is_none(), has_typed_text);
+    }
+}
+
+#[test]
+fn a_start_that_the_adapter_refuses_the_instructions_for_types_the_briefing_and_says_why() {
+    let case = case();
+
+    let start = plan_with(&case, "pi", &[], |facts| {
+        facts.adapter_refusal = Some("a reason of the adapter");
+    });
+
+    assert!(start.arguments.is_empty() && start.to_keep.is_none());
+    assert!(start.setting_names.is_empty(), "no setting was passed");
+    let queued = start.to_queue.expect("queued");
+    assert_eq!(queued.way, BriefingWay::Typed);
+    assert_eq!(queued.reason.as_deref(), Some("a reason of the adapter"));
+}
+
+/// `pi` keeps nothing of the option in its session, so a continued session
+/// without the option has lost what the option gave.
+#[test]
+fn a_continued_pi_that_no_longer_takes_the_option_gets_an_unchanged_briefing_typed() {
+    for (has_typed_text, holds) in [(false, SessionHolds::Nothing), (true, SessionHolds::Other)] {
+        let case = case();
+        let mut row = given_row(&case, TEXT, BriefingWay::StartInstructions);
+        row.has_typed_text = has_typed_text;
+        case.office.briefings.put_given(row);
+        let without_option = |facts: &mut StartFacts<'_>| {
+            facts.adapter_refusal = Some("a reason of the adapter");
+            facts.continued = Some(continuing(true));
+        };
+
+        let lost = plan_with(&case, "pi", &[], without_option);
+        assert_eq!(lost.to_queue.expect("queued").text, TEXT);
+        assert_eq!(lost.holds, holds);
+
+        given_before(&case, TEXT, BriefingWay::Typed);
+        let typed_before = plan_with(&case, "pi", &[], without_option);
+        assert_eq!(typed_before.to_queue, None);
+    }
+}
+
+#[test]
+fn a_continued_pi_whose_briefing_cannot_be_built_holds_none_of_the_earlier_instructions() {
+    let case = case();
+    let broken = Case {
+        office: Office::new(),
+        agent: case.agent.clone(),
+        _folder: TempDir::new().expect("folder"),
+    };
+    given_before(&broken, TEXT, BriefingWay::StartInstructions);
+
+    let start = plan(&broken, "pi", &[], false, Some(continuing(true)));
+
+    assert!(start.is_unbuilt);
+    assert_eq!(start.holds, SessionHolds::Nothing);
 }

@@ -22,6 +22,7 @@ const OWN_SNAPSHOT_OPTION: &str =
     "The agent's command already says what a continued session does with its instructions";
 const CODEX_REFUSED: &str = "codex did not accept the start instructions";
 const CLAUDE_REFUSED: &str = "claude did not accept the start instructions";
+const PI_REFUSED: &str = "pi did not accept the start instructions";
 
 /// What a session start does about the briefing (0068 D2, D3), decided
 /// before the spawn and carried out after it.
@@ -91,6 +92,8 @@ pub struct StartFacts<'a> {
     /// The CLI ended an earlier start of the agent because of its start
     /// instructions.
     pub are_start_instructions_refused: bool,
+    /// Why the CLI cannot take start instructions at this start.
+    pub adapter_refusal: Option<&'static str>,
     /// The version of `claude` takes the option that makes a continued
     /// session take new start instructions.
     pub takes_snapshot_option: bool,
@@ -135,7 +138,11 @@ pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Brief
         Err(reason) => {
             briefings.record_failure(facts.agent.id, reason);
             BriefingStart {
-                holds: session_holds(facts.continued, given_before(briefings, facts).as_ref()),
+                holds: holds_without_instructions(
+                    kind,
+                    facts.continued,
+                    given_before(briefings, facts).as_ref(),
+                ),
                 is_unbuilt: true,
                 ..BriefingStart::default()
             }
@@ -144,19 +151,23 @@ pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Brief
 }
 
 /// The way of `choose_way`, or the queue when the CLI refused the start
-/// instructions.
+/// instructions or cannot take them at this start.
 fn choose_accepted_way(kind: Option<BriefingKind>, facts: &StartFacts<'_>) -> WayChoice {
     let choice = choose_way(kind, facts.user_arguments, facts.is_batch_script);
-    if facts.are_start_instructions_refused && choice.way == BriefingWay::StartInstructions {
-        return WayChoice {
-            way: BriefingWay::Typed,
-            reason: Some(match kind {
-                Some(BriefingKind::Claude) => CLAUDE_REFUSED,
-                _ => CODEX_REFUSED,
-            }),
-        };
+    if choice.way != BriefingWay::StartInstructions {
+        return choice;
     }
-    choice
+    let refused = facts.are_start_instructions_refused.then_some(match kind {
+        Some(BriefingKind::Claude) => CLAUDE_REFUSED,
+        Some(BriefingKind::Pi) => PI_REFUSED,
+        _ => CODEX_REFUSED,
+    });
+    refused
+        .or(facts.adapter_refusal)
+        .map_or(choice, |reason| WayChoice {
+            way: BriefingWay::Typed,
+            reason: Some(reason),
+        })
 }
 
 /// The current briefing and, for a continued session, the given one.
@@ -197,6 +208,24 @@ fn session_holds(
     }
 }
 
+/// As [`session_holds`], for a start that passes no start instructions. `pi`
+/// stores none of them in its session, so what an earlier run passed is gone.
+fn holds_without_instructions(
+    kind: BriefingKind,
+    continued: Option<ContinuedSession>,
+    given: Option<&GivenBriefing>,
+) -> SessionHolds {
+    let holds = session_holds(continued, given);
+    let is_lost = kind == BriefingKind::Pi
+        && holds == SessionHolds::Given
+        && given.is_some_and(|given| given.way == BriefingWay::StartInstructions);
+    match (is_lost, holds_typed_text(continued, given)) {
+        (false, _) => holds,
+        (true, true) => SessionHolds::Other,
+        (true, false) => SessionHolds::Nothing,
+    }
+}
+
 /// Whether the session that the start continues got a text of the office by
 /// typing. Only the row of the agent's latest session tells.
 fn holds_typed_text(continued: Option<ContinuedSession>, given: Option<&GivenBriefing>) -> bool {
@@ -204,21 +233,17 @@ fn holds_typed_text(continued: Option<ContinuedSession>, given: Option<&GivenBri
         && given.is_some_and(|given| given.has_typed_text)
 }
 
-/// Why a start leaves out the option that makes a continued session take its
-/// instructions; `None` for a start that passes it. A CLI without such an
-/// option keeps the instructions of its first start.
-fn reason_without_snapshot_option(
-    kind: BriefingKind,
-    facts: &StartFacts<'_>,
-) -> Option<&'static str> {
-    if kind != BriefingKind::Claude {
-        Some(FIRST_START_ONLY)
-    } else if passes_snapshot_option(facts.user_arguments) {
-        Some(OWN_SNAPSHOT_OPTION)
-    } else if facts.takes_snapshot_option {
-        None
-    } else {
-        Some(SNAPSHOT_VERSION_TOO_OLD)
+/// Why the session that the start continues keeps an earlier text, although
+/// the start passes the current one; `None` when it takes the current one.
+fn reason_to_keep_earlier_text(kind: BriefingKind, facts: &StartFacts<'_>) -> Option<&'static str> {
+    match kind {
+        BriefingKind::Pi => None,
+        BriefingKind::Claude if passes_snapshot_option(facts.user_arguments) => {
+            Some(OWN_SNAPSHOT_OPTION)
+        }
+        BriefingKind::Claude if facts.takes_snapshot_option => None,
+        BriefingKind::Claude => Some(SNAPSHOT_VERSION_TOO_OLD),
+        _ => Some(FIRST_START_ONLY),
     }
 }
 
@@ -229,7 +254,11 @@ fn plan_way(
     current: Briefing,
     given: Option<&GivenBriefing>,
 ) -> BriefingStart {
-    let holds = session_holds(facts.continued, given);
+    let holds = if choice.way == BriefingWay::StartInstructions {
+        session_holds(facts.continued, given)
+    } else {
+        holds_without_instructions(kind, facts.continued, given)
+    };
     let told = telling(&current, holds.holding(given));
     let is_given = told == Telling::Nothing;
     // A continued session that the briefing already reached needs nothing
@@ -281,8 +310,8 @@ fn start_instructions(
     planned: PlannedBriefing,
     is_given: bool,
 ) -> BriefingStart {
-    let skipped_option = reason_without_snapshot_option(kind, facts);
-    let stale = skipped_option.or(planned.has_typed_text.then_some(EARLIER_TEXT_TYPED));
+    let kept_reason = reason_to_keep_earlier_text(kind, facts);
+    let stale = kept_reason.or(planned.has_typed_text.then_some(EARLIER_TEXT_TYPED));
     let to_queue = stale
         .filter(|_| facts.continued.is_some() && !is_given)
         .map(|reason| PlannedBriefing {
@@ -292,13 +321,13 @@ fn start_instructions(
         });
     let planned = PlannedBriefing {
         note: None,
-        reason: skipped_option
+        reason: kept_reason
             .filter(|_| kind == BriefingKind::Claude)
             .map(str::to_owned),
         ..planned
     };
     let mut start = argument_start(kind, planned, None);
-    if kind == BriefingKind::Claude && skipped_option.is_none() {
+    if kind == BriefingKind::Claude && kept_reason.is_none() {
         start.arguments.extend(snapshot_off_arguments());
     }
     start.setting_names = start_setting_names(kind);

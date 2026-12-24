@@ -29,9 +29,9 @@ use crate::common::hook_options_gate::{
 };
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CliAdapter, CliAdapters, Clock,
-    ContinueNames, FailureReporter, Presence, PresenceQuery, ProjectStore, SessionKeys,
-    SessionPresence, SessionStore, SessionTracking, SettingsStore, StatusCommandRunner,
-    TerminalHost,
+    ContinueNames, FailureReporter, InstructionsStart, Presence, PresenceQuery, ProjectStore,
+    SessionKeys, SessionPresence, SessionStore, SessionTracking, SettingsStore,
+    StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
@@ -524,7 +524,7 @@ impl SessionLauncher {
         let decision = self
             .version_gate
             .decision_for_start(agent, folder, &additions);
-        if !matches!(decision, Ok(VersionDecision::Supported)) {
+        if !matches!(decision, Ok(VersionDecision::Supported(_))) {
             return None;
         }
         let place = self.place_in(agent, folder, &additions).ok()?;
@@ -823,17 +823,13 @@ impl SessionLauncher {
         session_id: SessionId,
         kind: &LaunchKind<'_>,
     ) -> Result<Readiness, ApplicationError> {
-        let general_reason = match self
+        let decision = self
             .version_gate
-            .decision_for_start(agent, folder, additions)?
-        {
-            VersionDecision::Supported => None,
-            VersionDecision::General(reason) => Some(reason),
-        };
-        if let (Some(reason), LaunchKind::Continue { .. }) = (&general_reason, kind) {
+            .decision_for_start(agent, folder, additions)?;
+        if let (VersionDecision::General(reason), LaunchKind::Continue { .. }) = (&decision, kind) {
             return Ok(Readiness::CannotContinue(reason.clone()));
         }
-        match self.build_launch(agent, folder, additions, session_id, kind, general_reason) {
+        match self.build_launch(agent, folder, additions, session_id, kind, decision) {
             Ok(prepared) => Ok(Readiness::Ready(Box::new(prepared))),
             Err(PrepareError::NotStartable(text)) => Ok(Readiness::NotStartable(text)),
             Err(PrepareError::CannotContinue(reason)) => Ok(Readiness::CannotContinue(reason)),
@@ -848,14 +844,15 @@ impl SessionLauncher {
         additions: &OfficeAdditions,
         session_id: SessionId,
         kind: &LaunchKind<'_>,
-        general_reason: Option<String>,
+        decision: VersionDecision,
     ) -> Result<Prepared, PrepareError> {
         let (program, fixed_arguments) =
             split_command(&agent.command).map_err(PrepareError::Refused)?;
-        let adapter = if general_reason.is_some() {
-            self.adapters.general()
-        } else {
-            adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?
+        let own_adapter =
+            adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?;
+        let (adapter, version, general_reason) = match decision {
+            VersionDecision::Supported(version) => (Arc::clone(&own_adapter), version, None),
+            VersionDecision::General(reason) => (self.adapters.general(), None, Some(reason)),
         };
         let name = self.name_at_start(&*adapter, kind);
         let user_arguments = [fixed_arguments.as_slice(), additions.flags()].concat();
@@ -907,6 +904,12 @@ impl SessionLauncher {
                 user_arguments: &user_arguments,
                 is_batch_script: launch.is_batch_script,
                 are_start_instructions_refused,
+                adapter_refusal: own_adapter.start_instructions_refusal(&InstructionsStart {
+                    arguments: &user_arguments,
+                    working_folder: folder,
+                    environment: &launch.environment,
+                    version,
+                }),
                 takes_snapshot_option: launch.takes_snapshot_option,
                 continued: self.continued_session(agent, kind),
             },

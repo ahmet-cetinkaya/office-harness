@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::common::models::{
@@ -23,6 +24,16 @@ pub trait SessionTracking: Send {
     fn appears_at_first_submit(&self) -> bool {
         false
     }
+}
+
+/// A start that would pass the briefing as start instructions.
+pub struct InstructionsStart<'a> {
+    /// The arguments of the person's command and the additions' flags.
+    pub arguments: &'a [String],
+    pub working_folder: &'a Path,
+    pub environment: &'a [(String, String)],
+    /// The version that the check before the start found.
+    pub version: Option<CliVersion>,
 }
 
 /// What one CLI needs to start a new session or to continue one (research
@@ -59,6 +70,12 @@ pub trait CliAdapter: Send + Sync {
     /// Why `continue_session` gives `None` for this command, when the
     /// command itself is the reason (0053 D4). The default has none.
     fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {
+        None
+    }
+
+    /// Why this start cannot take the briefing as start instructions, for a
+    /// reason that only the adapter knows (0106/FR-003). The default has none.
+    fn start_instructions_refusal(&self, _start: &InstructionsStart<'_>) -> Option<&'static str> {
         None
     }
 
