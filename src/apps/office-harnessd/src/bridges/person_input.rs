@@ -22,7 +22,8 @@ pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
 pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 
 /// A line that a person sent to an agent in its terminal, apart from an answer
-/// key at a question of the screen and a command of the program.
+/// key at a question of the screen, a command of the program, and a line whose
+/// text no key showed, such as a choice in a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersonLine {
     /// The person typed it.
@@ -341,7 +342,7 @@ impl PersonInput {
             let is_answer_key = question.is_some();
             match terminal.read_input(&keys, question) {
                 SentLine::WithText => (true, (!is_answer_key).then_some(PersonLine::Own)),
-                SentLine::Command => (true, None),
+                SentLine::Command | SentLine::Unseen => (true, None),
                 SentLine::Empty => (
                     office_text_waited,
                     office_text_waited.then_some(PersonLine::OfOffice),

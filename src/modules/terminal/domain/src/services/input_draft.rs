@@ -28,14 +28,47 @@ enum Escape {
     SingleShift,
 }
 
+/// What the characters that a person typed say about the input line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum LineContent {
+    /// None, or only blanks. The line may still hold something, such as an
+    /// earlier line that an arrow key brought back.
+    #[default]
+    Unseen,
+    /// `/` and what may be the name of a command so far.
+    CommandName,
+    /// A command of the program, past its name.
+    Command,
+    Text,
+}
+
+impl LineContent {
+    fn with(self, character: char) -> Self {
+        let is_blank = character.is_whitespace();
+        match self {
+            Self::Unseen if is_blank => Self::Unseen,
+            Self::Unseen if character == COMMAND_START => Self::CommandName,
+            Self::CommandName if is_blank => Self::Command,
+            // No command has a second `/` in its name: this is a path.
+            Self::CommandName if character == COMMAND_START => Self::Text,
+            Self::Unseen => Self::Text,
+            seen => seen,
+        }
+    }
+}
+
 /// What one input did with the input line: nothing was sent, or Enter sent an
-/// empty line, a command of the program such as `/model`, or a line that may
-/// hold text. Ordered, so that the most an input sent is the one it reports.
+/// empty line, a line whose text no key showed, a command of the program such
+/// as `/model`, or a line with text. Ordered, so that the most an input sent is
+/// the one it reports.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SentLine {
     #[default]
     Nothing,
     Empty,
+    /// Only keys such as an arrow or Escape came before Enter: a choice in a
+    /// menu, or an earlier line.
+    Unseen,
     Command,
     WithText,
 }
@@ -49,8 +82,7 @@ pub enum SentLine {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InputDraft {
     characters: usize,
-    /// The first character of the line started a command of the program.
-    starts_command: bool,
+    content: LineContent,
     in_paste: bool,
     escape: Escape,
     /// How often a key sent or cleared the line.
@@ -90,12 +122,14 @@ impl InputDraft {
     fn line_sent_by(&self, character: char) -> SentLine {
         if self.escape != Escape::None || !self.sends_line(character) {
             SentLine::Nothing
-        } else if self.is_unsent() && self.starts_command {
-            SentLine::Command
-        } else if self.is_unsent() {
-            SentLine::WithText
-        } else {
+        } else if !self.is_unsent() {
             SentLine::Empty
+        } else {
+            match self.content {
+                LineContent::Unseen => SentLine::Unseen,
+                LineContent::CommandName | LineContent::Command => SentLine::Command,
+                LineContent::Text => SentLine::WithText,
+            }
         }
     }
 
@@ -125,13 +159,15 @@ impl InputDraft {
             self.escape = Escape::Started;
         } else if self.sends_or_clears(character) {
             self.characters = 0;
-            self.starts_command = false;
+            self.content = LineContent::default();
             self.line_ends += 1;
         } else if character == BACKSPACE || character == DELETE {
             self.characters = self.characters.saturating_sub(1);
-            self.starts_command &= self.characters > 0;
+            if self.characters == 0 {
+                self.content = LineContent::default();
+            }
         } else if character == '\t' || !character.is_control() || self.in_paste {
-            self.starts_command |= self.characters == 0 && character == COMMAND_START;
+            self.content = self.content.with(character);
             self.characters += 1;
         } else {
             // Another control key, such as a word erase: its effect on the

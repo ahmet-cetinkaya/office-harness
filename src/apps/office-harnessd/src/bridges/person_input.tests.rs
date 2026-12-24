@@ -255,6 +255,31 @@ fn a_command_an_empty_enter_and_a_line_of_the_office_are_no_message() {
     assert_eq!(*lines.lock().expect("lock"), []);
 }
 
+#[test]
+fn a_choice_in_the_menu_of_a_command_is_no_message() {
+    const DOWN: &[u8] = b"\x1b[B";
+    const LONE_ESCAPE: &[u8] = b"\x1b";
+    for key in [DOWN, LONE_ESCAPE] {
+        let (input, lines) = recorded_person_lines();
+
+        for keys in [&b"/model"[..], b"\r", key, b"\r"] {
+            input.stamp(agent(), keys);
+        }
+
+        assert_eq!(*lines.lock().expect("lock"), [], "{key:?}");
+    }
+}
+
+#[test]
+fn a_message_that_starts_with_a_path_is_told() {
+    let (input, lines) = recorded_person_lines();
+
+    input.stamp(agent(), b"/home/me/notes.md");
+    input.stamp(agent(), b"\r");
+
+    assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
+}
+
 mod question_hold {
     use std::thread::sleep;
 

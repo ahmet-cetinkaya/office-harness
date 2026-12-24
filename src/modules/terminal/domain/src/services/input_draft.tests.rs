@@ -37,6 +37,26 @@ fn enter_on_a_command_of_the_program_is_no_line_with_text() {
 }
 
 #[test]
+fn a_command_with_a_path_behind_its_name_is_a_command_and_a_path_is_text() {
+    assert_eq!(sent_by(&[b"/review src/main.rs\r"]), SentLine::Command);
+    assert_eq!(sent_by(&[b"/home/me/notes.md\r"]), SentLine::WithText);
+    assert_eq!(
+        sent_by(&[b"/home/me", b" is the folder\r"]),
+        SentLine::WithText
+    );
+}
+
+#[test]
+fn enter_after_keys_that_show_no_text_is_a_line_with_unseen_text() {
+    let keys: [&[u8]; 5] = [b"\x1b[B", b"\x1bOA", b"\x1b", b"\x17", b"  "];
+    for key in keys {
+        assert_eq!(sent_by(&[key, b"\r"]), SentLine::Unseen, "{key:?}");
+    }
+    assert_eq!(sent_by(&[b"\x1b[A", b" and test it\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"x\x7f\x1b[B", b"\r"]), SentLine::Unseen);
+}
+
+#[test]
 fn enter_inside_a_paste_sends_nothing() {
     assert_eq!(
         sent_by(&[b"\x1b[200~two\rlines\x1b[201~"]),
