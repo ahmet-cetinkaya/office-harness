@@ -109,9 +109,11 @@
 
 <div style:min-height={isFull ? `${placeHeight}px` : null}>
   <!-- One element in both places: a frame that moves in the page loads again.
-    While it is closed it is a part of the detail, not a dialog. -->
+    While it is closed it is a part of the detail, not a dialog. WebKit lets Tab
+    stop at a dialog, which has nothing to do there. -->
   <dialog
     bind:this={area}
+    tabindex="-1"
     role={isFull ? undefined : "group"}
     aria-label={`Document ${fileName}`}
     onkeydown={onAreaKeys}

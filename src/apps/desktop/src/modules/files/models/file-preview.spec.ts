@@ -210,23 +210,21 @@ describe("graphic filters of the file", () => {
       expect(ruleStart).toBeGreaterThan(-1);
       expect(ruleStart).toBe(frameDocument.indexOf("<style>"));
       // Once in the layer, once for a web view without layers.
-      expect(frameDocument.split(";filter:none!important;")).toHaveLength(3);
-      expect(
-        frameDocument.split("backdrop-filter:none!important}"),
-      ).toHaveLength(3);
+      expect(frameDocument.split(/[{}]\*\{-webkit-filter/)).toHaveLength(3);
     }
   });
 
-  test("are switched off in generated content only when the file has a style", () => {
-    const generatedContent = "*,*::before,*::after{";
-    const withoutStyle = "<p>text</p>";
+  test("are switched off in each generated box by a rule of its own when the file has a style", () => {
+    const boxes = ["::before", "::details-content", "::-webkit-slider-thumb"];
 
     for (const toDocument of [htmlPreviewDocument, markdownPreviewDocument]) {
-      expect(toDocument("<STYLE>p{color:red}</STYLE>")).toContain(
-        generatedContent,
-      );
-      expect(toDocument(withoutStyle)).not.toContain(generatedContent);
-      expect(toDocument(withoutStyle)).toContain("@layer office{*{");
+      const withStyle = toDocument("<STYLE>p{color:red}</STYLE>");
+      const withoutStyle = toDocument("<p>text</p>");
+      for (const box of boxes) {
+        // A name that a web view does not know must not end another rule.
+        expect(withStyle.split(`}${box}{-webkit-filter`)).toHaveLength(3);
+        expect(withoutStyle).not.toContain(box);
+      }
     }
   });
 

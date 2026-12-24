@@ -40,9 +40,81 @@ const NO_LOOKUP_META =
 
 const NO_FILTERS =
   "{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
-const OF_ELEMENTS = "*";
-const OF_GENERATED_CONTENT_TOO = "*,*::before,*::after";
 const STYLE_ELEMENT = /<style/i;
+
+/** The boxes that `*` does not reach and that a style element can filter. */
+const GENERATED_BOXES = [
+  "::before",
+  "::after",
+  "::details-content",
+  "::details-content::before",
+  "::details-content::after",
+  "::file-selector-button",
+  "::placeholder",
+  "::backdrop",
+  "::picker-icon",
+  "::checkmark",
+  "::scroll-marker",
+  "::scroll-marker-group",
+  "::scroll-button(*)",
+];
+
+/** The same, inside fields and media players: the names that Chromium and WebKit know. */
+const BOXES_IN_CONTROLS = [
+  "::-webkit-slider-container",
+  "::-webkit-slider-runnable-track",
+  "::-webkit-slider-thumb",
+  "::-webkit-progress-inner-element",
+  "::-webkit-progress-bar",
+  "::-webkit-progress-value",
+  "::-webkit-meter-inner-element",
+  "::-webkit-meter-bar",
+  "::-webkit-meter-optimum-value",
+  "::-webkit-meter-suboptimum-value",
+  "::-webkit-meter-even-less-good-value",
+  "::-webkit-textfield-decoration-container",
+  "::-webkit-search-cancel-button",
+  "::-webkit-search-decoration",
+  "::-webkit-search-results-button",
+  "::-webkit-search-results-decoration",
+  "::-webkit-inner-spin-button",
+  "::-webkit-list-button",
+  "::-webkit-color-swatch-wrapper",
+  "::-webkit-color-swatch",
+  "::-webkit-calendar-picker-indicator",
+  "::-webkit-date-and-time-value",
+  "::-webkit-datetime-edit",
+  "::-webkit-datetime-edit-fields-wrapper",
+  "::-webkit-datetime-edit-text",
+  "::-webkit-datetime-edit-year-field",
+  "::-webkit-datetime-edit-month-field",
+  "::-webkit-datetime-edit-week-field",
+  "::-webkit-datetime-edit-day-field",
+  "::-webkit-datetime-edit-hour-field",
+  "::-webkit-datetime-edit-minute-field",
+  "::-webkit-datetime-edit-second-field",
+  "::-webkit-datetime-edit-millisecond-field",
+  "::-webkit-datetime-edit-ampm-field",
+  "::-webkit-datetime-edit-meridiem-field",
+  "::-webkit-media-controls",
+  "::-webkit-media-controls-enclosure",
+  "::-webkit-media-controls-panel",
+  "::-webkit-media-controls-overlay-enclosure",
+  "::-webkit-media-controls-overlay-play-button",
+  "::-webkit-media-controls-play-button",
+  "::-webkit-media-controls-mute-button",
+  "::-webkit-media-controls-fullscreen-button",
+  "::-webkit-media-controls-toggle-closed-captions-button",
+  "::-webkit-media-controls-current-time-display",
+  "::-webkit-media-controls-time-remaining-display",
+  "::-webkit-media-controls-timeline-container",
+  "::-webkit-media-controls-timeline",
+  "::-webkit-media-controls-volume-control-container",
+  "::-webkit-media-controls-volume-control-hover-background",
+  "::-webkit-media-controls-volume-slider",
+  "::-webkit-media-slider-container",
+  "::-webkit-media-slider-thumb",
+];
 
 /**
  * Graphic filters on nested or large elements can take all the time and memory
@@ -51,16 +123,17 @@ const STYLE_ELEMENT = /<style/i;
  * second copy. Not covered: `!important` in the style attribute of an element,
  * and a picture inside the file, which is a document of its own.
  *
- * Only a style element of the file can make generated content, and the rule
- * for it makes a large document clearly slower to draw, so other files go
- * without it.
+ * Only a style element of the file can filter a generated box, and the rules
+ * for them make a large document clearly slower to draw, so other files go
+ * without them. Each box has a rule of its own: a name that the web view does
+ * not know makes the whole rule invalid.
  */
 function noFiltersStyle(content: string): string {
-  const targets = STYLE_ELEMENT.test(content)
-    ? OF_GENERATED_CONTENT_TOO
-    : OF_ELEMENTS;
-  const rule = `${targets}${NO_FILTERS}`;
-  return `<style>@layer office{${rule}}${rule}</style>`;
+  const boxes = STYLE_ELEMENT.test(content)
+    ? [...GENERATED_BOXES, ...BOXES_IN_CONTROLS]
+    : [];
+  const rules = ["*", ...boxes].map((box) => `${box}${NO_FILTERS}`).join("");
+  return `<style>@layer office{${rules}}${rules}</style>`;
 }
 
 /**

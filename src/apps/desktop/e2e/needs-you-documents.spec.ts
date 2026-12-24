@@ -459,7 +459,8 @@ test.describe("the full screen of a document", () => {
     await openButton(page).click();
     await lineOf(page, 1).click();
 
-    // Out of the document, through the browser's own controls, to Close.
+    // Chromium has one more stop of its own than the web view of the app,
+    // where SC-015 allows 2 presses.
     for (let press = 0; press < 3; press++) await page.keyboard.press("Tab");
 
     await expect(closeButton(page)).toBeFocused();

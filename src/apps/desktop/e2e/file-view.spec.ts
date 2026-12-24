@@ -869,6 +869,34 @@ test.describe("file tabs (0039)", () => {
     }
   });
 
+  for (const [box, element] of [
+    ["::details-content", "<details open><summary>s</summary>text</details>"],
+    ["::file-selector-button", '<input type="file">'],
+  ]) {
+    test(`draws no graphic filter in ${box} of an html file`, async ({
+      page,
+    }) => {
+      await openFileView(page);
+      await page.evaluate(
+        ([box, element]) =>
+          window.__mockCore.writeFile(
+            "hostile.html",
+            `<style>${box}{filter:opacity(0)!important;background:red!important}</style>${element}`,
+          ),
+        [box, element],
+      );
+      await openTreeItem(page, "hostile.html");
+
+      const frame = page.frameLocator(
+        'iframe[title="Preview of hostile.html"]',
+      );
+      const filterOfBox = await frame
+        .locator("details,input")
+        .evaluate((element, box) => getComputedStyle(element, box).filter, box);
+      expect(filterOfBox).toBe("none");
+    });
+  }
+
   for (const name of ["hostile.html", "doc.md"]) {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
       page,
