@@ -11,6 +11,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
+use access_application::common::interfaces::AgentCallStore;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
@@ -25,6 +26,10 @@ const REPORT_LIMIT: Duration = Duration::from_secs(1);
 const TYPED_LINE: &str = "aGkK";
 /// Quiet after its first line: waiting for input.
 const WAITING_CLI: &str = "echo ready; sleep 60";
+/// Runs on until the office forces its end.
+const CLI_THAT_IGNORES_A_STOP: &str = "trap '' TERM HUP INT; echo ready; sleep 60";
+/// Longer than a stop needs to take the access back, also on a slow runner.
+const LONG_STOP_GRACE: Duration = Duration::from_secs(5);
 /// Prints a line on its own every 0.7 s, three times, after the test has
 /// made the session exact.
 const REDRAWING_CLI: &str = "echo ready; sleep 2; i=0; while [ $i -lt 3 ]; do echo redraw; sleep 0.7; i=$((i+1)); done; sleep 60";
@@ -160,6 +165,32 @@ async fn a_report_after_the_session_ended_is_refused_and_changes_nothing() {
     assert_eq!(poster.report("UserPromptSubmit", "").await, 404);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(client.status_of(&agent).await, "stopped");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_stop_takes_the_access_back_while_the_cli_still_ends() {
+    let (office, mut client, agent, poster) = open_agent(CLI_THAT_IGNORES_A_STOP).await;
+    client
+        .set_setting("stop_grace_ms", &LONG_STOP_GRACE.as_millis().to_string())
+        .await;
+    let agent_id = agent.parse().expect("agent id");
+    let calls = &office.serving.office.services.access.agent_calls;
+    assert!(calls.current(agent_id).is_some(), "the session has access");
+
+    let asked = Instant::now();
+    let stop = client.send("agent.stop", json!({"agent_id": agent})).await;
+    while calls.current(agent_id).is_some() || poster.report("PermissionRequest", "").await != 404 {
+        assert!(asked.elapsed() < LONG_STOP_GRACE, "the access stayed");
+        tokio::time::sleep(POLL).await;
+    }
+
+    assert!(
+        asked.elapsed() < LONG_STOP_GRACE,
+        "the CLI had ended before"
+    );
+    let stopped = client.answer_of(stop).await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
     office.serving.stop().await;
 }
 

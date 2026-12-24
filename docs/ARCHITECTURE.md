@@ -368,7 +368,7 @@ For an agent whose CLI is `claude`, the status comes exactly from the hooks of t
 1. When the server starts a `claude` session, `bridges/status_hook_files.rs` writes an office settings file for the session in the `hooks/` folder of the data folder, and the CLI starts with it. The file holds report-only hooks and the session secret. It never touches the CLI's own configuration (0001/FR-021).
 2. A hook posts its event to `POST /v1/hook/{session}` on the loopback address (`server/router.rs`, `server/hook_requests.rs`). The route accepts a report only from the same machine, only with the secret of that session, at most 64 KB, and at most a fixed number of reports for each session in each second.
 3. `bridges/hook_status_bridge.rs` and `bridges/hook_sessions.rs` turn a report into a status change, an open permission ask, or a compaction. A session without a report falls back to the estimate from terminal output.
-4. When the session ends for any reason, the server revokes its secret and deletes its settings file.
+4. When the session ends for any reason, the server revokes its secret and deletes its settings file. A stop revokes the secret, and the call credential of the agent, before it ends the CLI.
 
 The route is the only HTTP route besides the health check and the WebSocket upgrade.
 

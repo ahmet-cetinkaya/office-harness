@@ -79,6 +79,35 @@ fn a_child_that_ended_on_its_own_leaves_the_status_to_its_exit_event() {
 }
 
 #[test]
+fn a_failed_stop_tells_why_and_a_second_stop_lets_the_agent_start_again() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Working);
+    office.terminals.refuse_stop_requests();
+
+    let error = office
+        .stop_agent()
+        .handle(agent.id)
+        .expect_err("the child lives on");
+
+    assert!(
+        matches!(&error, ApplicationError::Internal(text) if text.contains("ignored the end")),
+        "{error}"
+    );
+    assert_eq!(
+        office.agents.status_of(agent.id),
+        Some(AgentStatus::Working)
+    );
+    assert!(office.recorder.entries()[0].failure.is_some());
+
+    office.terminals.accept_stop_requests();
+    let stopped = office.stop_agent().handle(agent.id).expect("second stop");
+    assert_eq!(stopped.status, AgentStatus::Stopped);
+    let started = office.start_agent().handle(agent.id).expect("new start");
+    assert_eq!(started.agent.status, AgentStatus::Starting);
+}
+
+#[test]
 fn a_stop_closes_the_running_session_with_signal() {
     let office = Office::new();
     let folder = TempDir::new().expect("folder");

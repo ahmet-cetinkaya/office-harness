@@ -46,4 +46,7 @@ pub trait AgentCallStore: Send + Sync {
 
     /// Drops the credential of the agent, whatever its session.
     fn revoke_agent(&self, agent_id: AgentId);
+
+    /// Drops the credential of each agent that does not run.
+    fn revoke_ended(&self, is_running: &dyn Fn(AgentId) -> bool);
 }
