@@ -159,7 +159,8 @@ office-harness/
     ├── shared/                                 # technical crates only (see Shared Technical Crates)
     │   ├── wire/                               # envelope, frame codec, HMAC proof, protocol constants
     │   ├── private-fs/                         # owner-only files and folders on Unix and Windows
-    │   └── console-control/                    # Windows console control for stopping a child
+    │   ├── console-control/                    # Windows console control for stopping a child
+    │   └── app-image/                          # the environment without the variables of an AppImage
     │
     └── apps/
         ├── office-harnessd/                    # the background server
@@ -280,6 +281,7 @@ The desktop app knows only the wire protocol. It never links server code, so a l
 | `wire`            | The request, response, and event envelope, the binary terminal frame codec, the HMAC challenge-response proof, the protocol version, and the paths and limits of the socket and the hook route. Both ends of the socket must agree byte for byte. | `office-harnessd`, module `presentation` crates, `desktop`                      |
 | `private-fs`      | Creates files and folders that only the owner can read: mode `0600`/`0700` on Unix, and a protected access list on Windows (0001/FR-009)                                                                                                          | `access-infrastructure`, `terminal-infrastructure`, `office-harnessd` bootstrap |
 | `console-control` | The Windows console calls: turns Ctrl+C back on for the server so that a stop can reach its children, and the raw input mode of the terminal test fixture. Both are no-ops on other systems.                                                      | `office-harnessd`, `terminal-infrastructure`                                    |
+| `app-image`       | Tells which variables, and which paths in a list, an AppImage set for its own libraries, so that a program of the system starts without them.                                                                                                     | `agent-infrastructure`, `desktop`                                               |
 
 Message bodies (`contracts/`) stay in each module's `presentation` crate. For the webview, the desktop core generates the TypeScript types of its own error and connection-state types with `ts-rs` into `src/apps/desktop/src/core/api/generated/`. The request and response bodies of the modules reach the webview as typed wrappers in each webview module's `services/`, not as generated types.
 
@@ -368,7 +370,7 @@ For an agent whose CLI is `claude`, the status comes exactly from the hooks of t
 1. When the server starts a `claude` session, `bridges/status_hook_files.rs` writes an office settings file for the session in the `hooks/` folder of the data folder, and the CLI starts with it. The file holds report-only hooks and the session secret. It never touches the CLI's own configuration (0001/FR-021).
 2. A hook posts its event to `POST /v1/hook/{session}` on the loopback address (`server/router.rs`, `server/hook_requests.rs`). The route accepts a report only from the same machine, only with the secret of that session, at most 64 KB, and at most a fixed number of reports for each session in each second.
 3. `bridges/hook_status_bridge.rs` and `bridges/hook_sessions.rs` turn a report into a status change, an open permission ask, or a compaction. A session without a report falls back to the estimate from terminal output.
-4. When the session ends for any reason, the server revokes its secret and deletes its settings file.
+4. When the session ends for any reason, the server revokes its secret and deletes its settings file. A stop revokes the secret, and the call credential of the agent, before it ends the CLI.
 
 The route is the only HTTP route besides the health check and the WebSocket upgrade.
 
@@ -517,7 +519,7 @@ For an agent whose CLI is `pi`, the status comes exactly from the status reports
 ### Cross-cutting rules
 
 - **No CLI configuration is written (0001/FR-021).** No crate writes into a CLI's configuration folders. Only `agent-infrastructure` reads them, and only for a session list. A test fixture checks that the folders do not change.
-- **Login environment (0001/FR-020).** An agent starts with the user's resolved login environment, plus its office additions, minus the server's own variables.
+- **Login environment (0001/FR-020).** An agent starts with the user's resolved login environment, plus its office additions, minus the server's own variables. The variables that an AppImage sets for its own libraries are taken out by `shared/app-image`.
 - **No outside connections (0001/FR-005).** No crate depends on an HTTP client. Only `desktop` opens a socket, and only to loopback.
 - **Secrets stay out of every store (0026).** A secret value is sealed with a store key from the OS keyring (or a key file), is cleared from memory when dropped, and is replaced by `[secret NAME]` in stored output and command lines.
 - **Logs** hold ids, status, and error kinds. They never hold the token, terminal output, prompts, secrets, or environment values.
@@ -658,6 +660,7 @@ The window has four regions: the navigation, the middle region, the agent region
 - **`commands.rs` and `channels.rs`:** the Tauri commands that the webview calls, and the channels for events and terminal frames.
 - **`template_files.rs`:** saves and opens template files through the dialog plugin.
 - **`office_files.rs` and `office_transfer.rs` (0061):** the save and open dialogs of the office file, the chunked transfer, and the joined preview and result pages. The export file is created owner-only before its first byte (`private-fs::create_new_private_file`), written beside the target, and renamed over it; a target inside the data folder is refused.
+- **`system_programs.rs`:** starts the default browser, mail, and PDF program and the code editor. From an AppImage they, and the sidecar that changes the login item with `systemctl`, start without the variables of the AppImage (`shared/app-image`).
 - **`window_close.rs` (0104):** holds a close of the app window while the page reports unsaved text, and lets the next close through when the page shows no question within 3 seconds. The page owns the question (`modules/board/services/app-window-close.ts`).
 - **Capabilities** grant the webview only the commands and channels that it uses. A strict content security policy applies, and the webview renders no raw HTML.
 

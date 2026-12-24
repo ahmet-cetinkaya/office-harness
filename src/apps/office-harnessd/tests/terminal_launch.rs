@@ -55,11 +55,11 @@ fn write_executable(path: &Path, script: &str) {
 }
 
 /// A login shell that answers with a `PATH` holding only `tool_folder`, and
-/// with the server's `AppImage` variable that a real shell would inherit.
+/// with the `AppImage` variable that it inherits, as a real shell does.
 fn stand_in_login_shell(folder: &Path, tool_folder: &Path) -> std::path::PathBuf {
     let shell = folder.join("login-shell");
     let script = format!(
-        "#!/bin/sh\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0OFFICE_MARK=from-login\\0APPDIR=/appimage/mount\\0OLDPWD=/before\\0'\nprintf '%s' '{MARKER}'\n",
+        "#!/bin/sh\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0OFFICE_MARK=from-login\\0APPDIR=%s\\0OLDPWD=/before\\0' \"$APPDIR\"\nprintf '%s' '{MARKER}'\n",
         tool_folder.display()
     );
     write_executable(&shell, &script);
@@ -180,7 +180,9 @@ async fn a_server_with_an_empty_environment_runs_a_cli_that_only_the_login_path_
 
     assert!(text.contains("mark=[from-additions]"), "{text}");
     assert!(text.contains("extra=[yes]"), "{text}");
-    assert!(text.contains("appdir=[]"), "{text}");
+    if cfg!(target_os = "linux") {
+        assert!(text.contains("appdir=[]"), "{text}");
+    }
 }
 
 #[tokio::test]

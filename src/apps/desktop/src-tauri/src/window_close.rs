@@ -65,6 +65,11 @@ impl CloseHold {
 pub struct CloseState(Mutex<CloseHold>);
 
 impl CloseState {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn has_unsaved_text(&self) -> bool {
+        self.change(|hold| hold.has_unsaved_text)
+    }
+
     fn change<T>(&self, change: impl FnOnce(&mut CloseHold) -> T) -> T {
         // A poisoned lock still holds a usable answer, and the window must
         // stay closable.

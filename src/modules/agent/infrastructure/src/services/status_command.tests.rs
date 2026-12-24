@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use super::*;
 
 const SHORT: Duration = Duration::from_millis(500);
+#[cfg(unix)]
 const LONG: Duration = Duration::from_secs(20);
 
 #[test]

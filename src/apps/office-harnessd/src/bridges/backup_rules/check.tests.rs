@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::Arc;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use backup_application::{
@@ -27,6 +28,7 @@ const MAX_TEAM_TEMPLATE_AGENTS: u32 = 51;
 const SCHEDULE_CAP_TOP: usize = 200;
 const CARD_CAP: usize = 200;
 const MAKER_CAP: usize = 50;
+#[cfg(unix)]
 const PREVIEW_DEADLINE: Duration = Duration::from_secs(2);
 
 struct HostRules;

@@ -37,6 +37,7 @@ const STUCK_RUN: Duration = Duration::from_secs(10);
 /// How long the fake listener waits for a request to arrive in full.
 const REQUEST_READ_LIMIT: Duration = Duration::from_secs(5);
 /// How long the process watch looks at a sender that waits for an answer.
+#[cfg(target_os = "linux")]
 const PROCESS_WATCH: Duration = Duration::from_secs(5);
 /// The sender's wait for the end of one payload object.
 const AFTER_INPUT_BOUND: Duration = Duration::from_secs(1);
