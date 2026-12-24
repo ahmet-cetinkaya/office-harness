@@ -33,7 +33,7 @@ fn run_unhidden(arguments: &ShimArguments) -> ExitCode {
         arguments.status_address.as_ref(),
         Cause::NamespacesOff.name(),
     );
-    if arguments.is_probe {
+    if arguments.is_probe || arguments.only_hidden {
         return ExitCode::from(Cause::NamespacesOff.exit_code());
     }
     // The agent still starts (A2), not hidden.

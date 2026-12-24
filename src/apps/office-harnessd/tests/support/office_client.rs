@@ -4,7 +4,7 @@
 
 //! A server with fake CLIs, and a client that numbers its own requests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -23,8 +23,6 @@ use super::running_office::{
 use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
-/// A path where no program is, as the shim of an office without hiding.
-const PROGRAM_THAT_DOES_NOT_RUN: &str = "/nonexistent/office-harnessd";
 /// Generous, because a wait returns as soon as its condition holds: a cold
 /// CI runner can take more than 20 s for the first helper process.
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
@@ -49,6 +47,21 @@ pub enum Leave {
     ByCrash,
 }
 
+/// A child writes the script, so no fork of this process holds it open.
+fn write_shim_that_cannot_hide(program: &Path) {
+    let code = office_harnessd::confine::cause::Cause::NamespacesOff.exit_code();
+    let written = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "printf '#!/bin/sh\\nexit %s\\n' \"$1\" > \"$0\" && chmod 700 \"$0\"",
+        ])
+        .arg(program)
+        .arg(code.to_string())
+        .status()
+        .expect("script");
+    assert!(written.success());
+}
+
 pub struct Office {
     pub serving: ServingOffice,
     pub clis: FakeClis,
@@ -70,12 +83,15 @@ impl Office {
         Self::open_with_options_and_quiet_period(clis, options, QUIET_PERIOD_MS).await
     }
 
-    /// An office whose sessions start without the shim: its program does
-    /// not run, so the office starts each session as on a system that cannot
-    /// hide the private files (0080). A test compares a session with it.
+    /// An office on a system that cannot hide the private files (0080): its
+    /// shim answers the probe as one there does, so sessions and helpers
+    /// start without it. A test compares a session with it.
     pub async fn open_without_hiding(clis: FakeClis) -> Self {
+        let records = tempfile::tempdir().expect("records");
+        let shim = records.path().join("cannot-hide");
+        write_shim_that_cannot_hide(&shim);
         let login = LoginSetup {
-            session_shim: Some(PathBuf::from(PROGRAM_THAT_DOES_NOT_RUN)),
+            session_shim: Some(shim),
             ..clis.login_setup()
         };
         let serving =
@@ -84,7 +100,7 @@ impl Office {
             serving,
             clis,
             work_folder: tempfile::tempdir().expect("work folder"),
-            records: tempfile::tempdir().expect("records"),
+            records,
         }
     }
 
@@ -181,6 +197,11 @@ pub struct Client {
     /// answers concurrent requests in any order, so a skipped answer is
     /// kept here instead of being dropped.
     answered: HashMap<u32, Value>,
+    /// The agents that reported `working` since this client last changed
+    /// something. Under load that status is over before a wait looks. The
+    /// next change and each wait forget it, so a later wait never takes an
+    /// old report.
+    has_worked: HashSet<String>,
 }
 
 impl Client {
@@ -190,6 +211,7 @@ impl Client {
             wire,
             next_id: 1,
             answered: HashMap::new(),
+            has_worked: HashSet::new(),
         }
     }
 
@@ -236,6 +258,14 @@ impl Client {
 
     /// Sends a request without waiting for its answer.
     pub async fn send(&mut self, kind: &str, fields: Value) -> u32 {
+        match (kind, fields["agent_id"].as_str()) {
+            // A start leaves the reports of agents started before it.
+            ("agent.start", Some(agent_id)) => {
+                self.has_worked.remove(agent_id);
+            }
+            ("agent.list", _) => {}
+            _ => self.has_worked.clear(),
+        }
         let id = self.next_id;
         self.next_id += 1;
         let mut body = fields;
@@ -250,7 +280,7 @@ impl Client {
             return answer;
         }
         loop {
-            let message = self.wire.receive_json().await;
+            let message = self.receive().await;
             let answer_id = message["id"]
                 .as_u64()
                 .and_then(|found| u32::try_from(found).ok());
@@ -264,11 +294,23 @@ impl Client {
         }
     }
 
+    /// The next message of the server.
+    async fn receive(&mut self) -> Value {
+        let message = self.wire.receive_json().await;
+        if message["type"] == "agent.status"
+            && message["status"] == "working"
+            && let Some(agent_id) = message["agent_id"].as_str()
+        {
+            self.has_worked.insert(agent_id.to_owned());
+        }
+        message
+    }
+
     /// Reads events until one of the type `kind` arrives. Answers that turn
     /// up meanwhile are kept for `answer_of`.
     pub async fn next_event(&mut self, kind: &str) -> Value {
         loop {
-            let message = self.wire.receive_json().await;
+            let message = self.receive().await;
             if message["type"] == kind {
                 return message;
             }
@@ -342,12 +384,20 @@ impl Client {
             .to_owned()
     }
 
+    /// Waits until the agent has the status `wanted`. A wait for `working`
+    /// also ends when the agent has already reported it.
     pub async fn wait_for_status(&mut self, agent_id: &str, wanted: &str) {
         let deadline = Instant::now() + WAIT_LIMIT;
-        while self.status_of(agent_id).await != wanted {
+        loop {
+            let status = self.status_of(agent_id).await;
+            let has_worked = wanted == "working" && self.has_worked.contains(agent_id);
+            if status == wanted || has_worked {
+                break;
+            }
             assert!(Instant::now() < deadline, "the agent never became {wanted}");
             tokio::time::sleep(POLL).await;
         }
+        self.has_worked.remove(agent_id);
     }
 
     /// Presses Enter as a person, who then counts as typing for the typing

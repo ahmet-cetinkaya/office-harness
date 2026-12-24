@@ -13,6 +13,7 @@ const LONG: Duration = Duration::from_secs(20);
 fn a_program_that_cannot_start_gives_could_not_run() {
     let folder = TempDir::new().expect("folder");
     let result = run_status_command(
+        &HelperLaunch::unhidden_for_tests(),
         &folder.path().join("no-such-program"),
         &[],
         folder.path(),
@@ -32,6 +33,7 @@ fn a_timeout_ends_a_windows_command() {
     let shell = std::env::var_os("ComSpec").map_or_else(|| PathBuf::from("cmd.exe"), PathBuf::from);
     let started = Instant::now();
     let result = run_status_command(
+        &HelperLaunch::unhidden_for_tests(),
         &shell,
         &[
             "/d".to_owned(),
@@ -56,6 +58,7 @@ fn a_timeout_ends_a_batch_file_and_its_child() {
     std::fs::write(&program, "@echo off\r\nping -n 30 127.0.0.1 >NUL\r\n").expect("batch file");
     let started = Instant::now();
     let result = run_status_command(
+        &HelperLaunch::unhidden_for_tests(),
         &program,
         &["login".to_owned(), "status".to_owned()],
         folder.path(),
@@ -70,6 +73,7 @@ fn a_timeout_ends_a_batch_file_and_its_child() {
 mod with_a_stand_in_program {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
     use std::thread;
 
     use super::*;
@@ -112,6 +116,7 @@ mod with_a_stand_in_program {
         let folder = TempDir::new().expect("folder");
         let program = program(folder.path(), script);
         let result = run_status_command(
+            &HelperLaunch::unhidden_for_tests(),
             &program,
             &["auth".to_owned(), "status".to_owned()],
             folder.path(),
@@ -197,6 +202,7 @@ mod with_a_stand_in_program {
         let program = program(folder.path(), &script);
         let started = Instant::now();
         let result = run_status_command(
+            &HelperLaunch::unhidden_for_tests(),
             &program,
             &[],
             folder.path(),

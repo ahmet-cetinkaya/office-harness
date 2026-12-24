@@ -6,7 +6,7 @@ use crate::bridges::{delete_worktrees, worktree_report};
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::common::briefing_service::BriefingService;
-use agent_application::common::interfaces::AgentStore;
+use agent_application::common::interfaces::{AgentStore, ContinueNames};
 use agent_infrastructure::persistence::{
     AgentRepository, GivenBriefingRepository, ProjectRepository, SharedConnection,
 };
@@ -22,8 +22,9 @@ use hierarchy_application::common::interfaces::{
 use hierarchy_application::common::ports::{
     AgentCreator, AnswerSessions, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal,
     DirectiveTarget, HoldClock, HoldJournal, HoldNotifier, KeptEntryStore, KeptStoreAlerts,
-    PlaceChangeJournal, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
-    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry, WorktreeReport,
+    NameCommands, PlaceChangeJournal, PlaceChangePorts, RateLimitSource, ReportJournal,
+    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry,
+    WorktreeReport,
 };
 use hierarchy_application::{
     ArchiveService, ArchivingList, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
@@ -43,11 +44,12 @@ use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, AppliedCeoGuide, ArchiveAgentsBridge,
     ArchiveJournalBridge, BriefingFactsBridge, BriefingTextsBridge, CurrentSessions,
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes,
-    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, OpenerServices, PendingApplyHook, PersonReportsBridge,
-    PlaceChangeJournalBridge, ProjectsBridge, ReferenceOutcomesBridge, RoleRequestsBridge,
-    ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge,
-    SystemClock, TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NameCommandWriter,
+    NameGiverParts, NeedsYouBridge, NotificationBridge, OpenerServices, PendingApplyHook,
+    PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge, ReferenceOutcomesBridge,
+    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SessionNameGiver,
+    SettingsRateLimits, SteadyClock, StructureAgentSettings, SubtreeRequestsBridge, SystemClock,
+    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
     TempAgentsBridge, TempObjectiveBridge, WakeBook, spawn_briefing_watch,
     spawn_waiting_list_watch,
 };
@@ -88,6 +90,8 @@ pub struct HierarchyServices {
     /// The hook checks of task session names (0052 D11); the hook status
     /// bridge hands them the prompt reports.
     pub task_name_checks: TaskNameChecks,
+    /// Gives the name of a renamed session to its CLI (0102).
+    pub session_names: SessionNameGiver,
     /// Applies a waiting own change before a task run starts; the server
     /// connects it with the other start points (0074 D11).
     pub pending_apply: PendingApplyHook,
@@ -137,6 +141,33 @@ fn directive_targets(
         .with_wake_book(wake_book.clone())
         .with_continuation(Arc::new(agent.handlers.use_cases().resume_agent.clone())),
     )
+}
+
+/// Gives the names of renamed sessions to their CLIs (0102).
+fn session_name_giver(
+    agent: &AgentServices,
+    terminal: &TerminalServices,
+    stores: TaskSessionStores,
+    name_checks: TaskNameChecks,
+    tree: Arc<TreeQuery>,
+    log: &ServerLog,
+) -> SessionNameGiver {
+    SessionNameGiver::new(NameGiverParts {
+        stores,
+        names: Arc::clone(&agent.session_names),
+        adapters: Arc::clone(&agent.adapters),
+        launcher: agent.sign_in_checks.clone(),
+        titler: Arc::new(CliSessionTitler::new(terminal.helpers.clone())),
+        writer: NameCommandWriter::new(
+            Arc::clone(&terminal.runtime),
+            terminal.person_input.clone(),
+        ),
+        hooks: terminal.hook_sessions.clone(),
+        name_checks,
+        texts: agent.briefing_texts.clone(),
+        switch: StructureAgentSettings::new(Arc::clone(&agent.settings), log.clone()),
+        tree,
+    })
 }
 
 /// The create-team use case: new leads come from the agent module and a new
@@ -302,6 +333,15 @@ pub fn build_hierarchy_services(
         events.clone(),
         agent.actions.clone(),
     );
+    let session_names = session_name_giver(
+        agent,
+        terminal,
+        task_stores.clone(),
+        task_name_checks.clone(),
+        Arc::clone(&tree),
+        log,
+    );
+    let names: Arc<SessionNameGiver> = Arc::new(session_names.clone());
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -342,6 +382,7 @@ pub fn build_hierarchy_services(
             alerts.clone(),
         )))
         .with_task_registry(Arc::clone(&task_registry))
+        .with_name_commands(Arc::clone(&names) as Arc<dyn NameCommands>)
         .with_task_opener(Arc::new(TaskSessionOpenerBridge::new(
             agent.start_task_session.clone(),
             task_stores,
@@ -349,7 +390,7 @@ pub fn build_hierarchy_services(
                 person_input: terminal.person_input.clone(),
                 status_order: Arc::clone(&agent.status_order),
                 stopping: Arc::clone(&agent.stopping),
-                titler: Arc::new(CliSessionTitler::new()),
+                titler: Arc::new(CliSessionTitler::new(terminal.helpers.clone())),
                 presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
                 pending_retries: terminal.pending_retries.clone(),
@@ -357,6 +398,10 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
+    session_names.connect_queue(&send_directive);
+    // The queue keeps the names alive, so the weak link of the starts holds.
+    let continue_names: Arc<dyn ContinueNames> = names;
+    agent.continue_names.connect(&continue_names);
     needs_you.connect_queue(&send_directive);
     withdraw_answers_on_session_change(&agent.current_sessions, &send_directive);
     republish_items_on_session_change(&agent.current_sessions, needs_you);
@@ -397,6 +442,7 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
+        session_names,
         pending_apply,
         resume_guard,
         wake_book,

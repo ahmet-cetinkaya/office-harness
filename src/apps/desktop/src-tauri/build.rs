@@ -29,6 +29,9 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "import_office_file",
     "preview_office_import",
     "confirm_office_import",
+    "set_unsaved_text",
+    "confirm_close_question",
+    "close_window",
 ];
 
 fn main() {

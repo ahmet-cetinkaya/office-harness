@@ -7,7 +7,7 @@ import {
 } from "../../notification";
 import { createOfficeStore } from "../../agent";
 import { createOfficeBackupController } from "../../backup";
-import { createBoardController } from "../../board";
+import { createBoardController, createCardPageStore } from "../../board";
 import { createCeoGuideController } from "../../ceo-guide";
 import { createHoldController } from "../../hold";
 import { createNeedsYouController } from "../../needs-you";
@@ -53,6 +53,12 @@ export function createPanelStore(
   );
   const templates = createTemplateController(client);
   const board = createBoardController(client);
+  // The open card page and its typed text outlive every component (0104).
+  const cardPage = createCardPageStore((cardId, version, edit) =>
+    board.updateCard(cardId, version, edit),
+  );
+  board.subscribeOwnChanges(cardPage.ownChangeKept);
+  board.subscribeRemovals((removal) => cardPage.cardDeleted(removal.cardId));
   const hold = createHoldController(
     client,
     (agentId) =>
@@ -107,6 +113,7 @@ export function createPanelStore(
     protection,
     templates,
     board,
+    cardPage,
     backup,
     client,
   };

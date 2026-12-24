@@ -6,6 +6,7 @@
 #[cfg(unix)]
 mod unix {
     use std::collections::{HashMap, VecDeque};
+    #[cfg(not(target_os = "linux"))]
     use std::process::Command;
 
     use nix::sys::signal::{Signal, kill, killpg};
@@ -39,13 +40,41 @@ mod unix {
     /// before the end request, because the survivors of a dead parent move to
     /// another parent and drop out of the chain.
     pub fn descendants(root: u32) -> Vec<u32> {
-        let output = Command::new("ps")
-            .args(["-A", "-o", "pid=", "-o", "ppid="])
-            .output();
-        let Ok(output) = output else {
-            return Vec::new();
+        descendants_in(root, &parent_table())
+    }
+
+    /// The `pid ppid` line of each process, read from the kernel. No program
+    /// is looked up on a `PATH`: one put there would run with the rights of
+    /// the server.
+    #[cfg(target_os = "linux")]
+    fn parent_table() -> String {
+        let Ok(entries) = std::fs::read_dir("/proc") else {
+            return String::new();
         };
-        descendants_in(root, &String::from_utf8_lossy(&output.stdout))
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
+                let status = std::fs::read(entry.path().join("stat")).ok()?;
+                // The program name before the last `)` may hold any bytes.
+                let status = String::from_utf8_lossy(&status);
+                let (_, fields) = status.rsplit_once(')')?;
+                let parent = fields.split_whitespace().nth(1)?;
+                Some(format!("{pid} {parent}\n"))
+            })
+            .collect()
+    }
+
+    /// As on Linux, from the system's own `ps`, named by its full path.
+    #[cfg(not(target_os = "linux"))]
+    fn parent_table() -> String {
+        Command::new("/bin/ps")
+            .args(["-A", "-o", "pid=", "-o", "ppid="])
+            .output()
+            .map_or_else(
+                |_| String::new(),
+                |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+            )
     }
 
     /// Ends the group and then each descendant that left it, without asking.

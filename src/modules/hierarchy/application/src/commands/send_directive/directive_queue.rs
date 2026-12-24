@@ -80,6 +80,18 @@ pub enum Origin {
     StartupReport { text: String },
     /// An update to the agent's briefing (0068/D8).
     BriefingUpdate,
+    /// The name command of a renamed session (0102 D4). The entry holds no
+    /// name: the host builds the line from the stored one when it types.
+    SessionRename(QueuedRename),
+}
+
+/// The session that a name command belongs to, and whether it was typed once
+/// and removed again, so the next failure ends it (0102/FR-003).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedRename {
+    /// The run that holds the renamed session, as the host names it.
+    pub run_id: String,
+    pub is_second_try: bool,
 }
 
 /// What an answer entry keeps besides its text (0055 data-model): the
@@ -143,7 +155,8 @@ impl Origin {
             | Self::References
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
-            | Self::BriefingUpdate => None,
+            | Self::BriefingUpdate
+            | Self::SessionRename(_) => None,
         }
     }
 
@@ -167,7 +180,8 @@ impl Origin {
             | Self::References
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
-            | Self::BriefingUpdate => None,
+            | Self::BriefingUpdate
+            | Self::SessionRename(_) => None,
         }
     }
 
@@ -185,7 +199,17 @@ impl Origin {
             | Self::References
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
-            | Self::BriefingUpdate => None,
+            | Self::BriefingUpdate
+            | Self::SessionRename(_) => None,
+        }
+    }
+
+    /// The renamed session of a name command.
+    #[must_use]
+    pub const fn rename(&self) -> Option<&QueuedRename> {
+        match self {
+            Self::SessionRename(rename) => Some(rename),
+            _ => None,
         }
     }
 
@@ -258,18 +282,20 @@ impl WaitingDirective {
             .is_some_and(|since| at_least(since, wall_now, KEPT_LIMIT))
     }
 
+    /// A name command has no wait limit (0102/FR-003).
     fn is_expired(&self, now: Timestamp) -> bool {
-        self.waited(now) >= WAIT_LIMIT
+        self.origin.rename().is_none() && self.waited(now) >= WAIT_LIMIT
     }
 
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8). A
     /// references message is built from the tray, so it is not edited either
-    /// (0091/D12).
+    /// (0091/D12), and a name command shows the stored name (0102/FR-003).
     pub(super) fn is_editable(&self) -> bool {
         self.origin.report_text().is_none()
             && !self.origin.is_briefing_update()
             && !self.origin.is_references()
+            && self.origin.rename().is_none()
     }
 
     fn is_report_of(&self, sender: Sender) -> bool {
@@ -443,6 +469,20 @@ pub enum DirectivePush {
     NotKept,
 }
 
+/// What became of a name command put in its target's queue.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the replaced entry is returned by value once per push; boxing it would only add an allocation"
+)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenamePush {
+    /// It took the place of the one that waited, which is returned.
+    Replaced(WaitingDirective),
+    Added,
+    /// The queue is full or closed, or the store could not keep the entry.
+    Refused(DirectivePush),
+}
+
 /// What became of an answer put at the end of its target's queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnswerPush {
@@ -550,6 +590,14 @@ impl TargetQueue {
             .iter()
             .filter(|waiting| waiting.origin.answer().is_none())
             .count()
+    }
+
+    /// The place in `waiting` of the name command that waits. One that is
+    /// being typed is not in `waiting`.
+    fn waiting_rename(&self) -> Option<usize> {
+        self.waiting
+            .iter()
+            .position(|waiting| waiting.origin.rename().is_some())
     }
 
     fn has_answer(&self) -> bool {
@@ -897,6 +945,78 @@ impl DirectiveQueue {
         });
         self.work.notify_all();
         pushed
+    }
+
+    /// Puts a name command in its target's queue under one lock: in the place
+    /// of the one that waits, whose typing has not begun, or at the end
+    /// (0102 D4). The store keeps it first; when it cannot, nothing changes.
+    pub fn push_rename(&self, rename: WaitingDirective) -> RenamePush {
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return RenamePush::Refused(DirectivePush::Closed);
+            }
+            let queue = queues.by_target.entry(rename.target).or_default();
+            if let Some(index) = queue.waiting_rename() {
+                if let Err(message) = self.store.replace(queue.waiting[index].entry_id, &rename) {
+                    messages.push(format!("{ALERT_PREFIX}{message}"));
+                    return RenamePush::Refused(DirectivePush::NotKept);
+                }
+                self.rows_deleted.store(true, Ordering::SeqCst);
+                let replaced = std::mem::replace(&mut queue.waiting[index], rename);
+                return RenamePush::Replaced(replaced);
+            }
+            if queue.limited_count() >= QUEUE_LIMIT {
+                return RenamePush::Refused(DirectivePush::Full);
+            }
+            match self.append(queue, rename, messages) {
+                Some(_) => RenamePush::Added,
+                None => RenamePush::Refused(DirectivePush::NotKept),
+            }
+        });
+        self.work.notify_all();
+        pushed
+    }
+
+    /// Puts the name command that `take_head` took back at the head as
+    /// `rename`, and ends the claim as `finish` does. Says no when a newer
+    /// name command waits, when the queue is closed, or when the store cannot
+    /// keep it; the caller then ends the entry and the claim (0102 D5a).
+    pub fn return_rename(
+        &self,
+        taken: &WaitingDirective,
+        rename: QueuedRename,
+        now: Timestamp,
+    ) -> bool {
+        let is_returned = self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target,
+                closed,
+                alerted,
+                ..
+            } = queues;
+            let Some(queue) = by_target.get_mut(&taken.target) else {
+                return false;
+            };
+            if *closed || queue.waiting_rename().is_some() {
+                return false;
+            }
+            if let Err(message) = self.store.mark_typing(taken.entry_id, false) {
+                alerted.note(&[taken.entry_id], &message, messages);
+                return false;
+            }
+            let mut entry = taken.clone();
+            entry.typing_begun = false;
+            entry.origin = Origin::SessionRename(rename);
+            queue.waiting.push_front(entry);
+            queue.typing = None;
+            queue.unsettled = queue.unsettled.saturating_sub(1);
+            queue.delivering = false;
+            queue.claim_took_entry = false;
+            queue.last_typed = Some(now);
+            true
+        });
+        self.work.notify_all();
+        is_returned
     }
 
     /// Takes every expired entry out, wherever it waits: a replaced report

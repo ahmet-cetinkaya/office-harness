@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::{is_typing, viewer_report_length, without_reports};
+use super::{is_typing, query_answer_length, viewer_report_length, without_reports};
 
 fn without_viewer_reports(input: &[u8]) -> Vec<u8> {
     without_reports(input, viewer_report_length)
@@ -38,6 +38,15 @@ fn query_answers_are_not_typing() {
     assert!(!is_typing(b"\x1b[?1;2c\x1b[>0;276;0c"));
     assert!(!is_typing(b"\x1b[?2004;1$y\x1b[4;2$y"));
     assert!(!is_typing(b"\x1b[I\x1b]11;rgb:0000/0000/0000\x07"));
+}
+
+#[test]
+fn a_report_that_a_person_causes_is_no_query_answer() {
+    for report in [&b"\x1b[I"[..], b"\x1b[O", b"\x1b[<0;3;4M", b"\x1b[M #!"] {
+        assert_eq!(query_answer_length(report), None, "{report:?}");
+    }
+    let answer = b"\x1b]11;rgb:1e1e/1e1e/1e1e\x07";
+    assert_eq!(query_answer_length(answer), Some(answer.len()));
 }
 
 #[test]

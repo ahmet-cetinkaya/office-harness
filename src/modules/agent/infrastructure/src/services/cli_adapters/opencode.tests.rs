@@ -78,7 +78,7 @@ fn a_continue_passes_a_stored_id_of_the_older_shape_unchanged() {
         .continue_session(&plan, older_id)
         .expect("opencode continues");
 
-    assert_eq!(command.arguments, ["--session", older_id]);
+    assert_eq!(command.arguments, ["--session", older_id, "--standalone"]);
 }
 
 #[test]
@@ -107,5 +107,8 @@ fn a_continue_after_a_restart_reuses_the_id_recorded_at_the_first_start() {
         .continue_session(&later_start, &recorded)
         .expect("opencode continues");
 
-    assert_eq!(command.arguments, ["--session", recorded.as_str()]);
+    assert_eq!(
+        command.arguments,
+        ["--session", recorded.as_str(), "--standalone"]
+    );
 }

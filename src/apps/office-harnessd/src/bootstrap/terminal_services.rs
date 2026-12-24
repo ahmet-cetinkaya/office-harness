@@ -8,13 +8,15 @@ use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{FileView, SessionPresence, WorktreeManager};
 use agent_domain::value_objects::Settings;
 use agent_infrastructure::services::{
-    AttributionTiming, Environment, GitWorktrees, LazyGitRunner, LocalFileView, LoginEnvironment,
+    AttributionTiming, Environment, GitWorktrees, HelperLaunch, LazyGitRunner, LocalFileView,
+    LoginEnvironment,
 };
 use kernel::TextRedactor;
 use terminal_application::common::interfaces::{
     ProcessInspector, TerminalEventSink, TerminalRuntime,
 };
 use terminal_domain::errors::TerminalError;
+use terminal_domain::services::times_command_shows;
 use terminal_domain::value_objects::OutputLimits;
 use terminal_infrastructure::services::{
     PortableTerminalRuntime, RuntimeSettings, SystemProcessInspector,
@@ -39,6 +41,8 @@ pub struct TerminalServices {
     pub inspector: Arc<dyn ProcessInspector>,
     pub handlers: Arc<TerminalHandlers>,
     pub launcher: TerminalLauncher,
+    /// How the office starts its own programs for an agent (0080/FR-010).
+    pub helpers: HelperLaunch,
     pub events: TerminalEvents,
     /// The agents' own git worktrees (0010). It runs git with the same login
     /// environment the agents start with.
@@ -109,6 +113,7 @@ pub fn build_terminal_services(
     login: LoginSetup,
     alerts: &StorageAlerts,
     redactor: Arc<dyn TextRedactor>,
+    helpers: HelperLaunch,
 ) -> Result<TerminalServices, TerminalError> {
     let LoginSetup {
         login_environment,
@@ -134,6 +139,7 @@ pub fn build_terminal_services(
         config.worktrees_folder_path(),
         Arc::clone(&login_environment),
         server_environment.clone(),
+        helpers.clone(),
     ));
     let worktrees = Arc::new(GitWorktrees::new(
         config.worktrees_folder_path(),
@@ -143,8 +149,10 @@ pub fn build_terminal_services(
     let waits = WaitTracker::new(quiet_period);
     let hook_sessions = HookSessions::new(waits.clone());
     let questions_of = Arc::clone(&runtime);
+    let screens_of = Arc::clone(&runtime);
     Ok(TerminalServices {
         handlers: Arc::new(TerminalHandlers::new(&runtime)),
+        helpers,
         launcher: TerminalLauncher::new(runtime.clone(), login_environment, server_environment),
         worktrees,
         inspector: Arc::new(SystemProcessInspector::new()),
@@ -157,6 +165,9 @@ pub fn build_terminal_services(
             .with_hook_sessions(hook_sessions.clone())
             .with_screen_questions(Box::new(move |agent_id| {
                 questions_of.screen_question(agent_id)
+            }))
+            .with_shown_texts(Box::new(move |agent_id, text| {
+                Some(times_command_shows(&screens_of.screen(agent_id)?, text))
             })),
         hook_sessions,
         sign_in_ends: SignInEnds::default(),

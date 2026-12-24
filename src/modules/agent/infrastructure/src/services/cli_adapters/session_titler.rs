@@ -5,19 +5,20 @@
 //! title is set by the CLI's own commands as separate processes, never by
 //! typing into the terminal (FR-021).
 
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use agent_application::common::interfaces::{SessionTitler, TitleQuery};
+use agent_application::common::interfaces::{PresenceQuery, SessionTitler, TitleQuery};
 use agent_domain::services::program_stem;
 use serde_json::{Value, json};
 
-use super::opencode_model::runs_own_server;
 use super::session_presence::{STDERR_LIMIT_BYTES, first_line, opencode_global_arguments};
+use super::stored_title;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
+use crate::services::helper_launch::HelperLaunch;
 
 /// How long the three steps may take together.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -31,30 +32,26 @@ const TITLE_FIELD: &str = "title";
 const SESSION_PATH_PREFIX: &str = "/api/session/";
 
 const REASON_NO_TITLE_COMMAND: &str = "the CLI has no title command";
-const REASON_STANDALONE: &str =
-    "the session runs on its own server (--standalone), so no other process can reach it";
 
 /// The title command of each supported CLI; only `opencode` has one.
 pub struct CliSessionTitler {
     time_limit: Duration,
+    helpers: HelperLaunch,
 }
 
 impl CliSessionTitler {
     #[must_use]
-    pub fn new() -> Self {
-        Self::with_time_limit(DEFAULT_TIME_LIMIT)
+    pub fn new(helpers: HelperLaunch) -> Self {
+        Self::with_time_limit(DEFAULT_TIME_LIMIT, helpers)
     }
 
     /// A shorter (or longer) limit for all three steps together.
     #[must_use]
-    pub fn with_time_limit(time_limit: Duration) -> Self {
-        Self { time_limit }
-    }
-}
-
-impl Default for CliSessionTitler {
-    fn default() -> Self {
-        Self::new()
+    pub fn with_time_limit(time_limit: Duration, helpers: HelperLaunch) -> Self {
+        Self {
+            time_limit,
+            helpers,
+        }
     }
 }
 
@@ -63,12 +60,10 @@ impl SessionTitler for CliSessionTitler {
         if program_stem(query.program).as_deref() != Some(OPENCODE_PROGRAM) {
             return Err(REASON_NO_TITLE_COMMAND.to_owned());
         }
-        if runs_own_server(query.fixed_arguments, query.flags) {
-            return Err(REASON_STANDALONE.to_owned());
-        }
         let run = Run {
             query,
-            global_arguments: opencode_global_arguments(query.fixed_arguments),
+            helpers: &self.helpers,
+            global_arguments: opencode_global_arguments(query.fixed_arguments, query.flags),
             time_limit: self.time_limit,
             deadline: Instant::now() + self.time_limit,
         };
@@ -78,6 +73,10 @@ impl SessionTitler for CliSessionTitler {
             id_of(session) == Some(query.cli_session_id)
                 && session.get(TITLE_FIELD).and_then(Value::as_str) == Some(query.title)
         })
+    }
+
+    fn stored_title(&self, query: &PresenceQuery<'_>) -> Result<Option<String>, String> {
+        stored_title::read(query, Instant::now() + self.time_limit)
     }
 }
 
@@ -90,6 +89,7 @@ struct Finished {
 
 /// One `set_title` call: the processes share the call's deadline.
 struct Run<'a> {
+    helpers: &'a HelperLaunch,
     query: &'a TitleQuery<'a>,
     global_arguments: Vec<&'a str>,
     time_limit: Duration,
@@ -128,7 +128,7 @@ impl Run<'_> {
     /// tree was ended.
     fn run(&self, arguments: &[&str]) -> Result<Option<Finished>, String> {
         let program = self.query.program;
-        let mut command = Command::new(program);
+        let mut command = self.helpers.command(program)?;
         command
             .args(arguments)
             .args(&self.global_arguments)

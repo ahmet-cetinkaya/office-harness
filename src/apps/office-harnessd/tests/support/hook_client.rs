@@ -73,6 +73,20 @@ impl HookPoster {
     /// string such as `"agent_id":"helper"`, or empty). Returns the status
     /// code.
     pub async fn report(&self, cli_event: &str, extra_fields: &str) -> u16 {
+        self.answer_to(cli_event, extra_fields).await.0
+    }
+
+    /// The same session with another secret.
+    pub fn with_secret(&self, secret: &str) -> Self {
+        Self {
+            port: self.port,
+            secret: secret.to_owned(),
+            session: self.session.clone(),
+        }
+    }
+
+    /// As `report`, and returns the status code with the body of the answer.
+    pub async fn answer_to(&self, cli_event: &str, extra_fields: &str) -> (u16, String) {
         let extra = if extra_fields.is_empty() {
             String::new()
         } else {
@@ -93,10 +107,13 @@ impl HookPoster {
         stream.write_all(request.as_bytes()).await.expect("request");
         let mut answer = Vec::new();
         let _ = tokio::time::timeout(ANSWER_LIMIT, stream.read_to_end(&mut answer)).await;
-        String::from_utf8_lossy(&answer)
+        let answer = String::from_utf8_lossy(&answer);
+        let status = answer
             .split_whitespace()
             .nth(1)
             .and_then(|code| code.parse().ok())
-            .expect("status line")
+            .expect("status line");
+        let body = answer.split_once("\r\n\r\n").expect("body").1;
+        (status, body.to_owned())
     }
 }

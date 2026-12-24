@@ -42,7 +42,7 @@ Changes of other capabilities that this file names:
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
 - 0068, 0073, 0079: [Agent briefing](../agent-briefing/SPEC.md)
-- 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0074, 0102: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
 
@@ -278,4 +278,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0074-ceo-office-control - 2026-12-18
 - 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
 - 0096-secret-in-stored-text - 2026-12-23 - modified 0026/FR-009, 0026/FR-012, 0026/FR-019, 0026/A13, and, in [Agent briefing](../agent-briefing/SPEC.md), 0068/A4 and 0073/FR-010
+- 0102-session-rename - 2026-12-23 - 0102/FR-008 replaces the values in the session names in the step of 0096/FR-002; the change itself is folded into [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

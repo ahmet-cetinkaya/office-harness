@@ -67,7 +67,7 @@ fn set_title(
     limit: Duration,
 ) -> Result<(), String> {
     let arguments: Vec<String> = arguments.iter().map(|value| (*value).to_owned()).collect();
-    let titler = CliSessionTitler::with_time_limit(limit);
+    let titler = CliSessionTitler::with_time_limit(limit, HelperLaunch::unhidden_for_tests());
     let query = TitleQuery {
         program: &program.to_string_lossy(),
         fixed_arguments: &arguments,
@@ -132,7 +132,7 @@ fn the_title_is_set_and_shown() {
     let recorded = calls(root.path());
     assert_eq!(
         recorded.first().map(String::as_str),
-        Some("session list --format json")
+        Some("session list --format json --standalone")
     );
     assert!(
         recorded
@@ -206,43 +206,34 @@ fn a_title_that_never_shows_times_out() {
     assert_eq!(outcome, Err("no title after 1.2 seconds".to_owned()));
 }
 
+/// 0080/FR-010: every title command runs on a server of its own.
 #[cfg(unix)]
 #[test]
-fn a_standalone_command_runs_nothing() {
-    let root = root();
-    let program = fake_opencode(root.path(), "echo '[]'", "exit 0");
+fn every_process_runs_on_a_server_of_its_own() {
+    for arguments in [&[][..], &["--standalone"], &["--model", "p/m"]] {
+        let root = root();
+        let program = fake_opencode(
+            root.path(),
+            &listing(root.path(), TITLE),
+            &api_that_titles(root.path()),
+        );
 
-    let outcome = set_title(
-        &program,
-        TITLE,
-        &["--standalone"],
-        root.path(),
-        &path_environment(),
-        DEFAULT_TIME_LIMIT,
-    );
+        let outcome = set_title(
+            &program,
+            TITLE,
+            arguments,
+            root.path(),
+            &path_environment(),
+            DEFAULT_TIME_LIMIT,
+        );
 
-    assert!(outcome.expect_err("refused").contains("its own server"));
-    assert_eq!(calls(root.path()), Vec::<String>::new());
-}
-
-/// The office gives a run with a model a server of its own (0103/FR-009).
-#[cfg(unix)]
-#[test]
-fn a_command_with_a_model_runs_nothing() {
-    let root = root();
-    let program = fake_opencode(root.path(), "echo '[]'", "exit 0");
-
-    let outcome = set_title(
-        &program,
-        TITLE,
-        &["--model", "p/m"],
-        root.path(),
-        &path_environment(),
-        DEFAULT_TIME_LIMIT,
-    );
-
-    assert!(outcome.expect_err("refused").contains("its own server"));
-    assert_eq!(calls(root.path()), Vec::<String>::new());
+        assert_eq!(outcome, Ok(()), "{arguments:?}");
+        let recorded = calls(root.path());
+        assert!(recorded.len() >= 3, "{recorded:?}");
+        for call in &recorded {
+            assert_eq!(call.matches("--standalone").count(), 1, "{call}");
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -377,5 +368,29 @@ fn the_process_gets_exactly_the_given_environment_and_folder() {
 #[test]
 fn a_title_is_given_ten_seconds() {
     assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
-    assert_eq!(CliSessionTitler::new().time_limit, DEFAULT_TIME_LIMIT);
+    assert_eq!(
+        CliSessionTitler::new(HelperLaunch::unhidden_for_tests()).time_limit,
+        DEFAULT_TIME_LIMIT
+    );
+}
+
+#[test]
+fn a_cli_that_cannot_run_hidden_gets_no_title_command() {
+    let helpers = HelperLaunch::new(|_| Err("a test reason".to_owned()));
+    let titler = CliSessionTitler::new(helpers);
+
+    let outcome = titler.set_title(&TitleQuery {
+        program: "opencode",
+        fixed_arguments: &[],
+        flags: &[],
+        cli_session_id: "ses_1",
+        title: "a title",
+        working_folder: Path::new("."),
+        environment: &[],
+    });
+
+    assert!(
+        outcome.is_err_and(|reason| reason.contains("a test reason")),
+        "the reason reaches the caller"
+    );
 }

@@ -18,6 +18,7 @@ mod repository_links;
 mod server_process;
 mod system_info;
 mod template_files;
+mod window_close;
 
 use connection::{Connection, DataFolder};
 use tauri::Manager;
@@ -34,6 +35,9 @@ fn main() {
         // The terminal copy and paste (0038/FR-006). The webview may only read
         // and write text; a webview paste would ask the person first.
         .plugin(tauri_plugin_clipboard_manager::init())
+        // Unsaved text of the card page holds the window (0104/FR-010).
+        .manage(window_close::CloseState::default())
+        .on_window_event(window_close::handle_window_event)
         .setup(|app| {
             remove_attachment_copies();
             let connection = Connection::new(DataFolder::locate()?);
@@ -69,6 +73,9 @@ fn main() {
             commands::import_office_file,
             commands::preview_office_import,
             commands::confirm_office_import,
+            window_close::set_unsaved_text,
+            window_close::confirm_close_question,
+            window_close::close_window,
         ])
         .build(tauri::generate_context!());
     match result {

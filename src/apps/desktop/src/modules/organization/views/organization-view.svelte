@@ -6,6 +6,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import {
     agentKeepAwakeText,
     createCountdownClock,
@@ -514,14 +515,9 @@
 </script>
 
 <div class="flex flex-col">
-  <header
-    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair px-3 py-1"
-  >
-    <h1 id={HEADING_ID} data-view-heading tabindex="-1" class={HEADING_CLASS}>
-      Organization
-    </h1>
-    {#if office.phase === "ready"}
-      <div class="flex flex-wrap items-center gap-2">
+  <ViewHeader headingId={HEADING_ID} title="Organization">
+    {#snippet actions()}
+      {#if office.phase === "ready"}
         <Button
           variant="secondary"
           size="compact"
@@ -569,9 +565,9 @@
         >
           New agent
         </Button>
-      </div>
-    {/if}
-  </header>
+      {/if}
+    {/snippet}
+  </ViewHeader>
 
   <div class="flex flex-col gap-3 p-3">
     {#if office.phase === "ready"}

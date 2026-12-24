@@ -15,6 +15,7 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::{
     RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
 };
+use agent_application::commands::rename_session::RenameSessionHandler;
 use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use agent_application::commands::set_expert_mode::SetExpertModeHandler;
@@ -51,7 +52,7 @@ use agent_domain::entities::{Agent, DefinitionField};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ProjectId, SessionId, SettingKey};
 use kernel::AgentId;
-use serde_json::Value;
+use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
 use super::handler_error::HandlerError;
@@ -62,10 +63,10 @@ use crate::contracts::{
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest, Fields,
     FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest,
     FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest,
-    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SetProjectFolderBody,
-    SettingKeyRequest, SettingRequest, SleepAgentRequest, SystemPromptAgentRequest,
-    SystemPromptSetRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    RenameProjectBody, RenameSessionRequest, ResumeAgentRequest, RolePlacement, SessionIdRequest,
+    SetProjectFolderBody, SettingKeyRequest, SettingRequest, SleepAgentRequest,
+    SystemPromptAgentRequest, SystemPromptSetRequest, TaskTextRequest, WakeAgentRequest,
+    WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
@@ -120,6 +121,7 @@ pub struct AgentUseCases {
     pub get_system_prompt: GetSystemPromptHandler,
     pub ceo_guide: CeoGuideService,
     pub list_sessions: ListSessionsHandler,
+    pub rename_session: RenameSessionHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
     pub current_task: CurrentTaskHandler,
     pub list_agents: ListAgentsHandler,
@@ -306,6 +308,7 @@ impl AgentHandlers {
             "agent.update" => self.update_definition(request),
             "agent.cli_check" => self.cli_check(request),
             "session.list" => self.list_sessions(request),
+            "session.rename" => self.rename_session(request),
             "session.continue" => self.continue_session(request),
             "ceo_guide.get" => self.get_ceo_guide(request),
             "ceo_guide.save" => self.save_ceo_guide(request),
@@ -781,6 +784,21 @@ impl AgentHandlers {
         let views = self.use_cases.list_sessions.handle(agent_id)?;
         let sessions = views.iter().map(session_line_json).collect();
         Ok(Success::result(Value::Array(sessions)))
+    }
+
+    /// `session.rename` (0102): the actor of the scope gives the name.
+    fn rename_session(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = RenameSessionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let renamed = self.use_cases.rename_session.handle(
+            agent_id,
+            body.name.as_deref(),
+            &ActorScope::current(),
+        )?;
+        Ok(Success::result(json!({
+            "agent_id": agent_id.to_string(),
+            "session_name": renamed.name.name,
+        })))
     }
 
     fn get_additions(&self, request: &Request) -> Result<Success, HandlerError> {

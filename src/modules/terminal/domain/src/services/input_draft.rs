@@ -48,6 +48,8 @@ pub struct InputDraft {
     characters: usize,
     in_paste: bool,
     escape: Escape,
+    /// How often a key sent or cleared the line.
+    line_ends: u64,
 }
 
 impl InputDraft {
@@ -57,6 +59,13 @@ impl InputDraft {
     #[must_use]
     pub fn is_unsent(&self) -> bool {
         self.characters > 0 || self.escape != Escape::None
+    }
+
+    /// How often a key sent or cleared the line: a higher count after an input
+    /// says that the line is empty of all that stood on it before.
+    #[must_use]
+    pub fn line_ends(&self) -> u64 {
+        self.line_ends
     }
 
     /// Reads one input that a person's client sent to the terminal, and
@@ -109,6 +118,7 @@ impl InputDraft {
             self.escape = Escape::Started;
         } else if self.sends_or_clears(character) {
             self.characters = 0;
+            self.line_ends += 1;
         } else if character == BACKSPACE || character == DELETE {
             self.characters = self.characters.saturating_sub(1);
         } else if character == '\t' || !character.is_control() || self.in_paste {

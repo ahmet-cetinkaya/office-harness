@@ -6,6 +6,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+pub const ONLY_HIDDEN_FLAG: &str = "--only-hidden";
 const PROBE_FLAG: &str = "--probe";
 const PRINT_PROFILE_FLAG: &str = "--print-profile";
 const DATA_FOLDER_FLAG: &str = "--data-folder";
@@ -25,6 +26,8 @@ const PROGRAM_SEPARATOR: &str = "--";
 pub struct ShimArguments {
     pub is_probe: bool,
     pub prints_profile: bool,
+    /// A program that must run hidden or not at all.
+    pub only_hidden: bool,
     pub data_folder: PathBuf,
     pub pid_file: Option<PathBuf>,
     /// Where the shim tells the server how the session started.
@@ -70,6 +73,7 @@ impl ShimArguments {
         let mut parsed = Self {
             is_probe: false,
             prints_profile: false,
+            only_hidden: false,
             data_folder: PathBuf::new(),
             pid_file: None,
             status_address: None,
@@ -80,6 +84,7 @@ impl ShimArguments {
         while let Some(option) = options.next() {
             match option.to_str() {
                 Some(PROBE_FLAG) => parsed.is_probe = true,
+                Some(ONLY_HIDDEN_FLAG) => parsed.only_hidden = true,
                 Some(PRINT_PROFILE_FLAG) => parsed.prints_profile = true,
                 Some(DATA_FOLDER_FLAG) => {
                     parsed.data_folder = value_of(&mut options, DATA_FOLDER_FLAG)?.into();
@@ -114,6 +119,9 @@ impl ShimArguments {
         let mut arguments = Vec::new();
         if self.is_probe {
             arguments.push(PROBE_FLAG.into());
+        }
+        if self.only_hidden {
+            arguments.push(ONLY_HIDDEN_FLAG.into());
         }
         arguments.push(DATA_FOLDER_FLAG.into());
         arguments.push(self.data_folder.clone().into_os_string());

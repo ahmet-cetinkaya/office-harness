@@ -51,6 +51,7 @@ import {
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
   EVENT_BRIEFING_CHANGED,
+  EVENT_SESSION_NAMES_CHANGED,
   EVENT_SYSTEM_PROMPT_CHANGED,
   EVENT_CLIENT_RESYNC,
   EVENT_DEFINITION_CHANGED,
@@ -66,6 +67,7 @@ import {
   readAgentDeleted,
   readAgentRestored,
   readBriefingChanged,
+  readSessionNamesChanged,
   readSystemPromptChanged,
   readDefinitionChanged,
   readHookEvent,
@@ -617,6 +619,13 @@ export function createOfficeController(
         refreshSystemPrompt(agentId);
         return;
       }
+      case EVENT_SESSION_NAMES_CHANGED: {
+        const agentId = readSessionNamesChanged(event);
+        if (snapshot.details?.agentId === agentId) {
+          void refreshSessions(agentId);
+        }
+        return;
+      }
       case EVENT_PROJECT_CHANGED:
         refreshBriefing();
         return void refreshProjects();
@@ -834,6 +843,23 @@ export function createOfficeController(
         await service.continueSession(sessionId);
         await refreshSessions(agentId);
       }),
+
+    /**
+     * Renames the current session (0102). The answer waits until the CLI
+     * shows the name, so only its own field is busy, not the whole window.
+     */
+    renameSession: async (
+      agentId: string,
+      name: string | null,
+    ): Promise<FailureText> => {
+      try {
+        await service.renameSession(agentId, name);
+      } catch (rejection) {
+        return describe(rejection);
+      }
+      await refreshSessions(agentId);
+      return null;
+    },
 
     /** Deletes one agent. A failure shows as the notice; a worktree that
      * changed after the question comes back as "changed" so the view asks

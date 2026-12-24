@@ -176,7 +176,7 @@ impl TaskSessionOpenerBridge {
         matches.then(|| titles.remove(&target)).flatten()
     }
 
-    fn run_title_step(&self, target: AgentId, step: TitleStep) {
+    fn run_title_step(&self, target: AgentId, mut step: TitleStep) {
         let stores = self.stores.clone();
         if step.checks_stored_session {
             let presence = Arc::clone(&self.services.presence);
@@ -187,6 +187,7 @@ impl TaskSessionOpenerBridge {
             });
             return;
         }
+        step.check = stores.with_current_name(step.check);
         let titler = Arc::clone(&self.services.titler);
         // The title command waits up to 10 seconds; the delivery of other
         // directives does not wait for it.

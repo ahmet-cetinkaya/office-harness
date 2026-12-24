@@ -48,6 +48,7 @@
     onstart: () => void;
     onnewtask: () => void;
     oncontinue: (sessionId: string) => void;
+    onrenamesession: (name: string | null) => Promise<FailureText>;
     /** True when the caller asks its own delete question (the agent has
      * descendants), so Delete calls `ondelete` without this confirmation. */
     asksDeleteElsewhere?: boolean;
@@ -74,6 +75,7 @@
     onstart,
     onnewtask,
     oncontinue,
+    onrenamesession,
     asksDeleteElsewhere = false,
     ondelete,
     onarchive,
@@ -257,6 +259,7 @@
       {isBusy}
       oncontinue={(sessionId) =>
         ask({ kind: "continue", sessionId, isRunning })}
+      onrename={onrenamesession}
     />
     <ActionRecord entries={details.actions} />
   {/if}

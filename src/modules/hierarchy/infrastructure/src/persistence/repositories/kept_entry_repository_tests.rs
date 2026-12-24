@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
-    AnswerEntry, AnswerItemState, Origin, QueuedTask, QuotedAnswer, Sender, WaitingDirective,
+    AnswerEntry, AnswerItemState, Origin, QueuedRename, QueuedTask, QuotedAnswer, Sender,
+    WaitingDirective,
 };
 use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad, KeptRowKey};
 use hierarchy_domain::{EntryId, ReportKind};
@@ -271,6 +272,38 @@ fn a_startup_report_is_dropped_at_the_load_and_its_row_goes() {
 
     assert_eq!(loaded_ids(&fixture), [EntryId::from_u128(1)]);
     assert_eq!(fixture.count(), 1);
+}
+
+/// 0102/FR-003: the start reads the name command, so it can record its end;
+/// the person and an agent both send one.
+#[test]
+fn a_name_command_reads_back_for_the_person_and_for_an_agent() {
+    let fixture = Fixture::new();
+    let rename = |id| {
+        entry(
+            FIRST_TARGET,
+            id,
+            Origin::SessionRename(QueuedRename {
+                run_id: "run-1".to_owned(),
+                is_second_try: true,
+            }),
+        )
+    };
+    let by_agent = rename(1);
+    let mut by_person = rename(2);
+    by_person.sender = Sender::Person;
+    fixture.repository.insert(&by_agent).expect("insert");
+    fixture.repository.insert(&by_person).expect("insert");
+
+    let entries: Vec<_> = load(&fixture)
+        .readable
+        .into_iter()
+        .map(|row| row.entry)
+        .collect();
+
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].origin, by_agent.origin);
+    assert_eq!(entries[1].sender, Sender::Person);
 }
 
 #[test]

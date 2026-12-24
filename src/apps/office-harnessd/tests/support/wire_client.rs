@@ -159,9 +159,21 @@ impl WireClient {
     }
 
     /// Sends a request with fields and returns the answer with the same id.
+    /// The messages that come before it are kept for the next read.
     pub async fn request_with(&mut self, body: Value) -> Value {
         self.send_text(&body.to_string()).await;
-        self.receive_json().await
+        let mut earlier = Vec::new();
+        let answer = loop {
+            let message = self.receive_json().await;
+            if message["id"] == body["id"] {
+                break message;
+            }
+            earlier.push(message.to_string());
+        };
+        for message in earlier.into_iter().rev() {
+            self.queued_text.push_front(message);
+        }
+        answer
     }
 
     /// Archives an agent as the person does: the first request names no set,
@@ -222,9 +234,7 @@ impl WireClient {
 
     /// Sends a request and returns the answer with the same id.
     pub async fn request(&mut self, id: u32, kind: &str) -> Value {
-        self.send_text(&serde_json::json!({"id": id, "type": kind}).to_string())
-            .await;
-        self.receive_json().await
+        self.request_with(json!({"id": id, "type": kind})).await
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
+use agent_infrastructure::services::HelperLaunch;
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -95,7 +96,11 @@ mod spawn_hooks_of_a_start {
         let config = crate::config::Config::at(folder.path().join("office"));
         let log = crate::bootstrap::open_log(&config).expect("log");
         StatusHookLaunch::new(
-            StatusHookFiles::new(folder.path().join("hooks"), log.clone()),
+            StatusHookFiles::new(
+                folder.path().join("hooks"),
+                log.clone(),
+                HelperLaunch::unhidden_for_tests(),
+            ),
             secrets,
             Arc::new(DefaultSettings),
             log,
@@ -116,6 +121,7 @@ mod spawn_hooks_of_a_start {
             hook_note: Some(NOTE_FIRST_REPORT.to_owned()),
             session_note: None,
             without_terminal_interface: false,
+            works_outside_session: false,
             reports_program_status: false,
             sign_in: agent_application::common::models::SignIn::default(),
         }

@@ -6,12 +6,15 @@
   import {
     CANNOT_BE_REOPENED,
     cannotContinueText,
+    currentSession,
     offersContinue,
     sessionAccessibleName,
     sessionLabel,
     sessionStates,
     sessionTimesText,
   } from "../models/session-line";
+  import type { FailureText } from "../state/office-controller";
+  import SessionNameField from "./session-name-field.svelte";
 
   interface Props {
     sessions: Session[];
@@ -20,9 +23,14 @@
      * `readOnlyNote` (the sessions of an archived agent, 0044/FR-005). */
     oncontinue?: (sessionId: string) => void;
     readOnlyNote?: string;
+    /** Renames the current session; left out, no line offers it (0102). */
+    onrename?: (name: string | null) => Promise<FailureText>;
   }
 
-  let { sessions, isBusy, oncontinue, readOnlyNote }: Props = $props();
+  let { sessions, isBusy, oncontinue, readOnlyNote, onrename }: Props =
+    $props();
+
+  const currentId = $derived(currentSession(sessions)?.id);
 
   let list = $state<HTMLUListElement | null>(null);
   let continuedKey: string | null = null;
@@ -97,6 +105,12 @@
             <span class="text-mut">
               {cannotContinueText(session)}
             </span>
+          {/if}
+          {#if onrename !== undefined && session.id === currentId}
+            <SessionNameField
+              name={session.session_name ?? ""}
+              onsave={onrename}
+            />
           {/if}
         </li>
       {/each}

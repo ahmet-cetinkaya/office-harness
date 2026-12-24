@@ -37,6 +37,7 @@ fn every_reason_has_the_words_of_the_card_and_a_cause() {
         NotHiddenReason::CheckTimedOut,
         NotHiddenReason::Windows,
         NotHiddenReason::SystemCannot,
+        NotHiddenReason::WorksOutsideSession,
     ];
     for reason in reasons {
         assert_ne!(reason.words(), "");
@@ -81,6 +82,10 @@ fn only_a_probe_that_timed_out_or_failed_unexpectedly_runs_again() {
     );
     assert!(
         !ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::NamespacesOff)).may_pass_later()
+    );
+    // A limit that is reached now can be free a moment later.
+    assert!(
+        ShimCheck::Unusable(NotHiddenReason::SystemRefuses(Cause::NamespaceLimit)).may_pass_later()
     );
     assert!(!ShimCheck::Unusable(NotHiddenReason::MoveNotFinished).may_pass_later());
     assert!(!ShimCheck::Works.may_pass_later());
