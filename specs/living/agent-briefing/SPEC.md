@@ -603,6 +603,14 @@ This change modified 0068/FR-002, 0068/FR-004, 0068/FR-005, 0068/SC-004, and 006
 - What the briefing says, its limit, and its cut order.
 - Sending the text again after a compaction.
 
+### Deviations
+
+- 2026-12-24: 0068/FR-009: a briefing has at most 8,192 characters. Amended: the limit holds for the whole text that an agent gets, so a briefing keeps the 92 characters of the sentence that it replaces what was said before free, and its cuts begin that much earlier. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/US3: (the section claims no more than the office knows). Amended: what a session got is not stored, so after a restart of the background server a stopped agent whose start text was never typed shows the earlier briefing as given until its next start. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0068/FR-002: `pi` takes the briefing as start instructions. Amended: `pi` 1.10.0 reads the person's own `APPEND_SYSTEM.md` only when no option passes such instructions, so with that file, or when the office cannot tell, the briefing is typed and the section says why. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/FR-002: (the inline configuration cannot be read, the command names a server). Amended: the next way is also taken when the command holds `--`, because the own server is then not certain, and when the person's `instructions` are not a list. Approved by delegated review, 2026-12-24.
+- 2026-12-24: 0106/FR-002, 0106/US3 (S2), 0068/A1: the next way of `opencode` is the first prompt. Amended: the next way is `typed`, and the briefing is never passed as `--prompt`, because `opencode` 2.5.1 can send the prompt of its start to a model of another provider (0068, Deviation 7). `typed` waits until the start screen names the model. Decided on the owner's behalf.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.
