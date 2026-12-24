@@ -45,7 +45,7 @@
 
   const CUSTOM_HINT = "The CLI program and its fixed arguments.";
   const SHELL_HINT =
-    "This program is a shell. It runs every message that the office types as a command, also a sentence.";
+    "This program is a shell. It runs each message from the office as a command, even a plain sentence.";
   const presetOptions = COMMAND_PRESETS.map((preset) => ({
     value: preset.id,
     label: preset.label,

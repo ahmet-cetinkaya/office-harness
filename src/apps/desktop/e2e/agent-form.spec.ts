@@ -205,7 +205,7 @@ test.describe("command presets", () => {
 
     await command.fill("bash");
     await expect(command).toHaveAccessibleDescription(
-      /It runs every message that the office types as a command/,
+      /It runs each message from the office as a command, even a plain sentence\./,
     );
     await command.fill("my-cli");
     await expect(command).not.toHaveAccessibleDescription(/shell/);

@@ -22,7 +22,7 @@ An agent can run any program, so also a plain shell. The office types each direc
 
 ### ADDED
 
-- **FR-001:** WHILE the command of a form is a plain shell, THE SYSTEM SHALL show after the hint of the Command field: "This program is a shell. It runs every message that the office types as a command, also a sentence." It SHALL show this in every form that has the Command field (0103/FR-001), and a screen reader SHALL read it with the field.
+- **FR-001:** WHILE the command of a form is a plain shell, THE SYSTEM SHALL show after the hint of the Command field: "This program is a shell. It runs each message from the office as a command, even a plain sentence." It SHALL show this in every form that has the Command field (0103/FR-001), and a screen reader SHALL read it with the field.
 
 ### PRESERVED
 
