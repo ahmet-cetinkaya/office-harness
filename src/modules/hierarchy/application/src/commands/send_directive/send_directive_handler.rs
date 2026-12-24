@@ -30,7 +30,7 @@ use crate::common::ports::{
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
     KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness, ReceiverWakes,
     Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
-    StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives,
+    StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives, WaitCause,
 };
 
 /// How an accepted entry reaches its receiver (0059/D5).
@@ -1967,7 +1967,26 @@ impl SendDirectiveHandler {
                 self.queue.release(target);
                 self.drain_gone(target);
             }
-            Ok(Readiness::Busy) | Err(_) => self.queue.release(target),
+            Ok(Readiness::Busy) | Err(_) => {
+                self.queue.release(target);
+                if head.origin.is_briefing_update() {
+                    self.let_task_join_startup_prompt(target);
+                }
+            }
+        }
+    }
+
+    /// An unsent startup prompt holds the briefing back until a person sends
+    /// it, but a task joins that prompt (0052 D5). So the task that waits
+    /// behind the briefing goes first; else neither would ever be typed.
+    fn let_task_join_startup_prompt(&self, target: AgentId) {
+        let is_held_by_the_prompt =
+            self.targets.wait_cause(target, false) == Ok(WaitCause::PendingOfficeText);
+        if self.task_opener.is_some()
+            && is_held_by_the_prompt
+            && self.targets.readiness_for_task(target) == Ok(Readiness::Ready)
+        {
+            self.queue.put_task_before_briefing(target);
         }
     }
 
