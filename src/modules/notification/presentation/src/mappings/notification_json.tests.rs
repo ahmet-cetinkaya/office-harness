@@ -3,7 +3,8 @@
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
     AttentionEvent, AttentionKind, ConfirmationAction, ConfirmationItem, ConfirmationTargetKind,
-    ItemReport, NeedsYouItem, Notification, NotificationEvent, NotificationId,
+    DocumentFormat, ItemDocument, ItemReport, NeedsYouItem, Notification, NotificationEvent,
+    NotificationId,
 };
 use serde_json::Value;
 
@@ -114,6 +115,8 @@ fn an_item_with_a_report_sends_its_kind_text_and_time() {
         text: "which branch?".to_owned(),
         at: Timestamp::from_unix_millis(2_000),
         session: None,
+        choices: Vec::new(),
+        document: None,
     });
 
     let json = needs_you_item_json(&item);
@@ -125,6 +128,8 @@ fn an_item_with_a_report_sends_its_kind_text_and_time() {
             "kind": "question",
             "text": "which branch?",
             "at": 2_000,
+            "choices": [],
+            "document": null,
         })
     );
 }
@@ -248,4 +253,75 @@ fn confirmations_with_no_entries_stand_alone() {
     let merged = with_confirmations(Vec::new(), &[confirmation(1)]);
 
     assert_eq!(merged.len(), 1);
+}
+
+fn document() -> ItemDocument {
+    ItemDocument {
+        id: REPORT_ID.to_owned(),
+        name: "plan.md".to_owned(),
+        format: DocumentFormat::Markdown,
+        size: 12,
+        copied_at: Timestamp::from_unix_millis(3_000),
+        fingerprint: "a".repeat(64),
+    }
+}
+
+fn document_fields() -> Value {
+    serde_json::json!({
+        "id": REPORT_ID, "name": "plan.md", "format": "markdown", "size": 12, "copied_at": 3_000
+    })
+}
+
+#[test]
+fn a_report_carries_its_choices_and_its_document_without_the_fingerprint() {
+    let mut item = item_with_origin(None);
+    let mut report = ItemReport::new(
+        "question".to_owned(),
+        "keep it?".to_owned(),
+        Timestamp::from_unix_millis(2_000),
+    );
+    report.choices = vec!["Keep".to_owned(), "Remove".to_owned()];
+    report.document = Some(document());
+    item.report = Some(report);
+
+    let body = needs_you_item_json(&item);
+
+    assert_eq!(
+        body["report"]["choices"],
+        serde_json::json!(["Keep", "Remove"])
+    );
+    assert_eq!(body["report"]["document"], document_fields());
+}
+
+#[test]
+fn a_report_without_them_names_no_choice_and_no_document() {
+    let mut item = item_with_origin(None);
+    item.report = Some(ItemReport::new(
+        "done".to_owned(),
+        "finished".to_owned(),
+        Timestamp::from_unix_millis(2_000),
+    ));
+
+    let body = needs_you_item_json(&item);
+
+    assert_eq!(body["report"]["choices"], serde_json::json!([]));
+    assert_eq!(body["report"]["document"], Value::Null);
+}
+
+#[test]
+fn a_confirmation_item_carries_its_document() {
+    let mut item = ConfirmationItem::request(
+        AgentId::from_u128(2),
+        "Ana".to_owned(),
+        ConfirmationAction::ArchiveAgent,
+        ConfirmationTargetKind::Agent,
+        "target".to_owned(),
+        "Bo".to_owned(),
+        Timestamp::from_unix_millis(1_000),
+    );
+    assert_eq!(confirmation_json(&item)["document"], Value::Null);
+
+    item.document = Some(document());
+
+    assert_eq!(confirmation_json(&item)["document"], document_fields());
 }

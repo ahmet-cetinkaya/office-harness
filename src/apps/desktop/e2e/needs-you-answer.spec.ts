@@ -69,6 +69,8 @@ function reportItem(
       kind: "done",
       text,
       at: firstEventAt,
+      choices: [],
+      document: null,
     },
   };
 }

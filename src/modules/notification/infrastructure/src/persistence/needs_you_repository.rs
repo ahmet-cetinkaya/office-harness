@@ -105,6 +105,8 @@ impl NeedsYouRow {
                 text,
                 at: Timestamp::from_unix_millis(at),
                 session: self.report_session,
+                choices: Vec::new(),
+                document: None,
             }),
             _ => None,
         };

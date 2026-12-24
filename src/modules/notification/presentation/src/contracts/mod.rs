@@ -5,7 +5,7 @@ mod needs_you_requests;
 mod notification_requests;
 
 pub use fields::Fields;
-pub use needs_you_requests::{DismissNeedsYouRequest, ListNeedsYouRequest};
+pub use needs_you_requests::{DismissNeedsYouRequest, ListNeedsYouRequest, ReadDocumentRequest};
 pub use notification_requests::{
     ListNotificationsRequest, NotificationIdRequest, ReadAgentRequest,
 };

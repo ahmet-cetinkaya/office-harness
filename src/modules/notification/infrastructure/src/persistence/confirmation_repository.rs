@@ -95,6 +95,7 @@ fn read_item(row: &Row<'_>) -> rusqlite::Result<ConfirmationItem> {
         state: parsed::<ConfirmationState>(row, 24)?,
         reason: row.get(25)?,
         created_at: Timestamp::from_unix_millis(row.get(26)?),
+        document: None,
         decided_at: row
             .get::<_, Option<i64>>(27)?
             .map(Timestamp::from_unix_millis),

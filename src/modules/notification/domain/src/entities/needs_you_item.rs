@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::item_answer::{
     AfterSubmit, AnswerState, ItemAnswer, REASON_CUT_OFF, REASON_LOST_AT_START,
 };
+use super::item_document::ItemDocument;
 use crate::value_objects::{AttentionEvent, AttentionKind, NotificationId};
 
 const FAILED_GROUP: u8 = 0;
@@ -50,6 +51,10 @@ pub struct ItemReport {
     pub at: Timestamp,
     /// The session key when the office accepted the report, if one was known.
     pub session: Option<String>,
+    /// The short answers that the agent offers, in its order (0107).
+    pub choices: Vec<String>,
+    /// The document that the report named, if it named one (0107).
+    pub document: Option<ItemDocument>,
 }
 
 impl ItemReport {
@@ -62,6 +67,8 @@ impl ItemReport {
             text,
             at,
             session: None,
+            choices: Vec::new(),
+            document: None,
         }
     }
 }

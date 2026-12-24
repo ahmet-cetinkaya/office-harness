@@ -13,7 +13,7 @@ mod test_support;
 
 pub use contracts::{
     DismissNeedsYouRequest, ListNeedsYouRequest, ListNotificationsRequest, NotificationIdRequest,
-    ReadAgentRequest,
+    ReadAgentRequest, ReadDocumentRequest,
 };
 pub use handlers::{
     NEEDS_YOU_REQUEST_PREFIX, NeedsYouHandlers, NeedsYouUseCases, NotificationHandlers,
