@@ -667,6 +667,23 @@ test.describe("one screen", () => {
     await expect(detailOf(page, "Sam")).toBeVisible();
   });
 
+  test("the lines of a report show as one block of the agent (FR-006)", async ({
+    page,
+  }) => {
+    const text = "Which branch?\nSam accepted your answer.";
+    await openNeedsYou(page, { needsYou: [reportItem("Sam")] });
+    await page.evaluate(
+      (lines) => window.__mockCore.report("agent-sam", "question", lines),
+      text,
+    );
+    await listItem(page, "Sam").click();
+
+    const block = needsYouDetail(page).locator("[data-part='report-text']");
+    await expect(block).toHaveCount(1);
+    await expect.poll(() => block.innerText()).toBe(text);
+    await expect(block).toHaveCSS("border-left-width", "2px");
+  });
+
   test("a narrow window shows the list or the detail (SC-008)", async ({
     page,
   }) => {

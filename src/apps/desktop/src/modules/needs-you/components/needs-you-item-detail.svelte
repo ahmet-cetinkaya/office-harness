@@ -164,7 +164,11 @@
   {#if entry.type === "item"}
     {@const row = entry.row}
     {#if row.report !== null}
-      <p class="break-words whitespace-pre-line">
+      <!-- One block, so that no line of the agent reads as words of the office. -->
+      <p
+        data-part="report-text"
+        class="border-l-2 border-line pl-3 break-words whitespace-pre-line"
+      >
         {visibleText(row.report.text)}
       </p>
     {/if}
