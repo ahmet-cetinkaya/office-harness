@@ -515,9 +515,11 @@
     ondelete={card === null ? null : ondelete}
     {onclose}
   />
+  <!-- The top padding keeps the focus ring of the title inside the box that
+  clips it. -->
   <div
     data-part="page-scroll"
-    class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-12 max-[500px]:px-4"
+    class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-1 pb-12 max-[500px]:px-4"
   >
     <CardTitle
       bind:this={titlePart}
