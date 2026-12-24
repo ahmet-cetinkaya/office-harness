@@ -68,6 +68,18 @@ impl StoredTextsBridge {
         }
     }
 
+    /// How many texts changed. The documents come first, because these files
+    /// can fail one by one and the briefing texts change in one transaction.
+    fn replace_everywhere(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        let changed_documents = self.needs_you.replace_values(redactor)?;
+        let changed = self
+            .texts
+            .replace_all(&|text| redactor.redact_text(text))
+            .map_err(|error| error.to_string())?;
+        self.publish(&changed);
+        Ok(changed.count() + changed_documents)
+    }
+
     /// Drops the old texts from the write log. The texts are replaced
     /// already, so a failure is reported and stops nothing; the next start
     /// truncates the log again.
@@ -124,20 +136,12 @@ struct HeldStoredTexts<'bridge> {
 
 impl HeldSecretTexts for HeldStoredTexts<'_> {
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
-        // First, because these files can fail and the briefing texts change in
-        // one transaction.
-        let changed_documents = self.bridge.needs_you.replace_values(redactor)?;
-        let changed = self
-            .bridge
-            .texts
-            .replace_all(&|text| redactor.redact_text(text))
-            .map_err(|error| error.to_string())?;
-        let changed_texts = changed.count() + changed_documents;
-        if changed_texts > 0 {
+        let outcome = self.bridge.replace_everywhere(redactor);
+        // After an error too: some documents can be changed already.
+        if outcome != Ok(0) {
             self.bridge.drop_old_texts();
-            self.bridge.publish(&changed);
         }
-        Ok(changed_texts)
+        outcome
     }
 }
 

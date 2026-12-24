@@ -96,17 +96,36 @@ impl Shelf {
             .transpose()
     }
 
+    /// The text of a copy, or `None` after the removal of one that is no
+    /// readable text: nobody can use it, and it could hold a value that no
+    /// change of a secret reaches.
+    fn text_or_removal(
+        &self,
+        document_id: &str,
+        report_removal: &dyn Fn(&NotificationApplicationError),
+    ) -> Result<Option<String>, NotificationApplicationError> {
+        match self.text_of(document_id) {
+            Err(cause) => {
+                self.files.remove(document_id)?;
+                report_removal(&cause);
+                Ok(None)
+            }
+            text => text,
+        }
+    }
+
     /// The document after `replaced` ran over its name and its file, which
     /// is written before the row; `None` when nothing changed.
     fn with_replaced_values(
         &self,
         document: &ItemDocument,
         replaced: &dyn Fn(&str) -> String,
+        report_removal: &dyn Fn(&NotificationApplicationError),
     ) -> Result<Option<ItemDocument>, NotificationApplicationError> {
         let mut changed = document.clone();
         changed.name = replaced(&document.name);
         // The file of an item that left Needs you is gone; its name is not.
-        if let Some(text) = self.text_of(&document.id)? {
+        if let Some(text) = self.text_or_removal(&document.id, report_removal)? {
             let new_text = replaced(&text);
             if new_text != text {
                 self.files.write(&document.id, new_text.as_bytes())?;
@@ -225,11 +244,15 @@ impl KeptDocuments {
     /// reports (0107/FR-004). How many of these texts changed. The caller lets
     /// no copy be taken and no item be written meanwhile.
     ///
+    /// A copy that is no readable text is removed, and `report_removal` gets
+    /// the cause. Its item stays and has a missing document then.
+    ///
     /// # Errors
     /// `Storage`. The texts before the failure stay replaced.
     pub fn replace_values(
         &self,
         replaced: &dyn Fn(&str) -> String,
+        report_removal: &dyn Fn(&NotificationApplicationError),
     ) -> Result<usize, NotificationApplicationError> {
         let mut changed_texts = 0;
         for mut item in self.shelf.items.list()? {
@@ -241,7 +264,10 @@ impl KeptDocuments {
             let new_document = report
                 .document
                 .as_ref()
-                .map(|document| self.shelf.with_replaced_values(document, replaced))
+                .map(|document| {
+                    self.shelf
+                        .with_replaced_values(document, replaced, report_removal)
+                })
                 .transpose()?
                 .flatten();
             if !has_new_choices && new_document.is_none() {
@@ -255,7 +281,10 @@ impl KeptDocuments {
             self.shelf.items.save(&item)?;
         }
         for (item_id, document) in self.shelf.confirmations.list_documents()? {
-            if let Some(new_document) = self.shelf.with_replaced_values(&document, replaced)? {
+            let new_document =
+                self.shelf
+                    .with_replaced_values(&document, replaced, report_removal)?;
+            if let Some(new_document) = new_document {
                 self.shelf
                     .confirmations
                     .set_document(&item_id, &new_document)?;
