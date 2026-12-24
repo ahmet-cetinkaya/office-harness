@@ -5,20 +5,24 @@ use std::sync::{Arc, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use agent_application::common::briefing_gifts::BriefingGifts;
 use agent_application::common::briefing_service::BriefingService;
-use agent_application::common::briefing_start::PlannedBriefing;
-use agent_application::common::interfaces::{AgentStore, BriefingQueue};
-use agent_application::common::models::GivenBriefing;
+use agent_application::common::briefing_start::BriefingStart;
+use agent_application::common::interfaces::{AgentStore, BriefingQueue, SessionBriefings};
+use agent_application::common::models::{GivenBriefing, SessionHolds};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::{Briefing, briefing_kind, command_program_stem};
 use agent_presentation::mappings::briefing_changed_event;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
-use hierarchy_application::common::ports::StartBriefing;
+use hierarchy_application::common::ports::{StartBriefing, StartHolds};
 use kernel::{AgentId, Timestamp};
 
 use crate::bootstrap::ServerLog;
 use crate::server::EventHub;
+
+/// Why the Briefing section says that a start typed its briefing late.
+const UNBUILT_AT_START: &str = "The briefing could not be built when the session started";
 
 /// One pass of the watch; with the build it keeps the 2-second bound of
 /// 0068/FR-004.
@@ -28,7 +32,11 @@ const WATCH_PASS: Duration = Duration::from_millis(500);
 /// it: a change of any part is worth an `agent.briefing.changed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SectionState {
+    /// Only of a briefing that the running session got, as the section shows
+    /// it: a new session can change this while every other part stays the same.
     given_at: Option<Timestamp>,
+    /// The section does not show the given briefing yet.
+    is_pending: bool,
     differs: bool,
     is_running: bool,
 }
@@ -50,18 +58,38 @@ impl BriefingQueueBridge {
     }
 }
 
+impl SessionBriefings for BriefingQueueBridge {
+    /// A server that stops has no queue any more; the stored briefing then
+    /// counts.
+    fn holds_given(&self, agent_id: AgentId) -> bool {
+        self.handler
+            .upgrade()
+            .is_none_or(|handler| handler.holds_given_briefing(agent_id))
+    }
+}
+
 impl BriefingQueue for BriefingQueueBridge {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+    fn session_started(&self, agent_id: AgentId, started: &BriefingStart) {
         let Some(handler) = self.handler.upgrade() else {
             return;
         };
-        handler.briefing_session_started(agent_id);
-        if let Some(planned) = typed {
-            let start = StartBriefing {
-                reason: planned.reason.clone(),
-            };
-            handler.push_briefing_update_first(agent_id, start);
-        }
+        let holds = start_holds(started.holds);
+        handler.briefing_session_started(agent_id, holds);
+        let reason = match &started.to_queue {
+            Some(planned) => planned.reason.clone(),
+            // The watch types it when a build works.
+            None if started.is_unbuilt => Some(UNBUILT_AT_START.to_owned()),
+            None => return,
+        };
+        handler.push_briefing_update_first(agent_id, StartBriefing { reason, holds });
+    }
+}
+
+fn start_holds(holds: SessionHolds) -> StartHolds {
+    match holds {
+        SessionHolds::Nothing => StartHolds::Nothing,
+        SessionHolds::Given => StartHolds::Given,
+        SessionHolds::Other => StartHolds::Other,
     }
 }
 
@@ -71,6 +99,7 @@ impl BriefingQueue for BriefingQueueBridge {
 pub fn spawn_briefing_watch(
     handler: &Arc<SendDirectiveHandler>,
     briefing: BriefingService,
+    gifts: BriefingGifts,
     agents: Arc<dyn AgentStore>,
     events: EventHub,
     log: ServerLog,
@@ -81,6 +110,7 @@ pub fn spawn_briefing_watch(
         let mut failures = BuildFailureLog::new(log.clone());
         let mut is_list_failing = false;
         while let Some(handler) = handler.upgrade() {
+            gifts.settle_due();
             match agents.list() {
                 Ok(listed) => {
                     is_list_failing = false;
@@ -117,9 +147,8 @@ fn watch_pass(
     sections.retain(|agent_id, _| listed_ids.contains(agent_id));
     let given_by_agent = given_briefings(briefing, listed);
     // Only the briefing of an agent that takes updates and was given one, or
-    // whose build failed, is built (D9, D10): a stopped one gets its briefing
-    // at its next start, one never briefed for no failure has its start
-    // briefing on the way, and a script or a shell never gets one. All of
+    // whose build or typing failed, is built (D9, D10): a stopped one gets its
+    // briefing at its next start, and a script or a shell never gets one. All of
     // them are built from one read of the office, so the cost of a pass does
     // not grow with their number. A failed build is no difference: the next
     // pass builds again.
@@ -130,6 +159,7 @@ fn watch_pass(
             given_by_agent
                 .get(&agent.id)
                 .is_some_and(|given| given.is_some() || briefing.has_failure(agent.id))
+                || !handler.holds_given_briefing(agent.id)
         })
         .map(|agent| agent.id)
         .collect();
@@ -145,11 +175,13 @@ fn watch_pass(
             // or that left untyped, queues it now (D8).
             handler.push_unqueued_start(agent.id);
         }
+        let session_holds_given = handler.holds_given_briefing(agent.id);
         let current = current_by_agent.remove(&agent.id);
         let differs = current.as_ref().is_some_and(|current| {
-            given
-                .as_ref()
-                .is_none_or(|given| given.text != current.text)
+            !session_holds_given
+                || given
+                    .as_ref()
+                    .is_none_or(|given| given.text != current.text)
         });
         if let Some(current) = &current {
             if differs {
@@ -160,7 +192,11 @@ fn watch_pass(
             }
         }
         let state = SectionState {
-            given_at: given.as_ref().map(|given| given.given_at),
+            given_at: given
+                .as_ref()
+                .filter(|_| session_holds_given)
+                .map(GivenBriefing::last_told_at),
+            is_pending: briefing.is_pending(agent.id),
             differs,
             is_running,
         };

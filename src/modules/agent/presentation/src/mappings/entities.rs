@@ -266,6 +266,8 @@ pub fn briefing_view_json(view: &BriefingView) -> Value {
         "cut_parts": view.cut_parts.iter().map(|part| part.as_str()).collect::<Vec<_>>(),
         "current_text": view.current_text,
         "delivery": view.delivery.map(briefing_delivery_word),
+        "note_text": view.note.as_ref().map(|note| note.text.as_str()),
+        "noted_at": view.note.as_ref().map(|note| note.noted_at.as_unix_millis()),
     })
 }
 

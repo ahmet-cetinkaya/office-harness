@@ -96,6 +96,7 @@ fn the_stage_reads_back_what_the_shim_writes() {
         data_folder: PathBuf::from("/office"),
         pid_file: Some(PathBuf::from("/office/hooks/s/pid")),
         status_address: Some(OsString::from("@c-s")),
+        instructions_file: Some(PathBuf::from("/office/instructions/s.md")),
         verdict_fd: Some(9),
         program: arguments(&["claude", "--", "x"]),
     };

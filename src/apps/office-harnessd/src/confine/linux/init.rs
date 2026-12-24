@@ -2,14 +2,15 @@
 
 //! The first process of the PID namespace (0080 D3, as amended). It is root
 //! of the shim's user namespace, so it can mount a fresh process list. It
-//! checks that every path to the private folder shows an empty folder,
+//! checks that every path to a hidden folder shows nothing of it but the
+//! file of this session,
 //! enters a user namespace of its own that maps the real user back, and
 //! starts the program as that user, without capabilities and unable to gain
 //! any. It reaps every process of the namespace and ends with the program.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::ffi::OsString;
 use std::process::ExitCode;
+use std::{fs, io};
 
 use nix::fcntl::{FcntlArg, FdFlag, fcntl};
 use nix::mount::{MsFlags, mount};
@@ -28,6 +29,7 @@ use super::steps::next_step;
 use crate::confine::CONFINE_EXEC;
 use crate::confine::arguments::InitArguments;
 use crate::confine::cause::Cause;
+use crate::confine::cover::Cover;
 
 const PROCESS_LIST: &str = "/proc";
 const OWN_DESCRIPTORS: &str = "/proc/self/fd";
@@ -44,10 +46,10 @@ pub fn run(arguments: &InitArguments) -> ExitCode {
     let Ok(signals) = read_signals() else {
         return ExitCode::from(Cause::Unexpected.exit_code());
     };
-    let Some(covered) = wait_for_release(arguments.sync_fd) else {
+    let Some(covers) = wait_for_release(arguments.sync_fd) else {
         return ExitCode::from(Cause::Unexpected.exit_code());
     };
-    let verdict = prepare(arguments, &covered);
+    let verdict = prepare(arguments, &covers);
     send_verdict(arguments.report_fd, verdict);
     if let Err(cause) = verdict {
         return ExitCode::from(cause.exit_code());
@@ -61,12 +63,12 @@ pub fn run(arguments: &InitArguments) -> ExitCode {
 
 /// Waits until the stage wrote the pid file and gets the paths to check;
 /// `None` when the stage is gone.
-fn wait_for_release(sync_fd: i32) -> Option<Vec<PathBuf>> {
+fn wait_for_release(sync_fd: i32) -> Option<Vec<Cover>> {
     read_release(sync_fd)
 }
 
 /// The process list, the check, and the user namespace of the program.
-fn prepare(arguments: &InitArguments, covered: &[PathBuf]) -> Result<(), Cause> {
+fn prepare(arguments: &InitArguments, covers: &[Cover]) -> Result<(), Cause> {
     mount(
         Some("proc"),
         PROCESS_LIST,
@@ -75,7 +77,7 @@ fn prepare(arguments: &InitArguments, covered: &[PathBuf]) -> Result<(), Cause> 
         None::<&str>,
     )
     .map_err(|_| Cause::ProcessListRefused)?;
-    check_covers(covered)?;
+    check_covers(covers)?;
     check_process_list()?;
     enter(CloneFlags::CLONE_NEWUSER)?;
     map_one((arguments.user, arguments.group), (ROOT, ROOT))?;
@@ -83,19 +85,21 @@ fn prepare(arguments: &InitArguments, covered: &[PathBuf]) -> Result<(), Cause> 
     prctl::set_no_new_privs().map_err(|_| Cause::Unexpected)
 }
 
-/// Every path to the private folder shows an empty file system in memory.
-fn check_covers(covered: &[PathBuf]) -> Result<(), Cause> {
-    if covered.iter().all(|path| is_empty_cover(path)) {
+/// Every path to a hidden folder shows a file system in memory that holds
+/// nothing but the file of this session, where the session has one.
+fn check_covers(covers: &[Cover]) -> Result<(), Cause> {
+    if covers.iter().all(holds_only_its_file) {
         Ok(())
     } else {
         Err(Cause::CheckFailed)
     }
 }
 
-fn is_empty_cover(path: &Path) -> bool {
-    let is_memory = statfs(path).is_ok_and(|status| status.filesystem_type() == TMPFS_MAGIC);
-    let is_empty = fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
-    is_memory && is_empty
+fn holds_only_its_file(cover: &Cover) -> bool {
+    let is_memory = statfs(&cover.path).is_ok_and(|status| status.filesystem_type() == TMPFS_MAGIC);
+    let names: io::Result<Vec<OsString>> = fs::read_dir(&cover.path)
+        .and_then(|entries| entries.map(|entry| Ok(entry?.file_name())).collect());
+    is_memory && names.is_ok_and(|names| names.iter().eq(cover.own_file.iter()))
 }
 
 /// The new process list shows this process alone, as number 1.
@@ -131,7 +135,7 @@ fn keep_descriptors_from_the_program() {
 
 /// Starts the program and serves until it ends. The program starts through
 /// `confine-exec`, which opens the signals this process blocks.
-fn start_program(program: &[std::ffi::OsString], signals: SignalFd) -> ExitCode {
+fn start_program(program: &[OsString], signals: SignalFd) -> ExitCode {
     let spawned = next_step()
         .arg(CONFINE_EXEC)
         .arg("--")

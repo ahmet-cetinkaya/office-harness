@@ -43,6 +43,8 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0019_agent_keep_awake.sql"),
     include_str!("0020_agent_system_prompt.sql"),
     include_str!("0021_session_names.sql"),
+    include_str!("0022_given_briefing_parts.sql"),
+    include_str!("0023_given_briefing_typed_text.sql"),
 ];
 
 /// The data checks the server runs before it steps a database forward. Each

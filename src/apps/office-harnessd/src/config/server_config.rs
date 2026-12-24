@@ -20,6 +20,8 @@ pub const OUTPUT_FOLDER: &str = "output";
 pub const DOCUMENTS_FOLDER: &str = "documents";
 pub const WORKTREES_FOLDER: &str = "worktrees";
 const HOOKS_FOLDER: &str = "hooks";
+/// The folder of the instructions files, which the shim covers by this name.
+pub const INSTRUCTIONS_FOLDER: &str = "instructions";
 const ATTACHMENTS_FOLDER: &str = "attachments";
 const BIN_FOLDER: &str = "bin";
 const PRIVATE_FOLDER: &str = "private";
@@ -209,6 +211,14 @@ impl Config {
     #[must_use]
     pub fn hooks_folder_path(&self) -> PathBuf {
         self.data_folder.join(HOOKS_FOLDER)
+    }
+
+    /// The instructions file of each running session that takes its briefing
+    /// from a file lives here (0106/FR-002). The shim shows a hidden session
+    /// its own file and no other.
+    #[must_use]
+    pub fn instructions_folder_path(&self) -> PathBuf {
+        self.data_folder.join(INSTRUCTIONS_FOLDER)
     }
 
     /// The files that are attached to cards live here, each under its id, in

@@ -479,6 +479,13 @@ pub struct BriefingText {
     pub text: String,
     /// The words of the parts cut to keep the briefing within its limit.
     pub cut_parts: Vec<String>,
+    /// Each part of `text` as its word and its text.
+    pub parts: Vec<(String, String)>,
+    /// What is typed of it: the text, or a change note (0106/FR-001). `None`
+    /// when the session already holds it.
+    pub typed: Option<String>,
+    /// `typed` is a change note.
+    pub is_note: bool,
 }
 
 /// A start that could not pass its briefing as an argument, so its briefing
@@ -487,6 +494,17 @@ pub struct BriefingText {
 pub struct StartBriefing {
     /// Why the start could not pass it, which the Briefing section shows.
     pub reason: Option<String>,
+    /// What the session holds of what the office told the agent.
+    pub holds: StartHolds,
+}
+
+/// What the session of an agent holds of what the office told the agent
+/// (0106/FR-001).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartHolds {
+    Nothing,
+    Given,
+    Other,
 }
 
 /// The store of given briefings could not be read; the failure is already
@@ -500,9 +518,10 @@ pub trait BriefingTexts: Send + Sync {
     /// Whether the agent waits for input in a program that takes a typed
     /// briefing; a script or a shell would run the text as commands.
     fn takes_updates(&self, agent_id: AgentId) -> bool;
-    /// The briefing the office would give the agent now; `None` when it
-    /// cannot be built.
-    fn current(&self, agent_id: AgentId) -> Option<BriefingText>;
+    /// The briefing the office would give the agent now, and what to type of
+    /// it into its session, which holds `holds`; `None` when it cannot be
+    /// built.
+    fn current(&self, agent_id: AgentId, holds: StartHolds) -> Option<BriefingText>;
     /// The text of the briefing that reached the agent last, if any.
     ///
     /// # Errors

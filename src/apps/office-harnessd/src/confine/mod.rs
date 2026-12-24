@@ -17,6 +17,8 @@ mod session_files;
 pub mod status_channel;
 
 #[cfg(target_os = "linux")]
+mod cover;
+#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -94,7 +96,10 @@ fn print_profile(arguments: &ShimArguments) -> ExitCode {
         eprintln!("office-harnessd confine: the data folder is not found");
         return ExitCode::from(USAGE_EXIT_CODE);
     };
-    print!("{}", seatbelt::profile(&data_folder));
+    print!(
+        "{}",
+        seatbelt::profile(&data_folder, arguments.instructions_file.as_deref())
+    );
     ExitCode::SUCCESS
 }
 

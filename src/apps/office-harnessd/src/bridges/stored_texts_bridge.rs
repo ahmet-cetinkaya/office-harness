@@ -20,7 +20,7 @@ use agent_presentation::{
 use kernel::{AgentId, TextRedactor};
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
-use super::NeedsYouBridge;
+use super::{InstructionsFiles, NeedsYouBridge};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -34,6 +34,8 @@ const OPEN_LIMIT: Duration = Duration::from_secs(1);
 /// making: it carries the agent as the store has it after the change.
 pub struct StoredTextsBridge {
     gate: BriefingTextGate,
+    /// The files that hold a briefing while a session runs.
+    instructions: InstructionsFiles,
     texts: BriefingTextRepository,
     upkeep: MaintenanceRepository,
     agents: Arc<dyn AgentStore>,
@@ -47,7 +49,7 @@ pub struct StoredTextsBridge {
 impl StoredTextsBridge {
     #[must_use]
     pub fn new(
-        gate: BriefingTextGate,
+        (gate, instructions): (BriefingTextGate, InstructionsFiles),
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
@@ -57,6 +59,7 @@ impl StoredTextsBridge {
     ) -> Self {
         Self {
             gate,
+            instructions,
             texts: BriefingTextRepository::new(connection.clone()),
             upkeep: MaintenanceRepository::new(connection.clone()),
             agents,
@@ -135,8 +138,16 @@ struct HeldStoredTexts<'bridge> {
 }
 
 impl HeldSecretTexts for HeldStoredTexts<'_> {
+    /// The files of the running sessions change first and go back when the
+    /// stored texts cannot change. They are copies, so the count leaves them
+    /// out.
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        let instructions = &self.bridge.instructions;
+        let earlier = instructions.replace_values(redactor)?;
         let outcome = self.bridge.replace_everywhere(redactor);
+        if outcome.is_err() {
+            instructions.restore(earlier);
+        }
         // After an error too: some documents can be changed already.
         if outcome != Ok(0) {
             self.bridge.drop_old_texts();

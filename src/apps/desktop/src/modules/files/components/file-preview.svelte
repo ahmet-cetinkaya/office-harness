@@ -114,7 +114,8 @@
   class="flex min-h-full flex-col gap-3 p-4"
   aria-labelledby="file-tab-heading"
 >
-  <div>
+  <!-- The gap keeps the focus mark of the name off the line below it. -->
+  <div class="flex flex-col gap-1">
     <h1
       id="file-tab-heading"
       tabindex="-1"

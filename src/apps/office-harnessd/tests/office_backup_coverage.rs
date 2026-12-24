@@ -288,7 +288,7 @@ fn the_keep_awake_switch_is_not_carried_and_its_state_table_is_runtime_state() {
     assert_eq!(
         coverage_of("agent_agents", "keep_awake"),
         Some(Coverage::NotCarried(
-            "backup format v1 stays unchanged; a restored CEO gets the default on"
+            "backup format v1 stays unchanged; a restored CEO has it off"
         ))
     );
     let state_table = TABLES

@@ -9,6 +9,7 @@ use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_gifts::BriefingGifts;
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::StatusEvent;
 use agent_domain::value_objects::ExitResult;
@@ -20,6 +21,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::hook_sessions::{HookSessions, TerminalVerdict};
 use super::hook_status_bridge::ProgramStatusFollower;
+use super::instructions_files::InstructionsFiles;
 use super::options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 use super::screen_asks::ScreenAsks;
 use super::sign_in_watch::SignInEnds;
@@ -67,6 +69,8 @@ pub struct AgentStatusBridge {
     /// Deletes the office settings file and revokes the secret of a session
     /// that ended (0024/FR-010).
     pub hook_launch: StatusHookLaunch,
+    /// Deletes the instructions file of a session that ended (0106/FR-002).
+    pub instructions: InstructionsFiles,
     /// Applies the program status reports of the terminal events as reports
     /// of the session, under the status order of this bridge (0053).
     pub program_status: Arc<dyn ProgramStatusFollower>,
@@ -76,6 +80,8 @@ pub struct AgentStatusBridge {
     /// Starts a run whose status options `codex` did not accept once more
     /// without them (0057 D11); `None` ends such a run as any other.
     pub options_retry: Option<OptionsRetry>,
+    /// The briefings that wait until their CLI can no longer refuse them.
+    pub briefing_gifts: Option<BriefingGifts>,
 }
 
 impl AgentStatusBridge {
@@ -151,10 +157,15 @@ impl AgentStatusBridge {
                 Some(_) => ExitWithOptions::Ended,
                 None => self.judge_options_exit(&item, exit_code, detail.as_deref()),
             };
+            // A refused briefing no longer waits after the judgement.
+            if let Some(gifts) = &self.briefing_gifts {
+                gifts.settle(item.agent_id);
+            }
             self.calls.revoke_agent(item.agent_id);
             self.waits.session_ended(item.agent_id);
             self.hooks.session_ended(item.agent_id);
             self.hook_launch.end(item.agent_id);
+            self.instructions.end(item.agent_id);
             match signed_out {
                 Some(reason) => {
                     self.end_session(item.agent_id, &ExitResult::NotSignedIn(reason.clone()));
@@ -241,13 +252,11 @@ impl AgentStatusBridge {
         let Some(spawned) = spawned else {
             return ExitWithOptions::Ended;
         };
-        if was_stopped {
-            return ExitWithOptions::Ended;
-        }
         retry.judge(&OptionsExit {
             agent_id: item.agent_id,
             spawned,
             exit_code,
+            was_stopped,
             at: item.at,
             exit_detail: detail.unwrap_or_default(),
             hooks: &self.hooks,

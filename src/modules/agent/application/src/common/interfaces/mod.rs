@@ -36,11 +36,11 @@ pub use additions_store::AdditionsStore;
 pub use agent_store::{AgentStore, SystemPromptWrite};
 pub use briefing::{
     BriefingFactsSource, BriefingQueue, Briefings, CeoGuideSource, FactsByAgent,
-    GivenBriefingStore, LateBriefingQueue, LateBriefings,
+    GivenBriefingStore, LateBriefingQueue, LateBriefings, SessionBriefings,
 };
 pub use ceo_guide_store::CeoGuideStore;
 pub use check_host::CheckHost;
-pub use cli_adapter::{CliAdapter, CliAdapters, SessionTracking};
+pub use cli_adapter::{CliAdapter, CliAdapters, InstructionsStart, RunVariables, SessionTracking};
 pub use clock::Clock;
 pub use continue_names::{ContinueNames, LateContinueNames};
 pub use failure_reporter::FailureReporter;

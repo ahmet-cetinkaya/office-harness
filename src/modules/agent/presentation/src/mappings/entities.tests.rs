@@ -235,6 +235,7 @@ fn briefing_view(state: BriefingState) -> BriefingView {
         cut_parts: vec![agent_domain::services::CutPart::MemberNames],
         current_text: None,
         delivery: None,
+        note: None,
     }
 }
 
@@ -253,6 +254,8 @@ fn a_given_briefing_shows_its_words_its_time_and_the_cut_parts() {
             "cut_parts": ["member_names"],
             "current_text": null,
             "delivery": null,
+            "note_text": null,
+            "noted_at": null,
         })
     );
 }

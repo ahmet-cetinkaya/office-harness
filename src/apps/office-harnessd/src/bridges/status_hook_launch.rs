@@ -8,7 +8,7 @@ use agent_application::common::hook_options_gate::{
     HOOK_STATUS_OFF_REASON, SETTINGS_UNREADABLE_REASON, StatusOptionsOffer,
 };
 use agent_application::common::interfaces::SettingsStore;
-use agent_application::common::models::{StatusHookStyle, StatusHooksRequest};
+use agent_application::common::models::{CliVersion, StatusHookStyle, StatusHooksRequest};
 use kernel::AgentId;
 use wire::HOOK_PATH_PREFIX;
 
@@ -344,6 +344,20 @@ impl StatusHookLaunch {
     #[must_use]
     pub fn takes_name_option(&self, program: &str, environment: &[(String, String)]) -> bool {
         self.inner.files.takes_name_option(program, environment)
+    }
+
+    /// Whether `program` answers `minimum` or a later version, for a setting
+    /// that a start would pass (0106/FR-003).
+    #[must_use]
+    pub fn version_at_least(
+        &self,
+        program: &str,
+        environment: &[(String, String)],
+        minimum: CliVersion,
+    ) -> bool {
+        self.inner
+            .files
+            .version_at_least(program, environment, minimum)
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<AgentId, ActiveSession>> {

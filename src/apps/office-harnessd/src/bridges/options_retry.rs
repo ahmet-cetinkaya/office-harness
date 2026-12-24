@@ -5,10 +5,11 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use agent_application::common::briefing_option::BriefingOption;
-use agent_application::common::hook_options_gate::{HookOptionsGate, HookOptionsSkip};
+use agent_application::common::hook_options_gate::{
+    HookCheckKey, HookOptionsGate, HookOptionsSkip,
+};
 use agent_application::common::interfaces::{AgentStore, SessionStore};
 use agent_domain::entities::Session;
-use agent_domain::services::CODEX_INSTRUCTIONS_KEY;
 use kernel::AgentId;
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_application::common::models::RunId;
@@ -33,7 +34,7 @@ pub enum ExitWithOptions {
 
 /// Decides, under the status order, whether an early exit of a run with the
 /// status options or the briefing is started once more without the one that
-/// `codex` refused. Only the status bridge
+/// its CLI refused. Only the status bridge
 /// calls it, at the run's exit, before it changes the status.
 #[derive(Clone)]
 pub struct OptionsRetry {
@@ -52,6 +53,8 @@ pub struct OptionsExit<'a> {
     pub agent_id: AgentId,
     pub spawned: SpawnedRun,
     pub exit_code: u32,
+    /// The person or the office stopped the run.
+    pub was_stopped: bool,
     /// When the exit was sent, not when the bridge applies it.
     pub at: Instant,
     pub exit_detail: &'a str,
@@ -60,22 +63,28 @@ pub struct OptionsExit<'a> {
 
 impl OptionsRetry {
     /// Call before the session's hook state ends, while it still says whether
-    /// a report arrived.
+    /// a report arrived. A briefing that the CLI refused is kept as refused
+    /// also when the run may not be started again (0106/FR-003).
     #[must_use]
     pub fn judge(&self, exit: &OptionsExit<'_>) -> ExitWithOptions {
         let agent_id = exit.agent_id;
-        let Some(refused) = self.refused_option(exit) else {
+        let is_briefing_refused = self.is_briefing_refused(exit);
+        if is_briefing_refused {
+            self.briefing_option.mark_refused(agent_id);
+        }
+        if !self.may_start_again(exit) {
+            return ExitWithOptions::Ended;
+        }
+        let refused = if is_briefing_refused {
+            RefusedOption::Briefing
+        } else if let Some(check_key) = self.refused_status_options(exit) {
+            RefusedOption::Status(check_key)
+        } else {
             return ExitWithOptions::Ended;
         };
         let Some(session) = self.sessions.find(exit.spawned.session_id).ok().flatten() else {
             return ExitWithOptions::Ended;
         };
-        if !self.is_early_failure(exit) {
-            return ExitWithOptions::Ended;
-        }
-        if refused == RefusedOption::Briefing {
-            self.briefing_option.mark_refused(agent_id);
-        }
         if self.is_task_run(agent_id, &session) {
             // A run that a task delivery waits for is never started again:
             // its run id is what the delivery holds. Its next start runs
@@ -98,34 +107,41 @@ impl OptionsRetry {
             exit_detail: exit.exit_detail.to_owned(),
         };
         if self.pending.hold(agent_id, retry) {
+            // The next run gives the briefing again and records it.
+            self.briefing_option.forget_pending(agent_id);
             return ExitWithOptions::Retried;
         }
         ExitWithOptions::Ended
     }
 
-    /// The option that this exit blames: the briefing when the last screen
-    /// names its key, else the status options when the run had them.
-    fn refused_option(&self, exit: &OptionsExit<'_>) -> Option<RefusedOption> {
-        let agent_id = exit.agent_id;
-        let had_briefing = self
+    /// The CLI ended early with an error, and its last screen names a setting
+    /// that carried the briefing.
+    fn is_briefing_refused(&self, exit: &OptionsExit<'_>) -> bool {
+        let names = self
             .briefing_option
-            .was_given(agent_id, exit.spawned.session_id);
-        if had_briefing && self.names_briefing_key(agent_id, exit.spawned.run) {
-            return Some(RefusedOption::Briefing);
-        }
-        if !exit.spawned.has_status_options {
-            return None;
-        }
-        self.gate
-            .accepted_key_of(agent_id)
-            .map(RefusedOption::Status)
+            .setting_names_of(exit.agent_id, exit.spawned.session_id);
+        is_early_error(exit)
+            && names.is_some_and(|names| {
+                self.screen_names_one_of(&names, exit.agent_id, exit.spawned.run)
+            })
     }
 
-    fn names_briefing_key(&self, agent_id: AgentId, run: RunId) -> bool {
-        self.runtime
-            .screen_of_run(agent_id, run)
-            // One text, because a narrow screen wraps inside the key.
-            .is_some_and(|screen| screen.rows.concat().contains(CODEX_INSTRUCTIONS_KEY))
+    /// The key of the status options, when an early error of a run that had
+    /// them blames them.
+    fn refused_status_options(&self, exit: &OptionsExit<'_>) -> Option<HookCheckKey> {
+        if !exit.spawned.has_status_options || !is_early_error(exit) {
+            return None;
+        }
+        self.gate.accepted_key_of(exit.agent_id)
+    }
+
+    fn screen_names_one_of(&self, names: &[String], agent_id: AgentId, run: RunId) -> bool {
+        let Some(screen) = self.runtime.screen_of_run(agent_id, run) else {
+            return false;
+        };
+        // One text, because a narrow screen wraps inside a name.
+        let text = screen.rows.concat();
+        names.iter().any(|name| text.contains(name))
     }
 
     /// A new task run, or a run that a task delivery waits for. A wake that
@@ -148,9 +164,9 @@ impl OptionsRetry {
             .settle_claimed_skip(agent_id, latest.id, at, RETRY_WINDOW);
     }
 
-    /// The exit of a run that `codex` ended with an error inside the retry
-    /// window, with nothing of the person, the office, or a report in it.
-    fn is_early_failure(&self, exit: &OptionsExit<'_>) -> bool {
+    /// Whether the office may start the run once more: it still counts as
+    /// running, and neither a stop nor the person's typing is in it.
+    fn may_start_again(&self, exit: &OptionsExit<'_>) -> bool {
         let agent_id = exit.agent_id;
         let is_running = self
             .agents
@@ -158,18 +174,22 @@ impl OptionsRetry {
             .ok()
             .flatten()
             .is_some_and(|agent| agent.status.is_running());
-        let lived = exit.at.saturating_duration_since(exit.spawned.spawned_at);
-        let had_report = exit
-            .hooks
-            .state(agent_id)
-            .is_some_and(|state| state.source == StatusSource::Exact);
         is_running
-            && exit.exit_code != 0
-            && lived < RETRY_WINDOW
+            && !exit.was_stopped
             && !self.stopping.load(Ordering::SeqCst)
-            && !had_report
             && !self
                 .person_input
                 .typed_since(agent_id, exit.spawned.spawned_at)
     }
+}
+
+/// The CLI ended the run with an error inside the retry window, before it
+/// reported a status.
+fn is_early_error(exit: &OptionsExit<'_>) -> bool {
+    let lived = exit.at.saturating_duration_since(exit.spawned.spawned_at);
+    let had_report = exit
+        .hooks
+        .state(exit.agent_id)
+        .is_some_and(|state| state.source == StatusSource::Exact);
+    exit.exit_code != 0 && lived < RETRY_WINDOW && !had_report
 }
