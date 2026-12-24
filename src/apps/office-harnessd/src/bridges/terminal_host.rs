@@ -258,6 +258,10 @@ impl TerminalHost for TerminalHostBridge {
         if let Some(run) = self.runtime.current_run(agent_id) {
             self.pending_retries.mark_stop(agent_id, run);
         }
+        // Before the child ends, so a process that outlives it cannot act for
+        // the agent. The stop sets the status itself and needs no last report.
+        self.calls.revoke_agent(agent_id);
+        self.hook_launch.revoke(agent_id);
         self.runtime
             .stop(agent_id, grace)
             .map_err(|error| match error {

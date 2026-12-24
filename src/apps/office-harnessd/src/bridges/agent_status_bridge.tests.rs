@@ -51,6 +51,7 @@ mod runs {
     use agent_application::common::briefing_text_gate::BriefingTextGate;
     use agent_application::common::errors::PortError;
     use agent_application::common::interfaces::{AgentStore, SessionStore};
+    use agent_application::common::models::StatusHookStyle;
     use agent_domain::entities::{Agent, Session};
     use agent_domain::enums::AgentStatus;
     use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, SessionId};
@@ -763,6 +764,40 @@ mod runs {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while !hooks.ask_open(agent) {
             assert!(std::time::Instant::now() < deadline, "no ask opened");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lagged_receiver_takes_back_the_access_of_a_session_that_ended() {
+        let fixture = AskFixture::with_status(AgentStatus::Working);
+        fixture.runtime.has_ended.store(true, Ordering::Relaxed);
+        let agent = fixture.agent;
+        let calls = Arc::clone(&fixture.bridge.calls);
+        calls.issue(agent, "session").expect("credential");
+        let hook_launch = fixture.bridge.hook_launch.clone();
+        hook_launch.set_port(4321);
+        let session = SessionId::generate().to_string();
+        hook_launch
+            .activate(agent, &session, StatusHookStyle::RunOptions)
+            .expect("hook secret");
+        let (sender, receiver) = broadcast::channel(2);
+        for _ in 0..5 {
+            sender
+                .send(AgentTerminalEvent {
+                    at: std::time::Instant::now(),
+                    agent_id: agent,
+                    run: RunId(2),
+                    event: TerminalEvent::Bell,
+                })
+                .expect("receiver");
+        }
+
+        fixture.bridge.clone().spawn(receiver);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while calls.current(agent).is_some() || hook_launch.session_of(agent).is_some() {
+            assert!(std::time::Instant::now() < deadline, "the access stayed");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }

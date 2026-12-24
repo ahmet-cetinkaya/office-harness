@@ -1145,6 +1145,11 @@ impl FakeTerminals {
         *locked(&self.refuses_stop_requests) = true;
     }
 
+    /// From now on a stop works again.
+    pub fn accept_stop_requests(&self) {
+        *locked(&self.refuses_stop_requests) = false;
+    }
+
     pub fn make_unstartable(&self, program: &str) {
         locked(&self.unstartable).push(program.to_owned());
     }

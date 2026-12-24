@@ -545,7 +545,7 @@ impl FakeClis {
                 text
             });
         let script = format!(
-            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}'\nprintf '%s' '{MARKER}'\n",
+            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=%s\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}' \"$APPDIR\"\nprintf '%s' '{MARKER}'\n",
             self.login_delay_seconds,
             self.tool_folder.display(),
             self.home_folder().display(),

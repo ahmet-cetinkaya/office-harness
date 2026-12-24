@@ -14,6 +14,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::server_process::detach;
+use crate::system_programs::leave_app_image;
 
 /// The extensions tried after a bare program name. Rust's `Command` adds only
 /// `.exe` on Windows, so the `.cmd` programs that `code`, `codium` and
@@ -99,6 +100,7 @@ pub fn editor_command(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    leave_app_image(&mut command);
     detach(&mut command);
     Ok(command)
 }

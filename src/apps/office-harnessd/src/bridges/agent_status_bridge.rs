@@ -104,13 +104,26 @@ impl AgentStatusBridge {
                         self.hooks
                             .open_question_holds_of_program_status_runs(Instant::now());
                         let bridge = self.clone();
-                        let _ =
-                            tokio::task::spawn_blocking(move || bridge.read_screens_again()).await;
+                        let _ = tokio::task::spawn_blocking(move || {
+                            bridge.revoke_access_of_ended_sessions();
+                            bridge.read_screens_again();
+                        })
+                        .await;
                     }
                     Err(RecvError::Closed) => break,
                 }
             }
         });
+    }
+
+    /// A missed event may be an exit, which takes back the access of its agent.
+    fn revoke_access_of_ended_sessions(&self) {
+        // A start holds the order, so no agent is between its secrets and its
+        // child.
+        let _turn = self.order.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_running = |agent_id| self.runtime.is_running(agent_id);
+        self.calls.revoke_ended(&is_running);
+        self.hook_launch.end_sessions_that_ended(is_running);
     }
 
     fn read_screens_again(&self) {

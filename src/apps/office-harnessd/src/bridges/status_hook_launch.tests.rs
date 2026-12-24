@@ -95,9 +95,18 @@ fn program_running(folder: &TempDir, script: &str) -> String {
     path.display().to_string()
 }
 
+/// A batch file, as an npm shim is, that answers `--version` with `text`.
+#[cfg(windows)]
+fn program_answering(folder: &TempDir, text: &str) -> String {
+    let path = folder.path().join("fake-cli.cmd");
+    std::fs::write(&path, format!("@echo off\r\necho {text}\r\n")).expect("batch file");
+    path.display().to_string()
+}
+
 /// A test thread that forks while the script is open for writing keeps
 /// it open in the child until that child runs its own program, so the
 /// first start can fail with "Text file busy" and read as no version.
+#[cfg(unix)]
 fn wait_until_runnable(path: &std::path::Path) {
     const TRIES: usize = 100;
     const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
@@ -160,7 +169,6 @@ fn the_switch_and_a_missing_port_give_no_file() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     let fixture = fixture();
@@ -186,7 +194,8 @@ fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     );
     assert_eq!(old_plan.note, NOTE_OLD_VERSION);
 
-    let silent = program_answering(&tempfile::tempdir().expect("folder"), "no version");
+    let silent_folder = tempfile::tempdir().expect("folder");
+    let silent = program_answering(&silent_folder, "no version");
     let silent_plan = fixture.files.plan(
         &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
         "s1",
@@ -203,7 +212,6 @@ fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     assert_eq!(missing.note, NOTE_OLD_VERSION);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_not() {
     let fixture = fixture();
@@ -224,7 +232,6 @@ fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_n
     assert!(!fixture.files.takes_name_option("/no/such/program", &[]));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_claude_from_2_1_257_takes_the_snapshot_option_and_an_older_or_silent_one_does_not() {
     let fixture = fixture();
@@ -278,7 +285,6 @@ fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
     assert_eq!(updated.note, NOTE_FIRST_REPORT);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_program_that_does_not_answer_is_left_alone_for_a_while() {
     let fixture = fixture();

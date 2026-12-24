@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_application::common::interfaces::{FileView, FileViewError};
-use agent_application::common::models::LinkTarget;
+use agent_application::common::models::{ContentState, LinkTarget};
 use agent_domain::services::RelativePath;
 use agent_infrastructure::services::{LazyGitRunner, LocalFileView};
 use office_harnessd::bridges::{DataFolderGuard, may_open_agent_folders, open_agent_file};
@@ -197,6 +197,24 @@ fn a_link_that_stays_in_the_folder_works_and_a_junction_out_of_it_does_not() {
         may_name_folder(&root.join("new-folder")),
         "a missing folder"
     );
+}
+
+/// The name of the link says nothing about a secret; the file behind it does.
+#[test]
+fn a_plainly_named_link_to_a_secret_looking_file_is_secret() {
+    let working = tempfile::tempdir().expect("working folder");
+    fs::write(working.path().join(".env"), b"TOKEN=abc").expect("file");
+    symlink_file(".env", working.path().join("notes")).expect("link");
+
+    let read = |reveal| {
+        file_view()
+            .read(working.path(), &relative("notes"), reveal)
+            .expect("content")
+    };
+    let (hidden, revealed) = (read(false), read(true));
+
+    assert_eq!((hidden.state, hidden.bytes), (ContentState::Secret, None));
+    assert_eq!(revealed.bytes.as_deref(), Some(b"TOKEN=abc".as_slice()));
 }
 
 /// `GIT~1` is another name of `.git`; the check must still see through it.
