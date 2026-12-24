@@ -12,13 +12,15 @@ use super::command_builder::{continue_command, new_session_command};
 pub struct GeminiAdapter;
 
 /// `gemini` has no sign-in status command; its sign-in screen asks how to
-/// authenticate (0019 research R1, R4).
+/// authenticate (0019 research R1, R4). With an account that it does not
+/// serve any more, it says instead that it "Failed to sign in".
 const SIGN_IN: SignIn = SignIn {
     cli: "gemini",
     status: None,
     screen_words: &[
         "how would you like to authenticate",
         "waiting for authentication",
+        "failed to sign in",
     ],
 };
 
