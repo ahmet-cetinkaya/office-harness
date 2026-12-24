@@ -19,8 +19,10 @@ use support::office_client::{Client, Office, error_text, first_additions, wait_f
 
 const LIST: &str = "agent.model_list";
 const ONE_CODEX_MODEL: &str = r#"echo '{"models":[{"slug":"m-1","display_name":"M One","visibility":"list","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}'"#;
-/// The time limit of a list command and one second for its end.
-const ANSWERED_WITHIN: Duration = Duration::from_secs(11);
+/// Twice the time limit of a list command: the login shell runs before that
+/// limit starts, which a slow runner pays for. The command itself sleeps far
+/// longer, so only its limit can end it in time.
+const ANSWERED_WITHIN: Duration = Duration::from_secs(20);
 /// How soon another request has its answer while a list command hangs.
 const NOT_HELD_UP: Duration = Duration::from_secs(8);
 const PROCESS_GONE_AFTER: Duration = Duration::from_secs(1);

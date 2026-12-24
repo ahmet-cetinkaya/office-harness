@@ -18,6 +18,13 @@ use support::office_client::{Client, Office, error_text};
 
 const STAYS_ALIVE: &str = "echo ready; sleep 60";
 
+/// The path that the office reports for a running session: on macOS the temp
+/// folder lies behind a link.
+fn real_path(path: impl AsRef<Path>) -> String {
+    let real = fs::canonicalize(path).expect("canonical");
+    real.display().to_string()
+}
+
 struct Site {
     office: Office,
     client: Client,
@@ -36,7 +43,7 @@ impl Site {
             let path = Path::new(office.work_path()).join(name);
             fs::create_dir(&path).expect("folder");
             fs::write(path.join(format!("{name}.txt")), "x").expect("file");
-            path.display().to_string()
+            real_path(&path)
         };
         let (old, new) = (folder("old-site"), folder("new-site"));
         let created = client
@@ -132,7 +139,7 @@ impl Site {
 #[tokio::test]
 async fn a_running_agent_keeps_its_folder_until_its_next_start_and_the_others_follow_their_own() {
     let mut site = Box::pin(Site::open()).await;
-    let own_folder = site.office.work_path().to_owned();
+    let own_folder = real_path(site.office.work_path());
     let running = site.agent("Bo", &json!({})).await;
     let stopped = site.agent("Cy", &json!({})).await;
     let own = site
