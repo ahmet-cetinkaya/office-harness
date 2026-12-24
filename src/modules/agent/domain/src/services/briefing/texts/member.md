@@ -32,4 +32,4 @@ The answer to your request says `refused` and gives the reason. After a limit, w
 
 ## How to ask the person for a decision
 
-`report.send '{"kind":"question","text":"<question and options>","for_person":true}'`. Name what each option costs and which one you suggest. A report holds at most 1,000 characters, and a newer report to your lead replaces one that still waits. The answer arrives as a line that starts with `[answer from the person`. Until then, go on with work that does not depend on it.
+`report.send '{"kind":"question","text":"<question and options>","for_person":true}'`. Name what each option costs and which one you suggest. A report holds at most 1,000 characters, and a newer report to your lead replaces one that still waits. A report to the person may add a `document` (a .md or .html file in your folder, at most 1 MiB) and up to 4 `choices` of 80 characters each. The answer arrives as a line that starts with `[answer from the person`. Until then, go on with work that does not depend on it.

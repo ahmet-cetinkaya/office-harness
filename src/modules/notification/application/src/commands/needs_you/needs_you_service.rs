@@ -184,19 +184,26 @@ impl NeedsYouService {
     }
 
     /// Removes the agent's item on the user's request and returns the list
-    /// that is left. Nothing is marked read.
+    /// that is left. Nothing is marked read. `shown_event_id` is the latest
+    /// event that the person saw, when the window names it (0107).
     ///
     /// # Errors
-    /// `NotFound` when the agent has no item, `Storage`.
+    /// `NotFound` when the agent has no item, `ItemChanged` when the item has
+    /// a later event than the shown one, `Storage`.
     pub fn dismiss(
         &self,
         agent_id: AgentId,
+        shown_event_id: Option<&str>,
     ) -> Result<Vec<NeedsYouItem>, NotificationApplicationError> {
-        if !self.store.remove(agent_id)? {
+        let Some(item) = self.store.find(agent_id)? else {
             return Err(NotificationApplicationError::NotFound(format!(
                 "agent {agent_id} has no needs-you item"
             )));
+        };
+        if shown_event_id.is_some_and(|shown| shown != item.latest_id) {
+            return Err(NotificationApplicationError::ItemChanged);
         }
+        self.store.remove(agent_id)?;
         self.list()
     }
 

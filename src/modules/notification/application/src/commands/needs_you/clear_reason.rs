@@ -8,6 +8,9 @@ use notification_domain::{AttentionKind, NeedsYouItem};
 pub enum NeedsYouClearReason {
     /// The user opened the agent's terminal (`notification.read_agent`).
     TerminalOpened,
+    /// The user only looked at the terminal (`notification.read_agent` with
+    /// `keep_item`): an item that holds a report stays (0107).
+    TerminalLooked,
     /// The agent went to `starting` or `working`. It leaves an item that
     /// holds a report, which the user has not read yet (0015/FR-008).
     Resumed,
@@ -26,7 +29,7 @@ impl NeedsYouClearReason {
         match self {
             Self::TerminalOpened | Self::Stopped => true,
             Self::Resumed | Self::HoldReleased if item.keeps_answer() => false,
-            Self::Resumed => item.report.is_none(),
+            Self::TerminalLooked | Self::Resumed => item.report.is_none(),
             Self::HoldReleased => {
                 item.report.is_none()
                     && matches!(

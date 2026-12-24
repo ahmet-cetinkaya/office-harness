@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use private_fs::replace_private_file;
 
 use super::StartupError;
-use crate::config::{Config, DATABASE_FILE, Layout, OUTPUT_FOLDER, PRIVATE_ENTRIES};
+use crate::config::{
+    Config, DATABASE_FILE, DOCUMENTS_FOLDER, Layout, OUTPUT_FOLDER, PRIVATE_ENTRIES,
+};
 
 /// The note that stays in the old place after the move. It names the new
 /// place and holds no value of a private file.
@@ -317,7 +319,7 @@ impl EntryKind {
 }
 
 fn expected_kind(name: &str) -> EntryKind {
-    if name == OUTPUT_FOLDER {
+    if [OUTPUT_FOLDER, DOCUMENTS_FOLDER].contains(&name) {
         EntryKind::Folder
     } else {
         EntryKind::File

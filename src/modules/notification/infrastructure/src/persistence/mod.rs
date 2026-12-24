@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod confirmation_repository;
+mod document_columns;
 pub mod migrations;
 mod needs_you_repository;
 mod notification_repository;

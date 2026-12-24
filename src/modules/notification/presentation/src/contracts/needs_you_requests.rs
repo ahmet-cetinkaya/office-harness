@@ -25,6 +25,8 @@ impl ListNeedsYouRequest {
 #[derive(Debug)]
 pub struct DismissNeedsYouRequest {
     pub agent_id: String,
+    /// The latest event of the item as the person saw it (0107).
+    pub event_id: Option<String>,
 }
 
 impl DismissNeedsYouRequest {
@@ -32,9 +34,10 @@ impl DismissNeedsYouRequest {
     /// The text names the field at fault.
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         let fields = Fields(body);
-        fields.refuse_other_than(DISMISS_REQUEST, &["agent_id"])?;
+        fields.refuse_other_than(DISMISS_REQUEST, &["agent_id", "event_id"])?;
         Ok(Self {
             agent_id: fields.required_text("agent_id")?,
+            event_id: fields.optional_text("event_id")?,
         })
     }
 }

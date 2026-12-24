@@ -102,7 +102,6 @@ pub(crate) struct DirectiveSlot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ReportSlot {
     caller: AgentId,
-    target: AgentId,
     taken_at: Timestamp,
 }
 
@@ -373,18 +372,19 @@ impl HoldService {
             .release_directive(slot.caller, slot.target, slot.taken_at);
     }
 
+    /// Checks one report like `guard` does, and returns the slot it took;
+    /// `target` is the parent, none for a report for the person.
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
     pub(crate) fn reserve_report(
         &self,
         caller: AgentId,
-        target: AgentId,
+        target: Option<AgentId>,
         rows: &[TreeRow],
     ) -> Result<ReportSlot, GuardRefusal> {
-        match self.decide(caller, AgentAction::Report, Some(target), rows) {
-            Ok(taken_at) => Ok(ReportSlot {
-                caller,
-                target,
-                taken_at,
-            }),
+        match self.decide(caller, AgentAction::Report, target, rows) {
+            Ok(taken_at) => Ok(ReportSlot { caller, taken_at }),
             Err(refused) => Err(self.refuse(caller, refused)),
         }
     }

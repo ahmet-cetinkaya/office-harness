@@ -40,6 +40,7 @@ fn old_office(root: &TempDir) -> Config {
         OUTPUT_VALUE,
     )
     .expect("output file");
+    fs::create_dir(data_folder.join(DOCUMENTS_FOLDER)).expect("documents");
     Config {
         data_folder,
         layout: Layout::Legacy,

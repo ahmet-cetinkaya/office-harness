@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::bridges::DocumentIntake;
 use crate::bridges::{delete_worktrees, worktree_report};
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
@@ -212,6 +213,7 @@ pub fn build_hierarchy_services(
     needs_you: &NeedsYouBridge,
     read_agent: &ReadAgentNotificationsHandler,
     redactor: &Arc<dyn TextRedactor>,
+    documents: &Arc<DocumentIntake>,
 ) -> Result<HierarchyServices, StartupError> {
     let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
@@ -423,7 +425,11 @@ pub fn build_hierarchy_services(
             store: Arc::clone(&store),
             targets,
             journal: Arc::clone(&directive_journal) as Arc<dyn ReportJournal>,
-            person: Arc::new(PersonReportsBridge::new(notifications.clone())),
+            person: Arc::new(PersonReportsBridge::new(
+                notifications.clone(),
+                needs_you.clone(),
+                Arc::clone(documents),
+            )),
             parent_delivery: Arc::clone(&send_directive),
         })
         .with_hold_guard(Arc::clone(&holds)),

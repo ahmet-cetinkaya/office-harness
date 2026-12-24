@@ -28,7 +28,7 @@ fn a_dismissed_agent_starts_a_new_item_at_the_new_time() {
     needs_you
         .record(agent, event(AttentionKind::Bell, 10), None, None)
         .expect("record");
-    needs_you.dismiss(agent).expect("dismiss");
+    needs_you.dismiss(agent, None).expect("dismiss");
 
     let item = needs_you
         .record(agent, event(AttentionKind::Bell, 90), None, None)
@@ -39,7 +39,7 @@ fn a_dismissed_agent_starts_a_new_item_at_the_new_time() {
 
 #[test]
 fn dismissing_an_agent_without_an_item_is_not_found() {
-    let outcome = service().dismiss(AgentId::generate());
+    let outcome = service().dismiss(AgentId::generate(), None);
 
     assert!(matches!(
         outcome,
@@ -216,7 +216,7 @@ fn opening_the_terminal_or_dismissing_clears_a_report_item() {
     let cleared = needs_you
         .clear(opened, NeedsYouClearReason::TerminalOpened)
         .expect("opened");
-    let left = needs_you.dismiss(dismissed).expect("dismiss");
+    let left = needs_you.dismiss(dismissed, None).expect("dismiss");
 
     assert!(cleared);
     assert_eq!(left, Vec::<notification_domain::NeedsYouItem>::new());
@@ -391,7 +391,7 @@ fn only_a_terminal_open_a_stop_a_dismiss_and_a_read_clear_an_item_whose_answer_w
         assert!(needs_you.clear(agent, reason).expect("clear"), "{reason:?}");
     }
     waiting_answer_without_report(&needs_you, agent);
-    assert_eq!(needs_you.dismiss(agent).expect("dismiss"), Vec::new());
+    assert_eq!(needs_you.dismiss(agent, None).expect("dismiss"), Vec::new());
 }
 
 #[test]
@@ -582,4 +582,43 @@ fn another_latest_event_and_a_dismissed_item_are_not_replaced() {
             .replace_permission_ask(agent, wait(), None)
             .expect("replace")
     );
+}
+
+#[test]
+fn a_dismiss_of_an_older_event_keeps_the_item() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    let shown = needs_you
+        .record(agent, event(AttentionKind::Bell, 10), None, None)
+        .expect("record");
+    let latest = needs_you
+        .record(agent, event(AttentionKind::Bell, 20), None, None)
+        .expect("record again");
+
+    let stale = needs_you.dismiss(agent, Some(&shown.latest_id));
+
+    assert_eq!(stale, Err(NotificationApplicationError::ItemChanged));
+    let left = needs_you
+        .dismiss(agent, Some(&latest.latest_id))
+        .expect("dismiss the shown event");
+    assert_eq!(left, Vec::<notification_domain::NeedsYouItem>::new());
+}
+
+#[test]
+fn a_look_at_the_terminal_keeps_only_a_report_item() {
+    let needs_you = service();
+    let reported = AgentId::generate();
+    let rang = AgentId::generate();
+    needs_you
+        .record_report(reported, report(10), None, None)
+        .expect("report");
+    needs_you
+        .record(rang, event(AttentionKind::Bell, 10), None, None)
+        .expect("record");
+
+    let kept = needs_you.clear(reported, NeedsYouClearReason::TerminalLooked);
+    let cleared = needs_you.clear(rang, NeedsYouClearReason::TerminalLooked);
+
+    assert_eq!(kept, Ok(false));
+    assert_eq!(cleared, Ok(true));
 }
