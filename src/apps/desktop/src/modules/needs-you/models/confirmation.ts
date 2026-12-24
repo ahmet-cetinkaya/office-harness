@@ -2,6 +2,7 @@
 
 import { visibleText } from "../../agent";
 import { quotedTimeText } from "../../waiting";
+import { readDocument, type ItemDocument } from "./item-document";
 import { waitText } from "./needs-you";
 
 /** The states of a confirmation item (contract `structure-protocol`). */
@@ -34,6 +35,8 @@ export interface ConfirmationEntry {
   commandMark: ValueMark;
   folderMark: ValueMark;
   markDetail: string | null;
+  /** The document that the request named (0107). */
+  document: ItemDocument | null;
   state: ConfirmationState;
   reason: string | null;
   /** Unix ms; the wait time counts from it. */
@@ -148,6 +151,7 @@ export function readConfirmations(value: unknown): ConfirmationEntry[] {
     commandMark: markOf(entry.command_mark),
     folderMark: markOf(entry.folder_mark),
     markDetail: textOrNull(entry.mark_detail),
+    document: readDocument(entry.document),
     state: entry.state as ConfirmationState,
     reason: textOrNull(entry.reason),
     createdAt: entry.created_at as number,

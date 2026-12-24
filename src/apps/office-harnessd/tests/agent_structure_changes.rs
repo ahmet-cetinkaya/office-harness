@@ -256,6 +256,14 @@ async fn a_ceo_renames_moves_and_re_leads_teams_and_moves_a_member() {
         5
     );
     assert_eq!(notices(&mut fixture.client).await.len(), 5);
+    for moved in [&ann, &ben] {
+        let actions = actions_of(&mut fixture.client, moved).await;
+        let place_changes = kind_entries(&actions, "place_change");
+        assert!(!place_changes.is_empty(), "{actions:?}");
+        for entry in place_changes {
+            assert_eq!(entry["actor"], format!("agent:{ceo_id}"), "{entry}");
+        }
+    }
 }
 
 /// PB-3 of 0040 as modified, FR-003 rules: the refusals of the route, each

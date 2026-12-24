@@ -7,6 +7,7 @@ import {
   composeCommand,
   CUSTOM_PRESET,
   DEFAULT_PRESET,
+  isPlainShell,
   presetById,
   presetOfCommand,
   programOf,
@@ -107,5 +108,30 @@ describe("composeCommand", () => {
 
   test("another program's name stays an argument", () => {
     expect(composeCommand("claude", "codex")).toBe("claude codex");
+  });
+});
+
+describe("a plain shell (0108/SC-001)", () => {
+  test("is a known shell that reads its terminal", () => {
+    for (const command of [
+      "bash",
+      "/bin/zsh -l",
+      "PowerShell.exe -NoLogo",
+      "fish",
+    ]) {
+      expect(isPlainShell(command)).toBe(true);
+    }
+  });
+
+  test("is no other program, and no shell that runs a script or a command", () => {
+    for (const command of [
+      "claude",
+      "my-cli",
+      "bash run-agent.sh",
+      "bash -c claude",
+      "",
+    ]) {
+      expect(isPlainShell(command)).toBe(false);
+    }
   });
 });

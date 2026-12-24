@@ -37,3 +37,9 @@ export {
   type NeedsYouRow,
 } from "./models/needs-you";
 export { default as NeedsYouSection } from "./components/needs-you-section.svelte";
+export {
+  readDocumentPart,
+  type DocumentFormat,
+  type DocumentPart,
+  type ItemDocument,
+} from "./models/item-document";

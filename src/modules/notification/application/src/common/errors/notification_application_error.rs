@@ -7,6 +7,9 @@ use thiserror::Error;
 pub enum NotificationApplicationError {
     #[error("{0}")]
     NotFound(String),
+    /// The item has a later event than the one that the request names.
+    #[error("the item changed")]
+    ItemChanged,
     #[error("storage failure: {message}")]
     Storage {
         message: String,

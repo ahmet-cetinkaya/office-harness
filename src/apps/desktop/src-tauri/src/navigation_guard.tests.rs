@@ -56,3 +56,25 @@ fn refuses_every_other_address() {
         );
     }
 }
+
+#[test]
+fn loads_a_frame_that_the_app_wrote_and_no_other_page_without_an_origin() {
+    assert!(may_load(&url("about:srcdoc"), None));
+    assert!(may_load(&url("tauri://localhost/"), None));
+    for address in [
+        "about:blank",
+        "about:blank?x",
+        "about:blank#srcdoc",
+        "about:srcdoc?x",
+        "about:srcdoc#x",
+        "about:srcdocx",
+        "data:text/html,x",
+        "blob:tauri://localhost/6f1f7c1e-0000-4000-8000-000000000000",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "https://example.com",
+        "https://example.com/about:srcdoc",
+    ] {
+        assert!(!may_load(&url(address), None), "{address}");
+    }
+}

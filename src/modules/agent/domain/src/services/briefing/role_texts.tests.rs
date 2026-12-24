@@ -149,3 +149,25 @@ fn the_three_default_texts_differ() {
     assert_ne!(texts[1], texts[2]);
     assert_ne!(texts[0], texts[2]);
 }
+
+#[test]
+fn each_default_text_names_the_document_and_the_choices_with_their_limits() {
+    let texts = [
+        TEAM_LEAD_TEXT,
+        MEMBER_TEXT,
+        crate::services::DEFAULT_CEO_GUIDE,
+    ];
+    for text in texts {
+        for term in [
+            "document",
+            ".md",
+            ".html",
+            "1 MiB",
+            "4",
+            "choices",
+            "80 characters",
+        ] {
+            assert!(text.contains(term), "{term}");
+        }
+    }
+}

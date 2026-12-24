@@ -40,6 +40,34 @@ export function programOf(command: string): string {
   return first.split(/[\\/]/).pop() ?? first;
 }
 
+const SHELLS: ReadonlySet<string> = new Set([
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "dash",
+  "ash",
+  "ksh",
+  "csh",
+  "tcsh",
+  "nu",
+  "pwsh",
+  "powershell",
+  "cmd",
+]);
+
+/**
+ * Whether the command starts a shell that reads its terminal (0108/FR-001).
+ * With a script or a command as an argument it does not.
+ */
+export function isPlainShell(command: string): boolean {
+  const program = programOf(command)
+    .toLowerCase()
+    .replace(/\.exe$/, "");
+  const words = argumentsOf(command).split(/\s+/).filter(Boolean);
+  return SHELLS.has(program) && words.every((word) => word.startsWith("-"));
+}
+
 export function presetById(id: string): CommandPreset {
   return COMMAND_PRESETS.find((preset) => preset.id === id) ?? CUSTOM_PRESET;
 }

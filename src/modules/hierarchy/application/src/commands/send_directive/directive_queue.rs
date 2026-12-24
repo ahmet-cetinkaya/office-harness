@@ -1405,6 +1405,32 @@ impl DirectiveQueue {
         self.work.notify_all();
     }
 
+    /// Puts the task directive that waits right behind a briefing update at the
+    /// head before it, and says whether it did. Only the order in memory
+    /// changes: after a restart of the server the next round does it again.
+    pub(super) fn put_task_before_briefing(&self, target: AgentId) -> bool {
+        let is_moved = self
+            .locked()
+            .by_target
+            .get_mut(&target)
+            .is_some_and(|queue| {
+                let briefing_stands_before_a_task = !queue.delivering
+                    && matches!(
+                        (queue.waiting.front(), queue.waiting.get(1)),
+                        (Some(first), Some(second))
+                            if first.origin.is_briefing_update() && second.origin.task().is_some()
+                    );
+                if briefing_stands_before_a_task {
+                    queue.waiting.swap(0, 1);
+                }
+                briefing_stands_before_a_task
+            });
+        if is_moved {
+            self.work.notify_all();
+        }
+        is_moved
+    }
+
     /// Ends the "being typed" state of `entry_id`, once its outcome is
     /// recorded, and removes its row, also when a later round moved the next
     /// head to `typing` already, which this leaves alone. Its outcome is

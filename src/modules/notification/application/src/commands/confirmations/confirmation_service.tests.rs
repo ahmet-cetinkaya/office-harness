@@ -93,6 +93,12 @@ fn the_eleventh_open_item_of_an_asker_is_refused_with_the_reason() {
             reason: "10 requests wait for the person; wait until the person answers one"
         })
     );
+    assert_eq!(
+        confirmations.check_room(&request(1, ConfirmationAction::ArchiveAgent, 999)),
+        Err(OpenError::Refused {
+            reason: REASON_TOO_MANY_OPEN
+        })
+    );
     assert_eq!(confirmations.list_open().expect("list").len(), 10);
     opened(confirmations.open(request(2, ConfirmationAction::ArchiveAgent, 999)));
 }
@@ -106,8 +112,11 @@ fn a_replacing_request_at_the_cap_does_not_count_the_replaced_item() {
             .expect("open");
     }
 
-    let outcome = confirmations.open(request(1, ConfirmationAction::ArchiveAgent, 100));
+    let replacing = request(1, ConfirmationAction::ArchiveAgent, 100);
+    let room = confirmations.check_room(&replacing);
+    let outcome = confirmations.open(replacing);
 
+    assert_eq!(room, Ok(None));
     assert!(outcome.is_ok());
     assert_eq!(confirmations.list_open().expect("list").len(), 10);
 }

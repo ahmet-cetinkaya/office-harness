@@ -24,7 +24,7 @@ The server keeps its state in your local application data folder:
 
 The folder holds `server.json` (the port of the running server), `server.lock`, `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](supported-clis.md#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](organizing-agents.md#git-worktree-isolation)), `bin/` (the login copies), `attachments/` (the files that are attached to cards, each under its own id; only your OS user can open it, and the office backup does not carry it), and the folder `private/`.
 
-The folder `private/` holds the private files: `office.db` (the office, with its `-wal` and `-shm` files), `token` (the office token), `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](agent-api.md#secrets-for-agents)), and `secret-office-id` (the name of this office in the keyring). Only your OS user can open `private/`. On the first start of this version, the server moves these files from the data folder into `private/` before it serves a client, and leaves the file `MOVED-private-files.txt`, which names the new place and holds no secret.
+The folder `private/` holds the private files: `office.db` (the office, with its `-wal` and `-shm` files), `token` (the office token), `server.log`, `output/` (one capped output file for each session), `documents/` (the kept copy of each document in Needs you), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](agent-api.md#secrets-for-agents)), and `secret-office-id` (the name of this office in the keyring). Only your OS user can open `private/`. On the first start of this version, the server moves these files from the data folder into `private/` before it serves a client, and leaves the file `MOVED-private-files.txt`, which names the new place and holds no secret.
 
 ## Private files and agent sessions
 
@@ -61,7 +61,7 @@ The Office token card therefore says "hidden from agent file reads" and not "hid
 
 **Side effects in a Linux session.** `sudo`, `su`, `pkexec`, `crontab`, `at`, and `fusermount` do not work. Files that belong to root show `nobody` as their owner. The session does not see, and cannot send a signal to, a process outside it. A tool that keeps its process id in a lock file can read the lock of another session as stale. A detached process ends when its session ends.
 
-**Go back to an older version.** An older version reads the private files from the data folder. Before you start it, stop the server and move `office.db`, `office.db-wal`, `office.db-shm`, `token`, `server.log`, `output/`, `secrets.key`, and `secret-office-id` from `private/` back into the data folder, then delete `MOVED-private-files.txt`.
+**Go back to an older version.** An older version reads the private files from the data folder. Before you start it, stop the server and move `office.db`, `office.db-wal`, `office.db-shm`, `token`, `server.log`, `output/`, `documents/`, `secrets.key`, and `secret-office-id` from `private/` back into the data folder, then delete `MOVED-private-files.txt`.
 
 The server accepts `--data-folder <path>` to use another folder. A server started at login always uses the default folder.
 

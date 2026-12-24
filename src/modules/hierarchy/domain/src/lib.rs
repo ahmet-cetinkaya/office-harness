@@ -24,8 +24,9 @@ pub use services::place_change::{
 pub use services::rate_limits::{LimitKind, LimitRefusal, RATE_WINDOW_SECONDS, RateLimits};
 pub use services::rate_windows::{AgentAction, RateWindows};
 pub use services::report_rules::{
-    REPORT_MAX_CHARS, ReportKind, ReportReceiver, end_notice_line, report_line, report_receiver,
-    report_record_text, validate_report_text,
+    DocumentMark, REPORT_MAX_CHARS, ReportKind, ReportReceiver, document_record_part,
+    document_seen_part, end_notice_line, person_report_record_text, report_line, report_receiver,
+    report_record_text, validate_report_choices, validate_report_text,
 };
 pub use services::restore::{
     NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set,

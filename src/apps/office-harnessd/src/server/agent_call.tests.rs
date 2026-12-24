@@ -642,6 +642,8 @@ fn report_fields_are_read_and_for_person_defaults_to_false() {
             kind: ReportKind::Done,
             text: "tests pass".to_owned(),
             for_person: false,
+            choices: Vec::new(),
+            document: None,
         }
     );
 }
@@ -721,6 +723,50 @@ fn the_allowlist_offers_none_of_the_office_backup_requests() {
                 && !kind.starts_with(SCHEDULE_PREFIX)
                 && kind != DEFINITION_UPDATE,
             "{kind} reaches a gateway path of agents"
+        );
+    }
+}
+
+#[test]
+fn the_choices_and_the_document_of_a_report_are_read_as_they_were_written() {
+    let fields = report_fields(&[
+        ("kind", json!("question")),
+        ("text", json!("keep?")),
+        ("choices", json!(["Keep", "Remove"])),
+        ("document", json!("docs/Plan.MD")),
+    ]);
+
+    let report = parse_report(AgentId::generate(), &fields).expect("a valid report");
+
+    assert_eq!(report.choices, ["Keep", "Remove"]);
+    assert_eq!(report.document.as_deref(), Some("docs/Plan.MD"));
+}
+
+#[test]
+fn a_document_that_is_not_the_path_of_one_file_and_choices_of_another_shape_are_refused() {
+    let with = |key: &'static str, value: Value| {
+        let fields = report_fields(&[("kind", json!("info")), ("text", json!("x")), (key, value)]);
+        parse_report(AgentId::generate(), &fields)
+    };
+
+    for document in [
+        json!(["a.md", "b.md"]),
+        json!({"text": "# a"}),
+        json!("notes.txt"),
+        json!(""),
+        json!(null),
+    ] {
+        assert_eq!(
+            with("document", document.clone()),
+            Err("document is the path of one .md or .html file".to_owned()),
+            "{document}"
+        );
+    }
+    for choices in [json!("Keep"), json!([1]), json!(null)] {
+        assert_eq!(
+            with("choices", choices.clone()),
+            Err("choices are at most 4 different texts of 1 to 80 characters".to_owned()),
+            "{choices}"
         );
     }
 }

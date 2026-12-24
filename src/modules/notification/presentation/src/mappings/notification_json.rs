@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use notification_domain::{ConfirmationItem, NeedsYouItem, Notification};
+use notification_domain::{ConfirmationItem, ItemDocument, NeedsYouItem, Notification};
 use serde_json::{Map, Value, json};
 use wire::Event;
 
@@ -54,7 +54,23 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
             "kind": report.kind,
             "text": report.text,
             "at": report.at.as_unix_millis(),
+            "choices": report.choices,
+            "document": document_json(report.document.as_ref()),
         })),
+    })
+}
+
+/// The wire form of a document, or `null` (0107 protocol). The fingerprint
+/// stays in the action record.
+fn document_json(document: Option<&ItemDocument>) -> Value {
+    document.map_or(Value::Null, |document| {
+        json!({
+            "id": document.id,
+            "name": document.name,
+            "format": document.format.as_str(),
+            "size": document.size,
+            "copied_at": document.copied_at.as_unix_millis(),
+        })
     })
 }
 
@@ -92,6 +108,7 @@ pub fn confirmation_json(item: &ConfirmationItem) -> Value {
         "command_mark": item.command_mark,
         "folder_mark": item.folder_mark,
         "mark_detail": item.mark_detail,
+        "document": document_json(item.document.as_ref()),
         "state": item.state.as_str(),
         "reason": item.reason,
         "created_at": item.created_at.as_unix_millis(),
