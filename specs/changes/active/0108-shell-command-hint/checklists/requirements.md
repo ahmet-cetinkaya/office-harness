@@ -1,6 +1,6 @@
 # Requirements checklist: 0108
 
-Checked on 2026-12-24 against `SPEC.md` (status `draft`, shape `small`).
+Checked on 2026-12-24 against `SPEC.md` (status `draft`, shape `small`). Approved on the same day.
 
 - [x] No library, function, or code file is named.
 - [x] One requirement, in EARS form, with the exact text that the person reads.

@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: agent-form
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-24
 ---
 
 # 0108: A hint for an agent that runs a plain shell
@@ -37,6 +37,7 @@ An agent can run any program, so also a plain shell. The office types each direc
 ## Edge cases
 
 - A shell under another name, or a program that itself reads commands, such as `python`: no hint. The office knows only the names above.
+- `cmd` with an option that starts with `/`, such as `cmd /K`: no hint, although it reads the terminal.
 - A shell whose path holds a space: no hint, because the form reads the first word as the program (0047/FR-006).
 
 ## Out of scope
