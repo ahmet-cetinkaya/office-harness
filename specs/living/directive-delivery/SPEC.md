@@ -13,6 +13,7 @@ Archived change specs merged here:
 - [0063-waiting-directives-restart](../../changes/archive/0063-waiting-directives-restart/SPEC.md)
 - [0059-wake-on-directive](../../changes/archive/0059-wake-on-directive/SPEC.md)
 - [0094-answer-key-draft](../../changes/archive/0094-answer-key-draft/SPEC.md)
+- [0110-keys-wait-for-office-text](../../changes/archive/0110-keys-wait-for-office-text/SPEC.md)
 
 ## How to read this file
 
@@ -29,6 +30,7 @@ Modified requirements:
 | 0012/FR-003 | 0025 | Change 0012, Requirements |
 | 0012/FR-005 | 0025, 0063, 0102 | Change 0012, Requirements |
 | 0012/PB-1 | 0059 | Change 0012, Preserved behaviors |
+| 0012/PB-5 | 0110 | Change 0012, Preserved behaviors |
 | 0012/SC-008 | 0094 | Change 0012, Success criteria |
 | 0063/FR-002 | 0098 | Change 0063, Requirements |
 
@@ -70,7 +72,7 @@ This change modified: 0002/FR-010. The final text is under the change that owns 
 - **0012/PB-2:** An accepted directive is recorded once in the target's action record, with the sender as the actor (0002/FR-011). A directive that waits is accepted.
 - **0012/PB-3:** The task line shows the text of the last directive that was submitted (0011/FR-002). A directive that waits, was withdrawn, or was left unsubmitted does not change it.
 - **0012/PB-4:** The office writes nothing into a CLI's configuration (0001/FR-021). Both screen checks read only the screen copy that the office keeps.
-- **0012/PB-5:** Person input reaches the terminal at once and unchanged (0001); the queue never holds it back.
+- **0012/PB-5:** Person input reaches the terminal unchanged, and at once except WHILE the office sends a text into it (0110/FR-001), which takes at most about 2 seconds (0110, Terms); outside that time the queue never holds it back. (modified by 0110)
 
 ### Key entities
 
@@ -409,6 +411,65 @@ With stand-in CLIs, in an exact and an estimated session:
 - Reading the input line from the screen, and new question shapes.
 - Sending or clearing text for the person, and a new hint or setting.
 
+## Change 0110: Keys of the person wait while the office sends a text
+
+### Intent
+
+The office pastes a text at the input line of an agent and presses Enter when the text shows there. A person who types in that moment sends the text of the office and their own as one message. This change lets the keys of the person wait until the office is done, so that each text goes on its own.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Office text | Each text that the office types with an Enter: a directive, a task with the startup prompt in front of it, a briefing, a report, or an answer. |
+| Sending | It starts with the last check that the input line is free, which the office makes right before it takes an office text for typing. It ends when the Enter of the text is out, when the office gives up on the Enter (0012/FR-003), or when the office does not type the text after all, because the line is in use, the text was withdrawn or changed, or the typing failed. It takes at most about 2 seconds, usually a small part of a second. |
+| Input of the person | Everything that a window sends into the terminal: keys, pastes, clicks, the wheel, and a change of the focus. Only the answers that the terminal itself gives to a question of the CLI are not. |
+
+### Requirements
+
+- **0110/FR-001:** WHILE the office is sending into a terminal, THE SYSTEM SHALL accept each input of the person for that terminal at once, so that the window waits for nothing, and SHALL keep it. However the sending ends, THE SYSTEM SHALL then give the kept input to the CLI in the order in which it came, before any later input and before the next office text, and SHALL lose, change, and repeat none of it. This holds for the input of every window. IF the line is in use at the last check, THEN the text waits in the queue, in the place that it has or would get today. IF the office gave up on the Enter, THEN the text stays at the line as 0012/FR-003 says. IF the session ends before the kept input is out, THEN THE SYSTEM SHALL drop that input with the session and never give it to a later session.
+- **0110/FR-002:** WHEN the person presses Ctrl+C during the sending and no earlier key or paste waits, THE SYSTEM SHALL press no Enter, end the sending, and record that the person interrupted it. Before the first character of the text is out, it SHALL type nothing of the text, record the text as withdrawn, and give the Ctrl+C to the CLI at once. After that, it SHALL give the Ctrl+C to the CLI right after the last character of the text, never inside it, and record the text as unsubmitted. IF only clicks, the wheel, or changes of the focus wait, THEN they go out first and the Ctrl+C follows at once. IF an earlier key or paste waits, THEN Ctrl+C waits behind it, so that the order stays.
+- **0110/FR-003:** THE SYSTEM SHALL give the kept input to the CLI as separate inputs, each as it came, with a short pause after the Enter of the office and between two of them, so that the CLI reads an Enter as an Enter and not as a part of a paste. The pause SHALL be so short that the kept input runs out while the person holds a key or turns the wheel.
+
+This change modified: 0012/PB-5. The final text is under Change 0012. 0018/PB-5, 0025/PB-3, and 0091/PB-3 name the same exception.
+
+### Preserved behaviors
+
+- **0110/PB-1:** Outside the sending, each input of the person reaches the CLI as before, with no wait and in no measurably longer time (SC-007).
+- **0110/PB-2:** The conditions of 0012/FR-002 for typing and the Enter rule of 0012/FR-003 stay.
+- **0110/PB-3:** The answers of the terminal to a question of the CLI never wait. When one input holds an answer and a key, the answer goes and the key waits.
+- **0110/PB-4:** The name command keeps its own rule: after an input of the person the office presses no key (0102/FR-003).
+- **0110/PB-5:** An input that waited counts as typing of the person when it reaches the CLI, so the pause of 30 seconds and the unsent text at the line follow from it (0012/FR-002). The office first notes how its own text ended, sent, left at the line, or interrupted, and only then counts the kept input, so an Enter of the person that sends a left text also ends the wait of the queue.
+
+### Success criteria
+
+- **0110/SC-001:** With a CLI that shows the text after 1 second, a line with Enter that the person types at 30 different moments of the sending arrives as its own message after the text of the office (30 of 30), and the office text has no character of it.
+- **0110/SC-002:** In 90 starts of an agent that gets its briefing typed, with a line of the person 0 to 290 ms after the agent first waits, the briefing and the line are two messages (90 of 90).
+- **0110/SC-003:** 200 single keys from two windows during the sending arrive complete, and the keys of each window in their order (200 of 200).
+- **0110/SC-004:** The kept input arrives complete and in order after each other end of the sending: the text never shows, with no Enter of the office; the text is withdrawn between the last check and the typing; the typing fails (1 of 1 each). When the session ends during the sending and a new one starts, the new one gets none of it (1 of 1).
+- **0110/SC-005:** Ctrl+C before the text is out: nothing of the text reaches the CLI (1 of 1). Ctrl+C during a text of 8 KB or while the office waits for the text to show: it reaches the CLI within 100 ms after the last character of the text, and no Enter follows (1 of 1 each). The record says why in each case. After a click into the terminal it still stops the sending (1 of 1). After an earlier key it arrives behind that key (1 of 1).
+- **0110/SC-006:** A key that the person presses at 200 moments around the last check never stands in front of the office text in one message (200 of 200): either it came first and the text waits in the queue, or it arrives after the text was sent. Each of the two happens at least 20 times.
+- **0110/SC-007:** Outside the sending, the median time of 2,000 single keys from the request to the terminal is at most 0.1 ms longer than without this change, measured in one run with blocks of both builds in turns.
+- **0110/SC-008:** During a sending into one agent, a key into another agent from the same window arrives within 100 ms (20 of 20).
+- **0110/SC-009:** With each supported CLI that runs in the closed test box, a line with Enter that waited is a message of its own after the office text (3 of 3 for each CLI). The report names each CLI that was not tried. The kept input runs out within 1 second after the sending while a key repeats 30 times a second and the wheel turns (1 of 1).
+
+### Edge cases
+
+- A task that first opens its own session: the sending starts only when the session is open and the task text is about to be typed. No key waits for the start of a session.
+- The desktop app closes during the sending: the background server has the keys and still gives them to the CLI.
+- A briefing that the person interrupts with Ctrl+C after its text is out is not typed again until it changes, and the agent's section says so, as for a briefing that does not show today. A briefing of which nothing was typed is queued again.
+- The background server stops during the sending: the sessions end with it, and so do the keys.
+- The office gave up on the Enter and the person had already pressed Enter: that Enter also sends the text of the office that is still at the line, as it does today. The person sees both in the terminal.
+
+### Assumptions
+
+- **0110/A1:** After Ctrl+C the CLI clears its input line. A CLI that does not keeps the text there, and the person sees it.
+
+### Out of scope
+
+- The startup prompt of an agent alone: the office types it without an Enter and leaves the sending to the person (0012 A11), so there is no sending.
+- The name command: it has its own check (PB-4).
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the agent hierarchy spec.
@@ -420,4 +481,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0094-answer-key-draft - 2026-12-23
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0063/FR-002; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0102-session-rename - 2026-12-23 - modified 0012/FR-005; the change itself is folded into [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0110-keys-wait-for-office-text - 2026-12-25 - modified 0012/PB-5, and, in other capabilities, 0018/PB-5, 0025/PB-3, and 0091/PB-3
 - split - 2026-12-13 - from `specs/living/agent-hierarchy/SPEC.md` (capability `agent-hierarchy`); change 0012 moved word for word, its ids kept, because adding 0058 would pass the limit of 30 requirements there; split approved by the maintainer

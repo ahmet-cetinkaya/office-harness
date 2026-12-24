@@ -81,7 +81,13 @@ impl TerminalHandlers {
     pub fn input(&self, request: &InputRequest) -> Result<(), HandlerError> {
         let agent_id = parse_agent_id(&request.agent_id)?;
         let bytes = request.bytes()?;
-        Ok(self.input.handle(agent_id, &bytes)?)
+        self.input_bytes(agent_id, &bytes)
+    }
+
+    /// # Errors
+    /// `not_found` when the agent is not running.
+    pub fn input_bytes(&self, agent_id: AgentId, bytes: &[u8]) -> Result<(), HandlerError> {
+        Ok(self.input.handle(agent_id, bytes)?)
     }
 
     /// # Errors

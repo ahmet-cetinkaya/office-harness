@@ -30,6 +30,7 @@ use crate::server::WakeResult;
 const STILL_GOING_TO_SLEEP: &str = "still going to sleep";
 const WAKE_DID_NOT_END: &str = "the wake did not end in time";
 const NOT_SHOWN_AT_INPUT_LINE: &str = "the text did not show at the input line";
+const INTERRUPTED_BEFORE_ENTER: &str = "a person pressed Ctrl+C before the Enter";
 const TARGET_GONE_REASON: &str = "the target no longer exists";
 const FELL_ASLEEP_BEFORE_QUEUE: &str = "the agent fell asleep before the directive was queued";
 
@@ -505,6 +506,10 @@ impl ScheduleBridge {
             }
             Ok(ScheduledQueue::Outcome(DirectiveOutcome::Unsubmitted)) => (
                 Ended::with_reason(RunResult::Unsubmitted, NOT_SHOWN_AT_INPUT_LINE),
+                false,
+            ),
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Interrupted)) => (
+                Ended::with_reason(RunResult::Unsubmitted, INTERRUPTED_BEFORE_ENTER),
                 false,
             ),
             Ok(ScheduledQueue::Asleep) => {

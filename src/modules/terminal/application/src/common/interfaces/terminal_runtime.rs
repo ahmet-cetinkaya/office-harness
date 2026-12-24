@@ -45,6 +45,23 @@ pub trait TerminalRuntime: Send + Sync {
     /// `NotRunning` or `Io`.
     fn write_input(&self, agent_id: AgentId, bytes: &[u8]) -> Result<(), TerminalRuntimeError>;
 
+    /// As `write_input`, but only into `run`, so that nothing reaches a later
+    /// run of the agent.
+    ///
+    /// # Errors
+    /// `NotRunning` or `Io`.
+    fn write_to_run(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        bytes: &[u8],
+    ) -> Result<(), TerminalRuntimeError> {
+        if self.current_run(agent_id) != Some(run) {
+            return Err(TerminalRuntimeError::NotRunning(agent_id));
+        }
+        self.write_input(agent_id, bytes)
+    }
+
     /// Writes text as a paste: wrapped in the bracketed-paste markers when the
     /// child has turned that mode on, so a line break does not submit early.
     ///

@@ -426,6 +426,17 @@ The person sees the entries that wait in an agent's queue, withdraws any of them
 6. **Requests and the event.** `server/waiting_requests.rs` answers `directive.waiting.list`, `directive.waiting.withdraw`, and `directive.waiting.edit`. None of the three is in `ALLOWED_REQUESTS` of `server/agent_call.rs`, so an agent that asks gets the usual refusal and a refusal record. `bridges/waiting_list_watch.rs` runs a pass every 500 ms, compares a digest of each agent's list with the last one sent, and sends `directive.waiting.changed` with the agent id to every window when the digest differs. A window that shows that agent's Details tab then reads the list again. The digest covers reasons as well as entries, because a reason changes with time and status and not only with the queue.
 7. **The desktop.** `src/modules/waiting/` of the desktop app owns the service, the model, and the Details tab section. The list answers carry the raw text; the desktop makes the visible form and the line texts.
 
+### Keys that wait for an office text (0110)
+
+The office pastes a text at the input line of a CLI and presses Enter when the text shows. What a person types in that time waits, and each text goes to the CLI on its own.
+
+1. **Hold of the line.** The queue asks `DirectiveWriter::hold_line` right before it takes an entry for typing. `PersonInput::hold_line` (`bridges/person_input/sending.rs`) looks whether the line is free and marks the terminal as `Sending`, both under the lock that each input of a person takes. So a key is either seen by the look or waits. Without a free line the entry stays in the queue.
+2. **Input of a person.** `TerminalGateway` (`server/terminal_requests.rs`) gives each input to `PersonInput::receive`, which returns what goes to the CLI now. While the office sends, it keeps the input and answers the window at once. Only the answers of the terminal to a question of the CLI pass.
+3. **Ctrl+C.** Before the Enter of the office and with no kept key or paste before it, Ctrl+C ends the sending: the office types nothing, or presses no Enter, and the outcome is `Delivery::Interrupted`.
+4. **Release.** The end of the sending, or the drop of the hold on any other way out, gives the kept input to the same run on a thread of its own, one input at a time with a short pause. An Enter waits until the text of these keys shows at the input line, at most 1 second, and then 150 ms more (`person_input/pace.rs`), because `codex` reads fast keys as a paste and an Enter close behind them as a line break. Input that comes meanwhile joins its end. The outcome of the office text is noted before the first kept input goes out. When the run has ended, its kept input is dropped.
+
+The name command keeps its own check and holds no line. A `Sending` lives in memory only.
+
 ### Kept entry flow (0063)
 
 A waiting entry survives a stop, a crash, or a restart of the machine. The queue in memory stays the source for delivery, and the table `hierarchy_kept_entries` in `office.db` always equals it. Nothing starts or types because of a kept entry: the agents show `interrupted` until the person starts them (0001/FR-004).

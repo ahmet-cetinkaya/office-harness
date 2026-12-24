@@ -99,9 +99,9 @@ const RUN: RunId = RunId(1);
 /// A runtime that keeps every write and paste, is running for one id, and
 /// shows one screen; with `echo` a paste appears at the cursor row, as a CLI
 /// input line shows typed text.
-struct RecordingRuntime {
-    written: Mutex<Vec<(AgentId, Vec<u8>)>>,
-    pasted: Mutex<Vec<String>>,
+pub(super) struct RecordingRuntime {
+    pub(super) written: Mutex<Vec<(AgentId, Vec<u8>)>>,
+    pub(super) pasted: Mutex<Vec<String>>,
     screen: Mutex<ScreenView>,
     echo: bool,
     running_for: AgentId,
@@ -109,7 +109,7 @@ struct RecordingRuntime {
 }
 
 impl RecordingRuntime {
-    fn showing(running_for: AgentId, rows: &[&str], echo: bool) -> Self {
+    pub(super) fn showing(running_for: AgentId, rows: &[&str], echo: bool) -> Self {
         Self {
             written: Mutex::new(Vec::new()),
             pasted: Mutex::new(Vec::new()),
@@ -122,6 +122,13 @@ impl RecordingRuntime {
             running_for,
             quiet_for: None,
         }
+    }
+
+    /// The CLI draws `text` at its input line.
+    pub(super) fn show(&self, text: &str) {
+        let mut screen = locked(&self.screen);
+        let cursor_row = screen.cursor_row;
+        screen.rows[cursor_row].push_str(text);
     }
 
     fn idle(running_for: AgentId) -> Self {
@@ -154,9 +161,7 @@ impl TerminalRuntime for RecordingRuntime {
     fn paste(&self, _agent_id: AgentId, text: &str) -> Result<(), TerminalRuntimeError> {
         locked(&self.pasted).push(text.to_owned());
         if self.echo {
-            let mut screen = locked(&self.screen);
-            let cursor_row = screen.cursor_row;
-            screen.rows[cursor_row].push_str(text);
+            self.show(text);
         }
         Ok(())
     }
