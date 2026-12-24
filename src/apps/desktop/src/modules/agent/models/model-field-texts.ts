@@ -3,6 +3,7 @@
 import type { EnvironmentEntry } from "./agent";
 import { argumentsOf, presetOfCommand } from "./command-preset";
 import { commandWords } from "./command-words";
+import { listedLevels, listingText, type ModelListing } from "./model-list";
 import {
   readFlagsChoice,
   readModelChoice,
@@ -15,6 +16,7 @@ export const PRESET_CHANGED_TEXT =
   "Model and thinking level are back to Program default.";
 const NO_NAME = "The option has no name";
 const NO_LEVEL_VALUE = "The option has no value";
+const NOT_EVERY_MODEL_NOTE = "Not every model has each level.";
 const UNREADABLE = "Not readable";
 const UNREADABLE_NOTE =
   "The arguments cannot be read, because a quotation mark is not closed.";
@@ -27,6 +29,7 @@ const LEVELS: Record<string, readonly string[]> = {
   pi: ["off", "minimal", ...EFFORT_LEVELS],
 };
 
+const CODEX = "codex";
 const OPENCODE = "opencode";
 const OPENCODE_CONFIGURATION = "OPENCODE_CONFIG_CONTENT";
 const SERVER_OPTION = "--server";
@@ -45,11 +48,37 @@ export interface ModelSettings {
   environment: readonly EnvironmentEntry[];
   /** The agent exists already, so a change waits for its next start. */
   isExistingAgent: boolean;
+  /** What the form knows of the models of the program. */
+  listing: ModelListing;
 }
 
-/** The levels that the field offers without asking the program. */
-export function levelsOf(program: string): readonly string[] {
-  return LEVELS[program] ?? [];
+export interface LevelOption {
+  level: string;
+  isDefault: boolean;
+}
+
+/** The levels that the field offers: fixed ones, or those of the list. */
+export function levelsOf({
+  program,
+  argumentsText,
+  listing,
+}: ModelSettings): LevelOption[] {
+  if (!asksForLevels(program))
+    return (LEVELS[program] ?? []).map((level) => ({
+      level,
+      isDefault: false,
+    }));
+  const model = readModelChoice(program, argumentsText)?.model?.value ?? null;
+  const { levels, defaultLevel } = listedLevels(
+    listing.list?.models ?? [],
+    model,
+  );
+  return levels.map((level) => ({ level, isDefault: level === defaultLevel }));
+}
+
+/** Codex alone tells the levels of each model in its list. */
+export function asksForLevels(program: string): boolean {
+  return program === CODEX;
 }
 
 /** What the closed Model field shows. */
@@ -80,11 +109,12 @@ export function choiceTextsOf(
 
 /** The texts under the Model field (0103/FR-003, FR-009). */
 export function modelNotes(settings: ModelSettings): string[] {
-  const { program, argumentsText, flags, isExistingAgent } = settings;
+  const { program, argumentsText, flags, isExistingAgent, listing } = settings;
   const choice = readModelChoice(program, argumentsText);
   if (choice === null) return [UNREADABLE_NOTE];
   return [
     ...repeatNotes(choice.model, "model"),
+    ...unlistedModelNotes(choice.model?.value ?? null, listing),
     ...(readFlagsChoice(program, flags).model === null
       ? []
       : ["The flags of the office additions set a model too."]),
@@ -95,11 +125,8 @@ export function modelNotes(settings: ModelSettings): string[] {
 }
 
 /** The texts under the Thinking level field (0103/FR-003, FR-005). */
-export function levelNotes({
-  program,
-  argumentsText,
-  flags,
-}: ModelSettings): string[] {
+export function levelNotes(settings: ModelSettings): string[] {
+  const { program, argumentsText, flags } = settings;
   const choice = readModelChoice(program, argumentsText);
   if (choice === null) return [UNREADABLE_NOTE];
   return [
@@ -107,8 +134,8 @@ export function levelNotes({
     ...(readFlagsChoice(program, flags).level === null
       ? []
       : ["The flags of the office additions set a thinking level too."]),
-    ...unlistedLevelNotes(program, choice.level?.value ?? null),
-    levelSourceNote(program),
+    ...unlistedLevelNotes(settings, choice.level?.value ?? null),
+    levelSourceNote(settings, choice.model?.value ?? null),
   ];
 }
 
@@ -125,18 +152,49 @@ function nextStartNote(program: string): string {
     : "Used from the next start, also for a continued session.";
 }
 
-function unlistedLevelNotes(program: string, level: string | null): string[] {
-  const isListed = level === null || levelsOf(program).includes(level);
-  return isListed || program === OPENCODE
+function unlistedModelNotes(
+  model: string | null,
+  { list }: ModelListing,
+): string[] {
+  const isListed =
+    model === null ||
+    list === null ||
+    list.models.some(({ name }) => name === model);
+  return isListed ? [] : [`${model} is not in the list.`];
+}
+
+function unlistedLevelNotes(
+  settings: ModelSettings,
+  level: string | null,
+): string[] {
+  const isListed =
+    level === null ||
+    levelsOf(settings).some((option) => option.level === level);
+  return isListed || settings.program === OPENCODE
     ? []
     : [`${level} is not in the list.`];
 }
 
-function levelSourceNote(program: string): string {
+function levelSourceNote(
+  { program, listing }: ModelSettings,
+  model: string | null,
+): string {
   if (program === OPENCODE) return OPENCODE_LEVEL_NOTE;
-  return levelsOf(program).length === 0
-    ? `No model list of ${program} is known, so its levels are not known. Type one in the arguments.`
-    : "Not every model has each level.";
+  if (!asksForLevels(program)) return NOT_EVERY_MODEL_NOTE;
+  if (listing.list === null) return unknownLevelsNote(program, listing);
+  const { levels, isOfModel } = listedLevels(listing.list.models, model);
+  if (!isOfModel) return NOT_EVERY_MODEL_NOTE;
+  return levels.length === 0
+    ? `${model} has no thinking level.`
+    : `The levels of ${model}.`;
+}
+
+function unknownLevelsNote(program: string, listing: ModelListing): string {
+  const state = listingText(program, listing);
+  if (listing.isAsking) return `${state}.`;
+  return state === ""
+    ? `No model list of ${program} is known yet. Open this list to ask ${program} for its levels.`
+    : `${state} No model list of ${program} is known, so its levels are not known. Type one in the arguments.`;
 }
 
 function chosenOpenCodeModelNotes({

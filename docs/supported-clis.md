@@ -14,6 +14,8 @@ You can run any other command as an agent. It starts as a generic command and ca
 
 **A shell as an agent.** The office types a directive into the terminal as plain text and then presses Enter. In an AI CLI that is a message. In a plain shell such as `bash` it runs as a command, with the rights of that shell, also when the sender meant it as a sentence: "Check that 2 > 1" makes a file with the name `1`. Give a shell to an agent only when its parent agents may run commands there.
 
+**Who can use Gemini CLI.** Since 2026-06-18, Google does not serve Gemini CLI for personal accounts: the free tier, Google AI Pro, and Google AI Ultra. Its sign-in then says that the client is no longer supported. Use Antigravity CLI (`agy`) with such an account. `gemini` still works with a Gemini Code Assist Standard or Enterprise license of an organization, or with a paid API key. Google ends these licenses step by step. See [the notice of Google](https://developers.google.com/gemini-code-assist/resources/faqs) and [the dates for licenses](https://docs.cloud.google.com/gemini/docs/codeassist/sunset).
+
 Antigravity CLI (`agy`) follows Gemini CLI. `agy` makes a conversation at the first input that you submit; the office reads its id from the conversation files of `agy` and continues that conversation with `--conversation <id>`. A session that ended before its first input cannot be continued. The sign-in screen of `agy` ends the session as not signed in. An `agy` agent takes its status from its terminal, because `agy` reads its hooks only from its own settings files. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
@@ -48,6 +50,15 @@ The office adds `--standalone` to every start and continue of an OpenCode agent,
 - A `--` in the command puts the office's option where OpenCode reads no option, so such an agent is not called hidden.
 - The office knows OpenCode by the name of the program. A wrapper script, or the program under another name, gets no `--standalone`, and the office cannot tell where its work happens.
 - After an update of the office, restart the server once. Agents that started before keep running as they did until then.
+
+## Model lists
+
+A window can ask Codex, Antigravity CLI, OpenCode, and Pi which models they offer. The office runs one fixed command of the program: `codex debug models`, `agy models`, `opencode models --standalone`, or `pi --list-models`. Claude Code has no such command.
+
+- The command runs only when you open a list or refresh it, for at most 10 seconds, in your home folder. It never runs in the folder of a project or an agent, because some programs run code from the folder that they start in. Models that only a project folder sets up are therefore not in the list.
+- The program gets your login environment. In the settings of an agent, it also gets the environment variables that you saved for that agent. It gets no secret of the office and no token, and the private files are hidden from it as from a session. If the hiding fails, the program does not run and the list says so. On a system that never allows the hiding, the program runs as a session does there.
+- The office keeps the names, labels, and thinking levels in memory until the server ends, and shows a list again for 5 minutes without a new run. It keeps nothing else of the output.
+- After the command ends, the office ends its process group. On Windows, and where the office cannot hide the private files, a process that left the group can stay.
 
 ## Sign-in check
 

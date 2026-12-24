@@ -7,6 +7,7 @@ use agent_application::commands::create_agent::OwnWorktree;
 use agent_application::commands::delete_agent::DeleteWorktrees;
 use agent_application::commands::sleep_agent::SleepReason;
 use agent_application::common::additions_input::AdditionsInput;
+use agent_application::common::models::ModelListProgram;
 use agent_domain::entities::DefinitionChange;
 use agent_domain::value_objects::ProjectId;
 use kernel::AgentId;
@@ -440,6 +441,33 @@ impl CliCheckRequest {
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         Ok(Self {
             command: Fields(body).required_text("command")?,
+        })
+    }
+}
+
+/// `agent.model_list` (0103). The preset only picks one of the fixed list
+/// commands.
+#[derive(Debug)]
+pub struct ModelListRequest {
+    pub program: ModelListProgram,
+    /// The agent whose saved variables the program gets.
+    pub agent_id: Option<String>,
+    /// Asks the program also when a fresh list is known.
+    pub is_refresh: bool,
+}
+
+impl ModelListRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.model_list", &["preset", "agent_id", "refresh"])?;
+        let program = ModelListProgram::of_preset(&fields.required_text("preset")?)
+            .ok_or("preset must be codex, antigravity, opencode, or pi")?;
+        Ok(Self {
+            program,
+            agent_id: fields.optional_text("agent_id")?,
+            is_refresh: fields.optional_bool("refresh")?.unwrap_or(false),
         })
     }
 }

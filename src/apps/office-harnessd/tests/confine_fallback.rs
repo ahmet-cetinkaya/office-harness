@@ -162,11 +162,18 @@ async fn a_started_claim_of_another_process_does_not_make_a_session_hidden() {
         .add(WAITING_CLI, "echo up\nwhile :; do sleep 0.2; done");
     let mut client = office.client().await;
     let agent = client.create_agent(&office, "Ana", WAITING_CLI, None).await;
-    client.start(&agent).await;
+    // Its answer is read later: the claim has to come while the server waits.
+    let start = client.send("agent.start", json!({"agent_id": agent})).await;
     let runtime = &office.serving.office.services.terminal.runtime;
     let agent_id = agent.parse().expect("agent id");
     let root = wait_for("the session", || runtime.process_id(agent_id)).await;
     let address = wait_for("the status address", || status_address_of(root)).await;
+    office_harnessd::confine::status_channel::send(&address, "started");
+    let confinement = &office.serving.office.services.confinement;
+    assert!(
+        confinement.running().is_empty(),
+        "the claim came after the server stopped waiting"
+    );
     let claims = std::thread::spawn(move || {
         for _ in 0..20 {
             office_harnessd::confine::status_channel::send(&address, "started");
@@ -174,7 +181,8 @@ async fn a_started_claim_of_another_process_does_not_make_a_session_hidden() {
         }
     });
 
-    let confinement = &office.serving.office.services.confinement;
+    let answer = client.answer_of(start).await;
+    assert_eq!(answer["ok"], true, "{answer}");
     wait_for("the protection of the session", || {
         (!confinement.running().is_empty()).then_some(())
     })
@@ -383,4 +391,47 @@ async fn a_worktree_that_git_cannot_make_hidden_names_the_cause_and_works_later(
         "{refused}"
     );
     assert_eq!(made["ok"], true, "{made}");
+}
+
+#[tokio::test]
+async fn a_model_list_that_cannot_run_hidden_does_not_run_and_says_so() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    let runs = office.records_path().join("list-runs");
+    office.clis.add_raw(
+        "opencode",
+        &format!("echo run >> '{}'; echo own/m-1", runs.display()),
+    );
+    let fault = office
+        .serving
+        .office
+        .config
+        .hooks_folder_path()
+        .join("confine-fault");
+    let mut client = office.client().await;
+    let request = json!({"preset": "opencode", "refresh": true});
+
+    write_fault(&office, "namespace-limit");
+    let refused_by_the_check = client.ask("agent.model_list", request.clone()).await;
+    assert!(!runs.exists(), "the program ran while it was not hidden");
+    fs::remove_file(&fault).expect("fault removed");
+    let known = client.ask("agent.model_list", request.clone()).await;
+    write_fault(&office, "namespace-limit");
+    let refused_by_the_run = client.ask("agent.model_list", request).await;
+
+    assert_eq!(
+        refused_by_the_check["result"],
+        json!({"failure": "not_hidden"})
+    );
+    assert_eq!(known["result"]["models"][0]["name"], "own/m-1");
+    assert_eq!(refused_by_the_run["result"]["failure"], "not_hidden");
+    assert_eq!(
+        refused_by_the_run["result"]["models"],
+        known["result"]["models"]
+    );
+    let run_count = fs::read_to_string(&runs).expect("runs").lines().count();
+    assert_eq!(run_count, 1);
+    office.serving.stop().await;
 }
