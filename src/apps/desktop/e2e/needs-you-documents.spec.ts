@@ -323,7 +323,10 @@ test.describe("the full screen of a document", () => {
   );
   const DOCUMENTS = {
     markdown: LINES.join("\n\n"),
-    html: LINES.map((line) => `<p>${line}</p>`).join(""),
+    html: LINES.map(
+      (line) =>
+        `<p>${line}<a href="https://a.test/">more</a> <button>Go</button></p>`,
+    ).join(""),
   };
   const READ_LINE = 30;
   const NEWER_REPORT = "A newer question?";
@@ -434,6 +437,20 @@ test.describe("the full screen of a document", () => {
     await expect(closeButton(page)).toBeFocused();
     await closeButton(page).press("Enter");
     await expect(openButton(page)).toBeFocused();
+  });
+
+  test("Tab leads from a document with many links to Close (SC-015)", async ({
+    page,
+  }) => {
+    await openDocument(page, "html");
+    await openButton(page).click();
+    await lineOf(page, 1).click();
+
+    // Out of the document, through the browser's own controls, to Close.
+    for (let press = 0; press < 3; press++) await page.keyboard.press("Tab");
+
+    await expect(closeButton(page)).toBeFocused();
+    await expect(closeButton(page)).toContainText("Esc");
   });
 
   test("closes with the notice when a newer report comes (SC-015)", async ({

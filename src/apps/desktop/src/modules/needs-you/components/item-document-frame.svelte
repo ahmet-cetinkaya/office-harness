@@ -59,6 +59,7 @@
   }
 
   const IS_MAC = isMacPlatform();
+  const TERMINAL = ".xterm";
   let area = $state<HTMLDialogElement | null>(null);
   let toggle = $state<HTMLButtonElement | null>(null);
   let isFull = $state(false);
@@ -93,6 +94,8 @@
 
   function onWindowKeys(event: KeyboardEvent): void {
     if (!isFullScreenKey(event, IS_MAC) || isBoundShortcut(event)) return;
+    // The CLI in a terminal can use these keys itself.
+    if (document.activeElement?.closest(TERMINAL) != null) return;
     if (document.querySelector("dialog[open]") !== null) return;
     event.preventDefault();
     openFull();
@@ -133,10 +136,18 @@
         variant="secondary"
         size="compact"
         bind:element={toggle}
-        title={isFull ? "Esc" : fullScreenKeys(IS_MAC)}
+        title={isFull ? undefined : fullScreenKeys(IS_MAC)}
         onclick={isFull ? closeFull : openFull}
-        >{isFull ? "Close" : "Full screen"}</Button
       >
+        {#if isFull}
+          Close <kbd
+            aria-hidden="true"
+            class="ml-1 rounded border border-line px-1 font-mono">Esc</kbd
+          >
+        {:else}
+          Full screen
+        {/if}
+      </Button>
     </div>
     {#if view.kind === "shown"}
       <PreviewFrame

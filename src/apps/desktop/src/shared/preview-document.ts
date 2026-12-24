@@ -98,9 +98,20 @@ function withoutShadowRoots(html: string): string {
   );
 }
 
+/**
+ * Links, buttons, and fields do nothing in the frame, so Tab passes them: a
+ * long report would else hold the keyboard for a stop at each of its links.
+ */
+function withoutTabStops(html: string): string {
+  return html.replace(
+    /<(a|area|button|input|select|textarea)(?=[\s/>])/gi,
+    "<$1 tabindex=-1",
+  );
+}
+
 /** The html of a file as the frame may hold it. */
 function frameContent(html: string): string {
-  return withoutShadowRoots(withoutHosts(html));
+  return withoutTabStops(withoutShadowRoots(withoutHosts(html)));
 }
 
 /**

@@ -169,15 +169,15 @@ describe("links of the file", () => {
         markdownPreviewDocument(link),
       ]) {
         expect(frameDocument).toMatch(
-          /<(a|area) href=about:blank xlink:href=about:blank target=_blank /i,
+          /<(a|area) tabindex=-1 href=about:blank xlink:href=about:blank target=_blank /i,
         );
         expect(frameDocument).not.toMatch(
-          /<(a|area)(?! href=about:blank)[\s/>]/i,
+          /<(a|area)(?! tabindex=-1 href=about:blank)[\s/>]/i,
         );
       }
     }
     expect(markdownPreviewDocument("[a](https://a.test/)")).toContain(
-      '<a href=about:blank xlink:href=about:blank target=_blank  href="https://a.test/">',
+      '<a tabindex=-1 href=about:blank xlink:href=about:blank target=_blank  href="https://a.test/">',
     );
   });
 
@@ -185,6 +185,16 @@ describe("links of the file", () => {
     expect(htmlPreviewDocument("<article><abbr>a</abbr></article>")).toContain(
       "<article><abbr>a</abbr></article>",
     );
+  });
+});
+
+describe("Tab in the frame", () => {
+  test("passes the links, buttons, and fields of the file", () => {
+    for (const name of ["a", "area", "button", "INPUT", "select", "textarea"]) {
+      expect(htmlPreviewDocument(`<${name} tabindex=0>`)).toContain(
+        `<${name} tabindex=-1`,
+      );
+    }
   });
 });
 
