@@ -25,6 +25,8 @@
   interface Props {
     /** The caller keys the component by the entry's key. */
     entry: ViewEntry;
+    /** False once the shown item changed or left (FR-011). */
+    isCurrent: boolean;
     screen: NeedsYouScreen;
     controller: NeedsYouController;
     onopen: (agentId: string, control: HTMLElement) => void;
@@ -35,7 +37,7 @@
     ) => Promise<Result>;
   }
 
-  let { entry, screen, controller, onopen, act }: Props = $props();
+  let { entry, isCurrent, screen, controller, onopen, act }: Props = $props();
 
   const guard = createArrivalGuard(() => performance.now());
 
@@ -311,6 +313,7 @@
       <ItemDocumentFrame
         document={documentOf}
         authorName={name}
+        {isCurrent}
         read={controller.readDocument}
       />
     {/key}

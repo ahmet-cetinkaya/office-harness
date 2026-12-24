@@ -316,6 +316,156 @@ test.describe("the document of an item", () => {
   });
 });
 
+test.describe("the full screen of a document", () => {
+  const LINES = Array.from(
+    { length: 60 },
+    (_, index) => `Line ${index}. ${"A sentence of the report. ".repeat(12)}`,
+  );
+  const DOCUMENTS = {
+    markdown: LINES.join("\n\n"),
+    html: LINES.map((line) => `<p>${line}</p>`).join(""),
+  };
+  const READ_LINE = 30;
+  const NEWER_REPORT = "A newer question?";
+
+  const areaOf = (page: Page) => page.locator('[data-part="item-document"]');
+  const openButton = (page: Page) =>
+    areaOf(page).getByRole("button", { name: "Full screen" });
+  const closeButton = (page: Page) =>
+    areaOf(page).getByRole("button", { name: "Close" });
+  const lineOf = (page: Page, line: number) =>
+    frameOf(page).contentFrame().getByText(`Line ${line}. `);
+
+  async function openDocument(
+    page: Page,
+    format: Kept["format"],
+    width = 1500,
+  ): Promise<void> {
+    await page.setViewportSize({ width, height: 900 });
+    await installMockCore(page, {
+      initialState: { status: "connected" },
+      office: {
+        agents: AGENTS,
+        projects: PROJECTS,
+        needsYou: [reportItem("Sam", { name: "report", format })],
+        documents: { "doc-Sam": DOCUMENTS[format] },
+      },
+    });
+    await page.goto("/");
+    if (width < 960) {
+      await page.getByRole("button", { name: "Navigation" }).click();
+      await page.getByRole("link", { name: /^Needs you/ }).click();
+    } else {
+      await openView(page, /^Needs you/);
+    }
+    await listItem(page, "Sam").click();
+    await expect(lineOf(page, 0)).toBeVisible();
+  }
+
+  const coversTheWindow = (page: Page) =>
+    areaOf(page).evaluate((area) => {
+      const { x, y, width, height } = area.getBoundingClientRect();
+      return (
+        [x, y, width - innerWidth, height - innerHeight].every(
+          (rest) => rest === 0,
+        ) && area.matches(":modal")
+      );
+    });
+
+  for (const format of ["markdown", "html"] as const) {
+    for (const width of [360, 1500]) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        test(`${format} at ${width} px, ${colorScheme}: opens and closes in place (SC-015)`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ colorScheme });
+          await openDocument(page, format, width);
+          const reads = await requestsOf(page, "needs_you.document.read");
+          await lineOf(page, READ_LINE).evaluate((line) =>
+            line.scrollIntoView(),
+          );
+
+          await openButton(page).click();
+
+          expect(await coversTheWindow(page)).toBe(true);
+          await expect(closeButton(page)).toBeFocused();
+          await expect(lineOf(page, READ_LINE)).toBeInViewport();
+          // The page behind a modal dialog takes no focus.
+          await page
+            .getByRole("button", { name: "Answer Sam" })
+            .evaluate((answer) => (answer as HTMLElement).focus());
+          await expect(closeButton(page)).toBeFocused();
+          const axe = await new AxeBuilder({ page })
+            .exclude("iframe")
+            .analyze();
+          expect(
+            axe.violations.filter((violation) =>
+              SERIOUS_IMPACTS.includes(violation.impact ?? ""),
+            ),
+          ).toEqual([]);
+
+          await closeButton(page).click();
+
+          await expect(openButton(page)).toBeFocused();
+          await expect(lineOf(page, READ_LINE)).toBeInViewport();
+          await expect(
+            page.getByRole("button", { name: "Answer Sam" }),
+          ).toBeVisible();
+          expect(await requestsOf(page, "needs_you.document.read")).toEqual(
+            reads,
+          );
+          expect(await noteCalls(page)).toEqual([true, false]);
+        });
+      }
+    }
+  }
+
+  test("works with the keyboard, and Escape stays in the detail (SC-015)", async ({
+    page,
+  }) => {
+    await openDocument(page, "markdown", 360);
+    await openButton(page).press("Enter");
+    await expect(closeButton(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(openButton(page)).toBeFocused();
+
+    await expect(openButton(page)).toHaveAttribute("title", "Ctrl+Shift+F");
+    await page.keyboard.press("Control+Shift+F");
+    await expect(closeButton(page)).toBeFocused();
+    await closeButton(page).press("Enter");
+    await expect(openButton(page)).toBeFocused();
+  });
+
+  test("closes with the notice when a newer report comes (SC-015)", async ({
+    page,
+  }) => {
+    await openDocument(page, "html");
+    await openButton(page).click();
+
+    await page.evaluate(
+      (text) => window.__mockCore.report("agent-sam", "question", text),
+      NEWER_REPORT,
+    );
+
+    await expect(needsYouDetail(page)).toContainText("The item changed.");
+    await expect(openButton(page)).toBeFocused();
+    expect(await coversTheWindow(page)).toBe(false);
+  });
+
+  test("closes with the notice when the item leaves (SC-015)", async ({
+    page,
+  }) => {
+    await openDocument(page, "html");
+    await openButton(page).click();
+
+    await page.evaluate(() => window.__mockCore.answers.submit("agent-sam"));
+
+    await expect(needsYouDetail(page)).toContainText("The item is gone.");
+    await expect(openButton(page)).toBeFocused();
+    expect(await coversTheWindow(page)).toBe(false);
+  });
+});
+
 test.describe("choices and actions", () => {
   const CHOICES = ["Allow partial refunds", "Full refunds only"];
 

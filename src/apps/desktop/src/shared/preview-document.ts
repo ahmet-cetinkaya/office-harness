@@ -32,6 +32,8 @@ img { max-width: 100%; }
 blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid GrayText; }
 `;
 
+const READING_WIDTH_STYLE = "body { max-width: 46rem; margin: 0 auto; }";
+
 /** Keeps the web view from looking up the hosts of ordinary links. */
 const NO_LOOKUP_META =
   '<meta http-equiv="x-dns-prefetch-control" content="off">';
@@ -111,6 +113,15 @@ export function htmlPreviewDocument(html: string): string {
 
 /** The document of the preview frame for a markdown file, rendered as GitHub does. */
 export function markdownPreviewDocument(markdown: string): string {
+  return markdownDocument(markdown, PREVIEW_STYLE);
+}
+
+/** The same document with lines that stay easy to read in a wide frame. */
+export function markdownReadingDocument(markdown: string): string {
+  return markdownDocument(markdown, `${PREVIEW_STYLE}${READING_WIDTH_STYLE}`);
+}
+
+function markdownDocument(markdown: string, style: string): string {
   const body = marked.parse(markdown, { async: false, gfm: true });
-  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${PREVIEW_STYLE}</style></head><body>${frameContent(body)}</body></html>`;
+  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${style}</style></head><body>${frameContent(body)}</body></html>`;
 }

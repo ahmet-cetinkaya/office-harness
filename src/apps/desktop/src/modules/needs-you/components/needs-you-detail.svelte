@@ -155,7 +155,14 @@
   {/if}
   {#if held !== null}
     {#key detailKey}
-      <NeedsYouItemDetail entry={held} {screen} {controller} {onopen} {act} />
+      <NeedsYouItemDetail
+        entry={held}
+        isCurrent={change === null}
+        {screen}
+        {controller}
+        {onopen}
+        {act}
+      />
     {/key}
   {:else}
     <p class="text-mut">{entries.length === 0 ? EMPTY_TEXT : CHOOSE_TEXT}</p>
