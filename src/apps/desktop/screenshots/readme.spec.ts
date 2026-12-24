@@ -5,6 +5,7 @@
 // root, which gives it a scratch home folder.
 
 import { expect, test, type Page } from "@playwright/test";
+import { cardOf } from "../e2e/support/board-page";
 import { deskOf } from "../e2e/support/building-fixtures";
 import { installMockCore } from "../e2e/support/mock-core";
 import { openAgentTab, openView, shownView } from "../e2e/support/navigation";
@@ -17,6 +18,7 @@ import {
   DEMO_NOW,
   DEMO_OFFICE,
   DETAILS_AGENT,
+  OPEN_CARD_TITLE,
   TERMINAL_AGENT,
 } from "./demo-office";
 
@@ -80,11 +82,17 @@ for (const theme of THEMES) {
       await capture(page, "needs-you", theme);
     });
 
-    test("tasks board", async ({ page }) => {
+    test("tasks board with an open card", async ({ page }) => {
       await openDemoOffice(page, theme);
       await openView(page, "Tasks");
       await expect(
         page.getByRole("heading", { name: "Tasks", level: 1 }),
+      ).toBeVisible();
+      await cardOf(page, OPEN_CARD_TITLE).click();
+      await expect(
+        page
+          .locator("[data-region='card']")
+          .getByRole("button", { name: "checkout-steps.md" }),
       ).toBeVisible();
       await capture(page, "tasks", theme);
     });

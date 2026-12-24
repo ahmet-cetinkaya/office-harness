@@ -51,7 +51,7 @@
     <td width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png">
-        <img src="docs/images/tasks-light.png" alt="The Tasks view: a board with To do, Doing, Blocked, and Done columns.">
+        <img src="docs/images/tasks-light.png" alt="The Tasks view: a board with a column for each status, and one card open beside it with its comments and its description.">
       </picture>
       <p align="center">Tasks</p>
     </td>
