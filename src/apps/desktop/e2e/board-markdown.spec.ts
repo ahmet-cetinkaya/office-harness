@@ -697,6 +697,40 @@ test("a table row dragged by its handle moves, and the drop inserts no text (009
   await expect(page.locator(".crepe-drop-cursor:visible")).toHaveCount(0);
 });
 
+test("the text of a task item stands beside its marker", async ({ page }) => {
+  await openBoard(page, [
+    { title: TITLE, status: "todo", note: "- [x] done item\n- [ ] open item" },
+  ]);
+  await titleButton(page, TITLE).click();
+
+  for (const [marker, text] of [
+    ["[x]", "done item"],
+    ["[ ]", "open item"],
+  ]) {
+    const row = pageOf(page).getByRole("listitem").filter({ hasText: text });
+    const markerBox = (await row.getByText(marker).boundingBox())!;
+    const textBox = (await row.getByText(text).boundingBox())!;
+    expect(textBox.x).toBeGreaterThan(markerBox.x + markerBox.width);
+    expect(Math.abs(textBox.y - markerBox.y)).toBeLessThan(
+      markerBox.height / 2,
+    );
+  }
+});
+
+test("a task item counts in a numbered list", async ({ page }) => {
+  await openBoard(page, [
+    { title: TITLE, status: "todo", note: "1. [x] first\n2. second" },
+  ]);
+  await titleButton(page, TITLE).click();
+
+  // Only an element with this display value takes a number of the list.
+  const items = pageOf(page).locator("ol > li");
+  await expect(items).toHaveCount(2);
+  for (const item of await items.all()) {
+    await expect(item).toHaveCSS("display", "list-item");
+  }
+});
+
 for (const marker of ["[ ]", "[x]"]) {
   test(`typed task items ${marker} keep every item and every letter (0090/FR-004)`, async ({
     page,
