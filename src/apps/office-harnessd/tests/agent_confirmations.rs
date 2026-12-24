@@ -1358,14 +1358,14 @@ async fn decline_recorded_after(look: impl AsyncFnOnce(&mut Fixture, &str)) -> S
 
 #[tokio::test]
 async fn a_decision_names_no_copy_that_the_person_did_not_load() {
-    let not_opened = decline_recorded_after(async |_, _| {}).await;
-    let missing = decline_recorded_after(async |fixture, document_id| {
+    let not_opened = Box::pin(decline_recorded_after(async |_, _| {})).await;
+    let missing = Box::pin(decline_recorded_after(async |fixture, document_id| {
         let folder = fixture.office.serving.office.config.documents_folder_path();
         std::fs::remove_file(folder.join(document_id)).expect("remove the copy");
         let read = json!({"document_id": document_id, "offset": 0});
         let answer = fixture.client.ask("needs_you.document.read", read).await;
         assert_eq!(error_text(&answer).1, "the document is missing");
-    })
+    }))
     .await;
 
     assert!(
