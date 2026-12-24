@@ -3,28 +3,43 @@
 import { describe, expect, test } from "bun:test";
 import { isWithoutItsFiles } from "./file-transfer";
 
-const transfer = (types: string[], fileCount = 0) => ({
+const transfer = (
+  types: string[],
+  { addressList = "", fileCount = 0 } = {},
+) => ({
   types,
   files: { length: fileCount },
+  getData: (type: string) => (type === "text/uri-list" ? addressList : ""),
 });
 
 describe("isWithoutItsFiles", () => {
-  test("files that are named and not handed over", () => {
-    expect(isWithoutItsFiles(transfer(["Files"]))).toBe(true);
-    expect(
-      isWithoutItsFiles(transfer(["text/uri-list", "text/plain", "Files"])),
-    ).toBe(true);
+  test("an address list that is named and empty stands for withheld files", () => {
+    // A drop, then a paste, as the web view of Linux sends them.
+    expect(isWithoutItsFiles(transfer(["text/uri-list", "text/html"]))).toBe(
+      true,
+    );
+    expect(isWithoutItsFiles(transfer(["text/uri-list"]))).toBe(true);
   });
 
   test("files that came are not missing", () => {
-    expect(isWithoutItsFiles(transfer(["Files"], 1))).toBe(false);
+    expect(
+      isWithoutItsFiles(transfer(["Files", "text/uri-list"], { fileCount: 1 })),
+    ).toBe(false);
   });
 
-  test("a card, a text, and a picture of the page name no files from outside", () => {
+  test("a web link and a picture of the page hold their address", () => {
+    const types = ["text/plain", "text/html", "text/uri-list"];
+    for (const addressList of [
+      "https://example.org/page\r\n",
+      "data:image/png;base64,AAAA",
+    ]) {
+      expect(isWithoutItsFiles(transfer(types, { addressList }))).toBe(false);
+    }
+  });
+
+  test("a text and an empty transfer name no address list", () => {
     expect(isWithoutItsFiles(transfer(["text/plain"]))).toBe(false);
-    expect(
-      isWithoutItsFiles(transfer(["text/uri-list", "text/html", "Files"])),
-    ).toBe(false);
+    expect(isWithoutItsFiles(transfer([]))).toBe(false);
     expect(isWithoutItsFiles(null)).toBe(false);
   });
 });

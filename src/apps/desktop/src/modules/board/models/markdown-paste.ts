@@ -7,7 +7,7 @@ export const PICTURE_REFUSAL = "A picture cannot go into the description";
 export interface ClipboardSnapshot {
   /** The number of files and pictures in it. */
   fileCount: number;
-  /** Whether the system named files and handed over none of them. */
+  /** Whether the system withheld the files of it. */
   isWithoutItsFiles: boolean;
   html: string;
   plain: string;

@@ -23,7 +23,7 @@
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
   import { CARD_DRAG_TYPE } from "../models/card-focus";
-  import { NO_FILES_HANDED, isWithoutItsFiles } from "../models/file-transfer";
+  import { NO_FILES_HANDED } from "../models/file-transfer";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
@@ -450,9 +450,8 @@
 
   // The files of a pick, a drop, or a paste go up one after another; each one
   // that is kept shows at once, and each refusal names its file and its rule.
-  // A drop or a paste brings no file when the system withholds them.
   async function addFiles(files: File[]): Promise<void> {
-    if (files.length === 0) return void (uploadFailures = [NO_FILES_HANDED]);
+    if (files.length === 0) return;
     uploadFailures = [];
     uploadingCount += files.length;
     const outcomes = await controller.addAttachments(cardId, files);
@@ -462,6 +461,13 @@
         show({ kind: "attachment_kept", attachment: outcome.attachment });
       } else uploadFailures = [...uploadFailures, outcome.message];
     }
+  }
+
+  // An editor takes a drop or a paste of files also when the system withholds
+  // them, and then hands over none.
+  function addEditorFiles(files: File[]): void {
+    if (files.length === 0) uploadFailures = [NO_FILES_HANDED];
+    else void addFiles(files);
   }
 
   // Taken before the editor sees it, which would write the card's id as text.
@@ -484,10 +490,7 @@
   function dropFiles(event: DragEvent): void {
     if (card === null || event.defaultPrevented || !isFileDrag(event)) return;
     event.preventDefault();
-    const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length > 0 || isWithoutItsFiles(event.dataTransfer)) {
-      void addFiles(files);
-    }
+    void addFiles([...(event.dataTransfer?.files ?? [])]);
   }
 
   async function openBodyLink(address: string): Promise<void> {
@@ -597,7 +600,7 @@
           onKept={(comment) => show({ kind: "kept", comment })}
           onRemoved={(commentId) => show({ kind: "removed", commentId })}
           onOpenLink={openBodyLink}
-          onFiles={(files) => void addFiles(files)}
+          onFiles={addEditorFiles}
           onDraftChange={store.typeComment}
           sendDraft={store.sendComment}
           mentionAgents={agents}
@@ -610,7 +613,7 @@
           version={kept.version}
           isNewestRead={kept.version >= card.version}
           draft={page.description}
-          onFiles={(files) => void addFiles(files)}
+          onFiles={addEditorFiles}
           onOpenLink={openBodyLink}
           oncopy={(text) => void copy(text)}
         />

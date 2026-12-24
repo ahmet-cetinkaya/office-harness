@@ -5,19 +5,24 @@
 export const NO_FILES_HANDED =
   "This system does not hand dropped files to the app. Use Attach instead.";
 
+const ADDRESS_LIST_TYPE = "text/uri-list";
+
 /** What a drop or a paste says about its content. */
-type FileTransfer = Pick<DataTransfer, "types"> & {
+type FileTransfer = Pick<DataTransfer, "types" | "getData"> & {
   files: Pick<FileList, "length">;
 };
 
 /**
- * Whether the system named files and handed over none of them, as the web view
- * of Linux does. A picture that is dragged inside the page can name files too;
- * it also holds HTML, which files from outside never do.
+ * Whether the system withheld the files of a drop or a paste. The web view of
+ * Linux then names an address list and gives an empty one, because it hides
+ * the addresses of files. The list of a web link or of a picture of the page
+ * holds its address. Only the drop or the paste itself can tell: while a drag
+ * moves, every list reads as empty.
  */
 export function isWithoutItsFiles(transfer: FileTransfer | null): boolean {
   if (transfer === null || transfer.files.length > 0) return false;
   return (
-    transfer.types.includes("Files") && !transfer.types.includes("text/html")
+    transfer.types.includes(ADDRESS_LIST_TYPE) &&
+    transfer.getData(ADDRESS_LIST_TYPE) === ""
   );
 }

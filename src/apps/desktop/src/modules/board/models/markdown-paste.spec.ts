@@ -21,9 +21,11 @@ describe("judgePaste", () => {
     ).toEqual({ kind: "picture" });
   });
 
-  test("the path of a file that was not handed over is not read as text", () => {
+  test("the address of a withheld file is not read as text", () => {
     expect(
-      judgePaste(clipboard({ isWithoutItsFiles: true, plain: "/a/b.txt" })),
+      judgePaste(
+        clipboard({ isWithoutItsFiles: true, html: "<a>file:///a/b.txt</a>" }),
+      ),
     ).toEqual({ kind: "picture" });
   });
 
