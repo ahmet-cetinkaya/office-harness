@@ -5,9 +5,9 @@ use crate::services::helper_launch::HelperLaunch;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
-
+#[cfg(unix)]
 use std::path::PathBuf;
+use std::time::Duration;
 
 use agent_application::common::models::{ChangeKind, ChangedFile};
 use agent_domain::services::{MAX_CHANGED_FILES, MAX_CONTENT_BYTES};

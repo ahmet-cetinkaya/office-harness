@@ -30,6 +30,7 @@ const REPORT_INTERVAL_MARGIN: Duration = Duration::from_millis(100);
 /// the end comes after a second, and the look at the line may be late.
 const SOONEST_QUESTION_END: Duration = Duration::from_millis(500);
 /// How late a quiet period may be seen on a slow runner.
+#[cfg(unix)]
 const QUIET_PERIOD_LATENESS: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
