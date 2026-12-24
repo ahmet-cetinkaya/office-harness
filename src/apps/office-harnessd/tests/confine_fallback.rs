@@ -162,11 +162,18 @@ async fn a_started_claim_of_another_process_does_not_make_a_session_hidden() {
         .add(WAITING_CLI, "echo up\nwhile :; do sleep 0.2; done");
     let mut client = office.client().await;
     let agent = client.create_agent(&office, "Ana", WAITING_CLI, None).await;
-    client.start(&agent).await;
+    // Its answer is read later: the claim has to come while the server waits.
+    let start = client.send("agent.start", json!({"agent_id": agent})).await;
     let runtime = &office.serving.office.services.terminal.runtime;
     let agent_id = agent.parse().expect("agent id");
     let root = wait_for("the session", || runtime.process_id(agent_id)).await;
     let address = wait_for("the status address", || status_address_of(root)).await;
+    office_harnessd::confine::status_channel::send(&address, "started");
+    let confinement = &office.serving.office.services.confinement;
+    assert!(
+        confinement.running().is_empty(),
+        "the claim came after the server stopped waiting"
+    );
     let claims = std::thread::spawn(move || {
         for _ in 0..20 {
             office_harnessd::confine::status_channel::send(&address, "started");
@@ -174,7 +181,8 @@ async fn a_started_claim_of_another_process_does_not_make_a_session_hidden() {
         }
     });
 
-    let confinement = &office.serving.office.services.confinement;
+    let answer = client.answer_of(start).await;
+    assert_eq!(answer["ok"], true, "{answer}");
     wait_for("the protection of the session", || {
         (!confinement.running().is_empty()).then_some(())
     })

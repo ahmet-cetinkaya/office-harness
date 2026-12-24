@@ -42,6 +42,11 @@ const IDLE_LIMIT: Duration = MINUTE.saturating_mul(IDLE_MINUTES);
 /// The longest an end may take (spec SC-002).
 const END_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
+/// How long a question may take to show on a loaded machine; the wait ends as
+/// soon as it shows.
+const ASK_LIMIT: Duration = Duration::from_secs(60);
+/// The longest idle limit, so that no temp ends before its test lowers it.
+const LONGEST_IDLE_MINUTES: u32 = 1_440;
 
 /// Twice the quiet period of the fake office: a typed objective is echoed,
 /// and the temp shows `waiting for input` again after it.
@@ -697,7 +702,7 @@ async fn has_needs_you_item(client: &mut Client, agent_id: &str) -> bool {
 
 /// Waits until the hooks of the agent report an open permission ask.
 async fn wait_ask_open(client: &mut Client, agent_id: &str) {
-    let deadline = Instant::now() + END_LIMIT;
+    let deadline = Instant::now() + ASK_LIMIT;
     loop {
         let listed = client.ask("agent.list", json!({})).await;
         let open = listed["result"].as_array().is_some_and(|agents| {
@@ -969,9 +974,11 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
 #[tokio::test]
 async fn a_question_on_its_screen_keeps_a_temp_from_the_idle_end_after_its_item_is_dismissed() {
     let mut fixture = Fixture::open().await;
+    // Lowered only once the question shows: on a loaded machine a temp with
+    // the short limit ends idle before it asks.
     fixture
         .client
-        .set_setting("temp_idle_minutes", &IDLE_MINUTES.to_string())
+        .set_setting("temp_idle_minutes", &LONGEST_IDLE_MINUTES.to_string())
         .await;
     let temp = fixture
         .person_temp_running("asking", "wait", TAKES_OBJECTIVE_THEN_ASKS)
@@ -979,6 +986,10 @@ async fn a_question_on_its_screen_keeps_a_temp_from_the_idle_end_after_its_item_
     let temp = id_of(&temp);
     wait_ask_open(&mut fixture.client, &temp).await;
     fixture.client.dismiss_needs_you(&temp).await;
+    fixture
+        .client
+        .set_setting("temp_idle_minutes", &IDLE_MINUTES.to_string())
+        .await;
 
     tokio::time::sleep(IDLE_LIMIT * 3).await;
 
