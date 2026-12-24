@@ -2,7 +2,9 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+use std::cell::RefCell;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use kernel::{AgentId, NoRedaction, StreamRedactor, TextRedactor, Timestamp};
 use notification_domain::{
@@ -11,6 +13,7 @@ use notification_domain::{
 };
 
 use super::{KeepError, KeptCopy, KeptDocuments, NewDocument, OFFICE_TOTAL_BYTES, PART_MAX_BYTES};
+use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{ConfirmationStore, NeedsYouStore};
 use crate::test_support::{MemoryConfirmations, MemoryDocuments, MemoryNeedsYou};
 
@@ -309,7 +312,7 @@ fn a_changed_secret_leaves_the_copy_the_name_and_the_choices_of_every_item() {
     drop((of_report, of_request));
     let replaced = |text: &str| text.replace("hunter2", "[secret P]");
 
-    assert_eq!(documents.replace_values(&replaced), Ok(2));
+    assert_eq!(documents.replace_values(&replaced, &no_removal), Ok(2));
 
     let report = office
         .items
@@ -327,5 +330,67 @@ fn a_changed_secret_leaves_the_copy_the_name_and_the_choices_of_every_item() {
         office.confirmations.list_open().expect("list")[0].document,
         Some(untouched)
     );
-    assert_eq!(documents.replace_values(&replaced), Ok(0), "a second time");
+    assert_eq!(
+        documents.replace_values(&replaced, &no_removal),
+        Ok(0),
+        "a second time"
+    );
+}
+
+fn no_removal(cause: &NotificationApplicationError) {
+    panic!("a copy was removed: {cause}");
+}
+
+#[test]
+fn a_read_that_fails_refuses_the_change_and_removes_no_copy() {
+    let office = Office::default();
+    let documents = office.documents();
+    let copy = kept(&documents, "say hunter2");
+    office.report_names(copy.document().clone());
+    let id = copy.document().id.clone();
+    drop(copy);
+    office.files.read_fails.store(true, Ordering::SeqCst);
+
+    let outcome = documents.replace_values(&str::to_owned, &no_removal);
+
+    assert!(outcome.is_err());
+    assert_eq!(office.files.ids(), [id]);
+}
+
+#[test]
+fn a_damaged_copy_goes_and_its_item_and_the_other_documents_get_the_change() {
+    let office = Office::default();
+    let documents = office.documents();
+    let damaged = kept(&documents, "say hunter2");
+    office.report_names(damaged.document().clone());
+    let whole = kept(&documents, "say hunter2");
+    office.request_names(whole.document().clone());
+    let (damaged_id, whole_id) = (damaged.document().id.clone(), whole.document().id.clone());
+    drop((damaged, whole));
+    office
+        .files
+        .files
+        .lock()
+        .expect("files")
+        .insert(damaged_id.clone(), b"\xff hunter2".to_vec());
+    let causes = RefCell::new(Vec::new());
+
+    let changed =
+        documents.replace_values(&|text| text.replace("hunter2", "[secret P]"), &|cause| {
+            causes.borrow_mut().push(cause.to_string());
+        });
+
+    assert_eq!(changed, Ok(1));
+    let causes = causes.into_inner();
+    assert_eq!(causes.len(), 1);
+    assert!(!causes[0].contains("hunter2"), "{causes:?}");
+    assert_eq!(documents.read(&damaged_id), Ok(None));
+    assert!(
+        office.items.find(agent()).expect("find").is_some(),
+        "the item stays"
+    );
+    assert_eq!(
+        documents.read(&whole_id),
+        Ok(Some("say [secret P]".to_owned()))
+    );
 }

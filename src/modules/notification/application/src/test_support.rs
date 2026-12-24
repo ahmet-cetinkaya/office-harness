@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
@@ -416,6 +417,8 @@ impl ConfirmationStore for MemoryConfirmations {
 pub struct MemoryDocuments {
     pub files: Mutex<BTreeMap<String, Vec<u8>>>,
     pub fails: bool,
+    /// Set to let every read fail.
+    pub read_fails: AtomicBool,
 }
 
 impl MemoryDocuments {
@@ -437,6 +440,12 @@ impl DocumentFiles for MemoryDocuments {
     }
 
     fn read(&self, document_id: &str) -> Result<Option<Vec<u8>>, NotificationApplicationError> {
+        if self.read_fails.load(Ordering::SeqCst) {
+            return Err(NotificationApplicationError::Storage {
+                message: "too many open files".to_owned(),
+                is_disk_failure: false,
+            });
+        }
         Ok(locked(&self.files).get(document_id).cloned())
     }
 

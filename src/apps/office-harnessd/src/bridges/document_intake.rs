@@ -23,7 +23,8 @@ use super::agent_attachment_files::{IN_DATA_FOLDER, open_agent_file};
 use super::office_data_folder::DataFolderGuard;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 
-/// The largest file that an agent may name: 1 MiB.
+/// The largest file that an agent may name, and the largest copy when it is
+/// taken: 1 MiB.
 const MAX_BYTES: u64 = 1_048_576;
 /// An agent with this many refused documents in the window gets no other file
 /// read until the oldest leaves it.
@@ -134,12 +135,17 @@ impl DocumentIntake {
     ) -> Result<T, &'static str> {
         let copied_at = Clock::now(&SystemClock);
         let texts = self.texts.hold();
+        let content = texts.replaced(&file.content);
+        // The placeholder of a value can be longer than the value.
+        if content.len() as u64 > MAX_BYTES {
+            return Err(TOO_LARGE);
+        }
         let copy = self
             .documents
             .keep(NewDocument {
                 name: visible_text(&texts.replaced(&file.name)),
                 format: file.format,
-                content: texts.replaced(&file.content),
+                content,
                 copied_at,
                 replaces,
             })

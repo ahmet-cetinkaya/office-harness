@@ -14,7 +14,8 @@ pub trait DocumentFiles: Send + Sync {
     /// `Storage`.
     fn write(&self, document_id: &str, content: &[u8]) -> Result<(), NotificationApplicationError>;
 
-    /// The whole file, or `None` when there is none.
+    /// The whole file, or `None` when there is none. Another entry in its
+    /// place, such as a folder or a link, is no file.
     ///
     /// # Errors
     /// `Storage`.

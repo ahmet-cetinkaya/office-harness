@@ -57,11 +57,11 @@ pub fn build_notification_services(
     let items: Arc<dyn NeedsYouStore> = Arc::new(NeedsYouRepository::new(Arc::clone(&connection)));
     let requests: Arc<dyn ConfirmationStore> =
         Arc::new(ConfirmationRepository::new(Arc::clone(&connection)));
-    let documents = KeptDocuments::new(
-        Arc::new(DocumentFolder::open(documents_folder)?),
-        Arc::clone(&items),
-        Arc::clone(&requests),
-    );
+    let folder_log = log.clone();
+    let folder = DocumentFolder::open(documents_folder, move |path| {
+        folder_log.error(&format!("a kept document is no file: {}", path.display()));
+    })?;
+    let documents = KeptDocuments::new(Arc::new(folder), Arc::clone(&items), Arc::clone(&requests));
     clear_unnamed_documents(&documents, log);
     let needs_you = NeedsYouService::new(items, Arc::new(AgentNames::new(agents)));
     let clock: Arc<dyn NotificationClock> = Arc::new(SystemClock);

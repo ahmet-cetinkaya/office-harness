@@ -282,6 +282,68 @@ async fn a_secret_value_is_replaced_when_it_is_kept_and_when_it_is_saved_later()
 }
 
 #[tokio::test]
+async fn a_damaged_copy_stops_no_change_of_a_secret_and_its_item_stays() {
+    let mut office = Fixture::open().await;
+    office.write("plan.md", PLAN);
+
+    for change in ["save", "replace", "delete"] {
+        office.sends(json!({"document": "plan.md"})).await;
+        let copy = only_copy(&office.office);
+        fs::write(&copy, b"\xff damaged").expect("damage");
+
+        let answer = match change {
+            "save" => save(&mut office.client, "KEY", VALUE).await,
+            "replace" => save(&mut office.client, "KEY", "other-value-0107").await,
+            _ => {
+                office
+                    .client
+                    .ask("secret.delete", json!({"name": "KEY"}))
+                    .await
+            }
+        };
+
+        assert_eq!(answer["ok"], true, "{change}: {answer}");
+        assert_eq!(copies(&office.office), Vec::<PathBuf>::new(), "{change}");
+        let document = office.report().await["document"].clone();
+        assert_eq!(document["name"], "plan.md", "{change}");
+        let shown = office
+            .client
+            .ask(
+                "needs_you.document.read",
+                json!({"document_id": document["id"], "offset": 0}),
+            )
+            .await;
+        assert_eq!(
+            error_text(&shown),
+            ("not_found", "the document is missing"),
+            "{change}"
+        );
+    }
+    office.office.serving.stop().await;
+}
+
+/// Each value of 8 bytes becomes a longer placeholder.
+#[tokio::test]
+async fn a_document_that_a_placeholder_makes_too_large_is_refused_at_the_report() {
+    let mut office = Fixture::open().await;
+    let value = "val-0107";
+    assert_eq!(
+        save(&mut office.client, "LONG_NAME", value).await["ok"],
+        true
+    );
+    office.write("plan.md", value.repeat(100_000));
+
+    let answer = office.sends(json!({"document": "plan.md"})).await;
+
+    assert_eq!(
+        error_text(&answer),
+        ("refused", "the document is larger than 1 MiB")
+    );
+    assert_eq!(copies(&office.office), Vec::<PathBuf>::new());
+    office.office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn a_restart_keeps_the_copy_of_an_item_and_removes_the_others() {
     let office = Fixture::open().await;
     office.write("plan.md", PLAN);

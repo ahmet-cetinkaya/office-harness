@@ -209,15 +209,17 @@ impl NeedsYouBridge {
     /// no document is taken meanwhile.
     ///
     /// # Errors
-    /// The text of a failed read or write.
+    /// The text of a failed read, write or removal. Some texts can be changed
+    /// then.
     pub fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
         let _turn = self.take_turn();
-        let changed = self
+        let outcome = self
             .documents
-            .replace_values(&|text| redactor.redact_text(text))
-            .map_err(|error| error.to_string())?;
-        self.publish_when(changed > 0);
-        Ok(changed)
+            .replace_values(&|text| redactor.redact_text(text), &|cause| {
+                self.report("an unreadable document was removed", cause);
+            });
+        self.publish_when(outcome != Ok(0));
+        outcome.map_err(|error| error.to_string())
     }
 
     /// Removes the documents that the change of the queue left without an

@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::DocumentFiles;
@@ -46,16 +46,34 @@ fn remove_if_present(path: PathBuf) -> io::Result<()> {
 /// The folder of the kept documents.
 pub struct DocumentFolder {
     folder: PathBuf,
+    report_no_file: Box<dyn Fn(&Path) + Send + Sync>,
 }
 
 impl DocumentFolder {
     /// Makes the folder, and its missing parents, readable by the owner only.
+    /// `report_no_file` gets the path of a document that is no file.
     ///
     /// # Errors
     /// The I/O error of the folder creation or of the access change.
-    pub fn open(folder: PathBuf) -> io::Result<Self> {
+    pub fn open(
+        folder: PathBuf,
+        report_no_file: impl Fn(&Path) + Send + Sync + 'static,
+    ) -> io::Result<Self> {
         create_private_dir_all(&folder)?;
-        Ok(Self { folder })
+        Ok(Self {
+            folder,
+            report_no_file: Box::new(report_no_file),
+        })
+    }
+
+    /// The content of a regular file, or `None` for another entry: a folder
+    /// has none, and a pipe would block the reader.
+    fn read_regular_file(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
+        if !fs::symlink_metadata(path)?.is_file() {
+            (self.report_no_file)(path);
+            return Ok(None);
+        }
+        fs::read(path).map(Some)
     }
 
     fn path_of(&self, document_id: &str) -> io::Result<PathBuf> {
@@ -108,9 +126,11 @@ impl DocumentFiles for DocumentFolder {
     }
 
     fn read(&self, document_id: &str) -> Result<Option<Vec<u8>>, NotificationApplicationError> {
-        let read = self.path_of(document_id).and_then(fs::read);
+        let read = self
+            .path_of(document_id)
+            .and_then(|path| self.read_regular_file(&path));
         match read {
-            Ok(content) => Ok(Some(content)),
+            Ok(content) => Ok(content),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(storage_failure(&error)),
         }
