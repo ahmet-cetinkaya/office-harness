@@ -448,6 +448,10 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
         Coverage::NotCarried("the files that are attached to cards stay with this office"),
     ),
     ("hooks", OFFICE_FILE),
+    (
+        "instructions",
+        Coverage::NotCarried("the start instructions that the office writes again at each start"),
+    ),
     ("bin", OFFICE_FILE),
     ("worktrees", OFFICE_FILE),
 ];

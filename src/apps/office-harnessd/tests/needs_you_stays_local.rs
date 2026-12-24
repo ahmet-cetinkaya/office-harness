@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 const NOTIFICATION_LAYERS: [&str; 4] = ["domain", "application", "infrastructure", "presentation"];
 /// The dependencies the notification crates may have: the office's own crates,
 /// the wire format, SQLite, and plain value libraries. None opens a socket.
-const ALLOWED_DEPENDENCIES: [&str; 12] = [
+const ALLOWED_DEPENDENCIES: [&str; 13] = [
     "kernel",
     "private-fs",
     "wire",
@@ -22,6 +22,7 @@ const ALLOWED_DEPENDENCIES: [&str; 12] = [
     "serde_json",
     "thiserror",
     "uuid",
+    "base64",
     "hex",
     "sha2",
     "rusqlite",

@@ -283,7 +283,8 @@ impl TaskOffice {
         }
     }
 
-    /// A person types a line into the member, so its run has had input.
+    /// A person types a line into the member, so its run has had input. A
+    /// briefing that the office types can come before or after it.
     async fn person_types(&mut self) {
         let before = self.runs().len();
         let typed = self
@@ -298,7 +299,7 @@ impl TaskOffice {
         wait_for("the person's line", || {
             self.runs()
                 .get(last)
-                .is_some_and(|run| run.typed().ends_with(PERSON_LINE_TYPED))
+                .is_some_and(|run| typed_besides_briefing(run).ends_with(PERSON_LINE_TYPED))
                 .then_some(())
         })
         .await;
