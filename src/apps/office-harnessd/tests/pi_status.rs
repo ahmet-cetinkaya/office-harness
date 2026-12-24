@@ -117,7 +117,13 @@ async fn assert_estimated_with(client: &mut Client, agent: &str, reason: &str) {
     let hook = hook_of(client, agent).await;
     assert_eq!(hook["source"], "estimated", "{hook}");
     assert_eq!(hook["reason"], reason, "{hook}");
-    assert_eq!(client.status_of(agent).await, "waiting_for_input");
+    wait_until_quiet_again(client, agent).await;
+}
+
+/// A briefing that the office types after the start makes an estimated agent
+/// `working` once more. A report of `working` that counted would keep it there.
+async fn wait_until_quiet_again(client: &mut Client, agent: &str) {
+    client.wait_for_status(agent, "waiting_for_input").await;
 }
 
 #[tokio::test]
@@ -334,11 +340,7 @@ async fn a_report_printed_by_another_kind_of_session_changes_nothing() {
         tokio::time::sleep(Duration::from_millis(QUIET_PERIOD_MS + 400)).await;
         let hook = hook_of(&mut client, &agent).await;
         assert_eq!(hook["source"], "estimated", "{program}: {hook}");
-        assert_eq!(
-            client.status_of(&agent).await,
-            "waiting_for_input",
-            "{program}"
-        );
+        wait_until_quiet_again(&mut client, &agent).await;
     }
     office.serving.stop().await;
 }
