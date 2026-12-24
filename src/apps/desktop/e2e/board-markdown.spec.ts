@@ -213,7 +213,8 @@ test("the label names the field, and Tab leaves the editor (0090/FR-004)", async
       () => document.activeElement?.closest(".milkdown") ?? null,
     ),
   ).toBeNull();
-  await expect(editor).not.toBeFocused();
+  // The text is unchanged, so the editor closes when the focus leaves it.
+  await expect(editor).toHaveCount(0);
 });
 
 for (const [index, text] of hostileTexts.entries()) {
