@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use agent_application::commands::update_definition::DefinitionError;
 use agent_domain::value_objects::ApprovedField;
-use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, lead_in_team};
+use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, document_seen_part, lead_in_team};
 use kernel::AgentId;
 use notification_domain::{
     ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
@@ -22,8 +22,6 @@ use wire::{ErrorCode, Request, Response};
 use super::agent_confirmations::{
     PROJECT_SET_FOLDER, current_fingerprint, folder_users, request_detail,
 };
-use hierarchy_domain::document_seen_part;
-
 use super::agent_requests::{AgentGateway, refusal_text};
 use super::agent_structure::SWITCH_OFF_REFUSAL;
 use super::agent_structure_changes::teams_without_lead;
