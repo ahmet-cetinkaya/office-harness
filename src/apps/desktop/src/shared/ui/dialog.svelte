@@ -126,7 +126,11 @@ the whole dialog scrolls as one (0045/FR-003). -->
   onkeydown={refuseEscape}
   class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 text-fg`}
 >
-  <div class="flex h-full max-h-[calc(100dvh-2rem-2px)] flex-col">
+  <!-- No height in here is a part of the dialog's height: it is as high as its
+  content, and some versions of WebKit then take the part as 0. -->
+  <div
+    class={`flex max-h-[calc(100dvh-2rem-2px)] flex-col ${size === "wide" ? "h-[calc(100dvh-2rem-2px)]" : ""}`}
+  >
     <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
       <!-- The title takes focus only by script and takes no input, so it has no
       focus mark, which would look like a field; each control keeps its mark. -->
@@ -170,7 +174,7 @@ the whole dialog scrolls as one (0045/FR-003). -->
       role={isBodyFocusable ? "region" : undefined}
       aria-labelledby={isBodyFocusable ? titleId : undefined}
       tabindex={isBodyFocusable ? 0 : undefined}
-      class={`flex min-h-20 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0 ${size === "wide" ? "h-full" : ""}`}
+      class="flex min-h-20 flex-auto flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0"
     >
       {@render children()}
     </div>
