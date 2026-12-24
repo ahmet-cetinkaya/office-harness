@@ -26,6 +26,8 @@ const KEEPS_RUNNING: &str = "echo running; sleep 30";
 const SIGN_IN_SCREEN: &str = "How would you like to authenticate for this project?";
 /// The first screen of `agy` 1.4.8 when it is not signed in.
 const AGY_SIGN_IN_SCREEN: &str = "Welcome to the Antigravity CLI. You are currently not signed in.\nSelect login method:\n> 1. Google OAuth\n  2. Use a Google Cloud project";
+/// What `gemini` shows for an account that it does not serve any more.
+const GEMINI_REFUSAL: &str = "Failed to sign in. Message: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google";
 const ENDED_WITHIN: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(100);
 
@@ -371,6 +373,47 @@ async fn the_sign_in_screen_of_agy_ends_it_as_not_signed_in() {
 }
 
 #[tokio::test]
+async fn an_account_that_gemini_refuses_ends_it_as_not_signed_in_with_its_message() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("gemini", &format!("echo '{GEMINI_REFUSAL}'; sleep 30"));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+
+    client.start(&agent).await;
+
+    assert_eq!(
+        wait_for_end(&mut client, &agent, ENDED_WITHIN).await,
+        "failed"
+    );
+    let sessions = client.sessions(&agent).await;
+    let ended = sessions[0]["exit_result"].as_str().expect("exit result");
+    assert!(
+        ended.starts_with("not-signed-in: gemini is not signed in:"),
+        "{ended}"
+    );
+    assert!(ended.contains("no longer supported"), "{ended}");
+}
+
+#[tokio::test]
+async fn a_sentence_about_a_failed_sign_in_does_not_end_gemini() {
+    let office =
+        Office::open_with(FakeClis::new().with_sign_in_watch_period(Duration::from_secs(2))).await;
+    office.clis.add(
+        "gemini",
+        "echo 'The login page tells which users failed to sign in.'; sleep 30",
+    );
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+
+    client.start(&agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
+#[tokio::test]
 async fn a_key_typed_into_an_agent_stops_only_its_own_watch() {
     let office = Office::open().await;
     office.clis.add(
@@ -428,6 +471,28 @@ async fn a_startup_prompt_with_the_words_turns_the_watch_off() {
             Some(json!({"startup_prompt": "Answer: how would you like to authenticate?"})),
         )
         .await;
+
+    client.start(&agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
+/// `gemini` gets its briefing as the first prompt and shows it.
+#[tokio::test]
+async fn a_persona_with_the_words_turns_the_watch_off() {
+    let office = Office::open().await;
+    office.clis.add("gemini", "echo \"$@\"; sleep 30");
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+    let persona = "You test the question: how would you like to authenticate?";
+    let saved = client
+        .ask(
+            "agent.persona.set",
+            json!({"agent_id": agent, "persona": persona}),
+        )
+        .await;
+    assert_eq!(saved["ok"], true, "{saved}");
 
     client.start(&agent).await;
     tokio::time::sleep(Duration::from_secs(3)).await;

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use agent_domain::entities::{DefinitionOutcome, Project};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, DisplayName, ProjectId,
+    AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, DisplayName, OwnChange, ProjectId,
 };
 use kernel::{Actor, Timestamp};
 use tempfile::TempDir;
@@ -14,6 +14,20 @@ use tempfile::TempDir;
 use super::*;
 use crate::common::actor_scope::ActorScope;
 use crate::test_support::{FakeWorktrees, MemoryAgents, Office, absolute_folder, project_named};
+
+fn command_change(command: &str) -> OwnChange<'_> {
+    OwnChange {
+        command: Some(command),
+        folder: None,
+    }
+}
+
+fn folder_change(folder: &str) -> OwnChange<'_> {
+    OwnChange {
+        command: None,
+        folder: Some(folder),
+    }
+}
 
 const LOCKING_STATUSES: [AgentStatus; 4] = [
     AgentStatus::Starting,
@@ -740,11 +754,11 @@ fn a_flagged_person_save_drops_the_pending_value_of_its_field_and_reports_it() {
     let agent = add_agent(&office, AgentStatus::Stopped);
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .set_pending(agent.id, command_change("codex"), "item-1")
         .expect("pending command");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-1")
+        .set_pending(agent.id, folder_change("/other"), "item-1")
         .expect("pending folder");
 
     let saved = office
@@ -764,7 +778,7 @@ fn a_save_without_the_flag_keeps_a_pending_value() {
     let agent = add_agent(&office, AgentStatus::Stopped);
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .set_pending(agent.id, command_change("codex"), "item-1")
         .expect("pending");
 
     let saved = office

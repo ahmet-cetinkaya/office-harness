@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use agent_application::commands::update_definition::DefinitionError;
-use agent_domain::value_objects::ApprovedField;
+use agent_domain::value_objects::OwnChange;
 use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, document_seen_part, lead_in_team};
 use kernel::AgentId;
 use notification_application::commands::documents::SeenCopy;
@@ -305,18 +305,10 @@ fn store_own_change(agents: &AgentGateway, item: &ConfirmationItem) -> Outcome {
             }
         }
     }
-    let waiting = [
-        (ApprovedField::Command, command),
-        (ApprovedField::WorkingFolder, folder),
-    ];
-    for (field, value) in waiting {
-        let Some(value) = value else { continue };
-        if let Err(error) = agents.set_pending(asker, field, value, &item.id) {
-            drop(agents.drop_pending(asker, &error));
-            return Outcome::ended(ConfirmationState::Refused, error);
-        }
+    match agents.set_pending(asker, OwnChange { command, folder }, &item.id) {
+        Ok(()) => accepted_outcome(),
+        Err(error) => Outcome::ended(ConfirmationState::Refused, error),
     }
-    accepted_outcome()
 }
 
 fn accepted_outcome() -> Outcome {
