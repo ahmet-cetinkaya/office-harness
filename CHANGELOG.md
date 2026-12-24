@@ -66,7 +66,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - An About view with an update check. It tells you about a newer release and installs nothing.
 - A report button on each error. It shows you the text of a GitHub issue first, and nothing is sent until you choose.
 - A "Support the project" link, which opens https://ahmetcetinkaya.me/donate/ in your browser.
-- Linux installers (`.deb` and AppImage), a macOS image for Apple silicon, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
+- Linux installers (`.deb` and AppImage, for glibc 2.39 or later), a macOS image for Apple silicon, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
 
 ### Known limits
 

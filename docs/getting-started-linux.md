@@ -76,6 +76,8 @@ The package puts `office-harness-desktop` and `office-harnessd` in `/usr/bin` an
 
 ### C. Other distributions (AppImage)
 
+The AppImage needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system, build from source (see [Install](install.md#build-the-linux-installers-yourself)).
+
 1. Download the `.AppImage` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
 2. Make the AppImage executable and start it:
 

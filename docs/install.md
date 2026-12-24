@@ -10,7 +10,7 @@ Download the installer for your OS from the [Releases page](https://github.com/a
 | macOS, Apple silicon | `.dmg` image                     |
 | Windows, x86-64      | `.exe` installer (NSIS)          |
 
-There is no installer for a Mac with an Intel processor.
+The Linux installers need glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. There is no installer for a Mac with an Intel processor.
 
 Each release also has the file `SHA256SUMS`. To check a download on Linux, put that file beside the installer and run `sha256sum --check --ignore-missing SHA256SUMS`.
 
@@ -29,7 +29,7 @@ The `release` workflow in `.github/workflows/release.yml` builds the installers 
 
 | OS      | Artifact                    |
 | ------- | --------------------------- |
-| Linux   | `installers-ubuntu-latest`  |
+| Linux   | `installers-ubuntu-24.04`   |
 | macOS   | `installers-macos-latest`   |
 | Windows | `installers-windows-latest` |
 
