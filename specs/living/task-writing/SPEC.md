@@ -43,7 +43,7 @@ Change specs merged here, each in part:
 
 ## Known limits
 
-- **0104/FR-010 on macOS:** Cmd+Q, Quit in the app menu or the Dock, and a logout end the app without a close of its window, so no question shows and unsaved text is lost.
+- **0104/FR-010 on macOS:** Quit in the Dock and a logout end the app without a close of its window, so no question shows and unsaved text is lost. Cmd+Q and Quit in the app menu close the window, so the question shows.
 
 ## History
 

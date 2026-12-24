@@ -5,6 +5,11 @@
 
 mod api_error;
 mod app_icon;
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(dead_code, reason = "only macOS has an app menu")
+)]
+mod app_menu;
 mod attachment_copies;
 mod body_links;
 mod channels;
@@ -25,7 +30,12 @@ use connection::{Connection, DataFolder};
 use tauri::Manager;
 
 fn main() {
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(app_menu::build)
+        .on_menu_event(app_menu::handle_event);
+    let result = builder
         // No page outside the app loads in the window (0090/FR-005).
         .plugin(navigation_guard::plugin())
         // OS notifications for the agent events (0003, D7).
