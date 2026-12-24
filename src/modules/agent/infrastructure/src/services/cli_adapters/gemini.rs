@@ -13,14 +13,15 @@ pub struct GeminiAdapter;
 
 /// `gemini` has no sign-in status command; its sign-in screen asks how to
 /// authenticate (0019 research R1, R4). With an account that it does not
-/// serve any more, it says instead that it "Failed to sign in".
+/// serve any more, it shows an error instead. Its words keep the label after
+/// them, so that a sentence in an old chat on the screen does not match.
 const SIGN_IN: SignIn = SignIn {
     cli: "gemini",
     status: None,
     screen_words: &[
         "how would you like to authenticate",
         "waiting for authentication",
-        "failed to sign in",
+        "failed to sign in. message:",
     ],
 };
 

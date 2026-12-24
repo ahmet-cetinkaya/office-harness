@@ -397,6 +397,23 @@ async fn an_account_that_gemini_refuses_ends_it_as_not_signed_in_with_its_messag
 }
 
 #[tokio::test]
+async fn a_sentence_about_a_failed_sign_in_does_not_end_gemini() {
+    let office =
+        Office::open_with(FakeClis::new().with_sign_in_watch_period(Duration::from_secs(2))).await;
+    office.clis.add(
+        "gemini",
+        "echo 'The login page tells which users failed to sign in.'; sleep 30",
+    );
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+
+    client.start(&agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
+#[tokio::test]
 async fn a_key_typed_into_an_agent_stops_only_its_own_watch() {
     let office = Office::open().await;
     office.clis.add(
