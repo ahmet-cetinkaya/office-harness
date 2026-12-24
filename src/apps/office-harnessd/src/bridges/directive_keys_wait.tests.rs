@@ -2,7 +2,7 @@
 
 //! What a person types while the office sends a text (0110).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::tests::{RecordingRuntime, locked};
 use super::*;
@@ -326,27 +326,30 @@ fn a_waiting_startup_prompt_leaves_the_line_free_for_a_task_only() {
 fn kept_input_runs_out_while_more_input_comes() {
     let terminal = Terminal::open(false, Duration::from_secs(1));
     let typing = terminal.office_types();
-    let is_done = AtomicBool::new(false);
+    let (is_done, typed) = (AtomicBool::new(false), AtomicUsize::new(0));
     thread::scope(|person| {
         for (input, period) in [(&b"j"[..], 33), (&b"\x1b[<65;1;1M"[..], 16)] {
-            let (terminal, is_done) = (&terminal, &is_done);
+            let (terminal, is_done, typed) = (&terminal, &is_done, &typed);
             person.spawn(move || {
                 while !is_done.load(Ordering::Relaxed) {
                     terminal.types(input);
+                    typed.fetch_add(1, Ordering::Relaxed);
                     thread::sleep(Duration::from_millis(period));
                 }
             });
         }
         let _ = typing.join().expect("typed");
         let ended = Instant::now();
-        // As much as the office looks for at the input line.
-        terminal.runtime.show(&"j".repeat(40));
-        while !terminal.is_over() && ended.elapsed() < SETTLE_LIMIT {
+        let kept = typed.load(Ordering::Relaxed);
+        while terminal.written().len() < kept && ended.elapsed() < SETTLE_LIMIT {
             thread::sleep(Duration::from_millis(1));
         }
+        let ran_out_after = ended.elapsed();
         is_done.store(true, Ordering::Relaxed);
-        assert!(ended.elapsed() < Duration::from_secs(1), "{ended:?}");
+        assert!(kept > 0);
+        assert!(ran_out_after < Duration::from_secs(1), "{ran_out_after:?}");
     });
+    wait_until("the end", || terminal.is_over());
 }
 
 /// SC-006: a key at the moment of the check never stands before the text.
