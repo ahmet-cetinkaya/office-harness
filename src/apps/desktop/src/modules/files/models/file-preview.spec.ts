@@ -217,6 +217,19 @@ describe("graphic filters of the file", () => {
     }
   });
 
+  test("are switched off in generated content only when the file has a style", () => {
+    const generatedContent = "*,*::before,*::after{";
+    const withoutStyle = "<p>text</p>";
+
+    for (const toDocument of [htmlPreviewDocument, markdownPreviewDocument]) {
+      expect(toDocument("<STYLE>p{color:red}</STYLE>")).toContain(
+        generatedContent,
+      );
+      expect(toDocument(withoutStyle)).not.toContain(generatedContent);
+      expect(toDocument(withoutStyle)).toContain("@layer office{*{");
+    }
+  });
+
   test("find no shadow root to hide in", () => {
     const html = `<template shadowrootmode="open">a</template><TEMPLATE\nshadowrootmode=open>b</TEMPLATE>`;
 

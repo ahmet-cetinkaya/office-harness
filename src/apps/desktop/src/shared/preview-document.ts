@@ -38,25 +38,39 @@ const READING_WIDTH_STYLE = "body { max-width: 46rem; margin: 0 auto; }";
 const NO_LOOKUP_META =
   '<meta http-equiv="x-dns-prefetch-control" content="off">';
 
-const NO_FILTERS_RULE =
-  "*{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
+const NO_FILTERS =
+  "{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
+const OF_ELEMENTS = "*";
+const OF_GENERATED_CONTENT_TOO = "*,*::before,*::after";
+const STYLE_ELEMENT = /<style/i;
 
 /**
- * Graphic filters on nested elements can take all the time and memory of the
- * web view, so the frame draws none. An important rule in the first layer wins
- * over most styles of the file; a web view without layers takes the second
- * copy. Not covered: `!important` in the style attribute of an element, and a
- * picture inside the file, which is a document of its own. Generated content
- * (`::before`, `::after`) is left out: it cannot nest, and naming it here makes
- * a large document clearly slower to draw.
+ * Graphic filters on nested or large elements can take all the time and memory
+ * of the web view, so the frame draws none. An important rule in the first
+ * layer wins over most styles of the file; a web view without layers takes the
+ * second copy. Not covered: `!important` in the style attribute of an element,
+ * and a picture inside the file, which is a document of its own.
+ *
+ * Only a style element of the file can make generated content, and the rule
+ * for it makes a large document clearly slower to draw, so other files go
+ * without it.
  */
-const NO_FILTERS_STYLE = `<style>@layer office{${NO_FILTERS_RULE}}${NO_FILTERS_RULE}</style>`;
+function noFiltersStyle(content: string): string {
+  const targets = STYLE_ELEMENT.test(content)
+    ? OF_GENERATED_CONTENT_TOO
+    : OF_ELEMENTS;
+  const rule = `${targets}${NO_FILTERS}`;
+  return `<style>@layer office{${rule}}${rule}</style>`;
+}
 
 /**
- * The first base element wins, so every link without its own target opens a
- * window, which the sandbox refuses: a link does nothing (0039 A4).
+ * What stands before the content of the file. The first base element wins, so
+ * every link without its own target opens a window, which the sandbox refuses:
+ * a link does nothing (0039 A4).
  */
-const PREVIEW_HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}">${NO_LOOKUP_META}<base target="_blank">${NO_FILTERS_STYLE}`;
+function previewHead(content: string): string {
+  return `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}">${NO_LOOKUP_META}<base target="_blank">${noFiltersStyle(content)}`;
+}
 
 /**
  * A link element makes some web views connect to another host (preconnect,
@@ -119,7 +133,8 @@ function frameContent(html: string): string {
  * first, so the parser puts it in the head before anything of the file.
  */
 export function htmlPreviewDocument(html: string): string {
-  return `${PREVIEW_HEAD}${frameContent(html)}`;
+  const content = frameContent(html);
+  return `${previewHead(content)}${content}`;
 }
 
 /** The document of the preview frame for a markdown file, rendered as GitHub does. */
@@ -133,6 +148,8 @@ export function markdownReadingDocument(markdown: string): string {
 }
 
 function markdownDocument(markdown: string, style: string): string {
-  const body = marked.parse(markdown, { async: false, gfm: true });
-  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${style}</style></head><body>${frameContent(body)}</body></html>`;
+  const body = frameContent(
+    marked.parse(markdown, { async: false, gfm: true }),
+  );
+  return `<!doctype html><html><head>${previewHead(body)}<style>${style}</style></head><body>${body}</body></html>`;
 }

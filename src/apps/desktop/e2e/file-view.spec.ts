@@ -840,7 +840,8 @@ test.describe("file tabs (0039)", () => {
       window.__mockCore.writeFile(
         "hostile.html",
         "<style>@layer own{p{filter:blur(1px)!important}}" +
-          "p{filter:blur(1px)!important;backdrop-filter:blur(1px);box-shadow:0 0 4px red}</style>" +
+          "p{filter:blur(1px)!important;backdrop-filter:blur(1px);box-shadow:0 0 4px red}" +
+          "p::before{content:'+';filter:blur(1px)!important}</style>" +
           '<p>By a sheet</p><div style="filter:blur(1px)">By an attribute</div>' +
           '<svg><filter id="f"></filter><g filter="url(#f)"><text y="20">In a drawing</text></g></svg>' +
           '<section><template shadowrootmode="open"><p>In a shadow root</p></template></section>',
@@ -853,6 +854,11 @@ test.describe("file tabs (0039)", () => {
     await expect(paragraph).toHaveCSS("filter", "none");
     await expect(paragraph).toHaveCSS("backdrop-filter", "none");
     await expect(paragraph).not.toHaveCSS("box-shadow", "none");
+    expect(
+      await paragraph.evaluate(
+        (element) => getComputedStyle(element, "::before").filter,
+      ),
+    ).toBe("none");
     // Playwright looks into a shadow root, so its text would be found.
     await expect(frame.getByText("In a shadow root")).toHaveCount(0);
     for (const element of [
