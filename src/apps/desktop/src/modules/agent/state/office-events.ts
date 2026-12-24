@@ -81,6 +81,8 @@ const TASK_SESSION_ACTIONS: readonly string[] = [
   "task_session_named",
   "task_name_in_office",
   "session_rename",
+  // The person can withdraw the command that waits with a new name (0109).
+  "entry_withdrawn",
 ];
 
 export function changesTaskSession(action: string): boolean {

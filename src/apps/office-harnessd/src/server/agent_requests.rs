@@ -47,10 +47,10 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NameInCli, NeedsYouBridge,
-    PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal, RETRY_START_REQUEST,
-    ScheduleBridge, SessionNameGiver, StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks,
-    TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NameArrival, NameInCli,
+    NeedsYouBridge, PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal,
+    RETRY_START_REQUEST, ScheduleBridge, SessionNameGiver, StatusOrder, StoppingFlag, SystemClock,
+    TaskOrder, TempHooks, TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
 };
 use crate::sweep::{ServerStopping, SweepGate};
 
@@ -118,6 +118,7 @@ const NOT_A_CEO_REFUSAL: &str = "only a CEO has the keep-awake switch";
 /// The request that names a session, whose answer also says whether the CLI
 /// shows the name (0102/FR-004).
 const RENAME_REQUEST: &str = "session.rename";
+const SESSION_LIST_REQUEST: &str = "session.list";
 
 const NO_TEMPS: &str = "temps are not available";
 
@@ -827,6 +828,7 @@ impl AgentGateway {
         self.add_last_lines(&mut response);
         self.add_hook_states(&mut response);
         self.add_keep_awake_states(&mut response);
+        self.add_name_arrivals(request, &mut response);
         if request.kind.starts_with(AGENT_PREFIX) {
             self.add_places(&mut response);
         }
@@ -881,6 +883,35 @@ impl AgentGateway {
         fields.insert("cli".to_owned(), Value::from(state));
         if let Some(reason) = reason {
             fields.insert("reason".to_owned(), Value::from(reason));
+        }
+    }
+
+    /// Says on each `session.list` line with a name that the CLI does not show
+    /// when the CLI gets it, if it does (0109). A session that ended gets it at
+    /// the next continue only while it can be continued.
+    fn add_name_arrivals(&self, request: &Request, response: &mut Response) {
+        let (Some(names), Response::Success { result, .. }) = (&self.session_names, response)
+        else {
+            return;
+        };
+        if request.kind != SESSION_LIST_REQUEST {
+            return;
+        }
+        for line in result.as_array_mut().into_iter().flatten() {
+            if line["name_in_cli"] != Value::Bool(false) {
+                continue;
+            }
+            let agent_id = line["agent_id"].as_str().map(AgentId::from_str);
+            let (Some(Ok(agent_id)), Some(session)) = (agent_id, line["id"].as_str()) else {
+                continue;
+            };
+            let can_continue = line["ended_at"].is_null() || line["can_continue"] == true;
+            let arrival = names
+                .arrival(agent_id, session)
+                .filter(|arrival| can_continue || *arrival != NameArrival::AtNextContinue);
+            if let Some(arrival) = arrival {
+                line["name_arrival"] = Value::from(arrival.as_str());
+            }
         }
     }
 

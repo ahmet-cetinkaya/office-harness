@@ -69,12 +69,25 @@ impl SessionNaming {
 pub enum RenameWay {
     /// A command at the input line: this text, then the name.
     Typed { command: &'static str },
-    /// The answer to the next prompt report of the session (0102 D5b).
-    PromptAnswer,
+    /// The answer to the next prompt report of the session (0102 D5b). A name
+    /// of the person goes first by this command at the input line (0109).
+    PromptAnswer { person_command: &'static str },
     /// The CLI's own title command, as a process of its own.
     Title,
     /// The CLI takes no new name; it stays in the office.
     OfficeOnly,
+}
+
+impl RenameWay {
+    /// The command that the office types for this rename, if any.
+    #[must_use]
+    pub fn typed_command(self, is_by_person: bool) -> Option<&'static str> {
+        match self {
+            Self::Typed { command } => Some(command),
+            Self::PromptAnswer { person_command } => is_by_person.then_some(person_command),
+            Self::Title | Self::OfficeOnly => None,
+        }
+    }
 }
 
 /// The command line to start, and what goes with it.

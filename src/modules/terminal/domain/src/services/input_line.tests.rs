@@ -103,6 +103,38 @@ fn a_command_that_wraps_over_many_narrow_rows_shows() {
     assert_eq!(times_command_shows(&narrow, COMMAND), 1);
 }
 
+/// As `claude` draws it: the sent command and its answer stay right over the
+/// input line, and the border there names the session.
+#[test]
+fn a_sent_command_over_the_input_line_does_not_count() {
+    let sent = screen(
+        &[
+            "❯ /rename Fix the login of the office",
+            "  ⎿  Session renamed to: Fix the login of the office",
+            "",
+            "──────── Fix the login of the office ─",
+            "❯ ",
+            "──────────────────────────────────────",
+        ],
+        4,
+    );
+    assert_eq!(times_command_shows(&sent, COMMAND), 0);
+}
+
+#[test]
+fn a_command_that_wraps_under_a_border_shows() {
+    let typed = screen(
+        &[
+            "──────── The old name ─",
+            "❯ /rename Fix the login",
+            "  of the office",
+            "───────────────────────",
+        ],
+        2,
+    );
+    assert_eq!(times_command_shows(&typed, COMMAND), 1);
+}
+
 #[test]
 fn an_empty_command_never_shows() {
     assert_eq!(times_command_shows(&screen(&["› "], 0), " "), 0);

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { formatTimestamp } from "$shared/utils";
-import type { Session } from "./agent";
+import type { NameArrival, Session } from "./agent";
 import { hasStarted, sessionResultText } from "./session-end";
 import { visibleText } from "./task-text";
 
 /** The CLI does not show the session name; the office keeps it (0052/FR-003). */
 export const NAME_NOT_IN_CLI = "name not in the CLI";
+/** When the CLI gets a name that it does not show yet (0109). */
+export const NAME_ARRIVALS: Readonly<Record<NameArrival, string>> = {
+  when_free: "the CLI gets this name when the agent is free",
+  with_next_message: "the CLI gets this name with the next message",
+  at_next_continue: "the CLI gets this name when the session continues",
+};
 /** The CLI cannot reopen the session (0052/FR-005). */
 export const CANNOT_BE_REOPENED = "cannot be reopened";
 
@@ -30,10 +36,16 @@ export function sessionLabel(session: Session): string | null {
     : `${name}, task ${visibleText(session.task_id)}`;
 }
 
+function missingNameText(arrival: NameArrival | undefined): string {
+  return arrival === undefined ? NAME_NOT_IN_CLI : NAME_ARRIVALS[arrival];
+}
+
 /** The two states of a session that 0052/FR-009 shows, as text. */
 export function sessionStates(session: Session): string[] {
   const states: string[] = [];
-  if (session.name_in_cli === false) states.push(NAME_NOT_IN_CLI);
+  if (session.name_in_cli === false) {
+    states.push(missingNameText(session.name_arrival));
+  }
   if (session.can_reopen === false) states.push(CANNOT_BE_REOPENED);
   return states;
 }

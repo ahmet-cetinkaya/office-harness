@@ -7,6 +7,7 @@ import {
   CANNOT_BE_REOPENED,
   cannotContinueText,
   currentSession,
+  NAME_ARRIVALS,
   NAME_NOT_IN_CLI,
   offersContinue,
   sessionAccessibleName,
@@ -86,6 +87,22 @@ describe("sessionStates", () => {
     expect(sessionStates(line)).toEqual([NAME_NOT_IN_CLI, CANNOT_BE_REOPENED]);
     expect(NAME_NOT_IN_CLI).toBe("name not in the CLI");
     expect(CANNOT_BE_REOPENED).toBe("cannot be reopened");
+  });
+
+  test.each([
+    ["when_free", "the CLI gets this name when the agent is free"],
+    ["with_next_message", "the CLI gets this name with the next message"],
+    ["at_next_continue", "the CLI gets this name when the session continues"],
+  ] as const)("a name that arrives %s says so (0109)", (arrival, text) => {
+    const line = run({
+      session_name: "Fix login",
+      name_in_cli: false,
+      name_arrival: arrival,
+    });
+
+    expect(sessionStates(line)).toEqual([text]);
+    expect(NAME_ARRIVALS[arrival]).toBe(text);
+    expect(sessionAccessibleName(line)).toContain(text);
   });
 
   test("a plain run has no task session state", () => {
