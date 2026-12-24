@@ -2,7 +2,7 @@
 
 ## Intent
 
-The person creates an agent in one form: picks a CLI as a command preset, chooses a project or adds one on the spot, and sees whether Git worktree isolation is possible. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+The person creates an agent in one form: picks a CLI as a command preset, picks its model and thinking level, chooses a project or adds one on the spot, and sees whether Git worktree isolation is possible. This file is the current truth of the part of that capability that has shipped and merged here. Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
 
 ## Sources
 
@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0047-new-agent-form-choices](../../changes/archive/0047-new-agent-form-choices/SPEC.md)
 - [0066-antigravity-preset](../../changes/archive/0066-antigravity-preset/SPEC.md)
+- [0103-model-and-level](../../changes/archive/0103-model-and-level/SPEC.md)
 
 ## How to read this file
 
@@ -23,12 +24,17 @@ Modified requirements:
 | Requirement | Modified by | Final text is under       |
 | ----------- | ----------- | ------------------------- |
 | 0047/FR-001 | 0066        | Change 0047, Requirements |
+| 0047/FR-004 | 0103        | Change 0047, Requirements |
+| 0047/US1    | 0103        | Change 0047, User stories |
 | 0047/A1     | 0066        | Change 0047, Assumptions  |
 
 Requirements of other capabilities that a change here modified:
 
 | Requirement | Modified by | Final text is under                                                                      |
 | ----------- | ----------- | ---------------------------------------------------------------------------------------- |
+| 0001/FR-020 | 0103        | [Server and terminal](../server-and-terminal/SPEC.md), Change 0001, Requirements         |
+| 0019/FR-010, 0019/SC-009 | 0103 | [CLI sign-in check](../cli-sign-in-check/SPEC.md), Change 0019                           |
+| 0078/FR-004 | 0103        | [Settings and About](../settings-and-about/SPEC.md), Change 0078, Requirements           |
 | 0010/FR-001 | 0047        | [Agent worktrees and dependencies](../agent-worktree/SPEC.md), Change 0010, Requirements |
 
 Changes of other capabilities that this file names:
@@ -40,7 +46,14 @@ Changes of other capabilities that this file names:
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0032: [Office scene](../office-scene/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
-- 0052: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002, 0052, 0074: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0009: [Agent and team templates](../agent-templates/SPEC.md)
+- 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
+- 0034: [Scheduled directives](../scheduled-directives/SPEC.md)
+- 0037: [Agent definition](../agent-definition/SPEC.md)
+- 0078: [Settings and About](../settings-and-about/SPEC.md)
+- 0080: [Private files out of the agents' reach](../agent-confinement/SPEC.md)
+- 0098: [Organization view](../organization-view/SPEC.md)
 
 ## Change 0047: Command presets, a project combobox, and Git worktree isolation in the new agent form
 
@@ -78,7 +91,7 @@ The person creates an agent for one of the main AI coding CLIs. The person picks
 
 1. Given the new agent form, when it opens, then the Command preset field shows Claude Code, and the Command field shows the program `claude` as fixed text with an empty arguments box.
 2. Given a preset other than Custom, when the person presses Backspace or Delete in the arguments box until it is empty, then the program stays, and a create sends the program alone.
-3. Given the arguments `--model m1` with Claude Code, when the person picks Codex, then the arguments stay and a create sends `codex --model m1`.
+3. Given the arguments `--x --model m1` with Claude Code, when the person picks Codex, then `--x` stays, the model option leaves, and a create sends `codex --x`. (modified by 0103)
 4. Given a preset other than Custom, when the person pastes a full command that starts with the program of that preset, then a create sends the program once.
 5. Given the arguments `--resume` with Claude Code, when the person picks Custom, then the Command field holds `claude --resume` as one editable text, and the person can change the program.
 6. Given Custom with the command `my-cli --model m1`, when the person picks Codex, then the arguments box holds `--model m1` and a create sends `codex --model m1`.
@@ -120,7 +133,7 @@ The person chooses a project or a folder inside a git repository and sees the Gi
 - **0047/FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Antigravity CLI (`agy`), OpenCode (`opencode`), and Custom, in this order. (modified by the removal of the Aider preset, owner decision: Aider removed, no release since 2025; modified by 0066: Gemini CLI (`gemini`) was in the place of Antigravity CLI)
 - **0047/FR-002** (US1): WHILE a preset other than Custom is chosen, THE SYSTEM SHALL show the program of that preset as fixed text at the start of the Command field, SHALL let the person edit only the arguments after it, and SHALL send the program, a space, and the trimmed arguments as the command, or the program alone when the arguments are empty.
 - **0047/FR-003** (US1): IF the first word of the arguments, up to the first space, is equal to the program of the chosen preset, THEN THE SYSTEM SHALL send the command without that word, so the program is sent once, and SHALL leave the text of the arguments box as the person typed it.
-- **0047/FR-004** (US1): WHEN the person picks a preset other than Custom, THE SYSTEM SHALL put the program of that preset before the current arguments, where, coming from Custom, the arguments are the command without its first word; WHEN the person picks Custom, THE SYSTEM SHALL show the current full command as one editable text.
+- **0047/FR-004** (US1): WHEN the person picks a preset other than Custom, THE SYSTEM SHALL put the program of that preset before the current arguments, where, coming from Custom, the arguments are the command without its first word, and, coming from another preset, the arguments are the current ones without the model options and the level options that the option table of 0103 reads for the preset that the person leaves, and SHALL say that both fields are back to Program default WHEN it removed one; WHEN the person picks Custom, THE SYSTEM SHALL show the current full command as one editable text. (modified by 0103)
 - **0047/FR-005** (US1): WHEN the new agent form opens, THE SYSTEM SHALL choose the Claude Code preset with empty arguments.
 - **0047/FR-006** (US1): WHEN the Command field opens with a command already in it, THE SYSTEM SHALL choose Claude Code with empty arguments if the command is empty or only spaces, else the preset whose program is equal to the first word of the command with the rest as its arguments, else Custom with the whole command.
 - **0047/FR-007** (US2): THE SYSTEM SHALL show the Project field of the new agent form as a combobox whose list holds a search box, No project, every project labeled with its name in the order of the Projects list, and an Add project action that the search never hides; WHILE the search box holds text other than spaces, THE SYSTEM SHALL show only the projects whose name contains that text, ignoring letter case, SHALL hide No project, and SHALL show "No project matches." when no project is left.
@@ -199,7 +212,7 @@ The person chooses a project or a folder inside a git repository and sees the Gi
 
 ### Out of scope
 
-- Presets in the template forms, the schedule form, and the hierarchy agent form.
+- Presets in the schedule form. (modified by 0103: the template forms and the Settings tab have them now)
 - A check that the program of a preset is installed.
 - The name "Own worktree" in the agent details, the Settings tab, templates, and schedules.
 - A change of the server requests or of the stored agent data.
@@ -274,9 +287,112 @@ The owner wants the app to name the agent kind that follows Gemini CLI as Antigr
 - **Preset count (0066/SC-001).** 0066/SC-001 counts 6 presets, as written when Aider was one of them. The list has 5: Claude Code, Codex, Antigravity CLI, OpenCode, and Custom.
 - **Session requirements (0066/FR-002 to 0066/FR-006).** The change grew after its approval: on 2026-12-16 an adapter for `agy` replaced the generic start that 0066/A1 assumed. These requirements describe session handling that the server does. They stay here with the rest of 0066, which is one change; the rules they extend are in [Server and terminal](../server-and-terminal/SPEC.md) (0001), [CLI sign-in check](../cli-sign-in-check/SPEC.md) (0019), and [Agent hierarchy and directives](../agent-hierarchy/SPEC.md) (0052).
 
+## Change 0103: Choose the model and the thinking level of an agent
+
+The person picks the program of an agent from a list, but must know and type the option and the exact name for its model and its thinking level. A wrong name shows only when the agent starts. The person wants to pick both from lists that show what the installed program offers, and to type a name when the list does not have it. The command stays the one place that says how an agent starts, so what the fields show is what the office passes to the program at each start. The user stories, the programs checked, and the rest of the edge cases and assumptions are in the archived spec.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Program default | The first choice of both fields: the command holds no option for it, so the program decides. |
+| Model option, level option | An option in the arguments that sets the model or the thinking level, in one of the spellings of the option table. |
+| List command | The fixed command of a preset that prints its models: `codex debug models`, `agy models`, `opencode models --standalone`, or `pi --list-models`. |
+| Inline configuration | The environment variable `OPENCODE_CONFIG_CONTENT`: a configuration object that OpenCode merges with the person's own configuration for one run, without a change of any file. |
+| Built-in list | The models of Claude Code that the app itself knows: `fable`, `opus`, `sonnet`, `haiku`, with the date 2026-12-23. |
+| Names used before | The model names in the model options of the stored commands of the agents (archived ones included) and the templates of this office whose program is `claude`. |
+| Last known list | The newest list that a list command gave since the server started, for the same program and environment. |
+
+| Own model name | A name of the program's own service. It holds only letters, digits, `-`, and `.`; for `claude`, `[1m]` may follow at the end. For `claude` it is `default`, `best`, `fable`, `opus`, `sonnet`, `haiku`, or `opusplan`, or starts with `claude-`. For `codex` it starts with `gpt-` or `codex-`. |
+| Neutral option | A model option of `claude` or `codex` whose value is an own model name, or a level option of them whose value is one word of letters. |
+
+Option table. `<m>` is a model name and `<l>` a level:
+
+| Preset | Model options that are read | Model option that is written | Level options that are read | Level option that is written |
+|---|---|---|---|---|
+| Claude Code | `--model <m>`, `--model=<m>` | `--model <m>` | `--effort <l>`, `--effort=<l>` | `--effort <l>` |
+| Codex | `-m <m>`, `-m<m>`, `-m=<m>`, `--model <m>`, `--model=<m>`, and the key `model=<m>` as a configuration value | `-m <m>` | the key `model_reasoning_effort=<l>` as a configuration value | `-c model_reasoning_effort=<l>` |
+| Antigravity CLI | `--model <m>`, `--model=<m>` | `--model <m>` | `--effort <l>`, `--effort=<l>` | `--effort <l>` |
+| Pi | `--model <m>`, `--model=<m>`, each also as `<m>:<l>` | `--model <m>` | `--thinking <l>`, `--thinking=<l>`, and the part `:<l>` of the model option | `--thinking <l>` |
+| OpenCode | `--model <m>`, `--model=<m>`, each also as `<m>#<l>` | `--model <m>` | the part `#<l>` of the model option | the part `#<l>` after the model name |
+
+A configuration value of Codex is written after `-c`, `-c=`, `-c` without a space, `--config`, or `--config=`, with or without quotation marks around the value and with or without spaces around its `=`. In a model name of Pi, the part after the last `:` is a level only when it is one of the levels of Pi in Context; else it belongs to the name.
+
+The **option that counts** is the one whose value the program uses: for Codex, an `-m` or `--model` before a key `model`; for Pi, a `--thinking` before a level in the model name; and among options of the same rank, the last one.
+
+The model option of OpenCode is a form of the office: the interactive program has no such option, so the office takes it out at the start and passes it in another way (FR-009).
+
+### Requirements
+
+- **0103/FR-001** (US1, US5): WHILE the preset is Claude Code, Codex, Antigravity CLI, OpenCode, or Pi, THE SYSTEM SHALL show below the Command preset field a Model field and a Thinking level field, each with "Program default" as its first choice; WHILE the preset is Custom, SHALL show neither; and SHALL show the command with its presets (0047/FR-001 to 0047/FR-006) and these fields in the same way in New agent, Add lead, Add member, and Create CEO (0098/FR-002), in the Settings tab of an agent, in the agent template form, and in each entry of the team template form, and the two fields in the CEO step of the setup wizard (0078/FR-004).
+- **0103/FR-002** (US1, US3): WHEN the person picks or types a value in the Model or the Thinking level field, THE SYSTEM SHALL write it into the arguments at once: into the option of that kind that counts (Terms), with its place and its spelling kept, and with every other option of that kind removed; or, WHILE the arguments hold none, as a new option of the option table directly after the program, the model before the level; WHEN the person picks Program default, SHALL remove every option of that kind; WHERE the level is a part of the model name (OpenCode, and Pi with `:<l>`), SHALL keep that part when the person picks another model, and SHALL remove it together with the model; SHALL keep every other word of the arguments as it is typed and leave one space between the words that stay on both sides of a removed option; and SHALL keep the model and the level nowhere else than in the command, so that every start, every new task, every wake, and every continue of a session passes them to the program again, for each of the five programs.
+- **0103/FR-003** (US3): WHEN the arguments change by any way, or a form opens with a command, THE SYSTEM SHALL show in the two fields the values that the arguments hold in any spelling of the option table, before a `--` that ends the options, or Program default when they hold none, and SHALL change no argument by this; IF an option is there more than once, THEN SHALL show the one that counts (Terms) and say how many times it is there; IF an option has no value, THEN SHALL say so in the field in place of a value; IF the arguments cannot be read as a command, THEN SHALL say so and turn both fields off until they can; and WHERE the flags of the office additions hold a model or a level option too, SHALL say so at the field and leave the flags as they are.
+- **0103/FR-004** (US2, US3): THE SYSTEM SHALL show the Model field as a combobox like the Project field (0047/FR-007, 0047/FR-010) whose list holds a search box, Program default, each offered model with its name and its label where the program gives one, the source and the age or date of the list, and, WHERE the preset has a list command, Refresh and the text "Models that only a project folder sets up are not in this list. Type their names."; WHILE the search box holds text other than spaces, SHALL show only the models whose name or label contains it, ignoring letter case, hide Program default, and offer 'Use "<text>"' unless the text is exactly an offered name; for Claude Code, SHALL offer the built-in list and, under "Used in this office", the names used before that the built-in list does not have, each one once, SHALL store no new record for them, and SHALL read no sign-in data of the program and ask no service for them; SHALL offer no model that the program marks as hidden; SHALL say "not in the list" at the field for a value that a list of the program does not hold, but not for Claude Code, whose list is never complete; and SHALL refuse a typed name, and leave out a listed name, that starts with `-` or holds a space, a quotation mark, a backslash, or a control character, or, WHERE the server runs on Windows, one of the characters `% ! & | < > ^ ( )`, which a start there refuses, with the reason for the typed one.
+- **0103/FR-005** (US1, US2): THE SYSTEM SHALL offer in the Thinking level field Program default and, in the order of Context, the levels of the program for Claude Code, Antigravity CLI, and Pi, with the text "Not every model has each level."; for Codex, SHALL offer the levels that the list gives for the chosen model, with the default level of the model marked, or, WHILE the model is Program default or not in the list, each level that at least one listed model has, with the same text; for OpenCode, SHALL offer only Program default, show a level that the model option holds without calling it not in the list, and say "OpenCode does not list its levels. Type one after the model name, as in provider/model#high."; IF the chosen Codex model has no level, or no list of Codex is known, THEN SHALL say so and offer only Program default; and IF the arguments of another program than OpenCode hold a level that is not offered, also after a change of the model, THEN SHALL keep it, show it, and say that it is not in the list.
+- **0103/FR-006** (US2): WHEN the person opens the Model list for a preset with a list command, or the Thinking level list for Codex, and the server holds no list for the same program and environment that is at most 5 minutes old, or WHEN the person presses Refresh, THE SYSTEM SHALL run the list command once on the computer of the server, show that it asks, and keep every other part of the form in use meanwhile: a typed name, every other field, the create or the save, and the close of the form; SHALL give one run to every window that asks for the same list at the same time; SHALL run no list command at any other time, also not when a form opens; and SHALL keep a list only in memory and only until the server ends.
+- **0103/FR-007** (US2): THE SYSTEM SHALL choose the list command only from the fixed list commands of Terms by the preset, never from text that a person, an agent, or a file gives; SHALL find its program as the start of an agent finds it, but never in the working folder; SHALL run it without input and without a terminal, always in the person's home folder and never in the folder of a project or an agent, so that it reads and runs no file of such a folder because the person opened a list, with the login environment (0001/FR-020) and, only in the Settings tab of an agent, the saved environment variables of its office additions; SHALL give it no argument or flag of the agent, no startup prompt, no value of the secret store (0026), no office token, and no agent-call credential (0002), and hide the private folder from it as from a session (0080/FR-002), and, where that fails for the run or cannot be checked now, SHALL NOT run it; SHALL end, after the list command ended, what is left of its process group or, on Windows, of its process tree, with the known limit of A17; SHALL read at most 4 MiB of its output; SHALL show, store, record, or log nothing of the output but the names, labels, levels, and marks of its models; and SHALL accept the request for a list only from a window of the person.
+- **0103/FR-008** (US4): IF the list command gives no list, THEN THE SYSTEM SHALL say in the list which one of these it is: the program was not found, it is not signed in, it could not reach its service, it took longer than 10 seconds, it ended with an error, it lists no model, its answer could not be read, or the office could not hide its private folder from it and so did not run it; SHALL say for a missing sign-in, and for Pi also when it lists no model, in one line why the list is empty and to sign in to the program in the person's own terminal and then press Refresh; SHALL end a command that takes longer than 10 seconds together with its process group or, on Windows, its process tree, with the known limit of A17; SHALL show the last known list with its time WHERE there is one; SHALL keep Program default, a typed name, and Refresh; SHALL NOT keep the failure, so that the next opening asks again; and SHALL NOT let the failure, or a model or a level that is in no list, stop a create, a save, or a start.
+- **0103/FR-009** (US1): WHEN an agent whose command has the program `opencode` as its first word and a model option in its arguments starts the interactive program, for a new or a continued session, THE SYSTEM SHALL take every model option out of the arguments of that run, pass the value of the last one, with its level, as the model of the inline configuration, and add `--standalone`; SHALL treat that run as one with its own server for the name of a task session (0052/FR-007), so that the office does not wait for a title; SHALL change nothing in the stored command; SHALL say at the Model field that it sets the model of a new session, that a continued session keeps the model and the level that it began with, and that an agent of OpenCode's own configuration with a model of its own keeps that model; WHERE the environment of the agent (its office additions or the login environment) already holds an inline configuration, SHALL set only its model for that run, keep every other part of it and the saved value as they are, and, WHERE the office additions hold it with a model, say at the Model field that the model of the command is used in place of that one; and IF that inline configuration cannot be read as OpenCode reads it (a JSON object, in which comments and trailing commas are allowed), THEN SHALL start nothing and give a reason that names the variable and never its value.
+
+This change modified: 0047/FR-004 (final text under Change 0047), 0078/FR-004 (see [Settings and About](../settings-and-about/SPEC.md)), 0001/FR-020 (see [Server and terminal](../server-and-terminal/SPEC.md)), and 0019/FR-010 and 0019/SC-009 (see [CLI sign-in check](../cli-sign-in-check/SPEC.md)).
+
+### User experience
+
+| State | What the person sees | Covered by |
+|---|---|---|
+| Preset changed | "Model and thinking level are back to Program default.", only when an option was removed. | US1/S6, 0047/FR-004 |
+| OpenCode | Both fields. Thinking level offers Program default and the text on how to type a level. The hint of the Model field: "Sets the model of a new session. A continued session keeps the model it began with. An agent with its own model in OpenCode's settings keeps that one." | FR-005, FR-009 |
+| Stopped agent | The hint "Used from the next start, also for a continued session."; for OpenCode, "Used from the next new session." and the hint above. | US5/S1 |
+
+**Accessibility:** the fields have the names "Model" and "Thinking level", the search box of the Model list has the name "Search models", and each text at a field is read as its description. The list opens, searches, chooses, refreshes, and closes with the keyboard alone; Escape closes only the list, and the focus returns to the field. After Refresh the focus stays on Refresh while the program is asked and when the answer shows. The end of an ask, a failure, and the reset by a preset change are announced without moving the focus. No state is shown by color alone.
+
+### Success criteria
+
+- **0103/SC-001:** For Claude Code, Codex, Antigravity CLI, and Pi, picking a model and a level gives exactly the two written options of the option table (4 of 4); for OpenCode, typing `p/m#high` as the model gives `--model p/m#high` and shows p/m and high (1 of 1); and picking Program default in both fields gives back the arguments from before (5 of 5).
+- **0103/SC-002:** For each preset and each read spelling of the option table, the field shows the value, and picking another value changes only that value in the arguments, with a second, unknown option left as typed (100% of the spellings). For `-c model=a -m b`, `-m b -c model=a`, and `--thinking low --model p/m:high`, the fields show b, b, and low, and a pick leaves one option of that kind (3 of 3).
+- **0103/SC-003:** With stand-in programs, the start and the continue of a session get the same model and level for each of the 5 presets (10 of 10): as options, and for OpenCode in the inline configuration.
+- **0103/SC-004:** Opening each form of FR-001 without opening a list runs 0 list commands; 2 openings within 5 minutes run 1; 2 windows that open the list at the same moment run 1; Refresh runs 1 more.
+- **0103/SC-005:** For each of the 8 failures of FR-008, the list shows the right reason within 11 seconds, and an agent with a typed model name is created (8 of 8); while a stand-in program gives no answer, the person types a name and creates the agent before the 10 seconds end (1 of 1); 1 second after a time limit, and 1 second after a list command that gave a list and left a background process in its group, 0 processes of the list command run (2 of 2; on Windows, the time limit alone, 1 of 1).
+- **0103/SC-006:** A stand-in program that writes down what it gets sees 0 values of the secret store, 0 office tokens, 0 agent-call credentials, and 0 arguments of the agent; a program with the same name in the chosen folder, and a plugin file of that folder that the stand-in would run from its current folder, are run 0 times, for a new agent and for an existing one; and a request that names another program, one that names a path, one that names arguments, and one of an agent are refused (4 of 4).
+- **0103/SC-007:** The two fields show and work in New agent, Add lead, Add member, Create CEO, the CEO step, the Settings tab, the agent template form, and an entry of the team template form (8 of 8), and for Custom they show in 0 of 8.
+- **0103/SC-008:** A model with two levels in a stand-in Codex list offers exactly Program default and these two, and a model of a person's own provider in a stand-in list is offered (2 of 2). For Claude Code, a name from a stored command of an agent, one of an archived agent, and one of a template are each offered once, and are gone after the agents and the template are deleted (3 of 3).
+- **0103/SC-009:** An automated accessibility scan finds 0 serious or critical violations with the list open, asking, failed, and locked (4 of 4), and a person picks a model and a level with the keyboard alone (1 of 1).
+- **0103/SC-010:** With a stand-in `opencode` and the command `opencode --model p/m#high --x`, a start and a continue each get `--x` and `--standalone` once, no `--model`, and an inline configuration with the model `p/m#high` (2 of 2); with an inline configuration of the person that holds another model and one more key, the run gets the model of the command and the other key as it was, and the saved value stays (1 of 1); with one that is not a configuration object, nothing starts and the reason names the variable and not its value (1 of 1); with one that holds a comment and a trailing comma, the start works (1 of 1); a task session of such a run is recorded as "name not in the CLI" without a title process (1 of 1); and 0 files of the OpenCode configuration change.
+- **0103/SC-011:** With a stand-in status command that says not signed in, a start with only neutral options is refused for Claude Code and Codex, in each spelling of the option table (100%), with the reason of 0019/FR-007 and the addition of 0019/FR-010; and the status command gets exactly the arguments that it has for a command without arguments.
+- **0103/SC-012:** With a stand-in status command that would say not signed in, 0 status commands run and the program starts for each of these: `codex` with `-c model_provider=gw`, `-m gpt-5.5 -c model_provider=gw`, `-m gpt-5.5 -p work`, `-m gpt-5.5 --oss`, and `-m gw/model`; `claude` with `--model opus --settings file`, `--model us.anthropic.claude-opus-4-8`, and `--model my-gateway-model` (8 of 8). In the CLI step of the setup wizard, `claude --model opus` is checked, and `claude --model my-gateway-model` shows "Found, sign-in cannot be checked" (2 of 2).
+
+### Edge cases
+
+| Case | Kind | Required behavior |
+|---|---|---|
+| A quotation mark in the arguments is not closed. | Invalid | Both fields are off with the reason (FR-003). The save is refused as today (0037/FR-004). |
+| An agent of Claude Code, Codex, or OpenCode starts with a model that does not exist. | Invalid | The start works, and what the program shows in the terminal is its own; OpenCode may show no error and give no answer. The office adds no message at the start; "not in the list" at the field is the warning. |
+| An agent of Antigravity CLI or Pi starts with a model that does not exist. | Invalid | The program may end at once with an error. The terminal keeps its message, and the agent shows the status that any program that ends with an error gives today. |
+| The arguments of OpenCode name a server with `--server`. | Boundary | A run cannot have a server of its own and use that one. The office adds no `--standalone`, passes the inline configuration, and says at the field that the named server may ignore the model. |
+| `codex` has a provider of its own in its configuration, or `claude` a gateway in the settings of a trusted project, and the command has only neutral options. | Failure | The status command can say "not signed in" although the program works. The start is refused, as the same command without options is today, and the reason names the way out: another argument, or a sign-in key variable. |
+
+### Assumptions
+
+- **0103/A2:** 10 seconds, 5 minutes, and 4 MiB are fixed values without a setting.
+- **0103/A4:** The list command gets the environment variables of the office additions only for an existing agent, because the person gave them to that agent and its start uses them (as the status command of 0019/FR-006 does). A list got with them is not shown for another environment.
+- **0103/A5:** A list command is a question to a program on the person's computer. It gets no action record entry. The program itself may ask its service, as it does in the person's own terminal, and what it writes into its own folders is its own work.
+- **0103/A9:** A model of the program's own service and a level do not change the sign-in, so the sign-in check runs for such a command (0019/FR-010). Another model name can belong to a gateway, and then the status command can say "not signed in" although the program works, so the check stays off for it, as today. The list of own model names changes only with a new version of the app; a new name that it does not cover only turns the check off. The flags of the office additions still leave the check out, also when they hold only a model. The check of the CLI step of the wizard follows the same rule (0078/FR-003).
+- **0103/A10:** The built-in list and the levels of Claude Code, Antigravity CLI, and Pi change only with a new version of the app. A newer model name can be typed at once, and a newer level can be typed in the arguments.
+- **0103/A14:** Checked on 2026-12-23 with OpenCode 2.5.1, its interactive program, a stand-in model service, and no network: a session begun with one model and level and continued with another inline configuration asked for the first model and level; a session begun through the background service was continued by a run with `--standalone` and kept its model; a new session took the model and the level of the inline configuration, also over a model in a project file, but not over a model that a project file gave to the agent `build`.
+- **0103/A17:** Known limit: where the office cannot hide the private folder from a session (0080/FR-002), a process that left the group of the list command can survive its end. On Windows, a process whose parent already ended can survive too. On Linux, where the hiding works, nothing survives. The status command of 0019 has the same limit.
+
+### Out of scope
+
+- A request with which a CEO or a lead reads the list. An agent can run the list command of the program in its own session.
+- Any write to a configuration file of OpenCode (0001/FR-021), and a change of the model that OpenCode stored in an earlier session.
+- A list of the levels of an OpenCode model, until the program lists them.
+- Fields for Custom, also for a known program such as `gemini` or a program with a path. The person types the command as today.
+- The command of a new-temp schedule, which keeps its plain text field (0034/FR-008).
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived.
 
 - 0047-new-agent-form-choices - 2026-12-16 - new capability; 0047 named `agent-panel`, which would pass its size limit; split approved on the owner's behalf, he may overturn it
 - 0066-antigravity-preset - 2026-12-16
+- 0103-model-and-level - 2026-12-23 - modified 0047/FR-004 and 0047/US1; modified 0001/FR-020, 0019/FR-010, 0019/SC-009, and 0078/FR-004 in other capabilities

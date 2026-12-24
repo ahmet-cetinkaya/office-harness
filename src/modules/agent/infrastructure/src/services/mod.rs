@@ -19,6 +19,8 @@ mod local_folder_check;
 mod login_environment;
 #[cfg(unix)]
 mod login_shell;
+mod model_list_command;
+mod model_list_output;
 mod program_lookup;
 #[cfg(any(windows, test))]
 mod registry_environment;
@@ -33,5 +35,6 @@ pub use helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 pub use local_file_view::LocalFileView;
 pub use local_folder_check::LocalFolderCheck;
 pub use login_environment::{Environment, LoginEnvironment, ResolvedEnvironment};
+pub use model_list_command::{ListCommand, run_model_list_command};
 pub use program_lookup::find_program;
 pub use status_command::run_status_command;

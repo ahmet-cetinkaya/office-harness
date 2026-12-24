@@ -8,6 +8,7 @@ import {
   type OfficeSeed,
   type SeededArchivedAgent,
 } from "./support/mock-core";
+import { tabTo } from "./support/keyboard";
 import { openView, openAgentTab } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
 import { organizationTree, agentTreeRow } from "./support/window-fixtures";
@@ -91,9 +92,7 @@ async function fillFormByKeyboard(page: Page, folder: string): Promise<void> {
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
-  // Past the command preset.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await tabTo(page, page.getByLabel("Working folder", { exact: true }));
   await page.keyboard.type(folder);
 }
 
