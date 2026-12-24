@@ -60,14 +60,14 @@
 
 ## Install
 
-There is no release yet. To get an installer for your OS, run the `release` workflow in the Actions tab and download the installers from its artifacts, or build them from source as [Install](docs/install.md) shows.
+Download the installer for your OS from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases), or build it from source as [Install](docs/install.md) shows.
 
-| OS      | Installer               | Install                                             |
-| ------- | ----------------------- | --------------------------------------------------- |
-| Linux   | `.deb` package          | `sudo apt install ./<file>.deb`                     |
-| Linux   | `.AppImage` file        | `chmod +x <file>.AppImage`, then start the file     |
-| macOS   | `.dmg` image            | Open it and move the app to the Applications folder |
-| Windows | `.exe` installer (NSIS) | Start the `.exe`                                    |
+| OS      | Installer               | Install                                                                 |
+| ------- | ----------------------- | ----------------------------------------------------------------------- |
+| Linux   | `.deb` package          | `sudo apt install ./<file>.deb`                                         |
+| Linux   | `.AppImage` file        | `chmod +x <file>.AppImage`, then start the file                         |
+| macOS   | `.dmg` image            | Apple silicon only. Open it and move the app to the Applications folder |
+| Windows | `.exe` installer (NSIS) | Start the `.exe`                                                        |
 
 The installers are not signed. macOS can refuse to open the app: open System Settings, go to Privacy & Security, and choose the option to open the app anyway. Windows SmartScreen can show "Windows protected your PC": choose "More info", then "Run anyway". The macOS installer has not been tested by hand yet, and the Windows installer only once, in a virtual machine with an earlier build.
 

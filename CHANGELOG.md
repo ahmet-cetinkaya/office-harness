@@ -4,7 +4,9 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-There is no release yet. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
+## [0.1.0] - 2026-12-24
+
+This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
 ### Added
 
@@ -64,7 +66,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - An About view with an update check. It tells you about a newer release and installs nothing.
 - A report button on each error. It shows you the text of a GitHub issue first, and nothing is sent until you choose.
 - A "Support the project" link, which opens https://ahmetcetinkaya.me/donate/ in your browser.
-- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
+- Linux installers (`.deb` and AppImage), a macOS image for Apple silicon, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
 
 ### Known limits
 
@@ -74,6 +76,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - On macOS, on Windows, and on a Linux system that does not allow user namespaces, agent sessions can read the private files of the office. On Ubuntu 23.10 and later, use the `.deb` package: with the AppImage the sessions can read them.
 - On Linux, this hiding is no sandbox: an agent session can still reach the private files in other ways, for example through a program that it asks a user service to start (see [Private files and agent sessions](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#private-files-and-agent-sessions)).
 - The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are on again.
+- A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
 ### If you used a build from source before
