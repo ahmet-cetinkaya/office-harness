@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::Timestamp;
+use uuid::Uuid;
 
 use super::wire_words::wire_words;
 
@@ -30,4 +31,25 @@ pub struct ItemDocument {
     /// SHA-256 of the kept copy in hex, for the action record. No window
     /// gets it with the item.
     pub fingerprint: String,
+}
+
+impl ItemDocument {
+    /// The document of a new copy, with an id of its own.
+    #[must_use]
+    pub fn new(
+        name: String,
+        format: DocumentFormat,
+        size: u64,
+        fingerprint: String,
+        copied_at: Timestamp,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            name,
+            format,
+            size,
+            copied_at,
+            fingerprint,
+        }
+    }
 }

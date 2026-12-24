@@ -507,6 +507,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 ├── secrets.key          # store key file, only where the OS keyring is not used (secret)
 ├── secret-office-id     # names this office in the keyring (secret)
 ├── output/<session>.log # capped recent output (terminal)
+├── documents/<id>       # kept documents of Needs you items (notification)
 ├── hooks/               # office settings files of claude sessions, one for each session
 └── worktrees/           # own git worktrees of agents (agent)
 ```

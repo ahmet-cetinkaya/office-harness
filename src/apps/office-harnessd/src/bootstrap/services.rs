@@ -263,8 +263,12 @@ pub fn start_with(
     // adapter; the repository is only a handle on the connection.
     let agent_bridge_store: Arc<dyn agent_application::common::interfaces::AgentStore> =
         Arc::new(AgentRepository::new(connection.clone()));
-    let notification =
-        build_notification_services(connection.handle(), Arc::clone(&agent_bridge_store));
+    let notification = build_notification_services(
+        connection.handle(),
+        Arc::clone(&agent_bridge_store),
+        config.documents_folder_path(),
+        log,
+    )?;
     let needs_you_bridge = NeedsYouBridge::new(
         notification.needs_you.clone(),
         Arc::clone(&agent_bridge_store),

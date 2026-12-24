@@ -12,6 +12,7 @@ use notification_domain::{
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
+use super::document_columns::{read_document, stored_size};
 use super::notification_repository::{SharedHandle, storage_failure};
 
 const ID_SEPARATOR: &str = ",";
@@ -21,7 +22,9 @@ const SELECT_ITEM: &str = "SELECT id, asker_id, asker_name, action, target_kind,
                            expected_team_id, target_fingerprint, secret_name, current_command, \
                            new_command, current_folder, new_folder, raw_new_command, \
                            raw_new_folder, shown_command, shown_folder, command_mark, \
-                           folder_mark, mark_detail, state, reason, created_at, decided_at \
+                           folder_mark, mark_detail, state, reason, created_at, decided_at, \
+                           document_id, document_name, document_format, document_size, \
+                           document_copied_at, document_fingerprint \
                            FROM notification_confirmations";
 
 const OPEN_OF_KEY: &str = "WHERE state = 'open' AND asker_id = ?1 AND action = ?2 \
@@ -95,7 +98,7 @@ fn read_item(row: &Row<'_>) -> rusqlite::Result<ConfirmationItem> {
         state: parsed::<ConfirmationState>(row, 24)?,
         reason: row.get(25)?,
         created_at: Timestamp::from_unix_millis(row.get(26)?),
-        document: None,
+        document: read_document(row, 28)?,
         decided_at: row
             .get::<_, Option<i64>>(27)?
             .map(Timestamp::from_unix_millis),
@@ -156,15 +159,18 @@ fn count_open_of(transaction: &Transaction<'_>, asker_id: AgentId) -> rusqlite::
 }
 
 fn insert(transaction: &Transaction<'_>, item: &ConfirmationItem) -> rusqlite::Result<()> {
+    let document = item.document.as_ref();
     transaction.execute(
         "INSERT INTO notification_confirmations \
          (id, asker_id, asker_name, action, target_kind, target_id, target_name, \
          expected_agent_ids, expected_temp_ids, expected_team_ids, expected_team_id, \
          target_fingerprint, secret_name, current_command, new_command, current_folder, \
          new_folder, raw_new_command, raw_new_folder, shown_command, shown_folder, \
-         command_mark, folder_mark, mark_detail, state, reason, created_at, decided_at) \
+         command_mark, folder_mark, mark_detail, state, reason, created_at, decided_at, \
+         document_id, document_name, document_format, document_size, document_copied_at, \
+         document_fingerprint) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
+         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)",
         params![
             item.id,
             item.asker_id.to_string(),
@@ -194,6 +200,12 @@ fn insert(transaction: &Transaction<'_>, item: &ConfirmationItem) -> rusqlite::R
             item.reason,
             item.created_at.as_unix_millis(),
             item.decided_at.map(Timestamp::as_unix_millis),
+            document.map(|document| document.id.as_str()),
+            document.map(|document| document.name.as_str()),
+            document.map(|document| document.format.as_str()),
+            document.map(stored_size),
+            document.map(|document| document.copied_at.as_unix_millis()),
+            document.map(|document| document.fingerprint.as_str()),
         ],
     )?;
     Ok(())
