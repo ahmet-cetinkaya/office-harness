@@ -267,7 +267,9 @@
         {/if}
       </p>
     {/each}
-    <p class="break-words">State: {request.stateText}</p>
+    <p class="break-words" data-confirmation-state={request.itemId}>
+      State: {request.stateText}
+    </p>
     <div class="flex flex-wrap gap-2">
       {#if request.isOpen}
         <!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
@@ -14,6 +13,7 @@ import {
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { applyAppPolicy } from "./support/app-policy";
 import { openFilesAction, openView } from "./support/navigation";
 import { agentTreeRow } from "./support/window-fixtures";
 
@@ -659,31 +659,8 @@ test.describe("reflow", () => {
   });
 });
 
-/** The content policy of the packaged app, which its webview applies to every page. */
-const APP_POLICY = (
-  JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as {
-    app: { security: { csp: string } };
-  }
-).app.security.csp;
 const LIVE_LIMIT_MS = 4_000;
 const QUIET_MS = 3_000;
-
-/** Serves the app with the policy of the packaged app, as its webview does. */
-async function applyAppPolicy(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/" || url.pathname === "/index.html",
-    async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: {
-          ...response.headers(),
-          "content-security-policy": APP_POLICY,
-        },
-      });
-    },
-  );
-}
 
 async function readCount(page: Page, path: string): Promise<number> {
   const reads = await sentFields(page, "agent.files.read");

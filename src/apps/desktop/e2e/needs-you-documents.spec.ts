@@ -10,6 +10,7 @@ import {
   type ConfirmationSeed,
   type OfficeSeed,
 } from "./support/mock-core";
+import { applyAppPolicy } from "./support/app-policy";
 import { openView } from "./support/navigation";
 import {
   arrived,
@@ -174,6 +175,8 @@ test.describe("the document of an item", () => {
   test("shows under the question with its author, name, and time, and leaves no drawing note", async ({
     page,
   }) => {
+    // The worker and the frame must work under the packaged app's policy.
+    await applyAppPolicy(page);
     await openNeedsYou(page, {
       needsYou: [reportItem("Sam", { name: "rules.md", format: "markdown" })],
       documents: { "doc-Sam": "# Refund rules\n\nRefund **all** of it." },

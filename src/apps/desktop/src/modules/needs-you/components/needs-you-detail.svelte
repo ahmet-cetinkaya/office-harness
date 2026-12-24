@@ -127,7 +127,7 @@
     </div>
   {/if}
   {#if screen.notice !== null}
-    <p>{screen.notice}</p>
+    <p data-outcome>{screen.notice}</p>
   {/if}
   {#if change !== null}
     <div class="flex flex-wrap items-center gap-2 rounded-md bg-s2 px-3 py-2">

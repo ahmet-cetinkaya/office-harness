@@ -21,6 +21,12 @@ import {
   officeScene,
   organizationTree,
 } from "./support/window-fixtures";
+import {
+  arrived,
+  listItems,
+  needsYouDetail,
+  needsYouList,
+} from "./support/needs-you";
 
 const CEO_ID = "agent-ada";
 const BO_ID = "agent-bo";
@@ -116,24 +122,20 @@ async function openWindow(page: Page, office: OfficeSeed): Promise<void> {
   await expect(organizationTree(page)).toBeVisible();
 }
 
-function needsYouSection(page: Page): Locator {
-  return page.getByRole("region", { name: /^Needs you/ });
-}
-
 async function openNeedsYou(page: Page, office: OfficeSeed): Promise<void> {
   await openWindow(page, office);
   await openView(page, /^Needs you/);
-  await expect(needsYouSection(page)).toBeVisible();
+  await expect(needsYouList(page)).toBeVisible();
 }
 
 function decisionNotice(page: Page): Locator {
-  return needsYouSection(page).getByRole("status");
+  return needsYouDetail(page).locator("[data-outcome]");
 }
 
 function itemOf(page: Page, itemId: string): Locator {
-  return needsYouSection(page)
-    .getByRole("group")
-    .filter({ has: page.locator(`[data-confirmation-state="${itemId}"]`) });
+  return needsYouDetail(page).filter({
+    has: page.locator(`[data-confirmation-state="${itemId}"]`),
+  });
 }
 
 function requestsOf(page: Page, kind: string): Promise<unknown[]> {
@@ -314,7 +316,8 @@ test.describe("confirmation items", () => {
     const item = itemOf(page, ARCHIVE_ITEM_ID);
     const accept = item.getByRole("button", { name: /^Accept/ });
 
-    await item.getByRole("button", { name: /^Open/ }).focus();
+    await arrived(page);
+    await item.locator("[data-detail-heading]").focus();
     await page.keyboard.press("Tab");
     await expect(accept).toBeFocused();
     await page.keyboard.press("Enter");
@@ -327,7 +330,7 @@ test.describe("confirmation items", () => {
     ]);
     await expect(item).toHaveCount(0);
     await expect(
-      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
+      needsYouList(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
   });
 
@@ -341,6 +344,8 @@ test.describe("confirmation items", () => {
       },
     });
 
+    await arrived(page);
+
     await itemOf(page, ARCHIVE_ITEM_ID)
       .getByRole("button", { name: /^Accept/ })
       .click();
@@ -350,7 +355,7 @@ test.describe("confirmation items", () => {
     );
     await expect(itemOf(page, ARCHIVE_ITEM_ID)).toHaveCount(0);
     await expect(
-      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
+      needsYouList(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
     await expectNoViolations(page);
   });
@@ -362,6 +367,8 @@ test.describe("confirmation items", () => {
         [ARCHIVE_ITEM_ID]: { state: "stale", reason: "Cy left the office" },
       },
     });
+
+    await arrived(page);
 
     await itemOf(page, ARCHIVE_ITEM_ID)
       .getByRole("button", { name: /^Accept/ })
@@ -377,6 +384,7 @@ test.describe("confirmation items", () => {
     const item = itemOf(page, ARCHIVE_ITEM_ID);
     const decline = item.getByRole("button", { name: /^Decline/ });
 
+    await arrived(page);
     await item.getByRole("button", { name: /^Accept/ }).focus();
     await page.keyboard.press("Tab");
     await expect(decline).toBeFocused();
@@ -418,10 +426,12 @@ test.describe("confirmation items", () => {
     await openNeedsYou(page, { confirmations: [archiveItem()] });
     const item = itemOf(page, ARCHIVE_ITEM_ID);
 
-    await item.getByRole("button", { name: /^Open Ada/ }).click();
+    await item.getByRole("button", { name: "Open terminal of Ada" }).click();
 
     await expect(agentHeading(page)).toHaveText(/Ada/);
     await expect(item).toContainText("State: Waiting for you");
+    await expect(listItems(page)).toHaveCount(1);
+    await listItems(page).click();
     await expect(item.getByRole("button", { name: /^Accept/ })).toBeVisible();
   });
 

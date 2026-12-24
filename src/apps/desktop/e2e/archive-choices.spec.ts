@@ -29,6 +29,7 @@ import {
   organizationTree,
   SECOND_MS,
 } from "./support/window-fixtures";
+import { listItem, listItems } from "./support/needs-you";
 
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
 const ARCHIVED_AT = Date.UTC(2026, 11, 12, 10, 0, 0);
@@ -206,8 +207,8 @@ test("0044/FR-002: the Needs you view and its count leave out an agent once the 
   await expect(
     section.getByRole("heading", { name: "Needs you (1)" }),
   ).toBeVisible();
-  await expect(section.getByRole("group")).toHaveCount(1);
-  await expect(section.getByRole("group", { name: /^Cy,/ })).toBeVisible();
+  await expect(listItems(page)).toHaveCount(1);
+  await expect(listItem(page, "Cy")).toBeVisible();
   await expect(section.getByText("Eve")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Needs you 1$/ })).toBeVisible();
 });
@@ -229,7 +230,7 @@ test("0044/FR-002: with archived agents in the office the Needs you view and eve
   await expect(
     section.getByRole("heading", { name: "Needs you (2)" }),
   ).toBeVisible();
-  await expect(section.getByRole("group")).toHaveCount(2);
+  await expect(listItems(page)).toHaveCount(2);
   for (const name of ARCHIVED_NAMES) {
     await expect(section.getByText(name)).toHaveCount(0);
   }
