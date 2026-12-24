@@ -97,6 +97,16 @@ impl NeedsYouBridge {
         Ok(claimed)
     }
 
+    /// Whether a newer request stands where `item_id` stood.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    pub fn has_newer_confirmation(&self, item_id: &str) -> Result<bool, String> {
+        self.confirmation_service()?
+            .has_successor(item_id)
+            .map_err(|error| self.reported(&error))
+    }
+
     /// Ends a claimed item and tells its asker. The clients got the list
     /// without the item at the claim, before the action ran; they get it once
     /// more, so a client that reads what the action left reads it now.

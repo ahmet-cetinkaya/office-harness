@@ -225,7 +225,11 @@ async fn a_replaced_or_moved_team_delete_is_stale_and_runs_nothing() {
     let first = opened(&fixture.ceo, "team.delete", &fields).await;
     let second = opened(&fixture.ceo, "team.delete", &fields).await;
     let replaced = confirm(&mut fixture.client, &first, true).await;
-    assert_eq!(error_text(&replaced).0, "conflict", "{replaced}");
+    assert_eq!(
+        error_text(&replaced),
+        ("conflict", "the item changed"),
+        "{replaced}"
+    );
 
     let olga_team = ok(&mut fixture.client, "hierarchy.tree", json!({})).await;
     let olga = olga_team["teams"]
@@ -1174,7 +1178,7 @@ async fn a_project_that_changed_makes_its_folder_item_stale() {
     .await;
     let after_delete = confirm(&mut fixture.client, &deleted, true).await;
     assert_eq!(
-        after_delete["error"]["message"], "the request is no longer open",
+        after_delete["error"]["message"], "the item is gone",
         "{after_delete}"
     );
 }
