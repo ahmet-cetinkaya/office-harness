@@ -278,7 +278,7 @@
     <div data-field="command" class="flex flex-col gap-3">
       <CommandField
         hint="The CLI that starts in the terminal. It applies from the next start."
-        isExistingAgent
+        agentId={agent.id}
         flags={additions?.flags}
         environment={additions?.env}
         errorId={errorIdOf("command")}

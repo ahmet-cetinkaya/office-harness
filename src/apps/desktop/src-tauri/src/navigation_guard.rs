@@ -17,6 +17,11 @@ const APP_ORIGINS: [(&str, &str); 3] = [
     ("https", "tauri.localhost"),
 ];
 
+/// The address of a frame whose document the app wrote into its `srcdoc`, as
+/// the preview of a file does. A web view asks about it as about any other
+/// load, and a refusal leaves the frame blank.
+const WRITTEN_FRAME: &str = "about:srcdoc";
+
 /// True when the address is on an app origin or on the dev server origin.
 /// The origin is compared by scheme, host, and port, so a user name, a
 /// look-alike host, or another port does not pass.
@@ -25,6 +30,11 @@ pub fn is_app_address(address: &Url, dev_origin: Option<&Url>) -> bool {
     let is_app_origin = address.port().is_none()
         && APP_ORIGINS.contains(&(address.scheme(), address.host_str().unwrap_or_default()));
     is_plain && (is_app_origin || dev_origin.is_some_and(|dev| has_same_origin(address, dev)))
+}
+
+/// True for the app itself and for a frame that the app wrote.
+fn may_load(address: &Url, dev_origin: Option<&Url>) -> bool {
+    address.as_str() == WRITTEN_FRAME || is_app_address(address, dev_origin)
 }
 
 fn has_same_origin(address: &Url, other: &Url) -> bool {
@@ -41,7 +51,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
             let dev_origin = cfg!(dev)
                 .then(|| webview.config().build.dev_url.as_ref())
                 .flatten();
-            is_app_address(address, dev_origin)
+            may_load(address, dev_origin)
         })
         .build()
 }

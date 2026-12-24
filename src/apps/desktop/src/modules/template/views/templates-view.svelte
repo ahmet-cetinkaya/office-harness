@@ -2,6 +2,8 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { VIEW_BODY_CLASS } from "$shared/ui/view-body-class";
+  import ViewHeader from "$shared/ui/view-header.svelte";
   import { ConfirmDialog } from "../../agent";
   import ExportNoticeDialog from "../components/export-notice-dialog.svelte";
   import ImportPreviewDialog from "../components/import-preview-dialog.svelte";
@@ -52,119 +54,116 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
-  <div
-    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
-  >
-    <h1 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
-      Templates
-    </h1>
-  </div>
-  <p class="text-ui text-mut">
-    A template is a copy of an agent or team definition. Editing or deleting one
-    changes no agent that was created from it.
-  </p>
-
-  <div class="flex flex-wrap gap-2">
-    <Button size="compact" onclick={() => openEditor(null)}>New template</Button
-    >
-    <Button
-      variant="secondary"
-      size="compact"
-      disabled={snapshot.isBusy}
-      onclick={() => void controller.beginImport()}
-    >
-      Import templates
-    </Button>
-    <Button
-      variant="secondary"
-      size="compact"
-      disabled={snapshot.isBusy || snapshot.templates.length === 0}
-      onclick={() => (isExportNoticeOpen = true)}
-    >
-      Export templates
-    </Button>
-  </div>
-
-  {#if snapshot.exportResult !== null}
-    <p role="status" class="text-ui text-fg">
-      {snapshot.exportResult}
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <ViewHeader headingId={HEADING_ID} title="Templates" />
+  <div class={VIEW_BODY_CLASS}>
+    <p class="text-ui text-mut">
+      A template is a copy of an agent or team definition. Editing or deleting
+      one changes no agent that was created from it.
     </p>
-  {/if}
-  {#if snapshot.exportFailure !== null}
-    <FailureMessage
-      lead="The templates were not exported."
-      message={snapshot.exportFailure}
-    />
-  {/if}
-  {#if snapshot.importFailure !== null && snapshot.importPreview === null}
-    <FailureMessage
-      lead="The file was not imported."
-      message={snapshot.importFailure}
-    />
-  {/if}
-  {#if deleteFailure !== null}
-    <FailureMessage
-      lead="The template was not deleted."
-      message={deleteFailure}
-    />
-  {/if}
 
-  {#if snapshot.phase === "loading"}
-    <p role="status" class="text-ui text-mut">Loading the templates.</p>
-  {:else if snapshot.phase === "failed"}
-    <FailureMessage
-      lead="The templates did not load."
-      message={snapshot.failure ?? ""}
-    />
-    <div>
+    <div class="flex flex-wrap gap-2">
+      <Button size="compact" onclick={() => openEditor(null)}
+        >New template</Button
+      >
       <Button
         variant="secondary"
         size="compact"
-        onclick={() => void controller.load()}
+        disabled={snapshot.isBusy}
+        onclick={() => void controller.beginImport()}
       >
-        Try again
+        Import templates
+      </Button>
+      <Button
+        variant="secondary"
+        size="compact"
+        disabled={snapshot.isBusy || snapshot.templates.length === 0}
+        onclick={() => (isExportNoticeOpen = true)}
+      >
+        Export templates
       </Button>
     </div>
-  {:else if snapshot.templates.length === 0}
-    <p class="text-ui text-mut">
-      No template exists yet. Choose New template to build one, or Import
-      templates to read a file.
-    </p>
-  {:else}
-    <ul class="flex flex-col gap-1">
-      {#each snapshot.templates as template (template.id)}
-        <li
-          class="flex min-h-7 flex-wrap items-center justify-between gap-2 rounded-md border border-hair px-2 py-0.5"
+
+    {#if snapshot.exportResult !== null}
+      <p role="status" class="text-ui text-fg">
+        {snapshot.exportResult}
+      </p>
+    {/if}
+    {#if snapshot.exportFailure !== null}
+      <FailureMessage
+        lead="The templates were not exported."
+        message={snapshot.exportFailure}
+      />
+    {/if}
+    {#if snapshot.importFailure !== null && snapshot.importPreview === null}
+      <FailureMessage
+        lead="The file was not imported."
+        message={snapshot.importFailure}
+      />
+    {/if}
+    {#if deleteFailure !== null}
+      <FailureMessage
+        lead="The template was not deleted."
+        message={deleteFailure}
+      />
+    {/if}
+
+    {#if snapshot.phase === "loading"}
+      <p role="status" class="text-ui text-mut">Loading the templates.</p>
+    {:else if snapshot.phase === "failed"}
+      <FailureMessage
+        lead="The templates did not load."
+        message={snapshot.failure ?? ""}
+      />
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void controller.load()}
         >
-          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <h3 class="text-ui font-semibold break-words text-fg">
-              {template.name}
-            </h3>
-            <p class="text-xs break-words text-mut">
-              {kindText(template.kind)}: {templateSummaryText(template)}
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-1">
-            <Button
-              variant="secondary"
-              size="compact"
-              onclick={() => openEditor(template)}
-            >
-              Edit {template.name}
-            </Button>
-            <Button
-              variant="secondary"
-              size="compact"
-              onclick={() => (templateToDelete = template)}
-            >
-              Delete {template.name}
-            </Button>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+          Try again
+        </Button>
+      </div>
+    {:else if snapshot.templates.length === 0}
+      <p class="text-ui text-mut">
+        No template exists yet. Choose New template to build one, or Import
+        templates to read a file.
+      </p>
+    {:else}
+      <ul class="flex flex-col gap-1">
+        {#each snapshot.templates as template (template.id)}
+          <li
+            class="flex min-h-7 flex-wrap items-center justify-between gap-2 rounded-md border border-hair px-2 py-0.5"
+          >
+            <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <h3 class="text-ui font-semibold break-words text-fg">
+                {template.name}
+              </h3>
+              <p class="text-xs break-words text-mut">
+                {kindText(template.kind)}: {templateSummaryText(template)}
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-1">
+              <Button
+                variant="secondary"
+                size="compact"
+                onclick={() => openEditor(template)}
+              >
+                Edit {template.name}
+              </Button>
+              <Button
+                variant="secondary"
+                size="compact"
+                onclick={() => (templateToDelete = template)}
+              >
+                Delete {template.name}
+              </Button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 </section>
 
 {#if editorStart !== undefined}

@@ -146,7 +146,7 @@ jobs:
         if: needs.changes.outputs.rust == 'true'
         env:
           OFFICE_REQUIRE_CONFINE_TESTS: ${{ runner.os == 'Linux' && '1' || '' }}
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       # The unhidden start needs the fault hook, which is off by default.
       - name: Session shim fallback

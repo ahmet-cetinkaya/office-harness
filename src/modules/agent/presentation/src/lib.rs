@@ -15,5 +15,5 @@ pub use handlers::{
 };
 pub use mappings::{
     agent_line_event, agent_status_event, agent_task_event, definition_changed_event,
-    system_prompt_changed_event,
+    session_names_changed_event, system_prompt_changed_event,
 };

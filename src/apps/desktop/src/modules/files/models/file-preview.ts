@@ -78,24 +78,85 @@ img { max-width: 100%; }
 blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid GrayText; }
 `;
 
+/** Keeps the web view from looking up the hosts of ordinary links. */
+const NO_LOOKUP_META =
+  '<meta http-equiv="x-dns-prefetch-control" content="off">';
+
+const NO_FILTERS_RULE =
+  "*,*::before,*::after{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
+
+/**
+ * Graphic filters on nested elements can take all the time and memory of the
+ * web view, so the frame draws none. An important rule in the first layer wins
+ * over most styles of the file; a web view without layers takes the second
+ * copy. Not covered: `!important` in the style attribute of an element, and a
+ * picture inside the file, which is a document of its own.
+ */
+const NO_FILTERS_STYLE = `<style>@layer office{${NO_FILTERS_RULE}}${NO_FILTERS_RULE}</style>`;
+
 /**
  * The first base element wins, so every link without its own target opens a
  * window, which the sandbox refuses: a link does nothing (0039 A4).
  */
-const PREVIEW_HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}"><base target="_blank">`;
+const PREVIEW_HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}">${NO_LOOKUP_META}<base target="_blank">${NO_FILTERS_STYLE}`;
+
+/**
+ * A link element makes some web views connect to another host (preconnect,
+ * dns-prefetch), which the frame's policy does not govern, and a frame in the
+ * file can hide one in its `srcdoc`. The policy stops every other use of both,
+ * so each becomes a meta element: it draws nothing, needs no end tag, and may
+ * stand in the head, so the page around it keeps its shape.
+ */
+function withoutHostHints(html: string): string {
+  return html.replace(/<(\/?)(?:link|iframe)(?=[\s/>])/gi, "<$1meta");
+}
+
+/**
+ * A click on a link that opens a window makes WebKit connect to its host
+ * before the sandbox refuses the window. The first of two equal attributes
+ * wins, so an address and a target at the front replace those of the file.
+ * A link in a drawing can keep its address in xlink:href.
+ */
+function withoutLinkTargets(html: string): string {
+  return html.replace(
+    /<(a|area)(?=[\s/>])/gi,
+    "<$1 href=about:blank xlink:href=about:blank target=_blank ",
+  );
+}
+
+/** The html of a file, changed so that nothing in it reaches another host. */
+function withoutHosts(html: string): string {
+  return withoutLinkTargets(withoutHostHints(html));
+}
+
+/**
+ * The styles of the frame do not reach into a shadow root. The first of two
+ * equal attributes wins, and this value makes none.
+ */
+function withoutShadowRoots(html: string): string {
+  return html.replace(
+    /<template(?=[\s/>])/gi,
+    "<template shadowrootmode=none ",
+  );
+}
+
+/** The html of a file as the frame may hold it. */
+function frameContent(html: string): string {
+  return withoutShadowRoots(withoutHosts(html));
+}
 
 /**
  * The document of the preview frame for an html file. The policy comes
  * first, so the parser puts it in the head before anything of the file.
  */
 export function htmlPreviewDocument(html: string): string {
-  return `${PREVIEW_HEAD}${html}`;
+  return `${PREVIEW_HEAD}${frameContent(html)}`;
 }
 
 /** The document of the preview frame for a markdown file, rendered as GitHub does. */
 export function markdownPreviewDocument(markdown: string): string {
   const body = marked.parse(markdown, { async: false, gfm: true });
-  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${PREVIEW_STYLE}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html><head>${PREVIEW_HEAD}<style>${PREVIEW_STYLE}</style></head><body>${frameContent(body)}</body></html>`;
 }
 
 /** Whether two reads of one file show the same thing, so a redraw can be skipped. */

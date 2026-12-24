@@ -15,6 +15,7 @@ use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::{
     RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
 };
+use agent_application::commands::rename_session::RenameSessionHandler;
 use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use agent_application::commands::set_expert_mode::SetExpertModeHandler;
@@ -36,6 +37,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::ceo_guide_service::CeoGuideService;
 use agent_application::common::cli_check::CliCheck;
 use agent_application::common::continuation::fresh_session_view;
+use agent_application::common::model_lists::ModelLists;
 use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
 use agent_application::queries::get_briefing::GetBriefingHandler;
@@ -51,7 +53,7 @@ use agent_domain::entities::{Agent, DefinitionField};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ProjectId, SessionId, SettingKey};
 use kernel::AgentId;
-use serde_json::Value;
+use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
 use super::handler_error::HandlerError;
@@ -61,17 +63,17 @@ use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CeoGuideSaveRequest, CliCheckRequest, CreateAgentRequest,
     CreateProjectRequest, DefinitionRequest, DeleteAgentRequest, ExpertModeRequest, Fields,
     FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest,
-    FilesListRequest, FilesReadRequest, KeepAwakeRequest, PersonaRequest, ProjectIdRequest,
-    RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest, SetProjectFolderBody,
-    SettingKeyRequest, SettingRequest, SleepAgentRequest, SystemPromptAgentRequest,
-    SystemPromptSetRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    FilesListRequest, FilesReadRequest, KeepAwakeRequest, ModelListRequest, PersonaRequest,
+    ProjectIdRequest, RenameProjectBody, RenameSessionRequest, ResumeAgentRequest, RolePlacement,
+    SessionIdRequest, SetProjectFolderBody, SettingKeyRequest, SettingRequest, SleepAgentRequest,
+    SystemPromptAgentRequest, SystemPromptSetRequest, TaskTextRequest, WakeAgentRequest,
+    WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
     agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json,
     briefing_view_json, ceo_guide_json, changes_json, cli_check_json, commit_json, comparison_json,
-    content_json, definition_changed_event, diff_json, history_json, listing_json,
+    content_json, definition_changed_event, diff_json, history_json, listing_json, model_list_json,
     project_changed_event, project_json, session_json, session_line_json, setting_json,
     setup_changed_event, system_prompt_changed_event, system_prompt_view_json, worktree_info_json,
     worktree_outcome_json, worktree_status_json,
@@ -120,6 +122,7 @@ pub struct AgentUseCases {
     pub get_system_prompt: GetSystemPromptHandler,
     pub ceo_guide: CeoGuideService,
     pub list_sessions: ListSessionsHandler,
+    pub rename_session: RenameSessionHandler,
     /// The task session of an agent's latest run, for the agent wire (0052 D14).
     pub current_task: CurrentTaskHandler,
     pub list_agents: ListAgentsHandler,
@@ -131,6 +134,8 @@ pub struct AgentUseCases {
     pub list_projects: ListProjectsHandler,
     /// The CLI check of the first-run setup (0078); it needs no agent.
     pub cli_check: CliCheck,
+    /// The models that the programs list (0103).
+    pub model_lists: ModelLists,
     pub set_setting: SetSettingHandler,
     pub get_settings: GetSettingsHandler,
     pub worktree_info: WorktreeInfoHandler,
@@ -305,7 +310,9 @@ impl AgentHandlers {
             "agent.keep_awake.set" => self.set_keep_awake(request),
             "agent.update" => self.update_definition(request),
             "agent.cli_check" => self.cli_check(request),
+            "agent.model_list" => self.model_list(request),
             "session.list" => self.list_sessions(request),
+            "session.rename" => self.rename_session(request),
             "session.continue" => self.continue_session(request),
             "ceo_guide.get" => self.get_ceo_guide(request),
             "ceo_guide.save" => self.save_ceo_guide(request),
@@ -783,6 +790,21 @@ impl AgentHandlers {
         Ok(Success::result(Value::Array(sessions)))
     }
 
+    /// `session.rename` (0102): the actor of the scope gives the name.
+    fn rename_session(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = RenameSessionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let renamed = self.use_cases.rename_session.handle(
+            agent_id,
+            body.name.as_deref(),
+            &ActorScope::current(),
+        )?;
+        Ok(Success::result(json!({
+            "agent_id": agent_id.to_string(),
+            "session_name": renamed.name.name,
+        })))
+    }
+
     fn get_additions(&self, request: &Request) -> Result<Success, HandlerError> {
         let agent_id = parse_agent_id(request)?;
         let view = self.use_cases.get_office_additions.handle(agent_id)?;
@@ -838,6 +860,19 @@ impl AgentHandlers {
         let body = CliCheckRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let result = self.use_cases.cli_check.check(&body.command)?;
         Ok(Success::result(cli_check_json(&result)))
+    }
+
+    fn model_list(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = ModelListRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id = body
+            .agent_id
+            .map(|id| parse_id("agent_id", &id))
+            .transpose()?;
+        let answer = self
+            .use_cases
+            .model_lists
+            .ask(body.program, agent_id, body.is_refresh)?;
+        Ok(Success::result(model_list_json(&answer)))
     }
 
     fn get_setting(&self, request: &Request) -> Result<Success, HandlerError> {

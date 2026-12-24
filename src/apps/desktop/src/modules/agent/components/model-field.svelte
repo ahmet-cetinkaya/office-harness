@@ -1,28 +1,39 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "$shared/ui/button.svelte";
   import * as Command from "$shared/ui/command";
   import { FIELD_CLASS } from "$shared/ui/field-class";
   import * as Popover from "$shared/ui/popover";
-  import { getContext, tick } from "svelte";
+  import { tick } from "svelte";
   import {
     modelNotes,
     modelText,
     PROGRAM_DEFAULT,
     type ModelSettings,
   } from "../models/model-field-texts";
+  import {
+    listingPresetOf,
+    listingText,
+    listSourceText,
+    matchingModels,
+  } from "../models/model-list";
   import { modelGroupsOf, nameProblem } from "../models/model-names";
   import { readModelChoice } from "../models/model-options";
-  import { MODEL_SOURCE, type ModelSource } from "../models/model-source";
+  import type { ModelSource } from "../models/model-source";
   import FieldNotes from "./field-notes.svelte";
 
   interface Props {
     label: string;
     settings: ModelSettings;
+    source: ModelSource | undefined;
     /** Gets the picked model, or null for the program default. */
     onpick: (model: string | null) => void;
+    /** Runs when the list opens. */
+    onopen: () => void;
+    onrefresh: () => void;
   }
 
-  let { label, settings, onpick }: Props = $props();
+  let { label, settings, source, onpick, onopen, onrefresh }: Props = $props();
 
   const CHECK_ICON_PATH = "M4 10.5l4 4 8-9";
   const CHEVRON_ICON_PATH = "M6 8l4 4 4-4";
@@ -30,9 +41,10 @@
   // action stays a distinct option.
   const DEFAULT_ITEM = "default";
   const TYPED_ITEM = "typed";
+  const PROJECT_FOLDER_TEXT =
+    "Models that only a project folder sets up are not in this list. Type their names.";
   // The server runs on the computer of the window (0031/A8).
   const isWindows = navigator.userAgent.includes("Windows");
-  const source = getContext<ModelSource | undefined>(MODEL_SOURCE);
   const id = $props.id();
   const notesId = `${id}-notes`;
   let isOpen = $state(false);
@@ -43,24 +55,40 @@
     readModelChoice(settings.program, settings.argumentsText),
   );
   const chosenName = $derived(choice?.model?.value ?? null);
-  const groups = $derived(
-    isOpen
-      ? modelGroupsOf(settings.program, source?.usedCommands() ?? [], isWindows)
-      : [],
-  );
+  const { program, listing } = $derived(settings);
+  const hasListCommand = $derived(listingPresetOf(program) !== null);
+  const listingState = $derived(listingText(program, listing));
+  const groups = $derived.by(() => {
+    if (!isOpen) return [];
+    if (!hasListCommand)
+      return modelGroupsOf(
+        program,
+        source?.usedCommands() ?? [],
+        isWindows,
+      ).map(({ heading, names }) => ({
+        heading,
+        models: names.map((name) => ({ name, label: null })),
+      }));
+    return listing.list === null
+      ? []
+      : [
+          {
+            heading: listSourceText(program, listing.list.readAt, Date.now()),
+            models: listing.list.models,
+          },
+        ];
+  });
   const typedName = $derived(search.trim());
   const shownGroups = $derived(
     groups
-      .map(({ heading, names }) => ({
+      .map(({ heading, models }) => ({
         heading,
-        names: names.filter((name) =>
-          name.toLowerCase().includes(typedName.toLowerCase()),
-        ),
+        models: matchingModels(models, typedName),
       }))
-      .filter(({ names }) => names.length > 0),
+      .filter(({ models }) => models.length > 0),
   );
   const isOffered = $derived(
-    groups.some(({ names }) => names.includes(typedName)),
+    groups.some(({ models }) => models.some(({ name }) => name === typedName)),
   );
   const typedProblem = $derived(nameProblem(typedName, isWindows));
   // A modal dialog makes the rest of the window inert, so the list opens
@@ -73,6 +101,11 @@
   $effect(() => {
     if (!isOpen) search = "";
   });
+
+  function changeOpen(willOpen: boolean): void {
+    isOpen = willOpen;
+    if (willOpen) onopen();
+  }
 
   async function choose(model: string | null): Promise<void> {
     onpick(model);
@@ -94,18 +127,26 @@
   </svg>
 {/snippet}
 
-{#snippet option(value: string, text: string, model: string | null)}
+{#snippet option(
+  value: string,
+  text: string,
+  model: string | null,
+  note: string | null = null,
+)}
   {@const isChosen =
     model === null ? choice?.model === null : model === chosenName}
   <Command.Item {value} onSelect={() => choose(model)}>
-    <span class="min-w-0 flex-1 truncate">{text}</span>
+    <span class="min-w-0 flex-1 truncate">
+      {text}
+      {#if note !== null}<span class="ml-1 text-mut">{note}</span>{/if}
+    </span>
     {@render icon(CHECK_ICON_PATH, isChosen ? "opacity-100" : "opacity-0")}
   </Command.Item>
 {/snippet}
 
 <div class="flex flex-col gap-1">
   <label for={id} class="text-ui font-semibold text-fg">{label}</label>
-  <Popover.Root bind:open={isOpen}>
+  <Popover.Root bind:open={() => isOpen, changeOpen}>
     <Popover.Trigger
       {id}
       bind:ref={trigger}
@@ -137,10 +178,10 @@
               {@render option(DEFAULT_ITEM, PROGRAM_DEFAULT, null)}
             </Command.Group>
           {/if}
-          {#each shownGroups as { heading, names } (heading)}
+          {#each shownGroups as { heading, models } (heading)}
             <Command.Group {heading}>
-              {#each names as name (name)}
-                {@render option(`model:${name}`, name, name)}
+              {#each models as { name, label } (name)}
+                {@render option(`model:${name}`, name, name, label)}
               {/each}
             </Command.Group>
           {/each}
@@ -153,15 +194,25 @@
         <div role="status" class="px-3 pt-1 text-xs text-mut">
           {#if typedName !== "" && typedProblem !== null}
             <p class="pb-2 text-fg">{typedProblem}</p>
-          {:else if groups.length === 0}
-            <p class="pb-2">
-              No model list of {settings.program} is known. Type a name.
-            </p>
-          {:else if shownGroups.length === 0}
+          {:else if groups.length > 0 && shownGroups.length === 0}
             <p class="pb-2">No model matches.</p>
           {/if}
         </div>
       </Command.Root>
+      <!-- Outside the search list, which would take Enter for its own item. -->
+      {#if hasListCommand}
+        <div
+          class="flex flex-col items-start gap-2 border-t border-hair px-3 py-2 text-xs text-mut"
+        >
+          {#if listing.isAsking || listing.failure !== null}
+            <p class="text-fg">{listingState}</p>
+          {/if}
+          <p>{PROJECT_FOLDER_TEXT}</p>
+          <Button size="compact" variant="secondary" onclick={onrefresh}
+            >Refresh</Button
+          >
+        </div>
+      {/if}
     </Popover.Content>
   </Popover.Root>
   <FieldNotes id={notesId} notes={modelNotes(settings)} />

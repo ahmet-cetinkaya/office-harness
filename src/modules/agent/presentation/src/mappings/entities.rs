@@ -3,9 +3,10 @@
 use agent_application::commands::delete_agent::WorktreeOutcome;
 use agent_application::common::cli_check::CliCheckResult;
 use agent_application::common::interfaces::WorktreeInfo;
+use agent_application::common::model_lists::ModelListAnswer;
 use agent_application::common::models::{
-    AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, SessionLine,
-    SessionView, TaskSessionLine,
+    AdditionsView, BriefingState, BriefingView, CeoGuideView, ChangeDelivery, ListedModel,
+    SessionLine, SessionView, TaskSessionLine,
 };
 use agent_application::queries::get_system_prompt::{SystemPromptSource, SystemPromptView};
 use agent_application::queries::worktrees::WorktreeStatusView;
@@ -13,7 +14,7 @@ use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
     AgentWorktree, ArchiveMark, OfficeAdditions, Persona, TaskText, TempMark, creator_text,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The agent with no task session: a new agent holds none.
 #[must_use]
@@ -200,6 +201,31 @@ pub fn cli_check_json(result: &CliCheckResult) -> Value {
     fields
 }
 
+/// The answer of `agent.model_list`: the newest known list, if there is one,
+/// and why the last run gave none.
+#[must_use]
+pub fn model_list_json(answer: &ModelListAnswer) -> Value {
+    let mut fields = Map::new();
+    if let Some(list) = &answer.list {
+        let models = list.models.iter().map(listed_model_json).collect();
+        fields.insert("models".to_owned(), Value::Array(models));
+        fields.insert("read_at".to_owned(), json!(list.read_at.as_unix_millis()));
+    }
+    if let Some(failure) = answer.failure {
+        fields.insert("failure".to_owned(), json!(failure.as_str()));
+    }
+    Value::Object(fields)
+}
+
+fn listed_model_json(model: &ListedModel) -> Value {
+    json!({
+        "name": model.name,
+        "label": model.label,
+        "levels": model.levels,
+        "default_level": model.default_level,
+    })
+}
+
 #[must_use]
 pub fn setting_json(key: &str, value: &str) -> Value {
     json!({"key": key, "value": value})
@@ -317,24 +343,27 @@ pub fn session_json(view: &SessionView) -> Value {
 
 /// One `session.list` line: a run as `session_json` shows it, and for a run
 /// that holds a task session the fields of that task session, with its start
-/// as `started_at` (0052 D14).
+/// as `started_at` (0052 D14). A session with a name has it and whether the
+/// CLI shows it (0102/FR-004).
 #[must_use]
 pub fn session_line_json(line: &SessionLine) -> Value {
     let mut body = session_json(&line.view);
     if let Some(task) = &line.task {
         add_task_session_fields(&mut body, task);
     }
+    if let Some(name) = &line.name.name {
+        body["session_name"] = json!(name);
+        body["name_in_cli"] = json!(line.name.is_in_cli);
+    }
     body
 }
 
 fn add_task_session_fields(body: &mut Value, task: &TaskSessionLine) {
     let task_session = &task.task_session;
-    body["session_name"] = json!(task_session.session_name);
     body["task_id"] = json!(task_session.task_id);
     body["task_name"] = json!(task.task_name);
     body["started_at"] = json!(task_session.started_at.as_unix_millis());
     body["last_used_at"] = json!(task_session.last_used_at.as_unix_millis());
-    body["name_in_cli"] = json!(task_session.name_in_cli);
     body["can_reopen"] = json!(task_session.can_reopen);
 }
 

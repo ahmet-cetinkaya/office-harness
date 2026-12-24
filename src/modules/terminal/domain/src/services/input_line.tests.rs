@@ -76,3 +76,34 @@ fn a_blank_text_never_shows() {
     let after = screen(&["> "], 0);
     assert!(!shows_typed_text(&ScreenView::default(), &after, "   "));
 }
+
+const COMMAND: &str = "/rename Fix the login of the office";
+
+#[test]
+fn a_command_counts_only_as_a_whole() {
+    let whole = screen(&["› /rename Fix the login of the office"], 0);
+    let its_end = screen(&["› x Fix the login of the office"], 0);
+    assert_eq!(times_command_shows(&whole, COMMAND), 1);
+    assert_eq!(times_command_shows(&its_end, COMMAND), 0);
+}
+
+#[test]
+fn a_command_that_wraps_over_many_narrow_rows_shows() {
+    let narrow = screen(
+        &[
+            "output",
+            "│› /rename│",
+            "│ Fix the │",
+            "│ login of│",
+            "│ the offi│",
+            "│ ce      │",
+        ],
+        5,
+    );
+    assert_eq!(times_command_shows(&narrow, COMMAND), 1);
+}
+
+#[test]
+fn an_empty_command_never_shows() {
+    assert_eq!(times_command_shows(&screen(&["› "], 0), " "), 0);
+}

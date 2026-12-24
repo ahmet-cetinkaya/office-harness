@@ -54,7 +54,7 @@ The repository flake has a development shell, not a package. So on NixOS you bui
 
 To update later:
 
-1. Stop your agents, and copy `~/.local/share/office-harness/office.db` to a safe place. The database upgrade cannot be undone.
+1. Stop your agents, and copy `~/.local/share/office-harness/private/office.db` to a safe place. The database upgrade cannot be undone.
 2. Run `git pull` in `~/src/office-harness`, then steps 1 and 2 again.
 3. Open the app. If it shows "The server has another version", choose "Restart server" and confirm.
 
@@ -87,7 +87,7 @@ The package puts `office-harness-desktop` and `office-harnessd` in `/usr/bin` an
 
 ## 2. Before the first start
 
-Install and sign in to each CLI that you want to run as an agent, in your own terminal: `claude`, `codex`, `gemini`, `agy`, or `opencode`. office-harness uses your login environment and your CLI configuration. It does not sign in for you and does not change CLI files.
+Install and sign in to each CLI that you want to run as an agent, in your own terminal: `claude`, `codex`, `gemini`, `agy`, `opencode`, or `pi`. office-harness uses your login environment and your CLI configuration. It does not sign in for you and does not change CLI files.
 
 ## 3. First start
 
@@ -103,7 +103,7 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 
 1. In the Office view, click the empty floor with the secondary button (or focus the floor and press the Menu key or Shift+F10) and choose "New agent". In an office that has agents already, open the Organization view and choose "New agent" there.
 2. Type a name.
-3. In "Command preset", choose the CLI: Claude Code, Codex, Antigravity CLI, OpenCode, or Custom (any command, for example `gemini`).
+3. In "Command preset", choose the CLI: Claude Code, Codex, Antigravity CLI, OpenCode, Pi, or Custom (any command, for example `gemini`).
 4. Type the working folder, an absolute path. Or choose a project, and leave the folder empty.
 5. Choose "Create agent".
 6. Select the agent, open its Details tab, and choose "Start agent".
@@ -129,8 +129,8 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 
 ## 7. If something goes wrong
 
-- **"The office server is not running".** Choose "Start server". If it does not start, read the last lines of `~/.local/share/office-harness/server.log`.
+- **"The office server is not running".** Choose "Start server". If it does not start, read the last lines of `~/.local/share/office-harness/private/server.log`.
 - **"The server has another version".** This happens after you install a new version while the old server runs. Choose "Restart server" and confirm. This stops the running agents.
-- **Before you install a new version,** copy `~/.local/share/office-harness/office.db`. The database upgrade cannot be undone.
+- **Before you install a new version,** copy `~/.local/share/office-harness/private/office.db`. The database upgrade cannot be undone.
 
 For more, see [Troubleshooting](operations.md#troubleshooting).

@@ -18,8 +18,9 @@
 Every form that sets the command of an agent or a template has the two fields: New agent, Add lead, Add member, Create CEO, the Settings tab of an agent, the template forms, and the CEO step of the setup. Custom has neither, because the office does not know the options of another program.
 
 - The fields show what the command holds. A pick writes the option into the arguments, "Program default" takes it out, and what you type in the arguments shows in the fields. [Supported CLIs](supported-clis.md#model-and-thinking-level) lists the options.
-- For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For another CLI, type the name.
-- The levels are those of the CLI. Not every model has each level. For Codex and OpenCode, the field offers only "Program default". Type a level in the arguments for Codex, or after the model name for OpenCode, as in `provider/model#high`.
+- For Claude Code, the Model list holds the names that the app knows, with the date of that list, and under "Used in this office" the other names in the commands of your agents and templates. For the other CLIs, the list is what the installed program offers, with its age. "Refresh" asks the program again. When there is no list, the list says why, for example that you are not signed in, and a typed name still works.
+- A model that only a project folder sets up is not in the list. Type its name. The line "<name> is not in the list." at the field is a hint, not an error.
+- The levels are those of the CLI. Not every model has each level. For Codex, they are the levels of the chosen model, from its list. OpenCode does not list its levels: type one after the model name, as in `provider/model#high`.
 - In the Settings tab, a change is used from the next start, also for a continued session. OpenCode uses it only for a new session. While the agent runs, both values show as text.
 
 ## The Office view
@@ -51,13 +52,14 @@ Select an agent and open the "Settings" tab of the agent region. The "Agent defi
 - **Command, working folder, and project.** These change only while the agent is not running. While the agent is starting, working, waiting for input, or asleep, they show as values that cannot change, with the reason "Stop the agent to change its command, folder, or project." If you have unsaved values when a lock arrives, they stay beside the field until you discard them. An agent with its own worktree keeps its working folder and project.
 - **Save.** "Save definition" sends only the fields that you changed. A save that breaks a rule changes nothing and names each field with the reason. A change that another window saved meanwhile shows "The definition changed in another window." and keeps your draft. The next start uses the new values.
 - **Sessions.** A session that started under another program or in another folder cannot be continued: the session list shows "Started with another command or folder; it cannot be continued." A resume or a wake then starts a new session.
+- **Session name.** "Rename" on the first line of the session list names the current session. Save an empty field to clear your name; until then no agent can replace it. The line shows "name not in the CLI" while the CLI does not show the name. A CEO or a team lead agent can name the sessions of the agents below it, and the action record keeps each old name.
 - **Action record.** Each kept save adds one "Changed the definition" entry that names the changed fields and never holds a command.
 
 The shapes of the request and the event are in [the definition protocol](../specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
 
 ## Keep a CEO awake
 
-Select a CEO and open the "Settings" tab of the agent region. The switch "Keep this CEO awake" is there, with its state as text ("On" or "Off") and one line that says what it does. No other agent has it. A change applies at once and is saved by the server. If the server cannot save it, the tab shows "The keep-awake switch was not saved." and the switch returns to its saved state.
+Select a CEO and open the "Settings" tab of the agent region. The switch "Keep this CEO awake" is there, with its state as text ("Off", or the state of the CEO, for example "awake") and one line that says what it does. No other agent has it. A change applies at once and is saved by the server. If the server cannot save it, the tab shows "The keep-awake switch was not saved." and the switch returns to its saved state.
 
 The Details tab of the CEO and its row in the "Organization" view show the state, for example "awake", "starting again in 30 seconds (short run 1 of 3)", "stopped by you", "waiting: on hold", or "stopped trying after 3 short runs". The text changes without a reload. See [Keep a CEO awake](agent-lifecycle.md#keep-a-ceo-awake) for the rules.
 
@@ -221,7 +223,7 @@ The shapes of the request and the event are in [the task protocol](../specs/chan
 
 To review what an agent did, choose "Files" in the header of the agent region. The view opens as a tab in the middle region, named "<agent name> files". The agent's terminal stays where it is, so you can watch the agent work and read its files at the same time. The tab stays bound to its agent when you select another agent. Choose "Files" again to show the same tab. It has a close control, and it closes when its agent is deleted or archived. The window does not keep it when the app closes.
 
-The view is read-only. It shows the folder the agent starts in (its working folder, its own worktree, or its project's folder). It has three parts:
+The view is read-only. It shows the folder the agent works in (its working folder, its own worktree, or its project's folder). When the project gets another folder while the agent runs, the view follows at the next start of the agent. It has three parts:
 
 - **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
 - **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes part opens on **Since last commit** each time. It updates by itself while it shows: it loads the list and the open diff again every 2 seconds, or less often when a load is slow, and it says "Updated" with the time and how often it updates. A hidden part or tab loads nothing.
@@ -266,10 +268,23 @@ Agents cannot read a tray or send references. The shapes of the request and the 
 
 ## The task board
 
-Open the "Tasks" view for the board of the office. It has four columns in a fixed order: To do, Doing, Blocked, and Done. A card has a title (at most 200 characters), a note (at most 8,192 characters), a status, and an optional project and assignee. The office keeps at most 200 cards.
+Open the "Tasks" view for the board of the office. It has four columns in a fixed order: To do, Doing, Blocked, and Done. A card has a title (at most 200 characters), a body (at most 8,192 characters), a status, and an optional project and assignee. The office keeps at most 200 cards.
 
-- Choose "New card" in a column to add a card. Open a card to read or edit it. Move a card by pointer drop, or with the keyboard to the previous column, the next column, or any column from the card's action list. Delete asks first.
-- The project choice of the panel also filters the board. A card with no project shows under "All projects".
-- Every card shows who changed it last, as text: you, an agent, or the office. A change shows in every open window within 2 seconds. A change that is based on an older version of a card is refused, and your typed text stays in the form.
-- Titles and notes show as plain text. Control characters show as visible symbols.
+- Choose "New card" at the top, or "Add a card" in a column, to add a card. Click a card to open it. Move a card by pointer drop, or with the keyboard to the previous column, the next column, or any column from the card's action list. Delete asks first, and names the comments and attached files that go with the card.
+- The project choice at the top filters the board and the other views that have it. A card with no project shows under "All projects".
+- Every card shows who changed it last, as text: you, an agent, or the office. A change shows in every open window within 2 seconds. A change that is based on an older version of a card is refused, and your typed text stays.
 - Deleting a project or an agent clears that link on its cards. The cards stay.
+
+**The panel of a card.** A card opens in a panel at the right of the board, in the place of the agent region, and the board stays in use. In a window that is less than 900 pixels wide it opens as a full page. From the top it shows the title, the status, the assignee, the project, and the times, then the comments, the description, the attachments, and the activity. You change each of them in its place.
+
+**The description.** Click it and write. It is saved when you go to another place in the window, with "Save", or with `Ctrl+Enter` (`Cmd+Enter` on macOS); "Undo changes" brings the kept text back. The top of the panel says whether your text is saved. The text is markdown: use the toolbar, its keys, or the list of blocks that opens when you type `/` at the start of a line. HTML shows as text, a picture in the text shows as its address, and a link opens in your browser. When someone else changed the card in the meantime, you choose which text stays. When you leave the card or close the app with text that is not saved, the app asks first.
+
+**Comments.** A comment has at most 4,000 characters, and a card at most 500 comments. Type `@` to name an agent. A mention sends nothing to the agent. You can edit and delete your own comments and delete a comment of an agent.
+
+**Attachments.** Add files with "Attach", by a drop, or by a paste. The board takes images (PNG, JPEG, GIF, WebP), PDF, zip, and text files (`.txt`, `.md`, `.log`, `.csv`, `.json`, `.yaml`, `.yml`, `.toml`, `.diff`, `.patch`). A file has at most 10 MB, a card at most 20 files, and the office at most 1 GB. Images and text show in the app; a PDF opens with the system program; "Save a copy" saves a PDF or a zip file. The office does not scan a file for secrets, and each CEO and team lead agent can read every attachment.
+
+**Activity.** The list shows what changed on the card, who did it, and when, newest first. "Show more" shows the older entries.
+
+**Keys.** On a card, the arrow keys, `Home`, and `End` move between cards, `Enter` opens the card, `F2` edits it, `Delete` deletes it, and `Alt+Left` and `Alt+Right` move it to the next column. In the panel of a card, `Alt+Page Up` and `Alt+Page Down` show the previous and the next card of the column, and `Escape` closes the panel.
+
+**What agents do.** A CEO or team lead agent works on the whole board. The agent that a card is assigned to can read that card, comment on it, and add and get attachments, whatever its role. An agent adds a file from the folder that it works in, which can be the folder of its project, and gets each copy in the folder `.office-attachments` there. When the office makes that folder, git does not list the copies. See [the agent API](agent-api.md).

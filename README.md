@@ -51,7 +51,7 @@
     <td width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png">
-        <img src="docs/images/tasks-light.png" alt="The Tasks view: a board with To do, Doing, Blocked, and Done columns.">
+        <img src="docs/images/tasks-light.png" alt="The Tasks view: a board with a column for each status, and one card open beside it with its comments and its description.">
       </picture>
       <p align="center">Tasks</p>
     </td>
@@ -69,7 +69,7 @@ There is no release yet. To get an installer for your OS, run the `release` work
 | macOS   | `.dmg` image            | Open it and move the app to the Applications folder |
 | Windows | `.exe` installer (NSIS) | Start the `.exe`                                    |
 
-The installers are not signed. macOS can refuse to open the app: open System Settings, go to Privacy & Security, and choose the option to open the app anyway. Windows SmartScreen can show "Windows protected your PC": choose "More info", then "Run anyway". The macOS and Windows installers have not been tested by hand yet.
+The installers are not signed. macOS can refuse to open the app: open System Settings, go to Privacy & Security, and choose the option to open the app anyway. Windows SmartScreen can show "Windows protected your PC": choose "More info", then "Run anyway". The macOS installer has not been tested by hand yet, and the Windows installer only once, in a virtual machine with an earlier build.
 
 For NixOS, for building the installers yourself, and for updates, see [Install](docs/install.md) and [Getting started on Linux](docs/getting-started-linux.md).
 

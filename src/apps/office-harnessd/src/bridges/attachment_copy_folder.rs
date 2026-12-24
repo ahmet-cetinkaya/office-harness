@@ -105,7 +105,6 @@ mod platform {
         let Err(cause) = named else {
             return Ok(());
         };
-        let _ = unlinkat(&folder, GITIGNORE_NAME, AtFlags::empty());
         let _ = unlinkat(working_folder, unfinished.as_str(), AtFlags::REMOVEDIR);
         match cause {
             // Another request made the copy folder in the meantime.
@@ -120,7 +119,8 @@ mod platform {
         Refused(&'static str),
     }
 
-    /// Fills the folder and gives it its name, never over anything.
+    /// Fills the folder and gives it its name, never over anything. When it
+    /// fails, it removes the `.gitignore` only if it made that file itself.
     fn finish(
         folder: &OwnedFd,
         working_folder: &File,
@@ -131,8 +131,22 @@ mod platform {
         if !guard.admits_open(folder.as_raw_fd(), working_folder.as_raw_fd()) {
             return Err(Unnamed::Refused(IN_DATA_FOLDER));
         }
-        write_gitignore(folder, after_step).map_err(|_| Unnamed::Refused(COPY_FOLDER_NOT_MADE))?;
+        let gitignore =
+            create_gitignore(folder).map_err(|_| Unnamed::Refused(COPY_FOLDER_NOT_MADE))?;
         after_step();
+        let named = write_text(gitignore)
+            .map_err(|_| Unnamed::Refused(COPY_FOLDER_NOT_MADE))
+            .and_then(|()| {
+                after_step();
+                give_name(working_folder, unfinished)
+            });
+        if named.is_err() {
+            let _ = unlinkat(folder, GITIGNORE_NAME, AtFlags::empty());
+        }
+        named
+    }
+
+    fn give_name(working_folder: &File, unfinished: &str) -> Result<(), Unnamed> {
         renameat_with(
             working_folder,
             unfinished,
@@ -146,14 +160,17 @@ mod platform {
         })
     }
 
-    fn write_gitignore(folder: &OwnedFd, after_step: &dyn Fn()) -> std::io::Result<()> {
-        let mut file = File::from(openat(
+    fn create_gitignore(folder: &OwnedFd) -> rustix::io::Result<File> {
+        openat(
             folder,
             GITIGNORE_NAME,
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             FILE_MODE,
-        )?);
-        after_step();
+        )
+        .map(File::from)
+    }
+
+    fn write_text(mut file: File) -> std::io::Result<()> {
         file.write_all(GITIGNORE_TEXT)?;
         file.sync_all()
     }
@@ -213,40 +230,53 @@ mod platform {
         let unfinished = working.join(unfinished_name());
         fs::create_dir(&unfinished).map_err(|_| COPY_FOLDER_NOT_MADE.to_owned())?;
         after_step();
-        let named = fill(&unfinished, working, guard, after_step).and_then(|()| {
-            after_step();
-            rename_to_new_name(&unfinished, path).map_err(|_| COPY_FOLDER_NOT_MADE.to_owned())
-        });
+        let named = finish(&unfinished, path, working, guard, after_step);
         after_step();
         if named.is_ok() {
             return Ok(());
         }
-        let _ = fs::remove_file(unfinished.join(GITIGNORE_NAME));
         let _ = fs::remove_dir(&unfinished);
         // Another request may have made the copy folder in the meantime.
         if is_missing(path) { named } else { Ok(()) }
     }
 
-    fn fill(
+    /// Fills the folder and gives it its name, never over anything. When it
+    /// fails, it removes the `.gitignore` only if it made that file itself.
+    fn finish(
         unfinished: &Path,
+        path: &Path,
         working: &Path,
         guard: &DataFolderGuard,
         after_step: &dyn Fn(),
     ) -> Result<(), String> {
-        let _held = open_folder(unfinished, COPY_FOLDER_NOT_MADE)?;
+        let held = open_folder(unfinished, COPY_FOLDER_NOT_MADE)?;
         if !guard.admits(unfinished, working) {
             return Err(IN_DATA_FOLDER.to_owned());
         }
-        write_gitignore(unfinished, after_step).map_err(|_| COPY_FOLDER_NOT_MADE.to_owned())
+        let gitignore =
+            create_gitignore(unfinished).map_err(|_| COPY_FOLDER_NOT_MADE.to_owned())?;
+        after_step();
+        let written = write_text(gitignore);
+        drop(held);
+        let named = written.and_then(|()| {
+            after_step();
+            rename_to_new_name(unfinished, path)
+        });
+        if named.is_err() {
+            let _ = fs::remove_file(unfinished.join(GITIGNORE_NAME));
+        }
+        named.map_err(|_| COPY_FOLDER_NOT_MADE.to_owned())
     }
 
-    fn write_gitignore(folder: &Path, after_step: &dyn Fn()) -> io::Result<()> {
-        let mut file = OpenOptions::new()
+    fn create_gitignore(folder: &Path) -> io::Result<File> {
+        OpenOptions::new()
             .write(true)
             .create_new(true)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(folder.join(GITIGNORE_NAME))?;
-        after_step();
+            .open(folder.join(GITIGNORE_NAME))
+    }
+
+    fn write_text(mut file: File) -> io::Result<()> {
         file.write_all(GITIGNORE_TEXT)?;
         file.sync_all()
     }

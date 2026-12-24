@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::common::models::{
-    CliVersion, SessionCommand, SessionNaming, SessionPlan, SignIn, StatusHookStyle,
+    CliVersion, RenameWay, SessionCommand, SessionNaming, SessionPlan, SignIn, StatusHookStyle,
     TrackedSession, TrackingRequest,
 };
 
@@ -92,6 +92,12 @@ pub trait CliAdapter: Send + Sync {
     /// default keeps the name in the office.
     fn session_naming(&self) -> SessionNaming {
         SessionNaming::OfficeOnly
+    }
+
+    /// How the CLI takes a new name while its session runs (0102 D5). The
+    /// default keeps the name in the office.
+    fn rename_way(&self) -> RenameWay {
+        RenameWay::OfficeOnly
     }
 
     /// How the office tells whether the CLI is signed in (0019). The

@@ -8,6 +8,7 @@ use agent_application::commands::create_project::CreateProjectHandler;
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::rename_project::RenameProjectHandler;
+use agent_application::commands::rename_session::{RenameSessionHandler, RenameSessionStores};
 use agent_application::commands::restore_system_prompt::RestoreSystemPromptHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_expert_mode::SetExpertModeHandler;
@@ -34,16 +35,19 @@ use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CeoGuideStore, CliAdapter, CliAdapters, Clock,
     DiffRequest, FailureReporter, FileView, FileViewError, FolderCheck, OfficeActionRecorder,
-    Presence, PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionPresence,
-    SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore, TerminalHost,
+    Presence, PresenceQuery, ProcessProbe, ProjectStore, SessionKeys, SessionNameStore,
+    SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore,
+    TerminalHost,
 };
-use agent_application::common::interfaces::{Briefings, SystemPromptWrite};
+use agent_application::common::interfaces::{Briefings, ModelListRunner, SystemPromptWrite};
+use agent_application::common::model_lists::ModelLists;
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, BriefingState, BriefingView, ChangeDelivery, ChangeList,
     CommitDetail, CommitPage, FileContent, FileDiff, FolderListing, OfficeActionEntry,
-    PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionProcess, StartTerminal,
-    StoredCeoGuide, StoredProcess,
+    PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionNameChange, SessionNameWrite,
+    SessionProcess, StartTerminal, StoredCeoGuide, StoredProcess, StoredSessionName,
 };
+use agent_application::common::models::{ListedModel, ModelListFailure, ModelListProgram};
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
@@ -357,6 +361,33 @@ impl AdditionsStore for FakeAdditions {
 /// The stored sessions; only an end of a running session reaches it.
 #[derive(Default)]
 struct FakeSessions;
+
+struct NoSessionNames;
+
+impl SessionNameStore for NoSessionNames {
+    fn name_of(&self, _run_id: SessionId) -> Result<Option<StoredSessionName>, PortError> {
+        never_called()
+    }
+
+    fn names_of_agent(
+        &self,
+        _agent_id: AgentId,
+    ) -> Result<std::collections::HashMap<SessionId, StoredSessionName>, PortError> {
+        Ok(std::collections::HashMap::new())
+    }
+
+    fn rename(
+        &self,
+        _run_id: SessionId,
+        _change: &SessionNameChange,
+    ) -> Result<SessionNameWrite, PortError> {
+        never_called()
+    }
+
+    fn mark_in_cli(&self, _run_id: SessionId, _shown: &str) -> Result<bool, PortError> {
+        never_called()
+    }
+}
 
 impl SessionStore for FakeSessions {
     fn insert(&self, _session: &agent_domain::entities::Session) -> Result<(), PortError> {
@@ -869,6 +900,33 @@ fn briefing_handler(stores: &FakeStores) -> GetBriefingHandler {
     clippy::too_many_lines,
     reason = "one struct literal wires every use case of the agent module"
 )]
+/// Lists one model for every program.
+struct OneModel;
+
+impl ModelListRunner for OneModel {
+    fn run(
+        &self,
+        _program: ModelListProgram,
+        _variables: &[(String, String)],
+    ) -> Result<Vec<ListedModel>, ModelListFailure> {
+        Ok(vec![ListedModel {
+            name: "m-1".to_owned(),
+            label: Some("M One".to_owned()),
+            levels: vec!["low".to_owned()],
+            default_level: Some("low".to_owned()),
+        }])
+    }
+}
+
+fn model_lists_of(stores: &FakeStores) -> ModelLists {
+    ModelLists::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.additions),
+        Arc::new(OneModel),
+        Arc::new(FixedClock),
+    )
+}
+
 fn cli_check_of(stores: &FakeStores) -> CliCheck {
     CliCheck::new(
         Arc::clone(&stores.adapters),
@@ -885,6 +943,22 @@ fn sessions_lister(stores: &FakeStores) -> ListSessionsHandler {
         Arc::clone(&stores.sessions),
         Arc::clone(&stores.adapters),
         Arc::clone(&stores.tasks),
+        Arc::new(NoSessionNames),
+    )
+}
+
+fn session_renamer(stores: &FakeStores, journal: &ActionJournal) -> RenameSessionHandler {
+    RenameSessionHandler::new(
+        RenameSessionStores {
+            agents: Arc::clone(&stores.agents_trait),
+            projects: Arc::clone(&stores.projects),
+            sessions: Arc::clone(&stores.sessions),
+            tasks: Arc::clone(&stores.tasks),
+            names: Arc::new(NoSessionNames),
+        },
+        Arc::clone(&stores.adapters),
+        journal.clone(),
+        unreplaced_texts(),
     )
 }
 
@@ -999,6 +1073,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         ceo_guide: guide_service(stores),
         list_sessions: sessions_lister(stores),
+        rename_session: session_renamer(stores, &journal),
         current_task: current_task_handler(stores),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
@@ -1016,6 +1091,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
         cli_check: cli_check_of(stores),
+        model_lists: model_lists_of(stores),
         set_setting: SetSettingHandler::new(Arc::clone(&stores.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&stores.settings)),
         worktree_info: WorktreeInfoHandler::new(Arc::clone(&stores.projects), None),
@@ -1379,6 +1455,25 @@ fn a_cli_check_without_a_command_or_with_an_empty_one_is_refused_as_invalid() {
         assert_eq!(failure_of(&handled).0, "invalid", "{fields}");
         assert_eq!(handled.events, []);
     }
+}
+
+#[test]
+fn a_model_list_answers_the_models_and_publishes_nothing() {
+    let (_agents, handlers) = single_agent_office();
+
+    let handled = handlers.handle(&request("agent.model_list", &json!({"preset": "codex"})));
+
+    assert_eq!(
+        handled.response,
+        Response::success(
+            1,
+            json!({
+                "models": [{"name": "m-1", "label": "M One", "levels": ["low"], "default_level": "low"}],
+                "read_at": 1_700_000_000_000_i64,
+            })
+        )
+    );
+    assert_eq!(handled.events, []);
 }
 
 #[test]
@@ -1788,6 +1883,34 @@ fn a_resume_request_with_another_field_is_refused_by_name() {
             "session_id is not a field of agent.resume".to_owned()
         )
     );
+}
+
+#[test]
+fn a_rename_without_a_name_field_or_with_another_field_is_refused_by_name() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+    let agent_id = agent_id.as_uuid_text();
+
+    for (body, reason) in [
+        (json!({ "agent_id": agent_id }), "name is required"),
+        (
+            json!({ "agent_id": agent_id, "name": 7 }),
+            "name must be text",
+        ),
+        (
+            json!({ "agent_id": agent_id, "name": "A", "session_id": "x" }),
+            "session_id is not a field of session.rename",
+        ),
+        (
+            json!({ "agent_id": agent_id, "name": null }),
+            "the agent has no session yet",
+        ),
+    ] {
+        let handled = handlers.handle(&request("session.rename", &body));
+
+        assert_eq!(failure_of(&handled), ("invalid", reason.to_owned()));
+    }
 }
 
 #[test]

@@ -19,6 +19,7 @@ Archived change specs merged here:
 - [0080-agent-private-files](../../changes/archive/0080-agent-private-files/SPEC.md) (modifies 0001/FR-009 only; its other entries are in [Private files out of the agents' reach](../agent-confinement/SPEC.md))
 - [0084-app-identifier](../../changes/archive/0084-app-identifier/SPEC.md)
 - [0085-friendlier-server-screens](../../changes/archive/0085-friendlier-server-screens/SPEC.md)
+- [0103-model-and-level](../../changes/archive/0103-model-and-level/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [New agent form](../agent-form/SPEC.md))
 
 ## How to read this file
 
@@ -37,7 +38,7 @@ Modified requirements:
 | 0001/FR-012 | 0044 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024, 0050, 0093 | Change 0001, Requirements |
 | 0001/FR-017 | 0003, 0007, 0008, 0036, 0038 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
-| 0001/FR-020 | 0024, 0053, 0057 | Change 0001, Requirements |
+| 0001/FR-020 | 0024, 0053, 0057, 0103 | Change 0001, Requirements |
 | 0061/FR-008 | 0090 | Change 0061, Requirements |
 | 0053/FR-001, 0053/SC-007 | 0072 | Change 0053, Requirements and Success criteria |
 
@@ -95,7 +96,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-017** (US1): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts: the shortcut that moves focus back to the panel, the agent shortcuts, and the switcher shortcut (A1). (modified by 0003, 0007, 0008, 0036, and 0038; the final text is under [Change 0008](../needs-you-queue/SPEC.md)) [Change 0007](../hold-and-limits/SPEC.md) added the office hold shortcut to this list (see its Deviations), and change 0008 added the jump shortcut.
 - **0001/FR-018** (US1): WHEN the user resizes the terminal view, THE SYSTEM SHALL resize the agent's terminal to the new size.
 - **0001/FR-019** (US1): WHEN the user detaches from a terminal or the desktop app closes, THE SYSTEM SHALL keep the agent running and keep recording its output.
-- **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run. (modified by 0024, 0053, and 0057)
+- **0001/FR-020** (US1, US2): THE SYSTEM SHALL start each agent CLI with the user's own home folder, login environment, and CLI configuration, changed only by that agent's office additions and, for `claude`, by the office settings file of 0024/FR-001, which only adds the status hooks, for `pi`, by the one environment value that turns on its status reports (0053/FR-005), and, for `codex`, by the status options of 0057/FR-001, which only add the status hooks and their trust for that run, and, for `opencode` with a model option in its command, by the environment value and the option of 0103/FR-009, which only set the model of that run and give it a server of its own. (modified by 0024, 0053, 0057, and 0103)
 - **0001/FR-021** (US2): THE SYSTEM SHALL NOT create, change, or delete any file in an agent CLI's configuration files or folders.
 - **0001/FR-022** (US2): THE SYSTEM SHALL keep each agent's office additions in office-harness's own configuration and show them, editable, in the agent's details.
 - **0001/FR-023** (US2): WHEN the user edits the office additions of a running agent, THE SYSTEM SHALL keep the running session on the previous values, apply the change at the next session start, and say so in the agent's details.
@@ -638,4 +639,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0084-app-identifier - 2026-12-20
 - 0085-friendlier-server-screens - 2026-12-20
 - 0093-question-on-screen - 2026-12-22 - modified 0001/FR-014; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
+- 0103-model-and-level - 2026-12-23 - modified 0001/FR-020; its own requirements are in [New agent form](../agent-form/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

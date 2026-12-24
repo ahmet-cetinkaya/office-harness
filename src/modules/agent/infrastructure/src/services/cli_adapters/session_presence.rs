@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
+use super::opencode_server::options_of;
 use super::pi_sessions;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -24,7 +25,7 @@ use crate::services::helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
-const PI_STEM: &str = "pi";
+pub(super) const PI_STEM: &str = "pi";
 const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const CLAUDE_CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
 const CLAUDE_FOLDER: &str = ".claude";
@@ -121,21 +122,34 @@ fn check_agy(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String>
 }
 
 fn check_claude(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
-    let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
-        .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
-        .ok_or_else(|| REASON_NO_HOME.to_owned())?;
-    let projects = config.join(CLAUDE_PROJECTS_FOLDER);
-    let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
-    let found = files_under(&projects, CLAUDE_DEPTH, deadline)?
-        .iter()
-        .any(|file| file_name(file) == Some(transcript.as_str()));
-    found_or(found, || {
+    let projects = claude_projects_folder(query)?;
+    let transcript = claude_transcript(query, &projects, deadline)?;
+    found_or(transcript.is_some(), || {
         format!(
             "no transcript of session {} in {}",
             query.cli_session_id,
             projects.display()
         )
     })
+}
+
+pub(super) fn claude_projects_folder(query: &PresenceQuery<'_>) -> Result<PathBuf, String> {
+    let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
+        .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
+        .ok_or_else(|| REASON_NO_HOME.to_owned())?;
+    Ok(config.join(CLAUDE_PROJECTS_FOLDER))
+}
+
+/// The transcript of the session, or `None` when `projects` holds none.
+pub(super) fn claude_transcript(
+    query: &PresenceQuery<'_>,
+    projects: &Path,
+    deadline: Instant,
+) -> Result<Option<PathBuf>, String> {
+    let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
+    Ok(files_under(projects, CLAUDE_DEPTH, deadline)?
+        .into_iter()
+        .find(|file| file_name(file) == Some(transcript.as_str())))
 }
 
 fn check_codex(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
@@ -197,7 +211,10 @@ impl CliSessionPresence {
         let mut command = self.helpers.command(query.program)?;
         command
             .args(["session", "export"])
-            .args(opencode_global_arguments(query.fixed_arguments))
+            .args(opencode_global_arguments(
+                query.fixed_arguments,
+                query.flags,
+            ))
             .arg(query.cli_session_id)
             .current_dir(query.working_folder)
             .env_clear()
@@ -228,21 +245,29 @@ impl CliSessionPresence {
     }
 }
 
-/// The options that choose which `opencode` server answers, as the agent's
-/// command gave them. Both are global options, so the CLI accepts them after
-/// the subcommand.
-pub(super) fn opencode_global_arguments(fixed_arguments: &[String]) -> Vec<&str> {
+/// The options that choose which `opencode` server answers a helper command:
+/// the server that the agent's command or additions name, else one of the
+/// command's own, so that it runs inside the office's hiding (0080/FR-010).
+/// Both are global options, so the CLI accepts them after the subcommand.
+pub(super) fn opencode_global_arguments<'a>(
+    fixed_arguments: &'a [String],
+    flags: &'a [String],
+) -> Vec<&'a str> {
     let mut selected = Vec::new();
-    let mut arguments = fixed_arguments.iter().map(String::as_str);
+    let mut arguments = options_of(fixed_arguments)
+        .iter()
+        .chain(options_of(flags))
+        .map(String::as_str);
     while let Some(argument) = arguments.next() {
-        if argument == OPENCODE_STANDALONE_FLAG {
-            selected.push(argument);
-        } else if argument == OPENCODE_SERVER_FLAG {
+        if argument == OPENCODE_SERVER_FLAG {
             selected.push(argument);
             selected.extend(arguments.next());
         } else if argument.starts_with("--server=") {
             selected.push(argument);
         }
+    }
+    if selected.is_empty() {
+        selected.push(OPENCODE_STANDALONE_FLAG);
     }
     selected
 }

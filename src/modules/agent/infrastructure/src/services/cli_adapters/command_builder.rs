@@ -27,6 +27,7 @@ pub fn new_session_command(
 pub fn continue_command(plan: &SessionPlan<'_>, own_arguments: &[&str]) -> SessionCommand {
     SessionCommand {
         arguments: base_arguments(plan, own_arguments),
+        names_session: plan.session_name.is_some(),
         ..SessionCommand::default()
     }
 }

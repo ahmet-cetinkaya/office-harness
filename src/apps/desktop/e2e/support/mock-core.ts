@@ -284,6 +284,21 @@ export interface WaitingReason {
   stage?: string;
 }
 
+/** The answer of one program; a held one waits for `modelLists.release`. */
+export interface ModelListSeed {
+  models?: {
+    name: string;
+    label?: string;
+    levels?: string[];
+    default_level?: string;
+  }[];
+  read_at?: number;
+  failure?: string;
+  isHeld?: boolean;
+  /** The office refuses the request, as without a connection. */
+  isOfficeGone?: boolean;
+}
+
 export interface OfficeSeed {
   /** The cards of the board, in board order. None when left out (0027). */
   board?: BoardCardSeed[];
@@ -472,6 +487,8 @@ export interface MockCoreOptions {
   setupState?: string;
   /** What `agent.cli_check` answers (0078); signed in when left out. */
   cliCheck?: { outcome: string; reason?: string };
+  /** What each preset answers to `agent.model_list` (0103). */
+  modelLists?: Record<string, ModelListSeed>;
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -698,6 +715,13 @@ declare global {
         setCliCheck(check: { outcome: string; reason?: string }): void;
         /** The next request of this kind is refused with the message. */
         refuseNext(kind: string, message: string): void;
+      };
+      /** The faked model lists of 0103. */
+      modelLists: {
+        /** The program of the preset answers this from now on. */
+        set(preset: string, answer: ModelListSeed): void;
+        /** Every held answer arrives. */
+        release(): void;
       };
       /** The faked references queue of 0091. */
       references: {
@@ -1858,6 +1882,10 @@ export async function installMockCore(
       if (unknown !== undefined)
         refuse("invalid", `setup_state: "${unknown}" is not a setup value`);
     };
+    const heldLists: (() => void)[] = [];
+    const modelLists = { ...mock.modelLists };
+    const modelListOf = (preset: string): ModelListSeed =>
+      modelLists[preset] ?? { failure: "not_found" };
     const setupRefusals = new Map<string, string>();
 
     const startSession = (agent: Agent, continuedFrom: string | null) => {
@@ -4201,6 +4229,7 @@ export async function installMockCore(
       scheduled_directive: "scheduled directive",
       briefing_update: "briefing update",
       references: "references",
+      session_rename: "session name",
     };
     const WAITING_AGE_MS = 60_000;
     const SCHEDULE_SHORT_ID_LENGTH = 8;
@@ -5447,6 +5476,40 @@ export async function installMockCore(
           changeSystemPrompt(agent.id, { isExpertMode: fields.is_on === true });
           return systemPromptOf(agent);
         }
+        case "session.rename": {
+          const agent = findAgent(fields.agent_id);
+          const current = office.sessions[agent.id]?.[0];
+          if (current === undefined) {
+            return refuse("invalid", "the agent has no session yet");
+          }
+          const name =
+            typeof fields.name === "string"
+              ? withPlaceholders(fields.name)
+              : null;
+          if (name !== null && name !== name.trim()) {
+            return refuse("invalid", "name must not start or end with a space");
+          }
+          const before = current.session_name;
+          if (name === null) {
+            delete current.session_name;
+            delete current.name_in_cli;
+          } else {
+            current.session_name = name;
+            current.name_in_cli = false;
+          }
+          record(
+            agent.id,
+            "session_rename",
+            "user",
+            `from ${before ?? "none"} to ${name ?? "none"}`,
+          );
+          return {
+            agent_id: agent.id,
+            session_name: name,
+            cli: "office_only",
+            reason: "the agent does not run",
+          };
+        }
         case "session.list":
           return sessionsWithOrigin(String(fields.agent_id));
         case "notification.list": {
@@ -5754,6 +5817,15 @@ export async function installMockCore(
             program: String(fields.command).split(" ")[0],
             ...(mock.cliCheck ?? { outcome: "signed_in" }),
           };
+        case "agent.model_list": {
+          const { isHeld, isOfficeGone, ...answer } = modelListOf(
+            String(fields.preset),
+          );
+          if (isHeld)
+            await new Promise<void>((resolve) => heldLists.push(resolve));
+          if (isOfficeGone) refuse("not_connected", "not connected");
+          return answer;
+        }
         case "ceo_guide.get":
           if (mock.ceoGuide?.getFailure !== undefined) {
             throw mock.ceoGuide.getFailure;
@@ -7054,6 +7126,14 @@ export async function installMockCore(
           },
           refuseNext: (kind: string, message: string) => {
             setupRefusals.set(kind, message);
+          },
+        },
+        modelLists: {
+          set: (preset: string, answer: ModelListSeed) => {
+            modelLists[preset] = answer;
+          },
+          release: () => {
+            for (const resolve of heldLists.splice(0)) resolve();
           },
         },
         pushNotificationTap: (agentId: string) => {

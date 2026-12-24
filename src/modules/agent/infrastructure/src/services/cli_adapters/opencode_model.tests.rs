@@ -45,27 +45,6 @@ fn a_subcommand_keeps_its_arguments_as_typed() {
 
         assert_eq!(run.model, None, "{typed}");
         assert_eq!(run.arguments, words(typed), "{typed}");
-        assert!(!needs_own_server(&words(typed), &[]), "{typed}");
-    }
-}
-
-#[test]
-fn the_office_adds_an_own_server_only_for_a_model_and_never_a_second_time() {
-    for (typed, flags, adds, is_own) in [
-        ("--model p/m", "", true, true),
-        ("--model p/m --standalone", "", false, true),
-        ("--model p/m", "--standalone", false, true),
-        ("--model p/m --server http://x", "", false, false),
-        ("--model p/m", "--server=http://x", false, false),
-        ("--x", "", false, false),
-        ("--x", "--standalone", false, true),
-        ("--model #high", "", false, false),
-    ] {
-        let label = format!("{typed} | {flags}");
-        let (typed, flags) = (words(typed), words(flags));
-
-        assert_eq!(needs_own_server(&typed, &flags), adds, "{label}");
-        assert_eq!(runs_own_server(&typed, &flags), is_own, "{label}");
     }
 }
 

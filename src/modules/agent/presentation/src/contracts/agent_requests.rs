@@ -7,6 +7,7 @@ use agent_application::commands::create_agent::OwnWorktree;
 use agent_application::commands::delete_agent::DeleteWorktrees;
 use agent_application::commands::sleep_agent::SleepReason;
 use agent_application::common::additions_input::AdditionsInput;
+use agent_application::common::models::ModelListProgram;
 use agent_domain::entities::DefinitionChange;
 use agent_domain::value_objects::ProjectId;
 use kernel::AgentId;
@@ -237,6 +238,32 @@ impl ResumeAgentRequest {
     }
 }
 
+/// `session.rename`: the agent whose current session gets the name. A `null`
+/// clears the name; a request without the field is a mistake and clears
+/// nothing.
+#[derive(Debug)]
+pub struct RenameSessionRequest {
+    pub agent_id: String,
+    pub name: Option<String>,
+}
+
+impl RenameSessionRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("session.rename", &["agent_id", "name"])?;
+        let agent_id = fields.required_text("agent_id")?;
+        if !body.contains_key("name") {
+            return Err("name is required".to_owned());
+        }
+        Ok(Self {
+            agent_id,
+            name: fields.optional_text("name")?,
+        })
+    }
+}
+
 /// `agent.wake`: the agent to wake. Only the office sends `continue_only`
 /// (never a new session) and the `detail` that the record keeps (0059).
 #[derive(Debug)]
@@ -414,6 +441,33 @@ impl CliCheckRequest {
     pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
         Ok(Self {
             command: Fields(body).required_text("command")?,
+        })
+    }
+}
+
+/// `agent.model_list` (0103). The preset only picks one of the fixed list
+/// commands.
+#[derive(Debug)]
+pub struct ModelListRequest {
+    pub program: ModelListProgram,
+    /// The agent whose saved variables the program gets.
+    pub agent_id: Option<String>,
+    /// Asks the program also when a fresh list is known.
+    pub is_refresh: bool,
+}
+
+impl ModelListRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than("agent.model_list", &["preset", "agent_id", "refresh"])?;
+        let program = ModelListProgram::of_preset(&fields.required_text("preset")?)
+            .ok_or("preset must be codex, antigravity, opencode, or pi")?;
+        Ok(Self {
+            program,
+            agent_id: fields.optional_text("agent_id")?,
+            is_refresh: fields.optional_bool("refresh")?.unwrap_or(false),
         })
     }
 }

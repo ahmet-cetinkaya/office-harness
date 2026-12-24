@@ -70,6 +70,9 @@ pub enum NotHiddenReason {
     Windows,
     /// The hiding of this system is switched off (macOS, A9).
     SystemCannot,
+    /// The command of the agent lets a server outside the session do its
+    /// work.
+    WorksOutsideSession,
 }
 
 impl NotHiddenReason {
@@ -81,6 +84,7 @@ impl NotHiddenReason {
             Self::MoveNotFinished => "the move did not finish",
             Self::CheckTimedOut => "the check timed out",
             Self::Windows => "Windows does not offer this yet",
+            Self::WorksOutsideSession => "the command of an agent works outside its session",
         }
     }
 
@@ -93,6 +97,7 @@ impl NotHiddenReason {
             Self::CheckTimedOut => "check-timed-out",
             Self::Windows => "windows",
             Self::SystemCannot => "switched-off",
+            Self::WorksOutsideSession => "works-outside-session",
         }
     }
 }
@@ -102,6 +107,17 @@ impl NotHiddenReason {
 pub enum Protection {
     Hidden,
     NotHidden(NotHiddenReason),
+}
+
+/// What the office says of a session: it does not call one hidden whose work a
+/// server outside it can do (0080/FR-005).
+fn claimed_protection(protection: Protection, works_outside_session: bool) -> Protection {
+    match protection {
+        Protection::Hidden if works_outside_session => {
+            Protection::NotHidden(NotHiddenReason::WorksOutsideSession)
+        }
+        other => other,
+    }
 }
 
 /// The program and arguments that start a session, and how the server
@@ -375,14 +391,25 @@ impl SessionConfinement {
     /// the started session got; keeps it and records a session that is not
     /// hidden. A session is hidden only when its own first process said
     /// `started` (N2).
-    pub fn started(self: &Arc<Self>, agent_id: AgentId, launch: ConfinedLaunch) {
+    pub fn started(
+        self: &Arc<Self>,
+        agent_id: AgentId,
+        launch: ConfinedLaunch,
+        works_outside_session: bool,
+    ) {
         let root = self.runtime.process_id(agent_id);
         let confinement = Arc::clone(self);
         let spawned = thread::Builder::new()
             .name("session-confinement".to_owned())
             .spawn(move || {
                 let (protection, late_pid_file) = protection_of(launch.outcome, root);
-                confinement.keep(agent_id, root, protection, late_pid_file);
+                // A session that is hidden itself ends as one, whatever the
+                // office may claim for it.
+                if protection == Protection::Hidden {
+                    confinement.runtime.ask_child_alone_to_end(agent_id);
+                }
+                let claimed = claimed_protection(protection, works_outside_session);
+                confinement.keep(agent_id, root, claimed, late_pid_file);
             });
         if let Err(error) = spawned {
             self.log.error(&format!(
@@ -404,9 +431,8 @@ impl SessionConfinement {
         protection: Protection,
         late_pid_file: Option<PathBuf>,
     ) {
-        match &protection {
-            Protection::Hidden => self.runtime.ask_child_alone_to_end(agent_id),
-            Protection::NotHidden(reason) => self.record_not_hidden(agent_id, reason),
+        if let Protection::NotHidden(reason) = &protection {
+            self.record_not_hidden(agent_id, reason);
         }
         self.locked().insert(
             agent_id,

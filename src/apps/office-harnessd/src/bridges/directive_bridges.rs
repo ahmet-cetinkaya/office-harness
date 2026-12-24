@@ -30,7 +30,9 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId};
 use sha2::{Digest, Sha256};
 use terminal_application::common::interfaces::TerminalRuntime;
-use terminal_domain::services::{QuestionMarkers, shows_open_question_with, shows_typed_text};
+use terminal_domain::services::{
+    OpencodeStartScreen, QuestionMarkers, shows_open_question_with, shows_typed_text,
+};
 use terminal_domain::value_objects::ScreenView;
 
 use super::answer_outcomes::typed_line_of;
@@ -53,6 +55,10 @@ pub fn question_markers(command: &AgentCommand) -> QuestionMarkers {
         QuestionMarkers::Standard
     }
 }
+
+/// The program stem of the CLI whose start screen the office reads before it
+/// types.
+const OPENCODE_PROGRAM: &str = "opencode";
 
 /// The longest text the journal keeps: the directive bound itself, so the
 /// journal never holds more than a directive may carry.
@@ -213,6 +219,26 @@ impl DirectiveTargetBridge {
             .screen(agent_id)
             .is_some_and(|screen| !shows_open_question_with(&screen, markers))
     }
+
+    /// True while an agent of kind `opencode` has not settled on its model: a
+    /// text typed before that goes to a model the person did not choose. The
+    /// start screen shows the default of the program just before the chosen
+    /// model, so a named model counts only after a quiet period.
+    fn still_picks_its_model(&self, agent_id: AgentId) -> bool {
+        match self
+            .runtime
+            .screen(agent_id)
+            .as_ref()
+            .map(OpencodeStartScreen::read)
+        {
+            Some(OpencodeStartScreen::Loading) => true,
+            Some(OpencodeStartScreen::NamesAModel) => self
+                .runtime
+                .quiet_for(agent_id)
+                .is_some_and(|quiet| quiet < self.hooks.quiet_period()),
+            Some(OpencodeStartScreen::Left) | None => false,
+        }
+    }
 }
 
 impl DirectiveTarget for DirectiveTargetBridge {
@@ -330,16 +356,11 @@ impl DirectiveTargetBridge {
             .map_err(|error| error.to_string())
     }
 
-    /// The question markers of the agent's command, or the standard ones for
-    /// a missing agent.
-    fn question_markers_of(&self, agent_id: AgentId) -> Result<QuestionMarkers, String> {
-        Ok(self
-            .agents
+    fn command_of(&self, agent_id: AgentId) -> Result<Option<AgentCommand>, String> {
+        self.agents
             .find(agent_id)
-            .map_err(|error| error.to_string())?
-            .map_or(QuestionMarkers::Standard, |agent| {
-                question_markers(&agent.command)
-            }))
+            .map(|found| found.map(|agent| agent.command))
+            .map_err(|error| error.to_string())
     }
 
     /// The target keeps its entries while it shows `interrupted` or a bulk
@@ -401,12 +422,18 @@ impl DirectiveTargetBridge {
         }
         // A Pi question that no person has answered holds the target as a
         // question on the screen, also after it left the screen (0053 D9).
-        let markers = self.question_markers_of(agent_id)?;
+        let command = self.command_of(agent_id)?;
+        let markers = command
+            .as_ref()
+            .map_or(QuestionMarkers::Standard, question_markers);
         self.hooks.release_hold_of_lost_report(agent_id, || {
             self.screen_is_clear(agent_id, QuestionMarkers::Pi)
         });
         if self.hooks.question_hold_open(agent_id) || !self.screen_is_clear(agent_id, markers) {
             return Ok(WaitCause::QuestionOnScreen);
+        }
+        if command.as_ref().is_some_and(is_opencode) && self.still_picks_its_model(agent_id) {
+            return Ok(not_running(Some(AgentStatus::Starting), keeps));
         }
         Ok(match self.hooks.typing_block(agent_id) {
             Some(TypingBlock::PermissionAsk) => WaitCause::PermissionAskOpen,
@@ -414,6 +441,10 @@ impl DirectiveTargetBridge {
             None => WaitCause::Ready,
         })
     }
+}
+
+fn is_opencode(command: &AgentCommand) -> bool {
+    command_program_stem(command).as_deref() == Some(OPENCODE_PROGRAM)
 }
 
 /// The cause for a status that takes no input and is not a turn. A session
@@ -782,10 +813,10 @@ impl DirectiveJournal for DirectiveJournalBridge {
             self.record_scheduled(schedule, entry.target, &entry.text, &failure);
             return;
         }
-        let action = if entry.origin.report_text().is_some() {
-            AgentAction::Report
-        } else {
-            AgentAction::Directive
+        let action = match &entry.origin {
+            Origin::Report { .. } | Origin::EndNotice { .. } => AgentAction::Report,
+            Origin::SessionRename(_) => AgentAction::SessionRename,
+            _ => AgentAction::Directive,
         };
         let text = entry.origin.report_text().unwrap_or(&entry.text);
         let journaled = refused_attempt(&failure, Some(text));
@@ -841,7 +872,10 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             Actor::User | Actor::Office | Actor::Schedule(_) => None,
         },
         (
-            Origin::Directive | Origin::TaskDirective(_) | Origin::Report { .. },
+            Origin::Directive
+            | Origin::TaskDirective(_)
+            | Origin::Report { .. }
+            | Origin::SessionRename(_),
             Sender::Agent(sender),
         ) => Some(sender),
         (
@@ -854,7 +888,8 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::References
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
-            | Origin::BriefingUpdate,
+            | Origin::BriefingUpdate
+            | Origin::SessionRename(_),
             _,
         ) => None,
     }
@@ -945,6 +980,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::References => REFERENCES_LABEL.to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
+        Origin::SessionRename(_) => "name command".to_owned(),
     }
 }
 

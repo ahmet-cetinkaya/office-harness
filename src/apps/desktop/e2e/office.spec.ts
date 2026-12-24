@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, Session } from "../src/modules/agent/models/agent";
+import { tabTo } from "./support/keyboard";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
 import {
@@ -98,20 +99,9 @@ test("an agent is created and started from the keyboard alone", async ({
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
-  // Past the command preset.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await tabTo(page, page.getByLabel("Working folder", { exact: true }));
   await page.keyboard.type("/work/ada");
-  // Past the choose-folder button of the working folder.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  // Past the persona field.
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Create agent" }),
-  ).toBeFocused();
+  await tabTo(page, page.getByRole("button", { name: "Create agent" }));
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("dialog")).toHaveCount(0);

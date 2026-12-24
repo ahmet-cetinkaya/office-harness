@@ -102,6 +102,17 @@ pub fn system_prompt_changed_event(agent_id: AgentId) -> Event {
     fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
     Event::new("agent.system_prompt.changed", fields)
 }
+
+/// `agent.session_names.changed`: the names of sessions of the agent changed
+/// outside a rename, so each window reads its session list again (0102/FR-008).
+/// It carries no name.
+#[must_use]
+pub fn session_names_changed_event(agent_id: AgentId) -> Event {
+    let mut fields = Map::new();
+    fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
+    Event::new("agent.session_names.changed", fields)
+}
+
 /// `setup.changed`: every window, the one that wrote the state included,
 /// learns the state word and the step of the first-run setup (0078 D2). The
 /// step is null while the setup is not started.

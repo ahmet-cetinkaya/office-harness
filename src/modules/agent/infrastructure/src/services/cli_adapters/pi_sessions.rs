@@ -51,7 +51,7 @@ pub(super) type Now<'a> = &'a dyn Fn() -> Instant;
 type Outcome<T> = Result<T, String>;
 
 /// The query with its own copy of every value, so a thread can keep it.
-struct OwnedQuery {
+pub(super) struct OwnedQuery {
     program: String,
     fixed_arguments: Vec<String>,
     flags: Vec<String>,
@@ -61,7 +61,7 @@ struct OwnedQuery {
 }
 
 impl OwnedQuery {
-    fn of(query: &PresenceQuery<'_>) -> Self {
+    pub(super) fn of(query: &PresenceQuery<'_>) -> Self {
         Self {
             program: query.program.to_owned(),
             fixed_arguments: query.fixed_arguments.to_vec(),
@@ -72,7 +72,7 @@ impl OwnedQuery {
         }
     }
 
-    fn as_query(&self) -> PresenceQuery<'_> {
+    pub(super) fn as_query(&self) -> PresenceQuery<'_> {
         PresenceQuery {
             program: &self.program,
             fixed_arguments: &self.fixed_arguments,
@@ -98,13 +98,13 @@ pub(super) fn check_within(query: &PresenceQuery<'_>, deadline: Instant) -> Pres
 
 /// The answer of `job`, or `None` when it has none by `deadline` (or no
 /// thread could start for it).
-fn within<T: Send + 'static>(
+pub(super) fn within<T: Send + 'static>(
     deadline: Instant,
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {
     let (sender, receiver) = mpsc::channel();
     thread::Builder::new()
-        .name("pi-session-presence".to_owned())
+        .name("cli-session-files".to_owned())
         .spawn(move || {
             // The receiver is gone after the deadline; nobody wants the answer.
             let _ = sender.send(job());
@@ -127,6 +127,36 @@ fn look_for_session(
     deadline: Instant,
     now: Now<'_>,
 ) -> Outcome<Presence> {
+    Ok(match find_session(query, deadline, now)? {
+        Found::Stored(_) => Presence::Present,
+        Found::NoFolder => Presence::Missing(REASON_NO_FOLDER.to_owned()),
+        Found::NotStored => Presence::Missing(format!(
+            "pi no longer stores session {} for this folder",
+            query.cli_session_id
+        )),
+    })
+}
+
+/// Where the session is stored.
+enum Found {
+    Stored(PathBuf),
+    /// The folder of the sessions does not exist.
+    NoFolder,
+    NotStored,
+}
+
+/// The file of the session, or `None` when `pi` stores none.
+pub(super) fn session_file(
+    query: &PresenceQuery<'_>,
+    deadline: Instant,
+) -> Outcome<Option<PathBuf>> {
+    Ok(match find_session(query, deadline, &Instant::now)? {
+        Found::Stored(file) => Some(file),
+        Found::NoFolder | Found::NotStored => None,
+    })
+}
+
+fn find_session(query: &PresenceQuery<'_>, deadline: Instant, now: Now<'_>) -> Outcome<Found> {
     let working_folder = physical_folder(query.working_folder)?;
     let arguments: Vec<&str> = query
         .fixed_arguments
@@ -145,7 +175,7 @@ fn look_for_session(
     let stored = match list_session_files(&sessions, deadline, now) {
         Ok(files) => files,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(Presence::Missing(REASON_NO_FOLDER.to_owned()));
+            return Ok(Found::NoFolder);
         }
         Err(error) => return Err(format!("{} cannot be listed: {error}", sessions.display())),
     };
@@ -157,13 +187,7 @@ fn look_for_session(
             Some(&working_folder)
         },
     };
-    if holds_session(&stored, &wanted, deadline, now)? {
-        return Ok(Presence::Present);
-    }
-    Ok(Presence::Missing(format!(
-        "pi no longer stores session {} for this folder",
-        query.cli_session_id
-    )))
+    Ok(stored_file_of(&stored, &wanted, deadline, now)?.map_or(Found::NotStored, Found::Stored))
 }
 
 /// Where `pi` keeps its data for one launch.
@@ -421,7 +445,7 @@ fn unreadable(file: &Path, error: &dyn std::fmt::Display) -> String {
 }
 
 /// The `*.jsonl` files of the folder, those named `..._<id>.jsonl` placed
-/// first by `holds_session`.
+/// first by `stored_file_of`.
 fn list_session_files(folder: &Path, deadline: Instant, now: Now<'_>) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(folder)? {
@@ -449,14 +473,14 @@ struct StoredSession<'a> {
     working_folder: Option<&'a Path>,
 }
 
-/// Whether a stored session matches. No match and a first line that could
+/// The stored session that matches. No match and a first line that could
 /// not be read is a reason not to tell.
-fn holds_session(
+fn stored_file_of(
     files: &[PathBuf],
     wanted: &StoredSession<'_>,
     deadline: Instant,
     now: Now<'_>,
-) -> Outcome<bool> {
+) -> Outcome<Option<PathBuf>> {
     let id_suffix = format!("_{}{SESSION_EXTENSION}", wanted.id);
     let named_for_id = |file: &&PathBuf| {
         file.file_name()
@@ -469,7 +493,7 @@ fn holds_session(
             return Err(REASON_TIMED_OUT.to_owned());
         }
         match read_header(file) {
-            Ok(Some(header)) if header.is_of(wanted) => return Ok(true),
+            Ok(Some(header)) if header.is_of(wanted) => return Ok(Some(file.clone())),
             Ok(_) => {}
             Err(_) => first_line_unreadable = true,
         }
@@ -477,7 +501,7 @@ fn holds_session(
     if first_line_unreadable {
         return Err(REASON_FIRST_LINE_UNREADABLE.to_owned());
     }
-    Ok(false)
+    Ok(None)
 }
 
 struct Header {

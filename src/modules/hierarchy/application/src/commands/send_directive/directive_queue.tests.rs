@@ -599,6 +599,51 @@ fn a_push_at_head_writes_the_head_insert_so_the_store_keeps_its_place() {
     assert_eq!(id_of(&queue, 0), head_id);
 }
 
+fn briefing_update(accepted_at: Timestamp) -> WaitingDirective {
+    WaitingDirective::for_test(
+        Sender::Office,
+        target(),
+        "briefing",
+        accepted_at,
+        Origin::BriefingUpdate,
+    )
+}
+
+fn task_directive(accepted_at: Timestamp) -> WaitingDirective {
+    WaitingDirective::for_test(
+        Sender::Agent(AgentId::from_u128(1)),
+        target(),
+        "task",
+        accepted_at,
+        Origin::TaskDirective(QueuedTask {
+            task_id: "T-1".to_owned(),
+            name: "fix login".to_owned(),
+            delivery_id: "delivery-1".to_owned(),
+        }),
+    )
+}
+
+#[test]
+fn a_task_goes_before_the_briefing_only_when_it_waits_right_behind_it() {
+    let start = at(Duration::ZERO);
+    let queue = new_queue();
+    queue.push(briefing_update(start));
+    assert!(!queue.put_task_before_briefing(target()));
+    queue.push(task_directive(start));
+
+    assert!(queue.put_task_before_briefing(target()));
+
+    assert_eq!(texts_of(&queue.waiting_of(target())), ["task", "briefing"]);
+    assert!(!queue.put_task_before_briefing(target()));
+
+    let with_plain_between = new_queue();
+    with_plain_between.push(briefing_update(start));
+    with_plain_between.push(waiting("plain", start));
+    with_plain_between.push(task_directive(start));
+
+    assert!(!with_plain_between.put_task_before_briefing(target()));
+}
+
 #[test]
 fn a_push_writes_the_insert_in_queue_order_before_the_entry_waits() {
     let (queue, store, _) = queue_with_fakes();

@@ -214,6 +214,9 @@ const TERMINAL_TEXT = [
   "",
 ].join("\r\n");
 
+/** The card that the picture of the Tasks view shows open. */
+export const OPEN_CARD_TITLE = "Checkout in three steps";
+
 export const DEMO_OFFICE: OfficeSeed = {
   agents: AGENTS,
   projects: PROJECTS,
@@ -223,10 +226,43 @@ export const DEMO_OFFICE: OfficeSeed = {
   snapshots: { [ID.ivy]: TERMINAL_TEXT },
   board: [
     {
-      title: "Checkout in three steps",
+      title: OPEN_CARD_TITLE,
+      note: "Split the checkout into **cart**, **address**, and **payment**.\n\n- Show the cart step first\n- Keep the address when the person goes back\n- Show the total on each step",
       status: "doing",
       projectId: "project-shop",
       assigneeId: ID.ivy,
+      createdAt: minutesAgo(26 * 60),
+      changedAt: minutesAgo(8),
+      comments: [
+        {
+          text: "The payment step sends the order once. The tests pass.",
+          authorId: ID.ivy,
+          authorName: "Ivy",
+          createdAt: minutesAgo(14),
+        },
+        {
+          text: "Good. Show the total on each step too.",
+          createdAt: minutesAgo(8),
+        },
+      ],
+      activity: [
+        { kind: "created", at: minutesAgo(26 * 60) },
+        {
+          kind: "status",
+          oldValue: "todo",
+          newValue: "doing",
+          actorName: "Ivy",
+          at: minutesAgo(40),
+        },
+      ],
+      attachments: [
+        {
+          name: "checkout-steps.md",
+          text: "# Checkout steps\n\n1. Cart\n2. Address\n3. Payment\n",
+          authorName: "Ivy",
+          createdAt: minutesAgo(15),
+        },
+      ],
     },
     {
       title: "Cart total rounding",
