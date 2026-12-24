@@ -58,7 +58,7 @@ cat | bash -c '
 line=""
 draw() { [ -e "$records/blind" ] || printf "\r\033[J> %s" "$line"; printf "%s" "$line" > "$records/line"; }
 draw
-while IFS= read -r -N1 key; do
+while IFS= read -r -n1 key; do
   case "$key" in
     $(printf "\r"))
       printf "%s\n" "$line" >> "$records/sent"
@@ -67,11 +67,11 @@ while IFS= read -r -N1 key; do
         printf "{\"type\":\"session_info\",\"name\":\"%s\"}\n" "$name" >> "$file";;
       esac
       line="";;
-    $(printf "\177")) line="${line%?}";;
+    "$(printf "\177")") line="${line%?}";;
     $(printf "\025")) line="";;
     $(printf "\033"))
-      IFS= read -r -N2 mark
-      case "$mark" in "[2") IFS= read -r -N3 mark;; esac;;
+      IFS= read -r -n2 mark
+      case "$mark" in "[2") IFS= read -r -n3 mark;; esac;;
     *) line="$line$key";;
   esac
   read -r -t 0 || draw
@@ -391,6 +391,9 @@ impl ClaudeOffice {
         let mut client = office.client().await;
         let agent = client.create_agent(&office, "Ana", "claude", None).await;
         client.start(&agent).await;
+        // Enter pressed before the CLI has set up its terminal arrives as a
+        // line feed, and the session is never stored.
+        client.wait_for_status(&agent, "waiting_for_input").await;
         let poster = HookPoster::for_agent(&office, &agent);
         Self {
             office,
