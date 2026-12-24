@@ -114,12 +114,18 @@
       <ul class="list-disc pl-6">{@render nodeList(item.children)}</ul>
     {/if}
   {:else if item.type === "listItem"}
-    <li class={item.marker === null ? "" : "list-none"}>
-      {#if item.marker !== null}
-        <span class="font-mono">{item.marker}</span>
-      {/if}
-      {@render nodeList(item.children)}
-    </li>
+    {#if item.marker === null}
+      <li>{@render nodeList(item.children)}</li>
+    {:else}
+      <!-- The flex box is inside the item: an item that is a flex box itself
+           is not counted in a numbered list. -->
+      <li class="list-none">
+        <div class="flex gap-2">
+          <span class="shrink-0 font-mono">{item.marker}</span>
+          <div class="min-w-0">{@render nodeList(item.children)}</div>
+        </div>
+      </li>
+    {/if}
   {:else if item.type === "table"}
     <div class="overflow-x-auto">
       <table class="border-collapse">
