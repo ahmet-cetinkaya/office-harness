@@ -673,7 +673,7 @@ impl SendDirectiveHandler {
         self.check_report_room(report.parent, room)?;
         let report_slot = match &self.hold_guard {
             Some(hold_guard) => {
-                match hold_guard.reserve_report(report.sender, report.parent, rows) {
+                match hold_guard.reserve_report(report.sender, Some(report.parent), rows) {
                     Ok(slot) => Some(slot),
                     Err(refusal) => return Err(HierarchyApplicationError::Refused(refusal.reason)),
                 }

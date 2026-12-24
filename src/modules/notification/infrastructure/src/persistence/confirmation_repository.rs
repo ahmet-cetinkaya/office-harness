@@ -7,7 +7,7 @@ use kernel::{AgentId, Timestamp};
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::{ConfirmationStore, StoredOpening};
 use notification_domain::{
-    ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
+    ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind, ItemDocument,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -418,6 +418,39 @@ impl ConfirmationStore for ConfirmationRepository {
 
     fn get(&self, item_id: &str) -> Result<Option<ConfirmationItem>, NotificationApplicationError> {
         find_in(&self.connection(), item_id).map_err(|error| storage_failure(&error))
+    }
+
+    fn list_documents(&self) -> Result<Vec<(String, ItemDocument)>, NotificationApplicationError> {
+        let items = query_items(&self.connection(), "WHERE document_id IS NOT NULL", [])
+            .map_err(|error| storage_failure(&error))?;
+        Ok(items
+            .into_iter()
+            .filter_map(|item| Some((item.id, item.document?)))
+            .collect())
+    }
+
+    fn set_document(
+        &self,
+        item_id: &str,
+        document: &ItemDocument,
+    ) -> Result<(), NotificationApplicationError> {
+        self.connection()
+            .execute(
+                "UPDATE notification_confirmations SET document_id = ?2, document_name = ?3, \
+                 document_format = ?4, document_size = ?5, document_copied_at = ?6, \
+                 document_fingerprint = ?7 WHERE id = ?1",
+                params![
+                    item_id,
+                    document.id,
+                    document.name,
+                    document.format.as_str(),
+                    stored_size(document),
+                    document.copied_at.as_unix_millis(),
+                    document.fingerprint,
+                ],
+            )
+            .map_err(|error| storage_failure(&error))?;
+        Ok(())
     }
 
     fn prune(&self, cutoff: Timestamp) -> Result<usize, NotificationApplicationError> {

@@ -34,7 +34,7 @@ pub use kept_entry_ports::{
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use reference_ports::ReferenceOutcomes;
 pub use rename_ports::{NameCommandEnd, NameCommands, NameTyping};
-pub use report_ports::{PersonReports, ReportJournal};
+pub use report_ports::{DeliveredReport, KeptDocument, PersonReport, PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };

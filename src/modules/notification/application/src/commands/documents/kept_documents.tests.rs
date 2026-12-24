@@ -285,3 +285,47 @@ fn a_document_that_no_item_names_has_no_part() {
 
     assert_eq!(part, Ok(None));
 }
+
+#[test]
+fn a_changed_secret_leaves_the_copy_the_name_and_the_choices_of_every_item() {
+    let office = Office::default();
+    let documents = office.documents();
+    let of_report = documents
+        .keep(NewDocument {
+            name: "hunter2.md".to_owned(),
+            ..plan("say hunter2 twice: hunter2")
+        })
+        .expect("kept");
+    let mut report = ItemReport::new("question".to_owned(), "keep?".to_owned(), NOW);
+    report.choices = vec!["Use hunter2".to_owned(), "No".to_owned()];
+    report.document = Some(of_report.document().clone());
+    office
+        .items
+        .save(&record_report(None, agent(), report, None))
+        .expect("save");
+    let of_request = kept(&documents, "nothing here");
+    office.request_names(of_request.document().clone());
+    let untouched = of_request.document().clone();
+    drop((of_report, of_request));
+    let replaced = |text: &str| text.replace("hunter2", "[secret P]");
+
+    assert_eq!(documents.replace_values(&replaced), Ok(2));
+
+    let report = office
+        .items
+        .find(agent())
+        .expect("find")
+        .and_then(|item| item.report)
+        .expect("report");
+    let document = report.document.expect("document");
+    let text = "say [secret P] twice: [secret P]";
+    assert_eq!(report.choices, ["Use [secret P]", "No"]);
+    assert_eq!(document.name, "[secret P].md");
+    assert_eq!(document.size, text.len() as u64);
+    assert_eq!(documents.read(&document.id), Ok(Some(text.to_owned())));
+    assert_eq!(
+        office.confirmations.list_open().expect("list")[0].document,
+        Some(untouched)
+    );
+    assert_eq!(documents.replace_values(&replaced), Ok(0), "a second time");
+}

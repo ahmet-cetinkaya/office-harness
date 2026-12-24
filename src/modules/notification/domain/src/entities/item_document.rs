@@ -17,6 +17,25 @@ wire_words!(DocumentFormat, "document format", {
     Html => "html",
 });
 
+/// Each ending that a document may have, with its format.
+const ENDINGS: [(&str, DocumentFormat); 2] = [
+    (".md", DocumentFormat::Markdown),
+    (".html", DocumentFormat::Html),
+];
+
+impl DocumentFormat {
+    /// The format of a file by the end of its name, in any case of letters;
+    /// `None` for a file that is no document (0107/FR-001).
+    #[must_use]
+    pub fn of_file_name(name: &str) -> Option<Self> {
+        let name = name.to_ascii_lowercase();
+        ENDINGS
+            .into_iter()
+            .find(|(ending, _)| name.ends_with(ending))
+            .map(|(_, format)| format)
+    }
+}
+
 /// The kept copy of the file that explains an item (0107).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemDocument {
@@ -53,3 +72,7 @@ impl ItemDocument {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "item_document.tests.rs"]
+mod tests;

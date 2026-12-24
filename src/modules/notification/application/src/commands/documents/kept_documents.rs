@@ -41,6 +41,10 @@ impl From<NotificationApplicationError> for KeepError {
     }
 }
 
+fn fingerprint_of(content: &[u8]) -> String {
+    hex::encode(Sha256::digest(content))
+}
+
 /// The kept copies of the documents of the Needs you items (0107/FR-003).
 ///
 /// A file belongs to the office only while an item names it. A copy that was
@@ -78,6 +82,39 @@ impl Shelf {
             .into_iter()
             .filter_map(|item| item.document);
         Ok(of_reports.chain(of_requests).collect())
+    }
+
+    fn text_of(&self, document_id: &str) -> Result<Option<String>, NotificationApplicationError> {
+        self.files
+            .read(document_id)?
+            .map(|content| {
+                String::from_utf8(content).map_err(|_| NotificationApplicationError::Storage {
+                    message: "a kept document is no UTF-8 text".to_owned(),
+                    is_disk_failure: false,
+                })
+            })
+            .transpose()
+    }
+
+    /// The document after `replaced` ran over its name and its file, which
+    /// is written before the row; `None` when nothing changed.
+    fn with_replaced_values(
+        &self,
+        document: &ItemDocument,
+        replaced: &dyn Fn(&str) -> String,
+    ) -> Result<Option<ItemDocument>, NotificationApplicationError> {
+        let mut changed = document.clone();
+        changed.name = replaced(&document.name);
+        // The file of an item that left Needs you is gone; its name is not.
+        if let Some(text) = self.text_of(&document.id)? {
+            let new_text = replaced(&text);
+            if new_text != text {
+                self.files.write(&document.id, new_text.as_bytes())?;
+            }
+            changed.size = new_text.len() as u64;
+            changed.fingerprint = fingerprint_of(new_text.as_bytes());
+        }
+        Ok((changed != *document).then_some(changed))
     }
 
     fn is_named(&self, document_id: &str) -> Result<bool, NotificationApplicationError> {
@@ -156,7 +193,7 @@ impl KeptDocuments {
             new.name,
             new.format,
             size,
-            hex::encode(Sha256::digest(content)),
+            fingerprint_of(content),
             new.copied_at,
         );
         if let Err(error) = self.shelf.files.write(&document.id, content) {
@@ -181,16 +218,51 @@ impl KeptDocuments {
         if !self.shelf.is_named(document_id)? {
             return Ok(None);
         }
-        self.shelf
-            .files
-            .read(document_id)?
-            .map(|content| {
-                String::from_utf8(content).map_err(|_| NotificationApplicationError::Storage {
-                    message: "a kept document is no UTF-8 text".to_owned(),
-                    is_disk_failure: false,
-                })
-            })
-            .transpose()
+        self.shelf.text_of(document_id)
+    }
+
+    /// Runs `replaced` over every kept copy, its name, and the choices of the
+    /// reports (0107/FR-004). How many of these texts changed. The caller lets
+    /// no copy be taken and no item be written meanwhile.
+    ///
+    /// # Errors
+    /// `Storage`. The texts before the failure stay replaced.
+    pub fn replace_values(
+        &self,
+        replaced: &dyn Fn(&str) -> String,
+    ) -> Result<usize, NotificationApplicationError> {
+        let mut changed_texts = 0;
+        for mut item in self.shelf.items.list()? {
+            let Some(report) = item.report.as_mut() else {
+                continue;
+            };
+            let choices: Vec<String> = report.choices.iter().map(|text| replaced(text)).collect();
+            let has_new_choices = choices != report.choices;
+            let new_document = report
+                .document
+                .as_ref()
+                .map(|document| self.shelf.with_replaced_values(document, replaced))
+                .transpose()?
+                .flatten();
+            if !has_new_choices && new_document.is_none() {
+                continue;
+            }
+            changed_texts += usize::from(has_new_choices) + usize::from(new_document.is_some());
+            report.choices = choices;
+            if new_document.is_some() {
+                report.document = new_document;
+            }
+            self.shelf.items.save(&item)?;
+        }
+        for (item_id, document) in self.shelf.confirmations.list_documents()? {
+            if let Some(new_document) = self.shelf.with_replaced_values(&document, replaced)? {
+                self.shelf
+                    .confirmations
+                    .set_document(&item_id, &new_document)?;
+                changed_texts += 1;
+            }
+        }
+        Ok(changed_texts)
     }
 
     /// Removes each file that no item names: at the start, and after an item

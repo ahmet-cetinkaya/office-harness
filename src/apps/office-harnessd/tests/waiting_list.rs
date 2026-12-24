@@ -362,6 +362,8 @@ impl World {
                 kind: REPORT_KINDS[number],
                 text: format!("report-{number}"),
                 for_person: false,
+                choices: Vec::new(),
+                document: None,
             })
             .expect("the report is accepted");
         twenty.reporters.push(reporter);

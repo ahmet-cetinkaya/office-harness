@@ -25,6 +25,7 @@ mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
 mod directive_wake;
+mod document_intake;
 mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
@@ -126,6 +127,7 @@ pub use directive_bridges::{
 pub use directive_wake::{
     DirectiveWakeServices, DirectiveWakeSettler, DirectiveWakes, WakeRecorder,
 };
+pub use document_intake::{DocumentIntake, NOT_ONE_FILE};
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
     DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HelperAsks, HookSessions,
@@ -141,7 +143,7 @@ pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use needs_you_confirmations::{
     ARCHIVED_REASON, DELETED_REASON, PROJECT_DELETED_REASON, TEAM_DELETED_REASON, outcome_line,
 };
-pub use notification_bridge::{NotificationBridge, RetriedEnds};
+pub use notification_bridge::{NewReport, NotificationBridge, RetriedEnds};
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
 };

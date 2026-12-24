@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use agent_application::common::interfaces::AgentStore;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, TextRedactor, Timestamp};
 use notification_application::commands::confirmations::ConfirmationService;
+use notification_application::commands::documents::KeptDocuments;
 use notification_application::commands::needs_you::{
     AnswerOutcome, NeedsYouClearReason, NeedsYouService,
 };
@@ -69,6 +70,8 @@ pub struct NeedsYouBridge {
     /// The wake stage that each waiting answer shows (0055 D7).
     wake_stages: WakeStages,
     turn: Arc<Mutex<()>>,
+    /// The kept documents of the items (0107).
+    documents: KeptDocuments,
 }
 
 impl NeedsYouBridge {
@@ -80,6 +83,7 @@ impl NeedsYouBridge {
         alerts: StorageAlerts,
         log: ServerLog,
         sessions: Arc<CurrentSessions>,
+        documents: KeptDocuments,
     ) -> Self {
         Self {
             service,
@@ -92,6 +96,7 @@ impl NeedsYouBridge {
             confirmations: Arc::new(OnceLock::new()),
             wake_stages: WakeStages::default(),
             turn: Arc::new(Mutex::new(())),
+            documents,
         }
     }
 
@@ -170,22 +175,57 @@ impl NeedsYouBridge {
     }
 
     /// Records a report for the person on the agent's item, with the same
-    /// order of origin, store, and publish as `record` (0015/FR-007).
+    /// order of origin, store, and publish as `record` (0015/FR-007). True
+    /// when the item is stored.
     pub fn record_report(
         &self,
         agent_id: AgentId,
         report: ItemReport,
         origin: Option<NotificationId>,
         announce_origin: impl FnOnce(),
-    ) {
+    ) -> bool {
         let _turn = self.take_turn();
         let session = self.sessions.key_of(agent_id);
         let outcome = self
             .service
             .record_report(agent_id, report, origin, session)
             .map(|_| true);
+        let is_stored = outcome.is_ok();
         announce_origin();
         self.publish_if_changed("recorded", agent_id, outcome);
+        is_stored
+    }
+
+    /// The id of the document that the agent's report holds now.
+    #[must_use]
+    pub fn document_of(&self, agent_id: AgentId) -> Option<String> {
+        let item = self.service.item_of(agent_id).ok().flatten()?;
+        Some(item.report?.document?.id)
+    }
+
+    /// Replaces the secret values in the kept documents, their names, and the
+    /// choices, and tells the clients when one changed (0107/FR-004). How
+    /// many texts changed. The caller holds the gate of the stored texts, so
+    /// no document is taken meanwhile.
+    ///
+    /// # Errors
+    /// The text of a failed read or write.
+    pub fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        let _turn = self.take_turn();
+        let changed = self
+            .documents
+            .replace_values(&|text| redactor.redact_text(text))
+            .map_err(|error| error.to_string())?;
+        self.publish_when(changed > 0);
+        Ok(changed)
+    }
+
+    /// Removes the documents that the change of the queue left without an
+    /// item (0107/FR-003). The next change or start removes one that stays.
+    fn clear_documents(&self) {
+        if let Err(error) = self.documents.clear_unnamed() {
+            self.report("a document without an item was not removed", &error);
+        }
     }
 
     /// Takes the turn lock for the check and the set of an accepted answer:
@@ -282,6 +322,7 @@ impl NeedsYouBridge {
         if !changed {
             return;
         }
+        self.clear_documents();
         match self.service.list() {
             Ok(items) => self
                 .hub
@@ -381,6 +422,32 @@ fn has_waiting_answer(item: &NeedsYouItem) -> bool {
         .is_some_and(|answer| answer.state == AnswerState::Waits)
 }
 
+/// The bridge tests keep no document.
+#[cfg(test)]
+struct NoDocuments;
+
+#[cfg(test)]
+impl notification_application::common::interfaces::DocumentFiles for NoDocuments {
+    fn write(&self, _: &str, _: &[u8]) -> Result<(), NotificationApplicationError> {
+        Ok(())
+    }
+
+    fn read(&self, _: &str) -> Result<Option<Vec<u8>>, NotificationApplicationError> {
+        Ok(None)
+    }
+
+    fn remove(&self, _: &str) -> Result<(), NotificationApplicationError> {
+        Ok(())
+    }
+
+    fn sweep(
+        &self,
+        _: &std::collections::HashSet<String>,
+    ) -> Result<usize, NotificationApplicationError> {
+        Ok(0)
+    }
+}
+
 #[cfg(test)]
 impl NeedsYouBridge {
     /// A queue over an in-memory database, for the bridge tests.
@@ -394,13 +461,20 @@ impl NeedsYouBridge {
         for script in notification_infrastructure::persistence::SCRIPTS {
             connection.execute_batch(script).expect("migrate");
         }
-        let store = notification_infrastructure::persistence::NeedsYouRepository::new(Arc::new(
-            std::sync::Mutex::new(connection),
-        ));
-        let service = NeedsYouService::new(
-            Arc::new(store),
-            Arc::new(AgentNames::new(Arc::clone(&agents))),
+        let connection = Arc::new(std::sync::Mutex::new(connection));
+        let store = Arc::new(
+            notification_infrastructure::persistence::NeedsYouRepository::new(Arc::clone(
+                &connection,
+            )),
         );
+        let documents = KeptDocuments::new(
+            Arc::new(NoDocuments),
+            Arc::clone(&store) as _,
+            Arc::new(
+                notification_infrastructure::persistence::ConfirmationRepository::new(connection),
+            ),
+        );
+        let service = NeedsYouService::new(store, Arc::new(AgentNames::new(Arc::clone(&agents))));
         Self::new(
             service,
             agents,
@@ -408,6 +482,7 @@ impl NeedsYouBridge {
             alerts,
             log,
             Arc::new(CurrentSessions::default()),
+            documents,
         )
     }
 

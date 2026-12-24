@@ -49,9 +49,9 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
-    GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog,
-    SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch, StoredTextsBridge,
-    SystemClock, helper_launch, status_options_offer,
+    DocumentIntake, GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge,
+    RedactingActionLog, SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch,
+    StoredTextsBridge, SystemClock, helper_launch, status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -79,6 +79,8 @@ pub struct Services {
     /// The data folder as an agent may not reach it through the server
     /// (0080/FR-001).
     pub data_folder: DataFolderGuard,
+    /// Takes the files that agents name as documents (0107).
+    pub documents: Arc<DocumentIntake>,
     pub backup: BackupServices,
     pub secret: SecretServices,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
@@ -276,6 +278,7 @@ pub fn start_with(
         storage_alerts.clone(),
         log.clone(),
         Arc::clone(&agent.current_sessions),
+        notification.documents.clone(),
     );
     // Items of agents deleted while the server was down would never clear.
     needs_you_bridge.forget_deleted_agents();
@@ -300,6 +303,14 @@ pub fn start_with(
         &notification_bridge,
         (&events, &storage_alerts, log),
     )?;
+    let data_folder = DataFolderGuard::open(&config.data_folder);
+    let documents = Arc::new(DocumentIntake::new(
+        agent.handlers.use_cases().file_view.clone(),
+        data_folder.clone(),
+        agent.briefing_texts.clone(),
+        notification.documents.clone(),
+        (storage_alerts.clone(), log.clone()),
+    ));
     let hierarchy = build_hierarchy_services(
         &connection,
         &agent,
@@ -311,6 +322,7 @@ pub fn start_with(
         &needs_you_bridge,
         &notification.read_agent,
         &(Arc::clone(&redactor) as Arc<dyn TextRedactor>),
+        &documents,
     )?;
     agent
         .project_teams
@@ -341,6 +353,7 @@ pub fn start_with(
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
+            needs_you_bridge.clone(),
             events.clone(),
             (storage_alerts.clone(), log.clone()),
         )),
@@ -388,7 +401,8 @@ pub fn start_with(
         template,
         schedule,
         board,
-        data_folder: DataFolderGuard::open(&config.data_folder),
+        data_folder,
+        documents,
         secret,
         briefing,
         backup,

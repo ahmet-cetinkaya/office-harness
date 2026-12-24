@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use kernel::{AgentId, Timestamp};
 use notification_domain::{
-    ConfirmationAction, ConfirmationItem, ConfirmationState, NeedsYouItem, Notification,
-    NotificationEvent, NotificationId,
+    ConfirmationAction, ConfirmationItem, ConfirmationState, ItemDocument, NeedsYouItem,
+    Notification, NotificationEvent, NotificationId,
 };
 
 use crate::common::errors::NotificationApplicationError;
@@ -378,6 +378,24 @@ impl ConfirmationStore for MemoryConfirmations {
             .iter()
             .find(|item| item.id == item_id)
             .cloned())
+    }
+
+    fn list_documents(&self) -> Result<Vec<(String, ItemDocument)>, NotificationApplicationError> {
+        Ok(locked(&self.0)
+            .iter()
+            .filter_map(|item| Some((item.id.clone(), item.document.clone()?)))
+            .collect())
+    }
+
+    fn set_document(
+        &self,
+        item_id: &str,
+        document: &ItemDocument,
+    ) -> Result<(), NotificationApplicationError> {
+        if let Some(item) = locked(&self.0).iter_mut().find(|item| item.id == item_id) {
+            item.document = Some(document.clone());
+        }
+        Ok(())
     }
 
     fn prune(&self, cutoff: Timestamp) -> Result<usize, NotificationApplicationError> {

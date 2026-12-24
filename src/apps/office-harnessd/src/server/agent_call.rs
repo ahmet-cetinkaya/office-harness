@@ -17,6 +17,7 @@ use hierarchy_domain::{
     check_descendant, is_descendant_of, lead_in_team, report_receiver,
 };
 use kernel::{Actor, AgentId, TextRedactor, visible_text};
+use notification_domain::DocumentFormat;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
@@ -34,7 +35,9 @@ use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
 use super::server_state::ServerState;
-use crate::bridges::{EndOrder, EndReason, may_open_agent_folders, take_recorded_events};
+use crate::bridges::{
+    EndOrder, EndReason, NOT_ONE_FILE, may_open_agent_folders, take_recorded_events,
+};
 
 /// The only request types an agent connection answers (0002, plan D3). Any
 /// other type is refused, so no agent reaches `terminal.*`, `agent.delete`,
@@ -133,7 +136,11 @@ struct DirectiveRequest {
 /// agent, so a report can reach only the sender's parent or the person
 /// (0015/FR-002).
 const REPORT_SEND: &str = "report.send";
-const REPORT_FIELDS: [&str; 3] = ["kind", "text", "for_person"];
+const REPORT_FIELDS: [&str; 5] = ["kind", "text", "for_person", CHOICES_FIELD, DOCUMENT_FIELD];
+const CHOICES_FIELD: &str = "choices";
+
+/// The field that names the document of a request by its path (0107).
+pub(super) const DOCUMENT_FIELD: &str = "document";
 
 /// Why the gateway refused a frame, as the action record keeps it.
 enum Refusal {
@@ -349,17 +356,27 @@ pub(super) async fn refuse_archived_target(
 /// prompt, the name or objective of a new agent or temp (0026/FR-012). The
 /// agent keeps what it knows; the office keeps the placeholder.
 fn redacted(state: &ServerState, mut request: Request) -> Request {
-    let is_file_request = request.kind == ATTACHMENT_ADD;
+    let raw_fields = raw_fields_of(&request.kind);
     for (field, value) in &mut request.fields {
-        // The path names a file on disk, which a secret value in it would
-        // make unreadable. The board path cleans the name that it takes from
-        // the path before it keeps it (0090/D13).
-        if is_file_request && field == ATTACHMENT_PATH_FIELD {
+        if raw_fields.contains(&field.as_str()) {
             continue;
         }
         redact_value(&*state.redactor, value);
     }
     request
+}
+
+/// The fields that keep their text here, because a later step replaces the
+/// values. A path names a file on disk, which a placeholder in it would make
+/// unreadable: the board path (0090/D13) and the document step (0107) clean
+/// the name that they take from it. The limits of a choice hold for the text
+/// as the agent wrote it, and the document step cleans what it keeps.
+fn raw_fields_of(kind: &str) -> &'static [&'static str] {
+    match kind {
+        ATTACHMENT_ADD => &[ATTACHMENT_PATH_FIELD],
+        REPORT_SEND => &[DOCUMENT_FIELD, CHOICES_FIELD],
+        _ => &[],
+    }
 }
 
 fn redact_value(redactor: &dyn TextRedactor, value: &mut Value) {
@@ -636,7 +653,16 @@ fn end_temp_after_done(state: &ServerState, accepted: &(AgentId, ReportKind, Str
 /// the receiver, and the 0012 outcome for a report to a parent.
 fn report_answer(delivery: ReportDelivery) -> Value {
     match delivery {
-        ReportDelivery::NeedsYou => json!({"receiver": "person", "delivery": "needs_you"}),
+        ReportDelivery::NeedsYou(document) => {
+            let mut answer = json!({"receiver": "person", "delivery": "needs_you"});
+            if let Some(document) = document {
+                answer["document"] = json!({
+                    "name": document.name,
+                    "copied_at": document.copied_at.as_unix_millis(),
+                });
+            }
+            answer
+        }
         ReportDelivery::Parent(outcome) => {
             let mut answer = delivery_json(outcome);
             if let Value::Object(fields) = &mut answer {
@@ -647,7 +673,7 @@ fn report_answer(delivery: ReportDelivery) -> Value {
     }
 }
 
-/// Reads `{kind, text, for_person?}` and nothing else: a field the type does
+/// Reads `{kind, text, for_person?, choices?, document?}` and nothing else: a field the type does
 /// not take, such as one that names an agent, or a field of the wrong shape,
 /// is `invalid` (0015/FR-002, the closed allowlist of the contract).
 fn parse_report(
@@ -682,7 +708,44 @@ fn parse_report(
         kind,
         text,
         for_person,
+        choices: read_choices(fields)?,
+        document: read_document_path(fields)?,
     })
+}
+
+/// The choices of a report; their rules are the use case's (0107/FR-007). No
+/// reason holds the text of one, which may hold a secret value.
+fn read_choices(fields: &serde_json::Map<String, Value>) -> Result<Vec<String>, String> {
+    let Some(value) = fields.get(CHOICES_FIELD) else {
+        return Ok(Vec::new());
+    };
+    value
+        .as_array()
+        .and_then(|choices| {
+            choices
+                .iter()
+                .map(|choice| choice.as_str().map(str::to_owned))
+                .collect()
+        })
+        .ok_or_else(|| HierarchyError::ReportChoices.to_string())
+}
+
+/// The path of the one document that a request names, checked by its ending
+/// alone (0107/FR-001). The reason holds no part of the path.
+///
+/// # Errors
+/// `NOT_ONE_FILE` for any other value.
+pub(super) fn read_document_path(
+    fields: &serde_json::Map<String, Value>,
+) -> Result<Option<String>, String> {
+    let Some(value) = fields.get(DOCUMENT_FIELD) else {
+        return Ok(None);
+    };
+    value
+        .as_str()
+        .filter(|path| DocumentFormat::of_file_name(path).is_some())
+        .map(|path| Some(path.to_owned()))
+        .ok_or_else(|| NOT_ONE_FILE.to_owned())
 }
 
 /// Reads `{target_agent_id, text, task_name?, task_id?}` and nothing else: a

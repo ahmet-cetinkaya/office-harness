@@ -20,6 +20,7 @@ use agent_presentation::{
 use kernel::{AgentId, TextRedactor};
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
+use super::NeedsYouBridge;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -27,7 +28,8 @@ use crate::server::EventHub;
 /// OS keyring can ask the person to unlock it, and no save waits for that.
 const OPEN_LIMIT: Duration = Duration::from_secs(1);
 
-/// Rewrites the briefing texts for a change of a secret (0096 D3) and tells
+/// Rewrites the briefing texts and the documents of Needs you (0107/FR-004)
+/// for a change of a secret (0096 D3) and tells
 /// every client which agents changed (D7). No event holds a text of its own
 /// making: it carries the agent as the store has it after the change.
 pub struct StoredTextsBridge {
@@ -36,6 +38,7 @@ pub struct StoredTextsBridge {
     upkeep: MaintenanceRepository,
     agents: Arc<dyn AgentStore>,
     handlers: Arc<AgentHandlers>,
+    needs_you: NeedsYouBridge,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -48,6 +51,7 @@ impl StoredTextsBridge {
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
+        needs_you: NeedsYouBridge,
         events: EventHub,
         (alerts, log): (StorageAlerts, ServerLog),
     ) -> Self {
@@ -57,6 +61,7 @@ impl StoredTextsBridge {
             upkeep: MaintenanceRepository::new(connection.clone()),
             agents,
             handlers,
+            needs_you,
             events,
             alerts,
             log,
@@ -119,16 +124,20 @@ struct HeldStoredTexts<'bridge> {
 
 impl HeldSecretTexts for HeldStoredTexts<'_> {
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        // First, because these files can fail and the briefing texts change in
+        // one transaction.
+        let changed_documents = self.bridge.needs_you.replace_values(redactor)?;
         let changed = self
             .bridge
             .texts
             .replace_all(&|text| redactor.redact_text(text))
             .map_err(|error| error.to_string())?;
-        if changed.count() > 0 {
+        let changed_texts = changed.count() + changed_documents;
+        if changed_texts > 0 {
             self.bridge.drop_old_texts();
             self.bridge.publish(&changed);
         }
-        Ok(changed.count())
+        Ok(changed_texts)
     }
 }
 
