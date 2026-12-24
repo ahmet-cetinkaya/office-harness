@@ -7,6 +7,7 @@
   import { hasDrawingNote, setDrawingNote } from "../../../core/api";
   import { isBoundShortcut, isMacPlatform } from "../../../core/shortcuts";
   import Button from "$shared/ui/button.svelte";
+  import { hidePageScrollBars } from "$shared/ui/overlay-scroll-bars";
   import { visibleText } from "../../agent";
   import { PreviewFrame } from "../../files";
   import { fullScreenKeys, isFullScreenKey } from "../models/full-screen-key";
@@ -84,6 +85,8 @@
   $effect(() => {
     if (!isCurrent) untrack(closeFull);
   });
+
+  $effect(() => (isFull ? hidePageScrollBars() : undefined));
 
   // The Escape of the full screen is not the one of the detail behind it.
   function onAreaKeys(event: KeyboardEvent): void {

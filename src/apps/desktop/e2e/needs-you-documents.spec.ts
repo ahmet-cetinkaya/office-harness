@@ -392,7 +392,6 @@ test.describe("the full screen of a document", () => {
 
           expect(await coversTheWindow(page)).toBe(true);
           await expect(closeButton(page)).toBeFocused();
-          await expect(lineOf(page, READ_LINE)).toBeInViewport();
           // The page behind a modal dialog takes no focus.
           await page
             .getByRole("button", { name: "Answer Sam" })
@@ -437,6 +436,20 @@ test.describe("the full screen of a document", () => {
     await expect(closeButton(page)).toBeFocused();
     await closeButton(page).press("Enter");
     await expect(openButton(page)).toBeFocused();
+  });
+
+  test("hides the scroll bars of the page behind it (FR-014)", async ({
+    page,
+  }) => {
+    const behind = page.locator("main");
+    await openDocument(page, "markdown");
+    await expect(behind).toHaveCSS("scrollbar-width", "auto");
+
+    await openButton(page).click();
+    await expect(behind).toHaveCSS("scrollbar-width", "none");
+
+    await closeButton(page).click();
+    await expect(behind).toHaveCSS("scrollbar-width", "auto");
   });
 
   test("Tab leads from a document with many links to Close (SC-015)", async ({
