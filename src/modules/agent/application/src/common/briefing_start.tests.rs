@@ -494,3 +494,58 @@ fn a_continued_pi_whose_briefing_cannot_be_built_holds_none_of_the_earlier_instr
     assert!(start.is_unbuilt);
     assert_eq!(start.holds, SessionHolds::Nothing);
 }
+
+/// 0106/FR-002: the text goes into the file of the session, and nothing of it
+/// onto the command line.
+#[test]
+fn an_opencode_gets_the_whole_current_text_in_its_file_at_every_start() {
+    let case = case();
+    given_before(&case, "an older text", BriefingWay::StartInstructions);
+
+    for continued in [None, Some(continuing(true)), Some(continuing(false))] {
+        let start = plan(&case, "opencode", &[], true, continued);
+
+        assert_eq!(start.instructions.as_deref(), Some(TEXT));
+        assert!(start.arguments.is_empty(), "{:?}", start.arguments);
+        assert_eq!(kept_way(&start), Some(BriefingWay::StartInstructions));
+        assert_eq!(start.to_queue, None);
+    }
+}
+
+#[test]
+fn an_opencode_whose_session_holds_an_older_note_gets_the_change_typed_too() {
+    let case = case();
+    let mut row = given_row(&case, "an older text", BriefingWay::StartInstructions);
+    row.has_typed_text = true;
+    case.office.briefings.put_given(row);
+
+    let start = plan(&case, "opencode", &[], false, Some(continuing(true)));
+
+    assert_eq!(start.instructions.as_deref(), Some(TEXT));
+    assert_eq!(start.to_queue.expect("queued").way, BriefingWay::Typed);
+}
+
+#[test]
+fn an_opencode_that_cannot_take_or_refused_the_file_gets_the_text_typed_with_the_reason() {
+    let case = case();
+
+    let cannot_take = plan_with(&case, "opencode", &[], |facts| {
+        facts.adapter_refusal = Some("a reason of the adapter");
+    });
+    // The start after a refusal asks for no version, so the adapter refuses too.
+    let refused = plan_with(&case, "opencode", &[], |facts| {
+        facts.are_start_instructions_refused = true;
+        facts.adapter_refusal = Some("a reason of the adapter");
+    });
+
+    for (start, reason) in [
+        (cannot_take, "a reason of the adapter"),
+        (refused, "opencode did not accept the start instructions"),
+    ] {
+        assert_eq!(start.instructions, None);
+        assert!(start.arguments.is_empty(), "{:?}", start.arguments);
+        let queued = start.to_queue.expect("queued");
+        assert_eq!(queued.way, BriefingWay::Typed);
+        assert_eq!(queued.reason.as_deref(), Some(reason));
+    }
+}

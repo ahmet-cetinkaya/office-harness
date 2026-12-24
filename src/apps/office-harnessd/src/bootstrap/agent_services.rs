@@ -265,7 +265,7 @@ pub fn build_agent_services(
         alerts.clone(),
     ));
     let sessions: Arc<dyn SessionStore> = Arc::new(SessionRepository::new(connection.clone()));
-    let briefing_texts = BriefingTextGate::new(Arc::clone(&terminal.redactor));
+    let briefing_texts = agent_calls.briefing_texts.clone();
     let ceo_guide = ceo_guide_of(connection, &recorder, &clock, &briefing_texts);
     let journal = ActionJournal::new(recorder, Arc::clone(&clock));
     let process_recorder = process_recorder_of(

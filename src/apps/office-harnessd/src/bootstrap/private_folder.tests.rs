@@ -16,7 +16,7 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 #[test]
-fn an_empty_folder_gets_the_private_folder_hooks_and_bin() {
+fn an_empty_folder_gets_the_private_folder_and_those_of_the_sessions() {
     let folder = tempfile::tempdir().expect("folder");
     let config = config_in(&folder);
 
@@ -25,6 +25,7 @@ fn an_empty_folder_gets_the_private_folder_hooks_and_bin() {
     for path in [
         config.private_folder_path(),
         config.hooks_folder_path(),
+        config.instructions_folder_path(),
         config.bin_folder_path(),
     ] {
         assert_eq!(mode_of(&path), 0o700, "{}", path.display());

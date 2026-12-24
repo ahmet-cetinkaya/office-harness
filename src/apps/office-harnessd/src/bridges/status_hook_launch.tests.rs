@@ -4,6 +4,7 @@ use agent_infrastructure::services::HelperLaunch;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use access_infrastructure::services::MemoryHookSecretStore;
+use agent_application::common::briefing_start::CLAUDE_SNAPSHOT_VERSION;
 use agent_application::common::errors::PortError;
 use agent_domain::value_objects::Settings;
 use tempfile::TempDir;
@@ -236,7 +237,9 @@ fn a_claude_from_2_1_257_takes_the_snapshot_option_and_an_older_or_silent_one_do
         let folder = tempfile::tempdir().expect("folder");
         let program = program_answering(&folder, text);
         assert_eq!(
-            fixture.files.takes_snapshot_option(&program, &[]),
+            fixture
+                .files
+                .version_at_least(&program, &[], CLAUDE_SNAPSHOT_VERSION),
             takes,
             "{text}"
         );

@@ -67,7 +67,7 @@ fn start(arguments: &ShimArguments, files: &mut SessionFiles) -> Result<Session,
         .data_folder
         .canonicalize()
         .map_err(|_| Cause::FolderNotFound)?;
-    let plan = mounts::plan(&data_folder)?;
+    let plan = mounts::plan(&data_folder, arguments.instructions_file.as_deref())?;
     let signals = read_signals().map_err(|_| Cause::Unexpected)?;
     enter(CloneFlags::CLONE_NEWUSER | CloneFlags::CLONE_NEWNS | CloneFlags::CLONE_NEWPID)?;
     map_one((ROOT, ROOT), (user, group))?;
@@ -113,7 +113,7 @@ fn spawn_first_process(
     drop(report_write);
     files.write_pid(child.id());
     // The first process waits for the release before it changes anything.
-    send_release(File::from(sync_write), &plan.private_covers)?;
+    send_release(File::from(sync_write), &plan.covers)?;
     read_verdict(report_read)?;
     Ok(child)
 }

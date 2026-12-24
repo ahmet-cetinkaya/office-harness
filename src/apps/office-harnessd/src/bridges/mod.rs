@@ -31,6 +31,7 @@ mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
+mod instructions_files;
 mod kept_entry_journal;
 mod model_list_bridge;
 mod name_command_steps;
@@ -138,6 +139,7 @@ pub use hook_status_bridge::{HookStatusBridge, ProgramStatusFollower};
 pub use idle_sleep_gate::{
     GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
 };
+pub use instructions_files::InstructionsFiles;
 pub use kept_entry_journal::KeptEntryJournal;
 pub use model_list_bridge::ModelListBridge;
 pub use name_command_writer::NameCommandWriter;

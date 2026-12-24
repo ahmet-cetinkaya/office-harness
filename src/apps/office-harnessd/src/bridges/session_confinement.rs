@@ -32,7 +32,7 @@ use super::SystemClock;
 use super::terminal_events::AgentTerminalEvent;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::config::Layout;
-use crate::confine::arguments::ONLY_HIDDEN_FLAG;
+use crate::confine::arguments::{INSTRUCTIONS_FILE_FLAG, ONLY_HIDDEN_FLAG};
 use crate::confine::cause::{Cause, STARTED};
 #[cfg(unix)]
 use crate::confine::status_channel::StatusListener;
@@ -201,6 +201,7 @@ pub struct SessionConfinement {
     server_program: PathBuf,
     data_folder: PathBuf,
     hooks_folder: PathBuf,
+    instructions_folder: PathBuf,
     runtime: Arc<dyn TerminalRuntime>,
     record: RecordActionHandler,
     hub: EventHub,
@@ -214,6 +215,7 @@ pub struct ConfinementParts {
     pub server_program: PathBuf,
     pub data_folder: PathBuf,
     pub hooks_folder: PathBuf,
+    pub instructions_folder: PathBuf,
     pub layout: Layout,
     pub runtime: Arc<dyn TerminalRuntime>,
     pub record: RecordActionHandler,
@@ -250,6 +252,7 @@ impl SessionConfinement {
             server_program: parts.server_program,
             data_folder: parts.data_folder,
             hooks_folder: parts.hooks_folder,
+            instructions_folder: parts.instructions_folder,
             runtime: parts.runtime,
             record: parts.record,
             hub: parts.hub,
@@ -260,19 +263,24 @@ impl SessionConfinement {
     }
 
     /// The command line that starts the session: through the shim where it
-    /// can hide the private files, else the program as it is.
+    /// can hide the private files, else the program as it is. A hidden session
+    /// reads `instructions_file` and no other of its kind.
     #[must_use]
     pub fn launch(
         self: &Arc<Self>,
         session_id: &str,
         program: &str,
         arguments: Vec<String>,
+        instructions_file: Option<&Path>,
     ) -> ConfinedLaunch {
         self.probe_again_if_it_may_pass();
-        if let Some(reason) = self.reason_without_shim() {
+        let reason = self
+            .reason_without_shim()
+            .or_else(|| self.keep_instructions_folder().err());
+        if let Some(reason) = reason {
             return without_shim(program, arguments, reason);
         }
-        match self.shim_launch(session_id, program, &arguments) {
+        match self.shim_launch(session_id, program, &arguments, instructions_file) {
             Some(launch) => launch,
             None => without_shim(
                 program,
@@ -288,6 +296,7 @@ impl SessionConfinement {
         session_id: &str,
         program: &str,
         arguments: &[String],
+        instructions_file: Option<&Path>,
     ) -> Option<ConfinedLaunch> {
         let Some(shim_program) = self.program_for_start() else {
             self.log
@@ -312,9 +321,11 @@ impl SessionConfinement {
             path_text(&pid_file),
             "--status-socket".to_owned(),
             listener.address().to_owned(),
-            "--".to_owned(),
-            program.to_owned(),
         ];
+        if let Some(file) = instructions_file {
+            shim_arguments.extend([INSTRUCTIONS_FILE_FLAG.to_owned(), path_text(file)]);
+        }
+        shim_arguments.extend(["--".to_owned(), program.to_owned()]);
         shim_arguments.extend(arguments.iter().cloned());
         Some(ConfinedLaunch {
             program: path_text(&shim_program),
@@ -324,8 +335,29 @@ impl SessionConfinement {
     }
 
     #[cfg(not(unix))]
-    fn shim_launch(&self, _: &str, _: &str, _: &[String]) -> Option<ConfinedLaunch> {
+    fn shim_launch(
+        &self,
+        _: &str,
+        _: &str,
+        _: &[String],
+        _: Option<&Path>,
+    ) -> Option<ConfinedLaunch> {
         None
+    }
+
+    /// The shim covers the folder only where it finds it. One that appeared
+    /// after a session started would show in that session, so it is there
+    /// before each start.
+    ///
+    /// # Errors
+    /// The folder cannot be made, so no start can be called hidden.
+    fn keep_instructions_folder(&self) -> Result<(), NotHiddenReason> {
+        private_fs::create_private_dir_all(&self.instructions_folder).map_err(|error| {
+            self.log.error(&format!(
+                "the folder of the instructions files cannot be made: {error}"
+            ));
+            NotHiddenReason::SystemRefuses(Cause::FolderNotFound)
+        })
     }
 
     /// The command line of a program that the office starts for an agent and
@@ -348,6 +380,7 @@ impl SessionConfinement {
             }
             return Ok((program.to_owned(), arguments));
         }
+        self.keep_instructions_folder()?;
         let shim_program = self
             .program_for_start()
             .ok_or(NotHiddenReason::SystemRefuses(Cause::Unexpected))?;

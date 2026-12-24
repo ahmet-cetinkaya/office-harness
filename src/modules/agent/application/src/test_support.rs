@@ -1079,6 +1079,8 @@ pub struct FakeTerminals {
     hook_arguments: Mutex<Vec<String>>,
     programs_without_name_option: Mutex<Vec<String>>,
     programs_without_snapshot_option: Mutex<Vec<String>>,
+    instructions: Mutex<Vec<(SessionId, String)>>,
+    refuses_instructions: Mutex<bool>,
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
@@ -1101,6 +1103,17 @@ impl FakeTerminals {
     #[must_use]
     pub fn stopped(&self) -> Vec<(AgentId, Duration)> {
         locked(&self.stopped).clone()
+    }
+
+    /// Every instructions file that was written, by its session.
+    #[must_use]
+    pub fn instructions(&self) -> Vec<(SessionId, String)> {
+        locked(&self.instructions).clone()
+    }
+
+    /// From now on no instructions file can be written.
+    pub fn refuse_instructions(&self) {
+        *locked(&self.refuses_instructions) = true;
     }
 
     /// From now on a stop finds no running terminal, as when the child
@@ -1175,6 +1188,7 @@ impl TerminalHost for FakeTerminals {
             )));
         }
         Ok(PreparedLaunch {
+            instructions_file: PathBuf::from(format!("/instructions/{}.md", request.session_id)),
             program: request.program.clone(),
             environment: request.environment_additions.clone(),
             is_batch_script: locked(&self.batch_programs).contains(&request.program),
@@ -1182,7 +1196,7 @@ impl TerminalHost for FakeTerminals {
             hook_note: None,
             takes_name_option: request.wants_name_option
                 && !locked(&self.programs_without_name_option).contains(&request.program),
-            takes_snapshot_option: request.wants_snapshot_option
+            takes_setting: request.setting_version.is_some()
                 && !locked(&self.programs_without_snapshot_option).contains(&request.program),
         })
     }
@@ -1199,6 +1213,19 @@ impl TerminalHost for FakeTerminals {
             ))),
             _ => Ok(()),
         }
+    }
+
+    fn write_instructions(
+        &self,
+        _agent_id: AgentId,
+        session_id: SessionId,
+        text: &str,
+    ) -> Result<(), TerminalHostError> {
+        if *locked(&self.refuses_instructions) {
+            return Err(TerminalHostError::Failed("the disk is full".to_owned()));
+        }
+        locked(&self.instructions).push((session_id, text.to_owned()));
+        Ok(())
     }
 
     fn start(&self, request: &StartTerminal) -> Result<(), TerminalHostError> {

@@ -32,8 +32,19 @@ pub struct InstructionsStart<'a> {
     pub arguments: &'a [String],
     pub working_folder: &'a Path,
     pub environment: &'a [(String, String)],
-    /// The version that the check before the start found.
+    /// Where the host would write the file of a start that passes one.
+    pub instructions_file: &'a Path,
+    /// The version that a check before the start found, or the lowest one
+    /// that the CLI is known to have reached.
     pub version: Option<CliVersion>,
+}
+
+/// What the variables of one run are made from.
+pub struct RunVariables<'a> {
+    pub fixed_arguments: &'a [String],
+    pub environment: &'a [(String, String)],
+    /// The file that holds the briefing of the run, when the start passes one.
+    pub instructions_file: Option<&'a Path>,
 }
 
 /// What one CLI needs to start a new session or to continue one (research
@@ -53,18 +64,22 @@ pub trait CliAdapter: Send + Sync {
         cli_session_id: &str,
     ) -> Option<SessionCommand>;
 
-    /// The variables that the command adds to the environment of one run
-    /// (0103/FR-009). They are neither stored nor shown. The default has none.
+    /// The variables that the command and the briefing add to the environment
+    /// of one run (0103/FR-009, 0106/FR-002). They are neither stored nor
+    /// shown. The default has none.
     ///
     /// # Errors
     /// Why the session cannot start with this environment, without a value of
     /// it.
-    fn run_variables(
-        &self,
-        _fixed_arguments: &[String],
-        _environment: &[(String, String)],
-    ) -> Result<Vec<(String, String)>, String> {
+    fn run_variables(&self, _run: &RunVariables<'_>) -> Result<Vec<(String, String)>, String> {
         Ok(Vec::new())
+    }
+
+    /// The lowest version that takes the briefing as start instructions, for
+    /// a CLI whose version no other check of the start asks for (0106/FR-003).
+    /// The default asks no check.
+    fn instructions_version(&self) -> Option<CliVersion> {
+        None
     }
 
     /// Why `continue_session` gives `None` for this command, when the

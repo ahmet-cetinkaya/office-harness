@@ -126,6 +126,7 @@ fn spawn_terminal_bridges(
         waits: services.terminal.person_input.wait_tracker().clone(),
         hooks: services.terminal.hook_sessions.clone(),
         hook_launch: services.hook_launch.clone(),
+        instructions: services.instructions.clone(),
         program_status: Arc::new(hook_bridge),
         screen_asks,
         options_retry: Some(OptionsRetry {

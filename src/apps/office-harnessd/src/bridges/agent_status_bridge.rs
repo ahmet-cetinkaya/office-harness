@@ -21,6 +21,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::hook_sessions::{HookSessions, TerminalVerdict};
 use super::hook_status_bridge::ProgramStatusFollower;
+use super::instructions_files::InstructionsFiles;
 use super::options_retry::{ExitWithOptions, OptionsExit, OptionsRetry};
 use super::screen_asks::ScreenAsks;
 use super::sign_in_watch::SignInEnds;
@@ -68,6 +69,8 @@ pub struct AgentStatusBridge {
     /// Deletes the office settings file and revokes the secret of a session
     /// that ended (0024/FR-010).
     pub hook_launch: StatusHookLaunch,
+    /// Deletes the instructions file of a session that ended (0106/FR-002).
+    pub instructions: InstructionsFiles,
     /// Applies the program status reports of the terminal events as reports
     /// of the session, under the status order of this bridge (0053).
     pub program_status: Arc<dyn ProgramStatusFollower>,
@@ -162,6 +165,7 @@ impl AgentStatusBridge {
             self.waits.session_ended(item.agent_id);
             self.hooks.session_ended(item.agent_id);
             self.hook_launch.end(item.agent_id);
+            self.instructions.end(item.agent_id);
             match signed_out {
                 Some(reason) => {
                     self.end_session(item.agent_id, &ExitResult::NotSignedIn(reason.clone()));

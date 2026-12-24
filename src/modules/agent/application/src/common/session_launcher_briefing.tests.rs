@@ -219,3 +219,54 @@ fn a_briefing_that_cannot_be_built_starts_the_session_without_it_and_keeps_the_r
     assert_eq!(office.briefings.failures().len(), 1);
     assert_eq!(outcome.briefing_to_queue, None);
 }
+
+/// 0106/FR-002: the file of the session holds the text before the program
+/// starts, and the program is known to name that file when it refuses it.
+#[test]
+fn an_opencode_start_writes_the_instructions_file_of_its_session() {
+    let office = Office::new();
+    office.briefings.say(TEXT);
+    let agent = agent_with(&office, "opencode", AgentStatus::Stopped);
+    let launcher = office.launcher();
+
+    StartAgentHandler::new(office.agents.clone(), launcher.clone(), office.journal())
+        .handle(agent.id)
+        .expect("start");
+
+    let started = office.terminals.started();
+    let session = started[0].session_id;
+    assert_eq!(
+        office.terminals.instructions(),
+        [(session, TEXT.to_owned())]
+    );
+    assert!(!started[0].arguments.contains(&TEXT.to_owned()));
+    assert_eq!(
+        launcher
+            .briefing_option()
+            .setting_names_of(agent.id, session),
+        Some(vec![format!("{session}.md")])
+    );
+}
+
+#[test]
+fn an_instructions_file_that_cannot_be_written_moves_the_text_to_the_queue() {
+    let office = Office::new();
+    office.briefings.say(TEXT);
+    office.terminals.refuse_instructions();
+
+    let (agent, outcome) = start(&office, "opencode");
+
+    let started = office.terminals.started();
+    assert_eq!(started.len(), 1);
+    assert!(!started[0].arguments.contains(&TEXT.to_owned()));
+    assert_eq!(office.briefings.given_to(agent.id), None);
+    let queued = outcome.briefing_to_queue.expect("the text to queue");
+    assert_eq!(
+        (queued.text.as_str(), queued.way),
+        (TEXT, BriefingWay::Typed)
+    );
+    assert_eq!(
+        queued.reason.as_deref(),
+        Some("The office could not write the instructions file")
+    );
+}

@@ -122,7 +122,7 @@ impl OptionsRetry {
             .setting_names_of(exit.agent_id, exit.spawned.session_id);
         is_early_error(exit)
             && names.is_some_and(|names| {
-                self.screen_names_one_of(names, exit.agent_id, exit.spawned.run)
+                self.screen_names_one_of(&names, exit.agent_id, exit.spawned.run)
             })
     }
 
@@ -135,7 +135,7 @@ impl OptionsRetry {
         self.gate.accepted_key_of(exit.agent_id)
     }
 
-    fn screen_names_one_of(&self, names: &[&str], agent_id: AgentId, run: RunId) -> bool {
+    fn screen_names_one_of(&self, names: &[String], agent_id: AgentId, run: RunId) -> bool {
         let Some(screen) = self.runtime.screen_of_run(agent_id, run) else {
             return false;
         };

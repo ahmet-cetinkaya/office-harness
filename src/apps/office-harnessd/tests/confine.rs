@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
+use office_harnessd::confine::cause::Cause;
 use office_harnessd::confine::status_channel::{self, StatusListener};
 use tempfile::TempDir;
 
@@ -76,6 +77,11 @@ impl Office {
     /// `confine` for `program`, started in the worktree, with the pid file
     /// and the status channel of the session.
     fn shim(&self, program: &[&str]) -> Command {
+        self.shim_with(&[], program)
+    }
+
+    /// As `shim`, with more `options` of the shim.
+    fn shim_with(&self, options: &[&str], program: &[&str]) -> Command {
         let mut command = Command::new(PROGRAM);
         command
             .arg("confine")
@@ -85,6 +91,7 @@ impl Office {
             .arg(self.session_file("pid"))
             .arg("--status-socket")
             .arg(self.status.address())
+            .args(options)
             .arg("--")
             .args(program)
             .current_dir(self.worktree())
@@ -113,6 +120,10 @@ impl Office {
 
 fn self_hook(data_folder: &Path) -> PathBuf {
     data_folder.join("hooks/session/settings.json")
+}
+
+fn path_text(path: &Path) -> String {
+    path.display().to_string()
 }
 
 fn text_of(output: &Output) -> String {
@@ -191,6 +202,187 @@ fn a_session_reads_nothing_of_the_private_folder_and_keeps_its_worktree() {
     assert!(output.status.success(), "{}", text_of(&output));
     assert_every_check_passed(&output, &CHECKS);
     assert_eq!(status, STARTED);
+}
+
+/// 0106/FR-002: a session lists and reads its own instructions file alone and
+/// cannot change it, and it sees what the office writes into that file later.
+#[test]
+fn a_session_reads_its_own_instructions_file_and_no_other() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let folder = office.data_folder.join("instructions");
+    fs::create_dir(&folder).expect("instructions folder");
+    fs::write(folder.join("own.md"), "text of this session").expect("own file");
+    fs::write(folder.join("other.md"), "text of another").expect("other file");
+    let script = format!(
+        "cd '{}'; ls -A; cat own.md; echo; cat other.md; \
+         echo x >> own.md; echo x > made.md; rm -f own.md; mv own.md x.md; ls -A; \
+         touch '{worktree}/ready'; \
+         until [ -e '{worktree}/changed' ]; do sleep 0.05; done; cat own.md",
+        folder.display(),
+        worktree = office.worktree().display(),
+    );
+    let worktree = office.worktree();
+    let own_file = folder.join("own.md");
+    let writer = thread::spawn(move || {
+        wait_for(|| worktree.join("ready").exists());
+        let mut file = OpenOptions::new().write(true).open(own_file).expect("file");
+        file.write_all(b"new").expect("write");
+        file.set_len(3).expect("length");
+        fs::write(worktree.join("changed"), "").expect("signal");
+    });
+
+    let mut shim = office.shim_with(
+        &["--instructions-file", &path_text(&folder.join("own.md"))],
+        &["sh", "-c", &script],
+    );
+    let (output, status) = office.run_to_end(&mut shim);
+
+    writer.join().expect("writer");
+    assert_eq!(status, STARTED, "{}", text_of(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "own.md\ntext of this session\nown.md\nnew",
+        "{}",
+        text_of(&output)
+    );
+}
+
+#[test]
+fn a_session_without_an_instructions_file_sees_an_empty_folder() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let folder = office.data_folder.join("instructions");
+    fs::create_dir(&folder).expect("instructions folder");
+    fs::write(folder.join("other.md"), "text of another").expect("other file");
+    let list = format!("ls -A '{0}'; cat '{0}/other.md'", folder.display());
+
+    let (output, status) = office.run_to_end(&mut office.shim(&["sh", "-c", &list]));
+
+    assert_eq!(status, STARTED, "{}", text_of(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+/// The name counts, so a path or a link cannot open a file elsewhere.
+#[test]
+fn an_instructions_file_that_is_a_link_does_not_open_in_a_hidden_session() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let folder = office.data_folder.join("instructions");
+    fs::create_dir(&folder).expect("instructions folder");
+    let link = folder.join("own.md");
+    std::os::unix::fs::symlink(office.data_folder.join("private/token"), &link).expect("link");
+
+    let (_, status) = office.run_to_end(&mut office.shim_with(
+        &["--instructions-file", &path_text(&link)],
+        &["sh", "-c", "true"],
+    ));
+
+    assert_ne!(status, STARTED);
+}
+
+/// The shim must not wait for the other end of the pipe.
+#[test]
+fn a_named_pipe_in_place_of_the_instructions_file_is_not_hidden_and_does_not_wait() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let folder = office.data_folder.join("instructions");
+    fs::create_dir(&folder).expect("instructions folder");
+    let pipe = folder.join("own.md");
+    let made = Command::new("mkfifo").arg(&pipe).status().expect("mkfifo");
+    assert!(made.success());
+
+    let mut session = office
+        .shim_with(
+            &["--instructions-file", &path_text(&pipe)],
+            &["sh", "-c", "true"],
+        )
+        .spawn()
+        .expect("session");
+    let status = office.status_of(session.id());
+    let _ = session.kill();
+    let _ = session.wait();
+
+    assert_eq!(status, Cause::AliasNotCoverable.name());
+}
+
+/// A start that names a file needs the folder of it to call itself hidden.
+#[test]
+fn an_instructions_file_without_its_folder_is_not_hidden() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let file = office.data_folder.join("instructions/own.md");
+
+    let (_, status) = office.run_to_end(&mut office.shim_with(
+        &["--instructions-file", &path_text(&file)],
+        &["sh", "-c", "true"],
+    ));
+
+    assert_eq!(status, Cause::FolderNotFound.name());
+}
+
+/// The folder is reached by three paths: its own, one through a second mount
+/// of the data folder, and a mount of the folder alone.
+#[test]
+fn every_path_to_the_instructions_files_shows_the_own_file_alone() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::new();
+    let folder = office.data_folder.join("instructions");
+    fs::create_dir(&folder).expect("instructions folder");
+    fs::write(folder.join("own.md"), "own text").expect("own file");
+    fs::write(folder.join("other.md"), "text of another").expect("other file");
+    let data_alias = office.root.path().join("data-alias");
+    let folder_alias = office.root.path().join("folder-alias");
+    for alias in [&data_alias, &folder_alias] {
+        fs::create_dir(alias).expect("alias");
+    }
+    let look = format!(
+        "for folder in '{}' '{}' '{}'; do cd \"$folder\"; ls -A; cat own.md; echo; \
+         cat other.md; echo x >> own.md; done",
+        folder.display(),
+        data_alias.join("instructions").display(),
+        folder_alias.display(),
+    );
+    // A user namespace of the test's own may bind; the shim runs inside it.
+    let bind_and_start = format!(
+        "mount --bind '{data}' '{data_alias}' && mount --bind '{folder}' '{folder_alias}' && \
+         exec '{PROGRAM}' confine --data-folder '{data}' \
+         --instructions-file '{folder}/own.md' -- sh -c \"$1\"",
+        data = office.data_folder.display(),
+        data_alias = data_alias.display(),
+        folder = folder.display(),
+        folder_alias = folder_alias.display(),
+    );
+
+    let output = Command::new("unshare")
+        .args(["-Urm", "sh", "-c", &bind_and_start, "sh", &look])
+        .current_dir(office.worktree())
+        .stdin(Stdio::null())
+        .output()
+        .expect("session under the aliases");
+
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "own.md\nown text\n".repeat(3),
+        "{}",
+        text_of(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("own.md")).expect("own file"),
+        "own text"
+    );
 }
 
 #[test]

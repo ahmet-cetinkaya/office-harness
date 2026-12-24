@@ -112,3 +112,51 @@ fn a_continue_after_a_restart_reuses_the_id_recorded_at_the_first_start() {
         ["--session", recorded.as_str(), "--standalone"]
     );
 }
+
+fn instructions_refusal(
+    command: &str,
+    version: Option<CliVersion>,
+    configuration: &str,
+) -> Option<&'static str> {
+    let arguments: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+    OpencodeAdapter.start_instructions_refusal(&InstructionsStart {
+        arguments: &arguments,
+        working_folder: Path::new("/work"),
+        environment: &[(INLINE_CONFIGURATION.to_owned(), configuration.to_owned())],
+        instructions_file: Path::new("/office/instructions/s.md"),
+        version,
+    })
+}
+
+#[test]
+fn a_run_gets_a_file_only_from_2_5_1_on_with_a_server_of_its_own_and_a_readable_configuration() {
+    let refusal = |command| instructions_refusal(command, Some(INSTRUCTIONS_VERSION), "{}");
+
+    for command in ["", "--model p/m ./folder", "--standalone", "--prompt hi"] {
+        assert_eq!(refusal(command), None, "{command}");
+    }
+    for version in [None, Some(CliVersion::new(2, 5, 0))] {
+        assert_eq!(
+            instructions_refusal("", version, "{}"),
+            Some(INSTRUCTIONS_VERSION_TOO_OLD)
+        );
+    }
+    for command in [
+        "--server http://127.0.0.1:1",
+        "--no-standalone",
+        "--standalone=false",
+        "--standalone off",
+        "attach http://127.0.0.1:1",
+        "run hi",
+        "mini",
+        "-- hi",
+    ] {
+        assert_eq!(refusal(command), Some(NO_OWN_SERVER), "{command}");
+    }
+    for configuration in ["no object", r#"{"instructions":{}}"#] {
+        assert_eq!(
+            instructions_refusal("", Some(INSTRUCTIONS_VERSION), configuration),
+            Some(UNREADABLE_CONFIGURATION)
+        );
+    }
+}
