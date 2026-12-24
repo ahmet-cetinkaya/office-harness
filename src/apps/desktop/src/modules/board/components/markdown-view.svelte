@@ -117,10 +117,13 @@
     {#if item.marker === null}
       <li>{@render nodeList(item.children)}</li>
     {:else}
-      <!-- The text is a block of its own, so it stands beside the marker. -->
-      <li class="flex gap-2">
-        <span class="shrink-0 font-mono">{item.marker}</span>
-        <div class="min-w-0">{@render nodeList(item.children)}</div>
+      <!-- The flex box is inside the item: an item that is a flex box itself
+           is not counted in a numbered list. -->
+      <li class="list-none">
+        <div class="flex gap-2">
+          <span class="shrink-0 font-mono">{item.marker}</span>
+          <div class="min-w-0">{@render nodeList(item.children)}</div>
+        </div>
       </li>
     {/if}
   {:else if item.type === "table"}

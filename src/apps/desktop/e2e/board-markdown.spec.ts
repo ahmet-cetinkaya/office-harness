@@ -717,6 +717,20 @@ test("the text of a task item stands beside its marker", async ({ page }) => {
   }
 });
 
+test("a task item counts in a numbered list", async ({ page }) => {
+  await openBoard(page, [
+    { title: TITLE, status: "todo", note: "1. [x] first\n2. second" },
+  ]);
+  await titleButton(page, TITLE).click();
+
+  // Only an element with this display value takes a number of the list.
+  const items = pageOf(page).locator("ol > li");
+  await expect(items).toHaveCount(2);
+  for (const item of await items.all()) {
+    await expect(item).toHaveCSS("display", "list-item");
+  }
+});
+
 for (const marker of ["[ ]", "[x]"]) {
   test(`typed task items ${marker} keep every item and every letter (0090/FR-004)`, async ({
     page,
