@@ -17,7 +17,6 @@ const CLAUDE_START_OPTIONS: &[&str] = &[
     "--system-prompt-file",
 ];
 const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p", "--prompt"];
-const OPENCODE_FIRST_PROMPT_OPTIONS: &[&str] = &["--prompt"];
 const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
 /// The config key that carries the briefing into a `codex` start.
 pub const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
@@ -164,11 +163,9 @@ fn argument_ways(kind: BriefingKind) -> &'static [ArgumentWay] {
             reason_when_passed: OWN_FIRST_PROMPT,
             is_passed: |arguments| passes_option(arguments, GEMINI_FIRST_PROMPT_OPTIONS),
         }],
-        BriefingKind::Opencode => &[ArgumentWay {
-            way: BriefingWay::FirstPrompt,
-            reason_when_passed: OWN_FIRST_PROMPT,
-            is_passed: |arguments| passes_option(arguments, OPENCODE_FIRST_PROMPT_OPTIONS),
-        }],
+        // `opencode` can submit the prompt of its start before it knows the
+        // chosen model, and the text then goes to a model of another provider.
+        BriefingKind::Opencode => &[],
     }
 }
 
@@ -227,9 +224,6 @@ pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> V
         (BriefingKind::Codex, BriefingWay::FirstPrompt) => vec![text.to_owned()],
         (BriefingKind::Gemini | BriefingKind::Agy, BriefingWay::FirstPrompt) => {
             option_and_text("-i", text.to_owned())
-        }
-        (BriefingKind::Opencode, BriefingWay::FirstPrompt) => {
-            option_and_text("--prompt", text.to_owned())
         }
         _ => Vec::new(),
     }

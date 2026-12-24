@@ -341,6 +341,26 @@ test.describe("0045 dialog footer and header close button", () => {
     expect(historyBox?.height).toBeGreaterThanOrEqual(80);
   });
 
+  // Some versions of WebKit take a full height inside a dialog that is as high
+  // as its content as 0, so the dialog shows nothing. Chromium does not, so
+  // the test reads the rule and not the picture.
+  test("a dialog that is as high as its content asks for no full height inside", async ({
+    page,
+  }) => {
+    await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+    for (const kind of DIALOG_KINDS) {
+      await (await kind.opener(page)).click();
+      const content = page
+        .getByRole("dialog", { name: kind.title })
+        .locator(":scope > div");
+      const height = await content.evaluate((element) =>
+        element.computedStyleMap().get("height")?.toString(),
+      );
+      expect(height, kind.title).toBe("auto");
+      await page.keyboard.press("Escape");
+    }
+  });
+
   test("0045/SC-003: server refusal shows failure message in visible part of body without user scroll at 1280x360", async ({
     page,
   }) => {
