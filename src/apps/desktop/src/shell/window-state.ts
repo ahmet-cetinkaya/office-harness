@@ -107,7 +107,7 @@ export interface WindowState {
   isCardPageShown: boolean;
   /** True while the Needs you view has a detail to show (0107/FR-009). */
   hasDetail: boolean;
-  /** True from an open of an agent until the person shows an item again. */
+  /** True from an open or a use of an agent until an item is shown again. */
   isAgentOverDetail: boolean;
   /** The stored speed check result of the Isometric office (0051/FR-006). */
   sceneCheck: SceneCheck | null;
@@ -414,6 +414,16 @@ export function setHasDetail(
 /** Shows the detail again, in one region as well (0107/FR-009). */
 export function showDetail(state: WindowState): WindowState {
   return { ...state, shownRegion: "agent", isAgentOverDetail: false };
+}
+
+/**
+ * The person uses the agent in the agent region, so an item that arrives does
+ * not take its place (0107/FR-009). The region has no use under the detail.
+ */
+export function useAgent(state: WindowState): WindowState {
+  return state.isAgentOverDetail || isDetailShown(state)
+    ? state
+    : { ...state, isAgentOverDetail: true };
 }
 
 /**

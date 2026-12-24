@@ -32,6 +32,7 @@ import {
   type SelectedPlace,
   type StatusFilter,
   type WindowState,
+  useAgent as useAgentIn,
 } from "./window-state";
 
 /** The window's state as runes state. It starts on the Office view (0031/US1). */
@@ -94,6 +95,9 @@ export function createWindowStore() {
     },
     showDetail(): void {
       state = showDetailIn(state);
+    },
+    useAgent(): void {
+      state = useAgentIn(state);
     },
     setLayoutMode(mode: LayoutMode): void {
       state = setLayoutModeIn(state, mode);

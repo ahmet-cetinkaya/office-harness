@@ -425,14 +425,16 @@
     if (!isNeedsYouShown) return;
     untrack(() => openDetail(needsYouEntries));
   });
-  // A view that opens before the first list takes its first item later.
+  // A view that opens before the first list takes its first item later, but
+  // never the place of an agent that the person uses.
   $effect(() => {
     const entries = needsYouEntries;
     untrack(() => {
       needsYouScreen.follow(entries);
       const isEmpty =
         needsYouScreen.held === null && needsYouScreen.notice === null;
-      if (isNeedsYouShown && isEmpty) openDetail(entries);
+      const isAgentInUse = windowStore.state.isAgentOverDetail;
+      if (isNeedsYouShown && isEmpty && !isAgentInUse) openDetail(entries);
     });
   });
 

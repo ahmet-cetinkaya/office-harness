@@ -181,6 +181,54 @@ describe("links of the file", () => {
     );
   });
 
+  test("get no address back from an animation of a drawing", () => {
+    const animations = [
+      '<set attributeName="href" to="https://a.test/"/>',
+      "<SET\nattributename=xlink:href to=https://a.test/ />",
+      '<animate attributeName="href" values="https://a.test/;https://b.test/"/>',
+      "<animate/attributeName=href to=https://a.test/ />",
+      '<animateTransform attributeName="href" to="https://a.test/"/>',
+    ];
+
+    for (const animation of animations) {
+      for (const toDocument of [htmlPreviewDocument, markdownPreviewDocument]) {
+        const frameDocument = toDocument(`<div><a>${animation}</a></div>`);
+        expect(frameDocument).toMatch(
+          /<(set|animate|animateTransform) attributeName=none /i,
+        );
+        expect(frameDocument).not.toMatch(
+          /<(set|animate|animateTransform)(?! attributeName=none )[\s/>]/i,
+        );
+      }
+    }
+  });
+
+  test("are not made by the elements of a formula", () => {
+    const formulas = [
+      '<math href="https://a.test/"><mi>x</mi></math>',
+      "<math><mi/HREF = https://a.test/>x</mi></math>",
+      "<math><foo title=\"t\"href='https://a.test/'>x</foo></math>",
+      '<MATH\n><mrow xlink:href="https://a.test/">x</mrow></MATH>',
+      '<math><mi href="&#35;/../https://a.test/">x</mi></math>',
+    ];
+
+    for (const formula of formulas) {
+      for (const toDocument of [htmlPreviewDocument, markdownPreviewDocument]) {
+        const frameDocument = toDocument(`<div>${formula}</div>`);
+        expect(frameDocument).toMatch(/data-href\s*=/i);
+        expect(frameDocument).not.toMatch(/[\s"'/:]href\s*=/i);
+      }
+    }
+  });
+
+  test("keep the places of the same document beside a formula, and every address without one", () => {
+    const drawing = '<svg><use href="#shape"/></svg>';
+    const picture = '<svg><image href="data:image/png;base64,AA=="/></svg>';
+
+    expect(htmlPreviewDocument(`<math></math>${drawing}`)).toContain(drawing);
+    expect(htmlPreviewDocument(picture)).toContain(picture);
+  });
+
   test("leave other elements that start with the same letter alone", () => {
     expect(htmlPreviewDocument("<article><abbr>a</abbr></article>")).toContain(
       "<article><abbr>a</abbr></article>",

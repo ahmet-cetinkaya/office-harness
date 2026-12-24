@@ -609,6 +609,132 @@ test.describe("choices and actions", () => {
   });
 });
 
+test.describe("what the person opened stays", () => {
+  const typedInto = async (page: Page, agentId: string): Promise<string> =>
+    (await requestsOf(page, "terminal.input"))
+      .map((fields) => fields as { agent_id: string; data: string })
+      .filter((fields) => fields.agent_id === agentId)
+      .map((fields) => Buffer.from(fields.data, "base64").toString("utf8"))
+      .join("");
+
+  async function expectTyping(page: Page, name: string, text: string) {
+    await expect(terminalInput(page, name)).toBeFocused();
+    await page.keyboard.type(text);
+    await expect
+      .poll(() => typedInto(page, `agent-${name.toLowerCase()}`))
+      .toContain(text);
+  }
+
+  /** Opens the agent with the switcher, which works beside every view. */
+  async function openAgent(page: Page, name: string): Promise<void> {
+    await page.keyboard.press("Control+Shift+K");
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+    await expect(terminalInput(page, name)).toBeFocused();
+  }
+
+  const spokenText = (page: Page, text: string) =>
+    page.locator("p.sr-only[aria-live='polite']").filter({ hasText: text });
+
+  const reportOf = (page: Page, name: string) =>
+    page.evaluate(
+      (agentId) => window.__mockCore.report(agentId, "question", "Which one?"),
+      `agent-${name.toLowerCase()}`,
+    );
+
+  test("a new item in an empty view leaves the terminal that was opened (FR-009)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {});
+    await openAgent(page, "Sam");
+    await expectTyping(page, "Sam", "before");
+
+    await reportOf(page, "Tara");
+
+    await expect(listItems(page)).toHaveCount(1);
+    await expect(needsYouDetail(page)).toHaveCount(0);
+    await expectTyping(page, "Sam", "after");
+  });
+
+  test("a new item leaves a terminal that showed before the view opened (FR-009)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, { needsYou: [reportItem("Sam")] });
+    await openAgent(page, "Maya");
+    await listItem(page, "Sam").click();
+    await openView(page, "Organization");
+    await page.evaluate(() => window.__mockCore.answers.submit("agent-sam"));
+    await openView(page, /^Needs you/);
+    await terminalInput(page, "Maya").focus();
+
+    await reportOf(page, "Tara");
+
+    await expect(listItems(page)).toHaveCount(1);
+    await expect(needsYouDetail(page)).toHaveCount(0);
+    await expectTyping(page, "Maya", "after");
+  });
+
+  test("a new item in an empty view shows while no agent is in use (FR-009)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {});
+
+    await reportOf(page, "Tara");
+
+    await expect(detailOf(page, "Tara")).toBeVisible();
+  });
+
+  for (const others of [[], [reportItem("Tara")]]) {
+    test(`a late outcome leaves the opened terminal, with ${others.length} other items (FR-010)`, async ({
+      page,
+    }) => {
+      await openNeedsYou(page, {
+        confirmations: [request("q1", "Bo")],
+        needsYou: others,
+      });
+      await listItem(page, "Maya").click();
+      await arrived(page);
+      await page.evaluate(() => window.__mockCore.confirmations.holdAnswers());
+      await needsYouDetail(page)
+        .getByRole("button", { name: "Accept the request of Maya" })
+        .click();
+      await expect(listItems(page)).toHaveCount(others.length);
+      await openAgent(page, "Sam");
+
+      await page.evaluate(() =>
+        window.__mockCore.confirmations.releaseAnswers(),
+      );
+
+      await expect(spokenText(page, "accepted")).toHaveCount(1);
+      await expect(needsYouDetail(page)).toHaveCount(0);
+      await expectTyping(page, "Sam", "after");
+    });
+  }
+
+  test("a late outcome leaves the item that was chosen meanwhile (FR-010)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      confirmations: [request("q1", "Bo")],
+      needsYou: [reportItem("Sam"), reportItem("Tara")],
+    });
+    await listItem(page, "Maya").click();
+    await arrived(page);
+    await page.evaluate(() => window.__mockCore.confirmations.holdAnswers());
+    await needsYouDetail(page)
+      .getByRole("button", { name: "Accept the request of Maya" })
+      .click();
+    await expect(listItems(page)).toHaveCount(2);
+    await listItem(page, "Tara").click();
+
+    await page.evaluate(() => window.__mockCore.confirmations.releaseAnswers());
+
+    await expect(spokenText(page, "accepted")).toHaveCount(1);
+    await expect(detailOf(page, "Tara")).toBeVisible();
+    await expect(listItem(page, "Tara")).toBeFocused();
+  });
+});
+
 test.describe("one screen", () => {
   const items = () => [
     reportItem("Sam"),

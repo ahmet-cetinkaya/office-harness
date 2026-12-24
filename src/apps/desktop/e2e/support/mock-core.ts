@@ -881,6 +881,9 @@ declare global {
         add(entry: ConfirmationSeed): void;
         /** An item goes by itself, for example decided in another window. */
         remove(itemId: string): void;
+        /** From now on a decision is kept, and its answer waits for the release. */
+        holdAnswers(): void;
+        releaseAnswers(): void;
       };
       /**
        * Structure changes that an agent makes, as the server applies and
@@ -1093,6 +1096,7 @@ export async function installMockCore(
     // The shell's side of a window close with unsaved text (0104).
     const closeHandlers: number[] = [];
     const appWindow = { hasUnsavedText: false, confirmations: 0, closes: 0 };
+    const decisionAnswers = { gate: Promise.resolve(), release: () => {} };
     const calls: RecordedCall[] = [];
     const settings: RecordedSetting[] = [];
     let clipboardText = "";
@@ -5587,6 +5591,7 @@ export async function installMockCore(
             };
           }
           if (fields.accept === true) pushNeedsYouChanged();
+          await decisionAnswers.gate;
           return outcome;
         }
         case "agent.pending_change":
@@ -7514,6 +7519,12 @@ export async function installMockCore(
             office.confirmations.push(structuredClone(entry));
             pushNeedsYouChanged();
           },
+          holdAnswers: () => {
+            decisionAnswers.gate = new Promise((resolve) => {
+              decisionAnswers.release = resolve;
+            });
+          },
+          releaseAnswers: () => decisionAnswers.release(),
           remove: (itemId: string) => {
             office.confirmations = office.confirmations.filter(
               (known) => known.item_id !== itemId,

@@ -169,9 +169,34 @@ function withoutLinkTargets(html: string): string {
   );
 }
 
+/**
+ * An animation in a drawing can give a link its address back while the
+ * document shows. The first of two equal attributes wins, so each animation
+ * changes an attribute that no element has.
+ */
+function withoutAnimations(html: string): string {
+  return html.replace(
+    /<(set|animate(?:color|transform)?)(?=[\s/>])/gi,
+    "<$1 attributeName=none ",
+  );
+}
+
+const FORMULA_ELEMENT = /<math(?=[\s/>])/i;
+
+/**
+ * WebKit makes a link of every element in a formula that has an address, also
+ * of one with an unknown name. So in a file with a formula no attribute keeps
+ * the name `href`, except for a place in the same document.
+ */
+function withoutFormulaLinks(html: string): string {
+  if (!FORMULA_ELEMENT.test(html)) return html;
+  return html.replace(/([\s"'/:])href(?=\s*=(?!\s*["']?#))/gi, "$1data-href");
+}
+
 /** The html of a file, changed so that nothing in it reaches another host. */
 function withoutHosts(html: string): string {
-  return withoutLinkTargets(withoutHostHints(html));
+  const withoutHints = withoutAnimations(withoutHostHints(html));
+  return withoutLinkTargets(withoutFormulaLinks(withoutHints));
 }
 
 /**

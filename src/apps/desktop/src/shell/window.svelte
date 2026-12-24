@@ -710,6 +710,7 @@
         </div>
       {/if}
       <div
+        onfocusin={() => windowStore.useAgent()}
         class={isDetailCovering
           ? "hidden"
           : isOneRegion

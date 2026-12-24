@@ -854,6 +854,31 @@ test.describe("file tabs (0039)", () => {
     await expect(frame.locator("link, iframe")).toHaveCount(0);
   });
 
+  test("gives no link of an html file its address back by an animation or a formula (0039/FR-006)", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await page.evaluate(() =>
+      window.__mockCore.writeFile(
+        "hostile.html",
+        '<svg><a id="set"><set attributeName="href" to="https://a.test/"/><text y="20">Set</text></a>' +
+          '<a id="animate"><animate attributeName="href" values="https://a.test/;https://b.test/" dur="1s" repeatCount="indefinite"/><text y="40">Animate</text></a></svg>' +
+          '<math href="https://a.test/"><mi href="https://a.test/">x</mi></math>',
+      ),
+    );
+    await openTreeItem(page, "hostile.html");
+    const frame = page.frameLocator('iframe[title="Preview of hostile.html"]');
+    await expect(frame.getByText("Set")).toBeVisible();
+
+    for (const id of ["set", "animate"]) {
+      const addressInUse = await frame
+        .locator(`#${id}`)
+        .evaluate((link) => (link as unknown as SVGAElement).href.animVal);
+      expect(addressInUse).toBe("about:blank");
+    }
+    await expect(frame.locator("math[href], math [href]")).toHaveCount(0);
+  });
+
   test("draws no graphic filter of an html file and keeps its other styles", async ({
     page,
   }) => {

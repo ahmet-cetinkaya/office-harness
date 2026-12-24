@@ -3,6 +3,7 @@
   (0107/FR-006, FR-009 to FR-011). -->
 <script lang="ts">
   import { tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import Button from "$shared/ui/button.svelte";
   import { keepFocusFrom } from "$shared/ui/lost-focus";
   import { EMPTY_TEXT } from "../models/needs-you";
@@ -46,11 +47,18 @@
   const CHOOSE_TEXT = "Choose an item";
 
   const held = $derived(screen.held);
+  // A newer report is another detail: its buttons wait again (FR-010).
+  const detailKeyOf = (entry: ViewEntry): string =>
+    entry.type === "item" ? `${entry.key} ${entry.row.reportId}` : entry.key;
+  const detailKey = $derived(held === null ? null : detailKeyOf(held));
   // An item leaves the list while its own action runs, which is no news.
-  let isActing = $state(false);
+  const actingKeys = new SvelteSet<string>();
   const change = $derived(
-    held === null || isActing ? null : changeOf(held, entries),
+    held === null || actingKeys.has(detailKeyOf(held))
+      ? null
+      : changeOf(held, entries),
   );
+  let root = $state<HTMLElement | null>(null);
 
   let saidChange: string | null = null;
   $effect(() => {
@@ -63,33 +71,42 @@
 
   /**
    * Runs an answer, decision, or dismiss of the shown item. When the office
-   * takes it, the outcome shows with the next item of the list (FR-010).
+   * takes it, the outcome shows with the next item of the list (FR-010). A
+   * person who went elsewhere meanwhile stays there and only hears it.
    */
   async function act<Result>(
     run: () => Promise<Result>,
     outcomeOf: (result: Result) => string | null,
   ): Promise<Result> {
     const acted = held as ViewEntry;
+    const actedKey = detailKeyOf(acted);
     const shownBefore = shownEntries(entries, screen.filters);
-    isActing = true;
+    actingKeys.add(actedKey);
     const result = await run();
     const outcome = outcomeOf(result);
     if (outcome !== null) {
-      const shownNow = shownEntries(entries, screen.filters);
-      const next = nextEntry(shownBefore, acted.key, shownNow);
-      screen.moveOn(next, outcome);
+      if (isStillShown(actedKey)) moveOn(acted, shownBefore, outcome);
       onannounce(outcome);
-      if (next === null) onlast();
     }
-    isActing = false;
+    actingKeys.delete(actedKey);
     return result;
   }
 
-  // A newer report is another detail: its buttons wait again (FR-010).
-  const detailKey = $derived(
-    held?.type === "item" ? `${held.key} ${held.row.reportId}` : held?.key,
-  );
-  let root = $state<HTMLElement | null>(null);
+  // The detail leaves the page while an agent shows in its place.
+  const isStillShown = (key: string): boolean =>
+    root !== null && screen.held !== null && detailKeyOf(screen.held) === key;
+
+  function moveOn(
+    acted: ViewEntry,
+    shownBefore: ViewEntry[],
+    outcome: string,
+  ): void {
+    const shownNow = shownEntries(entries, screen.filters);
+    const next = nextEntry(shownBefore, acted.key, shownNow);
+    screen.moveOn(next, outcome);
+    if (next === null) onlast();
+  }
+
   const headingOfDetail = () =>
     root?.querySelector<HTMLElement>("[data-detail-heading]");
 
