@@ -849,7 +849,8 @@ fn open_with_document(
     let Some(path) = path else {
         return needs_you.open_confirmation(item);
     };
-    let replaces = needs_you.document_replaced_by(&item);
+    // Before the file: a request over the cap reads and writes no document.
+    let replaces = needs_you.check_room(&item)?;
     documents
         .keep_for(caller, path, replaces, |_texts, document| {
             item.document = Some(document.clone());

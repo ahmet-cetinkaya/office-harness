@@ -6,13 +6,15 @@ use agent_application::common::interfaces::AgentStore;
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use kernel::{AgentId, TextRedactor, Timestamp};
 use notification_application::commands::confirmations::ConfirmationService;
-use notification_application::commands::documents::KeptDocuments;
+use notification_application::commands::documents::{KeptDocuments, SeenCopy};
 use notification_application::commands::needs_you::{
     AnswerOutcome, NeedsYouClearReason, NeedsYouService,
 };
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::AgentNameLookup;
-use notification_domain::{AnswerState, AttentionEvent, ItemReport, NeedsYouItem, NotificationId};
+use notification_domain::{
+    AnswerState, AttentionEvent, ItemDocument, ItemReport, NeedsYouItem, NotificationId,
+};
 use notification_presentation::NeedsYouUseCases;
 use serde_json::Value;
 
@@ -201,6 +203,13 @@ impl NeedsYouBridge {
     pub fn document_of(&self, agent_id: AgentId) -> Option<String> {
         let item = self.service.item_of(agent_id).ok().flatten()?;
         Some(item.report?.document?.id)
+    }
+
+    /// What the person's window got of the document, for the record of an
+    /// answer or a decision (0107/FR-012).
+    #[must_use]
+    pub fn seen_copy(&self, document: &ItemDocument) -> SeenCopy {
+        self.documents.seen(&document.id)
     }
 
     /// Replaces the secret values in the kept documents, their names, and the

@@ -7,6 +7,7 @@ use kernel::Timestamp;
 use notification_domain::{DocumentFormat, ItemDocument};
 use sha2::{Digest, Sha256};
 
+use super::SeenCopy;
 use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{ConfirmationStore, DocumentFiles, NeedsYouStore};
 
@@ -58,16 +59,20 @@ fn no_text_failure() -> NotificationApplicationError {
 /// just written has no item yet, so its `KeptCopy` keeps it until then.
 #[derive(Clone)]
 pub struct KeptDocuments {
-    shelf: Arc<Shelf>,
+    pub(super) shelf: Arc<Shelf>,
 }
 
-struct Shelf {
+pub(super) struct Shelf {
     files: Arc<dyn DocumentFiles>,
     items: Arc<dyn NeedsYouStore>,
     confirmations: Arc<dyn ConfirmationStore>,
     /// The id and the size of each copy whose `KeptCopy` still lives. Held
     /// while files and rows are compared, so no copy goes in between.
     in_hand: Mutex<HashMap<String, u64>>,
+    /// What the window got of each document, by id. An entry stays until the
+    /// office stops: a decision is recorded after its item left Needs you, and
+    /// an entry is some 100 bytes for a document that the person opened.
+    seen: Mutex<HashMap<String, SeenCopy>>,
 }
 
 impl Shelf {
@@ -91,7 +96,10 @@ impl Shelf {
         Ok(of_reports.chain(of_requests).collect())
     }
 
-    fn text_of(&self, document_id: &str) -> Result<Option<String>, NotificationApplicationError> {
+    pub(super) fn text_of(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<String>, NotificationApplicationError> {
         self.files
             .read(document_id)?
             .map(|content| String::from_utf8(content).map_err(|_| no_text_failure()))
@@ -140,7 +148,7 @@ impl Shelf {
         Ok((changed != *document).then_some(changed))
     }
 
-    fn is_named(&self, document_id: &str) -> Result<bool, NotificationApplicationError> {
+    pub(super) fn is_named(&self, document_id: &str) -> Result<bool, NotificationApplicationError> {
         Ok(self
             .named()?
             .iter()
@@ -188,6 +196,7 @@ impl KeptDocuments {
                 items,
                 confirmations,
                 in_hand: Mutex::default(),
+                seen: Mutex::default(),
             }),
         }
     }
@@ -242,6 +251,28 @@ impl KeptDocuments {
             return Ok(None);
         }
         self.shelf.text_of(document_id)
+    }
+
+    /// What the person's window got of the document, also after its item left
+    /// Needs you.
+    #[must_use]
+    pub fn seen(&self, document_id: &str) -> SeenCopy {
+        self.seen_copies()
+            .get(document_id)
+            .cloned()
+            .unwrap_or(SeenCopy::NotOpened)
+    }
+
+    pub(super) fn note_seen(&self, document_id: &str, seen: SeenCopy) {
+        self.seen_copies().insert(document_id.to_owned(), seen);
+    }
+
+    fn seen_copies(&self) -> MutexGuard<'_, HashMap<String, SeenCopy>> {
+        // Each change of the map is one step, so a panic leaves it whole.
+        self.shelf
+            .seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Runs `replaced` over every kept copy, its name, and the choices of the

@@ -3,7 +3,7 @@
 use kernel::TextRedactor;
 use sha2::{Digest, Sha256};
 
-use super::KeptDocuments;
+use super::{KeptDocuments, SeenCopy};
 use crate::common::errors::NotificationApplicationError;
 
 /// The most bytes of shown content in one part: in base64 it fits one frame.
@@ -23,7 +23,8 @@ pub struct DocumentPart {
 impl KeptDocuments {
     /// The part of the shown content from `offset` on, or `None` as `read`
     /// answers it. Secret values are replaced over the whole content before it
-    /// is cut, so no cut leaves half of one (0107/D6).
+    /// is cut, so no cut leaves half of one (0107/D6). The last part and a
+    /// missing file are noted for `seen`.
     ///
     /// # Errors
     /// `Storage`.
@@ -33,9 +34,19 @@ impl KeptDocuments {
         offset: u64,
         redactor: &dyn TextRedactor,
     ) -> Result<Option<DocumentPart>, NotificationApplicationError> {
-        Ok(self
-            .read(document_id)?
-            .map(|content| cut(redactor.redact_text(&content).as_bytes(), offset)))
+        if !self.shelf.is_named(document_id)? {
+            return Ok(None);
+        }
+        let Some(content) = self.shelf.text_of(document_id)? else {
+            self.note_seen(document_id, SeenCopy::Missing);
+            return Ok(None);
+        };
+        let part = cut(redactor.redact_text(&content).as_bytes(), offset);
+        if part.is_end {
+            let fingerprint = part.fingerprint.clone();
+            self.note_seen(document_id, SeenCopy::Loaded { fingerprint });
+        }
+        Ok(Some(part))
     }
 }
 

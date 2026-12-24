@@ -12,6 +12,7 @@ use agent_application::commands::update_definition::DefinitionError;
 use agent_domain::value_objects::ApprovedField;
 use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, document_seen_part, lead_in_team};
 use kernel::AgentId;
+use notification_application::commands::documents::SeenCopy;
 use notification_domain::{
     ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
 };
@@ -481,10 +482,10 @@ fn record_decision(state: &ServerState, item: &ConfirmationItem, outcome: &Outco
     let seen = item
         .document
         .as_ref()
-        .map(|document| &*document.fingerprint);
+        .map(|document| state.needs_you.seen_copy(document));
     let detail = format!(
         "{}{}: {} {}",
-        document_seen_part(seen),
+        document_seen_part(seen.as_ref().map(SeenCopy::mark)),
         outcome.state.as_str(),
         item.asker_name,
         request_detail(item)

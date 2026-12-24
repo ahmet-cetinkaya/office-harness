@@ -79,4 +79,4 @@ Added: optional `keep_item` (`true` or `false`, default `false`). With `true` th
 
 ## Action record (0107/FR-012)
 
-The office's part stands first, before any text of the agent: `[document <name>, <size> bytes, <sha256>] [<n> choices]` on the entry of an accepted report or request, and `[document <sha256>]` on the entry of the person's answer or decision. The choices themselves follow the agent's text. The name has `[` and `]` shown in visible form there.
+The office's part stands first, before any text of the agent: `[document <name>, <size> bytes, <sha256>] [<n> choices]` on the entry of an accepted report or request, and `[document <sha256>]` on the entry of the person's answer or decision. That fingerprint is the one of the last part of the copy that the window read. When the window asked for the copy and its file was gone, the part is `[document missing]`; when no window read the copy to its end since the office started, it is `[document not opened]`. The choices themselves follow the agent's text. The name has `[` and `]` shown in visible form there.

@@ -11,6 +11,7 @@ use hierarchy_application::commands::send_directive::{
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_domain::{HierarchyError, ReportKind, validate_directive_text};
 use kernel::AgentId;
+use notification_application::commands::documents::SeenCopy;
 use notification_domain::{AnswerState, ItemReport, NeedsYouItem};
 
 use super::answer_outcomes::AnswerOutcomesBridge;
@@ -63,8 +64,8 @@ pub struct AcceptedAnswer {
 struct Accepted {
     queued: QueuedAnswer,
     wakes: bool,
-    /// The fingerprint of the document that the answered item showed.
-    seen_document: Option<String>,
+    /// What the person's window got of the document of the answered item.
+    seen_document: Option<SeenCopy>,
 }
 
 /// Why an answer was not taken: the wire error code follows from the kind.
@@ -150,7 +151,7 @@ impl AnswerBridge {
                 seen_document,
             }) => {
                 self.outcomes
-                    .accepted(&queued.entry, queued.position, seen_document.as_deref());
+                    .accepted(&queued.entry, queued.position, seen_document.as_ref());
                 let shown = shown_place(&self.handler, request.agent_id, &queued);
                 self.start_wake_if_waiting(&queued, wakes);
                 Ok(shown)
@@ -183,7 +184,7 @@ impl AnswerBridge {
             .report
             .as_ref()
             .and_then(|report| report.document.as_ref())
-            .map(|document| document.fingerprint.clone());
+            .map(|document| self.needs_you.seen_copy(document));
         let queued = match turn.keep_waiting(item, entry, quoted) {
             Ok(()) => queued,
             Err(error) => self.settle_unsaved_item(&queued, &error.to_string())?,

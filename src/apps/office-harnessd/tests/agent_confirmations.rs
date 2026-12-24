@@ -1312,6 +1312,73 @@ async fn a_refused_document_or_a_choice_makes_no_item_and_a_newer_request_replac
 }
 
 #[tokio::test]
+async fn a_request_over_the_cap_reads_no_document() {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    save(&mut fixture.client, "DEPLOY_KEY", SECRET_VALUE).await;
+    for index in 0..MAX_OPEN_ITEMS {
+        let name = format!("KEY_{index}");
+        save(&mut fixture.client, &name, SECRET_VALUE).await;
+        let grant = json!({"name": name, "agent_id": fixture.olga});
+        opened(&fixture.ceo, "secret.grant", &grant).await;
+    }
+
+    // The missing file would give another reason if the office read it.
+    for document in ["plan.md", "missing.md"] {
+        let grant = json!({"name": "DEPLOY_KEY", "agent_id": fixture.olga, "document": document});
+        let refused = call(&fixture.ceo, "secret.grant", &grant).await;
+        assert_eq!(
+            error_text(&refused).1,
+            "10 requests wait for the person; wait until the person answers one"
+        );
+    }
+
+    assert_eq!(kept_copies(&fixture), 0);
+    fixture.office.serving.stop().await;
+}
+
+/// The person's decline of an archive request with a document, after `look`
+/// ran on the office: the detail of its record entry.
+async fn decline_recorded_after(look: impl AsyncFnOnce(&mut Fixture, &str)) -> String {
+    let mut fixture = fixture().await;
+    write_plan(&fixture);
+    let mut request = archive_of(&fixture.ann);
+    request["document"] = json!("plan.md");
+    let item_id = opened(&fixture.ceo, "agent.archive", &request).await;
+    let item = confirmations(&mut fixture.client).await.remove(0);
+    let document_id = item["document"]["id"].as_str().expect("document id");
+
+    look(&mut fixture, document_id).await;
+    confirm(&mut fixture.client, &item_id, false).await;
+
+    let decided = detail_of(&mut fixture.client, &fixture.ceo_id, "confirmation_decided").await;
+    fixture.office.serving.stop().await;
+    decided
+}
+
+#[tokio::test]
+async fn a_decision_names_no_copy_that_the_person_did_not_load() {
+    let not_opened = decline_recorded_after(async |_, _| {}).await;
+    let missing = decline_recorded_after(async |fixture, document_id| {
+        let folder = fixture.office.serving.office.config.documents_folder_path();
+        std::fs::remove_file(folder.join(document_id)).expect("remove the copy");
+        let read = json!({"document_id": document_id, "offset": 0});
+        let answer = fixture.client.ask("needs_you.document.read", read).await;
+        assert_eq!(error_text(&answer).1, "the document is missing");
+    })
+    .await;
+
+    assert!(
+        not_opened.starts_with("[document not opened] declined:"),
+        "{not_opened}"
+    );
+    assert!(
+        missing.starts_with("[document missing] declined:"),
+        "{missing}"
+    );
+}
+
+#[tokio::test]
 async fn an_own_change_takes_a_document() {
     let mut fixture = fixture().await;
     write_plan(&fixture);

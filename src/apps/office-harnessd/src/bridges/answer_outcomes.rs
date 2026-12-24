@@ -11,6 +11,7 @@ use hierarchy_domain::visible_text;
 use hierarchy_domain::{DIRECTIVE_MAX_CHARS, EntryId};
 use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, Timestamp};
+use notification_application::commands::documents::SeenCopy;
 use notification_application::commands::needs_you::AnswerOutcome;
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
@@ -65,12 +66,17 @@ impl AnswerOutcomesBridge {
     }
 
     /// Records the accept of `entry` at `position`, counted from 1.
-    pub fn accepted(&self, entry: &WaitingDirective, position: usize, seen_document: Option<&str>) {
+    pub fn accepted(
+        &self,
+        entry: &WaitingDirective,
+        position: usize,
+        seen_document: Option<&SeenCopy>,
+    ) {
         let zone = TimeZone::system();
         let today = local_date_of(jiff::Timestamp::now().as_millisecond(), &zone);
         let detail = format!(
             "{}{}",
-            document_seen_part(seen_document),
+            document_seen_part(seen_document.map(SeenCopy::mark)),
             accepted_detail(entry, position, today, &zone)
         );
         self.record(entry.target, AnswerEvent::Accepted, &detail);

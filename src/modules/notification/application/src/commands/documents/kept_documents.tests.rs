@@ -12,7 +12,9 @@ use notification_domain::{
     ItemReport, record_report,
 };
 
-use super::{KeepError, KeptCopy, KeptDocuments, NewDocument, OFFICE_TOTAL_BYTES, PART_MAX_BYTES};
+use super::{
+    KeepError, KeptCopy, KeptDocuments, NewDocument, OFFICE_TOTAL_BYTES, PART_MAX_BYTES, SeenCopy,
+};
 use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{ConfirmationStore, NeedsYouStore};
 use crate::test_support::{MemoryConfirmations, MemoryDocuments, MemoryNeedsYou};
@@ -278,6 +280,36 @@ fn a_shown_part_has_its_secret_values_replaced_across_the_cut() {
     let shown = [first.bytes, rest.bytes].concat();
     assert!(shown.ends_with(b"a[secret]"));
     assert_eq!(first.size, shown.len() as u64);
+}
+
+#[test]
+fn a_document_is_seen_only_after_its_last_part_and_a_missing_one_is_told_apart() {
+    let office = Office::default();
+    let documents = office.documents();
+    let copy = documents
+        .keep(plan(&"a".repeat(PART_MAX_BYTES + 3)))
+        .expect("keep");
+    office.report_names(copy.document().clone());
+    let id = copy.document().id.clone();
+    let read = |offset: usize| {
+        documents
+            .part(&id, offset as u64, &NoRedaction)
+            .expect("read")
+    };
+
+    assert_eq!(documents.seen(&id), SeenCopy::NotOpened);
+    read(0);
+    assert_eq!(documents.seen(&id), SeenCopy::NotOpened);
+    read(PART_MAX_BYTES);
+    assert_eq!(
+        documents.seen(&id),
+        SeenCopy::Loaded {
+            fingerprint: copy.document().fingerprint.clone()
+        }
+    );
+    office.files.files.lock().expect("files").remove(&id);
+    read(0);
+    assert_eq!(documents.seen(&id), SeenCopy::Missing);
 }
 
 #[test]

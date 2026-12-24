@@ -82,15 +82,18 @@ impl NeedsYouBridge {
         }
     }
 
-    /// The id of the document that goes when `item` opens. A failed read is
-    /// none: it only makes the office total stricter.
-    #[must_use]
-    pub fn document_replaced_by(&self, item: &ConfirmationItem) -> Option<String> {
-        self.confirmation_service()
-            .ok()?
-            .replaced_document(item)
-            .ok()
-            .flatten()
+    /// The id of the document that goes when `item` opens, asked before the
+    /// document of `item` is read.
+    ///
+    /// # Errors
+    /// The reason for the asker: over the cap, or a failed read.
+    pub fn check_room(&self, item: &ConfirmationItem) -> Result<Option<String>, String> {
+        self.confirmation_service()?
+            .check_room(item)
+            .map_err(|error| match error {
+                OpenError::Refused { reason } => reason.to_owned(),
+                OpenError::Storage(error) => self.reported(&error),
+            })
     }
 
     /// Claims an open item for an accept, or `None` when it is no longer
