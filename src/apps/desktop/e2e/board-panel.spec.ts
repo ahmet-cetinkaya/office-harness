@@ -356,3 +356,24 @@ test("an agent does not open over text that is not saved (SC-006)", async ({
     card.getByRole("textbox", { name: "Description" }),
   ).toContainText("Mine.");
 });
+
+test("the focus ring of the title is not cut at the top of the panel", async ({
+  page,
+}) => {
+  await openBoard(page, [CARD], {}, { width: 1440, height: HEIGHT });
+  await titleButton(page, CARD.title).press("Enter");
+  const title = titleOf(cardPage(page, CARD.title));
+  await title.focus();
+  await expect(title).toHaveCSS("outline-style", "solid");
+
+  const room = await title.evaluate((element) => {
+    const area = element.closest("[data-part='page-scroll']") as HTMLElement;
+    const { outlineWidth, outlineOffset } = getComputedStyle(element);
+    const ringTop =
+      element.getBoundingClientRect().top -
+      parseFloat(outlineWidth) -
+      parseFloat(outlineOffset);
+    return ringTop - area.getBoundingClientRect().top;
+  });
+  expect(room).toBeGreaterThanOrEqual(0);
+});

@@ -213,7 +213,8 @@ test("the label names the field, and Tab leaves the editor (0090/FR-004)", async
       () => document.activeElement?.closest(".milkdown") ?? null,
     ),
   ).toBeNull();
-  await expect(editor).not.toBeFocused();
+  // The description shows as text again once the focus has left it.
+  await expect(editor).toHaveCount(0);
 });
 
 for (const [index, text] of hostileTexts.entries()) {
@@ -708,10 +709,20 @@ test("the text of a task item stands beside its marker", async ({ page }) => {
     ["[ ]", "open item"],
   ]) {
     const row = pageOf(page).getByRole("listitem").filter({ hasText: text });
-    const markerBox = (await row.getByText(marker).boundingBox())!;
-    const textBox = (await row.getByText(text).boundingBox())!;
-    expect(textBox.x).toBeGreaterThan(markerBox.x + markerBox.width);
-    expect(Math.abs(textBox.y - markerBox.y)).toBeLessThan(
+    const textElement = await row.getByText(text).elementHandle();
+    // Both boxes come from one reading: the comments above load in the
+    // meantime and move the description down.
+    const [markerBox, textBox] = await row
+      .getByText(marker)
+      .evaluate(
+        (element, other) => [
+          element.getBoundingClientRect(),
+          other!.getBoundingClientRect(),
+        ],
+        textElement,
+      );
+    expect(textBox.left).toBeGreaterThan(markerBox.right);
+    expect(Math.abs(textBox.top - markerBox.top)).toBeLessThan(
       markerBox.height / 2,
     );
   }
