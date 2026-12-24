@@ -2,6 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { tabTo } from "./support/keyboard";
 import { navigationRow, openView } from "./support/navigation";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 
@@ -70,9 +71,7 @@ async function openCreateForm(page: Page): Promise<void> {
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
-  // Past the command preset.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await tabTo(page, page.getByLabel("Working folder", { exact: true }));
   await page.keyboard.type(REPOSITORY);
 }
 

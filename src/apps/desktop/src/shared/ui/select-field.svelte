@@ -10,6 +10,8 @@
   interface Option {
     value: string;
     label: string;
+    /** Text in the list that nobody can choose, such as a state. */
+    isDisabled?: boolean;
   }
 
   interface Props {
@@ -29,6 +31,7 @@
     /** What the closed field shows for a value that is not an option. */
     unlistedText?: string;
     isDisabled?: boolean;
+    onopen?: () => void;
   }
 
   let {
@@ -41,6 +44,7 @@
     descriptionId,
     unlistedText = "",
     isDisabled = false,
+    onopen,
   }: Props = $props();
 
   const TRIGGER_CLASS = {
@@ -78,6 +82,7 @@
     items={options}
     disabled={isDisabled}
     onValueChange={(next) => onchange?.(next)}
+    onOpenChange={(isOpen) => isOpen && onopen?.()}
   >
     <Select.Trigger
       bind:ref={trigger}
@@ -89,7 +94,11 @@
     >
     <Select.Content aria-labelledby={labelId} portalProps={{ to: listParent }}>
       {#each options as option (option.value)}
-        <Select.Item value={option.value} label={option.label} />
+        <Select.Item
+          value={option.value}
+          label={option.label}
+          disabled={option.isDisabled}
+        />
       {/each}
     </Select.Content>
   </Select.Root>

@@ -38,10 +38,11 @@ use agent_application::common::hook_options_gate::StatusOptionsOffer;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, BriefingQueue, Briefings, CheckHost, CliAdapters, Clock,
     ContinueNames, FailureReporter, FileView, FinishedTempStore, LateBriefingQueue, LateBriefings,
-    LateContinueNames, LateProjectTeams, OfficeActionRecorder, ProjectStore, SessionKeys,
-    SessionNameStore, SessionPresence, SessionStore, SettingsStore, SleepGate, StatusCommandRunner,
-    TaskStore, TerminalHost, WorktreeManager,
+    LateContinueNames, LateProjectTeams, ModelListRunner, OfficeActionRecorder, ProjectStore,
+    SessionKeys, SessionNameStore, SessionPresence, SessionStore, SettingsStore, SleepGate,
+    StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
+use agent_application::common::model_lists::ModelLists;
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
@@ -75,9 +76,9 @@ use kernel::TextRedactor;
 
 use super::{ServerLog, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    ActionRecorderBridge, AgentCalls, CurrentSessions, IdleSleepGate, ProcessProbeBridge,
-    RedactingActionLog, RedactingProcessStore, SavedOutputs, SignInWatch, StatusCommandBridge,
-    StatusOrder, StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge,
+    ActionRecorderBridge, AgentCalls, CurrentSessions, IdleSleepGate, ModelListBridge,
+    ProcessProbeBridge, RedactingActionLog, RedactingProcessStore, SavedOutputs, SignInWatch,
+    StatusCommandBridge, StatusOrder, StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge,
 };
 
 /// The agent and audit modules, wired: the use cases behind their handlers,
@@ -169,6 +170,7 @@ struct Wiring {
     terminals: Arc<dyn TerminalHost>,
     status_commands: Arc<dyn StatusCommandRunner>,
     check_host: Arc<dyn CheckHost>,
+    model_list_runner: Arc<dyn ModelListRunner>,
     journal: ActionJournal,
     alerts: StorageAlerts,
     worktrees: Arc<dyn WorktreeManager>,
@@ -288,6 +290,7 @@ pub fn build_agent_services(
         session_names: Arc::new(SessionNameRepository::new(connection.clone())),
         tasks: Arc::new(TaskRepository::new(connection.clone())),
         adapters: Arc::new(CliAdapterRegistry::new(attribution)),
+        model_list_runner: model_list_runner_of(terminal, &agent_calls),
         terminals: Arc::new(terminal_bridge(terminal, log, agent_calls)),
         status_commands: Arc::clone(&status_bridge) as Arc<dyn StatusCommandRunner>,
         check_host: status_bridge,
@@ -502,6 +505,25 @@ fn cli_check_of(wiring: &Wiring) -> CliCheck {
     )
 }
 
+fn model_list_runner_of(
+    terminal: &TerminalServices,
+    agent_calls: &AgentCalls,
+) -> Arc<dyn ModelListRunner> {
+    Arc::new(ModelListBridge::new(
+        terminal.launcher.clone(),
+        Arc::clone(&agent_calls.confinement),
+    ))
+}
+
+fn model_lists_of(wiring: &Wiring) -> ModelLists {
+    ModelLists::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.additions),
+        Arc::clone(&wiring.model_list_runner),
+        Arc::clone(&wiring.clock),
+    )
+}
+
 fn sessions_lister(wiring: &Wiring) -> ListSessionsHandler {
     ListSessionsHandler::new(
         Arc::clone(&wiring.agents),
@@ -651,6 +673,7 @@ fn use_cases(
             .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),
         cli_check: cli_check_of(wiring),
+        model_lists: model_lists_of(wiring),
         set_setting: SetSettingHandler::new(Arc::clone(&wiring.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&wiring.settings)),
         worktree_info: WorktreeInfoHandler::new(
