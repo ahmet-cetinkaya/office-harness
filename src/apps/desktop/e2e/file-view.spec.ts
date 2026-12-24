@@ -855,6 +855,37 @@ test.describe("file tabs (0039)", () => {
     await expect(frame.locator("link, iframe")).toHaveCount(0);
   });
 
+  test("draws no graphic filter of an html file and keeps its other styles", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await page.evaluate(() =>
+      window.__mockCore.writeFile(
+        "hostile.html",
+        "<style>@layer own{p{filter:blur(1px)!important}}" +
+          "p{filter:blur(1px)!important;backdrop-filter:blur(1px);box-shadow:0 0 4px red}</style>" +
+          '<p>By a sheet</p><div style="filter:blur(1px)">By an attribute</div>' +
+          '<svg><filter id="f"></filter><g filter="url(#f)"><text y="20">In a drawing</text></g></svg>' +
+          '<section><template shadowrootmode="open"><p>In a shadow root</p></template></section>',
+      ),
+    );
+    await openTreeItem(page, "hostile.html");
+    const frame = page.frameLocator('iframe[title="Preview of hostile.html"]');
+
+    const paragraph = frame.getByText("By a sheet");
+    await expect(paragraph).toHaveCSS("filter", "none");
+    await expect(paragraph).toHaveCSS("backdrop-filter", "none");
+    await expect(paragraph).not.toHaveCSS("box-shadow", "none");
+    // Playwright looks into a shadow root, so its text would be found.
+    await expect(frame.getByText("In a shadow root")).toHaveCount(0);
+    for (const element of [
+      frame.getByText("By an attribute"),
+      frame.locator("svg g"),
+    ]) {
+      await expect(element).toHaveCSS("filter", "none");
+    }
+  });
+
   for (const name of ["hostile.html", "doc.md"]) {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
       page,

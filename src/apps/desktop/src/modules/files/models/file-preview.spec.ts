@@ -187,3 +187,36 @@ describe("links of the file", () => {
     );
   });
 });
+
+describe("graphic filters of the file", () => {
+  test("are switched off by a rule that stands before every style of the file", () => {
+    const style = "<style>p{filter:blur(1px)!important}</style>";
+
+    for (const frameDocument of [
+      htmlPreviewDocument(style),
+      markdownPreviewDocument(style),
+    ]) {
+      const ruleStart = frameDocument.indexOf("<style>@layer office{");
+      expect(ruleStart).toBeGreaterThan(-1);
+      expect(ruleStart).toBe(frameDocument.indexOf("<style>"));
+      // Once in the layer, once for a web view without layers.
+      expect(frameDocument.split(";filter:none!important;")).toHaveLength(3);
+      expect(
+        frameDocument.split("backdrop-filter:none!important}"),
+      ).toHaveLength(3);
+    }
+  });
+
+  test("find no shadow root to hide in", () => {
+    const html = `<template shadowrootmode="open">a</template><TEMPLATE\nshadowrootmode=open>b</TEMPLATE>`;
+
+    for (const frameDocument of [
+      htmlPreviewDocument(html),
+      markdownPreviewDocument(html),
+    ]) {
+      expect(frameDocument).not.toMatch(
+        /<template(?! shadowrootmode=none )[\s/>]/i,
+      );
+    }
+  });
+});
