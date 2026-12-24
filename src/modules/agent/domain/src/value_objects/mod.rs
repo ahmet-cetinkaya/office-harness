@@ -31,7 +31,7 @@ pub use agent_worktree::{
 };
 pub use approved_settings::{
     AgentChangeMark, ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite,
-    PendingValue,
+    OwnChange, PendingValue,
 };
 pub use archive_mark::ArchiveMark;
 pub use ceo_guide_text::{CEO_GUIDE_MAX_CHARS, CeoGuideText};

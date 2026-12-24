@@ -17,8 +17,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, AgentLanguage, ApprovedField, ApprovedSettings, ArchiveMark,
     DefinitionApproval, DisplayName, EnvEntry, ExitResult, FinishedTempId, KeepAwakeRow, MachineId,
-    Objective, OfficeAdditions, Persona, ProjectId, SessionId, SettingKey, Settings, SystemPrompt,
-    TaskSource, TaskText, TempMark,
+    Objective, OfficeAdditions, OwnChange, Persona, ProjectId, SessionId, SettingKey, Settings,
+    SystemPrompt, TaskSource, TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -2416,6 +2416,20 @@ fn a_stale_status_write_leaves_the_status() {
     assert_eq!(stored(&office, &agent).status, AgentStatus::Stopped);
 }
 
+fn command_change(command: &str) -> OwnChange<'_> {
+    OwnChange {
+        command: Some(command),
+        folder: None,
+    }
+}
+
+fn folder_change(folder: &str) -> OwnChange<'_> {
+    OwnChange {
+        command: None,
+        folder: Some(folder),
+    }
+}
+
 fn approved_of(office: &Office, agent: &Agent) -> ApprovedSettings {
     office
         .agents
@@ -2589,15 +2603,15 @@ fn a_pending_value_is_stored_replaced_taken_and_cleared() {
 
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .set_pending(agent.id, command_change("codex"), "item-1")
         .expect("write");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "gemini", "item-2")
+        .set_pending(agent.id, command_change("gemini"), "item-2")
         .expect("replace");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-2")
+        .set_pending(agent.id, folder_change("/other"), "item-2")
         .expect("folder");
 
     let settings = approved_of(&office, &agent);
@@ -2645,16 +2659,46 @@ fn a_pending_value_is_stored_replaced_taken_and_cleared() {
 }
 
 #[test]
+fn a_pending_change_that_fails_keeps_the_older_one_whole() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .set_pending(agent.id, command_change("codex"), "item-1")
+        .expect("older change");
+    let before = approved_of(&office, &agent);
+    Connection::open(database_in(&folder))
+        .expect("second connection")
+        .execute_batch(
+            "CREATE TRIGGER inject_folder_failure BEFORE UPDATE OF pending_folder \
+             ON agent_agents WHEN NEW.pending_folder IS NOT NULL \
+             BEGIN SELECT RAISE(ABORT, 'injected folder failure'); END;",
+        )
+        .expect("trigger");
+
+    let result = office.agents.set_pending(
+        agent.id,
+        OwnChange {
+            command: Some("gemini"),
+            folder: Some("/other"),
+        },
+        "item-2",
+    );
+
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(approved_of(&office, &agent), before);
+}
+
+#[test]
 fn a_pending_value_of_an_unknown_agent_is_not_found() {
     let folder = tempfile::tempdir().expect("folder");
     let office = open_office(&database_in(&folder));
 
-    let result = office.agents.set_pending(
-        AgentId::generate(),
-        ApprovedField::Command,
-        "codex",
-        "item-1",
-    );
+    let result = office
+        .agents
+        .set_pending(AgentId::generate(), command_change("codex"), "item-1");
 
     assert!(matches!(result, Err(PersistenceError::NotFound { .. })));
 }
@@ -2667,11 +2711,11 @@ fn a_flagged_save_drops_the_pending_value_of_its_field_and_reports_it() {
     office.agents.insert(&agent).expect("agent");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .set_pending(agent.id, command_change("codex"), "item-1")
         .expect("command");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::WorkingFolder, "/other", "item-1")
+        .set_pending(agent.id, folder_change("/other"), "item-1")
         .expect("folder");
 
     let write = office
@@ -2693,7 +2737,7 @@ fn an_unflagged_save_keeps_a_pending_value() {
     office.agents.insert(&agent).expect("agent");
     office
         .agents
-        .set_pending(agent.id, ApprovedField::Command, "codex", "item-1")
+        .set_pending(agent.id, command_change("codex"), "item-1")
         .expect("command");
 
     let write = office
