@@ -2,6 +2,8 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+use std::sync::mpsc;
+
 use tempfile::TempDir;
 
 use super::*;
@@ -10,7 +12,10 @@ const ID: &str = "00000000-0000-4000-8000-000000000001";
 const OTHER_ID: &str = "00000000-0000-4000-8000-000000000002";
 
 fn folder_in(parent: &TempDir) -> DocumentFolder {
-    DocumentFolder::open(parent.path().join("documents")).expect("open")
+    DocumentFolder::open(parent.path().join("documents"), |path| {
+        panic!("{} is no file", path.display())
+    })
+    .expect("open")
 }
 
 fn names_in(folder: &DocumentFolder) -> Vec<String> {
@@ -72,10 +77,17 @@ fn a_write_that_fails_leaves_no_part() {
 #[test]
 fn a_folder_in_the_place_of_a_document_reads_as_missing() {
     let parent = TempDir::new().expect("temp");
-    let folder = folder_in(&parent);
-    fs::create_dir(folder.folder.join(ID)).expect("folder in the way");
+    let (sender, reported) = mpsc::channel();
+    let folder = DocumentFolder::open(parent.path().join("documents"), move |path| {
+        sender.send(path.to_path_buf()).expect("report");
+    })
+    .expect("open");
+    let in_the_way = folder.folder.join(ID);
+    fs::create_dir(&in_the_way).expect("folder in the way");
 
     assert_eq!(folder.read(ID), Ok(None));
+
+    assert_eq!(reported.try_iter().collect::<Vec<_>>(), [in_the_way]);
 }
 
 #[test]
