@@ -8,6 +8,8 @@
 use tauri::Url;
 use thiserror::Error;
 
+use crate::system_programs::open_with_default_program;
+
 const REPOSITORY_HOST: &str = "github.com";
 const REPOSITORY_OWNER: &str = "ahmet-cetinkaya";
 const REPOSITORY_NAME: &str = "office-harness";
@@ -65,7 +67,7 @@ pub fn open_repository_link(address: &str) -> Result<(), RepositoryLinkError> {
     let url = repository_link(address)
         .or_else(|| support_link(address))
         .ok_or(RepositoryLinkError::OutsideRepository)?;
-    open::that_detached(url.as_str()).map_err(RepositoryLinkError::Open)
+    open_with_default_program(url.as_str()).map_err(RepositoryLinkError::Open)
 }
 
 #[cfg(test)]
