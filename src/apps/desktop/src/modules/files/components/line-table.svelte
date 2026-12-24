@@ -224,7 +224,7 @@
               <th
                 scope="row"
                 data-number
-                class="px-3 text-right align-top font-normal text-mut select-none"
+                class="px-3 text-right align-top font-normal text-mut whitespace-nowrap select-none"
               >
                 {@render selectedMark(index)}{line.newNumber}
               </th>
@@ -233,13 +233,13 @@
               <th
                 scope="row"
                 data-number
-                class="px-2 text-right align-top font-normal text-mut select-none"
+                class="px-2 text-right align-top font-normal text-mut whitespace-nowrap select-none"
               >
                 {@render selectedMark(index)}{line.oldNumber ?? ""}
               </th>
               <td
                 data-number
-                class="px-2 text-right align-top text-mut select-none"
+                class="px-2 text-right align-top text-mut whitespace-nowrap select-none"
               >
                 {line.newNumber ?? ""}
               </td>

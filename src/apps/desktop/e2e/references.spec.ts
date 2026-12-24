@@ -1006,3 +1006,51 @@ test.describe("focus and announcements", () => {
     expect(await focusedName()).toBe("Send");
   });
 });
+
+// Chromium never breaks a number cell, so only the style tells here what
+// WebKitGTK shows: from line 10 on, a number under its row.
+test("a line wider than the view leaves every row one line high, with its number beside it", async ({
+  page,
+}) => {
+  const wideLines = Array.from(
+    { length: LINE_COUNT },
+    (_, index) => `line ${index + 1} ${"word ".repeat(80)}`,
+  );
+  const expectOneLineRows = async (region: Locator): Promise<void> => {
+    await expect(region).toContainText("line 12 word");
+    const rows = region.locator("tr[data-row-index]:has([data-number])");
+    const heights = await rows.evaluateAll((all) =>
+      all.map((row) => Math.round(row.getBoundingClientRect().height)),
+    );
+    expect(heights).toHaveLength(LINE_COUNT);
+    expect(new Set(heights).size, `${heights}`).toBe(1);
+    for (const cell of await region.locator("[data-number]").all()) {
+      await expect(cell).toHaveCSS("white-space", "nowrap");
+    }
+  };
+  await openWorkspace(page);
+  await page.evaluate(
+    (text) => window.__mockCore.writeFile("notes.txt", text),
+    `${wideLines.join("\n")}\n`,
+  );
+
+  await openFileTab(page, "notes.txt");
+  await expectOneLineRows(fileContent(page));
+
+  await openDiff(page, "src/main.txt", {
+    files: [
+      { path: "src/main.txt", kind: "modified", old_path: null, secret: false },
+    ],
+    diffs: {
+      "src/main.txt": [
+        "diff --git a/src/main.txt b/src/main.txt",
+        "--- a/src/main.txt",
+        "+++ b/src/main.txt",
+        `@@ -1,${LINE_COUNT} +1,${LINE_COUNT} @@`,
+        ...wideLines.map((line) => ` ${line}`),
+        "",
+      ].join("\n"),
+    },
+  });
+  await expectOneLineRows(diffRegion(page));
+});

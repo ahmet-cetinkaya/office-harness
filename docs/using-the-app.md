@@ -281,7 +281,7 @@ Open the "Tasks" view for the board of the office. It has four columns in a fixe
 
 **Comments.** A comment has at most 4,000 characters, and a card at most 500 comments. Type `@` to name an agent. A mention sends nothing to the agent. You can edit and delete your own comments and delete a comment of an agent.
 
-**Attachments.** Add files with "Attach", by a drop, or by a paste. The board takes images (PNG, JPEG, GIF, WebP), PDF, zip, and text files (`.txt`, `.md`, `.log`, `.csv`, `.json`, `.yaml`, `.yml`, `.toml`, `.diff`, `.patch`). A file has at most 10 MB, a card at most 20 files, and the office at most 1 GB. Images and text show in the app; a PDF opens with the system program; "Save a copy" saves any file. The office does not scan a file for secrets, and each CEO and team lead agent can read every attachment.
+**Attachments.** Add files with "Attach", by a drop, or by a paste. The board takes images (PNG, JPEG, GIF, WebP), PDF, zip, and text files (`.txt`, `.md`, `.log`, `.csv`, `.json`, `.yaml`, `.yml`, `.toml`, `.diff`, `.patch`). A file has at most 10 MB, a card at most 20 files, and the office at most 1 GB. Images and text show in the app; a PDF opens with the system program; "Save a copy" saves a PDF or a zip file. The office does not scan a file for secrets, and each CEO and team lead agent can read every attachment.
 
 **Activity.** The list shows what changed on the card, who did it, and when, newest first. "Show more" shows the older entries.
 
