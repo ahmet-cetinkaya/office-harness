@@ -97,13 +97,28 @@ impl ConfirmationService {
         let Some(old) = self.store.get(item_id)? else {
             return Ok(false);
         };
-        Ok(self.store.list_open()?.iter().any(|open| {
-            open.id != old.id
-                && open.asker_id == old.asker_id
-                && open.action == old.action
-                && open.target_kind == old.target_kind
-                && open.target_id == old.target_id
-        }))
+        Ok(self
+            .store
+            .list_open()?
+            .iter()
+            .any(|open| open.id != old.id && open.has_key_of(&old)))
+    }
+
+    /// The id of the document of the open item that `item` will replace.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn replaced_document(
+        &self,
+        item: &ConfirmationItem,
+    ) -> Result<Option<String>, NotificationApplicationError> {
+        Ok(self
+            .store
+            .list_open()?
+            .into_iter()
+            .find(|open| open.has_key_of(item))
+            .and_then(|open| open.document)
+            .map(|document| document.id))
     }
 
     /// Ends a claimed item as accepted, stale, or refused. True when the item

@@ -26,8 +26,8 @@ pub use rate_limits::{LimitKind, LimitRefusal, RATE_WINDOW_SECONDS, RateLimits};
 pub use rate_windows::{AgentAction, RateWindows};
 pub use report_rules::{
     DocumentMark, REPORT_MAX_CHARS, ReportKind, ReportReceiver, document_record_part,
-    end_notice_line, person_report_record_text, report_line, report_receiver, report_record_text,
-    validate_report_choices, validate_report_text,
+    document_seen_part, end_notice_line, person_report_record_text, report_line, report_receiver,
+    report_record_text, validate_report_choices, validate_report_text,
 };
 pub use restore::{NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set};
 pub use tree_rules::{

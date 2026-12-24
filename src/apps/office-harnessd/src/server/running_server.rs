@@ -819,6 +819,7 @@ impl Server {
             templates: template_gateway(services),
             resume,
             temps,
+            documents: Arc::clone(&services.documents),
             schedules,
             schedule_agent_settings: Arc::clone(&services.schedule.agent_settings),
             definition_agent_settings: Arc::new(DefinitionAgentSettings::new(

@@ -313,3 +313,41 @@ async fn a_restart_keeps_the_copy_of_an_item_and_removes_the_others() {
     assert_eq!(report["document"]["name"], "plan.md");
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn an_answer_records_the_copy_that_the_person_saw() {
+    let mut office = Fixture::open().await;
+    office.write("plan.md", PLAN);
+    office.sends(json!({"document": "plan.md"})).await;
+    let report = office.report().await;
+    let items = office.client.ask("needs_you.list", json!({})).await;
+    let read = office
+        .client
+        .ask(
+            "needs_you.document.read",
+            json!({"document_id": report["document"]["id"], "offset": 0}),
+        )
+        .await;
+
+    let answer = office
+        .client
+        .ask(
+            "needs_you.answer",
+            json!({"agent_id": office.agent_id, "text": "keep it",
+                "report_id": report["id"], "event_id": items["result"]["items"][0]["event_id"]}),
+        )
+        .await;
+
+    assert_eq!(answer["ok"], true, "{answer}");
+    let fingerprint = read["result"]["fingerprint"].as_str().expect("fingerprint");
+    let entries = actions_of(&mut office.client, &office.agent_id).await;
+    let detail = kind_entries(&entries, "answer")[0]["detail"]
+        .as_str()
+        .expect("detail")
+        .to_owned();
+    assert!(
+        detail.starts_with(&format!("[document {fingerprint}] answer accepted")),
+        "{detail}"
+    );
+    office.office.serving.stop().await;
+}

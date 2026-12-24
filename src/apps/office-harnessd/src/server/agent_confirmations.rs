@@ -16,7 +16,8 @@ use agent_domain::entities::DefinitionChange;
 use agent_domain::services::is_network_path;
 use agent_domain::value_objects::AgentChangeMark;
 use agent_presentation::contracts::DefinitionRequest;
-use hierarchy_domain::{Role, TreeRow};
+use hierarchy_application::commands::send_report::FOR_PERSON_ONLY;
+use hierarchy_domain::{DocumentMark, Role, TreeRow, document_record_part};
 use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
 use notification_domain::{ConfirmationAction, ConfirmationItem, ConfirmationTargetKind};
 use serde_json::{Map, Value, json};
@@ -25,7 +26,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{refuse, unreadable};
-use super::agent_call::journal_refusal;
+use super::agent_call::{CHOICES_FIELD, journal_refusal, read_document_path, told_document};
 use super::agent_requests::refusal_text;
 use super::agent_structure::{SWITCH_OFF_REFUSAL, listed};
 use super::agent_structure_changes::{
@@ -33,6 +34,7 @@ use super::agent_structure_changes::{
     teams_without_lead,
 };
 use super::server_state::ServerState;
+use crate::bridges::{DocumentIntake, NeedsYouBridge};
 
 const AGENT_ARCHIVE: &str = "agent.archive";
 const AGENT_RESTORE: &str = "agent.restore";
@@ -95,11 +97,24 @@ pub(super) async fn answer_confirmed(
         }
         _ => {}
     }
+    let document = match attached_document(&request) {
+        Ok(document) => document,
+        Err(rejection) => return rejected(state, caller, &request, rejection),
+    };
     let item = match requested_item(state, caller, &request, rows.clone()).await {
         Ok(item) => item,
         Err(rejection) => return target_rejected(state, caller, &request, rejection),
     };
-    open_item(state, caller, &request, item, &rows).await
+    open_item(state, caller, &request, (item, document), &rows).await
+}
+
+/// The path of the document that a confirmed request names. Choices go with a
+/// report only (0107/FR-007).
+fn attached_document(request: &Request) -> Result<Option<String>, Rejection> {
+    if request.fields.contains_key(CHOICES_FIELD) {
+        return Err(Rejection::Refused(FOR_PERSON_ONLY.to_owned()));
+    }
+    read_document_path(&request.fields).map_err(Rejection::Invalid)
 }
 
 /// Refuses an archive of a project or a team with the reason of DV-1.
@@ -173,11 +188,15 @@ pub(super) async fn request_own_change(
     if !state.structure_agent_settings.agents_change_structure() {
         return refuse(state, caller, request, SWITCH_OFF_REFUSAL.to_owned());
     }
+    let document = match attached_document(request) {
+        Ok(document) => document,
+        Err(rejection) => return rejected(state, caller, request, rejection),
+    };
     let item = match own_change_item(state, caller, change, rows).await {
         Ok(item) => item,
         Err(rejection) => return target_rejected(state, caller, request, rejection),
     };
-    open_item(state, caller, request, item, rows).await
+    open_item(state, caller, request, (item, document), rows).await
 }
 
 async fn own_change_item(
@@ -759,7 +778,7 @@ async fn open_item(
     state: &ServerState,
     caller: AgentId,
     request: &Request,
-    item: ConfirmationItem,
+    (item, document): (ConfirmationItem, Option<String>),
     rows: &[TreeRow],
 ) -> Response {
     let target = AgentId::from_uuid_text(&item.target_id)
@@ -781,7 +800,11 @@ async fn open_item(
         Err(error) => return unreadable(state, caller, request, &error.to_string()),
     };
     let needs_you = state.needs_you.clone();
-    let opened = spawn_blocking(move || needs_you.open_confirmation(item)).await;
+    let documents = Arc::clone(&state.documents);
+    let opened = spawn_blocking(move || {
+        open_with_document((&needs_you, &documents), caller, item, document.as_deref())
+    })
+    .await;
     let item = match opened {
         Ok(Ok(item)) => item,
         Ok(Err(reason)) => {
@@ -794,13 +817,45 @@ async fn open_item(
         }
     };
     let detail = request_detail(&item);
-    state.board_journal.confirmation_requested(caller, &detail);
+    let mark = item.document.as_ref().map(|document| DocumentMark {
+        name: &document.name,
+        size: document.size,
+        fingerprint: &document.fingerprint,
+    });
+    let office_part = document_record_part(mark.as_ref(), 0);
+    state
+        .board_journal
+        .confirmation_requested(caller, &format!("{office_part}{detail}"));
     state.notifications.record_confirmation_requested(
         caller,
         &item.asker_name,
         format!("{} {detail}", item.asker_name),
     );
-    Response::success(request.id, json!({"item_id": item.id, "state": "open"}))
+    let mut answer = json!({"item_id": item.id, "state": "open"});
+    if let Some(document) = &item.document {
+        answer["document"] = told_document(&document.name, document.copied_at);
+    }
+    Response::success(request.id, answer)
+}
+
+/// Opens the item, with a kept copy of the file at `path` when the request
+/// names one (0107/FR-002). A refused file leaves no item and no copy.
+fn open_with_document(
+    (needs_you, documents): (&NeedsYouBridge, &DocumentIntake),
+    caller: AgentId,
+    mut item: ConfirmationItem,
+    path: Option<&str>,
+) -> Result<ConfirmationItem, String> {
+    let Some(path) = path else {
+        return needs_you.open_confirmation(item);
+    };
+    let replaces = needs_you.document_replaced_by(&item);
+    documents
+        .keep_for(caller, path, replaces, |_texts, document| {
+            item.document = Some(document.clone());
+            Some(needs_you.open_confirmation(item))
+        })
+        .map_err(str::to_owned)?
 }
 
 /// What an item asks, in names only: never a command, a folder, or a value.

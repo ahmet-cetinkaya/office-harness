@@ -172,6 +172,15 @@ pub fn document_record_part(document: Option<&DocumentMark<'_>>, choice_count: u
     part
 }
 
+/// The office's part on the record entry of the person's answer or decision
+/// (0107/FR-012): the fingerprint of the copy that the person saw.
+#[must_use]
+pub fn document_seen_part(fingerprint: Option<&str>) -> String {
+    fingerprint.map_or_else(String::new, |fingerprint| {
+        format!("[document {fingerprint}] ")
+    })
+}
+
 /// The action record's text of a report for the person: the office's part,
 /// the report, and its choices.
 #[must_use]

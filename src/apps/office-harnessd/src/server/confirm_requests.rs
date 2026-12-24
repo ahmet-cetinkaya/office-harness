@@ -22,6 +22,8 @@ use wire::{ErrorCode, Request, Response};
 use super::agent_confirmations::{
     PROJECT_SET_FOLDER, current_fingerprint, folder_users, request_detail,
 };
+use hierarchy_domain::document_seen_part;
+
 use super::agent_requests::{AgentGateway, refusal_text};
 use super::agent_structure::SWITCH_OFF_REFUSAL;
 use super::agent_structure_changes::teams_without_lead;
@@ -478,8 +480,13 @@ async fn approve_granted_values(state: &ServerState, item: &ConfirmationItem) ->
 
 /// One `confirmation_decided` entry that names the asker, with names only.
 fn record_decision(state: &ServerState, item: &ConfirmationItem, outcome: &Outcome) {
+    let seen = item
+        .document
+        .as_ref()
+        .map(|document| &*document.fingerprint);
     let detail = format!(
-        "{}: {} {}",
+        "{}{}: {} {}",
+        document_seen_part(seen),
         outcome.state.as_str(),
         item.asker_name,
         request_detail(item)

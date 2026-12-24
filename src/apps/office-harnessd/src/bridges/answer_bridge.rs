@@ -63,6 +63,8 @@ pub struct AcceptedAnswer {
 struct Accepted {
     queued: QueuedAnswer,
     wakes: bool,
+    /// The fingerprint of the document that the answered item showed.
+    seen_document: Option<String>,
 }
 
 /// Why an answer was not taken: the wire error code follows from the kind.
@@ -142,8 +144,13 @@ impl AnswerBridge {
     /// fixed words when a store could not keep the answer.
     pub fn answer(&self, request: &AnswerRequest) -> Result<AcceptedAnswer, AnswerFailure> {
         match self.check_and_queue(request) {
-            Ok(Accepted { queued, wakes }) => {
-                self.outcomes.accepted(&queued.entry, queued.position);
+            Ok(Accepted {
+                queued,
+                wakes,
+                seen_document,
+            }) => {
+                self.outcomes
+                    .accepted(&queued.entry, queued.position, seen_document.as_deref());
                 let shown = shown_place(&self.handler, request.agent_id, &queued);
                 self.start_wake_if_waiting(&queued, wakes);
                 Ok(shown)
@@ -172,11 +179,20 @@ impl AnswerBridge {
             .map(|quoted| (quoted.kind.as_str().to_owned(), quoted.at));
         let queued = self.queue(request, answer)?;
         let entry = queued.entry.entry_id.as_uuid_text();
+        let seen_document = item
+            .report
+            .as_ref()
+            .and_then(|report| report.document.as_ref())
+            .map(|document| document.fingerprint.clone());
         let queued = match turn.keep_waiting(item, entry, quoted) {
             Ok(()) => queued,
             Err(error) => self.settle_unsaved_item(&queued, &error.to_string())?,
         };
-        Ok(Accepted { queued, wakes })
+        Ok(Accepted {
+            queued,
+            wakes,
+            seen_document,
+        })
     }
 
     /// The checks of the contract after the text, in its order. The queue

@@ -3,6 +3,7 @@
 use agent_application::common::models::{AgentAction, AnswerEvent};
 use hierarchy_application::commands::send_directive::WaitingDirective;
 use hierarchy_application::common::ports::AnswerOutcomes;
+use hierarchy_domain::document_seen_part;
 use hierarchy_domain::services::answer_heading::{
     LocalDate, LocalMoment, QuotedReport, answer_line, time_of,
 };
@@ -64,10 +65,14 @@ impl AnswerOutcomesBridge {
     }
 
     /// Records the accept of `entry` at `position`, counted from 1.
-    pub fn accepted(&self, entry: &WaitingDirective, position: usize) {
+    pub fn accepted(&self, entry: &WaitingDirective, position: usize, seen_document: Option<&str>) {
         let zone = TimeZone::system();
         let today = local_date_of(jiff::Timestamp::now().as_millisecond(), &zone);
-        let detail = accepted_detail(entry, position, today, &zone);
+        let detail = format!(
+            "{}{}",
+            document_seen_part(seen_document),
+            accepted_detail(entry, position, today, &zone)
+        );
         self.record(entry.target, AnswerEvent::Accepted, &detail);
     }
 

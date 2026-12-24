@@ -82,6 +82,17 @@ impl NeedsYouBridge {
         }
     }
 
+    /// The id of the document that goes when `item` opens. A failed read is
+    /// none: it only makes the office total stricter.
+    #[must_use]
+    pub fn document_replaced_by(&self, item: &ConfirmationItem) -> Option<String> {
+        self.confirmation_service()
+            .ok()?
+            .replaced_document(item)
+            .ok()
+            .flatten()
+    }
+
     /// Claims an open item for an accept, or `None` when it is no longer
     /// open: a second accept or a replacing request finds no open row.
     ///

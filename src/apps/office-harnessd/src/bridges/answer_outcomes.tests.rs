@@ -427,7 +427,7 @@ fn the_accept_is_recorded_by_the_person() {
     let recorder = Arc::new(RecordingRecorder::default());
     let bridge = bridge_of(&recorder);
 
-    bridge.accepted(&entry_with("use option B", false), 1);
+    bridge.accepted(&entry_with("use option B", false), 1, None);
 
     let record = only_entry(&recorder);
     assert_eq!(record.action, AgentAction::Answer(AnswerEvent::Accepted));

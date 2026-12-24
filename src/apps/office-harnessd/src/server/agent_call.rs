@@ -16,7 +16,7 @@ use hierarchy_domain::{
     AgentAction, HierarchyError, Hold, ReportKind, ReportReceiver, Role, TeamId, TreeRow,
     check_descendant, is_descendant_of, lead_in_team, report_receiver,
 };
-use kernel::{Actor, AgentId, TextRedactor, visible_text};
+use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
 use notification_domain::DocumentFormat;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -24,6 +24,7 @@ use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
 use super::agent_board::{answer_board_request, refuse};
+use super::agent_confirmations::CONFIRMED_REQUESTS;
 use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
@@ -137,7 +138,7 @@ struct DirectiveRequest {
 /// (0015/FR-002).
 const REPORT_SEND: &str = "report.send";
 const REPORT_FIELDS: [&str; 5] = ["kind", "text", "for_person", CHOICES_FIELD, DOCUMENT_FIELD];
-const CHOICES_FIELD: &str = "choices";
+pub(super) const CHOICES_FIELD: &str = "choices";
 
 /// The field that names the document of a request by its path (0107).
 pub(super) const DOCUMENT_FIELD: &str = "document";
@@ -375,6 +376,8 @@ fn raw_fields_of(kind: &str) -> &'static [&'static str] {
     match kind {
         ATTACHMENT_ADD => &[ATTACHMENT_PATH_FIELD],
         REPORT_SEND => &[DOCUMENT_FIELD, CHOICES_FIELD],
+        DEFINITION_UPDATE => &[DOCUMENT_FIELD],
+        kind if CONFIRMED_REQUESTS.contains(&kind) => &[DOCUMENT_FIELD],
         _ => &[],
     }
 }
@@ -656,10 +659,7 @@ fn report_answer(delivery: ReportDelivery) -> Value {
         ReportDelivery::NeedsYou(document) => {
             let mut answer = json!({"receiver": "person", "delivery": "needs_you"});
             if let Some(document) = document {
-                answer["document"] = json!({
-                    "name": document.name,
-                    "copied_at": document.copied_at.as_unix_millis(),
-                });
+                answer["document"] = told_document(&document.name, document.copied_at);
             }
             answer
         }
@@ -671,6 +671,11 @@ fn report_answer(delivery: ReportDelivery) -> Value {
             answer
         }
     }
+}
+
+/// What the agent hears of the copy that the office kept of its document.
+pub(super) fn told_document(name: &str, copied_at: Timestamp) -> Value {
+    json!({"name": name, "copied_at": copied_at.as_unix_millis()})
 }
 
 /// Reads `{kind, text, for_person?, choices?, document?}` and nothing else: a field the type does
