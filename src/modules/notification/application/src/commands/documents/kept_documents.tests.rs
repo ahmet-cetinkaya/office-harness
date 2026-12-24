@@ -4,13 +4,13 @@
 
 use std::sync::Arc;
 
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, NoRedaction, StreamRedactor, TextRedactor, Timestamp};
 use notification_domain::{
     ConfirmationAction, ConfirmationItem, ConfirmationTargetKind, DocumentFormat, ItemDocument,
     ItemReport, record_report,
 };
 
-use super::{KeepError, KeptCopy, KeptDocuments, NewDocument, OFFICE_TOTAL_BYTES};
+use super::{KeepError, KeptCopy, KeptDocuments, NewDocument, OFFICE_TOTAL_BYTES, PART_MAX_BYTES};
 use crate::common::interfaces::{ConfirmationStore, NeedsYouStore};
 use crate::test_support::{MemoryConfirmations, MemoryDocuments, MemoryNeedsYou};
 
@@ -207,4 +207,81 @@ fn a_failed_write_keeps_nothing() {
         Err(KeepError::Storage(error)) if error.is_disk_failure()
     ));
     assert_eq!(documents.clear_unnamed(), Ok(0));
+}
+
+/// Replaces the word `token`, as a secret value is replaced.
+struct HidesToken;
+
+impl TextRedactor for HidesToken {
+    fn redact_text(&self, text: &str) -> String {
+        text.replace("token", "[secret]")
+    }
+
+    fn stream(&self) -> Box<dyn StreamRedactor> {
+        NoRedaction.stream()
+    }
+}
+
+#[test]
+fn a_long_document_comes_in_parts_of_one_fingerprint() {
+    let office = Office::default();
+    let documents = office.documents();
+    let content = "a".repeat(PART_MAX_BYTES + 3);
+    let copy = documents.keep(plan(&content)).expect("keep");
+    office.report_names(copy.document().clone());
+    let id = copy.document().id.clone();
+
+    let first = documents
+        .part(&id, 0, &NoRedaction)
+        .expect("read")
+        .expect("first");
+    let rest = documents
+        .part(&id, PART_MAX_BYTES as u64, &NoRedaction)
+        .expect("read")
+        .expect("rest");
+    let past = documents
+        .part(&id, u64::MAX, &NoRedaction)
+        .expect("read")
+        .expect("past");
+
+    assert_eq!((first.bytes.len(), first.is_end), (PART_MAX_BYTES, false));
+    assert_eq!(
+        (rest.bytes.as_slice(), rest.is_end),
+        (b"aaa".as_slice(), true)
+    );
+    assert_eq!((past.bytes.len(), past.is_end), (0, true));
+    assert_eq!(first.size, content.len() as u64);
+    assert_eq!(first.fingerprint, rest.fingerprint);
+}
+
+#[test]
+fn a_shown_part_has_its_secret_values_replaced_across_the_cut() {
+    let office = Office::default();
+    let documents = office.documents();
+    let content = format!("{}token", "a".repeat(PART_MAX_BYTES - 2));
+    let copy = documents.keep(plan(&content)).expect("keep");
+    office.report_names(copy.document().clone());
+    let id = copy.document().id.clone();
+
+    let first = documents
+        .part(&id, 0, &HidesToken)
+        .expect("read")
+        .expect("first");
+    let rest = documents
+        .part(&id, PART_MAX_BYTES as u64, &HidesToken)
+        .expect("read")
+        .expect("rest");
+
+    let shown = [first.bytes, rest.bytes].concat();
+    assert!(shown.ends_with(b"a[secret]"));
+    assert_eq!(first.size, shown.len() as u64);
+}
+
+#[test]
+fn a_document_that_no_item_names_has_no_part() {
+    let documents = Office::default().documents();
+
+    let part = documents.part("00000000-0000-4000-8000-0000000000aa", 0, &NoRedaction);
+
+    assert_eq!(part, Ok(None));
 }

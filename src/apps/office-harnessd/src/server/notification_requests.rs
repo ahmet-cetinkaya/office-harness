@@ -7,7 +7,7 @@ use std::str::FromStr;
 use kernel::AgentId;
 use notification_application::commands::needs_you::NeedsYouClearReason;
 use notification_domain::NotificationId;
-use notification_presentation::{NeedsYouHandlers, NotificationHandlers};
+use notification_presentation::{DocumentHandlers, NeedsYouHandlers, NotificationHandlers};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -29,14 +29,20 @@ const KEEP_ITEM_FIELD: &str = "keep_item";
 pub struct NotificationGateway {
     handlers: Arc<NotificationHandlers>,
     needs_you_handlers: NeedsYouHandlers,
+    documents: DocumentHandlers,
     needs_you: NeedsYouBridge,
 }
 
 impl NotificationGateway {
     #[must_use]
-    pub fn new(handlers: Arc<NotificationHandlers>, needs_you: NeedsYouBridge) -> Self {
+    pub fn new(
+        handlers: Arc<NotificationHandlers>,
+        needs_you: NeedsYouBridge,
+        documents: DocumentHandlers,
+    ) -> Self {
         Self {
             handlers,
+            documents,
             needs_you_handlers: NeedsYouHandlers::new(Arc::new(needs_you.clone())),
             needs_you,
         }
@@ -54,7 +60,13 @@ impl NotificationGateway {
         let handlers = Arc::clone(&self.handlers);
         let needs_you_handlers = self.needs_you_handlers.clone();
         let needs_you = self.needs_you.clone();
+        let documents = self.documents.clone();
         spawn_blocking(move || {
+            if DocumentHandlers::accepts(&request.kind) {
+                return documents.handle(&request, |error| {
+                    needs_you.report("a document could not be read", error);
+                });
+            }
             if NeedsYouHandlers::accepts(&request.kind) {
                 return needs_you_handlers.handle(&request);
             }

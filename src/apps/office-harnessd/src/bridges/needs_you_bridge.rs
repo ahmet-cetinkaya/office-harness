@@ -292,7 +292,7 @@ impl NeedsYouBridge {
         }
     }
 
-    pub(super) fn report(&self, what: &str, error: &NotificationApplicationError) {
+    pub(crate) fn report(&self, what: &str, error: &NotificationApplicationError) {
         let message = format!("{what}: {error}");
         if error.is_disk_failure() {
             self.alerts.report_disk_failure(&message);
@@ -354,10 +354,7 @@ impl NeedsYouUseCases for NeedsYouBridge {
     ) -> Result<Vec<NeedsYouItem>, NotificationApplicationError> {
         let _turn = self.take_turn();
         let items = self.service.dismiss(agent_id, shown_event_id)?;
-        self.hub
-            .publish(&notification_presentation::needs_you_changed_event(
-                self.entries_json(&items),
-            ));
+        self.publish_when(true);
         Ok(items)
     }
 

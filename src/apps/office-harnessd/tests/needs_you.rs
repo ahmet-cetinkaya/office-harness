@@ -389,6 +389,34 @@ async fn read_agent_clears_the_item_and_tells_the_clients() {
 }
 
 #[tokio::test]
+async fn a_document_that_no_item_names_is_missing() {
+    let (office, mut client, _agents) = office_with_agents(&["Ana"]).await;
+
+    let unknown = client
+        .ask(
+            "needs_you.document.read",
+            json!({"document_id": "00000000-0000-4000-8000-0000000000aa", "offset": 0}),
+        )
+        .await;
+    let outside = client
+        .ask(
+            "needs_you.document.read",
+            json!({"document_id": "../office.db", "offset": 0}),
+        )
+        .await;
+
+    assert_eq!(
+        error_text(&unknown),
+        ("not_found", "the document is missing")
+    );
+    assert_eq!(
+        error_text(&outside),
+        ("not_found", "the document is missing")
+    );
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn a_dismiss_acts_only_on_the_event_that_it_names() {
     let (office, mut client, agents) = office_with_agents(&["Ana"]).await;
     publish_status(&office, &agents[0], AgentStatus::Failed);
