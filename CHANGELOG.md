@@ -51,7 +51,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 
 - Hold the whole office or one agent, limits for how fast an agent acts, and an automatic hold for an agent that keeps hitting a limit.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores: a persona, a system prompt, or the CEO guide keeps `[secret NAME]` in place of the value.
-- The server accepts only local clients that hold the office token, and it keeps its files readable by your user only. On Linux systems that allow it, agent sessions, and the programs that the office starts for an agent, cannot read the private files of the office; the Office token card in Settings shows the state.
+- The server accepts only local clients that hold the office token, and it keeps its files readable by your user only. On Linux systems that allow it, agent sessions, and the programs that the office starts for an agent, cannot read the private files of the office directly; the Office token card in Settings shows the state.
 - The app never writes the configuration files of the CLIs that it runs.
 - On Windows, a link or a mapped drive in a path that an agent chooses does not make the server contact another computer.
 
@@ -72,6 +72,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - **Windows:** one hands-on run on a Windows 10 virtual machine, with an earlier build and a stand-in for the agent CLI. The app and the server worked, but the window stayed blank until its graphics acceleration was turned off, and the server was ready about 2 to 3 minutes after the login. No real agent CLI was tried on Windows.
 - The installers are not signed, so macOS and Windows warn you when you open them.
 - On macOS, on Windows, and on a Linux system that does not allow user namespaces, agent sessions can read the private files of the office. On Ubuntu 23.10 and later, use the `.deb` package: with the AppImage the sessions can read them.
+- On Linux, this hiding is no sandbox: an agent session can still reach the private files in other ways, for example through a program that it asks a user service to start (see [Private files and agent sessions](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#private-files-and-agent-sessions)).
 - The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are on again.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
