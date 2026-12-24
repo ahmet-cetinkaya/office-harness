@@ -22,8 +22,8 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     ApprovedField, ApprovedSettings, DefinitionApproval, DefinitionWrite, DisplayName, ExitResult,
-    FinishedTempId, KeepAwakeRow, Objective, PendingValue, Persona, ProjectId, SessionId,
-    SettingKey, Settings, SystemPrompt, TaskDeliveryId, TaskSessionId, TaskText,
+    FinishedTempId, KeepAwakeRow, Objective, OwnChange, PendingValue, Persona, ProjectId,
+    SessionId, SettingKey, Settings, SystemPrompt, TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -138,11 +138,10 @@ impl AgentStore for AgentRepository {
     fn set_pending(
         &self,
         id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PortError> {
-        Ok(Self::set_pending(self, id, field, value, item_id)?)
+        Ok(Self::set_pending(self, id, change, item_id)?)
     }
 
     fn take_pending(

@@ -16,8 +16,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::Briefing;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark, DefinitionApproval,
-    DefinitionWrite, DisplayName, ExitResult, MachineId, PendingValue, ProjectId, SessionId,
-    Settings, TaskSessionId, TaskText,
+    DefinitionWrite, DisplayName, ExitResult, MachineId, OwnChange, PendingValue, ProjectId,
+    SessionId, Settings, TaskSessionId, TaskText,
 };
 use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
@@ -358,19 +358,20 @@ impl AgentStore for MemoryAgents {
     fn set_pending(
         &self,
         id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PortError> {
-        let pending = Some(PendingValue {
+        let pending = |value: &str| PendingValue {
             value: value.to_owned(),
             item_id: Some(item_id.to_owned()),
-        });
+        };
         let mut approved = locked(&self.1);
         let settings = approved.entry(id).or_default();
-        match field {
-            ApprovedField::Command => settings.pending_command = pending,
-            ApprovedField::WorkingFolder => settings.pending_folder = pending,
+        if let Some(command) = change.command {
+            settings.pending_command = Some(pending(command));
+        }
+        if let Some(folder) = change.folder {
+            settings.pending_folder = Some(pending(folder));
         }
         Ok(())
     }

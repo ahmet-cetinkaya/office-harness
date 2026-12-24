@@ -51,7 +51,12 @@ fn a_plain_office_lists_only_the_counts_and_the_secret_notice() {
     assert!(result.agents_held.is_empty(), "an agent was listed as held");
     assert_eq!(
         result.left_to_do,
-        [LEFT_START_AGENTS, LEFT_CREATE_SECRETS].map(str::to_owned)
+        [
+            LEFT_START_AGENTS,
+            LEFT_CREATE_SECRETS,
+            LEFT_TURN_ON_SWITCHES
+        ]
+        .map(str::to_owned)
     );
 }
 
