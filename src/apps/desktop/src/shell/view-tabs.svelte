@@ -123,12 +123,15 @@
     measureOverflow();
   }
 
-  // With many tabs open the strip scrolls, so the shown tab is brought in.
+  // With many tabs open the strip scrolls, so the shown tab is brought in,
+  // with its close control. The scroll buttons make the strip narrower when
+  // they appear, so it is brought in again then.
   $effect(() => {
     void shownView;
     void fileTabs;
+    void hasOverflow;
     list
-      ?.querySelector("[aria-current='page']")
+      ?.querySelector("li[data-shown='true']")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
@@ -391,7 +394,7 @@
       bind:this={list}
       aria-label="Open views"
       onscroll={measureOverflow}
-      class="flex gap-1 overflow-x-auto px-1 py-1"
+      class="flex scroll-px-3 gap-1 overflow-x-auto px-1 py-1"
     >
       {#each openTabs as view, index (view)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
