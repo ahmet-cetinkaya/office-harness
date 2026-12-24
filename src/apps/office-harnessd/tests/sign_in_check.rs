@@ -478,6 +478,28 @@ async fn a_startup_prompt_with_the_words_turns_the_watch_off() {
     assert_ne!(client.status_of(&agent).await, "failed");
 }
 
+/// `gemini` gets its briefing as the first prompt and shows it.
+#[tokio::test]
+async fn a_persona_with_the_words_turns_the_watch_off() {
+    let office = Office::open().await;
+    office.clis.add("gemini", "echo \"$@\"; sleep 30");
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+    let persona = "You test the question: how would you like to authenticate?";
+    let saved = client
+        .ask(
+            "agent.persona.set",
+            json!({"agent_id": agent, "persona": persona}),
+        )
+        .await;
+    assert_eq!(saved["ok"], true, "{saved}");
+
+    client.start(&agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
 #[tokio::test]
 async fn a_check_leaves_the_home_folder_unchanged() {
     let office = Office::open().await;
