@@ -835,6 +835,26 @@ test.describe("file tabs (0039)", () => {
     await expect(frame.getByText("Refreshes itself")).toBeVisible();
   });
 
+  test("keeps the shape of an html file that has links in its head", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await page.evaluate(() =>
+      window.__mockCore.writeFile(
+        "hostile.html",
+        '<!doctype html><html><head><link rel="icon" href="a.png">' +
+          "<style>body > main { font-style: italic }</style></head>" +
+          '<body><iframe srcdoc="&lt;p&gt;Inner&lt;/p&gt;"></iframe>' +
+          "<main>The page</main></body></html>",
+      ),
+    );
+    await openTreeItem(page, "hostile.html");
+    const frame = page.frameLocator('iframe[title="Preview of hostile.html"]');
+
+    await expect(frame.getByText("The page")).toHaveCSS("font-style", "italic");
+    await expect(frame.locator("link, iframe")).toHaveCount(0);
+  });
+
   for (const name of ["hostile.html", "doc.md"]) {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
       page,
