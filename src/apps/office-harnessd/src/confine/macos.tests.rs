@@ -19,6 +19,7 @@ fn a_missing_data_folder_is_told_to_the_server_when_the_hiding_is_on() {
     let arguments = ShimArguments {
         is_probe: false,
         prints_profile: false,
+        only_hidden: false,
         data_folder: scratch.path().join("missing"),
         pid_file: None,
         status_address: Some(listener.address().into()),
