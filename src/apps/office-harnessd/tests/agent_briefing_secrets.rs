@@ -33,13 +33,12 @@ const NAME_SECRET: (&str, &str) = ("DB_PASSWORD", "vb4Nc83wRte6");
 const TEAM_SECRET: (&str, &str) = ("SIGN_TOKEN", "zt5Kd61yUfo8");
 const SECRETS: [(&str, &str); 3] = [PERSONA_SECRET, NAME_SECRET, TEAM_SECRET];
 
-/// What each known kind does with the briefing: the way, and the option that
-/// comes right before the argument that holds it.
-const KINDS: [(&str, &str, &str); 5] = [
+/// What each kind that gets the briefing at its start does with it: the way,
+/// and the option that comes right before the argument that holds it.
+const KINDS: [(&str, &str, &str); 4] = [
     ("claude", "start_instructions", "--append-system-prompt"),
     ("codex", "start_instructions", "-c"),
     ("gemini", "first_prompt", "-i"),
-    ("opencode", "first_prompt", "--prompt"),
     ("agy", "first_prompt", "-i"),
 ];
 const SCRIPT: &str = "build-script";

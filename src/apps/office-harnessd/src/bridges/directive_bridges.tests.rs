@@ -105,6 +105,7 @@ struct RecordingRuntime {
     screen: Mutex<ScreenView>,
     echo: bool,
     running_for: AgentId,
+    quiet_for: Option<Duration>,
 }
 
 impl RecordingRuntime {
@@ -119,6 +120,7 @@ impl RecordingRuntime {
             }),
             echo,
             running_for,
+            quiet_for: None,
         }
     }
 
@@ -184,7 +186,7 @@ impl TerminalRuntime for RecordingRuntime {
     }
 
     fn quiet_for(&self, _agent_id: AgentId) -> Option<Duration> {
-        None
+        self.quiet_for
     }
 }
 
@@ -1144,6 +1146,56 @@ fn a_question_on_the_screen_is_the_cause() {
     );
     assert_eq!(cause, WaitCause::QuestionOnScreen);
     assert_eq!(cause.code(), "question_on_screen");
+}
+
+/// What holds an idle agent that runs `command` and shows `rows`, whose
+/// program wrote nothing for `quiet_for`.
+fn start_screen_cause(command: &str, rows: &[&str], quiet_for: Duration) -> WaitCause {
+    let agent_id = AgentId::generate();
+    let mut agent = agent_with_status(agent_id, "Ana", AgentStatus::WaitingForInput);
+    agent.command = AgentCommand::parse(command).expect("command");
+    let mut runtime = RecordingRuntime::showing(agent_id, rows, false);
+    runtime.quiet_for = Some(quiet_for);
+    DirectiveTargetBridge::new(
+        Arc::new(OneAgent(agent)),
+        Arc::new(runtime),
+        PersonInput::default(),
+    )
+    .wait_cause(agent_id, false)
+    .expect("readable store")
+}
+
+#[test]
+fn an_opencode_agent_gets_no_text_until_its_start_screen_names_a_settled_model() {
+    let long_quiet = Duration::from_secs(60);
+    let loading = ["┃  Ask anything… \"Fix a TODO\"", "┃", "┃", "╹▀▀▀"];
+    let named = [
+        "┃  Ask anything… \"Fix a TODO\"",
+        "┃",
+        "┃  Build · Some Model Some Provider",
+        "╹▀▀▀",
+    ];
+    let starting = WaitCause::NotRunning {
+        status_word: "starting".to_owned(),
+        drains: false,
+    };
+
+    assert_eq!(
+        start_screen_cause("opencode --model p/m", &loading, long_quiet),
+        starting
+    );
+    assert_eq!(
+        start_screen_cause("opencode", &named, Duration::from_secs(1)),
+        starting
+    );
+    assert_eq!(
+        start_screen_cause("opencode", &named, long_quiet),
+        WaitCause::Ready
+    );
+    assert_eq!(
+        start_screen_cause("fake-cli", &loading, long_quiet),
+        WaitCause::Ready
+    );
 }
 
 /// Hook sessions with one program status run of the agent, whose question

@@ -102,8 +102,10 @@
   /*
    * WebKitGTK draws an overlay scroll bar above a modal dialog until the bar
    * fades. Only for overlay bars: a bar with a width would move the page.
+   * The dialog marks the root: with `:root:has(dialog)` here, each change of
+   * a text or an element anywhere restyles the whole page.
    */
-  :root:has(dialog[data-hides-bars-behind][open]) :not(dialog, dialog *) {
+  :root[data-page-bars-hidden] :not(dialog, dialog *) {
     scrollbar-width: none;
   }
 }
