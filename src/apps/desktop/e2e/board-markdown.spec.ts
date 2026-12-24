@@ -697,6 +697,26 @@ test("a table row dragged by its handle moves, and the drop inserts no text (009
   await expect(page.locator(".crepe-drop-cursor:visible")).toHaveCount(0);
 });
 
+test("the text of a task item stands beside its marker", async ({ page }) => {
+  await openBoard(page, [
+    { title: TITLE, status: "todo", note: "- [x] done item\n- [ ] open item" },
+  ]);
+  await titleButton(page, TITLE).click();
+
+  for (const [marker, text] of [
+    ["[x]", "done item"],
+    ["[ ]", "open item"],
+  ]) {
+    const row = pageOf(page).getByRole("listitem").filter({ hasText: text });
+    const markerBox = (await row.getByText(marker).boundingBox())!;
+    const textBox = (await row.getByText(text).boundingBox())!;
+    expect(textBox.x).toBeGreaterThan(markerBox.x + markerBox.width);
+    expect(Math.abs(textBox.y - markerBox.y)).toBeLessThan(
+      markerBox.height / 2,
+    );
+  }
+});
+
 for (const marker of ["[ ]", "[x]"]) {
   test(`typed task items ${marker} keep every item and every letter (0090/FR-004)`, async ({
     page,
