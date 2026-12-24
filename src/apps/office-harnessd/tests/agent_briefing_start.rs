@@ -21,11 +21,12 @@ use support::office_client::{Office, wait_for};
 
 /// What each kind that gets the briefing at its start does with it: the way,
 /// and the option that comes right before the argument that holds it.
-const KINDS: [(&str, &str, &str); 4] = [
+const KINDS: [(&str, &str, &str); 5] = [
     ("claude", "start_instructions", "--append-system-prompt"),
     ("codex", "start_instructions", "-c"),
     ("gemini", "first_prompt", "-i"),
     ("agy", "first_prompt", "-i"),
+    ("pi", "start_instructions", "--append-system-prompt"),
 ];
 const SCRIPTS: [&str; 2] = ["build-script", "tool-script"];
 const KEEP_ALIVE: &str = "sleep 30";

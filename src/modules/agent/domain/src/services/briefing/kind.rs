@@ -11,17 +11,19 @@ const OWN_START_INSTRUCTIONS: &str =
 const OWN_FIRST_PROMPT: &str = "The agent's command already passes its own first prompt";
 
 const CLAUDE_START_OPTIONS: &[&str] = &[
-    CLAUDE_INSTRUCTIONS_OPTION,
+    APPENDED_INSTRUCTIONS_OPTION,
     "--append-system-prompt-file",
     "--system-prompt",
     "--system-prompt-file",
 ];
+const PI_START_OPTIONS: &[&str] = &[APPENDED_INSTRUCTIONS_OPTION, "--system-prompt"];
 const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p", "--prompt"];
 const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
 /// The config key that carries the briefing into a `codex` start.
 pub const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
 
-const CLAUDE_INSTRUCTIONS_OPTION: &str = "--append-system-prompt";
+/// The option of `claude` and of `pi` that adds to their own instructions.
+const APPENDED_INSTRUCTIONS_OPTION: &str = "--append-system-prompt";
 /// With the value `off`, a continued `claude` session takes the instructions
 /// of this start in place of those of its first one.
 const CLAUDE_SNAPSHOT_OPTION: &str = "--system-prompt-snapshot";
@@ -35,6 +37,7 @@ pub enum BriefingKind {
     Gemini,
     Opencode,
     Agy,
+    Pi,
 }
 
 /// How a briefing reaches the CLI, in the order of 0068/FR-002.
@@ -90,6 +93,7 @@ pub fn briefing_kind(program: &str) -> Option<BriefingKind> {
         "gemini" => Some(BriefingKind::Gemini),
         "opencode" => Some(BriefingKind::Opencode),
         "agy" => Some(BriefingKind::Agy),
+        "pi" => Some(BriefingKind::Pi),
         _ => None,
     }
 }
@@ -151,6 +155,11 @@ fn argument_ways(kind: BriefingKind) -> &'static [ArgumentWay] {
             way: BriefingWay::StartInstructions,
             reason_when_passed: OWN_START_INSTRUCTIONS,
             is_passed: |arguments| passes_option(arguments, CLAUDE_START_OPTIONS),
+        }],
+        BriefingKind::Pi => &[ArgumentWay {
+            way: BriefingWay::StartInstructions,
+            reason_when_passed: OWN_START_INSTRUCTIONS,
+            is_passed: |arguments| passes_option(arguments, PI_START_OPTIONS),
         }],
         BriefingKind::Codex => &[
             ArgumentWay {
@@ -220,8 +229,8 @@ fn passes_positional_prompt(arguments: &[String]) -> bool {
 pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> Vec<String> {
     let option_and_text = |option: &str, value: String| vec![option.to_owned(), value];
     match (kind, way) {
-        (BriefingKind::Claude, BriefingWay::StartInstructions) => {
-            option_and_text(CLAUDE_INSTRUCTIONS_OPTION, text.to_owned())
+        (BriefingKind::Claude | BriefingKind::Pi, BriefingWay::StartInstructions) => {
+            option_and_text(APPENDED_INSTRUCTIONS_OPTION, text.to_owned())
         }
         (BriefingKind::Codex, BriefingWay::StartInstructions) => option_and_text(
             "-c",
@@ -242,6 +251,7 @@ pub const fn start_setting_names(kind: BriefingKind) -> &'static [&'static str] 
     match kind {
         BriefingKind::Claude => &["append-system-prompt", "system-prompt-snapshot"],
         BriefingKind::Codex => &[CODEX_INSTRUCTIONS_KEY],
+        BriefingKind::Pi => &["append-system-prompt"],
         BriefingKind::Gemini | BriefingKind::Opencode | BriefingKind::Agy => &[],
     }
 }

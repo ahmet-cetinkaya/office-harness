@@ -10,13 +10,13 @@
 mod support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use support::fake_cli::{CliShape, FakeClis};
+use support::fake_cli::{CliShape, FakeClis, cli_refusing};
 use support::office_client::{Client, Office, wait_for};
-use support::session_runs::runs_of;
+use support::session_runs::{runs_of, whole_arguments};
 
 /// A version whose continued sessions take new start instructions, and one
 /// before it.
@@ -100,23 +100,6 @@ impl ClaudeRuns {
     }
 }
 
-/// The arguments of the start `index`, one line each and with the briefing,
-/// which [`runs_of`] leaves out.
-fn whole_arguments(records: &Path, index: usize) -> Option<Vec<String>> {
-    let mut files: Vec<_> = fs::read_dir(records)
-        .expect("records")
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("args-"))
-        .map(|entry| {
-            let modified = entry.metadata().and_then(|meta| meta.modified());
-            (modified.expect("mtime"), entry.path())
-        })
-        .collect();
-    files.sort();
-    let text = fs::read_to_string(&files.get(index)?.1).expect("arguments");
-    Some(text.lines().map(str::to_owned).collect())
-}
-
 /// SC-004: with no earlier note, a `claude` that takes the new text gets
 /// nothing typed, and an older one gets the change once.
 #[tokio::test]
@@ -175,20 +158,6 @@ async fn a_continued_session_that_got_a_note_before_gets_the_next_change_typed_t
     claude.office.serving.stop().await;
 }
 
-/// A `claude` that ends with an error when it gets `option`, as one that does
-/// not know it. Each start adds a line to `starts`.
-fn claude_refusing(records: &Path, option: &str) -> String {
-    let folder = records.display();
-    format!(
-        "for argument in \"$@\"; do\n\
-         if [ \"$argument\" = '{option}' ]; then\n\
-         echo refused >> {folder}/starts\necho \"error: unknown option '{option}'\"\nexit 1\n\
-         fi\ndone\n\
-         echo accepted >> {folder}/starts\n\
-         echo ready\nstty raw echo -echoctl\ncat >> {folder}/typed"
-    )
-}
-
 /// SC-005: the start runs once more without the setting, the text is typed,
 /// and nothing says that the refused text was given.
 #[tokio::test]
@@ -197,9 +166,7 @@ async fn a_claude_that_refuses_a_setting_starts_once_more_and_no_record_names_th
         let clis = FakeClis::new().with_cli_version(NEW_VERSION);
         let office = Office::open_with_quiet_period(clis, QUIET_PERIOD_MS).await;
         let records: PathBuf = office.records_path().to_path_buf();
-        office
-            .clis
-            .add("claude", &claude_refusing(&records, option));
+        office.clis.add("claude", &cli_refusing(&records, option));
         let mut client = office.client().await;
         let agent = client.create_agent(&office, "Ana", "claude", None).await;
 
@@ -235,7 +202,7 @@ async fn a_refused_setting_leaves_no_record_when_the_person_typed_before_the_exi
     let clis = FakeClis::new().with_cli_version(NEW_VERSION);
     let office = Office::open_with_quiet_period(clis, QUIET_PERIOD_MS).await;
     let records: PathBuf = office.records_path().to_path_buf();
-    let refusing = claude_refusing(&records, BRIEFING_OPTION);
+    let refusing = cli_refusing(&records, BRIEFING_OPTION);
     let waits_for_enter = refusing.replace("exit 1", "read -r line\nexit 1");
     office.clis.add("claude", &waits_for_enter);
     let mut client = office.client().await;

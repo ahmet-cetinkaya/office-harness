@@ -35,11 +35,12 @@ const SECRETS: [(&str, &str); 3] = [PERSONA_SECRET, NAME_SECRET, TEAM_SECRET];
 
 /// What each kind that gets the briefing at its start does with it: the way,
 /// and the option that comes right before the argument that holds it.
-const KINDS: [(&str, &str, &str); 4] = [
+const KINDS: [(&str, &str, &str); 5] = [
     ("claude", "start_instructions", "--append-system-prompt"),
     ("codex", "start_instructions", "-c"),
     ("gemini", "first_prompt", "-i"),
     ("agy", "first_prompt", "-i"),
+    ("pi", "start_instructions", "--append-system-prompt"),
 ];
 const SCRIPT: &str = "build-script";
 const START_ROUNDS: usize = 2;

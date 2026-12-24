@@ -11,7 +11,7 @@ fn way_of(kind: BriefingKind, words: &[&str]) -> WayChoice {
 }
 
 #[test]
-fn the_five_kinds_are_known_by_the_stem_of_the_program() {
+fn the_six_kinds_are_known_by_the_stem_of_the_program() {
     assert_eq!(briefing_kind("claude"), Some(BriefingKind::Claude));
     assert_eq!(
         briefing_kind("/usr/bin/Codex.EXE"),
@@ -20,6 +20,7 @@ fn the_five_kinds_are_known_by_the_stem_of_the_program() {
     assert_eq!(briefing_kind("gemini"), Some(BriefingKind::Gemini));
     assert_eq!(briefing_kind("opencode"), Some(BriefingKind::Opencode));
     assert_eq!(briefing_kind("agy"), Some(BriefingKind::Agy));
+    assert_eq!(briefing_kind("/opt/pi"), Some(BriefingKind::Pi));
 }
 
 #[test]
@@ -53,7 +54,29 @@ fn each_kind_takes_its_first_way_when_the_arguments_leave_it_free() {
         way_of(BriefingKind::Agy, free).way,
         BriefingWay::FirstPrompt
     );
+    assert_eq!(
+        way_of(BriefingKind::Pi, free).way,
+        BriefingWay::StartInstructions
+    );
     assert_eq!(way_of(BriefingKind::Claude, free).reason, None);
+}
+
+#[test]
+fn a_pi_option_that_is_already_passed_moves_to_typed_with_its_reason() {
+    for user in [
+        &["--append-system-prompt", "x"][..],
+        &["--system-prompt", "x"],
+        &["--append-system-prompt=x"],
+    ] {
+        assert_eq!(
+            way_of(BriefingKind::Pi, user),
+            WayChoice {
+                way: BriefingWay::Typed,
+                reason: Some("The agent's command already passes its own start instructions"),
+            },
+            "{user:?}"
+        );
+    }
 }
 
 #[test]
@@ -151,6 +174,7 @@ fn the_batch_route_gives_typed_for_every_known_kind() {
         BriefingKind::Gemini,
         BriefingKind::Opencode,
         BriefingKind::Agy,
+        BriefingKind::Pi,
     ] {
         let choice = choose_way(Some(kind), &[], true);
         assert_eq!(choice.way, BriefingWay::Typed);
@@ -224,6 +248,11 @@ fn each_way_of_each_kind_passes_one_argument_that_holds_the_whole_text() {
     let cases = [
         (
             BriefingKind::Claude,
+            BriefingWay::StartInstructions,
+            vec!["--append-system-prompt", text],
+        ),
+        (
+            BriefingKind::Pi,
             BriefingWay::StartInstructions,
             vec!["--append-system-prompt", text],
         ),

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::fs;
+use std::path::Path;
+
 use super::*;
 
 const ID: &str = "11111111-2222-4333-8444-555555555555";
@@ -267,4 +270,81 @@ fn a_continue_that_the_command_prevents_gives_the_note_of_the_command_as_its_rea
     );
     assert_eq!(refusal(&["--"], &[]).as_deref(), Some(END_OF_OPTIONS_NOTE));
     assert_eq!(refusal(&["--model", "x"], &[]), None);
+}
+
+/// The refusal for a start of `version` in a project folder with `home`.
+fn instructions_refusal(
+    arguments: &[&str],
+    version: Option<CliVersion>,
+    project: &Path,
+    home: &Path,
+) -> Option<&'static str> {
+    PiAdapter.start_instructions_refusal(&InstructionsStart {
+        arguments: &words(arguments),
+        working_folder: project,
+        environment: &[
+            ("HOME".to_owned(), home.display().to_string()),
+            ("USERPROFILE".to_owned(), home.display().to_string()),
+        ],
+        version,
+    })
+}
+
+const NEW_ENOUGH: Option<CliVersion> = Some(CliVersion::new(1, 10, 0));
+
+#[test]
+fn the_instructions_need_version_1_10_0_and_a_command_that_takes_office_options() {
+    let project = tempfile::tempdir().expect("project");
+    let home = tempfile::tempdir().expect("home");
+    let refusal = |arguments: &[&str], version| {
+        instructions_refusal(arguments, version, project.path(), home.path())
+    };
+
+    assert_eq!(refusal(&["--model", "x"], NEW_ENOUGH), None);
+    for version in [None, Some(CliVersion::new(1, 9, 0))] {
+        assert_eq!(refusal(&[], version), Some(INSTRUCTIONS_VERSION_TOO_OLD));
+    }
+    for arguments in [&["--continue"][..], &["--session=x"], &["--", "hi"]] {
+        assert_eq!(refusal(arguments, NEW_ENOUGH), Some(NO_OFFICE_OPTION));
+    }
+}
+
+#[test]
+fn a_file_of_the_person_with_added_instructions_keeps_the_office_option_away() {
+    let folder_with_file = |parts: &[&str]| {
+        let root = tempfile::tempdir().expect("root");
+        let folder = parts
+            .iter()
+            .fold(root.path().to_path_buf(), |at, part| at.join(part));
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(folder.join("APPEND_SYSTEM.md"), "Mine").expect("file");
+        root
+    };
+    let empty = tempfile::tempdir().expect("empty");
+    let project = folder_with_file(&[".pi"]);
+    let home = folder_with_file(&[".pi", "agent"]);
+    let other = folder_with_file(&[]);
+    let other_path = other.path().display().to_string();
+    let with_other_folder = ["--agent-dir", other_path.as_str()];
+
+    for (arguments, project, home) in [
+        (&[][..], project.path(), empty.path()),
+        (&[], empty.path(), home.path()),
+        (&with_other_folder, empty.path(), empty.path()),
+    ] {
+        assert_eq!(
+            instructions_refusal(arguments, NEW_ENOUGH, project, home),
+            Some(OWN_INSTRUCTIONS_FILE)
+        );
+    }
+}
+
+#[test]
+fn a_start_whose_folders_are_unknown_gets_no_office_option() {
+    let empty = tempfile::tempdir().expect("empty");
+
+    assert_eq!(
+        instructions_refusal(&[], NEW_ENOUGH, &empty.path().join("gone"), empty.path()),
+        Some(UNKNOWN_INSTRUCTIONS_FILE)
+    );
 }
