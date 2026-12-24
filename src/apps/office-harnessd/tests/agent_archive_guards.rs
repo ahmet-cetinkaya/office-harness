@@ -10,6 +10,8 @@
 
 mod support;
 
+use std::time::Instant;
+
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
 use support::archive_office::{
@@ -24,7 +26,7 @@ const TRIES: usize = 10;
 /// The reports a session may post in one second (0024), written out here so
 /// that a change of the limit is a change of this test.
 const REPORTS_PER_SECOND: usize = 50;
-/// Far above the limit, to be posted well inside two seconds.
+/// Far above the limit of the seconds that posting them takes.
 const FLOOD: usize = 300;
 const SECRET_VALUE: &str = "guarded-value-0044";
 /// "hi" as base64.
@@ -497,14 +499,17 @@ async fn a_flood_of_status_reports_for_an_archived_agent_is_rate_limited_before_
     let (agent, _session) = archived_agent_with_session(&office, &mut client).await;
     let poster = HookPoster::for_agent(&office, &agent);
 
+    let started = Instant::now();
     for _ in 0..FLOOD {
         poster.report("UserPromptSubmit", "").await;
     }
+    // A busy machine posts for longer, and each second admits its own reports.
+    let seconds = usize::try_from(started.elapsed().as_secs()).expect("seconds") + 1;
 
     let recorded = refusals_with(&mut client, &agent, "archived").await;
     assert!(
-        recorded <= 2 * REPORTS_PER_SECOND,
-        "{recorded} of {FLOOD} reports were recorded"
+        recorded <= seconds * REPORTS_PER_SECOND,
+        "{recorded} of {FLOOD} reports were recorded in {seconds} s"
     );
     office.serving.stop().await;
 }

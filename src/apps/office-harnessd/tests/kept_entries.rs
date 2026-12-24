@@ -384,10 +384,10 @@ impl World {
 }
 
 fn expected_status(mode: &str) -> &'static str {
-    if mode == "busy" || mode == "held" {
-        "working"
-    } else {
-        "waiting_for_input"
+    match mode {
+        "busy" | "held" => "working",
+        "exit" => "exited",
+        _ => "waiting_for_input",
     }
 }
 
@@ -1185,7 +1185,7 @@ async fn a_hold_set_while_the_target_is_interrupted_withdraws_its_kept_entry_at_
 async fn a_kept_directive_waits_for_the_startup_prompt_of_a_new_session_to_be_submitted() {
     const PROMPT: &str = "review me";
     let mut world = World::open().await;
-    world.add_target("member", "ready").await;
+    world.add_target("member", "exit").await;
     let member = world.targets[0].id.clone();
     let set = world
         .client
@@ -1195,14 +1195,9 @@ async fn a_kept_directive_waits_for_the_startup_prompt_of_a_new_session_to_be_su
         )
         .await;
     assert_eq!(set["ok"], true, "{set}");
-    // The member shows the prompt of its first run only after a restart of
-    // the run, so the entry is kept for a target that does not run.
-    world.set_mode("member", "busy");
-    world
-        .client
-        .ask("agent.stop", json!({"agent_id": member}))
-        .await;
-    world.client.wait_for_status(&member, "stopped").await;
+    // The member shows the prompt only at its next start, so the entry is
+    // kept for a target that does not run. Its program ended by itself: after
+    // a stop, the late end of the program would change this status again.
     world.set_status(&member, AgentStatus::Working);
     world.send(0, "after the prompt");
     let mut world = Box::pin(world.restart(Leave::Normally)).await;
