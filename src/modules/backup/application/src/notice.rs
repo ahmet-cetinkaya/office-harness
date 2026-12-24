@@ -12,8 +12,8 @@ const NOT_HELD_KINDS: [&str; 14] = [
     "card comments, card activity, card times, and card attachments (the attachment folder too)",
     "your approvals of the command and folder of an agent",
     "personas, changed system prompts, and Expert mode of the agents, and a changed CEO guide",
-    "the keep-awake switch of a CEO (it is on after an import)",
-    "the switch for structure changes by agents (it is on after an import), its limit, and the agent language",
+    "the keep-awake switch of a CEO (it is off after an import)",
+    "the switch for structure changes by agents (it is off after an import), its limit, and the agent language",
     "temps and finished temp entries",
     "settings of this machine: editor command, shortcuts, terminal look, last view",
 ];

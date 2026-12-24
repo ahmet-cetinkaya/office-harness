@@ -5,7 +5,7 @@
 //! office inside a transaction that the caller owns. The rows name no
 //! backup type; the host maps them to and from the export file.
 
-use agent_domain::value_objects::{DisplayName, EnvEntry, OfficeAdditions};
+use agent_domain::value_objects::{DisplayName, EnvEntry, OfficeAdditions, SettingKey};
 use rusqlite::{Connection, Transaction, params};
 
 use super::PersistenceError;
@@ -42,6 +42,9 @@ const KIND_TASKS: &str = "tasks";
 
 /// The status that every imported agent starts in.
 const STOPPED_STATUS: &str = "stopped";
+/// The stored word of the role that has the keep-awake switch.
+const CEO_ROLE: &str = "ceo";
+const SWITCH_OFF: &str = "off";
 
 /// Everything the agent module carries in a backup. Ids are stored ids: on
 /// read the ones of this office, on write the new ones.
@@ -177,7 +180,8 @@ pub fn kinds_present(connection: &Connection) -> Result<Vec<&'static str>, Persi
 
 /// Writes the rows in import order. Agents get the stopped status and this
 /// office's one machine; a task keeps its id; a task session cannot be
-/// reopened and has no CLI session id; only carried settings are written.
+/// reopened and has no CLI session id; only carried settings are written, and
+/// the two switches that let agents act and that no file carries go to off.
 ///
 /// # Errors
 /// A storage failure (including a missing machine row), or a name or
@@ -197,9 +201,9 @@ pub fn write(transaction: &Transaction, rows: &AgentBackupRows) -> Result<(), Pe
         write_task_session(transaction, session)?;
     }
     for setting in &rows.settings {
-        write_setting(transaction, setting)?;
+        write_carried_setting(transaction, setting)?;
     }
-    Ok(())
+    turn_off_structure_switch(transaction)
 }
 
 fn read_projects(connection: &Connection) -> Result<Vec<ProjectRow>, PersistenceError> {
@@ -400,6 +404,8 @@ fn write_project(transaction: &Transaction, project: &ProjectRow) -> Result<(), 
     Ok(())
 }
 
+/// The file does not say whether the person kept a CEO awake, so each CEO
+/// comes in with the switch off: nothing starts one before the person says so.
 fn write_agent(
     transaction: &Transaction,
     agent: &AgentRow,
@@ -409,8 +415,8 @@ fn write_agent(
     transaction.execute(
         "INSERT INTO agent_agents (id, name, name_key, command, working_folder, project_id, \
          machine_id, status, created_at, role, parent_agent_id, team_id, \
-         archived_at, archived_by, archive_set_id) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+         archived_at, archived_by, archive_set_id, keep_awake) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             agent.id,
             name.as_str(),
@@ -427,6 +433,7 @@ fn write_agent(
             agent.archive.as_ref().map(|marks| marks.archived_at),
             agent.archive.as_ref().map(|marks| &marks.archived_by),
             agent.archive.as_ref().map(|marks| &marks.archive_set_id),
+            agent.role.as_deref() != Some(CEO_ROLE),
         ],
     )?;
     write_additions(transaction, agent)
@@ -483,14 +490,35 @@ fn write_task_session(
     Ok(())
 }
 
-fn write_setting(transaction: &Transaction, setting: &SettingRow) -> Result<(), PersistenceError> {
+fn write_carried_setting(
+    transaction: &Transaction,
+    setting: &SettingRow,
+) -> Result<(), PersistenceError> {
     if !CARRIED_SETTING_KEYS.contains(&setting.key.as_str()) {
         return Ok(());
     }
+    write_setting(transaction, &setting.key, &setting.value)
+}
+
+/// The file does not say whether agents may change the office structure, so an
+/// import turns that off: the default is on.
+fn turn_off_structure_switch(transaction: &Transaction) -> Result<(), PersistenceError> {
+    write_setting(
+        transaction,
+        SettingKey::AgentsChangeStructure.as_str(),
+        SWITCH_OFF,
+    )
+}
+
+fn write_setting(
+    transaction: &Transaction,
+    key: &str,
+    value: &str,
+) -> Result<(), PersistenceError> {
     transaction.execute(
         "INSERT INTO agent_settings (key, value) VALUES (?1, ?2) \
          ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![setting.key, setting.value],
+        params![key, value],
     )?;
     Ok(())
 }

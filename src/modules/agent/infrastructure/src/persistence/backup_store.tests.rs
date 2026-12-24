@@ -336,7 +336,7 @@ fn write_keeps_a_task_id_and_makes_its_session_not_reopenable() {
 }
 
 #[test]
-fn settings_write_only_carried_keys() {
+fn settings_write_the_carried_keys_and_turn_the_structure_switch_off() {
     let mut target = new_database();
     let rows = AgentBackupRows {
         settings: vec![
@@ -354,14 +354,18 @@ fn settings_write_only_carried_keys() {
 
     write_in_transaction(&mut target, &rows).expect("write");
 
-    let keys: Vec<String> = target
-        .prepare("SELECT key FROM agent_settings")
+    let stored: Vec<(String, String)> = target
+        .prepare("SELECT key, value FROM agent_settings ORDER BY key")
         .expect("prepare")
-        .query_map([], |row| row.get(0))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .expect("query")
         .collect::<Result<_, _>>()
         .expect("rows");
-    assert_eq!(keys, vec!["temp_cap".to_owned()]);
+    assert_eq!(
+        stored,
+        [("agents_change_structure", "off"), ("temp_cap", "7")]
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+    );
     let read_back = read(&seeded_office()).expect("read");
     let read_keys: Vec<_> = read_back.settings.iter().map(|s| s.key.as_str()).collect();
     assert_eq!(read_keys, vec!["quiet_period_ms", "temp_cap"]);
