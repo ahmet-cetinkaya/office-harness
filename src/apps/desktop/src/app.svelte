@@ -24,6 +24,7 @@
   } from "./modules/panel";
   import {
     ConfirmDialog,
+    createAgentService,
     isActive,
     MODEL_SOURCE,
     type Agent,
@@ -102,6 +103,7 @@
       ...panel.office.snapshot.archivedAgents.map((agent) => agent.command),
       ...panel.templates.snapshot.templates.flatMap(commandsOf),
     ],
+    askModels: createAgentService(client).listModels,
   });
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
