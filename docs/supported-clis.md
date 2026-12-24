@@ -39,6 +39,7 @@ The interactive program of OpenCode has no option for the model. The office take
 - When you set `OPENCODE_CONFIG_CONTENT` yourself, the office changes only its model for the run. When the value is not a JSON object, the agent does not start, and the reason names the variable.
 - A continued session of OpenCode keeps the model and the level that it began with. An agent of OpenCode's own configuration that has a model keeps that model.
 - With `--server` in the command or the additions, that server can ignore the model.
+- The office types the briefing of an OpenCode agent after the start, once the start screen shows the model, and never passes it with `--prompt`. OpenCode 2.5.1 can submit the prompt of its start before it has read the chosen model, and then sends it to a model of another provider that you have a key for. This also happens to a `--prompt` that you put into the command yourself, so give such a text to the agent after its start.
 
 ## OpenCode runs on a server of its own
 

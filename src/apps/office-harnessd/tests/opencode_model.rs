@@ -42,15 +42,6 @@ fn inline_configuration(value: &str) -> Value {
     json!({"env": [{"name": VARIABLE, "value": value}]})
 }
 
-/// The arguments before the briefing, which is the last option of a new
-/// session.
-fn without_briefing(mut arguments: Vec<String>) -> Vec<String> {
-    if let Some(at) = arguments.iter().position(|word| word == "--prompt") {
-        arguments.truncate(at);
-    }
-    arguments
-}
-
 /// The arguments and the inline configuration of each run so far.
 async fn runs(office: &Office, count: usize) -> Vec<(Vec<String>, String)> {
     let records = wait_for_records(office.records_path(), count).await;
@@ -59,7 +50,7 @@ async fn runs(office: &Office, count: usize) -> Vec<(Vec<String>, String)> {
     let configurations = configurations.lines().map(str::to_owned);
     records
         .into_iter()
-        .map(|record| without_briefing(record.arguments))
+        .map(|record| record.arguments)
         .zip(configurations)
         .collect()
 }

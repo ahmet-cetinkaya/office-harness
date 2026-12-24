@@ -50,10 +50,6 @@ fn each_kind_takes_its_first_way_when_the_arguments_leave_it_free() {
         BriefingWay::FirstPrompt
     );
     assert_eq!(
-        way_of(BriefingKind::Opencode, free).way,
-        BriefingWay::FirstPrompt
-    );
-    assert_eq!(
         way_of(BriefingKind::Agy, free).way,
         BriefingWay::FirstPrompt
     );
@@ -90,15 +86,19 @@ fn a_gemini_or_agy_option_that_is_already_passed_moves_to_typed() {
 }
 
 #[test]
-fn an_opencode_prompt_option_moves_to_typed_and_other_options_do_not() {
-    assert_eq!(
-        way_of(BriefingKind::Opencode, &["--prompt", "x"]).way,
-        BriefingWay::Typed
-    );
-    assert_eq!(
-        way_of(BriefingKind::Opencode, &["--model", "x"]).way,
-        BriefingWay::FirstPrompt
-    );
+fn opencode_always_gets_the_briefing_typed_and_no_argument() {
+    for words in [&[][..], &["--prompt", "x"], &["--model", "x"]] {
+        let choice = way_of(BriefingKind::Opencode, words);
+        assert_eq!(choice.way, BriefingWay::Typed, "{words:?}");
+        assert_eq!(choice.reason, None, "{words:?}");
+    }
+    let no_arguments: Vec<String> = Vec::new();
+    for way in [BriefingWay::FirstPrompt, BriefingWay::Typed] {
+        assert_eq!(
+            briefing_arguments(BriefingKind::Opencode, way, "text"),
+            no_arguments
+        );
+    }
 }
 
 #[test]
@@ -237,11 +237,6 @@ fn each_way_of_each_kind_passes_one_argument_that_holds_the_whole_text() {
             BriefingKind::Agy,
             BriefingWay::FirstPrompt,
             vec!["-i", text],
-        ),
-        (
-            BriefingKind::Opencode,
-            BriefingWay::FirstPrompt,
-            vec!["--prompt", text],
         ),
     ];
     for (kind, way, expected) in cases {
