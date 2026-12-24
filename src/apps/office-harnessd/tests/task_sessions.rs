@@ -972,6 +972,29 @@ async fn an_opencode_member_that_had_no_input_starts_again_with_a_new_id() {
     Box::pin(office.stop()).await;
 }
 
+/// A briefing that is typed waits for the startup prompt, and the task that
+/// joins this prompt does not wait for the briefing: the briefing follows the
+/// task.
+#[tokio::test]
+async fn the_typed_briefing_of_an_opencode_member_follows_the_task_that_took_its_startup_prompt() {
+    let office = TaskOffice::open(CliShape::Opencode, Some(STARTUP_PROMPT)).await;
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+
+    let typed = wait_for("the briefing after the task", || {
+        let runs = office.runs();
+        let typed = runs.get(1)?.typed().to_owned();
+        typed.contains("You are Member").then_some(typed)
+    })
+    .await;
+    assert!(typed.starts_with(PROMPT_AND_TASK), "{typed}");
+    assert_eq!(typed.matches("You are Member").count(), 1, "{typed}");
+    assert_eq!(office.runs()[0].typed(), STARTUP_PROMPT);
+    Box::pin(office.stop()).await;
+}
+
 /// D5 for `claude`: the run starts again with the same session id and the
 /// name.
 #[tokio::test]
