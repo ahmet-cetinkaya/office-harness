@@ -142,9 +142,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ),
             (
                 "keep_awake",
-                Coverage::NotCarried(
-                    "backup format v1 stays unchanged; a restored CEO gets the default on",
-                ),
+                Coverage::NotCarried("backup format v1 stays unchanged; a restored CEO has it off"),
             ),
         ]),
     ),
@@ -365,6 +363,10 @@ const MACHINE_SETTING: Coverage =
 const NOT_YET_CARRIED: Coverage =
     Coverage::NotCarried("the export format has no line for it yet; the default applies");
 
+/// As `NOT_YET_CARRIED`, for a switch whose default is the riskier choice.
+const SET_TO_OFF: Coverage =
+    Coverage::NotCarried("the export format has no line for it yet; an import sets it to off");
+
 /// Every key of `SettingKey::ALL`, by its stored name. The office limits are
 /// carried; what belongs to the machine or the desktop app is not (OD-17).
 pub const SETTINGS: &[(&str, Coverage)] = &[
@@ -393,7 +395,7 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("app_shortcuts", MACHINE_SETTING),
     ("code_editor", MACHINE_SETTING),
     ("terminal_appearance", MACHINE_SETTING),
-    ("agents_change_structure", NOT_YET_CARRIED),
+    ("agents_change_structure", SET_TO_OFF),
     ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
     ("setup_state", MACHINE_SETTING),
     ("agent_language", NOT_YET_CARRIED),
@@ -446,6 +448,10 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
         Coverage::NotCarried("the files that are attached to cards stay with this office"),
     ),
     ("hooks", OFFICE_FILE),
+    (
+        "instructions",
+        Coverage::NotCarried("the start instructions that the office writes again at each start"),
+    ),
     ("bin", OFFICE_FILE),
     ("worktrees", OFFICE_FILE),
 ];

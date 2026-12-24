@@ -18,6 +18,8 @@ use support::office_client::{Client, Office, error_text};
 use tokio::time::timeout;
 
 const EVENT_WAIT: Duration = Duration::from_secs(20);
+/// The state of an agent that stays awake; no request causes it.
+const TIMER_EVENT: &str = "keep_awake.changed";
 const MAX_FILE_BYTES: usize = 256 * 1024;
 const SECRET_VALUE: &str = "s3cret-value";
 const MEMBER_COUNT: u64 = 6;
@@ -84,7 +86,21 @@ async fn agent_names(client: &mut Client) -> Vec<String> {
     names
 }
 
-/// Reads events until one of the type `last` arrives, and returns them all.
+/// The agents without their keep-awake state, which the office changes by its
+/// own timer.
+async fn agents_apart_from_the_timer(client: &mut Client) -> Value {
+    let mut agents = ok(client, "agent.list", json!({})).await;
+    for agent in agents.as_array_mut().expect("agents") {
+        agent
+            .as_object_mut()
+            .expect("agent")
+            .remove("keep_awake_state");
+    }
+    agents
+}
+
+/// Reads events until one of the type `last` arrives, and returns them all
+/// but those that the timer of the office sends at any moment.
 async fn events_until(client: &mut Client, last: &str) -> Vec<Value> {
     let mut events = Vec::new();
     loop {
@@ -94,6 +110,9 @@ async fn events_until(client: &mut Client, last: &str) -> Vec<Value> {
         let Some(kind) = message["type"].as_str().map(str::to_owned) else {
             continue;
         };
+        if kind == TIMER_EVENT {
+            continue;
+        }
         events.push(message);
         if kind == last {
             return events;
@@ -379,7 +398,7 @@ async fn editing_and_deleting_a_template_change_no_agent_or_team() {
         json!({"template_id": template_id, "team_name": "Alpha", "parent_agent_id": ceo}),
     )
     .await;
-    let agents_before = ok(&mut client, "agent.list", json!({})).await;
+    let agents_before = agents_apart_from_the_timer(&mut client).await;
     let tree_before = ok(&mut client, "hierarchy.tree", json!({})).await;
 
     let mut edited = team_body(&office, 5);
@@ -398,7 +417,7 @@ async fn editing_and_deleting_a_template_change_no_agent_or_team() {
     .await;
 
     assert_eq!(
-        ok(&mut client, "agent.list", json!({})).await,
+        agents_apart_from_the_timer(&mut client).await,
         agents_before
     );
     assert_eq!(

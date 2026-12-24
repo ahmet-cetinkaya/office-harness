@@ -1188,6 +1188,8 @@ describe("archive services (0044)", () => {
       cut_parts: [],
       current_text: null,
       delivery: null,
+      note_text: null,
+      noted_at: null,
     };
 
     function briefingHandler(answers: unknown[]): Handler {

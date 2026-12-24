@@ -25,6 +25,8 @@ function view(changes: Partial<BriefingView> = {}): BriefingView {
     cut_parts: [],
     current_text: null,
     delivery: null,
+    note_text: null,
+    noted_at: null,
     ...changes,
   };
 }
@@ -40,6 +42,8 @@ describe("reading the answer", () => {
       cut_parts: ["persona"],
       current_text: "new",
       delivery: "next_update",
+      note_text: "note",
+      noted_at: GIVEN_AT,
     };
     expect(readBriefing(wire)).toEqual(wire as BriefingView);
   });
@@ -96,6 +100,16 @@ describe("the section text", () => {
       view({ state: "changed", delivery: "next_start" }),
     );
     expect(start.changedLine).toEndWith("at its next start");
+  });
+
+  test("a change note is read after its time, and only with one", () => {
+    expect(briefingSectionText(view()).note).toBeNull();
+    expect(
+      briefingSectionText(view({ note_text: "lead", noted_at: GIVEN_AT })).note,
+    ).toEqual({
+      line: `Last change note on ${formatTimestamp(GIVEN_AT)}`,
+      text: "lead",
+    });
   });
 
   test("no briefing: says so with the reason and shows no text", () => {

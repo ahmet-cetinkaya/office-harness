@@ -1213,6 +1213,7 @@ impl Briefings for ChangedBriefing {
             } else {
                 ChangeDelivery::NextStart
             }),
+            note: None,
         })
     }
 

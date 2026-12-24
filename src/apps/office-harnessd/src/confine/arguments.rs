@@ -7,6 +7,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub const ONLY_HIDDEN_FLAG: &str = "--only-hidden";
+/// Names the one instructions file that the session reads (0106/FR-002).
+pub const INSTRUCTIONS_FILE_FLAG: &str = "--instructions-file";
 const PROBE_FLAG: &str = "--probe";
 const PRINT_PROFILE_FLAG: &str = "--print-profile";
 const DATA_FOLDER_FLAG: &str = "--data-folder";
@@ -20,7 +22,7 @@ const GROUP_FLAG: &str = "--group";
 const PROGRAM_SEPARATOR: &str = "--";
 
 /// `confine [--probe | --print-profile] --data-folder <d> [--pid-file <f>]
-/// [--status-socket <s>] [-- <program> <arguments>]`. `--print-profile` prints
+/// [--status-socket <s>] [--instructions-file <f>] [-- <program> <arguments>]`. `--print-profile` prints
 /// the macOS sandbox profile of the data folder, for the smoke run of D4.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShimArguments {
@@ -32,6 +34,8 @@ pub struct ShimArguments {
     pub pid_file: Option<PathBuf>,
     /// Where the shim tells the server how the session started.
     pub status_address: Option<OsString>,
+    /// The instructions file of this session; the session sees no other.
+    pub instructions_file: Option<PathBuf>,
     /// The pipe end on which the stage tells the shim its verdict.
     pub verdict_fd: Option<i32>,
     pub program: Vec<OsString>,
@@ -77,6 +81,7 @@ impl ShimArguments {
             data_folder: PathBuf::new(),
             pid_file: None,
             status_address: None,
+            instructions_file: None,
             verdict_fd: None,
             program,
         };
@@ -94,6 +99,10 @@ impl ShimArguments {
                 }
                 Some(STATUS_SOCKET_FLAG) => {
                     parsed.status_address = Some(value_of(&mut options, STATUS_SOCKET_FLAG)?);
+                }
+                Some(INSTRUCTIONS_FILE_FLAG) => {
+                    parsed.instructions_file =
+                        Some(value_of(&mut options, INSTRUCTIONS_FILE_FLAG)?.into());
                 }
                 Some(VERDICT_FD_FLAG) => {
                     parsed.verdict_fd = Some(number_of(&mut options, VERDICT_FD_FLAG)?);
@@ -132,6 +141,10 @@ impl ShimArguments {
         if let Some(address) = &self.status_address {
             arguments.push(STATUS_SOCKET_FLAG.into());
             arguments.push(address.clone());
+        }
+        if let Some(path) = &self.instructions_file {
+            arguments.push(INSTRUCTIONS_FILE_FLAG.into());
+            arguments.push(path.clone().into_os_string());
         }
         if let Some(descriptor) = self.verdict_fd {
             arguments.push(VERDICT_FD_FLAG.into());

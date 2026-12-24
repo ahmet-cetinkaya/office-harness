@@ -7,7 +7,7 @@ use agent_domain::services::{Briefing, BriefingFacts};
 use agent_domain::value_objects::AgentCommand;
 use kernel::AgentId;
 
-use crate::common::briefing_start::PlannedBriefing;
+use crate::common::briefing_start::BriefingStart;
 use crate::common::errors::{ApplicationError, PortError};
 use crate::common::models::{BriefingView, GivenBriefing};
 
@@ -41,6 +41,14 @@ pub trait BriefingFactsSource: Send + Sync {
         }
         Ok(found)
     }
+}
+
+/// What the running session of an agent got of the briefing. The host answers
+/// it, because the queue that types a briefing knows how the typing ended.
+pub trait SessionBriefings: Send + Sync {
+    /// Whether the given briefing of the agent reached the session that runs
+    /// now; the stored one may tell of an earlier session.
+    fn holds_given(&self, agent_id: AgentId) -> bool;
 }
 
 /// The default text of the CEO role: the CEO guide that applies (0079 D6). A
@@ -183,10 +191,10 @@ impl Briefings for LateBriefings {
 
 /// The queue of an agent as the session launcher sees it (0068 D8).
 pub trait BriefingQueue: Send + Sync {
-    /// A session of the agent started. `typed` is the briefing that the
-    /// start could not pass as an argument: it goes before everything that
-    /// waits for the agent.
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>);
+    /// A session of the agent started with `start`. A briefing that it could
+    /// not pass as an argument goes before everything that waits for the
+    /// agent.
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart);
 }
 
 /// The queue that the host connects after the hierarchy is built, as
@@ -205,9 +213,9 @@ impl LateBriefingQueue {
 }
 
 impl BriefingQueue for LateBriefingQueue {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart) {
         if let Some(queue) = self.inner.get() {
-            queue.session_started(agent_id, typed);
+            queue.session_started(agent_id, start);
         }
     }
 }

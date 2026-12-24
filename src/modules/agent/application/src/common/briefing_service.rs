@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use agent_domain::services::{
     Briefing, BriefingWay, WhoAmI, briefing_kind, build_briefing, choose_way, command_program_stem,
@@ -10,8 +10,11 @@ use agent_domain::services::{
 use agent_domain::value_objects::AgentCommand;
 use kernel::{AgentId, TextRedactor, redactor_of_now};
 
+use crate::common::briefing_option::BriefingOption;
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{BriefingFactsSource, Briefings, GivenBriefingStore};
+use crate::common::interfaces::{
+    BriefingFactsSource, Briefings, GivenBriefingStore, SessionBriefings,
+};
 use crate::common::models::{BriefingState, BriefingView, ChangeDelivery, GivenBriefing};
 
 /// Builds the current briefing of an agent, keeps the one that reached it,
@@ -25,6 +28,8 @@ pub struct BriefingService {
     given: Arc<dyn GivenBriefingStore>,
     redactor: Arc<dyn TextRedactor>,
     failures: Arc<Mutex<HashMap<AgentId, String>>>,
+    option: BriefingOption,
+    sessions: Arc<OnceLock<Arc<dyn SessionBriefings>>>,
 }
 
 impl BriefingService {
@@ -39,7 +44,24 @@ impl BriefingService {
             given,
             redactor,
             failures: Arc::default(),
+            option: BriefingOption::default(),
+            sessions: Arc::default(),
         }
+    }
+
+    /// Reads the briefings that wait in `option` until their CLI can no
+    /// longer refuse them (0106/FR-003).
+    #[must_use]
+    pub fn with_option(mut self, option: BriefingOption) -> Self {
+        self.option = option;
+        self
+    }
+
+    /// Asks `sessions` what each session got, for every clone of this service.
+    /// Before it, and in an office without sessions, a stored briefing counts
+    /// as the one of the session. A second call changes nothing.
+    pub fn connect_sessions(&self, sessions: Arc<dyn SessionBriefings>) {
+        let _ = self.sessions.set(sessions);
     }
 
     /// The redactor as it is now. Every build takes it before it reads the
@@ -118,10 +140,23 @@ impl BriefingService {
         Ok(who_am_i(agent_id, &facts, &briefing.text, &*redactor))
     }
 
+    /// The briefing that the agent has, also one that its CLI may still
+    /// refuse, so that no update is typed for it.
+    ///
     /// # Errors
     /// `Storage`.
     pub fn given(&self, agent_id: AgentId) -> Result<Option<GivenBriefing>, ApplicationError> {
-        Ok(self.given.find(agent_id)?)
+        match self.option.pending_briefing(agent_id) {
+            Some(pending) => Ok(Some(pending)),
+            None => Ok(self.given.find(agent_id)?),
+        }
+    }
+
+    /// Whether the briefing of the agent waits until its CLI can no longer
+    /// refuse it.
+    #[must_use]
+    pub fn is_pending(&self, agent_id: AgentId) -> bool {
+        self.option.pending_briefing(agent_id).is_some()
     }
 
     /// Keeps the briefing that reached the agent and forgets a failed build.
@@ -167,7 +202,13 @@ impl BriefingService {
         is_running: bool,
         command: &AgentCommand,
     ) -> Result<BriefingView, ApplicationError> {
-        let given = self.given(agent_id)?;
+        // Not a briefing that its CLI may still refuse, nor one that only an
+        // earlier session got: the section claims no more than the office
+        // knows.
+        let given = self
+            .given
+            .find(agent_id)?
+            .filter(|given| given.way == BriefingWay::None || self.session_holds_given(agent_id));
         let failure = self.failed_builds().get(&agent_id).cloned();
         if let Some(reason) = failure {
             return Ok(could_not_be_given(given, reason));
@@ -196,6 +237,12 @@ impl BriefingService {
             delivery: Some(delivery),
             ..view_of(BriefingState::Changed, given)
         })
+    }
+
+    fn session_holds_given(&self, agent_id: AgentId) -> bool {
+        self.sessions
+            .get()
+            .is_none_or(|sessions| sessions.holds_given(agent_id))
     }
 
     fn failed_builds(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {
@@ -248,6 +295,7 @@ fn view_of(state: BriefingState, given: GivenBriefing) -> BriefingView {
         cut_parts: given.cut_parts,
         current_text: None,
         delivery: None,
+        note: given.note,
     }
 }
 
@@ -261,6 +309,7 @@ fn never_briefed(current: Briefing) -> BriefingView {
         cut_parts: current.cut_parts,
         current_text: None,
         delivery: None,
+        note: None,
     }
 }
 
@@ -273,7 +322,7 @@ fn no_briefing_for_command(command: &AgentCommand) -> Option<BriefingView> {
     if kind.is_some() {
         return None;
     }
-    let choice = choose_way(kind, &[], false);
+    let choice = choose_way(kind, &[], false, None);
     Some(BriefingView {
         state: BriefingState::NoBriefing,
         text: String::new(),
@@ -283,6 +332,7 @@ fn no_briefing_for_command(command: &AgentCommand) -> Option<BriefingView> {
         cut_parts: Vec::new(),
         current_text: None,
         delivery: None,
+        note: None,
     })
 }
 
@@ -308,6 +358,7 @@ fn could_not_be_given(given: Option<GivenBriefing>, reason: String) -> BriefingV
             cut_parts: Vec::new(),
             current_text: None,
             delivery: None,
+            note: None,
         },
     }
 }

@@ -56,6 +56,8 @@ pub async fn interrupt_running_agents(services: &Services, log: &ServerLog) {
         Ok(Err(error)) => log.error(&format!("the agents could not be interrupted: {error}")),
         Err(error) => log.error(&format!("the interrupt task failed: {error}")),
     }
-    // Every session ended with its child: no secret or settings file stays.
+    // Every session ended with its child: no secret, settings file, or
+    // instructions file stays.
     services.hook_launch.end_all();
+    services.instructions.end_all();
 }

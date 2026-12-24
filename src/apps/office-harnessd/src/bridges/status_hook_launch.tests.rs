@@ -4,6 +4,7 @@ use agent_infrastructure::services::HelperLaunch;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use access_infrastructure::services::MemoryHookSecretStore;
+use agent_application::common::briefing_start::CLAUDE_SNAPSHOT_VERSION;
 use agent_application::common::errors::PortError;
 use agent_domain::value_objects::Settings;
 use tempfile::TempDir;
@@ -231,6 +232,28 @@ fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_n
     assert!(!fixture.files.takes_name_option("/no/such/program", &[]));
 }
 
+#[test]
+fn a_claude_from_2_1_257_takes_the_snapshot_option_and_an_older_or_silent_one_does_not() {
+    let fixture = fixture();
+    for (text, takes) in [
+        ("2.1.354 (Claude Code)", true),
+        ("2.1.257 (Claude Code)", true),
+        ("2.1.250 (Claude Code)", false),
+        ("no version", false),
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let program = program_answering(&folder, text);
+        assert_eq!(
+            fixture
+                .files
+                .version_at_least(&program, &[], CLAUDE_SNAPSHOT_VERSION),
+            takes,
+            "{text}"
+        );
+    }
+}
+
+#[cfg(unix)]
 #[test]
 fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
     let fixture = fixture();

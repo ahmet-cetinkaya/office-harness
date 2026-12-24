@@ -400,6 +400,43 @@ impl Client {
         self.has_worked.remove(agent_id);
     }
 
+    /// The Briefing section once it shows the briefing that the agent has. A
+    /// briefing passed as start instructions shows some seconds after the
+    /// start, when its CLI can no longer refuse it (0106/FR-003).
+    pub async fn wait_for_given_briefing(&mut self, agent_id: &str) -> Value {
+        self.wait_for_briefing_given_since(agent_id, 0).await
+    }
+
+    /// As [`Self::wait_for_given_briefing`], and not one from before
+    /// `since_millis`, such as the same text of an earlier start.
+    pub async fn wait_for_briefing_given_since(
+        &mut self,
+        agent_id: &str,
+        since_millis: i64,
+    ) -> Value {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            let view = self
+                .ask("agent.briefing.get", json!({"agent_id": agent_id}))
+                .await;
+            let given_at = view["result"]["given_at"].as_i64();
+            if view["result"]["state"] == "briefed" && given_at >= Some(since_millis) {
+                return view["result"].clone();
+            }
+            assert!(Instant::now() < deadline, "no given briefing: {view}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    /// What the Briefing section of the agent shows now.
+    pub async fn briefing_section(&mut self, agent_id: &str) -> Value {
+        let view = self
+            .ask("agent.briefing.get", json!({"agent_id": agent_id}))
+            .await;
+        assert_eq!(view["ok"], true, "{view}");
+        view["result"].clone()
+    }
+
     /// Presses Enter as a person, who then counts as typing for the typing
     /// pause: the office types nothing, and no text waits at the input line.
     pub async fn press_enter(&mut self, agent_id: &str) {

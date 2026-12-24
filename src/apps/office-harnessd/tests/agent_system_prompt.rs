@@ -99,11 +99,8 @@ async fn set_custom_text(client: &mut Client, agent_id: &str, text: &str) -> Val
 }
 
 async fn given_text(client: &mut Client, agent_id: &str) -> String {
-    let view = client
-        .ask("agent.briefing.get", json!({"agent_id": agent_id}))
-        .await;
-    assert_eq!(view["result"]["state"], "briefed", "{view}");
-    view["result"]["text"].as_str().expect("text").to_owned()
+    let view = client.wait_for_given_briefing(agent_id).await;
+    view["text"].as_str().expect("text").to_owned()
 }
 
 #[tokio::test]

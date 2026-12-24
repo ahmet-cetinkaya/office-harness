@@ -3,7 +3,7 @@
 //! What the fake CLIs that keep sessions recorded for each of their starts.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const SETTINGS_OPTION: &str = "--settings";
 const HOOK_PATH_PREFIX: &str = "/v1/hook/";
@@ -68,9 +68,8 @@ impl Run {
     }
 }
 
-/// The starts so far, oldest first. The arguments file comes last in a
-/// record, so a listed start has them whole.
-pub fn runs_of(records: &Path) -> Vec<Run> {
+/// The arguments files of the starts so far, oldest first.
+fn argument_files(records: &Path) -> Vec<PathBuf> {
     let mut starts: Vec<_> = fs::read_dir(records)
         .expect("records folder")
         .flatten()
@@ -81,9 +80,22 @@ pub fn runs_of(records: &Path) -> Vec<Run> {
         })
         .collect();
     starts.sort();
-    starts
+    starts.into_iter().map(|(_, path)| path).collect()
+}
+
+/// The arguments of the start `index`, one line each and with the briefing,
+/// which [`runs_of`] leaves out.
+pub fn whole_arguments(records: &Path, index: usize) -> Option<Vec<String>> {
+    let text = fs::read_to_string(argument_files(records).get(index)?).expect("arguments");
+    Some(text.lines().map(str::to_owned).collect())
+}
+
+/// The starts so far, oldest first. The arguments file comes last in a
+/// record, so a listed start has them whole.
+pub fn runs_of(records: &Path) -> Vec<Run> {
+    argument_files(records)
         .into_iter()
-        .map(|(_, path)| {
+        .map(|path| {
             let sibling = |kind: &str| {
                 let name = path.to_string_lossy().replace("args-", &format!("{kind}-"));
                 fs::read_to_string(name).ok()

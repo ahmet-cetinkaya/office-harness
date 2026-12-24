@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: small
 capability: agent-form
 approved_by: Ahmet Çetinkaya (by delegated review)

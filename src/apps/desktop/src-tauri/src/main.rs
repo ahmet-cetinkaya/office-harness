@@ -17,6 +17,7 @@ mod office_transfer;
 mod repository_links;
 mod server_process;
 mod system_info;
+mod system_programs;
 mod template_files;
 mod window_close;
 

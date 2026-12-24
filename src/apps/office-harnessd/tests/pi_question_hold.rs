@@ -129,6 +129,23 @@ impl PiOffice {
         assert_eq!(self.typed_text(), "", "the office typed into the question");
     }
 
+    /// Waits until exactly one entry waits for `agent`.
+    async fn wait_for_one_waiting(&mut self, agent: &str) {
+        let deadline = Instant::now() + LIMIT;
+        loop {
+            let answer = self
+                .client
+                .ask("directive.waiting.list", json!({"agent_id": agent}))
+                .await;
+            let waiting = answer["result"]["entries"].as_array().map_or(0, Vec::len);
+            if waiting == 1 {
+                return;
+            }
+            assert!(Instant::now() < deadline, "no entry waits: {answer}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     async fn person_types(&mut self, agent: &str, data: &str) {
         let typed = self
             .client
@@ -405,6 +422,7 @@ async fn fifty_directives_during_a_blocked_question_type_nothing_and_wait_in_the
     pi.wait_for_hook(&agent, |hook| hook["ask_open"] == true)
         .await;
     let sender = pi.sender_over(&agent).await;
+    pi.wait_for_one_waiting(&agent).await;
 
     let (mut waiting, mut refused, mut delivered) = (0, 0, 0);
     for text in directive_texts() {
@@ -422,9 +440,11 @@ async fn fifty_directives_during_a_blocked_question_type_nothing_and_wait_in_the
         }
     }
 
+    // The note about the new place of the agent waits as well.
+    let free_places = QUEUE_LIMIT - 1;
     assert_eq!(
         (waiting, refused, delivered),
-        (QUEUE_LIMIT, DIRECTIVE_COUNT - QUEUE_LIMIT, 0)
+        (free_places, DIRECTIVE_COUNT - free_places, 0)
     );
     pi.assert_nothing_typed_for(NOTHING_MORE_WAIT).await;
     pi.office.serving.stop().await;

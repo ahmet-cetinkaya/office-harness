@@ -30,6 +30,7 @@ fn parts(
             closing: String::new(),
         },
         rules: vec!["Use only the office channel.".to_owned(); 2],
+        language: None,
         requests: [
             "agent.whoami",
             "agent.subtree",
