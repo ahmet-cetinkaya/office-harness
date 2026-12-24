@@ -41,6 +41,14 @@ pub struct PendingValue {
     pub item_id: Option<String>,
 }
 
+/// The fields of one own change that the person accepted together. A field
+/// that is `None` is not part of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OwnChange<'a> {
+    pub command: Option<&'a str>,
+    pub folder: Option<&'a str>,
+}
+
 /// What the person approved for an agent, who changed it since, and the own
 /// change that waits. A folder is text: empty means the person approved an
 /// agent with no working folder, and `None` means never approved.
