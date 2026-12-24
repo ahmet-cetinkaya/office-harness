@@ -29,9 +29,13 @@ pub trait NeedsYouUseCases: Send + Sync {
     /// Removes the agent's item and returns the list that is left.
     ///
     /// # Errors
-    /// `NotFound` when the agent has no item, `Storage`.
-    fn dismiss(&self, agent_id: AgentId)
-    -> Result<Vec<NeedsYouItem>, NotificationApplicationError>;
+    /// `NotFound` when the agent has no item, `ItemChanged` when the item is
+    /// not at `shown_event_id` any more, `Storage`.
+    fn dismiss(
+        &self,
+        agent_id: AgentId,
+        shown_event_id: Option<&str>,
+    ) -> Result<Vec<NeedsYouItem>, NotificationApplicationError>;
 
     /// The items in their wire form. The host overrides it to add what only
     /// it knows (0055 D9).
@@ -118,12 +122,12 @@ impl NeedsYouHandlers {
         let body = DismissNeedsYouRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id = parse_id::<AgentId>("agent_id", &body.agent_id)?;
         self.use_cases
-            .dismiss(agent_id)
+            .dismiss(agent_id, body.event_id.as_deref())
             .map_err(|error| match error {
                 NotificationApplicationError::NotFound(_) => {
                     HandlerError::not_found(NO_ITEM_MESSAGE)
                 }
-                other @ NotificationApplicationError::Storage { .. } => other.into(),
+                other => other.into(),
             })
     }
 }

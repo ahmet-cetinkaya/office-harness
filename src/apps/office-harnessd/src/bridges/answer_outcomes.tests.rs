@@ -550,7 +550,10 @@ fn a_submitted_answer_whose_item_was_dismissed_still_marks_read_and_changes_no_i
     let entry = entry_with("use option B", true);
     world.answer_waits(&entry);
     world.notify_at(BEFORE_ACCEPT_MILLIS);
-    world.needs_you.dismiss(entry.target).expect("dismiss");
+    world
+        .needs_you
+        .dismiss(entry.target, None)
+        .expect("dismiss");
 
     let mut heard = world.hub.subscribe();
 

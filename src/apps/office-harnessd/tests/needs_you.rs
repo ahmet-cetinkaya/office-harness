@@ -375,12 +375,40 @@ async fn read_agent_clears_the_item_and_tells_the_clients() {
     wait_for_items(&mut client, 1).await;
 
     let read = client
-        .ask("notification.read_agent", json!({"agent_id": agents[0]}))
+        .ask(
+            "notification.read_agent",
+            json!({"agent_id": agents[0], "keep_item": true}),
+        )
         .await;
     assert_eq!(read["ok"], true, "{read}");
 
+    // The item holds no report, so a look clears it like an open.
     next_changed_with(&mut watcher, 0).await;
     assert_eq!(list_items(&mut client).await, Vec::<Value>::new());
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_dismiss_acts_only_on_the_event_that_it_names() {
+    let (office, mut client, agents) = office_with_agents(&["Ana"]).await;
+    publish_status(&office, &agents[0], AgentStatus::Failed);
+    let items = wait_for_items(&mut client, 1).await;
+
+    let stale = client
+        .ask(
+            "needs_you.dismiss",
+            json!({"agent_id": agents[0], "event_id": "an-older-event"}),
+        )
+        .await;
+    let shown = client
+        .ask(
+            "needs_you.dismiss",
+            json!({"agent_id": agents[0], "event_id": items[0]["event_id"]}),
+        )
+        .await;
+
+    assert_eq!(error_text(&stale), ("conflict", "the item changed"));
+    assert_eq!(shown["result"]["items"], json!([]), "{shown}");
     office.serving.stop().await;
 }
 

@@ -350,9 +350,10 @@ impl NeedsYouUseCases for NeedsYouBridge {
     fn dismiss(
         &self,
         agent_id: AgentId,
+        shown_event_id: Option<&str>,
     ) -> Result<Vec<NeedsYouItem>, NotificationApplicationError> {
         let _turn = self.take_turn();
-        let items = self.service.dismiss(agent_id)?;
+        let items = self.service.dismiss(agent_id, shown_event_id)?;
         self.hub
             .publish(&notification_presentation::needs_you_changed_event(
                 self.entries_json(&items),

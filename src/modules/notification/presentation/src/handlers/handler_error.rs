@@ -37,6 +37,10 @@ impl From<NotificationApplicationError> for HandlerError {
                 code: ErrorCode::NotFound,
                 message,
             },
+            NotificationApplicationError::ItemChanged => Self {
+                code: ErrorCode::Conflict,
+                message,
+            },
             NotificationApplicationError::Storage { .. } => Self {
                 code: ErrorCode::Internal,
                 message,

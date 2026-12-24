@@ -18,6 +18,7 @@ const READ_REQUEST: &str = "notification.read";
 const READ_AGENT_REQUEST: &str = "notification.read_agent";
 const NOTIFICATION_ID_FIELD: &str = "notification_id";
 const AGENT_ID_FIELD: &str = "agent_id";
+const KEEP_ITEM_FIELD: &str = "keep_item";
 
 /// Runs the `notification.*` and `needs_you.*` requests. The use cases block,
 /// so each call runs on a blocking thread. A read that succeeded also clears the Needs you item
@@ -84,7 +85,13 @@ fn clear_answered_item(needs_you: &NeedsYouBridge, request: &Request) {
             if let Some(agent_id) =
                 text_of(AGENT_ID_FIELD).and_then(|text| AgentId::from_str(text).ok())
             {
-                needs_you.clear(agent_id, NeedsYouClearReason::TerminalOpened);
+                let keeps = request.fields.get(KEEP_ITEM_FIELD) == Some(&Value::Bool(true));
+                let reason = if keeps {
+                    NeedsYouClearReason::TerminalLooked
+                } else {
+                    NeedsYouClearReason::TerminalOpened
+                };
+                needs_you.clear(agent_id, reason);
             }
         }
         READ_REQUEST => {
