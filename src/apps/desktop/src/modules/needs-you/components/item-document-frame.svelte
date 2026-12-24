@@ -60,7 +60,7 @@
   data-part="item-document"
 >
   <figcaption class="border-b border-line bg-s2 px-3 py-1 text-ui text-fg">
-    <span class="block break-all"
+    <span class="block [overflow-wrap:anywhere]"
       >Written by {authorName} · {fileName} · {copiedAt}</span
     >
     <span class="block text-mut"
@@ -83,9 +83,11 @@
           >Show the document</Button
         >
       {:else if view.kind === "missing"}
-        <p class="break-all text-fg">The document is missing: {fileName}</p>
+        <p class="[overflow-wrap:anywhere] text-fg">
+          The document is missing: {fileName}
+        </p>
       {:else}
-        <p class="break-all text-fg">
+        <p class="[overflow-wrap:anywhere] text-fg">
           The document cannot be shown: {fileName}
         </p>
       {/if}

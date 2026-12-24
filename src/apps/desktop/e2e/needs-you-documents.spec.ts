@@ -11,7 +11,7 @@ import {
   type OfficeSeed,
 } from "./support/mock-core";
 import { applyAppPolicy } from "./support/app-policy";
-import { openView } from "./support/navigation";
+import { navigationRow, openView } from "./support/navigation";
 import {
   arrived,
   detailOf,
@@ -21,7 +21,12 @@ import {
   needsYouList,
   showItem,
 } from "./support/needs-you";
-import { agent, SECOND_MS, terminalInput } from "./support/window-fixtures";
+import {
+  agent,
+  SECOND_MS,
+  statusBar,
+  terminalInput,
+} from "./support/window-fixtures";
 
 const PART_BYTES = 524_288;
 const SERIOUS_IMPACTS = ["serious", "critical"];
@@ -355,6 +360,19 @@ test.describe("choices and actions", () => {
 
     await detail.getByRole("button", { name: "Show the current item" }).click();
     await expect(detail).toContainText("A newer question?");
+  });
+
+  test("every number of Needs you counts the requests too (SC-007)", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      needsYou: [reportItem("Sam")],
+      confirmations: [request("q1", "Bo"), request("q2", "Cy")],
+    });
+
+    await expect(listItems(page)).toHaveCount(3);
+    await expect(statusBar(page)).toContainText("Needs you: 3");
+    await expect(navigationRow(page, /^Needs you/)).toContainText("3");
   });
 
   test("a double click on Accept or Dismiss acts once (SC-014)", async ({

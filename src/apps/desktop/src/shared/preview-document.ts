@@ -37,14 +37,16 @@ const NO_LOOKUP_META =
   '<meta http-equiv="x-dns-prefetch-control" content="off">';
 
 const NO_FILTERS_RULE =
-  "*,*::before,*::after{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
+  "*{-webkit-filter:none!important;filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}";
 
 /**
  * Graphic filters on nested elements can take all the time and memory of the
  * web view, so the frame draws none. An important rule in the first layer wins
  * over most styles of the file; a web view without layers takes the second
  * copy. Not covered: `!important` in the style attribute of an element, and a
- * picture inside the file, which is a document of its own.
+ * picture inside the file, which is a document of its own. Generated content
+ * (`::before`, `::after`) is left out: it cannot nest, and naming it here makes
+ * a large document clearly slower to draw.
  */
 const NO_FILTERS_STYLE = `<style>@layer office{${NO_FILTERS_RULE}}${NO_FILTERS_RULE}</style>`;
 

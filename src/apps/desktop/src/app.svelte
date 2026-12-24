@@ -253,7 +253,8 @@
     window: windowStore,
     leaveSettings,
     leaveCardPage,
-    hasNextThatNeedsYou: () => needsYouCount > 0,
+    hasNextThatNeedsYou: () =>
+      needsYouSnapshot.items.some((item) => isKnownAgent(item.agent_id)),
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
     readNotifications: panel.notifications.readAgent,
@@ -463,11 +464,8 @@
     void tick().then(() => middleHeading()?.focus());
   }
 
-  const needsYouCount = $derived(
-    needsYouSnapshot.items.filter((item) =>
-      panel.office.snapshot.agents.some((agent) => agent.id === item.agent_id),
-    ).length,
-  );
+  // Requests that wait for a decision count too (0107/SC-007).
+  const needsYouCount = $derived(needsYouEntries.length);
   // The window starts without a count, so a first count of 0 sends nothing.
   let titleCount = 0;
   $effect(() => {
