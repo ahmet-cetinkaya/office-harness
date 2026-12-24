@@ -18,7 +18,7 @@ pub enum Cause {
     ProcessListRefused,
     /// A path to the private folder could not be covered.
     AliasNotCoverable,
-    /// The data folder or its private folder is missing.
+    /// The data folder or a folder in it that a cover needs is missing.
     FolderNotFound,
     /// The check after the mounts found the private folder readable.
     CheckFailed,

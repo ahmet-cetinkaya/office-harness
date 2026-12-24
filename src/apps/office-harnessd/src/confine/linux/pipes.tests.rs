@@ -7,20 +7,27 @@ use std::path::PathBuf;
 use nix::unistd::pipe;
 
 use super::{read_release, send_release};
+use crate::confine::cover::Cover;
 
-fn round_trip(covered: &[PathBuf]) -> Option<Vec<PathBuf>> {
+fn round_trip(covers: &[Cover]) -> Option<Vec<Cover>> {
     let (read_end, write_end) = pipe().expect("pipe");
-    send_release(File::from(write_end), covered).expect("send");
+    send_release(File::from(write_end), covers).expect("send");
     read_release(read_end.into_raw_fd())
 }
 
 #[test]
-fn the_first_process_reads_the_paths_that_the_stage_sends() {
-    let covered = vec![
-        PathBuf::from("/office/private"),
-        PathBuf::from("/other mount/office/private"),
+fn the_first_process_reads_the_covers_that_the_stage_sends() {
+    let covers = vec![
+        Cover {
+            path: PathBuf::from("/other mount/office/private"),
+            own_file: None,
+        },
+        Cover {
+            path: PathBuf::from("/office/instructions"),
+            own_file: Some("s.md".into()),
+        },
     ];
-    assert_eq!(round_trip(&covered), Some(covered));
+    assert_eq!(round_trip(&covers), Some(covers));
 }
 
 #[test]

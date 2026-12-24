@@ -35,6 +35,8 @@ pub enum HierarchyError {
     InvalidId { field: &'static str, text: String },
     #[error("kind is not one of done, question, blocked, info: {text}")]
     UnknownReportKind { text: String },
+    #[error("choices are at most 4 different texts of 1 to 80 characters")]
+    ReportChoices,
     #[error("{field} is not a role of the company: {text}")]
     UnknownRole { field: &'static str, text: String },
     #[error("a team named {name} already exists")]

@@ -82,6 +82,20 @@ impl NeedsYouBridge {
         }
     }
 
+    /// The id of the document that goes when `item` opens, asked before the
+    /// document of `item` is read.
+    ///
+    /// # Errors
+    /// The reason for the asker: over the cap, or a failed read.
+    pub fn check_room(&self, item: &ConfirmationItem) -> Result<Option<String>, String> {
+        self.confirmation_service()?
+            .check_room(item)
+            .map_err(|error| match error {
+                OpenError::Refused { reason } => reason.to_owned(),
+                OpenError::Storage(error) => self.reported(&error),
+            })
+    }
+
     /// Claims an open item for an accept, or `None` when it is no longer
     /// open: a second accept or a replacing request finds no open row.
     ///
@@ -95,6 +109,16 @@ impl NeedsYouBridge {
             .map_err(|error| self.reported(&error))?;
         self.publish_when(claimed.is_some());
         Ok(claimed)
+    }
+
+    /// Whether a newer request stands where `item_id` stood.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    pub fn has_newer_confirmation(&self, item_id: &str) -> Result<bool, String> {
+        self.confirmation_service()?
+            .has_successor(item_id)
+            .map_err(|error| self.reported(&error))
     }
 
     /// Ends a claimed item and tells its asker. The clients got the list

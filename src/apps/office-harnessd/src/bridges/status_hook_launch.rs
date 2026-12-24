@@ -8,7 +8,7 @@ use agent_application::common::hook_options_gate::{
     HOOK_STATUS_OFF_REASON, SETTINGS_UNREADABLE_REASON, StatusOptionsOffer,
 };
 use agent_application::common::interfaces::SettingsStore;
-use agent_application::common::models::{StatusHookStyle, StatusHooksRequest};
+use agent_application::common::models::{CliVersion, StatusHookStyle, StatusHooksRequest};
 use kernel::AgentId;
 use wire::HOOK_PATH_PREFIX;
 
@@ -325,6 +325,20 @@ impl StatusHookLaunch {
         }
     }
 
+    /// The agent is about to stop: its secret goes at once. Its settings file
+    /// stays until `end`, because the CLI still runs.
+    pub fn revoke(&self, agent_id: AgentId) {
+        self.inner.secrets.revoke_agent(agent_id);
+    }
+
+    /// Ends the session of each agent that does not run.
+    pub fn end_sessions_that_ended(&self, is_running: impl Fn(AgentId) -> bool) {
+        let agents: Vec<AgentId> = self.sessions().keys().copied().collect();
+        for agent_id in agents.into_iter().filter(|agent_id| !is_running(*agent_id)) {
+            self.end(agent_id);
+        }
+    }
+
     /// The server stops: every session ends, so every secret and file goes
     /// (0024/FR-010).
     pub fn end_all(&self) {
@@ -344,6 +358,20 @@ impl StatusHookLaunch {
     #[must_use]
     pub fn takes_name_option(&self, program: &str, environment: &[(String, String)]) -> bool {
         self.inner.files.takes_name_option(program, environment)
+    }
+
+    /// Whether `program` answers `minimum` or a later version, for a setting
+    /// that a start would pass (0106/FR-003).
+    #[must_use]
+    pub fn version_at_least(
+        &self,
+        program: &str,
+        environment: &[(String, String)],
+        minimum: CliVersion,
+    ) -> bool {
+        self.inner
+            .files
+            .version_at_least(program, environment, minimum)
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<AgentId, ActiveSession>> {

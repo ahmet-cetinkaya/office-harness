@@ -53,7 +53,7 @@ fn run_hidden(arguments: &ShimArguments) -> ExitCode {
         );
         return ExitCode::from(Cause::FolderNotFound.exit_code());
     };
-    let profile = seatbelt::profile(&data_folder);
+    let profile = seatbelt::profile(&data_folder, arguments.instructions_file.as_deref());
     if arguments.is_probe {
         let passed = Command::new(SANDBOX_PROGRAM)
             .args(["-p", &profile, "/usr/bin/true"])

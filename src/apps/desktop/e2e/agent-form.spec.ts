@@ -194,6 +194,26 @@ test.describe("command presets", () => {
       command: "my-cli --verbose",
     });
   });
+  test("a plain shell shows what it does with the text of the office (0108/SC-002)", async ({
+    page,
+  }) => {
+    const dialog = await openForm(page);
+    await chooseOption(dialog.getByLabel("Command preset"), {
+      label: "Custom",
+    });
+    const command = dialog.getByLabel("Command", { exact: true });
+
+    await command.fill("bash");
+    await expect(command).toHaveAccessibleDescription(
+      /It runs each message from the office as a command, even a plain sentence\./,
+    );
+    await command.fill("my-cli");
+    await expect(command).not.toHaveAccessibleDescription(/shell/);
+    await command.fill("bash");
+
+    expect(await createdAgent(page)).toMatchObject({ command: "bash" });
+  });
+
   test("a preset after Custom drops the custom program and keeps the arguments", async ({
     page,
   }) => {

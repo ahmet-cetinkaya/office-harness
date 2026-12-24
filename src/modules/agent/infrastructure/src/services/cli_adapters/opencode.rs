@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use agent_application::common::interfaces::CliAdapter;
-use agent_application::common::models::{RenameWay, SessionCommand, SessionNaming, SessionPlan};
+use agent_application::common::interfaces::{CliAdapter, InstructionsStart, RunVariables};
+use agent_application::common::models::{
+    CliVersion, RenameWay, SessionCommand, SessionNaming, SessionPlan,
+};
 
 use super::command_builder::{continue_command, new_session_command};
-use super::opencode_model::{INLINE_CONFIGURATION, ModelRun, configuration_with_model};
-use super::opencode_server::{needs_own_server, works_outside_session};
+use super::opencode_model::{
+    INLINE_CONFIGURATION, ModelRun, RunSettings, configuration_with, inline_configuration,
+    unreadable,
+};
+use super::opencode_server::{needs_own_server, subcommand_of, works_outside_session};
 use super::session_presence::OPENCODE_STANDALONE_FLAG;
+
+/// The oldest `opencode` whose instructions files the office relies on.
+const INSTRUCTIONS_VERSION: CliVersion = CliVersion::new(2, 5, 1);
+
+/// Why a start gets no instructions file (0106/FR-002, FR-003).
+const INSTRUCTIONS_VERSION_TOO_OLD: &str = "opencode did not answer version 2.5.1 or later";
+const NO_OWN_SERVER: &str = "The command names a server, switches the own server off, holds --, \
+     or starts a subcommand, so the run may share its server";
+const UNREADABLE_CONFIGURATION: &str =
+    "The office cannot add its file to the inline configuration of opencode";
 
 /// `opencode` refuses a session id that does not start with this prefix
 /// ("Expected a string starting with \"ses\"", version 2.2.5).
@@ -60,20 +76,44 @@ impl CliAdapter for OpencodeAdapter {
         Some(with_server_of(plan, command))
     }
 
-    fn run_variables(
-        &self,
-        fixed_arguments: &[String],
-        environment: &[(String, String)],
-    ) -> Result<Vec<(String, String)>, String> {
-        let Some(model) = ModelRun::of(fixed_arguments).model else {
+    fn run_variables(&self, run: &RunVariables<'_>) -> Result<Vec<(String, String)>, String> {
+        let model = ModelRun::of(run.fixed_arguments).model;
+        if model.is_none() && run.instructions_file.is_none() {
             return Ok(Vec::new());
+        }
+        let settings = RunSettings {
+            model: model.as_deref(),
+            instructions_file: run.instructions_file.and_then(Path::to_str),
         };
-        let configuration = environment
-            .iter()
-            .find(|(name, _)| name == INLINE_CONFIGURATION)
-            .map(|(_, value)| value.as_str());
-        let value = configuration_with_model(configuration, &model)?;
+        let configuration = inline_configuration(run.environment);
+        let value = configuration_with(configuration, &settings).ok_or_else(unreadable)?;
         Ok(vec![(INLINE_CONFIGURATION.to_owned(), value)])
+    }
+
+    fn instructions_version(&self) -> Option<CliVersion> {
+        Some(INSTRUCTIONS_VERSION)
+    }
+
+    /// A run that may share its server gets no file: the server would load the
+    /// text of one agent into the sessions of another (0106/FR-002).
+    fn start_instructions_refusal(&self, start: &InstructionsStart<'_>) -> Option<&'static str> {
+        if start
+            .version
+            .is_none_or(|version| version < INSTRUCTIONS_VERSION)
+        {
+            return Some(INSTRUCTIONS_VERSION_TOO_OLD);
+        }
+        if works_outside_session(start.arguments, &[]) || subcommand_of(start.arguments).is_some() {
+            return Some(NO_OWN_SERVER);
+        }
+        let can_name_the_file = start.instructions_file.to_str().is_some_and(|file| {
+            let settings = RunSettings {
+                instructions_file: Some(file),
+                ..RunSettings::default()
+            };
+            configuration_with(inline_configuration(start.environment), &settings).is_some()
+        });
+        (!can_name_the_file).then_some(UNREADABLE_CONFIGURATION)
     }
 
     /// The title is set through the CLI's own server after the first submit

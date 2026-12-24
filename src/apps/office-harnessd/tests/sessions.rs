@@ -99,6 +99,9 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
     );
     assert_eq!(continued["result"]["continued_from"], first["id"]);
     assert_eq!(continued["result"]["cli_session_id"], cli_id);
+    // The office records a briefing once the CLI took it, here when the run
+    // ends (0106), so each one follows its start.
+    client.wait_for_session_end(&agent).await;
     let actions = client
         .ask("agent.actions", json!({"agent_id": agent}))
         .await;
@@ -113,10 +116,10 @@ async fn continuing_a_claude_session_resumes_the_old_id_without_the_prompt_and_r
         kinds,
         [
             "create",
-            "briefing_given",
             "start",
             "briefing_given",
-            "continue"
+            "continue",
+            "briefing_given"
         ]
     );
     // The start and the continue each start a session.

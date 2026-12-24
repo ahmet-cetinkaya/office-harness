@@ -9,6 +9,7 @@ fn environment(entries: &[(&str, &str)]) -> Environment {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn removes_the_server_own_variables() {
     let server = environment(&[
@@ -28,7 +29,7 @@ fn removes_the_server_own_variables() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn removes_the_path_entries_inside_the_app_image() {
     let server = environment(&[
@@ -109,7 +110,7 @@ mod unix_shell {
     #[test]
     fn uses_the_server_environment_with_a_warning_when_no_shell_answers() {
         let service = LoginEnvironment::with_shells(None, None, SHORT_TIMEOUT);
-        let server = environment(&[("PATH", "/server/bin"), ("APPDIR", "/appimage/mount")]);
+        let server = environment(&[("PATH", "/server/bin"), ("PWD", "/somewhere")]);
 
         let resolved = service.resolve(&server);
 
@@ -117,18 +118,45 @@ mod unix_shell {
         assert!(resolved.warning.is_some());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn removes_the_app_image_variables_from_the_shell_answer() {
+    fn the_shell_starts_without_the_app_image_variables_of_the_server() {
+        let folder = TempDir::new().expect("temp folder");
+        let shell = stand_in_shell(&folder, "SEEN='\"[$APPDIR][$LD_LIBRARY_PATH]\"'\\0", false);
+        let service = LoginEnvironment::with_shells(Some(shell), None, GENEROUS_TIMEOUT);
+        let server = environment(&[
+            ("APPDIR", "/appimage/mount"),
+            ("LD_LIBRARY_PATH", "/appimage/mount/lib:/opt/ana/lib"),
+        ]);
+
+        let resolved = service.resolve(&server);
+
+        assert_eq!(
+            resolved.variables,
+            environment(&[("SEEN", "[][/opt/ana/lib]")])
+        );
+    }
+
+    /// The names mean nothing in the answer: the person's start files set them.
+    #[test]
+    fn the_shell_answer_keeps_variables_of_the_person_with_the_names_of_an_app_image() {
         let folder = TempDir::new().expect("temp folder");
         let shell = stand_in_shell(
             &folder,
-            "APPDIR=/appimage/mount\\0LD_LIBRARY_PATH=/appimage/mount/lib\\0PATH=/usr/bin\\0",
+            "APPDIR=/home/ana/apps\\0GTK_THEME=Nordic\\0JAVA_HOME=/home/ana/apps/jdk\\0",
             false,
         );
         let service = LoginEnvironment::with_shells(Some(shell), None, GENEROUS_TIMEOUT);
 
-        let resolved = service.resolve(&Environment::new());
+        let resolved = service.resolve(&environment(&[("APPDIR", "/appimage/mount")]));
 
-        assert_eq!(resolved.variables, environment(&[("PATH", "/usr/bin")]));
+        assert_eq!(
+            resolved.variables,
+            environment(&[
+                ("APPDIR", "/home/ana/apps"),
+                ("GTK_THEME", "Nordic"),
+                ("JAVA_HOME", "/home/ana/apps/jdk"),
+            ])
+        );
     }
 }

@@ -84,7 +84,10 @@ pub async fn serve_connection(mut socket: WebSocket, state: ServerState) {
     };
     match outcome {
         Ok(Authenticated::Office(grant)) => run_session(socket, state, grant.generation).await,
-        Ok(Authenticated::Agent(grant)) => serve_agent_connection(socket, state, grant).await,
+        // Boxed, because the state makes this future too large for the stack.
+        Ok(Authenticated::Agent(grant)) => {
+            Box::pin(serve_agent_connection(socket, state, grant)).await;
+        }
         Err(HandshakeFailure::Rejected) => close_with(&mut socket, CLOSE_UNAUTHORIZED).await,
         Err(HandshakeFailure::Unavailable) => close_with(&mut socket, CLOSE_INTERNAL_ERROR).await,
         Err(HandshakeFailure::Disconnected) => {}

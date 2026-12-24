@@ -161,10 +161,13 @@ pub trait SecretTexts: Send + Sync {
 
 /// The texts while they are held.
 pub trait HeldSecretTexts {
-    /// Replaces each value that `redactor` knows in every text, all or none,
-    /// and answers how many texts changed.
+    /// Replaces each value that `redactor` knows in every text, and answers
+    /// how many texts changed. The briefing texts change all or none; the
+    /// documents of Needs you change one after the other, before them (0107).
     ///
     /// # Errors
-    /// The reason, which holds no text and no value; no text changed then.
+    /// The reason, which holds no text and no value. No briefing text changed
+    /// then, but documents before the failure can hold the placeholder
+    /// already; a second try changes the rest.
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String>;
 }

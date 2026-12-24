@@ -4,6 +4,7 @@ use agent_infrastructure::services::HelperLaunch;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use access_infrastructure::services::MemoryHookSecretStore;
+use agent_application::common::briefing_start::CLAUDE_SNAPSHOT_VERSION;
 use agent_application::common::errors::PortError;
 use agent_domain::value_objects::Settings;
 use tempfile::TempDir;
@@ -80,17 +81,32 @@ fn fixture() -> Fixture {
 /// A program that answers `--version` with `text`.
 #[cfg(unix)]
 fn program_answering(folder: &TempDir, text: &str) -> String {
+    program_running(folder, &format!("echo '{text}'"))
+}
+
+/// A program that runs the shell lines `script`.
+#[cfg(unix)]
+fn program_running(folder: &TempDir, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let path = folder.path().join("fake-cli");
-    std::fs::write(&path, format!("#!/bin/sh\necho '{text}'\n")).expect("script");
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("script");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("mode");
     wait_until_runnable(&path);
+    path.display().to_string()
+}
+
+/// A batch file, as an npm shim is, that answers `--version` with `text`.
+#[cfg(windows)]
+fn program_answering(folder: &TempDir, text: &str) -> String {
+    let path = folder.path().join("fake-cli.cmd");
+    std::fs::write(&path, format!("@echo off\r\necho {text}\r\n")).expect("batch file");
     path.display().to_string()
 }
 
 /// A test thread that forks while the script is open for writing keeps
 /// it open in the child until that child runs its own program, so the
 /// first start can fail with "Text file busy" and read as no version.
+#[cfg(unix)]
 fn wait_until_runnable(path: &std::path::Path) {
     const TRIES: usize = 100;
     const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
@@ -153,7 +169,6 @@ fn the_switch_and_a_missing_port_give_no_file() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     let fixture = fixture();
@@ -179,7 +194,8 @@ fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     );
     assert_eq!(old_plan.note, NOTE_OLD_VERSION);
 
-    let silent = program_answering(&tempfile::tempdir().expect("folder"), "no version");
+    let silent_folder = tempfile::tempdir().expect("folder");
+    let silent = program_answering(&silent_folder, "no version");
     let silent_plan = fixture.files.plan(
         &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
         "s1",
@@ -196,7 +212,6 @@ fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
     assert_eq!(missing.note, NOTE_OLD_VERSION);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_not() {
     let fixture = fixture();
@@ -215,6 +230,27 @@ fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_n
         );
     }
     assert!(!fixture.files.takes_name_option("/no/such/program", &[]));
+}
+
+#[test]
+fn a_claude_from_2_1_257_takes_the_snapshot_option_and_an_older_or_silent_one_does_not() {
+    let fixture = fixture();
+    for (text, takes) in [
+        ("2.1.354 (Claude Code)", true),
+        ("2.1.257 (Claude Code)", true),
+        ("2.1.250 (Claude Code)", false),
+        ("no version", false),
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let program = program_answering(&folder, text);
+        assert_eq!(
+            fixture
+                .files
+                .version_at_least(&program, &[], CLAUDE_SNAPSHOT_VERSION),
+            takes,
+            "{text}"
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -249,7 +285,6 @@ fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
     assert_eq!(updated.note, NOTE_FIRST_REPORT);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_program_that_does_not_answer_is_left_alone_for_a_while() {
     let fixture = fixture();
@@ -335,6 +370,32 @@ fn the_sweep_deletes_every_settings_file_and_leaves_other_files() {
     assert!(!fixture.folder.path().join("hooks/s1.json").exists());
     assert!(!fixture.folder.path().join("hooks/s2.json").exists());
     assert!(other.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_leaves_a_helper_with_its_output_open_still_answers_in_time() {
+    const HELPER_LIFE_SECONDS: u32 = 60;
+    let fixture = fixture();
+    let program = program_running(
+        &fixture.folder,
+        &format!("if [ \"$1\" = --version ]; then sleep {HELPER_LIFE_SECONDS} & fi\necho 2.1.322"),
+    );
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || sender.send(fixture.claude.supports_hooks(&program, &[])));
+
+    let answer = receiver.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(answer, Ok(true));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_fails_has_no_version_even_when_its_error_names_one() {
+    let fixture = fixture();
+    let program = program_running(&fixture.folder, "echo 'Node.js v20.11.0' >&2\nexit 1");
+
+    assert!(!fixture.claude.supports_hooks(&program, &[]));
 }
 
 mod run_options {

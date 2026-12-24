@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The model of an `opencode` command (0103/FR-009). The interactive program
-//! has no option for it, so the office takes the option out of the arguments
-//! and passes the model in the inline configuration of that run.
+//! What the office passes in the inline configuration of one `opencode` run:
+//! the model of the command (0103/FR-009), because the interactive program has
+//! no option for it, so the office takes the option out of the arguments; and
+//! the file that holds the briefing (0106/FR-002).
+
+use std::fmt::Write as _;
 
 use agent_domain::services::{read_model_choice, without_model_options};
 use serde_json::{Map, Value};
@@ -13,6 +16,7 @@ pub(super) const INLINE_CONFIGURATION: &str = "OPENCODE_CONFIG_CONTENT";
 const PROGRAM: &str = "opencode";
 const LEVEL_SEPARATOR: char = '#';
 const MODEL_FIELD: &str = "model";
+const INSTRUCTIONS_FIELD: &str = "instructions";
 
 /// The fixed arguments of a run without their model option, and the model
 /// that the option named.
@@ -48,31 +52,66 @@ fn chosen_model(fixed_arguments: &[String]) -> Option<String> {
     })
 }
 
-/// The inline configuration that sets `model` and keeps every other part of
-/// `configuration` in its order, because the order of the permission rules of
-/// `opencode` matters. Of two equal keys, `opencode` takes the last.
-///
-/// # Errors
-/// The reason, without the value, when `configuration` is no JSON object with
-/// optional comments and trailing commas.
-pub(super) fn configuration_with_model(
+/// What the office adds to the inline configuration of a run.
+#[derive(Default)]
+pub(super) struct RunSettings<'a> {
+    pub model: Option<&'a str>,
+    pub instructions_file: Option<&'a str>,
+}
+
+/// The value of the inline configuration in `environment`.
+pub(super) fn inline_configuration(environment: &[(String, String)]) -> Option<&str> {
+    environment
+        .iter()
+        .find(|(name, _)| name == INLINE_CONFIGURATION)
+        .map(|(_, value)| value.as_str())
+}
+
+/// The inline configuration that holds `settings` and keeps every other part
+/// of `configuration` in its order, because the order of the permission rules
+/// of `opencode` matters. Of two equal keys, `opencode` takes the last. The
+/// person's entries of `instructions` stay before the one of the office.
+/// `None` when `configuration` is no JSON object with optional comments and
+/// trailing commas, or its `instructions` are no list to add to.
+pub(super) fn configuration_with(
     configuration: Option<&str>,
-    model: &str,
-) -> Result<String, String> {
+    settings: &RunSettings<'_>,
+) -> Option<String> {
     let json = plain_json(configuration.unwrap_or_default());
     let json = if json.trim().is_empty() {
         "{}"
     } else {
         json.trim()
     };
-    let members: Map<String, Value> = serde_json::from_str(json).map_err(|_| unreadable())?;
-    let open_object = json.strip_suffix('}').ok_or_else(unreadable)?;
-    let comma = if members.is_empty() { "" } else { "," };
-    let model = Value::from(model);
-    Ok(format!("{open_object}{comma}\"{MODEL_FIELD}\":{model}}}"))
+    let members: Map<String, Value> = serde_json::from_str(json).ok()?;
+    let mut added: Vec<(&str, Value)> = Vec::new();
+    if let Some(model) = settings.model {
+        added.push((MODEL_FIELD, Value::from(model)));
+    }
+    if let Some(file) = settings.instructions_file {
+        let mut entries = match members.get(INSTRUCTIONS_FIELD) {
+            None => Vec::new(),
+            Some(Value::Array(entries)) => entries.clone(),
+            Some(_) => return None,
+        };
+        entries.push(Value::from(file));
+        added.push((INSTRUCTIONS_FIELD, Value::Array(entries)));
+    }
+    let mut whole = json.strip_suffix('}')?.to_owned();
+    let mut is_first = members.is_empty();
+    for (field, value) in added {
+        if !is_first {
+            whole.push(',');
+        }
+        is_first = false;
+        // Writing into a String cannot fail.
+        let _ = write!(whole, "\"{field}\":{value}");
+    }
+    whole.push('}');
+    Some(whole)
 }
 
-fn unreadable() -> String {
+pub(super) fn unreadable() -> String {
     format!(
         "the variable {INLINE_CONFIGURATION} is not a JSON object, so the model of the command \
          cannot be added to it. Correct the variable, or set the model to Program default."

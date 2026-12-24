@@ -39,7 +39,7 @@ The interactive program of OpenCode has no option for the model. The office take
 - When you set `OPENCODE_CONFIG_CONTENT` yourself, the office changes only its model for the run. When the value is not a JSON object, the agent does not start, and the reason names the variable.
 - A continued session of OpenCode keeps the model and the level that it began with. An agent of OpenCode's own configuration that has a model keeps that model.
 - With `--server` in the command or the additions, that server can ignore the model.
-- The office types the briefing of an OpenCode agent after the start, once the start screen shows the model, and never passes it with `--prompt`. OpenCode 2.5.1 can submit the prompt of its start before it has read the chosen model, and then sends it to a model of another provider that you have a key for. This also happens to a `--prompt` that you put into the command yourself, so give such a text to the agent after its start.
+- The office never passes the briefing with `--prompt`. OpenCode 2.5.1 can submit the prompt of its start before it has read the chosen model, and then sends it to a model of another provider that you have a key for. This also happens to a `--prompt` that you put into the command yourself, so give such a text to the agent after its start.
 
 ## OpenCode runs on a server of its own
 
@@ -51,6 +51,10 @@ The office adds `--standalone` to every start and continue of an OpenCode agent,
 - A `--` in the command puts the office's option where OpenCode reads no option, so such an agent is not called hidden.
 - The office knows OpenCode by the name of the program. A wrapper script, or the program under another name, gets no `--standalone`, and the office cannot tell where its work happens.
 - After an update of the office, restart the server once. Agents that started before keep running as they did until then.
+
+**The briefing of an OpenCode agent.** From OpenCode 2.5.1 on, the office writes the briefing of each session to a file of its own and names that file in `OPENCODE_CONFIG_CONTENT` for that run, after the `instructions` that you set there yourself. Nothing of it shows in the chat. The file is in the `instructions/` folder of the data folder, only your OS user can open it, and it goes when the session ends. A session that is hidden from the private files can read its own file, cannot change it, and does not see the files of other sessions. When you save, replace, or delete a secret, the office replaces the old and the new value in these files too; if it cannot, the secret does not change and the office says why.
+
+The office types the briefing after the start instead, once the start screen shows the model, and the Details tab says why, when OpenCode is older or gives no version, when the command names a server, switches the own server off, holds `--`, or starts a subcommand, when your `OPENCODE_CONFIG_CONTENT` is not a JSON object or its `instructions` are not a list, and when the file cannot be written.
 
 ## Model lists
 
@@ -129,6 +133,7 @@ What the office adds to a Pi start:
 
 - A new session starts with `--session-id <id>`, where the office chooses the id. A continue starts with the same option and the recorded id, never by name and never as "the latest session".
 - A new task session also gets `--name <name>` as a start option, so that Pi's own `/resume` list shows the task name. A later rename uses a command (see [Session names](#session-names)).
+- From Pi 1.10.0 on, `--append-system-prompt <text>` with the briefing of the agent, at a new session and at a continue. The office types the briefing instead, and the Details tab says why, when Pi is older, when the command already passes that option or `--system-prompt`, chooses its own session, or holds `--`, and when the project (`.pi/APPEND_SYSTEM.md`) or Pi's configuration folder holds an `APPEND_SYSTEM.md`. Pi reads that file only when nothing passes the option, so the office leaves the option out to keep your file in use.
 - One environment value, `PI_PROGRAM_STATUS=1`. Pi then writes its status reports into its terminal output, and the office reads only the state of each report (`working`, `blocked`, `done`, `error`, or `idle`). It drops the message of a report and keeps nothing of it. The status is `exact` from the first report, and a Pi question shows as `asks permission`. The session has no settings file and no secret.
 
 The office never passes `--approve` or any other option that trusts the project, answers a question, or turns off a tool, extension, skill, or context file. Pi asks its own questions (project trust, first-time setup, sign-in, the dialogs of extensions). While one shows, the office types nothing into the terminal: the startup prompt and the directives wait until you answer it. The startup prompt is pasted only after Pi turns bracketed paste on. When Pi does not do that within 30 seconds, the office types nothing, and the session note says so. Then you type the prompt yourself.
@@ -154,13 +159,13 @@ When the command already chooses its own session (`--session`, `--session-id`, `
 
 You, a CEO, or a team lead can rename the current session of an agent. The office has the new name at once and also gives it to the CLI:
 
-| CLI | How the CLI gets the name | When |
-|---|---|---|
-| `claude` | in the answer to its status hook, or as a start option when the session continues | with the next message, or at the next continue |
-| `codex` | the office types `/rename <name>` | when the agent waits for input |
-| `pi` | the office types `/name <name>` | when the agent waits for input |
-| `opencode` | a command of its own, outside the terminal | at once |
-| `gemini`, `agy`, any other command | not at all | the name stays in the office |
+| CLI                                | How the CLI gets the name                                                         | When                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `claude`                           | in the answer to its status hook, or as a start option when the session continues | with the next message, or at the next continue |
+| `codex`                            | the office types `/rename <name>`                                                 | when the agent waits for input                 |
+| `pi`                               | the office types `/name <name>`                                                   | when the agent waits for input                 |
+| `opencode`                         | a command of its own, outside the terminal                                        | at once                                        |
+| `gemini`, `agy`, any other command | not at all                                                                        | the name stays in the office                   |
 
 - The typed command follows the rules of a directive: it waits while the agent works, while a question is open, and while you type. It is no task: the task line stays, and no notification follows.
 - The office types it only while the CLI has its paste mode on, and presses Enter only when the input line shows the whole command. If the line does not show it, the office removes the text and tries once more. If you type or click in that moment, the office leaves the line to you, and directives wait until you send or clear it.

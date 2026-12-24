@@ -11,15 +11,23 @@ const OWN_START_INSTRUCTIONS: &str =
 const OWN_FIRST_PROMPT: &str = "The agent's command already passes its own first prompt";
 
 const CLAUDE_START_OPTIONS: &[&str] = &[
-    "--append-system-prompt",
+    APPENDED_INSTRUCTIONS_OPTION,
     "--append-system-prompt-file",
     "--system-prompt",
     "--system-prompt-file",
 ];
+const PI_START_OPTIONS: &[&str] = &[APPENDED_INSTRUCTIONS_OPTION, "--system-prompt"];
 const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p", "--prompt"];
 const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
 /// The config key that carries the briefing into a `codex` start.
 pub const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
+
+/// The option of `claude` and of `pi` that adds to their own instructions.
+const APPENDED_INSTRUCTIONS_OPTION: &str = "--append-system-prompt";
+/// With the value `off`, a continued `claude` session takes the instructions
+/// of this start in place of those of its first one.
+const CLAUDE_SNAPSHOT_OPTION: &str = "--system-prompt-snapshot";
+const CLAUDE_SNAPSHOT_OFF: &str = "off";
 
 /// A CLI that the office knows how to brief.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +37,7 @@ pub enum BriefingKind {
     Gemini,
     Opencode,
     Agy,
+    Pi,
 }
 
 /// How a briefing reaches the CLI, in the order of 0068/FR-002.
@@ -84,19 +93,22 @@ pub fn briefing_kind(program: &str) -> Option<BriefingKind> {
         "gemini" => Some(BriefingKind::Gemini),
         "opencode" => Some(BriefingKind::Opencode),
         "agy" => Some(BriefingKind::Agy),
+        "pi" => Some(BriefingKind::Pi),
         _ => None,
     }
 }
 
 /// The first way, in the order of 0068/FR-002, that the kind takes and that
-/// the user's arguments leave free. A launch through a batch file passes no
+/// the user's arguments leave free. `setting_refusal` says why this start
+/// cannot take start instructions. A launch through a batch file passes no
 /// briefing argument, because that route cannot carry a multi-line argument
-/// and no shell may be used.
+/// and no shell may be used; a way that names a file still works there.
 #[must_use]
 pub fn choose_way(
     kind: Option<BriefingKind>,
     arguments: &[String],
     is_batch_script: bool,
+    setting_refusal: Option<&'static str>,
 ) -> WayChoice {
     let Some(kind) = kind else {
         return WayChoice {
@@ -104,21 +116,16 @@ pub fn choose_way(
             reason: Some(NOT_A_KNOWN_CLI),
         };
     };
-    if is_batch_script {
-        return WayChoice {
-            way: BriefingWay::Typed,
-            reason: Some(BATCH_ROUTE),
-        };
-    }
     let mut skipped_reason = None;
     for way in argument_ways(kind) {
-        if !way.is_passed(arguments) {
+        let refusal = way.reason_to_skip(arguments, is_batch_script, setting_refusal);
+        if refusal.is_none() {
             return WayChoice {
                 way: way.way,
                 reason: skipped_reason,
             };
         }
-        skipped_reason = skipped_reason.or(Some(way.reason_when_passed));
+        skipped_reason = skipped_reason.or(refusal);
     }
     WayChoice {
         way: BriefingWay::Typed,
@@ -126,16 +133,30 @@ pub fn choose_way(
     }
 }
 
-/// An argument way and how to tell that the user's arguments already use it.
+/// A way that a start itself uses, and how to tell that the user's arguments
+/// already use it.
 struct ArgumentWay {
     way: BriefingWay,
+    /// The start names a file that holds the text, not the text.
+    names_a_file: bool,
     reason_when_passed: &'static str,
     is_passed: fn(&[String]) -> bool,
 }
 
 impl ArgumentWay {
-    fn is_passed(&self, arguments: &[String]) -> bool {
-        (self.is_passed)(arguments)
+    fn reason_to_skip(
+        &self,
+        arguments: &[String],
+        is_batch_script: bool,
+        setting_refusal: Option<&'static str>,
+    ) -> Option<&'static str> {
+        if is_batch_script && !self.names_a_file {
+            return Some(BATCH_ROUTE);
+        }
+        if (self.is_passed)(arguments) {
+            return Some(self.reason_when_passed);
+        }
+        setting_refusal.filter(|_| self.way == BriefingWay::StartInstructions)
     }
 }
 
@@ -143,29 +164,46 @@ fn argument_ways(kind: BriefingKind) -> &'static [ArgumentWay] {
     match kind {
         BriefingKind::Claude => &[ArgumentWay {
             way: BriefingWay::StartInstructions,
+            names_a_file: false,
             reason_when_passed: OWN_START_INSTRUCTIONS,
             is_passed: |arguments| passes_option(arguments, CLAUDE_START_OPTIONS),
+        }],
+        BriefingKind::Pi => &[ArgumentWay {
+            way: BriefingWay::StartInstructions,
+            names_a_file: false,
+            reason_when_passed: OWN_START_INSTRUCTIONS,
+            is_passed: |arguments| passes_option(arguments, PI_START_OPTIONS),
         }],
         BriefingKind::Codex => &[
             ArgumentWay {
                 way: BriefingWay::StartInstructions,
+                names_a_file: false,
                 reason_when_passed: OWN_START_INSTRUCTIONS,
                 is_passed: passes_codex_instructions,
             },
             ArgumentWay {
                 way: BriefingWay::FirstPrompt,
+                names_a_file: false,
                 reason_when_passed: OWN_FIRST_PROMPT,
                 is_passed: passes_positional_prompt,
             },
         ],
         BriefingKind::Gemini | BriefingKind::Agy => &[ArgumentWay {
             way: BriefingWay::FirstPrompt,
+            names_a_file: false,
             reason_when_passed: OWN_FIRST_PROMPT,
             is_passed: |arguments| passes_option(arguments, GEMINI_FIRST_PROMPT_OPTIONS),
         }],
         // `opencode` can submit the prompt of its start before it knows the
         // chosen model, and the text then goes to a model of another provider.
-        BriefingKind::Opencode => &[],
+        // So a start that takes no file gets the briefing typed.
+        BriefingKind::Opencode => &[ArgumentWay {
+            way: BriefingWay::StartInstructions,
+            names_a_file: true,
+            reason_when_passed: OWN_START_INSTRUCTIONS,
+            // The file is one more entry beside those of the person.
+            is_passed: |_| false,
+        }],
     }
 }
 
@@ -214,8 +252,8 @@ fn passes_positional_prompt(arguments: &[String]) -> bool {
 pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> Vec<String> {
     let option_and_text = |option: &str, value: String| vec![option.to_owned(), value];
     match (kind, way) {
-        (BriefingKind::Claude, BriefingWay::StartInstructions) => {
-            option_and_text("--append-system-prompt", text.to_owned())
+        (BriefingKind::Claude | BriefingKind::Pi, BriefingWay::StartInstructions) => {
+            option_and_text(APPENDED_INSTRUCTIONS_OPTION, text.to_owned())
         }
         (BriefingKind::Codex, BriefingWay::StartInstructions) => option_and_text(
             "-c",
@@ -227,6 +265,36 @@ pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> V
         }
         _ => Vec::new(),
     }
+}
+
+/// The words by which a CLI of `kind` names the settings of a start that
+/// passes the briefing as start instructions, when it refuses one of them.
+/// `opencode` names the file of the run, which only the start knows.
+#[must_use]
+pub const fn start_setting_names(kind: BriefingKind) -> &'static [&'static str] {
+    match kind {
+        BriefingKind::Claude => &["append-system-prompt", "system-prompt-snapshot"],
+        BriefingKind::Codex => &[CODEX_INSTRUCTIONS_KEY],
+        BriefingKind::Pi => &["append-system-prompt"],
+        BriefingKind::Gemini | BriefingKind::Opencode | BriefingKind::Agy => &[],
+    }
+}
+
+/// The arguments that make a continued `claude` session take the start
+/// instructions of this start.
+#[must_use]
+pub fn snapshot_off_arguments() -> Vec<String> {
+    vec![
+        CLAUDE_SNAPSHOT_OPTION.to_owned(),
+        CLAUDE_SNAPSHOT_OFF.to_owned(),
+    ]
+}
+
+/// Whether the user's arguments already set what a continued `claude`
+/// session does with its instructions.
+#[must_use]
+pub fn passes_snapshot_option(arguments: &[String]) -> bool {
+    passes_option(arguments, &[CLAUDE_SNAPSHOT_OPTION])
 }
 
 /// The text as a TOML basic string, quotes included. It escapes on its own

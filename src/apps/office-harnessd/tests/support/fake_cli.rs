@@ -545,7 +545,7 @@ impl FakeClis {
                 text
             });
         let script = format!(
-            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}'\nprintf '%s' '{MARKER}'\n",
+            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=%s\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}' \"$APPDIR\"\nprintf '%s' '{MARKER}'\n",
             self.login_delay_seconds,
             self.tool_folder.display(),
             self.home_folder().display(),
@@ -1066,4 +1066,21 @@ pub fn print_then_wait(text: &str) -> String {
     } else {
         format!("echo {text}; sleep {KEEP_ALIVE_SECONDS}")
     }
+}
+
+/// The body of a CLI that ends with an error when it gets `option`, as one
+/// that does not know it. Each start adds a line to `starts`, and what an
+/// accepted one is typed goes to `typed`.
+#[cfg(unix)]
+#[must_use]
+pub fn cli_refusing(records: &Path, option: &str) -> String {
+    let folder = records.display();
+    format!(
+        "for argument in \"$@\"; do\n\
+         if [ \"$argument\" = '{option}' ]; then\n\
+         echo refused >> {folder}/starts\necho \"error: unknown option '{option}'\"\nexit 1\n\
+         fi\ndone\n\
+         echo accepted >> {folder}/starts\n\
+         echo ready\nstty raw echo -echoctl\ncat >> {folder}/typed"
+    )
 }

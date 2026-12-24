@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use agent_domain::value_objects::SessionId;
 use kernel::AgentId;
 
 use crate::common::errors::TerminalHostError;
@@ -29,6 +30,27 @@ pub trait TerminalHost: Send + Sync {
         prepared: &PreparedLaunch,
         arguments: &[String],
     ) -> Result<(), TerminalHostError>;
+
+    /// Writes the instructions file of a session right before its start, with
+    /// each stored secret value replaced (0106/FR-002). The file goes when the
+    /// session ends, or when `start` fails.
+    ///
+    /// # Errors
+    /// `Failed` when the file cannot be written; none is left behind.
+    fn write_instructions(
+        &self,
+        _agent_id: AgentId,
+        _session_id: SessionId,
+        _text: &str,
+    ) -> Result<(), TerminalHostError> {
+        Err(TerminalHostError::Failed(
+            "the host keeps no instructions files".to_owned(),
+        ))
+    }
+
+    /// Removes the instructions file of an agent whose start stopped before
+    /// `start` was asked.
+    fn remove_instructions(&self, _agent_id: AgentId) {}
 
     /// Starts the command. The terminal's events later drive the status.
     ///

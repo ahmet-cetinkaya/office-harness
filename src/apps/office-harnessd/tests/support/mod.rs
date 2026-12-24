@@ -84,6 +84,9 @@ pub fn without_hook_settings(arguments: &[String]) -> Vec<String> {
 /// recording stand-in writes one line per argument, so the briefing text
 /// shows as several entries; they end at the next option.
 const BRIEFING_OPTION: &str = "--append-system-prompt";
+/// The option, with one value, that lets a continued session take a new
+/// briefing.
+const SNAPSHOT_OPTION: &str = "--system-prompt-snapshot";
 
 /// The config option and key that carry the briefing into a Codex start, as
 /// one `-c developer_instructions=...` pair.
@@ -105,6 +108,12 @@ pub fn drop_briefing(arguments: &mut Vec<String>) {
         .take_while(|argument| !argument.starts_with("--"))
         .count();
     arguments.drain(start..start + 1 + text_length);
+    if arguments
+        .get(start)
+        .is_some_and(|argument| argument == SNAPSHOT_OPTION)
+    {
+        arguments.drain(start..start + 2);
+    }
 }
 
 fn drop_codex_briefing(arguments: &mut Vec<String>) {

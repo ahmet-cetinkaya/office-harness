@@ -392,6 +392,32 @@ test.describe("the Briefing section of the Details tab", () => {
     await expect(section(page).getByText(/at its next start$/)).toBeVisible();
   });
 
+  test("a change note shows below the whole text, with its time and a copy action", async ({
+    page,
+  }) => {
+    const note = "The office changed what you were told (lead).";
+    await openDetails(page, {
+      ...OFFICE,
+      briefings: {
+        [ADA]: { ...BRIEFED, note_text: note, noted_at: GIVEN_AT },
+      },
+    });
+
+    await expect(
+      section(page).getByRole("heading", { name: /^Last change note on / }),
+    ).toBeVisible();
+    await expect(
+      section(page).getByRole("textbox", { name: "Last change note" }),
+    ).toHaveText(note);
+    await section(page)
+      .getByRole("button", { name: "Copy change note" })
+      .click();
+    expect(await page.evaluate(() => window.__mockCore.readClipboard())).toBe(
+      note,
+    );
+    await expectNoViolations(page);
+  });
+
   test("an agent of the way none says that it gets no briefing, and why", async ({
     page,
   }) => {

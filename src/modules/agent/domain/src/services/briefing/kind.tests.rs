@@ -7,11 +7,11 @@ fn arguments(words: &[&str]) -> Vec<String> {
 }
 
 fn way_of(kind: BriefingKind, words: &[&str]) -> WayChoice {
-    choose_way(Some(kind), &arguments(words), false)
+    choose_way(Some(kind), &arguments(words), false, None)
 }
 
 #[test]
-fn the_five_kinds_are_known_by_the_stem_of_the_program() {
+fn the_six_kinds_are_known_by_the_stem_of_the_program() {
     assert_eq!(briefing_kind("claude"), Some(BriefingKind::Claude));
     assert_eq!(
         briefing_kind("/usr/bin/Codex.EXE"),
@@ -20,13 +20,14 @@ fn the_five_kinds_are_known_by_the_stem_of_the_program() {
     assert_eq!(briefing_kind("gemini"), Some(BriefingKind::Gemini));
     assert_eq!(briefing_kind("opencode"), Some(BriefingKind::Opencode));
     assert_eq!(briefing_kind("agy"), Some(BriefingKind::Agy));
+    assert_eq!(briefing_kind("/opt/pi"), Some(BriefingKind::Pi));
 }
 
 #[test]
 fn a_script_or_a_shell_is_not_a_known_kind_and_gets_the_way_none() {
     assert_eq!(briefing_kind("./run.sh"), None);
     assert_eq!(briefing_kind("bash"), None);
-    let choice = choose_way(None, &[], false);
+    let choice = choose_way(None, &[], false, None);
     assert_eq!(choice.way, BriefingWay::None);
     assert_eq!(
         choice.reason,
@@ -50,10 +51,36 @@ fn each_kind_takes_its_first_way_when_the_arguments_leave_it_free() {
         BriefingWay::FirstPrompt
     );
     assert_eq!(
+        way_of(BriefingKind::Opencode, free).way,
+        BriefingWay::StartInstructions
+    );
+    assert_eq!(
         way_of(BriefingKind::Agy, free).way,
         BriefingWay::FirstPrompt
     );
+    assert_eq!(
+        way_of(BriefingKind::Pi, free).way,
+        BriefingWay::StartInstructions
+    );
     assert_eq!(way_of(BriefingKind::Claude, free).reason, None);
+}
+
+#[test]
+fn a_pi_option_that_is_already_passed_moves_to_typed_with_its_reason() {
+    for user in [
+        &["--append-system-prompt", "x"][..],
+        &["--system-prompt", "x"],
+        &["--append-system-prompt=x"],
+    ] {
+        assert_eq!(
+            way_of(BriefingKind::Pi, user),
+            WayChoice {
+                way: BriefingWay::Typed,
+                reason: Some("The agent's command already passes its own start instructions"),
+            },
+            "{user:?}"
+        );
+    }
 }
 
 #[test]
@@ -86,19 +113,47 @@ fn a_gemini_or_agy_option_that_is_already_passed_moves_to_typed() {
 }
 
 #[test]
-fn opencode_always_gets_the_briefing_typed_and_no_argument() {
-    for words in [&[][..], &["--prompt", "x"], &["--model", "x"]] {
-        let choice = way_of(BriefingKind::Opencode, words);
-        assert_eq!(choice.way, BriefingWay::Typed, "{words:?}");
-        assert_eq!(choice.reason, None, "{words:?}");
-    }
+fn an_opencode_that_takes_no_instructions_file_gets_the_briefing_typed() {
+    const REFUSAL: &str = "a reason of this start";
     let no_arguments: Vec<String> = Vec::new();
+
+    for words in [&[][..], &["--prompt", "x"], &["--model", "x"]] {
+        for is_batch_script in [false, true] {
+            assert_eq!(
+                choose_way(
+                    Some(BriefingKind::Opencode),
+                    &arguments(words),
+                    is_batch_script,
+                    Some(REFUSAL),
+                ),
+                WayChoice {
+                    way: BriefingWay::Typed,
+                    reason: Some(REFUSAL),
+                },
+                "{words:?}"
+            );
+        }
+        assert_eq!(
+            way_of(BriefingKind::Opencode, words).way,
+            BriefingWay::StartInstructions,
+            "{words:?}"
+        );
+    }
     for way in [BriefingWay::FirstPrompt, BriefingWay::Typed] {
         assert_eq!(
             briefing_arguments(BriefingKind::Opencode, way, "text"),
             no_arguments
         );
     }
+}
+
+/// A batch file cannot carry the text, but it can carry the name of a file.
+#[test]
+fn an_opencode_on_the_batch_route_keeps_its_instructions_file() {
+    let choice = choose_way(Some(BriefingKind::Opencode), &[], true, None);
+
+    assert_eq!(choice.way, BriefingWay::StartInstructions);
+    assert_eq!(choice.reason, None);
 }
 
 #[test]
@@ -144,15 +199,15 @@ fn a_codex_positional_prompt_alone_still_leaves_start_instructions_free() {
 }
 
 #[test]
-fn the_batch_route_gives_typed_for_every_known_kind() {
+fn the_batch_route_gives_typed_for_every_kind_that_takes_the_text_as_an_argument() {
     for kind in [
         BriefingKind::Claude,
         BriefingKind::Codex,
         BriefingKind::Gemini,
-        BriefingKind::Opencode,
         BriefingKind::Agy,
+        BriefingKind::Pi,
     ] {
-        let choice = choose_way(Some(kind), &[], true);
+        let choice = choose_way(Some(kind), &[], true, None);
         assert_eq!(choice.way, BriefingWay::Typed);
         assert_eq!(
             choice.reason,
@@ -224,6 +279,11 @@ fn each_way_of_each_kind_passes_one_argument_that_holds_the_whole_text() {
     let cases = [
         (
             BriefingKind::Claude,
+            BriefingWay::StartInstructions,
+            vec!["--append-system-prompt", text],
+        ),
+        (
+            BriefingKind::Pi,
             BriefingWay::StartInstructions,
             vec!["--append-system-prompt", text],
         ),

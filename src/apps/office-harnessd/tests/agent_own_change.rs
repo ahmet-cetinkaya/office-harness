@@ -12,6 +12,7 @@
 mod support;
 
 use hierarchy_domain::Role;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::archive_office::{credential_body, ok, running_placed};
 use support::office_client::{Client, Office, error_text};
@@ -450,6 +451,49 @@ async fn a_second_own_change_waits_for_its_own_accept() {
         .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
         .await;
     assert_eq!(waiting["result"]["pending_command"], "ceo3", "{waiting}");
+}
+
+/// FR-004: an accepted change that cannot be kept is refused and leaves the
+/// change that already waits as it was.
+#[tokio::test]
+async fn an_accept_that_cannot_be_kept_leaves_the_waiting_change() {
+    let mut fixture = fixture().await;
+    let first = fixture.opened(json!({"command": NEW_COMMAND})).await;
+    fixture.confirm(&first).await;
+    let folder = fixture.folder("elsewhere");
+    let second = fixture
+        .opened(json!({"command": "ceo3", "working_folder": folder}))
+        .await;
+    fail_pending_folders(&fixture.office);
+
+    let answer = fixture.confirm(&second).await;
+
+    assert!(
+        answer.to_string().contains("injected folder failure"),
+        "{answer}"
+    );
+    let waiting = fixture
+        .client
+        .ask("agent.pending_change", json!({"agent_id": fixture.ceo_id}))
+        .await;
+    assert_eq!(
+        waiting["result"]["pending_command"], NEW_COMMAND,
+        "{waiting}"
+    );
+    assert_eq!(fixture.dropped_notes().await, 0);
+}
+
+/// Makes every write of a waiting folder fail, as a disk fault would.
+fn fail_pending_folders(office: &Office) {
+    let connection =
+        Connection::open(office.serving.office.config.database_path()).expect("the database");
+    connection
+        .execute_batch(
+            "CREATE TRIGGER inject_folder_failure BEFORE UPDATE OF pending_folder \
+             ON agent_agents WHEN NEW.pending_folder IS NOT NULL \
+             BEGIN SELECT RAISE(ABORT, 'injected folder failure'); END;",
+        )
+        .expect("the trigger");
 }
 
 /// B2: an accepted own change tells every client with

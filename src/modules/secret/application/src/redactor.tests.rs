@@ -238,3 +238,78 @@ fn a_wider_redactor_knows_the_added_value_and_changes_nothing_here() {
     );
     assert_eq!(redactor.redact_text(SECOND), SECOND);
 }
+
+/// The scan as it was before it looked at the first byte: every pattern is
+/// compared at every byte.
+fn comparing_all_patterns(redactor: &SecretRedactor) -> PatternSet {
+    let longest_first = current(&redactor.patterns).longest_first.clone();
+    PatternSet {
+        starting_with: vec![longest_first.clone(); 256],
+        longest_first,
+    }
+}
+
+/// Values that share a first byte, hold or overlap each other, are part of a
+/// placeholder or cross its edge, and have characters of several bytes.
+#[test]
+fn the_look_at_the_first_byte_changes_no_result() {
+    let redactor = redactor(&[
+        ("SHORT_KEY", "abcdefgh"),
+        ("LONG_KEY", "abcdefgh-and-more"),
+        ("OVERLAP_KEY", "efgh-and-xyz"),
+        ("SAME_BYTE", "axxxxxxx"),
+        ("NAME_KEY", "SHORT_KEY"),
+        ("EDGE_KEY", "HORT_KEY]abc"),
+        ("WIDE_KEY", "\u{15f}ifre-de\u{11f}eri"),
+        ("WIDE_TOO", "\u{15f}\u{f6}yle-de\u{11f}er"),
+        ("BRACKET_KEY", "[secret SHO"),
+    ]);
+    let known = current(&redactor.patterns);
+    let all = comparing_all_patterns(&redactor);
+    let parts = [
+        "abcdefgh",
+        "-and-more",
+        "abcd",
+        "efgh-and-xyz",
+        "axxxxxxx",
+        "a",
+        "\u{15f}ifre-de\u{11f}eri",
+        "\u{15f}\u{f6}yle-de",
+        "\u{11f}er",
+        "\u{15e}",
+        "[secret SHORT_KEY]",
+        "[secret ",
+        "SHORT_KEY",
+        "]",
+        " plain ",
+    ];
+
+    for first in parts {
+        for second in parts {
+            for third in parts {
+                let text = format!("{first}{second}{third}");
+                for end in [InputEnd::Whole, InputEnd::Continues, InputEnd::Cut] {
+                    assert_eq!(
+                        scan(&known, text.as_bytes(), end),
+                        scan(&all, text.as_bytes(), end),
+                        "{text}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_value_with_the_first_byte_of_another_and_one_at_the_end_are_replaced() {
+    let redactor = redactor(&[
+        ("ONE_KEY", "same-start-1"),
+        ("TWO_KEY", "same-start-22"),
+        ("WIDE_KEY", "\u{15f}ifre-de\u{11f}eri"),
+    ]);
+
+    assert_eq!(
+        redactor.redact_text("same-start-22 same-start-1 same-start \u{15f}ifre-de\u{11f}eri"),
+        "[secret TWO_KEY] [secret ONE_KEY] same-start [secret WIDE_KEY]"
+    );
+}

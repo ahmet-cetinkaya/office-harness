@@ -8,8 +8,9 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
     AgentChangeMark, AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark,
-    DefinitionApproval, DefinitionWrite, DisplayName, KeepAwakeRow, Objective, PendingValue,
-    Persona, ProjectId, SystemPrompt, TaskSource, TaskText, TempMark, creator_text, parse_creator,
+    DefinitionApproval, DefinitionWrite, DisplayName, KeepAwakeRow, Objective, OwnChange,
+    PendingValue, Persona, ProjectId, SystemPrompt, TaskSource, TaskText, TempMark, creator_text,
+    parse_creator,
 };
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
@@ -604,25 +605,23 @@ impl AgentRepository {
         })
     }
 
-    /// Stores a pending own change; a newer value of the field replaces it.
+    /// Stores a pending own change in one write, so its fields wait together
+    /// or not at all. A newer value of a field replaces it.
     ///
     /// # Errors
     /// `NotFound` when no agent has the id.
     pub fn set_pending(
         &self,
         id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PersistenceError> {
-        let columns = columns_of(field);
         self.connection.with(|connection| {
             let changed = connection.execute(
-                &format!(
-                    "UPDATE agent_agents SET {} = ?2, pending_item_id = ?3 WHERE id = ?1",
-                    columns.pending
-                ),
-                params![id.to_string(), value, item_id],
+                "UPDATE agent_agents SET pending_command = COALESCE(?2, pending_command), \
+                 pending_folder = COALESCE(?3, pending_folder), pending_item_id = ?4 \
+                 WHERE id = ?1",
+                params![id.to_string(), change.command, change.folder, item_id],
             )?;
             require_one_row(changed, id)
         })

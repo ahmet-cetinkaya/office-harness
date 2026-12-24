@@ -2308,17 +2308,17 @@ async fn holds_come_with_their_setter_and_a_temp_card_and_session_come_without_t
 }
 
 #[tokio::test]
-async fn a_restored_ceo_has_the_keep_awake_switch_on_whatever_the_source_had() {
+async fn a_restored_office_has_both_switches_off_that_the_file_does_not_carry() {
     let source = Office::open().await;
     let mut client = source.client().await;
     let chief = create_ceo(&source, &mut client, "Chief").await;
-    let off = client
+    let on = client
         .ask(
             "agent.keep_awake.set",
-            json!({"agent_id": chief, "on": false}),
+            json!({"agent_id": chief, "on": true}),
         )
         .await;
-    assert_eq!(off["ok"], true, "{off}");
+    assert_eq!(on["ok"], true, "{on}");
     let (text, _) = export_text(&mut client).await;
     let target = Office::open().await;
     let mut other = target.client().await;
@@ -2332,7 +2332,10 @@ async fn a_restored_ceo_has_the_keep_awake_switch_on_whatever_the_source_had() {
         .iter()
         .find(|agent| agent["name"] == "Chief")
         .expect("the restored CEO");
-    assert_eq!(restored["keep_awake"], true, "{restored}");
+    assert_eq!(restored["keep_awake"], false, "{restored}");
+    let switch = json!({"key": "agents_change_structure"});
+    let switch = ok(&mut other, "settings.get", switch).await;
+    assert_eq!(switch["value"], "off", "{switch}");
     source.serving.stop().await;
     target.serving.stop().await;
 }

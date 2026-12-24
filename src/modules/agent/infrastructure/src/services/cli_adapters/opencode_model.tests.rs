@@ -10,6 +10,14 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
 
+fn configuration_with_model(configuration: Option<&str>, model: &str) -> Option<String> {
+    let settings = RunSettings {
+        model: Some(model),
+        ..RunSettings::default()
+    };
+    configuration_with(configuration, &settings)
+}
+
 fn configured(configuration: &str) -> Value {
     let text = configuration_with_model(Some(configuration), "p/m#high").expect("configuration");
     serde_json::from_str(&text).expect("json")
@@ -72,7 +80,7 @@ fn every_other_part_of_a_configuration_stays_in_its_order() {
 
     assert_eq!(
         text.as_deref(),
-        Ok(r#"{"permission":{"z":"ask","a":"allow"},"model":"old/one","model":"p/m"}"#)
+        Some(r#"{"permission":{"z":"ask","a":"allow"},"model":"old/one","model":"p/m"}"#)
     );
 }
 
@@ -97,8 +105,52 @@ fn a_value_that_is_no_object_is_refused_by_the_name_of_the_variable_only() {
         "{,}",
         "{} /* secret-value",
     ] {
-        let reason = configuration_with_model(Some(configuration), "p/m").expect_err("refused");
-        assert!(reason.contains(INLINE_CONFIGURATION), "{reason}");
-        assert!(!reason.contains("secret-value"), "{reason}");
+        assert_eq!(configuration_with_model(Some(configuration), "p/m"), None);
     }
+    assert!(unreadable().contains(INLINE_CONFIGURATION));
+}
+
+#[test]
+fn the_instructions_file_comes_after_the_entries_of_the_person_and_beside_the_model() {
+    let settings = RunSettings {
+        model: Some("p/m"),
+        instructions_file: Some("/office/instructions/s.md"),
+    };
+    for (configuration, entries) in [
+        (None, json!(["/office/instructions/s.md"])),
+        (
+            Some(
+                r#"{"instructions":["MINE.md", /* two */ "https://x.test/a.md"],"share":"manual"}"#,
+            ),
+            json!([
+                "MINE.md",
+                "https://x.test/a.md",
+                "/office/instructions/s.md"
+            ]),
+        ),
+    ] {
+        let text = configuration_with(configuration, &settings).expect("configuration");
+        let value: Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(value["instructions"], entries);
+        assert_eq!(value["model"], "p/m");
+        assert_eq!(value.get("share").is_some(), configuration.is_some());
+    }
+}
+
+#[test]
+fn a_windows_path_stays_whole_and_instructions_that_are_no_list_are_refused() {
+    let path = r#"C:\Users\Ana "A"\instructions\s.md"#;
+    let settings = RunSettings {
+        instructions_file: Some(path),
+        ..RunSettings::default()
+    };
+
+    let text = configuration_with(None, &settings).expect("configuration");
+
+    let value: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(value, json!({"instructions": [path]}));
+    assert_eq!(
+        configuration_with(Some(r#"{"instructions":"MINE.md"}"#), &settings),
+        None
+    );
 }

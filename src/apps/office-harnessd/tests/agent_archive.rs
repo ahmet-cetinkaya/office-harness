@@ -285,6 +285,7 @@ const MIN_ENTRIES: usize = 12;
 const KEPT_SECRET: &str = "DEPLOY_KEY";
 const KEPT_VALUE: &str = "kept-secret-value-0044";
 const CHANGED_FILE: &str = "u.txt";
+const BRIEFING_GIVEN: &str = "briefing_given";
 /// A CLI that runs until the office stops it.
 const STAYS_RUNNING: &str = "echo ready\nsleep 300";
 const LONG_STOP_GRACE_MS: &str = "30000";
@@ -428,16 +429,21 @@ async fn archive_and_restore_one_agent_over_a_restart() {
     assert_eq!(changed_files(&mut client, &agent).await, 1);
     assert_eq!(card_assignee(&mut client, &card).await, json!(agent));
     let after = actions_of(&mut client, &agent).await;
+    assert!(record.iter().all(|entry| after.contains(entry)));
+    // Each of the 2 starts gave the briefing once. The office records that
+    // once the CLI can no longer refuse it (0106), which can be after `record`
+    // was read, at the latest when the run ends.
+    assert_eq!(entries_named(&after, BRIEFING_GIVEN), sessions.len());
     // The archive stops the running agent as a normal stop does, which is
     // one more entry of the record besides the archive and the restore.
-    assert_eq!(after.len(), record.len() + 3);
-    assert!(record.iter().all(|entry| after.contains(entry)));
-    assert_eq!(
-        entries_named(&after, "stop"),
-        entries_named(&record, "stop") + 1
-    );
-    assert_eq!(entries_named(&after, "archive"), 1);
-    assert_eq!(entries_named(&after, "restore"), 1);
+    let mut added: Vec<&str> = after
+        .iter()
+        .filter(|entry| !record.contains(entry))
+        .filter_map(|entry| entry["action"].as_str())
+        .filter(|action| *action != BRIEFING_GIVEN)
+        .collect();
+    added.sort_unstable();
+    assert_eq!(added, ["archive", "restore", "stop"]);
     let last_session = client.sessions(&agent).await[0].clone();
     assert_eq!(last_session["can_continue"], true, "{last_session}");
     let continued = client

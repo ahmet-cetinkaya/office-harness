@@ -14,7 +14,7 @@ use audit_domain::ActionKind;
 use hierarchy_application::common::ports::{KnownProjects, PlaceChangeJournal, TempAgents};
 use kernel::{AgentId, ProjectId};
 
-use super::person_entries::PersonEntries;
+use super::change_entries::ChangeEntries;
 use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
@@ -82,11 +82,11 @@ impl KnownProjects for ProjectsBridge {
     }
 }
 
-/// Writes one `place_change` entry per moved agent with the person as
-/// actor, and tells the clients with `action.recorded`. A failed record
+/// Writes one `place_change` entry per moved agent with whoever asked for the
+/// change as actor, and tells the clients with `action.recorded`. A failed record
 /// write is the bridge's to report: the change itself is already stored.
 pub struct PlaceChangeJournalBridge {
-    entries: PersonEntries,
+    entries: ChangeEntries,
     projects: ProjectsBridge,
 }
 
@@ -99,14 +99,14 @@ impl PlaceChangeJournalBridge {
         alerts: StorageAlerts,
     ) -> Self {
         Self {
-            entries: PersonEntries::new(record, hub, alerts),
+            entries: ChangeEntries::new(record, hub, alerts),
             projects,
         }
     }
 
     fn record_entry(&self, agent_id: AgentId, detail: String) {
         self.entries
-            .write(ActionKind::PlaceChange, agent_id, detail);
+            .write_of_requester(ActionKind::PlaceChange, agent_id, detail);
     }
 }
 

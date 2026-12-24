@@ -30,7 +30,7 @@ use crate::common::ports::{
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
     KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness, ReceiverWakes,
     Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
-    StartBriefing, TaskRegistry, TaskSessionOpener, TempObjectives, WaitCause,
+    StartBriefing, StartHolds, TaskRegistry, TaskSessionOpener, TempObjectives, WaitCause,
 };
 
 /// How an accepted entry reaches its receiver (0059/D5).
@@ -345,6 +345,10 @@ pub struct SendDirectiveHandler {
     /// queue or a failed build kept it out, or it left untyped. The watch
     /// queues it again (0068 D8, D9).
     unqueued_starts: Mutex<HashMap<AgentId, StartBriefing>>,
+    /// For each agent whose session does not hold the given briefing, what it
+    /// holds. It outlives the entry of the start, which the person can
+    /// withdraw and whose typing can fail (0106/FR-001).
+    sessions_without_given: Mutex<HashMap<AgentId, StartHolds>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -407,6 +411,7 @@ impl SendDirectiveHandler {
             briefing_texts,
             settled_briefings: Mutex::default(),
             start_briefings: Mutex::default(),
+            sessions_without_given: Mutex::default(),
             unqueued_starts: Mutex::default(),
         }
     }
@@ -673,7 +678,7 @@ impl SendDirectiveHandler {
         self.check_report_room(report.parent, room)?;
         let report_slot = match &self.hold_guard {
             Some(hold_guard) => {
-                match hold_guard.reserve_report(report.sender, report.parent, rows) {
+                match hold_guard.reserve_report(report.sender, Some(report.parent), rows) {
                     Ok(slot) => Some(slot),
                     Err(refusal) => return Err(HierarchyApplicationError::Refused(refusal.reason)),
                 }
@@ -1376,7 +1381,7 @@ impl SendDirectiveHandler {
             let refused = self
                 .briefing_texts
                 .as_ref()
-                .and_then(|texts| texts.current(target))
+                .and_then(|texts| texts.current(target, self.session_holds(target)))
                 .map_or_else(|| entry.text.clone(), |briefing| briefing.text);
             settled.insert(target, refused);
         }
@@ -1819,7 +1824,7 @@ impl SendDirectiveHandler {
         let Some(briefing) = self
             .briefing_texts
             .as_ref()
-            .and_then(|texts| texts.current(target))
+            .and_then(|texts| texts.current(target, start.holds))
         else {
             return false;
         };
@@ -1847,11 +1852,39 @@ impl SendDirectiveHandler {
     }
 
     /// Forgets the briefing that needed no update and the queued briefing of
-    /// the last start: a new session of `target` started (0068/D8).
-    pub fn briefing_session_started(&self, target: AgentId) {
+    /// the last start: a new session of `target` started, which holds `holds`
+    /// (0068/D8).
+    pub fn briefing_session_started(&self, target: AgentId, holds: StartHolds) {
+        if holds == StartHolds::Given {
+            self.sessions_without_given().remove(&target);
+        } else {
+            self.sessions_without_given().insert(target, holds);
+        }
         self.settled_briefings().remove(&target);
         self.start_briefings().remove(&target);
         self.unqueued_starts().remove(&target);
+    }
+
+    /// Whether the given briefing of `target` reached the session that runs
+    /// now. Without it, the row tells of an earlier session (0068/FR-005).
+    #[must_use]
+    pub fn holds_given_briefing(&self, target: AgentId) -> bool {
+        self.session_holds(target) == StartHolds::Given
+    }
+
+    /// What the session of `target` holds. One that started before the server
+    /// did not outlive it, so an agent without an entry holds the given one.
+    fn session_holds(&self, target: AgentId) -> StartHolds {
+        self.sessions_without_given()
+            .get(&target)
+            .copied()
+            .unwrap_or(StartHolds::Given)
+    }
+
+    fn sessions_without_given(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, StartHolds>> {
+        self.sessions_without_given
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn unqueued_starts(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, StartBriefing>> {
@@ -2129,7 +2162,8 @@ impl SendDirectiveHandler {
             self.drop_briefing_update(head);
             return;
         }
-        let Some(briefing) = texts.current(target) else {
+        let start = self.start_of(head);
+        let Some(briefing) = texts.current(target, self.session_holds(target)) else {
             texts.record_failure(target, BRIEFING_BUILD_FAILED.to_owned());
             self.drop_briefing_update(head);
             return;
@@ -2139,18 +2173,25 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         };
-        let start = self.start_of(head);
         let is_settled = self
             .settled_briefings()
             .get(&target)
             .is_some_and(|text| *text == briefing.text);
-        let is_given = given.as_deref() == Some(briefing.text.as_str());
+        let is_given =
+            self.holds_given_briefing(target) && given.as_deref() == Some(briefing.text.as_str());
         if start.is_none() && (is_settled || is_given) {
             self.drop_briefing_update(head);
             return;
         }
+        // A continued session that holds it already needs no text.
+        let Some(text) = briefing.typed.clone() else {
+            // Forgotten first, so the start is not queued again.
+            self.forget_start_of(head);
+            self.drop_briefing_update(head);
+            return;
+        };
         // Gone or changed since the claim: the next round builds again.
-        let Some(current) = self.queue.refresh_office_text(head, &briefing.text) else {
+        let Some(current) = self.queue.refresh_office_text(head, &text) else {
             self.queue.release(target);
             return;
         };
@@ -2162,17 +2203,20 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         }
-        settled.insert(target, current.text.clone());
+        settled.insert(target, briefing.text.clone());
         drop(settled);
         let typed = self.type_claimed(target, &current.text, None);
         self.forget_start_of(&current);
         match typed {
-            Ok(Delivery::Submitted) => texts.record_given(target, briefing, start.as_ref()),
+            Ok(Delivery::Submitted) => {
+                self.sessions_without_given().remove(&target);
+                texts.record_given(target, briefing, start.as_ref());
+            }
             // Nothing reached the agent, so the watch may queue it again,
             // unless the person withdrew that text meanwhile.
             Err(_) => {
                 let mut settled = self.settled_briefings();
-                if settled.get(&target) == Some(&current.text) {
+                if settled.get(&target) == Some(&briefing.text) {
                     settled.remove(&target);
                 }
             }
