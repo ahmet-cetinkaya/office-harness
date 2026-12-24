@@ -12,6 +12,7 @@ import {
 import {
   countAnnouncement,
   EMPTY_TEXT,
+  holdsQuestion,
   readItems,
   type NeedsYouItem,
   type ShownItemState,
@@ -63,6 +64,11 @@ const TICK_MS = 1_000;
 /** How long a taken item stays hidden while the server has not answered. */
 const PENDING_TAKE_MS = 5_000;
 
+/** Names one question of one agent, so a newer question is not taken for it. */
+function questionKey(item: NeedsYouItem): string {
+  return `${item.agent_id} ${item.report?.id ?? item.report?.at}`;
+}
+
 /**
  * Owns the Needs you list. It reads `needs_you.list` on load and replaces its
  * copy on each `needs_you.changed`. An item whose origin notification the
@@ -86,6 +92,9 @@ export function createNeedsYouController(
   // Agents the jump took, with the time the hiding ends. A list that comes
   // before the server handled the read still holds them (D5, fast presses).
   const pendingTakes = new Map<string, number>();
+  // The questions that the jump opened. They stay in the list, so the jump
+  // passes them until each item had its turn.
+  const openedQuestions = new Set<string>();
   const listeners = new Set<(snapshot: NeedsYouSnapshot) => void>();
   // An event is newer than any read that is still out, so it ends that read's
   // right to publish.
@@ -99,6 +108,7 @@ export function createNeedsYouController(
   function isShown(item: NeedsYouItem): boolean {
     if (pendingTakes.has(item.agent_id)) return false;
     return (
+      holdsQuestion(item) ||
       item.origin_notification_id === null ||
       !readOnArrival.has(item.origin_notification_id)
     );
@@ -175,6 +185,16 @@ export function createNeedsYouController(
   ): void {
     forgetTaken(serverItems);
     replace(serverItems, isAnnounced, confirmations);
+  }
+
+  /** The next item for the jump; after the last question it starts again. */
+  function nextForJump(
+    isKnownAgent: (agentId: string) => boolean,
+  ): NeedsYouItem | undefined {
+    const known = snapshot.items.filter((item) => isKnownAgent(item.agent_id));
+    const next = known.find((item) => !openedQuestions.has(questionKey(item)));
+    if (next === undefined) openedQuestions.clear();
+    return next ?? known[0];
   }
 
   function withoutAgent(agentId: string): NeedsYouItem[] {
@@ -274,18 +294,23 @@ export function createNeedsYouController(
      * Takes the item at the top whose agent still exists, for the jump
      * (FR-007). The item leaves the local list at once and stays out until a
      * server list no longer has it, so a second press before the server's
-     * event comes takes the next one (D5). With no such item the view stays
+     * event comes takes the next one (D5). A question stays in the list, and
+     * the next press passes it. With no such item the view stays
      * and the live region says so (FR-008), or says the count while requests
      * of agents wait, which the jump does not open.
      */
     takeTop(isKnownAgent: (agentId: string) => boolean): string | null {
-      const top = snapshot.items.find((item) => isKnownAgent(item.agent_id));
+      const top = nextForJump(isKnownAgent);
       if (top === undefined) {
         const waiting = snapshot.confirmations.length;
         publish({
           announcement: waiting === 0 ? EMPTY_TEXT : countAnnouncement(waiting),
         });
         return null;
+      }
+      if (holdsQuestion(top)) {
+        openedQuestions.add(questionKey(top));
+        return top.agent_id;
       }
       replace(withoutAgent(top.agent_id), true);
       pendingTakes.set(top.agent_id, Date.now() + PENDING_TAKE_MS);

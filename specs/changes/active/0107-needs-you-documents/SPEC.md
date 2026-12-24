@@ -142,6 +142,10 @@ What a report for the person may name.
 
 - **0015/FR-001** (US1, US2, US3): WHEN a running agent sends a report with a kind of `done`, `question`, `blocked`, or `info` and a text of 1 to 1,000 characters that is not blank, and each document and each choice that it names keeps the rules of 0107/FR-002 and 0107/FR-007, THE SYSTEM SHALL accept it; otherwise THE SYSTEM SHALL refuse it, tell the sender the reason, and record the refusal.
 
+The person reads a report in its lines.
+
+- **0015/FR-003** (US3): WHEN the system accepts a report, THE SYSTEM SHALL replace each control character (C0, DEL, C1, including line breaks), escape code, and bidirectional format character in the text with its visible form, and SHALL use only the visible form in the parent's terminal, in Needs you, and in the action record; only in Needs you, a line break SHALL stay a line break: the list shows it as a space, and the detail (0107/FR-006) shows the lines as one block, marked as the text of the agent, so that no line can look like another item or like words of the office. (modified by 0107)
+
 The places where a stored secret value is replaced.
 
 - **0026/FR-012** (US5): BEFORE the office stores or sends agent-supplied text, THE SYSTEM SHALL replace each exact occurrence of any stored secret value, also an occurrence that is split across two chunks of terminal output, by the placeholder `[secret NAME]`. This covers every place below, and no place is left to a caller's judgment:
@@ -162,9 +166,14 @@ Who gets the room of the agent region.
 
 - **0033/FR-004** (US2): WHILE the window is 1300 CSS px wide or more, THE SYSTEM SHALL show the three regions, where the detail of the Needs you view takes the place of the agent region as 0107/FR-009 says, here and at every smaller width; WHILE it is 960 to 1299 CSS px wide, SHALL show the navigation region as icons, each with its accessible name, its label on focus and on hover, and its count as text, and with no short Needs you list (0031/FR-002) and no Floors list (0032/FR-004), which stay reachable from the Needs you view and the Office view; and WHILE it is less than 960 CSS px wide, SHALL show one region at a time, the middle region by default, the agent region in full when the user opens an agent, or the detail in full when the user shows an item of the Needs you view, each with a Back action and the focus shortcut that return to the middle region, and the navigation region as a drawer that opens and closes from the keyboard.
 
-An open from the detail does not lose a document.
+An open does not lose a document or a question that waits for an answer.
 
-- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, or an answer to that agent is submitted (0055/FR-005) and the item holds no report for the person that the office accepted after that answer, THE SYSTEM SHALL remove that agent's item from Needs you, but for the exceptions that follow; selecting an agent without opening it (0031/FR-004) SHALL leave its item, and so SHALL an answer that waits (0055/FR-005), and so, for an item that holds a report, SHALL "Open terminal" in its detail (0107/FR-009), a switch of the selected agent to its Terminal tab, and the restore of the last view after a start of the app, each of which marks the notifications of the agent read as an open does; none of these SHALL remove a confirmation item of 0074, which stays until the person accepts or declines it or it turns stale (0074/FR-005). (modified by 0031, 0055, 0074, 0107)
+- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, or an answer to that agent is submitted (0055/FR-005) and the item holds no report for the person that the office accepted after that answer, THE SYSTEM SHALL remove that agent's item from Needs you, but for the exceptions that follow; selecting an agent without opening it (0031/FR-004) SHALL leave its item, and so SHALL an answer that waits (0055/FR-005), and so, for an item that holds a report, SHALL "Open terminal" in its detail (0107/FR-009), a switch of the selected agent to its Terminal tab, and the restore of the last view after a start of the app, each of which marks the notifications of the agent read as an open does; none of these SHALL remove a confirmation item of 0074, which stays until the person accepts or declines it or it turns stale (0074/FR-005). An item that holds a report of the kind `question` SHALL stay after an open by any route and after a read of its notification, and SHALL leave only WHEN the person dismisses it, an answer to that agent is submitted as above, the person sends that agent a message in its terminal, the agent sends a newer report, or its session ends. A message is a line with text that the person sends with Enter; an answer key at a question on the agent's screen and a command of the agent's program, which starts with `/`, are none. While an answer from the item waits or was not delivered, a message SHALL leave the item. (modified by 0031, 0055, 0074, 0107)
+
+The jump passes a question that stays.
+
+- **0008/FR-007** (US2): WHEN the user presses the jump shortcut and Needs you has items, THE SYSTEM SHALL open the terminal of the agent at the top of Needs you with keyboard focus. The next presses SHALL pass an item that the jump opened and that stays because it holds a question (0008/FR-004), until each other item had its turn; then the jump SHALL start again at the top. (modified by 0107)
+- **0008/SC-002:** With 5 items, 5 presses of the jump shortcut open the 5 agents' terminals in the order of FR-003, and Needs you then holds only the items that hold a question. (modified by 0107)
 
 A request for a confirmed action may name a document.
 
@@ -176,8 +185,8 @@ none
 
 ### PRESERVED
 
-- **PB-1:** The jump shortcut, "Next that needs you", and the short Needs you list open the terminal of the agent, and the open removes its item, except a confirmation item, as today, also when the item holds a report (0008/FR-004, 0008/FR-007, 0031/FR-002, 0031/FR-004). The filters and the project groups do not change which agent the jump opens.
-- **PB-2:** An answer takes the way of 0055: the same text rule, the same queue, the same answer heading, and the same answer states (0055/FR-001 to 0055/FR-007). The heading quotes the report, never the document.
+- **PB-1:** The jump shortcut, "Next that needs you", and the short Needs you list open the terminal of the agent, and the open removes its item, except a confirmation item, as today, also when the item holds a report other than a question (0008/FR-004, 0008/FR-007, 0031/FR-002, 0031/FR-004). The filters and the project groups do not change which agent the jump opens.
+- **PB-2:** An answer takes the way of 0055: the same text rule, the same queue, the same answer heading, and the same answer states (0055/FR-001 to 0055/FR-007). The heading quotes the report, never the document, and stays on one line: a line break of the report shows there as its sign.
 - **PB-3:** A report or a request that names no document and no choice has the same result as before. The text of a report keeps its limit of 1,000 characters (0015/FR-001).
 - **PB-4:** A report to a parent agent is typed into the terminal of the parent as before (0015/FR-004).
 - **PB-5:** Each confirmed action needs its own acceptance, one agent has at most 10 open confirmation items, and no text of an agent changes the action that runs (0074/FR-005).
@@ -262,7 +271,7 @@ none
 | The person writes an answer while a newer report comes. | Concurrent | The text stays, the old question and document stay in view with the notice, and Send is refused with "the item changed" (FR-011). |
 | A bell or another event changes the latest event of the shown item. | Concurrent | The document stays, because it belongs to the report. An answer follows 0055/FR-002. |
 | The agent of the shown item stops, is archived, or is deleted. | Concurrent | The item leaves as 0008/FR-005 says; the window says that it is gone (FR-011). |
-| The person opens the agent or uses the jump before reading the document. | Boundary | Through the jump or another route, the item and the kept copy go, as today (PB-1, FR-003); the file of the agent stays in its folder, and the action record names it. Through "Open terminal" of the detail, both stay (0008/FR-004). |
+| The person opens the agent or uses the jump before reading the document. | Boundary | Through the jump or another route, the item of a question and its kept copy stay (0008/FR-004); every other item and its kept copy go, as today (PB-1, FR-003); the file of the agent stays in its folder, and the action record names it. Through "Open terminal" of the detail, both stay (0008/FR-004). |
 | An agent is selected, and the person opens the Needs you view. | Boundary | The detail takes the place of the agent region. The agent keeps running, and its item stays. An event of that agent notifies, because its terminal does not show. After the view closes, the agent region shows that agent again (FR-009). |
 | The window gets narrower than 960 CSS px while a detail shows. | Boundary | The detail stays, with the answer text, and "Back to the list" appears (FR-009). |
 | The person changes a filter so that it hides the shown item. | Boundary | The detail and the answer text stay until the person shows another item (FR-008, FR-009). |
@@ -284,7 +293,7 @@ none
 - **A11:** 0106 also changes the briefing (0068). FR-013 adds words to the lines that are there when this change ships, so the two can ship in either order.
 - **A12 (decided for the owner, who can change it):** The layout is the list with the detail beside it, in the room of the agent region (Clarifications). The other form was one column in which each item opens in its place.
 - **A13:** The three view kinds and their table are a default of this spec. They change only what the filter shows.
-- **A15 (decided by the writer, the owner can change it):** "Open terminal" in the detail, a switch to the Terminal tab, and the restore of the last view keep an item that holds a report, with or without a document, so that a look does not delete what the person has not decided on. The item stays, also after an answer that the person types in the terminal, until Dismiss, an answer from the item, or an open of the agent by another route. The jump shortcut and the other routes remove it as today.
+- **A15 (decided by the writer, the owner can change it):** "Open terminal" in the detail, a switch to the Terminal tab, and the restore of the last view keep an item that holds a report, with or without a document, so that a look does not delete what the person has not decided on. The jump shortcut and the other routes remove it as today, except a question, which stays until it is answered (0008/FR-004).
 - **A14:** A hard link to a file of the data folder is not recognised, as for an attachment (0105/A5).
 
 ## Out of scope
@@ -295,7 +304,7 @@ none
 - A history of past documents, a search, a comparison of two versions, a save of the document, and a print.
 - The text of a question that a CLI shows on its screen, and an answer to it from Needs you.
 - Answers or decisions for several items at once, and a standing approval.
-- A change of the short Needs you list, of the banner of the agent region, of the jump shortcut, or of the rule that an open removes the item.
+- A change of the short Needs you list, of the banner of the agent region, or, but for a question (0008/FR-004, 0008/FR-007), of the jump shortcut or of the rule that an open removes the item.
 - A Needs you view with the list, the detail, and a terminal at the same time.
 - Kept copies in the office backup.
 - Split: proposed `needs-you-documents` (FR-001 to FR-007 and FR-011 to FR-013, with US1, US2, and US4), then `needs-you-one-screen` (FR-008 to FR-010, with US3); kept as one, because the wish is one screen and the request asks for one spec. The 13 requirements are over the usual ten, and the user can still ask for the split before approval.
@@ -309,6 +318,13 @@ Decided for the owner by his delegate. The owner can change each answer before a
 - Q: Which layout does the Needs you view get, a list with the detail beside it or one column in which an item opens in its place? → A: The list with the detail. The detail takes the room of the agent region, "Open terminal" opens the agent, and a narrow window shows the list or the detail with a way back (FR-009).
 - Q: Does a choice send the answer at once? → A: No. It fills the answer field, and Send sends (FR-007).
 - Q: What stays of a document after its item leaves? → A: The document goes with the item. The action record keeps its name and its fingerprint (FR-003, FR-012).
+
+### Amendments after a real run, 2026-12-24
+
+Decided for the owner by his delegate.
+
+- Q: Does an open of the agent answer its question? → A: No. A question leaves when the person answers or dismisses it, writes to the agent in its terminal, or the agent sends a newer report or ends its session (0008/FR-004).
+- Q: Does a report with several lines keep them? → A: Yes, in Needs you. The terminal of a parent, the action record, and the quote in an answer keep one line (0015/FR-003).
 
 ### Amendments after the security review of the server, 2026-12-24
 

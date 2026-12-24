@@ -122,6 +122,16 @@ export interface AnswerRow {
   shown: ShownItemState;
 }
 
+const QUESTION_REPORT = "question";
+
+/**
+ * The item holds a question that the agent asked in a report. An open of the
+ * agent does not answer it, so the item stays (0008/FR-004).
+ */
+export function holdsQuestion(item: NeedsYouItem): boolean {
+  return item.report?.kind === QUESTION_REPORT;
+}
+
 const KINDS: readonly string[] = [
   "failed",
   "waiting_for_input",

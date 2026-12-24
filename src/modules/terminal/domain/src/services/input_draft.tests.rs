@@ -29,6 +29,14 @@ fn enter_tells_whether_the_line_it_sent_held_text() {
 }
 
 #[test]
+fn enter_on_a_command_of_the_program_is_no_line_with_text() {
+    assert_eq!(sent_by(&[b"/model\r"]), SentLine::Command);
+    assert_eq!(sent_by(&[b"/", b"\x7f", b"yes", b"\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"use src/main.rs\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"/model\r", b"use main\r"]), SentLine::WithText);
+}
+
+#[test]
 fn enter_inside_a_paste_sends_nothing() {
     assert_eq!(
         sent_by(&[b"\x1b[200~two\rlines\x1b[201~"]),

@@ -210,6 +210,20 @@ test.describe("a report in the Needs you section", () => {
     await expect(needsYouSection(page).getByRole("group")).toHaveCount(0);
   });
 
+  test("the jump shortcut opens the agent of a question and the row stays", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    await sendReport(page, "agent-ada", "question", "Which branch?");
+
+    await page.keyboard.press(JUMP_KEY);
+
+    await expect(
+      page.getByLabel("Terminal of Ada", { exact: true }),
+    ).toBeFocused();
+    await expect(needsYouSection(page).getByRole("group")).toHaveCount(1);
+  });
+
   test("a report notification names the kind", async ({ page }) => {
     await openPanel(page);
 

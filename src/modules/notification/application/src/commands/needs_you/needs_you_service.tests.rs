@@ -146,8 +146,12 @@ fn forgetting_missing_agents_keeps_the_existing_ones() {
 }
 
 fn report(at: i64) -> ItemReport {
+    report_of_kind("question", at)
+}
+
+fn report_of_kind(kind: &str, at: i64) -> ItemReport {
     ItemReport::new(
-        "question".to_owned(),
+        kind.to_owned(),
         "which branch?".to_owned(),
         Timestamp::from_unix_millis(at),
     )
@@ -203,13 +207,13 @@ fn an_item_without_a_report_still_leaves_on_a_resume() {
 }
 
 #[test]
-fn opening_the_terminal_or_dismissing_clears_a_report_item() {
+fn opening_the_terminal_or_dismissing_clears_a_report_that_asks_nothing() {
     let needs_you = service();
     let opened = AgentId::generate();
     let dismissed = AgentId::generate();
     for agent in [opened, dismissed] {
         needs_you
-            .record_report(agent, report(10), None, None)
+            .record_report(agent, report_of_kind("blocked", 10), None, None)
             .expect("report");
     }
 
@@ -303,10 +307,10 @@ fn a_submitted_answer_keeps_the_item_of_a_report_that_came_after_it() {
 }
 
 #[test]
-fn a_settled_answer_leaves_an_item_of_a_newer_report_on_a_resume_only() {
+fn a_settled_answer_leaves_an_item_of_a_newer_question_until_the_agent_stops() {
     let outcomes = [
         (NeedsYouClearReason::Resumed, false),
-        (NeedsYouClearReason::TerminalOpened, true),
+        (NeedsYouClearReason::TerminalOpened, false),
         (NeedsYouClearReason::Stopped, true),
     ];
 
@@ -621,4 +625,104 @@ fn a_look_at_the_terminal_keeps_only_a_report_item() {
 
     assert_eq!(kept, Ok(false));
     assert_eq!(cleared, Ok(true));
+}
+
+fn typed_but_not_sent() -> AnswerOutcome {
+    AnswerOutcome::Unsubmitted {
+        reason: "the text did not show".to_owned(),
+    }
+}
+
+/// An item that holds a question whose answer is in the given state.
+fn answered_question(needs_you: &NeedsYouService, outcome: Option<AnswerOutcome>) -> AgentId {
+    let agent = AgentId::generate();
+    let item = needs_you
+        .record_report(agent, report(10), None, None)
+        .expect("report");
+    needs_you
+        .keep_waiting_answer(item, ENTRY.to_owned(), None)
+        .expect("keep");
+    if let Some(outcome) = outcome {
+        needs_you
+            .settle_answer(agent, ENTRY, outcome)
+            .expect("settle");
+    }
+    agent
+}
+
+#[test]
+fn a_question_stays_until_the_person_sends_the_agent_a_message() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    let origin = NotificationId::generate();
+    needs_you
+        .record_report(agent, report(10), Some(origin), None)
+        .expect("report");
+
+    for reason in [
+        NeedsYouClearReason::TerminalOpened,
+        NeedsYouClearReason::TerminalLooked,
+        NeedsYouClearReason::Resumed,
+        NeedsYouClearReason::HoldReleased,
+        NeedsYouClearReason::OfficeTextSent,
+    ] {
+        assert_eq!(needs_you.clear(agent, reason), Ok(false), "{reason:?}");
+    }
+    assert_eq!(needs_you.clear_on_read(origin), Ok(false));
+    assert_eq!(
+        needs_you.clear(agent, NeedsYouClearReason::MessageSent),
+        Ok(true)
+    );
+}
+
+#[test]
+fn a_message_in_the_terminal_clears_only_an_item_that_holds_a_question() {
+    let needs_you = service();
+    let reported = AgentId::generate();
+    let waiting = AgentId::generate();
+    needs_you
+        .record_report(reported, report_of_kind("blocked", 10), None, None)
+        .expect("report");
+    needs_you
+        .record(
+            waiting,
+            event(AttentionKind::WaitingForInput, 10),
+            None,
+            None,
+        )
+        .expect("record");
+
+    for agent in [reported, waiting] {
+        assert_eq!(
+            needs_you.clear(agent, NeedsYouClearReason::MessageSent),
+            Ok(false)
+        );
+    }
+}
+
+#[test]
+fn a_message_in_the_terminal_keeps_a_question_whose_answer_did_not_arrive() {
+    let needs_you = service();
+
+    for outcome in [None, Some(AnswerOutcome::Lost)] {
+        let agent = answered_question(&needs_you, outcome);
+
+        assert_eq!(
+            needs_you.clear(agent, NeedsYouClearReason::MessageSent),
+            Ok(false)
+        );
+    }
+}
+
+#[test]
+fn enter_on_the_answer_that_the_office_typed_clears_its_question() {
+    for reason in [
+        NeedsYouClearReason::OfficeTextSent,
+        NeedsYouClearReason::MessageSent,
+    ] {
+        let needs_you = service();
+        let agent = answered_question(&needs_you, Some(typed_but_not_sent()));
+
+        assert_eq!(needs_you.clear(agent, reason), Ok(true), "{reason:?}");
+    }
 }

@@ -212,6 +212,49 @@ fn enter_on_office_text_and_a_submitted_directive_are_sent_lines() {
     assert_eq!(lines.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
 
+/// The person input that keeps each line of the person that it tells.
+fn recorded_person_lines() -> (PersonInput, Arc<Mutex<Vec<PersonLine>>>) {
+    let input = PersonInput::default();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let told = Arc::clone(&lines);
+    input.set_person_line_listener(Box::new(move |agent_id, line| {
+        assert_eq!(agent_id, agent());
+        told.lock().expect("lock").push(line);
+    }));
+    (input, lines)
+}
+
+#[test]
+fn a_message_of_the_person_is_told_as_the_persons_own() {
+    let (input, lines) = recorded_person_lines();
+
+    input.stamp(agent(), b"use main");
+    input.stamp(agent(), b"\r");
+
+    assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
+}
+
+#[test]
+fn enter_on_the_text_of_the_office_is_told_as_the_text_of_the_office() {
+    let (input, lines) = recorded_person_lines();
+    input.office_text_left(agent(), RUN);
+
+    input.stamp(agent(), b"\r");
+
+    assert_eq!(*lines.lock().expect("lock"), [PersonLine::OfOffice]);
+}
+
+#[test]
+fn a_command_an_empty_enter_and_a_line_of_the_office_are_no_message() {
+    let (input, lines) = recorded_person_lines();
+
+    input.stamp(agent(), b"\r");
+    input.stamp(agent(), b"/model\r");
+    input.office_line_sending(agent());
+
+    assert_eq!(*lines.lock().expect("lock"), []);
+}
+
 mod question_hold {
     use std::thread::sleep;
 

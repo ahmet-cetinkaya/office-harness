@@ -172,7 +172,8 @@ impl NeedsYouService {
         }
     }
 
-    /// Clears the item that the notification created, as its read does.
+    /// Clears the item that the notification created, as its read does. An
+    /// item that holds a question stays, as at an open (0008/FR-004).
     ///
     /// # Errors
     /// `Storage`.
@@ -180,6 +181,14 @@ impl NeedsYouService {
         &self,
         notification_id: NotificationId,
     ) -> Result<bool, NotificationApplicationError> {
+        let holds_question = self
+            .store
+            .list()?
+            .iter()
+            .any(|item| item.origin == Some(notification_id) && item.holds_question());
+        if holds_question {
+            return Ok(false);
+        }
         self.store.remove_by_origin(notification_id)
     }
 

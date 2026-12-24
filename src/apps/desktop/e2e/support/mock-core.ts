@@ -1642,6 +1642,9 @@ export async function installMockCore(
     const pushNeedsYouChanged = () => {
       pushEvent({ type: "needs_you.changed", items: needsYouEntries() });
     };
+    /** 0008/FR-004: an open does not answer a question of an agent. */
+    const holdsQuestion = (item: NeedsYouItem) =>
+      item.report?.kind === "question";
     /** Removes the items that match and publishes only when one left. */
     const clearNeedsYou = (matches: (item: NeedsYouItem) => boolean) => {
       const before = office.needsYou.length;
@@ -5533,7 +5536,10 @@ export async function installMockCore(
             return refuse("not_found", "not found: no such notification");
           }
           row.read_at ??= Date.now();
-          clearNeedsYou((item) => item.origin_notification_id === row.id);
+          clearNeedsYou(
+            (item) =>
+              item.origin_notification_id === row.id && !holdsQuestion(item),
+          );
           return null;
         }
         case "notification.read_agent": {
@@ -5543,10 +5549,12 @@ export async function installMockCore(
             );
           }
           readAgentRows(String(fields.agent_id));
-          // 0107: a look from the detail keeps an item that holds a report.
+          // 0107: a look from the detail keeps an item that holds a report,
+          // and every open keeps a question.
           clearNeedsYou(
             (item) =>
               item.agent_id === fields.agent_id &&
+              !holdsQuestion(item) &&
               !(fields.keep_item === true && item.report !== null),
           );
           return null;
