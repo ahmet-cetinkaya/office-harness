@@ -8,7 +8,7 @@ import {
   choiceIntoDraft,
   entryName,
   kindChoices,
-  nextEntryKey,
+  nextEntry,
   NO_FILTERS,
   projectChoices,
   projectGroups,
@@ -108,7 +108,7 @@ describe("projectGroups and filters", () => {
   });
 });
 
-describe("nextEntryKey", () => {
+describe("nextEntry", () => {
   const waiting = { state: "waits", stateText: "Answer waits" };
   const entries = entriesOf(
     item("a"),
@@ -117,9 +117,16 @@ describe("nextEntryKey", () => {
   );
 
   test("takes the next below, else the first, that waits for no answer", () => {
-    expect(nextEntryKey(entries, "a")).toBe("b");
-    expect(nextEntryKey(entries, "b")).toBe("a");
-    expect(nextEntryKey(entries.slice(2), "c")).toBeNull();
+    expect(nextEntry(entries, "a", entries)?.key).toBe("b");
+    expect(nextEntry(entries, "b", entries)?.key).toBe("a");
+    expect(nextEntry(entries.slice(2), "c", entries.slice(2))).toBeNull();
+  });
+
+  test("skips an item that left while the action ran", () => {
+    const [a, b, c, d] = entriesOf(item("a"), item("b"), item("c"), item("d"));
+
+    expect(nextEntry([a, b, c, d], "b", [a, d])?.key).toBe("d");
+    expect(nextEntry([a, b, c], "b", [a])?.key).toBe("a");
   });
 });
 

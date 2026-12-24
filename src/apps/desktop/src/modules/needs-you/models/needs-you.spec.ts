@@ -220,8 +220,8 @@ describe("row", () => {
 
 describe("count announcement", () => {
   test("says the count, or that the list is empty", () => {
-    expect(countAnnouncement(1)).toBe("Needs you: 1 agent");
-    expect(countAnnouncement(3)).toBe("Needs you: 3 agents");
+    expect(countAnnouncement(1)).toBe("Needs you: 1 item");
+    expect(countAnnouncement(3)).toBe("Needs you: 3 items");
     expect(countAnnouncement(0)).toBe("Needs you is empty");
   });
 });

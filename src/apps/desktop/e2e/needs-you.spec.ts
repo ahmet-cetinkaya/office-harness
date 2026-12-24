@@ -586,7 +586,7 @@ test.describe("announcements", () => {
     await page.evaluate(() =>
       window.__mockCore.attention("agent-cy", "waiting_for_input", "5000"),
     );
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 item");
     // A later event of the same agent changes the item, not the count.
     await page.evaluate(() =>
       window.__mockCore.attention("agent-cy", "failed", "exit"),
@@ -596,7 +596,7 @@ test.describe("announcements", () => {
     const spoken = await page.evaluate(
       () => (window as unknown as { spoken: string[] }).spoken,
     );
-    expect(spoken.filter((text) => text === "Needs you: 1 agent")).toHaveLength(
+    expect(spoken.filter((text) => text === "Needs you: 1 item")).toHaveLength(
       1,
     );
     expect(spoken.some((text) => text.includes("needs you"))).toBe(false);
@@ -638,7 +638,7 @@ test.describe("announcements", () => {
       window.__mockCore.attention("agent-cy", "waiting_for_input", "5000"),
     );
 
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 item");
   });
 
   test("an event for the on-screen agent in the focused window leaves no item, title, or count announcement", async ({

@@ -237,7 +237,7 @@ test("the count that is spoken holds the requests of agents too", async ({
 
   await expect(
     page.locator("p.sr-only[aria-live='polite']:not([role='status'])"),
-  ).toHaveText("Needs you: 2 agents");
+  ).toHaveText("Needs you: 2 items");
 });
 
 test("the jump does not say that nothing waits while a request waits", async ({

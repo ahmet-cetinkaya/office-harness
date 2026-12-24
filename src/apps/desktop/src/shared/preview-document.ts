@@ -27,7 +27,7 @@ body { margin: 0; padding: 16px 20px; font: 14px/1.6 system-ui, sans-serif; back
 pre, code { font-family: ui-monospace, monospace; font-size: 13px; }
 pre { padding: 8px 12px; overflow-x: auto; border: 1px solid GrayText; border-radius: 6px; }
 table { border-collapse: collapse; }
-th, td { border: 1px solid GrayText; padding: 4px 8px; }
+th, td { border: 1px solid GrayText; padding: 4px 8px; overflow-wrap: break-word; }
 img { max-width: 100%; }
 blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid GrayText; }
 `;

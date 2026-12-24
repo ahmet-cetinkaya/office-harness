@@ -168,17 +168,27 @@ const hasWaitingAnswer = (entry: ViewEntry) =>
 
 /**
  * The item after the one the person acted on (FR-010): the first below it
- * with no waiting answer, else the first such of the list, else none.
+ * with no waiting answer, else the first such of the list, else none. The
+ * place comes from the list before the action, because the acted item and
+ * others can leave the list while the office takes the action.
  */
-export function nextEntryKey(
-  shown: readonly ViewEntry[],
+export function nextEntry(
+  shownBefore: readonly ViewEntry[],
   actedKey: string,
-): string | null {
-  const position = shown.findIndex((entry) => entry.key === actedKey);
-  const isNext = (entry: ViewEntry) =>
-    entry.key !== actedKey && !hasWaitingAnswer(entry);
-  const next = shown.slice(position + 1).find(isNext) ?? shown.find(isNext);
-  return next?.key ?? null;
+  shownNow: readonly ViewEntry[],
+): ViewEntry | null {
+  const position = shownBefore.findIndex((entry) => entry.key === actedKey);
+  const keysBelow = new Set(
+    shownBefore.slice(position + 1).map((entry) => entry.key),
+  );
+  const candidates = shownNow.filter(
+    (entry) => entry.key !== actedKey && !hasWaitingAnswer(entry),
+  );
+  return (
+    candidates.find((entry) => keysBelow.has(entry.key)) ??
+    candidates[0] ??
+    null
+  );
 }
 
 export type ItemChange = "changed" | "gone" | null;

@@ -10,7 +10,7 @@
     CHANGE_TEXT,
     changeOf,
     newerRequestOf,
-    nextEntryKey,
+    nextEntry,
     type ViewEntry,
   } from "../models/needs-you-view";
   import type { NeedsYouController } from "../state/needs-you-controller";
@@ -70,15 +70,13 @@
     outcomeOf: (result: Result) => string | null,
   ): Promise<Result> {
     const acted = held as ViewEntry;
-    const nextKey = nextEntryKey(
-      shownEntries(entries, screen.filters),
-      acted.key,
-    );
+    const shownBefore = shownEntries(entries, screen.filters);
     isActing = true;
     const result = await run();
     const outcome = outcomeOf(result);
     if (outcome !== null) {
-      const next = entries.find((entry) => entry.key === nextKey) ?? null;
+      const shownNow = shownEntries(entries, screen.filters);
+      const next = nextEntry(shownBefore, acted.key, shownNow);
       screen.moveOn(next, outcome);
       onannounce(outcome);
       if (next === null) onlast();

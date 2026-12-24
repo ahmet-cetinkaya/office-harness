@@ -528,5 +528,5 @@ export function answerHint(field: {
 /** What the live region says when the count changes. */
 export function countAnnouncement(count: number): string {
   if (count === 0) return EMPTY_COUNT_TEXT;
-  return `Needs you: ${count} ${count === 1 ? "agent" : "agents"}`;
+  return `Needs you: ${count} ${count === 1 ? "item" : "items"}`;
 }
