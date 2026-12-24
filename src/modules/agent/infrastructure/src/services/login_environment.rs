@@ -11,6 +11,8 @@ use std::path::PathBuf;
 #[cfg(unix)]
 use std::time::Duration;
 
+use app_image::AppImage;
+
 #[cfg(unix)]
 use crate::services::login_shell;
 
@@ -33,25 +35,6 @@ const WARNING_SERVER_ENVIRONMENT: &str =
 const WARNING_REGISTRY: &str = "The registry environment could not be read. \
 The agent starts with the server's own environment.";
 
-/// Variables that belong to the server's own packaging, not to the user. An
-/// `AppImage` sets them for its own libraries, and a child that inherits them
-/// loads the wrong libraries.
-const SERVER_OWN_VARIABLES: [&str; 13] = [
-    "APPDIR",
-    "APPIMAGE",
-    "ARGV0",
-    "OWD",
-    "LD_LIBRARY_PATH",
-    "PYTHONHOME",
-    "PERLLIB",
-    "GSETTINGS_SCHEMA_DIR",
-    "GIO_EXTRA_MODULES",
-    "GDK_PIXBUF_MODULE_FILE",
-    "GTK_PATH",
-    "GTK_EXE_PREFIX",
-    "QT_PLUGIN_PATH",
-];
-const SERVER_OWN_PREFIX: &str = "APPIMAGE_";
 /// The shell that ran to read the environment, and the server's own shell
 /// session, set these for themselves. They describe that run, not the user.
 const SHELL_SESSION_VARIABLES: [&str; 4] = ["PWD", "OLDPWD", "SHLVL", "_"];
@@ -213,34 +196,29 @@ fn resolved(variables: &Environment, warning: Option<&str>) -> ResolvedEnvironme
     }
 }
 
-/// Removes the server's own variables and the shell session's, and the entries of `PATH` that point
-/// into the server's `AppImage`.
+/// Removes the server's own variables, the shell session's, and what the
+/// `AppImage` of the server set for its own libraries.
 fn without_server_variables(environment: &Environment) -> Environment {
-    let app_directory = environment.get("APPDIR").filter(|path| !path.is_empty());
+    let app_image = environment
+        .get(app_image::FOLDER_VARIABLE)
+        .and_then(AppImage::at);
     environment
         .iter()
         .filter(|(name, _)| {
-            !SERVER_OWN_VARIABLES.contains(&name.as_str())
-                && !SHELL_SESSION_VARIABLES.contains(&name.as_str())
-                && !name.starts_with(SERVER_OWN_PREFIX)
+            !SHELL_SESSION_VARIABLES.contains(&name.as_str())
                 && !name.starts_with(agent_domain::value_objects::RESERVED_ENV_PREFIX)
         })
-        .map(|(name, value)| {
-            let value = match app_directory {
-                Some(directory) if name == "PATH" => path_without(value, directory),
-                _ => value.clone(),
+        .filter_map(|(name, value)| {
+            let value = match &app_image {
+                Some(app_image) => app_image
+                    .outside_value(name.as_ref(), value.as_ref())?
+                    .into_string()
+                    .ok()?,
+                None => value.clone(),
             };
-            (name.clone(), value)
+            Some((name.clone(), value))
         })
         .collect()
-}
-
-fn path_without(path: &str, directory: &str) -> String {
-    std::env::split_paths(path)
-        .filter(|entry| !entry.starts_with(directory))
-        .filter_map(|entry| entry.into_os_string().into_string().ok())
-        .collect::<Vec<_>>()
-        .join(if cfg!(windows) { ";" } else { ":" })
 }
 
 #[cfg(test)]

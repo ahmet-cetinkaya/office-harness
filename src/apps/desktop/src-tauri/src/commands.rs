@@ -34,6 +34,7 @@ use crate::office_transfer;
 use crate::repository_links;
 use crate::server_process::{self, LoginStartError};
 use crate::system_info;
+use crate::system_programs;
 use crate::template_files;
 
 /// The machine name when the system gives none; the server uses the same one.
@@ -452,8 +453,9 @@ pub async fn open_attachment_copy(request: Request<'_>) -> Result<(), ApiError> 
     };
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        CopyFolder::in_temp_dir()
-            .open_pdf(&bytes, SystemTime::now(), |path| open::that_detached(path))
+        CopyFolder::in_temp_dir().open_pdf(&bytes, SystemTime::now(), |path| {
+            system_programs::open_with_default_program(path)
+        })
     })
     .await
     .map_err(attachment_copy_failure)?

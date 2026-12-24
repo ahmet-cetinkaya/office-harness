@@ -8,6 +8,8 @@
 use tauri::Url;
 use thiserror::Error;
 
+use crate::system_programs::open_with_default_program;
+
 const OPENABLE_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 const MAIL_SCHEME: &str = "mailto";
 /// The fields of a mail address that only fill in a new mail. Some mail
@@ -52,7 +54,7 @@ fn has_only_mail_fields(url: &Url) -> bool {
 /// opens the parsed form, so the address checked is the one opened.
 pub fn open_body_link(address: &str) -> Result<(), BodyLinkError> {
     let url = body_link(address).ok_or(BodyLinkError::NotOpenable)?;
-    open::that_detached(url.as_str()).map_err(BodyLinkError::Open)
+    open_with_default_program(url.as_str()).map_err(BodyLinkError::Open)
 }
 
 #[cfg(test)]
