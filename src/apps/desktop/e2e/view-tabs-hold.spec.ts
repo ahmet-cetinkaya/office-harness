@@ -89,6 +89,20 @@ test("with many views open the shown tab scrolls into view in the strip", async 
   );
 });
 
+// Chromium draws no overlay bar, so a click here passes with a bar as well.
+test("with many views open the strip shows no scroll bar, which would take the presses", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+  for (const name of ALL_VIEWS) await openView(page, new RegExp(`^${name}`));
+
+  const strip = page.getByRole("list", { name: "Open views" });
+  await expect(
+    page.getByRole("button", { name: "Scroll views left" }),
+  ).toBeVisible();
+  await expect(strip).toHaveCSS("scrollbar-width", "none");
+});
+
 test("with many views open, scroll buttons bring the last tab fully into view", async ({
   page,
 }) => {
