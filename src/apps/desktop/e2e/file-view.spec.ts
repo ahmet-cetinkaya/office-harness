@@ -751,6 +751,28 @@ test.describe("file tabs (0039)", () => {
     await expect(fileTab(page).getByText("second line")).toHaveCount(0);
   });
 
+  test("the focus mark of the file name stays off the line below it", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await openTreeItem(page, "notes.txt");
+    const name = fileTab(page).getByRole("heading", { name: "notes.txt" });
+    await expect(name).toBeFocused();
+
+    const roomBelowMark = await name.evaluate((heading) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(heading);
+      const below = heading.nextElementSibling;
+      if (below === null) throw new Error("No line stands below the name.");
+      const markEnd =
+        heading.getBoundingClientRect().bottom +
+        parseFloat(outlineOffset) +
+        parseFloat(outlineWidth);
+      return below.getBoundingClientRect().top - markEnd;
+    });
+
+    expect(roomBelowMark).toBeGreaterThanOrEqual(0);
+  });
+
   test("a middle click closes a file tab like its close control", async ({
     page,
   }) => {

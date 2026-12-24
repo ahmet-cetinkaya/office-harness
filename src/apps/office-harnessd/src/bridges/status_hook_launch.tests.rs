@@ -81,9 +81,15 @@ fn fixture() -> Fixture {
 /// A program that answers `--version` with `text`.
 #[cfg(unix)]
 fn program_answering(folder: &TempDir, text: &str) -> String {
+    program_running(folder, &format!("echo '{text}'"))
+}
+
+/// A program that runs the shell lines `script`.
+#[cfg(unix)]
+fn program_running(folder: &TempDir, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let path = folder.path().join("fake-cli");
-    std::fs::write(&path, format!("#!/bin/sh\necho '{text}'\n")).expect("script");
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("script");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("mode");
     wait_until_runnable(&path);
     path.display().to_string()
@@ -358,6 +364,32 @@ fn the_sweep_deletes_every_settings_file_and_leaves_other_files() {
     assert!(!fixture.folder.path().join("hooks/s1.json").exists());
     assert!(!fixture.folder.path().join("hooks/s2.json").exists());
     assert!(other.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_leaves_a_helper_with_its_output_open_still_answers_in_time() {
+    const HELPER_LIFE_SECONDS: u32 = 60;
+    let fixture = fixture();
+    let program = program_running(
+        &fixture.folder,
+        &format!("if [ \"$1\" = --version ]; then sleep {HELPER_LIFE_SECONDS} & fi\necho 2.1.322"),
+    );
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || sender.send(fixture.claude.supports_hooks(&program, &[])));
+
+    let answer = receiver.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(answer, Ok(true));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_fails_has_no_version_even_when_its_error_names_one() {
+    let fixture = fixture();
+    let program = program_running(&fixture.folder, "echo 'Node.js v20.11.0' >&2\nexit 1");
+
+    assert!(!fixture.claude.supports_hooks(&program, &[]));
 }
 
 mod run_options {

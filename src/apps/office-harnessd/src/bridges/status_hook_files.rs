@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use agent_application::common::models::CliVersion;
+use agent_application::common::models::{CliVersion, StatusRunResult};
 use agent_domain::services::program_stem;
-use agent_infrastructure::services::HelperLaunch;
+use agent_infrastructure::services::{Environment, HelperLaunch, run_status_command};
 use serde_json::{Value, json};
 use wire::HOOK_PATH_PREFIX;
 
@@ -32,7 +30,6 @@ const PI_PROGRAM_STEM: &str = "pi";
 
 /// How long `<program> --version` may run.
 const VERSION_PROBE_LIMIT: Duration = Duration::from_secs(5);
-const VERSION_PROBE_POLL: Duration = Duration::from_millis(25);
 /// How long a program that did not answer in time is not asked again, so a
 /// hanging program delays one start, not every start.
 const SLOW_PROGRAM_PAUSE: Duration = Duration::from_secs(60);
@@ -258,44 +255,29 @@ enum Probe {
     NoVersion,
 }
 
-/// Runs `<program> --version` and reads the first `major.minor.patch` of its
-/// answer.
+/// Runs `<program> --version` in the server's own folder and reads the first
+/// `major.minor.patch` of its answer. A helper that the program leaves behind
+/// with the output open does not hold the answer back.
 fn probe_version(helpers: &HelperLaunch, program: &str, environment: &[(String, String)]) -> Probe {
-    let Ok(mut command) = helpers.command(program) else {
-        return Probe::NoVersion;
-    };
-    let Some(mut child) = command
-        .arg("--version")
-        .env_clear()
-        .envs(environment.iter().map(|(name, value)| (name, value)))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
-    else {
-        return Probe::NoVersion;
-    };
-    let deadline = Instant::now() + VERSION_PROBE_LIMIT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(VERSION_PROBE_POLL),
-            Ok(None) | Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Probe::TimedOut;
-            }
-        }
+    let environment: Environment = environment.iter().cloned().collect();
+    let run = run_status_command(
+        helpers,
+        Path::new(program),
+        &["--version".to_owned()],
+        Path::new("."),
+        &environment,
+        VERSION_PROBE_LIMIT,
+    );
+    match run {
+        StatusRunResult::TimedOut => Probe::TimedOut,
+        // The output holds the error stream too, and the error of a broken
+        // program can name the version of something else.
+        StatusRunResult::Ended {
+            exit_code: Some(0),
+            output,
+        } => parse_version(&output).map_or(Probe::NoVersion, Probe::Version),
+        _ => Probe::NoVersion,
     }
-    let mut text = String::new();
-    let Some(mut stdout) = child.stdout.take() else {
-        return Probe::NoVersion;
-    };
-    if stdout.read_to_string(&mut text).is_err() {
-        return Probe::NoVersion;
-    }
-    parse_version(&text).map_or(Probe::NoVersion, Probe::Version)
 }
 
 /// The first `major.minor.patch` in `text`.
