@@ -25,6 +25,10 @@ const MIN_HOOK_VERSION: [u32; 3] = [2, 1, 295];
 /// than `MIN_HOOK_VERSION`, so a program with hooks takes it too.
 const MIN_NAME_VERSION: [u32; 3] = [2, 1, 76];
 
+/// The first version of `claude` that takes `--system-prompt-snapshot`
+/// (0106/FR-003). It is older than `MIN_HOOK_VERSION`, as the one above.
+const MIN_SNAPSHOT_VERSION: [u32; 3] = [2, 1, 257];
+
 /// The program stem of `pi`, whose own minimum version `CliVersionGate`
 /// enforces, so the `claude` name probe does not apply to it (0053 D10).
 const PI_PROGRAM_STEM: &str = "pi";
@@ -155,6 +159,13 @@ impl StatusHookFiles {
             return true;
         }
         self.version_at_least(program, environment, MIN_NAME_VERSION)
+    }
+
+    /// Whether `program` is a `claude` whose continued sessions take new
+    /// start instructions by an option (0106/FR-003).
+    #[must_use]
+    pub fn takes_snapshot_option(&self, program: &str, environment: &[(String, String)]) -> bool {
+        self.version_at_least(program, environment, MIN_SNAPSHOT_VERSION)
     }
 
     /// Whether `program` answers a version whose CLI has `http` hooks.

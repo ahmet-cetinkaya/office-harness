@@ -11,7 +11,7 @@ const OWN_START_INSTRUCTIONS: &str =
 const OWN_FIRST_PROMPT: &str = "The agent's command already passes its own first prompt";
 
 const CLAUDE_START_OPTIONS: &[&str] = &[
-    "--append-system-prompt",
+    CLAUDE_INSTRUCTIONS_OPTION,
     "--append-system-prompt-file",
     "--system-prompt",
     "--system-prompt-file",
@@ -20,6 +20,12 @@ const GEMINI_FIRST_PROMPT_OPTIONS: &[&str] = &["-i", "--prompt-interactive", "-p
 const CODEX_CONFIG_OPTIONS: &[&str] = &["-c", "--config"];
 /// The config key that carries the briefing into a `codex` start.
 pub const CODEX_INSTRUCTIONS_KEY: &str = "developer_instructions";
+
+const CLAUDE_INSTRUCTIONS_OPTION: &str = "--append-system-prompt";
+/// With the value `off`, a continued `claude` session takes the instructions
+/// of this start in place of those of its first one.
+const CLAUDE_SNAPSHOT_OPTION: &str = "--system-prompt-snapshot";
+const CLAUDE_SNAPSHOT_OFF: &str = "off";
 
 /// A CLI that the office knows how to brief.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,7 +221,7 @@ pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> V
     let option_and_text = |option: &str, value: String| vec![option.to_owned(), value];
     match (kind, way) {
         (BriefingKind::Claude, BriefingWay::StartInstructions) => {
-            option_and_text("--append-system-prompt", text.to_owned())
+            option_and_text(CLAUDE_INSTRUCTIONS_OPTION, text.to_owned())
         }
         (BriefingKind::Codex, BriefingWay::StartInstructions) => option_and_text(
             "-c",
@@ -227,6 +233,34 @@ pub fn briefing_arguments(kind: BriefingKind, way: BriefingWay, text: &str) -> V
         }
         _ => Vec::new(),
     }
+}
+
+/// The words by which a CLI of `kind` names the settings of a start that
+/// passes the briefing as start instructions, when it refuses one of them.
+#[must_use]
+pub const fn start_setting_names(kind: BriefingKind) -> &'static [&'static str] {
+    match kind {
+        BriefingKind::Claude => &["append-system-prompt", "system-prompt-snapshot"],
+        BriefingKind::Codex => &[CODEX_INSTRUCTIONS_KEY],
+        BriefingKind::Gemini | BriefingKind::Opencode | BriefingKind::Agy => &[],
+    }
+}
+
+/// The arguments that make a continued `claude` session take the start
+/// instructions of this start.
+#[must_use]
+pub fn snapshot_off_arguments() -> Vec<String> {
+    vec![
+        CLAUDE_SNAPSHOT_OPTION.to_owned(),
+        CLAUDE_SNAPSHOT_OFF.to_owned(),
+    ]
+}
+
+/// Whether the user's arguments already set what a continued `claude`
+/// session does with its instructions.
+#[must_use]
+pub fn passes_snapshot_option(arguments: &[String]) -> bool {
+    passes_option(arguments, &[CLAUDE_SNAPSHOT_OPTION])
 }
 
 /// The text as a TOML basic string, quotes included. It escapes on its own

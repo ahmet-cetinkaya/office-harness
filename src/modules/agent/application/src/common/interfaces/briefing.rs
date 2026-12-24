@@ -43,6 +43,14 @@ pub trait BriefingFactsSource: Send + Sync {
     }
 }
 
+/// What the running session of an agent got of the briefing. The host answers
+/// it, because the queue that types a briefing knows how the typing ended.
+pub trait SessionBriefings: Send + Sync {
+    /// Whether the given briefing of the agent reached the session that runs
+    /// now; the stored one may tell of an earlier session.
+    fn holds_given(&self, agent_id: AgentId) -> bool;
+}
+
 /// The default text of the CEO role: the CEO guide that applies (0079 D6). A
 /// port, so the facts build and test without the change that stores the guide.
 pub trait CeoGuideSource: Send + Sync {

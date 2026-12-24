@@ -15,7 +15,8 @@ pub use briefing::{
     BriefingPart, BriefingRole, BriefingWay, CODEX_INSTRUCTIONS_KEY, CutPart, DEFAULT_CEO_GUIDE,
     DEFAULT_CEO_GUIDE_VERSION, HelperVariables, Holding, MAX_LISTED_MEMBERS, MEMBER_TEXT, PartName,
     SystemPromptFacts, TEAM_LEAD_TEXT, Telling, WayChoice, WhoAmI, WhoAmILead, WhoAmIMember,
-    briefing_arguments, briefing_kind, build_briefing, choose_way, default_text_of, telling,
+    briefing_arguments, briefing_kind, build_briefing, choose_way, default_text_of,
+    passes_snapshot_option, snapshot_off_arguments, start_setting_names, telling,
     toml_basic_string, who_am_i,
 };
 pub use command_line::{command_program_stem, passes_option, program_stem, split_command};

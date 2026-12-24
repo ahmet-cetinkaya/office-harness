@@ -167,10 +167,16 @@ async fn started(
     known.push(environment_path.clone());
     let arguments_path = new_record(office.records_path(), &format!("argv-{name}-"), known).await;
     known.push(arguments_path.clone());
-    let view = client
-        .ask("agent.briefing.get", json!({"agent_id": agent_id}))
-        .await["result"]
-        .clone();
+    let view = if name == SCRIPT {
+        client
+            .ask("agent.briefing.get", json!({"agent_id": agent_id}))
+            .await["result"]
+            .clone()
+    } else {
+        client
+            .wait_for_briefing_given_since(agent_id, started_after_millis)
+            .await
+    };
     Run {
         name,
         arguments: arguments_of(&arguments_path),

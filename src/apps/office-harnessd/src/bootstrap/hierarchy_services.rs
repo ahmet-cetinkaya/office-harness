@@ -43,16 +43,16 @@ use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, AppliedCeoGuide, ArchiveAgentsBridge,
-    ArchiveJournalBridge, BriefingFactsBridge, BriefingTextsBridge, CurrentSessions,
-    DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWakes,
-    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NameCommandWriter,
-    NameGiverParts, NeedsYouBridge, NotificationBridge, OpenerServices, PendingApplyHook,
-    PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge, ReferenceOutcomesBridge,
-    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SessionNameGiver,
-    SettingsRateLimits, SteadyClock, StructureAgentSettings, SubtreeRequestsBridge, SystemClock,
-    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
-    TempAgentsBridge, TempObjectiveBridge, WakeBook, spawn_briefing_watch,
-    spawn_waiting_list_watch,
+    ArchiveJournalBridge, BriefingFactsBridge, BriefingQueueBridge, BriefingTextsBridge,
+    CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
+    DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge,
+    NameCommandWriter, NameGiverParts, NeedsYouBridge, NotificationBridge, OpenerServices,
+    PendingApplyHook, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
+    ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay,
+    SessionNameGiver, SettingsRateLimits, SteadyClock, StructureAgentSettings,
+    SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
+    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
+    spawn_briefing_watch, spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -235,7 +235,9 @@ pub fn build_hierarchy_services(
         )),
         Arc::new(GivenBriefingRepository::new(connection.clone())),
         Arc::clone(redactor),
-    );
+    )
+    .with_option(agent.sign_in_checks.briefing_option().clone());
+    let briefing_gifts = agent.sign_in_checks.briefing_gifts();
     let subtree = || {
         SubtreeHandler::new(
             Arc::clone(&store),
@@ -368,6 +370,7 @@ pub fn build_hierarchy_services(
                 Arc::new(SystemClock),
                 agent.journal.clone(),
                 alerts.clone(),
+                briefing_gifts.clone(),
             ))),
         })
         .with_hold_guard(Arc::clone(&holds))
@@ -413,9 +416,11 @@ pub fn build_hierarchy_services(
         events.clone(),
         vec![Arc::new(needs_you.clone())],
     );
+    briefing.connect_sessions(Arc::new(BriefingQueueBridge::new(&send_directive)));
     spawn_briefing_watch(
         &send_directive,
         briefing.clone(),
+        briefing_gifts.clone(),
         Arc::clone(&agents),
         events.clone(),
         log.clone(),

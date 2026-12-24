@@ -400,7 +400,7 @@ async fn a_change_types_only_what_changed_and_the_section_keeps_the_whole_text()
     set_persona(&mut client, &member, "Careful with tests").await;
     client.start(&member).await;
     client.wait_for_status(&member, "waiting_for_input").await;
-    let at_start = briefing_section(&mut client, &member).await;
+    let at_start = client.wait_for_given_briefing(&member).await;
 
     let changed_at = Instant::now();
     place(&office, &member, Role::Lead, Some(&lead));

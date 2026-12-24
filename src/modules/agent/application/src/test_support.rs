@@ -1077,6 +1077,7 @@ pub struct FakeTerminals {
     batch_programs: Mutex<Vec<String>>,
     hook_arguments: Mutex<Vec<String>>,
     programs_without_name_option: Mutex<Vec<String>>,
+    programs_without_snapshot_option: Mutex<Vec<String>>,
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
@@ -1150,6 +1151,12 @@ impl FakeTerminals {
         locked(&self.programs_without_name_option).push(program.to_owned());
     }
 
+    /// The program's version does not take the option for new start
+    /// instructions in a continued session, as `claude` before 2.1.257.
+    pub fn take_no_snapshot_option(&self, program: &str) {
+        locked(&self.programs_without_snapshot_option).push(program.to_owned());
+    }
+
     /// From now on a prepared launch names these hook arguments, as for a
     /// CLI that gets the office settings file.
     pub fn give_hook_arguments(&self, arguments: &[&str]) {
@@ -1174,6 +1181,8 @@ impl TerminalHost for FakeTerminals {
             hook_note: None,
             takes_name_option: request.wants_name_option
                 && !locked(&self.programs_without_name_option).contains(&request.program),
+            takes_snapshot_option: request.wants_snapshot_option
+                && !locked(&self.programs_without_snapshot_option).contains(&request.program),
         })
     }
 

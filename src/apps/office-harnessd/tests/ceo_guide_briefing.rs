@@ -140,7 +140,8 @@ async fn a_saved_guide_replaces_the_default_at_the_next_start_and_a_reset_brings
     reset_guide(&mut client).await;
     restart(&mut client, &ceo).await;
 
-    let second = given_text(&mut client, &ceo).await;
+    let second = client.wait_for_given_briefing(&ceo).await;
+    let second = second["text"].as_str().expect("text");
     assert!(
         second.starts_with(DEFAULT_CEO_GUIDE.trim_end_matches('\n')),
         "{second}"

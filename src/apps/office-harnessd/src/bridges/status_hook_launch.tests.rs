@@ -219,6 +219,26 @@ fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_n
 
 #[cfg(unix)]
 #[test]
+fn a_claude_from_2_1_257_takes_the_snapshot_option_and_an_older_or_silent_one_does_not() {
+    let fixture = fixture();
+    for (text, takes) in [
+        ("2.1.354 (Claude Code)", true),
+        ("2.1.257 (Claude Code)", true),
+        ("2.1.250 (Claude Code)", false),
+        ("no version", false),
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let program = program_answering(&folder, text);
+        assert_eq!(
+            fixture.files.takes_snapshot_option(&program, &[]),
+            takes,
+            "{text}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
     let fixture = fixture();
     let program = program_answering(&fixture.folder, "no version");

@@ -346,6 +346,13 @@ impl StatusHookLaunch {
         self.inner.files.takes_name_option(program, environment)
     }
 
+    /// Whether `program` takes the option that makes a continued session take
+    /// new start instructions (0106/FR-003).
+    #[must_use]
+    pub fn takes_snapshot_option(&self, program: &str, environment: &[(String, String)]) -> bool {
+        self.inner.files.takes_snapshot_option(program, environment)
+    }
+
     fn sessions(&self) -> MutexGuard<'_, HashMap<AgentId, ActiveSession>> {
         self.inner
             .sessions

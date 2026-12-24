@@ -9,6 +9,7 @@ use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_gifts::BriefingGifts;
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::StatusEvent;
 use agent_domain::value_objects::ExitResult;
@@ -76,6 +77,8 @@ pub struct AgentStatusBridge {
     /// Starts a run whose status options `codex` did not accept once more
     /// without them (0057 D11); `None` ends such a run as any other.
     pub options_retry: Option<OptionsRetry>,
+    /// The briefings that wait until their CLI can no longer refuse them.
+    pub briefing_gifts: Option<BriefingGifts>,
 }
 
 impl AgentStatusBridge {
@@ -151,6 +154,10 @@ impl AgentStatusBridge {
                 Some(_) => ExitWithOptions::Ended,
                 None => self.judge_options_exit(&item, exit_code, detail.as_deref()),
             };
+            // A refused briefing no longer waits after the judgement.
+            if let Some(gifts) = &self.briefing_gifts {
+                gifts.settle(item.agent_id);
+            }
             self.calls.revoke_agent(item.agent_id);
             self.waits.session_ended(item.agent_id);
             self.hooks.session_ended(item.agent_id);
@@ -241,13 +248,11 @@ impl AgentStatusBridge {
         let Some(spawned) = spawned else {
             return ExitWithOptions::Ended;
         };
-        if was_stopped {
-            return ExitWithOptions::Ended;
-        }
         retry.judge(&OptionsExit {
             agent_id: item.agent_id,
             spawned,
             exit_code,
+            was_stopped,
             at: item.at,
             exit_detail: detail.unwrap_or_default(),
             hooks: &self.hooks,

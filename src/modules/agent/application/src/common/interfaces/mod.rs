@@ -36,7 +36,7 @@ pub use additions_store::AdditionsStore;
 pub use agent_store::{AgentStore, SystemPromptWrite};
 pub use briefing::{
     BriefingFactsSource, BriefingQueue, Briefings, CeoGuideSource, FactsByAgent,
-    GivenBriefingStore, LateBriefingQueue, LateBriefings,
+    GivenBriefingStore, LateBriefingQueue, LateBriefings, SessionBriefings,
 };
 pub use ceo_guide_store::CeoGuideStore;
 pub use check_host::CheckHost;

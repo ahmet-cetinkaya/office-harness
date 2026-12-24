@@ -66,6 +66,7 @@ fn plan_with(
         user_arguments: &user_arguments,
         is_batch_script: false,
         are_start_instructions_refused: false,
+        takes_snapshot_option: true,
         continued: None,
     };
     change(&mut facts);
@@ -87,6 +88,7 @@ fn given_row(case: &Case, text: &str, way: BriefingWay) -> GivenBriefing {
         cut_parts: Vec::new(),
         parts: Vec::new(),
         note: None,
+        has_typed_text: false,
     }
 }
 
@@ -117,33 +119,107 @@ fn a_new_claude_session_gets_the_briefing_as_one_start_instructions_argument() {
 
     let start = plan(&case, "claude", &[], false, None);
 
-    assert_eq!(start.arguments, ["--append-system-prompt", TEXT]);
+    assert_eq!(
+        start.arguments,
+        [
+            "--append-system-prompt",
+            TEXT,
+            "--system-prompt-snapshot",
+            "off"
+        ]
+    );
     assert_eq!(kept_way(&start), Some(BriefingWay::StartInstructions));
     assert_eq!(start.to_queue, None);
 }
 
-#[test]
-fn a_continued_claude_session_gets_the_option_again_and_a_changed_briefing_also_goes_to_the_queue()
-{
-    let case = case();
-    given_before(&case, TEXT, BriefingWay::StartInstructions);
-    let same = plan(&case, "claude", &[], false, Some(continuing(true)));
-    given_before(&case, "an older text", BriefingWay::StartInstructions);
-    let changed = plan(&case, "claude", &[], false, Some(continuing(true)));
+/// The queued briefing of a continued `claude` whose briefing changed.
+fn plan_changed_claude(
+    case: &Case,
+    user: &[&str],
+    has_typed_text: bool,
+    change: impl FnOnce(&mut StartFacts<'_>),
+) -> BriefingStart {
+    let mut row = given_row(case, "an older text", BriefingWay::StartInstructions);
+    row.has_typed_text = has_typed_text;
+    case.office.briefings.put_given(row);
+    plan_with(case, "claude", user, |facts| {
+        facts.continued = Some(continuing(true));
+        change(facts);
+    })
+}
 
-    assert_eq!(same.arguments, ["--append-system-prompt", TEXT]);
-    assert!(same.to_keep.is_some() && same.to_queue.is_none());
-    assert_eq!(changed.arguments, ["--append-system-prompt", TEXT]);
-    assert!(changed.to_keep.is_none());
-    let queued = changed.to_queue.expect("queued");
+#[test]
+fn a_continued_claude_session_takes_a_changed_briefing_and_gets_nothing_typed() {
+    let case = case();
+
+    let changed = plan_changed_claude(&case, &[], false, |_| {});
+    let older = plan(&case, "claude", &[], false, Some(continuing(false)));
+
+    for start in [changed, older] {
+        assert_eq!(start.arguments[2..], ["--system-prompt-snapshot", "off"]);
+        assert_eq!(start.to_queue, None);
+        let kept = start.to_keep.expect("kept");
+        assert_eq!((kept.text.as_str(), kept.note), (TEXT, None));
+    }
+}
+
+#[test]
+fn a_claude_session_that_holds_a_typed_text_also_gets_a_changed_briefing_typed() {
+    let case = case();
+
+    let start = plan_changed_claude(&case, &[], true, |_| {});
+
+    assert_eq!(start.arguments[2..], ["--system-prompt-snapshot", "off"]);
+    assert_eq!(start.to_keep, None);
     assert_eq!(
-        (queued.text.as_str(), queued.way),
-        (TEXT, BriefingWay::Typed)
+        start.to_queue.expect("queued").reason.as_deref(),
+        Some("The session holds an earlier typed text of the office")
     );
-    assert_eq!(
-        queued.reason.as_deref(),
-        Some("The CLI keeps the instructions of its first start")
-    );
+}
+
+#[test]
+fn an_unchanged_briefing_keeps_that_the_session_holds_a_typed_text() {
+    let case = case();
+    let mut row = given_row(&case, TEXT, BriefingWay::Typed);
+    row.has_typed_text = true;
+    case.office.briefings.put_given(row);
+
+    let continued = plan(&case, "claude", &[], false, Some(continuing(true)));
+    let new = plan(&case, "claude", &[], false, None);
+
+    assert!(continued.to_keep.expect("kept").has_typed_text);
+    assert!(!new.to_keep.expect("kept").has_typed_text);
+}
+
+#[test]
+fn a_claude_without_the_snapshot_option_gets_a_changed_briefing_typed_and_says_why() {
+    let case = case();
+    let too_old = "claude did not answer version 2.1.257 or later, so a continued session keeps \
+                   the instructions of its first start";
+    let own = "The agent's command already says what a continued session does with its \
+               instructions";
+    let own_option = ["--system-prompt-snapshot", "on"];
+
+    for (user, takes, reason) in [(&[][..], false, too_old), (&own_option[..], true, own)] {
+        let changed = plan_changed_claude(&case, user, false, |facts| {
+            facts.takes_snapshot_option = takes;
+        });
+        let new = plan_with(&case, "claude", user, |facts| {
+            facts.takes_snapshot_option = takes;
+        });
+
+        assert_eq!(changed.arguments, ["--append-system-prompt", TEXT]);
+        assert_eq!(changed.to_keep, None);
+        let queued = changed.to_queue.expect("queued");
+        assert_eq!(
+            (queued.text.as_str(), queued.way),
+            (TEXT, BriefingWay::Typed)
+        );
+        assert_eq!(queued.reason.as_deref(), Some(reason));
+        assert_eq!(new.arguments, ["--append-system-prompt", TEXT]);
+        assert_eq!(new.to_queue, None);
+        assert_eq!(new.to_keep.expect("kept").reason.as_deref(), Some(reason));
+    }
 }
 
 #[test]
@@ -199,26 +275,32 @@ fn a_continued_codex_session_gets_the_option_again_and_a_changed_briefing_also_g
 }
 
 #[test]
-fn a_codex_that_refused_the_start_instructions_gets_the_briefing_through_the_queue() {
+fn a_cli_that_refused_the_start_instructions_gets_the_briefing_through_the_queue() {
     let case = case();
     given_before(&case, "an older text", BriefingWay::StartInstructions);
 
-    for continued in [None, Some(continuing(true))] {
-        let passed = plan(&case, "codex", &[], false, continued);
-        let refused = plan_with(&case, "codex", &[], |facts| {
-            facts.are_start_instructions_refused = true;
-            facts.continued = continued;
-        });
+    for (program, setting) in [
+        ("codex", "developer_instructions"),
+        ("claude", "append-system-prompt"),
+    ] {
+        for continued in [None, Some(continuing(true))] {
+            let passed = plan(&case, program, &[], false, continued);
+            let refused = plan_with(&case, program, &[], |facts| {
+                facts.are_start_instructions_refused = true;
+                facts.continued = continued;
+            });
 
-        assert!(passed.passes_codex_instructions(), "{continued:?}");
-        assert!(refused.arguments.is_empty(), "{continued:?}");
-        assert_eq!(refused.to_keep, None, "{continued:?}");
-        let queued = refused.to_queue.expect("queued");
-        assert_eq!(queued.way, BriefingWay::Typed);
-        assert_eq!(
-            queued.reason.as_deref(),
-            Some("codex did not accept the start instructions")
-        );
+            assert!(passed.setting_names.contains(&setting), "{program}");
+            assert!(refused.setting_names.is_empty(), "{program}");
+            assert!(refused.arguments.is_empty(), "{program}: {continued:?}");
+            assert_eq!(refused.to_keep, None, "{program}: {continued:?}");
+            let queued = refused.to_queue.expect("queued");
+            assert_eq!(queued.way, BriefingWay::Typed);
+            assert_eq!(
+                queued.reason,
+                Some(format!("{program} did not accept the start instructions"))
+            );
+        }
     }
 }
 

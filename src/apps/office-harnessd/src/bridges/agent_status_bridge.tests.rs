@@ -308,6 +308,7 @@ mod runs {
             ),
             program_status: Arc::new(Followed::default()),
             options_retry: None,
+            briefing_gifts: None,
         };
         (bridge, store, ends, records)
     }

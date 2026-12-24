@@ -79,12 +79,8 @@ async fn each_known_kind_gets_the_briefing_in_its_own_way_and_a_script_gets_none
             .expect("agent")
             .1;
         let arguments = arguments_of(office.records_path(), name).await;
-        let view = client
-            .ask("agent.briefing.get", json!({"agent_id": agent_id}))
-            .await["result"]
-            .clone();
+        let view = client.wait_for_given_briefing(agent_id).await;
         let text = view["text"].as_str().expect("text");
-        assert_eq!(view["state"], "briefed", "{name}: {view}");
         assert_eq!(view["way"], way, "{name}");
         assert!(
             text.starts_with(MEMBER_TEXT.trim_end())
@@ -100,6 +96,11 @@ async fn each_known_kind_gets_the_briefing_in_its_own_way_and_a_script_gets_none
             assert!(given.starts_with("developer_instructions=\""), "{given}");
             assert!(!given.contains('\n'), "the line breaks are escaped");
         } else {
+            assert_eq!(
+                arguments.contains(&"--system-prompt-snapshot".to_owned()),
+                name == "claude",
+                "{name}: {arguments:?}"
+            );
             assert_eq!(given, text, "{name}: one argument holds the whole text");
         }
         assert_eq!(
