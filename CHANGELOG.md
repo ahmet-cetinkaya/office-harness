@@ -4,7 +4,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-25
 
 This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
@@ -106,6 +106,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 
 - The first start gives every agent a new briefing. An agent whose briefing is typed or is its first prompt takes one turn for it, and so does every agent that continues its last session from the older build. Sometimes a second turn follows when the window reports the language later.
 - Restart the server once after the update. An OpenCode agent uses its own server from its next start.
+- A text of the office, such as a directive, now reaches an agent on Gemini CLI. An older build left it unsent at the input line.
 - The default system prompts and the CEO guide have new parts. An agent with a default text gets them with that briefing.
 - If you replaced or deleted a secret in an older build, check your personas, system prompts, and the CEO guide once for the old value.
 - The private files, `office.db` among them, are now in the folder `private/` of the data folder.
