@@ -73,3 +73,4 @@ The office pastes a text at the input line of an agent and presses Enter when th
 ## Clarifications
 
 - 2026-12-25: Which living requirements promise that input goes to the CLI at once? 0012/PB-5, 0018/PB-5, 0025/PB-3, and 0091/PB-3. They get the exception of FR-001, with its limit of time. 0001/FR-017 says which keys go to the CLI and not when, and 0007/PB-1 speaks of the hold switch, so both stay. This amendment changes no behavior.
+- 2026-12-25: `gemini` did not send a text of the office, also before this change (6 of 6): it takes an Enter within 40 ms after a paste for a line break. The pause before the Enter under Terms repairs it.
