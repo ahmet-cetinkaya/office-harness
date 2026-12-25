@@ -1097,7 +1097,7 @@ async fn the_answer_of_a_dismissed_item_still_waits_and_its_result_changes_no_la
 }
 
 #[tokio::test]
-async fn a_terminal_open_removes_an_item_whose_answer_waits_and_the_answer_still_waits() {
+async fn a_terminal_open_keeps_a_question_whose_answer_waits() {
     let mut world = World::open(AgentStatus::Working).await;
     world.answer(ANSWER_TEXT).await;
 
@@ -1107,7 +1107,8 @@ async fn a_terminal_open_removes_an_item_whose_answer_waits_and_the_answer_still
         .await;
 
     assert_eq!(read["ok"], true, "{read}");
-    assert_eq!(world.item(), None);
+    let item = world.item().expect("an open answers no question");
+    assert!(item.answer.is_some(), "{item:?}");
     assert_eq!(world.waiting(), 1);
     world.stop().await;
 }

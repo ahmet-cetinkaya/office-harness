@@ -24,6 +24,7 @@ use hierarchy_infrastructure::persistence::migrations::{
     LEDGER_TABLE as HIERARCHY_LEDGER_TABLE, SCRIPTS as HIERARCHY_SCRIPTS,
 };
 use kernel::TextRedactor;
+use notification_application::commands::needs_you::NeedsYouClearReason;
 use notification_infrastructure::persistence::{
     LEDGER_TABLE as NOTIFICATION_LEDGER_TABLE, SCRIPTS as NOTIFICATION_SCRIPTS,
 };
@@ -50,8 +51,8 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
-    DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge, NotificationBridge,
-    ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge, SessionConfinement,
+    DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge, NotificationBridge, PersonInput,
+    PersonLine, ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge, SessionConfinement,
     StatusHookFiles, StatusHookLaunch, StoredTextsBridge, SystemClock, helper_launch,
     status_options_offer,
 };
@@ -298,6 +299,7 @@ pub fn start_with(
     needs_you_bridge.forget_deleted_agents();
     prune_decided_confirmations(&notification.confirmations, log);
     needs_you_bridge.connect_confirmations(notification.confirmations.clone());
+    clear_questions_at_person_lines(&terminal.person_input, needs_you_bridge.clone());
     let notification_bridge = NotificationBridge::new(
         notification.create.clone(),
         Arc::clone(&agent_bridge_store),
@@ -482,6 +484,18 @@ fn host_name() -> String {
     } else {
         name
     }
+}
+
+/// A message that the person sends to an agent in its terminal answers the
+/// question that the agent's item holds (0008/FR-004).
+fn clear_questions_at_person_lines(person_input: &PersonInput, needs_you: NeedsYouBridge) {
+    person_input.set_person_line_listener(Box::new(move |agent_id, line| {
+        let reason = match line {
+            PersonLine::Own => NeedsYouClearReason::MessageSent,
+            PersonLine::OfOffice => NeedsYouClearReason::OfficeTextSent,
+        };
+        needs_you.clear(agent_id, reason);
+    }));
 }
 
 /// How long a decided confirmation item stays readable for its asker's

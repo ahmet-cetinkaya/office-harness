@@ -159,7 +159,7 @@ pub use pending_retries::{
     OFFICE_ONLY_RETRY, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
     RefusedOption, SpawnedRun,
 };
-pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
+pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput, PersonLine};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
 pub use place_change_bridges::{PlaceChangeJournalBridge, ProjectsBridge, TempAgentsBridge};
