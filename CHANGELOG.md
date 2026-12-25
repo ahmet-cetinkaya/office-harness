@@ -45,6 +45,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - A question of an agent stays in Needs you until you answer it.
 - A report with several lines shows its lines in Needs you.
 - Directives from you or from a parent agent to a running agent. The office types them only when no question shows on the screen and no text of yours waits at the input line. You can see, withdraw, and edit waiting directives, and they survive a restart.
+- What you type while the office sends a text to an agent waits a moment and goes as its own message.
 - Reports from agents to you or to their parent, and a task line on each agent row that shows the last task it was given. Each task goes into its own CLI session.
 - Rename the current session of an agent in its session list. CEO and team lead agents can rename the sessions of the agents below them, also while those work, unless you chose the name. Claude Code, Codex, OpenCode, and Pi show the new name in their own session lists. Claude Code tells its model when a name comes from you; a future version could say so for a name from an agent too.
 - When you rename the session of a Claude Code agent, Claude Code gets the name as soon as the agent is free, and the line of the session says when a name comes.
