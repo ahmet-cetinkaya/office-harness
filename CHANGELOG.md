@@ -50,7 +50,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - When you rename the session of a Claude Code agent, Claude Code gets the name as soon as the agent is free, and the line of the session says when a name comes.
 - A CEO or team lead agent can run its part of the office: it creates and moves agents and teams, and asks you in Needs you before it archives, deletes, or grants anything or changes the folder of a project. One switch turns this off.
 - The action record names the agent that moved an agent or a team, not you.
-- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing.
+- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing, except `gemini`, which the office knows.
 - When a persona, a lead, or a team changes, a running agent gets a short note with only what changed, not its whole briefing again.
 - A continued Claude Code session takes a changed briefing without a typed message (Claude Code 2.1.257 or newer).
 - A Pi agent gets its briefing without a typed message (Pi 1.10.0 or newer).
@@ -96,13 +96,13 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are off, and you turn them on again if you want them.
 - On Linux, a file from another program cannot be dropped on a task, and a file copied in a file manager cannot be pasted. Use Attach instead. A copied picture can be pasted into the description or a comment.
 - A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
-- OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore types its texts after the start. A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
+- OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore never uses that prompt: it types its texts after the start, and the briefing comes from a file (OpenCode 2.5.1 or newer). A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
 ### If you used a build from source before
 
-- The first start gives every agent a new briefing. An agent whose briefing is typed takes one turn for it, and sometimes a second one when the window reports the language later.
+- The first start gives every agent a new briefing. An agent whose briefing is typed or is its first prompt takes one turn for it, and so does every agent that continues its last session from the older build. Sometimes a second turn follows when the window reports the language later.
 - Restart the server once after the update. An OpenCode agent uses its own server from its next start.
-- Each running CEO and team lead with a default system prompt gets one briefing update about renaming sessions, which takes one turn.
+- The default system prompts and the CEO guide have new parts. An agent with a default text gets them with that briefing.
 - If you replaced or deleted a secret in an older build, check your personas, system prompts, and the CEO guide once for the old value.
 - The private files, `office.db` among them, are now in the folder `private/` of the data folder.
