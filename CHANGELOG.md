@@ -4,7 +4,9 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-There is no release yet. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
+## [0.1.0] - 2026-12-25
+
+This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
 ### Added
 
@@ -13,6 +15,10 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - A background server that runs your agents in their own terminals and keeps them running while the desktop app is closed. The server can start at login.
 - A desktop app for Linux, macOS, and Windows that shows every agent with its status and attaches to the live terminal of any agent, with copy, paste, text-edit keys, and your own font, text size, line height, and cursor shape.
 - Presets for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi, and a custom command for any other CLI. A check before each start tells you when Claude Code or Codex is not signed in.
+- The form of an agent says when its program is a plain shell, which runs each message as a command.
+- An agent on Gemini CLI whose Google account is no longer served ends as not signed in and shows the message of the CLI.
+- An agent whose persona or briefing holds the sign-in words of its CLI is not ended as "not signed in".
+- An agent program that leaves a helper process running does not block the start of agents.
 - A Model and a Thinking level field in every form that sets the command of an agent or a template, for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi. The Model list shows what the installed CLI offers, or, for Claude Code, the names that the app knows and those that your office uses. A pick writes the option into the command, so each start uses it. OpenCode has no such option in its interactive program, so the office passes the model in another way: an older version of office-harness cannot start an OpenCode agent whose command has `--model`, until you take the option out in its settings tab.
 - An exact status for Claude Code and Codex agents, read from the status hooks of the CLI when you turn on the status hook setting. When a Codex agent cannot use the hooks, its details show the reason. For other CLIs the office reads the status from the terminal.
 - An OpenCode agent works on a server of its own, inside its session. This needs OpenCode 2.2.5 or newer.
@@ -35,14 +41,25 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 #### Working with your agents
 
 - A "Needs you" list for agents that wait for input, ask for permission, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
+- An agent can explain a question or a request in Needs you with a Markdown or HTML document, and offer up to four short answers to pick from. Needs you shows the list and the chosen item on one screen, grouped by project, with filters, and shows a document over the whole window when you want to read it. The document is drawn without scripts and without network.
+- A question of an agent stays in Needs you until you answer it.
+- A report with several lines shows its lines in Needs you.
 - Directives from you or from a parent agent to a running agent. The office types them only when no question shows on the screen and no text of yours waits at the input line. You can see, withdraw, and edit waiting directives, and they survive a restart.
+- What you type while the office sends a text to an agent waits a moment and goes as its own message.
 - Reports from agents to you or to their parent, and a task line on each agent row that shows the last task it was given. Each task goes into its own CLI session.
-- Rename the current session of an agent in its session list. CEO and team lead agents can rename the sessions of the agents below them, also while those work, unless you chose the name. Claude Code, Codex, OpenCode, and Pi show the new name in their own session lists. A future version of Claude Code could tell its model that the name came from you.
+- Rename the current session of an agent in its session list. CEO and team lead agents can rename the sessions of the agents below them, also while those work, unless you chose the name. Claude Code, Codex, OpenCode, and Pi show the new name in their own session lists. Claude Code tells its model when a name comes from you; a future version could say so for a name from an agent too.
+- When you rename the session of a Claude Code agent, Claude Code gets the name as soon as the agent is free, and the line of the session says when a name comes.
 - A CEO or team lead agent can run its part of the office: it creates and moves agents and teams, and asks you in Needs you before it archives, deletes, or grants anything or changes the folder of a project. One switch turns this off.
-- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A Pi agent and a custom command get no briefing.
+- The action record names the agent that moved an agent or a team, not you.
+- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing, except `gemini`, which the office knows.
+- When a persona, a lead, or a team changes, a running agent gets a short note with only what changed, not its whole briefing again.
+- A continued Claude Code session takes a changed briefing without a typed message (Claude Code 2.1.257 or newer).
+- A Pi agent gets its briefing without a typed message (Pi 1.10.0 or newer).
+- An OpenCode agent gets its briefing without a typed message (OpenCode 2.5.1 or newer).
 - A system prompt for each agent, the first text of its briefing, with a default for the team lead and member roles and an office guide for the CEO. Change it for one agent after you turn on Expert mode, change the guide of every CEO in the "CEO guide" card of Settings, and restore the default at any time.
 - A language for the talk with your agents: the language of your system, or one of 30 languages that you pick in the "Agent language" card of Settings.
 - A task board for you and for CEO and team lead agents. Each card opens in a panel beside the board, or as a full page in a small window, with a formatted body that you write in place, comments in which you can mention agents, its activity, and attached files, and the board works from the keyboard. An agent adds files from the folder that it works in and gets copies there, and git does not list the copies.
+- When your system does not hand a dropped or pasted file to the app, the description and the comments of a task say so and point to Attach.
 - A read-only browser for the files, changes, and history of an agent, beside its terminal, with a comparison of its branch with the base and live file previews. Select lines of a file or a change, add notes, and send them to the agent in one message.
 - Git worktree isolation, so that agents of one repository do not change the same files.
 - Open the folder of a project in your code editor, and pick folders with the system folder dialog.
@@ -52,6 +69,7 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Hold the whole office or one agent, limits for how fast an agent acts, and an automatic hold for an agent that keeps hitting a limit.
 - Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores: a persona, a system prompt, or the CEO guide keeps `[secret NAME]` in place of the value.
 - The server accepts only local clients that hold the office token, and it keeps its files readable by your user only. On Linux systems that allow it, agent sessions, and the programs that the office starts for an agent, cannot read the private files of the office directly; the Office token card in Settings shows the state.
+- The office takes back the access of an agent as soon as it is stopped.
 - The app never writes the configuration files of the CLIs that it runs.
 - On Windows, a link or a mapped drive in a path that an agent chooses does not make the server contact another computer.
 
@@ -60,11 +78,14 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - Light and dark themes, and 14 color palettes for the window and the app icon.
 - Shortcuts that you can change in Settings, and a switcher to find an agent by name.
 - View tabs that you reorder by drag or with Ctrl+Shift+Left and Right (Cmd+Shift on macOS) and close with a middle click. Their order stays after a restart.
+- A dialog stays in its place when you scroll past the end of a long form.
+- On macOS, Cmd+Q asks before unsaved text of a card is lost.
 - Screen reader support and keyboard access across the app.
 - An About view with an update check. It tells you about a newer release and installs nothing.
 - A report button on each error. It shows you the text of a GitHub issue first, and nothing is sent until you choose.
 - A "Support the project" link, which opens https://ahmetcetinkaya.me/donate/ in your browser.
-- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
+- Linux installers (`.deb` and AppImage, for glibc 2.39 or later), a macOS image for Apple silicon, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
+- From the AppImage, links, PDF files, and the code editor open in the programs of your system.
 
 ### Known limits
 
@@ -73,13 +94,22 @@ There is no release yet. office-harness is a self-hosted control room for AI age
 - The installers are not signed, so macOS and Windows warn you when you open them.
 - On macOS, on Windows, and on a Linux system that does not allow user namespaces, agent sessions can read the private files of the office. On Ubuntu 23.10 and later, use the `.deb` package: with the AppImage the sessions can read them.
 - On Linux, this hiding is no sandbox: an agent session can still reach the private files in other ways, for example through a program that it asks a user service to start (see [Private files and agent sessions](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#private-files-and-agent-sessions)).
-- The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are on again.
+- The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are off, and you turn them on again if you want them.
+- On Linux, a file from another program cannot be dropped on a task, and a file copied in a file manager cannot be pasted. Use Attach instead. A file dropped on a title while you change it writes its path there. A copied picture can be pasted into the description or a comment.
+- On Linux, a click on a notification opens the agent in the app, but does not bring the window to the front. Switch to the window yourself.
+- On Linux, Attach opens the file dialog of GTK, not that of your desktop.
+- A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
+- OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore never uses that prompt: it types its texts after the start, and the briefing comes from a file (OpenCode 2.5.1 or newer). A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
+- Codex can take your Enter for a line break when it stands still for a moment while you type. Your line then stays at the input line; press Enter once more to send it.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
 ### If you used a build from source before
 
-- The first start gives every agent a new briefing. An agent whose briefing is typed takes one turn for it, and sometimes a second one when the window reports the language later.
+- The first start gives every agent a new briefing. An agent whose briefing is typed or is its first prompt takes one turn for it, and so does every agent that continues its last session from the older build. Sometimes a second turn follows when the window reports the language later.
 - Restart the server once after the update. An OpenCode agent uses its own server from its next start.
-- Each running CEO and team lead with a default system prompt gets one briefing update about renaming sessions, which takes one turn.
+- A text of the office, such as a directive, now reaches an agent on Gemini CLI. An older build left it unsent at the input line.
+- A signed-in Antigravity CLI now starts. An older build ended most of its starts as not signed in.
+- Each agent now gets a text of the office without waiting for the texts of other agents.
+- The default system prompts and the CEO guide have new parts. An agent with a default text gets them with that briefing.
 - If you replaced or deleted a secret in an older build, check your personas, system prompts, and the CEO guide once for the old value.
 - The private files, `office.db` among them, are now in the folder `private/` of the data folder.

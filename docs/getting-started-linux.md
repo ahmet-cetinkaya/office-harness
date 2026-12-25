@@ -60,14 +60,15 @@ To update later:
 
 Notes for NixOS:
 
-- Do not build an AppImage on NixOS. The AppImage tool (`linuxdeploy`) does not run there, and the build fails at the bundle step. The CI installers (deb and AppImage) expect the libraries of other distributions.
+- Do not build an AppImage on NixOS. The AppImage tool (`linuxdeploy`) does not run there, and the build fails at the bundle step. The installers of a release (deb and AppImage) expect the libraries of other distributions.
 - The folder picker of the app needs the GTK settings schemas. A NixOS desktop with GNOME or another GTK desktop has them. Without them, type the folder path instead.
 
 ### B. Debian, Ubuntu, and other apt systems
 
-1. Open the Actions tab of the repository on GitHub and run the `release` workflow.
-2. When the run ends, download the artifact `installers-ubuntu-latest` and unzip it.
-3. Install the package:
+The package needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system `apt` can install the package, but the app does not start; build from source there (see [Install](install.md#build-the-linux-installers-yourself)).
+
+1. Download the `.deb` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
+2. Install the package:
 
    ```sh
    sudo apt install ./office-harness_0.1.0_amd64.deb
@@ -77,7 +78,9 @@ The package puts `office-harness-desktop` and `office-harnessd` in `/usr/bin` an
 
 ### C. Other distributions (AppImage)
 
-1. Get the `installers-ubuntu-latest` artifact as in B.
+The AppImage needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system, build from source (see [Install](install.md#build-the-linux-installers-yourself)).
+
+1. Download the `.AppImage` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
 2. Make the AppImage executable and start it:
 
    ```sh
