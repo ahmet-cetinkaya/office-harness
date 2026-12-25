@@ -98,6 +98,8 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - On Linux, a file from another program cannot be dropped on a task, and a file copied in a file manager cannot be pasted. Use Attach instead. A file dropped on a title while you change it writes its path there. A copied picture can be pasted into the description or a comment.
 - A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
 - OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore never uses that prompt: it types its texts after the start, and the briefing comes from a file (OpenCode 2.5.1 or newer). A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
+- Codex can take your Enter for a line break when it stands still for a moment while you type. Your line then stays at the input line; press Enter once more to send it.
+- Antigravity CLI: the start with a briefing works, but a text that the office types later, such as a directive, was not tried with the real program.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
 ### If you used a build from source before
