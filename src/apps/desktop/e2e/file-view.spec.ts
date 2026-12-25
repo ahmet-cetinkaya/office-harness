@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
@@ -14,6 +13,7 @@ import {
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { applyAppPolicy } from "./support/app-policy";
 import { openFilesAction, openView } from "./support/navigation";
 import { agentTreeRow } from "./support/window-fixtures";
 
@@ -659,31 +659,8 @@ test.describe("reflow", () => {
   });
 });
 
-/** The content policy of the packaged app, which its webview applies to every page. */
-const APP_POLICY = (
-  JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as {
-    app: { security: { csp: string } };
-  }
-).app.security.csp;
 const LIVE_LIMIT_MS = 4_000;
 const QUIET_MS = 3_000;
-
-/** Serves the app with the policy of the packaged app, as its webview does. */
-async function applyAppPolicy(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === "/" || url.pathname === "/index.html",
-    async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        headers: {
-          ...response.headers(),
-          "content-security-policy": APP_POLICY,
-        },
-      });
-    },
-  );
-}
 
 async function readCount(page: Page, path: string): Promise<number> {
   const reads = await sentFields(page, "agent.files.read");
@@ -877,6 +854,31 @@ test.describe("file tabs (0039)", () => {
     await expect(frame.locator("link, iframe")).toHaveCount(0);
   });
 
+  test("gives no link of an html file its address back by an animation or a formula (0039/FR-006)", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await page.evaluate(() =>
+      window.__mockCore.writeFile(
+        "hostile.html",
+        '<svg><a id="set"><set attributeName="href" to="https://a.test/"/><text y="20">Set</text></a>' +
+          '<a id="animate"><animate attributeName="href" values="https://a.test/;https://b.test/" dur="1s" repeatCount="indefinite"/><text y="40">Animate</text></a></svg>' +
+          '<math href="https://a.test/"><mi href="https://a.test/">x</mi></math>',
+      ),
+    );
+    await openTreeItem(page, "hostile.html");
+    const frame = page.frameLocator('iframe[title="Preview of hostile.html"]');
+    await expect(frame.getByText("Set")).toBeVisible();
+
+    for (const id of ["set", "animate"]) {
+      const addressInUse = await frame
+        .locator(`#${id}`)
+        .evaluate((link) => (link as unknown as SVGAElement).href.animVal);
+      expect(addressInUse).toBe("about:blank");
+    }
+    await expect(frame.locator("math[href], math [href]")).toHaveCount(0);
+  });
+
   test("draws no graphic filter of an html file and keeps its other styles", async ({
     page,
   }) => {
@@ -885,7 +887,8 @@ test.describe("file tabs (0039)", () => {
       window.__mockCore.writeFile(
         "hostile.html",
         "<style>@layer own{p{filter:blur(1px)!important}}" +
-          "p{filter:blur(1px)!important;backdrop-filter:blur(1px);box-shadow:0 0 4px red}</style>" +
+          "p{filter:blur(1px)!important;backdrop-filter:blur(1px);box-shadow:0 0 4px red}" +
+          "p::before{content:'+';filter:blur(1px)!important}</style>" +
           '<p>By a sheet</p><div style="filter:blur(1px)">By an attribute</div>' +
           '<svg><filter id="f"></filter><g filter="url(#f)"><text y="20">In a drawing</text></g></svg>' +
           '<section><template shadowrootmode="open"><p>In a shadow root</p></template></section>',
@@ -898,6 +901,11 @@ test.describe("file tabs (0039)", () => {
     await expect(paragraph).toHaveCSS("filter", "none");
     await expect(paragraph).toHaveCSS("backdrop-filter", "none");
     await expect(paragraph).not.toHaveCSS("box-shadow", "none");
+    expect(
+      await paragraph.evaluate(
+        (element) => getComputedStyle(element, "::before").filter,
+      ),
+    ).toBe("none");
     // Playwright looks into a shadow root, so its text would be found.
     await expect(frame.getByText("In a shadow root")).toHaveCount(0);
     for (const element of [
@@ -907,6 +915,34 @@ test.describe("file tabs (0039)", () => {
       await expect(element).toHaveCSS("filter", "none");
     }
   });
+
+  for (const [box, element] of [
+    ["::details-content", "<details open><summary>s</summary>text</details>"],
+    ["::file-selector-button", '<input type="file">'],
+  ]) {
+    test(`draws no graphic filter in ${box} of an html file`, async ({
+      page,
+    }) => {
+      await openFileView(page);
+      await page.evaluate(
+        ([box, element]) =>
+          window.__mockCore.writeFile(
+            "hostile.html",
+            `<style>${box}{filter:opacity(0)!important;background:red!important}</style>${element}`,
+          ),
+        [box, element],
+      );
+      await openTreeItem(page, "hostile.html");
+
+      const frame = page.frameLocator(
+        'iframe[title="Preview of hostile.html"]',
+      );
+      const filterOfBox = await frame
+        .locator("details,input")
+        .evaluate((element, box) => getComputedStyle(element, box).filter, box);
+      expect(filterOfBox).toBe("none");
+    });
+  }
 
   for (const name of ["hostile.html", "doc.md"]) {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({

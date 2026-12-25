@@ -20,6 +20,12 @@ import {
   agentTreeRow,
   SECOND_MS,
 } from "./support/window-fixtures";
+import {
+  arrived,
+  listItem,
+  needsYouDetail,
+  needsYouList,
+} from "./support/needs-you";
 
 const ADA_ID = "agent-ada";
 const BO_ID = "agent-bo";
@@ -69,18 +75,12 @@ async function openNeedsYou(page: Page, office: OfficeSeed): Promise<void> {
   await openView(page, /^Needs you/);
 }
 
-function section(page: Page): Locator {
-  return page
-    .getByRole("region", { name: /^Needs you/ })
-    .filter({ has: page.getByRole("heading", { level: 1 }) });
-}
-
 function heading(page: Page): Locator {
-  return section(page).getByRole("heading", { name: /^Needs you/ });
+  return needsYouList(page).getByRole("heading", { name: /^Needs you/ });
 }
 
 function button(page: Page, name: string): Locator {
-  return section(page).getByRole("button", { name });
+  return needsYouDetail(page).getByRole("button", { name, exact: true });
 }
 
 test("focus moves to the heading when the item that holds it goes by itself", async ({
@@ -89,11 +89,11 @@ test("focus moves to the heading when the item that holds it goes by itself", as
   await openNeedsYou(page, {
     needsYou: [item(ADA_ID, "waiting_for_input"), item(BO_ID, "bell")],
   });
-  await button(page, "Dismiss Ada").focus();
+  await listItem(page, "Ada").focus();
 
   await page.evaluate((id) => window.__mockCore.answers.submit(id), ADA_ID);
 
-  await expect(button(page, "Dismiss Ada")).toHaveCount(0);
+  await expect(listItem(page, "Ada")).toHaveCount(0);
   await expect(heading(page)).toBeFocused();
 });
 
@@ -101,14 +101,14 @@ test("focus moves to the heading when a request that holds it goes by itself", a
   page,
 }) => {
   await openNeedsYou(page, { confirmations: [ownChange()] });
-  await button(page, "Accept the request of Ada").focus();
+  await listItem(page, "Ada").focus();
 
   await page.evaluate(
     (id) => window.__mockCore.confirmations.remove(id),
     ITEM_ID,
   );
 
-  await expect(button(page, "Accept the request of Ada")).toHaveCount(0);
+  await expect(listItem(page, "Ada")).toHaveCount(0);
   await expect(heading(page)).toBeFocused();
 });
 
@@ -116,12 +116,12 @@ test("focus stays when another item goes", async ({ page }) => {
   await openNeedsYou(page, {
     needsYou: [item(ADA_ID, "waiting_for_input"), item(BO_ID, "bell")],
   });
-  await button(page, "Dismiss Bo").focus();
+  await listItem(page, "Bo").focus();
 
   await page.evaluate((id) => window.__mockCore.answers.submit(id), ADA_ID);
 
-  await expect(button(page, "Dismiss Ada")).toHaveCount(0);
-  await expect(button(page, "Dismiss Bo")).toBeFocused();
+  await expect(listItem(page, "Ada")).toHaveCount(0);
+  await expect(listItem(page, "Bo")).toBeFocused();
 });
 
 test("focus moves to the heading when the event changes and the answer field goes", async ({
@@ -129,15 +129,17 @@ test("focus moves to the heading when the event changes and the answer field goe
 }) => {
   await openNeedsYou(page, { needsYou: [item(ADA_ID, "waiting_for_input")] });
   await button(page, "Answer Ada").click();
-  await expect(section(page).getByRole("textbox")).toBeFocused();
+  await expect(needsYouDetail(page).getByRole("textbox")).toBeFocused();
 
   await page.evaluate(
     (id) => window.__mockCore.attention(id, "failed", "exit"),
     ADA_ID,
   );
 
-  await expect(section(page).getByRole("textbox")).toHaveCount(0);
-  await expect(heading(page)).toBeFocused();
+  await expect(needsYouDetail(page).getByRole("textbox")).toHaveCount(0);
+  await expect(
+    needsYouDetail(page).locator("[data-detail-heading]"),
+  ).toBeFocused();
 });
 
 test("Escape in the answer field puts focus back on Answer", async ({
@@ -145,7 +147,7 @@ test("Escape in the answer field puts focus back on Answer", async ({
 }) => {
   await openNeedsYou(page, { needsYou: [item(ADA_ID, "waiting_for_input")] });
   await button(page, "Answer Ada").click();
-  await expect(section(page).getByRole("textbox")).toBeFocused();
+  await expect(needsYouDetail(page).getByRole("textbox")).toBeFocused();
 
   await page.keyboard.press("Escape");
 
@@ -155,12 +157,12 @@ test("Escape in the answer field puts focus back on Answer", async ({
 test("a refused Send with the button keeps focus on it", async ({ page }) => {
   await openNeedsYou(page, { needsYou: [item(ADA_ID, "waiting_for_input")] });
   await button(page, "Answer Ada").click();
-  await section(page).getByRole("textbox").fill("   ");
+  await needsYouDetail(page).getByRole("textbox").fill("   ");
   await button(page, "Send").focus();
 
   await page.keyboard.press("Enter");
 
-  await expect(section(page).getByRole("alert")).toBeVisible();
+  await expect(needsYouDetail(page).getByRole("alert")).toBeVisible();
   await expect(button(page, "Send")).toBeFocused();
 });
 
@@ -192,8 +194,11 @@ test("an accepted own change shows in the open Settings tab", async ({
   await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Settings");
   await openView(page, /^Needs you/);
+  await arrived(page);
 
   await button(page, "Accept the request of Ada").click();
+  await expect(needsYouList(page)).toContainText("No agent needs you");
+  await openView(page, "Organization");
 
   await expect(
     agentRegion(page).getByRole("region", { name: "Pending change" }),
@@ -232,7 +237,7 @@ test("the count that is spoken holds the requests of agents too", async ({
 
   await expect(
     page.locator("p.sr-only[aria-live='polite']:not([role='status'])"),
-  ).toHaveText("Needs you: 2 agents");
+  ).toHaveText("Needs you: 2 items");
 });
 
 test("the jump does not say that nothing waits while a request waits", async ({

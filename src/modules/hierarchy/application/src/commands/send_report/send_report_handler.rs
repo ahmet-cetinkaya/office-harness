@@ -7,7 +7,7 @@ use hierarchy_domain::{
     report_receiver, report_record_text, validate_report_choices, validate_report_text,
     visible_text,
 };
-use kernel::AgentId;
+use kernel::{AgentId, visible_lines};
 
 use crate::commands::hold::{HoldService, ReportSlot};
 use crate::commands::send_directive::{
@@ -25,6 +25,8 @@ pub const FOR_PERSON_ONLY: &str = "a document and choices go only with a report 
 /// the temp.
 pub const NOT_WITH_THE_END: &str =
     "a done report ends a temp; send the document with an info report first";
+
+const WINDOWS_LINE_BREAK: &str = "\r\n";
 
 /// One report as the sender sent it: the text is the raw text, before its
 /// visible form.
@@ -128,17 +130,20 @@ impl SendReportHandler {
         if let Err(error) = self.check_attached(report, parent) {
             return Err(self.refused(report, parent, error));
         }
-        let text = visible_text(&report.text);
         match parent {
-            None => self.send_to_person(report, &text, &snapshot.rows),
-            Some(parent) => self.send_to_parent(report, parent, &text, &snapshot.rows),
+            None => self.send_to_person(report, &snapshot.rows),
+            Some(parent) => {
+                let text = visible_text(&report.text);
+                self.send_to_parent(report, parent, &text, &snapshot.rows)
+            }
         }
     }
 
+    /// The person reads the report in its lines; the record keeps it in one
+    /// (0015/FR-003).
     fn send_to_person(
         &self,
         report: &Report,
-        text: &str,
         rows: &[TreeRow],
     ) -> Result<ReportDelivery, HierarchyApplicationError> {
         let slot = self.pass_holds(report, rows)?;
@@ -147,7 +152,7 @@ impl SendReportHandler {
             .deliver(&PersonReport {
                 sender: report.sender,
                 kind: report.kind,
-                text,
+                text: &visible_lines(&report.text.replace(WINDOWS_LINE_BREAK, "\n")),
                 choices: &report.choices,
                 document: report.document.as_deref(),
             })
@@ -164,7 +169,12 @@ impl SendReportHandler {
         self.journal.accepted(
             report.sender,
             report.sender,
-            &person_report_record_text(report.kind, text, &delivered.choices, mark.as_ref()),
+            &person_report_record_text(
+                report.kind,
+                &visible_text(&report.text),
+                &delivered.choices,
+                mark.as_ref(),
+            ),
         );
         Ok(ReportDelivery::NeedsYou(delivered.document))
     }

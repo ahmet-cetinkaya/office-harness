@@ -55,12 +55,7 @@ impl SendDirectiveHandler {
     /// Withdraws the name command that waits for `target`, for example
     /// because the person cleared the name, and says whether one waited.
     pub fn withdraw_rename(&self, target: AgentId, reason: &str) -> bool {
-        let waiting = self
-            .queue
-            .waiting_of(target)
-            .into_iter()
-            .find(|entry| entry.origin.rename().is_some());
-        let Some(entry) = waiting else {
+        let Some(entry) = self.waiting_rename(target) else {
             return false;
         };
         let removed = self.queue.remove_by_office(target, entry.entry_id);
@@ -68,6 +63,21 @@ impl SendDirectiveHandler {
             self.withdrawn_kept(removed, reason);
         }
         removed.is_some()
+    }
+
+    /// True while the name command of the session `run_id` waits for `target`.
+    #[must_use]
+    pub fn has_waiting_rename(&self, target: AgentId, run_id: &str) -> bool {
+        self.waiting_rename(target)
+            .and_then(|entry| entry.origin.rename().map(|rename| rename.run_id == run_id))
+            .unwrap_or(false)
+    }
+
+    fn waiting_rename(&self, target: AgentId) -> Option<WaitingDirective> {
+        self.queue
+            .waiting_of(target)
+            .into_iter()
+            .find(|entry| entry.origin.rename().is_some())
     }
 
     /// Types the name command at the head. The claim ends only when the host
@@ -96,11 +106,13 @@ impl SendDirectiveHandler {
             }
         };
         self.queue.finish(target, self.clock.steady_now());
-        if let NameCommandEnd::NotGiven(reason) = &end {
+        commands.ended(head, end.clone());
+        // After the host settled it: a client that reads the sessions on this
+        // record sees when the CLI gets the name now (0109).
+        if let NameCommandEnd::NotGiven(reason) = end {
             self.journal
-                .record_kept(head, KeptChange::NameNotGiven(reason.clone()));
+                .record_kept(head, KeptChange::NameNotGiven(reason));
         }
-        commands.ended(head, end);
         self.queue.typed_settled(target, head.entry_id);
     }
 
@@ -130,7 +142,7 @@ impl SendDirectiveHandler {
     /// CLI its name. Any other entry has nothing to tell.
     pub(super) fn name_command_ended(&self, entry: &WaitingDirective, reason: &str) {
         if let (Some(_), Some(commands)) = (entry.origin.rename(), &self.name_commands) {
-            commands.ended(entry, NameCommandEnd::NotGiven(reason.to_owned()));
+            commands.ended(entry, NameCommandEnd::Withdrawn(reason.to_owned()));
         }
     }
 }

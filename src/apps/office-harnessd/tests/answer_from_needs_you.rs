@@ -908,7 +908,8 @@ async fn twenty_answers_wait_while_a_question_shows_and_are_typed_after_it() {
         // holds, and the quiet period after the redraw is one of them.
         let conditions_hold_at = Instant::now() + Duration::from_millis(QUIET_PERIOD_MS);
         let typed = fleet.wait_for_typed_line(&member).await;
-        assert!(conditions_hold_at.elapsed() < WITHIN, "{}", member.name);
+        let waited = conditions_hold_at.elapsed();
+        assert!(waited < WITHIN, "{} got it after {waited:?}", member.name);
         assert_heading(&typed, "question", REPORT_TEXT, ANSWER_TEXT);
         let early = fs::read(fleet.file_of(&member, "early")).expect("early read");
         assert!(

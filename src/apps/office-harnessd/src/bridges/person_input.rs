@@ -26,6 +26,20 @@ pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
 /// agent's terminal.
 pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 
+/// A line that a person sent to an agent in its terminal, apart from an answer
+/// key at a question of the screen, a command of the program, and a line whose
+/// text no key showed, such as a choice in a menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonLine {
+    /// The person typed it.
+    Own,
+    /// The office typed it without Enter, and the person pressed Enter.
+    OfOffice,
+}
+
+/// Told of each `PersonLine`.
+pub type PersonLineListener = Box<dyn Fn(AgentId, PersonLine) + Send + Sync>;
+
 /// Tells what the screen of an agent says of its questions now, or `None`
 /// when its terminal does not run.
 pub type ScreenQuestionReader = Box<dyn Fn(AgentId) -> Option<ScreenQuestion> + Send + Sync>;
@@ -153,6 +167,7 @@ pub struct PersonInput {
     waits: WaitTracker,
     typing_pause: Arc<OnceLock<Duration>>,
     line_listener: Arc<OnceLock<LineListener>>,
+    person_line_listener: Arc<OnceLock<PersonLineListener>>,
     /// Told when a person types, for the question hold of a Pi run (0053 D9).
     hooks: Option<HookSessions>,
     /// Reads the question on an agent's screen (0094).
@@ -210,6 +225,12 @@ impl PersonInput {
     /// counts, and later calls change nothing.
     pub fn set_line_listener(&self, listener: LineListener) {
         let _ = self.line_listener.set(listener);
+    }
+
+    /// Sets the listener of the person's lines for every clone. Only the first
+    /// call counts, and later calls change nothing.
+    pub fn set_person_line_listener(&self, listener: PersonLineListener) {
+        let _ = self.person_line_listener.set(listener);
     }
 
     /// Called before the line reaches the CLI, so that a listener that looks
@@ -344,7 +365,7 @@ impl PersonInput {
         let question = typed_by_person
             .then(|| self.open_question(agent_id))
             .flatten();
-        let sends_a_line = {
+        let (sends_a_line, person_line) = {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
@@ -356,10 +377,15 @@ impl PersonInput {
                 terminal.last_person_typing = Some(at);
                 terminal.pending_office_text = None;
             }
+            let is_answer_key = question.is_some();
             match terminal.read_input(&keys, question) {
-                SentLine::WithText => true,
-                SentLine::Empty => office_text_waited,
-                SentLine::Nothing => false,
+                SentLine::WithText => (true, (!is_answer_key).then_some(PersonLine::Own)),
+                SentLine::Command | SentLine::Unseen => (true, None),
+                SentLine::Empty => (
+                    office_text_waited,
+                    office_text_waited.then_some(PersonLine::OfOffice),
+                ),
+                SentLine::Nothing => (false, None),
             }
         };
         if let Some(hooks) = self.hooks.as_ref().filter(|_| typed_by_person) {
@@ -370,6 +396,9 @@ impl PersonInput {
         }
         if sends_a_line {
             self.line_sent(agent_id);
+        }
+        if let (Some(line), Some(listener)) = (person_line, self.person_line_listener.get()) {
+            listener(agent_id, line);
         }
     }
 

@@ -416,25 +416,29 @@ fn refusal_reasons(recorder: &Recorder) -> Vec<String> {
 }
 
 #[test]
-fn the_ceo_reaches_the_person_with_the_text_in_visible_form() {
+fn the_ceo_reaches_the_person_in_its_lines_and_the_record_stays_one_line() {
     let harness = harness();
 
-    let delivery = harness
-        .handler
-        .handle(&report(CEO, "pick\nA \u{1b}[31m or \u{202e}B", false));
+    let delivery =
+        harness
+            .handler
+            .handle(&report(CEO, "pick\r\nA \u{1b}[31m or\n\u{202e}B", false));
 
     assert_eq!(delivery, Ok(ReportDelivery::NeedsYou(None)));
-    let visible = "pick␊A ␛[31m or \\u202EB".to_owned();
     assert_eq!(
         *locked(&harness.recorder.delivered),
-        vec![(id(CEO), ReportKind::Question, visible.clone())]
+        vec![(
+            id(CEO),
+            ReportKind::Question,
+            "pick\nA ␛[31m or\n\\u202EB".to_owned()
+        )]
     );
     assert_eq!(
         *locked(&harness.recorder.entries),
         vec![Entry::Accepted {
             sender: id(CEO),
             receiver: id(CEO),
-            text: format!("question: {visible}"),
+            text: "question: pick␍␊A ␛[31m or␊\\u202EB".to_owned(),
         }]
     );
 }

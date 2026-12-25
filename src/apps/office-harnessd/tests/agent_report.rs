@@ -186,7 +186,7 @@ fn holds_no_raw_control(text: &str) -> bool {
 }
 
 #[tokio::test]
-async fn the_ceo_reaches_needs_you_with_the_text_in_visible_form() {
+async fn the_ceo_reaches_needs_you_in_its_lines_and_the_record_stays_one_line() {
     let office = Office::open().await;
     let mut client = office.client().await;
     let ceo = running_agent(&office, &mut client, "ceo", Some((Role::Ceo, None)), "").await;
@@ -211,7 +211,7 @@ async fn the_ceo_reaches_needs_you_with_the_text_in_visible_form() {
     assert_eq!(item["kind"], "report", "{item}");
     assert_eq!(item["detail"], "question", "{item}");
     let shown = item["report"]["text"].as_str().expect("report text");
-    assert_eq!(shown, "pick␊A ␛[31m or \\u009B2J \\u202EB");
+    assert_eq!(shown, "pick\nA ␛[31m or \\u009B2J \\u202EB");
     assert_eq!(report_notifications(&mut client, &ceo).await, 1);
     let record = actions_of(&mut client, &ceo).await;
     let entry = record
@@ -220,7 +220,7 @@ async fn the_ceo_reaches_needs_you_with_the_text_in_visible_form() {
         .expect("the report entry");
     assert_eq!(entry["actor"], json!(format!("agent:{ceo}")), "{entry}");
     let detail = entry["detail"].as_str().expect("detail");
-    assert!(detail.starts_with("question: pick"), "{detail}");
+    assert!(detail.starts_with("question: pick␊A"), "{detail}");
     assert!(holds_no_raw_control(detail), "{detail}");
     office.serving.stop().await;
 }
@@ -358,8 +358,23 @@ async fn holds_and_the_reports_limit_refuse_and_the_third_limit_refusal_holds_th
     office.serving.stop().await;
 }
 
+/// "/model" and "use main", each with Enter, in base64 as `terminal.input`
+/// takes them.
+const COMMAND_LINE: &str = "L21vZGVsDQ==";
+const MESSAGE_LINE: &str = "dXNlIG1haW4N";
+
+async fn type_line(client: &mut Client, agent_id: &str, line: &str) {
+    let typed = client
+        .ask(
+            "terminal.input",
+            json!({"agent_id": agent_id, "data": line}),
+        )
+        .await;
+    assert_eq!(typed["ok"], true, "{typed}");
+}
+
 #[tokio::test]
-async fn a_report_item_stays_through_work_and_a_wait_and_leaves_when_the_terminal_opens() {
+async fn a_question_stays_through_work_a_wait_and_an_open_until_the_person_writes_to_the_agent() {
     let office = Office::open().await;
     let mut client = office.client().await;
     let records = office.records_path();
@@ -406,6 +421,17 @@ async fn a_report_item_stays_through_work_and_a_wait_and_leaves_when_the_termina
         .ask("notification.read_agent", json!({"agent_id": ceo}))
         .await;
     assert_eq!(read["ok"], true, "{read}");
+    type_line(&mut client, &ceo, COMMAND_LINE).await;
+    let items = needs_you_items(&mut client).await;
+    assert!(
+        item_of(&items, &ceo).is_some(),
+        "an open and a command of the program answer nothing"
+    );
+
+    type_line(&mut client, &ceo, MESSAGE_LINE).await;
+    let items = needs_you_items(&mut client).await;
+    assert!(item_of(&items, &ceo).is_none(), "{items:?}");
+
     let dismissed = client
         .ask("needs_you.dismiss", json!({"agent_id": member}))
         .await;

@@ -40,6 +40,7 @@ import type { MarkdownNode, SerializerState } from "@milkdown/kit/transformer";
 import { $prose } from "@milkdown/kit/utils";
 import { allowedAddress, imageAsText } from "../models/markdown";
 import type { EditorAction } from "../models/editor-action";
+import { isWithoutItsFiles } from "../models/file-transfer";
 import { judgePaste, type ClipboardSnapshot } from "../models/markdown-paste";
 import { mentionedAgentId, type MentionAgent } from "../models/mention";
 import { hiddenCharacters, visibleBodyText } from "../models/visible-body-text";
@@ -100,8 +101,8 @@ export interface MarkdownEditorOptions {
    * opening, so an untouched body is never sent (0090/FR-004).
    */
   onChange: (markdown: string | null) => void;
-  /** Called with the files of a paste or a drop from outside; none of them
-   * goes into the document. */
+  /** Called with the files of a paste or a drop from outside, or with none
+   * when the system withheld them; none of them goes into the document. */
   onPicture: (files: File[]) => void;
   /** Called with an allowed address that the person activated. */
   onOpenLink: (address: string) => void;
@@ -150,6 +151,7 @@ const withoutFinalLineFeed = (markdown: string): string =>
 function snapshotOf(data: DataTransfer | null): ClipboardSnapshot {
   return {
     fileCount: data?.files.length ?? 0,
+    isWithoutItsFiles: isWithoutItsFiles(data),
     html: data?.getData("text/html") ?? "",
     plain: data?.getData("text/plain") ?? "",
   };

@@ -15,15 +15,19 @@ import {
   restoreWindowState,
   selectAgent,
   selectPlace,
+  isDetailShown,
   setCardPageShown,
+  setHasDetail,
   setLayoutMode,
   setSearch,
   setStatusFilter,
   setUnsavedSettings,
   showAgentTab,
+  showDetail,
   showMiddleRegion,
   terminalAgentId,
   toLastView,
+  useAgent,
   moveFileTab,
   moveViewTab,
   MIDDLE_VIEWS,
@@ -447,6 +451,25 @@ describe("window state selected item (0040/FR-003, D10)", () => {
     expect(state.statusFilter).toBe("running");
     expect(initialWindowState().statusFilter).toBe("all");
     expect(JSON.stringify(toLastView(state, null))).not.toContain("running");
+  });
+});
+
+describe("the agent and the detail of an item (0107/FR-009)", () => {
+  const emptyView = openView(initialWindowState(), "needs-you");
+
+  test("an item that arrives takes no place from an agent in use", () => {
+    expect(isDetailShown(setHasDetail(emptyView, true))).toBe(true);
+    expect(isDetailShown(setHasDetail(useAgent(emptyView), true))).toBe(false);
+  });
+
+  test("the region under a shown detail counts as no use of the agent", () => {
+    const covered = setHasDetail(emptyView, true);
+    expect(useAgent(covered)).toBe(covered);
+  });
+
+  test("an item that the person shows takes the place again", () => {
+    const inUse = setHasDetail(useAgent(emptyView), true);
+    expect(isDetailShown(showDetail(inUse))).toBe(true);
   });
 });
 

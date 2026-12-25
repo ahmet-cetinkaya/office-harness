@@ -12,6 +12,8 @@ use crate::value_objects::{AttentionEvent, AttentionKind, NotificationId};
 const FAILED_GROUP: u8 = 0;
 const WAITING_GROUP: u8 = 1;
 const EXITED_GROUP: u8 = 2;
+/// The wire name of the report kind that asks the person something.
+const QUESTION_REPORT: &str = "question";
 
 /// One agent that waits for the user. There is one item per agent: a second
 /// event changes `latest` and leaves the wait time alone (0008 D1).
@@ -105,6 +107,24 @@ impl NeedsYouItem {
             | AttentionKind::Exited
             | AttentionKind::PermissionAsked => false,
         }
+    }
+
+    /// The item holds a question that the agent asked the person in a report.
+    /// A look at the agent does not answer it, so an open leaves the item
+    /// (0008/FR-004).
+    #[must_use]
+    pub fn holds_question(&self) -> bool {
+        self.report
+            .as_ref()
+            .is_some_and(|report| report.kind == QUESTION_REPORT)
+    }
+
+    /// The office typed the answer from this item without Enter.
+    #[must_use]
+    pub fn has_unsent_answer(&self) -> bool {
+        self.answer
+            .as_ref()
+            .is_some_and(|answer| answer.state == AnswerState::TypedNotSent)
     }
 
     /// The session an answer belongs to: the report's when the item holds a

@@ -13,6 +13,7 @@ import {
   openWindow,
   organizationTree,
 } from "./support/window-fixtures";
+import { needsYouDetail } from "./support/needs-you";
 
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
 const NEW_FOLDER = "/work/site-new";
@@ -273,7 +274,7 @@ test("the request of a CEO shows both folders and the agents in Needs you", asyn
   });
   await openView(page, /^Needs you/);
 
-  const section = page.getByRole("region", { name: /^Needs you/ });
+  const section = needsYouDetail(page);
   await expect(
     section.getByText("asks to change the folder of project Site"),
   ).toBeVisible();

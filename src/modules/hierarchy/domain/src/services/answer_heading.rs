@@ -76,8 +76,10 @@ pub fn time_of(moment: LocalMoment, today: LocalDate) -> String {
     format!("{clock} on {year:04}-{month:02}-{day:02}")
 }
 
-/// Cuts first, then escapes, so a cut never splits an escape.
+/// Cuts first, then escapes, so a cut never splits an escape. The heading is
+/// typed into a terminal, so a line break of the report becomes its sign.
 fn quote_of(report_text: &str) -> String {
+    let report_text = visible_text(report_text);
     let mut quote = String::new();
     for character in report_text.chars().take(QUOTE_MAX_CHARS) {
         if ESCAPED_IN_QUOTE.contains(&character) {

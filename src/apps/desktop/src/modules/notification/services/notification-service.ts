@@ -17,8 +17,12 @@ export function createNotificationService(client: CoreClient) {
     read: async (notificationId: string) => {
       await send("notification.read", { notification_id: notificationId });
     },
-    readAgent: async (agentId: string) => {
-      await send("notification.read_agent", { agent_id: agentId });
+    /** `keepItem` leaves a Needs you item that holds a report (0107). */
+    readAgent: async (agentId: string, keepItem = false) => {
+      await send("notification.read_agent", {
+        agent_id: agentId,
+        ...(keepItem ? { keep_item: true } : {}),
+      });
     },
   };
 }

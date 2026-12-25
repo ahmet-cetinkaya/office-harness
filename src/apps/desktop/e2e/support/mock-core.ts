@@ -368,6 +368,8 @@ export interface OfficeSeed {
   /** The content of the kept documents of items, by document id (0107). A
    * document that an item names and that is not here is missing. */
   documents?: Record<string, string>;
+  /** The documents whose drawing never ended before this start (0107). */
+  drawingNotes?: string[];
   /** How `needs_you.confirm` ends for an item, by item id, when it does not
    * end accepted or declined: a refused or stale outcome with its reason. */
   confirmOutcomes?: Record<
@@ -879,6 +881,9 @@ declare global {
         add(entry: ConfirmationSeed): void;
         /** An item goes by itself, for example decided in another window. */
         remove(itemId: string): void;
+        /** From now on a decision is kept, and its answer waits for the release. */
+        holdAnswers(): void;
+        releaseAnswers(): void;
       };
       /**
        * Structure changes that an agent makes, as the server applies and
@@ -1091,6 +1096,7 @@ export async function installMockCore(
     // The shell's side of a window close with unsaved text (0104).
     const closeHandlers: number[] = [];
     const appWindow = { hasUnsavedText: false, confirmations: 0, closes: 0 };
+    const decisionAnswers = { gate: Promise.resolve(), release: () => {} };
     const calls: RecordedCall[] = [];
     const settings: RecordedSetting[] = [];
     let clipboardText = "";
@@ -1274,6 +1280,7 @@ export async function installMockCore(
       needsYou: structuredClone(mock.office?.needsYou ?? []),
       confirmations: structuredClone(mock.office?.confirmations ?? []),
       documents: new Map(Object.entries(mock.office?.documents ?? {})),
+      drawingNotes: new Set(mock.office?.drawingNotes ?? []),
       confirmOutcomes: structuredClone(mock.office?.confirmOutcomes ?? {}),
       pendingChanges: structuredClone(mock.office?.pendingChanges ?? {}),
       templates: (mock.office?.templates ?? []).map((seed) => ({
@@ -1642,6 +1649,9 @@ export async function installMockCore(
     const pushNeedsYouChanged = () => {
       pushEvent({ type: "needs_you.changed", items: needsYouEntries() });
     };
+    /** 0008/FR-004: an open does not answer a question of an agent. */
+    const holdsQuestion = (item: NeedsYouItem) =>
+      item.report?.kind === "question";
     /** Removes the items that match and publishes only when one left. */
     const clearNeedsYou = (matches: (item: NeedsYouItem) => boolean) => {
       const before = office.needsYou.length;
@@ -5533,7 +5543,10 @@ export async function installMockCore(
             return refuse("not_found", "not found: no such notification");
           }
           row.read_at ??= Date.now();
-          clearNeedsYou((item) => item.origin_notification_id === row.id);
+          clearNeedsYou(
+            (item) =>
+              item.origin_notification_id === row.id && !holdsQuestion(item),
+          );
           return null;
         }
         case "notification.read_agent": {
@@ -5543,10 +5556,12 @@ export async function installMockCore(
             );
           }
           readAgentRows(String(fields.agent_id));
-          // 0107: a look from the detail keeps an item that holds a report.
+          // 0107: a look from the detail keeps an item that holds a report,
+          // and every open keeps a question.
           clearNeedsYou(
             (item) =>
               item.agent_id === fields.agent_id &&
+              !holdsQuestion(item) &&
               !(fields.keep_item === true && item.report !== null),
           );
           return null;
@@ -5558,7 +5573,7 @@ export async function installMockCore(
             (known) => known.item_id === fields.item_id,
           );
           if (entry === undefined) {
-            return refuse("not_found", "no such confirmation item");
+            return refuse("conflict", "the item is gone");
           }
           if (entry.state !== "open") {
             return refuse("conflict", "the item is no longer waiting");
@@ -5584,6 +5599,7 @@ export async function installMockCore(
             };
           }
           if (fields.accept === true) pushNeedsYouChanged();
+          await decisionAnswers.gate;
           return outcome;
         }
         case "agent.pending_change":
@@ -6836,6 +6852,13 @@ export async function installMockCore(
           case "set_unsaved_text":
             appWindow.hasUnsavedText = args.hasUnsavedText as boolean;
             return undefined;
+          case "has_drawing_note":
+            return office.drawingNotes.has(args.documentId as string);
+          case "set_drawing_note":
+            if (args.isDrawing === true)
+              office.drawingNotes.add(args.documentId as string);
+            else office.drawingNotes.delete(args.documentId as string);
+            return undefined;
           case "confirm_close_question":
             appWindow.confirmations += 1;
             return undefined;
@@ -7504,6 +7527,12 @@ export async function installMockCore(
             office.confirmations.push(structuredClone(entry));
             pushNeedsYouChanged();
           },
+          holdAnswers: () => {
+            decisionAnswers.gate = new Promise((resolve) => {
+              decisionAnswers.release = resolve;
+            });
+          },
+          releaseAnswers: () => decisionAnswers.release(),
           remove: (itemId: string) => {
             office.confirmations = office.confirmations.filter(
               (known) => known.item_id !== itemId,
