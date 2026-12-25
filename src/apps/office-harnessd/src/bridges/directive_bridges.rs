@@ -108,6 +108,10 @@ const INPUT_LINE_FAST_POLL: Duration = Duration::from_millis(5);
 /// How long the fast poll lasts before the plain poll takes over.
 const INPUT_LINE_FAST_WINDOW: Duration = Duration::from_millis(250);
 
+/// How long the text has shown before the Enter. `gemini` takes an Enter
+/// within 40 ms after a paste for a line break and does not send the text.
+const ENTER_PAUSE: Duration = Duration::from_millis(100);
+
 const ENTER: &[u8] = b"\r";
 
 /// The status word of a target that no longer exists: the word the agent row
@@ -484,6 +488,7 @@ pub struct DirectiveWriterBridge {
     runtime: Arc<dyn TerminalRuntime>,
     person_input: PersonInput,
     input_line_wait: Duration,
+    enter_pause: Duration,
 }
 
 impl DirectiveWriterBridge {
@@ -493,6 +498,7 @@ impl DirectiveWriterBridge {
             runtime,
             person_input,
             input_line_wait: INPUT_LINE_WAIT,
+            enter_pause: ENTER_PAUSE,
         }
     }
 
@@ -541,8 +547,9 @@ impl DirectiveWriterBridge {
         })
     }
 
-    /// Reads the screen until the typed text shows, a person interrupts, or
-    /// the wait ends.
+    /// Reads the screen until the typed text shows and the pause before the
+    /// Enter is over, a person interrupts, or the wait ends. True when the
+    /// text still shows at the last look.
     fn text_showed(
         &self,
         agent_id: AgentId,
@@ -551,14 +558,19 @@ impl DirectiveWriterBridge {
         is_interrupted: impl Fn() -> bool,
     ) -> bool {
         let started = Instant::now();
-        let deadline = started + self.input_line_wait;
+        let mut first_shown = None;
         loop {
             let shows = self
                 .runtime
                 .screen(agent_id)
                 .is_some_and(|after| shows_typed_text(before, &after, text));
-            if shows || is_interrupted() || Instant::now() >= deadline {
-                return shows;
+            let now = Instant::now();
+            if shows && now.duration_since(*first_shown.get_or_insert(now)) >= self.enter_pause {
+                return true;
+            }
+            let pause = first_shown.map_or(Duration::ZERO, |_| self.enter_pause);
+            if is_interrupted() || now >= started + self.input_line_wait + pause {
+                return false;
             }
             let poll = if started.elapsed() < INPUT_LINE_FAST_WINDOW {
                 INPUT_LINE_FAST_POLL

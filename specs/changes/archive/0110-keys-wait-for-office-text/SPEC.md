@@ -17,7 +17,7 @@ The office pastes a text at the input line of an agent and presses Enter when th
 | Term | Meaning |
 |---|---|
 | Office text | Each text that the office types with an Enter: a directive, a task with the startup prompt in front of it, a briefing, a report, or an answer. |
-| Sending | It starts with the last check that the input line is free, which the office makes right before it takes an office text for typing. It ends when the Enter of the text is out, when the office gives up on the Enter (0012/FR-003), or when the office does not type the text after all, because the line is in use, the text was withdrawn or changed, or the typing failed. It takes at most about 2 seconds, usually a small part of a second. |
+| Sending | It starts with the last check that the input line is free, which the office makes right before it takes an office text for typing. It ends when the Enter of the text is out, when the office gives up on the Enter (0012/FR-003), or when the office does not type the text after all, because the line is in use, the text was withdrawn or changed, or the typing failed. It takes at most about 2 seconds, usually a small part of a second. The Enter follows 0.1 seconds after the text shows, and only when the text still stands at the line then, because a CLI can take an Enter right after a paste for a line break. |
 | Input of the person | Everything that a window sends into the terminal: keys, pastes, clicks, the wheel, and a change of the focus. Only the answers that the terminal itself gives to a question of the CLI are not. |
 
 ## Requirements

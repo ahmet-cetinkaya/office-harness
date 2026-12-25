@@ -430,7 +430,7 @@ The person sees the entries that wait in an agent's queue, withdraws any of them
 
 ### Keys that wait for an office text (0110)
 
-The office pastes a text at the input line of a CLI and presses Enter when the text shows. What a person types in that time waits, and each text goes to the CLI on its own.
+The office pastes a text at the input line of a CLI and presses Enter 100 ms after the text shows, when it still stands there. Without this pause `gemini` takes the Enter for a line break. What a person types in that time waits, and each text goes to the CLI on its own.
 
 1. **Hold of the line.** The queue asks `DirectiveWriter::hold_line` right before it takes an entry for typing. `PersonInput::hold_line` (`bridges/person_input/sending.rs`) looks whether the line is free and marks the terminal as `Sending`, both under the lock that each input of a person takes. So a key is either seen by the look or waits. Without a free line the entry stays in the queue.
 2. **Input of a person.** `TerminalGateway` (`server/terminal_requests.rs`) gives each input to `PersonInput::receive`, which returns what goes to the CLI now. While the office sends, it keeps the input and answers the window at once. Only the answers of the terminal to a question of the CLI pass.

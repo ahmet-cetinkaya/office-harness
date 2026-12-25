@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::tests::{RecordingRuntime, locked};
 use super::*;
+use crate::bridges::PersonLine;
 use terminal_application::common::models::RunId;
 
 const RUN: RunId = RunId(1);
@@ -27,6 +28,10 @@ struct Terminal {
 
 impl Terminal {
     fn open(shows: bool, input_line_wait: Duration) -> Self {
+        Self::open_with_pause(shows, input_line_wait, Duration::ZERO)
+    }
+
+    fn open_with_pause(shows: bool, input_line_wait: Duration, enter_pause: Duration) -> Self {
         let agent = AgentId::generate();
         let runtime = Arc::new(RecordingRuntime::showing(agent, &["ready", "> "], shows));
         let input = PersonInput::default();
@@ -34,6 +39,7 @@ impl Terminal {
             runtime: runtime.clone(),
             person_input: input.clone(),
             input_line_wait,
+            enter_pause,
         });
         Self {
             agent,
@@ -276,6 +282,60 @@ fn ctrl_c_before_the_enter_comes_at_once_and_no_enter_follows() {
         wait_until("the end", || terminal.is_over());
         assert!(!terminal.input.holds_text(terminal.agent, Some(RUN)));
     }
+}
+
+#[test]
+fn ctrl_c_in_the_pause_before_the_enter_stops_it() {
+    let terminal = Terminal::open_with_pause(true, LONG_WAIT, LONG_WAIT);
+    let typing = terminal.office_types();
+    terminal.types(CTRL_C);
+
+    terminal.wait_for_written(&["\u{3}"]);
+    assert_eq!(typing.join().expect("typed"), Ok(Delivery::Interrupted));
+}
+
+/// A menu or a question can open over the input line in the pause.
+#[test]
+fn a_text_that_is_gone_after_the_pause_gets_no_enter() {
+    let terminal = Terminal::open_with_pause(true, Duration::ZERO, Duration::from_secs(1));
+    let typing = terminal.office_types();
+    terminal.runtime.cover_line();
+
+    assert_eq!(typing.join().expect("typed"), Ok(Delivery::Unsubmitted));
+    assert_eq!(terminal.written(), Vec::<String>::new());
+}
+
+/// A kept message answers a question of the agent when it goes out, not when
+/// the person typed it.
+#[test]
+fn a_kept_line_counts_as_a_message_after_the_enter_of_the_office() {
+    let terminal = Terminal::open(true, LONG_WAIT);
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let (heard, runtime) = (Arc::clone(&lines), Arc::clone(&terminal.runtime));
+    terminal
+        .input
+        .set_person_line_listener(Box::new(move |_, line| {
+            let written = locked(&runtime.written).len();
+            locked(&heard).push((line, written));
+        }));
+    let line = terminal.holds_line();
+    for keys in ["h", "i", "\r"] {
+        terminal.types(keys.as_bytes());
+    }
+    assert!(locked(&lines).is_empty());
+
+    assert_eq!(
+        terminal.writer.deliver(terminal.agent, TEXT),
+        Ok(Delivery::Submitted)
+    );
+    drop(line);
+
+    terminal.wait_for_written(&["\r", "h", "i", "\r"]);
+    let after_the_office_and_two_keys = 3;
+    assert_eq!(
+        *locked(&lines),
+        [(PersonLine::Own, after_the_office_and_two_keys)]
+    );
 }
 
 #[test]
