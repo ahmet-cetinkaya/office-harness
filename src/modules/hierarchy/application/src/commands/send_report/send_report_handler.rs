@@ -11,7 +11,7 @@ use kernel::{AgentId, visible_lines};
 
 use crate::commands::hold::{HoldService, ReportSlot};
 use crate::commands::send_directive::{
-    DirectiveOutcome, ParentReport, SendDirectiveHandler, UNSUBMITTED, arrival_at,
+    DirectiveOutcome, INTERRUPTED, ParentReport, SendDirectiveHandler, UNSUBMITTED, arrival_at,
 };
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
@@ -235,9 +235,14 @@ impl SendReportHandler {
             .send_report(&queued, rows)
             .map_err(|error| self.refused(report, Some(parent), error))?;
         self.journal.accepted(report.sender, parent, &record_text);
-        if outcome == DirectiveOutcome::Unsubmitted {
+        let missing_enter = match outcome {
+            DirectiveOutcome::Unsubmitted => Some(UNSUBMITTED),
+            DirectiveOutcome::Interrupted => Some(INTERRUPTED),
+            _ => None,
+        };
+        if let Some(reason) = missing_enter {
             self.journal
-                .refused(report.sender, Some(parent), &record_text, UNSUBMITTED);
+                .refused(report.sender, Some(parent), &record_text, reason);
         }
         Ok(ReportDelivery::Parent(outcome))
     }

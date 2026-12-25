@@ -2087,3 +2087,55 @@ async fn the_title_and_presence_commands_of_a_task_run_hidden() {
     assert!(seen.contains("api-PATCH "), "{seen}");
     assert!(!seen.contains(" read"), "ran outside the hiding: {seen}");
 }
+
+/// 0110/SC-002: the person's line and the briefing that an older `pi` gets
+/// typed are two messages, whenever the line comes.
+#[tokio::test]
+async fn a_line_of_the_person_never_joins_a_typed_briefing() {
+    const STARTS: u64 = 30;
+    const DELAY_STEP: Duration = Duration::from_millis(10);
+    let office = Office::open_with_options(
+        FakeClis::new().with_cli_version("1.9.1"),
+        short_typing_pause(),
+    )
+    .await;
+    office
+        .clis
+        .add_session_cli(CliShape::Pi, office.records_path());
+    let mut client = office.client().await;
+    let chief = client.create_agent(&office, "Chief", "pi", None).await;
+    place(&office, &chief, Role::Ceo, None);
+    for start in 0..STARTS {
+        let name = format!("Member{start}");
+        let agent = client.create_agent(&office, &name, "pi", None).await;
+        place(&office, &agent, Role::Lead, Some(&chief));
+        let index = runs_of(office.records_path()).len();
+        client.start(&agent).await;
+        client.wait_for_status(&agent, "waiting_for_input").await;
+        tokio::time::sleep(DELAY_STEP * u32::try_from(start).expect("a few starts")).await;
+        let typed = client
+            .ask(
+                "terminal.input",
+                json!({"agent_id": agent, "data": PERSON_LINE}),
+            )
+            .await;
+        assert_eq!(typed["ok"], true, "{typed}");
+
+        let messages = wait_for("both messages", || {
+            let runs = runs_of(office.records_path());
+            let typed = runs.get(index)?.typed();
+            let messages: Vec<String> = typed.split_inclusive('\r').map(str::to_owned).collect();
+            (messages.len() >= 2).then_some(messages)
+        })
+        .await;
+
+        assert_eq!(messages.len(), 2, "start {start}: {messages:?}");
+        assert!(
+            messages.iter().any(|message| message == PERSON_LINE_TYPED),
+            "start {start}: {messages:?}"
+        );
+        let stopped = client.ask("agent.stop", json!({"agent_id": agent})).await;
+        assert_eq!(stopped["ok"], true, "{stopped}");
+    }
+    office.serving.stop().await;
+}

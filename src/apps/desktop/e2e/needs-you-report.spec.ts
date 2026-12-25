@@ -108,7 +108,7 @@ test.describe("a report in the Needs you view", () => {
     await expect(
       page.getByLabel("Terminal of Ada", { exact: true }),
     ).toBeFocused();
-    await expect(needsYouSection(page).getByRole("group")).toHaveCount(1);
+    await expect(listItems(page)).toHaveCount(1);
   });
 
   test("a report notification names the kind", async ({ page }) => {

@@ -168,6 +168,19 @@ impl TerminalRuntime for PortableTerminalRuntime {
         self.require_session(agent_id)?.write_input(bytes)
     }
 
+    fn write_to_run(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        bytes: &[u8],
+    ) -> Result<(), TerminalRuntimeError> {
+        let session = self.require_session(agent_id)?;
+        if session.run() != run {
+            return Err(TerminalRuntimeError::NotRunning(agent_id));
+        }
+        session.write_input(bytes)
+    }
+
     fn paste(&self, agent_id: AgentId, text: &str) -> Result<(), TerminalRuntimeError> {
         self.require_session(agent_id)?.paste(text)
     }

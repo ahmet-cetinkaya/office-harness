@@ -99,9 +99,9 @@ const RUN: RunId = RunId(1);
 /// A runtime that keeps every write and paste, is running for one id, and
 /// shows one screen; with `echo` a paste appears at the cursor row, as a CLI
 /// input line shows typed text.
-struct RecordingRuntime {
-    written: Mutex<Vec<(AgentId, Vec<u8>)>>,
-    pasted: Mutex<Vec<String>>,
+pub(super) struct RecordingRuntime {
+    pub(super) written: Mutex<Vec<(AgentId, Vec<u8>)>>,
+    pub(super) pasted: Mutex<Vec<String>>,
     screen: Mutex<ScreenView>,
     echo: bool,
     running_for: AgentId,
@@ -109,7 +109,7 @@ struct RecordingRuntime {
 }
 
 impl RecordingRuntime {
-    fn showing(running_for: AgentId, rows: &[&str], echo: bool) -> Self {
+    pub(super) fn showing(running_for: AgentId, rows: &[&str], echo: bool) -> Self {
         Self {
             written: Mutex::new(Vec::new()),
             pasted: Mutex::new(Vec::new()),
@@ -122,6 +122,20 @@ impl RecordingRuntime {
             running_for,
             quiet_for: None,
         }
+    }
+
+    /// The CLI draws `text` at its input line.
+    pub(super) fn show(&self, text: &str) {
+        let mut screen = locked(&self.screen);
+        let cursor_row = screen.cursor_row;
+        screen.rows[cursor_row].push_str(text);
+    }
+
+    /// Something else opens where the input line was.
+    pub(super) fn cover_line(&self) {
+        let mut screen = locked(&self.screen);
+        let cursor_row = screen.cursor_row;
+        screen.rows[cursor_row] = "Pick one".to_owned();
     }
 
     fn idle(running_for: AgentId) -> Self {
@@ -154,9 +168,7 @@ impl TerminalRuntime for RecordingRuntime {
     fn paste(&self, _agent_id: AgentId, text: &str) -> Result<(), TerminalRuntimeError> {
         locked(&self.pasted).push(text.to_owned());
         if self.echo {
-            let mut screen = locked(&self.screen);
-            let cursor_row = screen.cursor_row;
-            screen.rows[cursor_row].push_str(text);
+            self.show(text);
         }
         Ok(())
     }
@@ -564,6 +576,20 @@ fn the_writer_pastes_the_text_and_presses_enter_once_it_shows() {
     assert_eq!(*locked(&runtime.written), [(agent_id, b"\r".to_vec())]);
 }
 
+/// `gemini` takes an Enter within 40 ms after a paste for a line break.
+#[test]
+fn the_enter_is_no_part_of_the_paste() {
+    const PASTE_WINDOW: Duration = Duration::from_millis(40);
+    let agent_id = AgentId::generate();
+    let runtime = Arc::new(RecordingRuntime::idle(agent_id));
+    let writer = DirectiveWriterBridge::new(runtime.clone(), PersonInput::default());
+
+    let started = Instant::now();
+    assert_eq!(writer.deliver(agent_id, "ship it"), Ok(Delivery::Submitted));
+
+    assert!(started.elapsed() > PASTE_WINDOW);
+}
+
 #[test]
 fn a_text_that_does_not_show_gets_no_enter_and_holds_the_next_directives() {
     let agent_id = AgentId::generate();
@@ -577,6 +603,7 @@ fn a_text_that_does_not_show_gets_no_enter_and_holds_the_next_directives() {
         runtime: runtime.clone(),
         person_input: input.clone(),
         input_line_wait: Duration::from_millis(60),
+        enter_pause: Duration::ZERO,
     };
 
     assert_eq!(

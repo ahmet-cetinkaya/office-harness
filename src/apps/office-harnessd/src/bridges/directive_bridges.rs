@@ -25,8 +25,8 @@ use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
     BriefingText, BriefingTexts, Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget,
-    DirectiveWriter, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing, StartHolds,
-    TempObjectives, UnreadableBriefing, WaitCause, WakeStage as QueueWakeStage,
+    DirectiveWriter, HeldLine, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing,
+    StartHolds, TempObjectives, UnreadableBriefing, WaitCause, WakeStage as QueueWakeStage,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use jiff::tz::TimeZone;
@@ -107,6 +107,10 @@ const INPUT_LINE_FAST_POLL: Duration = Duration::from_millis(5);
 
 /// How long the fast poll lasts before the plain poll takes over.
 const INPUT_LINE_FAST_WINDOW: Duration = Duration::from_millis(250);
+
+/// How long the text has shown before the Enter. `gemini` takes an Enter
+/// within 40 ms after a paste for a line break and does not send the text.
+const ENTER_PAUSE: Duration = Duration::from_millis(100);
 
 const ENTER: &[u8] = b"\r";
 
@@ -484,6 +488,7 @@ pub struct DirectiveWriterBridge {
     runtime: Arc<dyn TerminalRuntime>,
     person_input: PersonInput,
     input_line_wait: Duration,
+    enter_pause: Duration,
 }
 
 impl DirectiveWriterBridge {
@@ -493,20 +498,79 @@ impl DirectiveWriterBridge {
             runtime,
             person_input,
             input_line_wait: INPUT_LINE_WAIT,
+            enter_pause: ENTER_PAUSE,
         }
     }
 
-    /// Reads the screen until the typed text shows or the wait ends.
-    fn text_showed(&self, agent_id: AgentId, before: &ScreenView, text: &str) -> bool {
+    /// Types `text` and presses Enter once it shows. `sending` is the hold of
+    /// the line that the caller took, which a person can interrupt.
+    fn type_text(
+        &self,
+        agent_id: AgentId,
+        text: &str,
+        sending: Option<u64>,
+    ) -> Result<Delivery, String> {
+        let before = self.runtime.screen(agent_id).unwrap_or_default();
+        let run = self.runtime.current_run(agent_id);
+        if let Some(id) = sending {
+            self.person_input.begin_text(agent_id, id)?;
+        }
+        // Stamped before the paste, so a sign-in watch never reads the
+        // directive as the CLI's own screen (0019 A5).
+        self.person_input.directive_typed(agent_id);
+        self.runtime
+            .paste(agent_id, text)
+            .map_err(|error| error.to_string())?;
+        let is_interrupted =
+            || sending.is_some_and(|id| self.person_input.is_interrupted(agent_id, id));
+        let may_enter = self.text_showed(agent_id, &before, text, is_interrupted)
+            && sending.is_none_or(|id| self.person_input.begin_enter(agent_id, id));
+        if may_enter {
+            self.person_input.office_line_sending(agent_id);
+            self.runtime
+                .write_input(agent_id, ENTER)
+                .map_err(|error| error.to_string())?;
+            if let Some(run) = run {
+                self.person_input.office_text_submitted(agent_id, run);
+            }
+            return Ok(Delivery::Submitted);
+        }
+        // Noted before the kept input follows, so an Enter in it ends the
+        // wait of this text (0110/PB-5).
+        if let Some(run) = run {
+            self.person_input.office_text_left(agent_id, run);
+        }
+        Ok(if is_interrupted() {
+            Delivery::Interrupted
+        } else {
+            Delivery::Unsubmitted
+        })
+    }
+
+    /// Reads the screen until the typed text shows and the pause before the
+    /// Enter is over, a person interrupts, or the wait ends. True when the
+    /// text still shows at the last look.
+    fn text_showed(
+        &self,
+        agent_id: AgentId,
+        before: &ScreenView,
+        text: &str,
+        is_interrupted: impl Fn() -> bool,
+    ) -> bool {
         let started = Instant::now();
-        let deadline = started + self.input_line_wait;
+        let mut first_shown = None;
         loop {
             let shows = self
                 .runtime
                 .screen(agent_id)
                 .is_some_and(|after| shows_typed_text(before, &after, text));
-            if shows || Instant::now() >= deadline {
-                return shows;
+            let now = Instant::now();
+            if shows && now.duration_since(*first_shown.get_or_insert(now)) >= self.enter_pause {
+                return true;
+            }
+            let pause = first_shown.map_or(Duration::ZERO, |_| self.enter_pause);
+            if is_interrupted() || now >= started + self.input_line_wait + pause {
+                return false;
             }
             let poll = if started.elapsed() < INPUT_LINE_FAST_WINDOW {
                 INPUT_LINE_FAST_POLL
@@ -519,6 +583,13 @@ impl DirectiveWriterBridge {
 }
 
 impl DirectiveWriter for DirectiveWriterBridge {
+    fn hold_line(&self, target: AgentId, is_for_task: bool) -> Option<Box<dyn HeldLine>> {
+        let line = self
+            .person_input
+            .hold_line(&self.runtime, target, is_for_task)?;
+        Some(Box::new(line))
+    }
+
     fn deliver_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
         let now_millis = jiff::Timestamp::now().as_millisecond();
         let line = typed_line_of(answer, now_millis, &TimeZone::system());
@@ -526,28 +597,13 @@ impl DirectiveWriter for DirectiveWriterBridge {
     }
 
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String> {
-        let before = self.runtime.screen(agent_id).unwrap_or_default();
-        let run = self.runtime.current_run(agent_id);
-        // Stamped before the paste, so a sign-in watch never reads the
-        // directive as the CLI's own screen (0019 A5).
-        self.person_input.directive_typed(agent_id);
-        self.runtime
-            .paste(agent_id, text)
-            .map_err(|error| error.to_string())?;
-        if self.text_showed(agent_id, &before, text) {
-            self.person_input.office_line_sending(agent_id);
-            self.runtime
-                .write_input(agent_id, ENTER)
-                .map_err(|error| error.to_string())?;
-            if let Some(run) = run {
-                self.person_input.office_text_submitted(agent_id, run);
-            }
-            return Ok(Delivery::Submitted);
+        let sending = self.person_input.sending_of(agent_id);
+        let delivery = self.type_text(agent_id, text, sending);
+        if let Some(id) = sending {
+            // Now, and not when the caller has recorded the delivery.
+            self.person_input.release(&self.runtime, agent_id, id);
         }
-        if let Some(run) = run {
-            self.person_input.office_text_left(agent_id, run);
-        }
-        Ok(Delivery::Unsubmitted)
+        delivery
     }
 }
 
@@ -1295,6 +1351,10 @@ fn text_hash(text: &str) -> String {
 #[cfg(test)]
 #[path = "directive_bridges.tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "directive_keys_wait.tests.rs"]
+mod keys_wait_tests;
 
 #[cfg(test)]
 #[path = "directive_bridges_wake.tests.rs"]

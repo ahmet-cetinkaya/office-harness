@@ -43,7 +43,7 @@ Changes of other capabilities that this file names:
 
 - **0091/PB-1** Every rule of the file view stays: the path rules, the read-only rules, the secret-looking reveal, the limits, the plain-text rules, and the Against base rules (0016/FR-001 to FR-009, 0039/FR-001 to FR-007, 0062/FR-001 to FR-008). The workspace tab is a new place for the same view.
 - **0091/PB-2** A file tab opens, refreshes every 2 seconds while it shows, and closes as 0039 says; a markdown or html file shows rendered when its tab opens (0039/FR-005).
-- **0091/PB-3** Person input reaches the terminal at once and unchanged, and the queue never holds it back (0012/PB-5); the conditions of 0012/FR-002 and the Enter rule of 0012/FR-003 stay as they are, for every kind of entry.
+- **0091/PB-3** Person input reaches the terminal unchanged, and at once except WHILE the office sends a text into it (0110/FR-001), which takes at most about 2 seconds (0110, Terms) (0012/PB-5); the conditions of 0012/FR-002 and the Enter rule of 0012/FR-003 stay as they are, for every kind of entry.
 - **0091/PB-4** The view tabs and the file tabs keep their order rules and their keyboard moves (0082/FR-006, FR-007); a workspace tab moves only inside the file tab group, and the workspace tabs, like the file tabs, are not stored.
 - **0091/PB-5** Agents cannot use the file view or a tray (0016/PB-1): no agent request reads a tray or sends a references message.
 - **0091/PB-6** "Open in editor" of 0043 stays in the file view and works the same from a workspace tab.

@@ -113,6 +113,10 @@ impl SendDirectiveHandler {
             Ok(false) => return self.withdraw_head(head, RUN_CHANGED),
             Err(reason) => return self.withdraw_head(head, &reason),
         }
+        let Some(_line) = self.writer.hold_line(head.target, true) else {
+            self.queue.release(head.target);
+            return;
+        };
         // Not taken: the person withdrew or edited it, so it stays untyped.
         if !self.queue.take_head(head) {
             self.queue.release(head.target);

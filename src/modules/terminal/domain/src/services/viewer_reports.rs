@@ -36,7 +36,10 @@ pub fn is_typing(input: &[u8]) -> bool {
 /// out of a paste: a terminal sends a paste as one piece with no report in it,
 /// and pasted text may look like one.
 #[must_use]
-pub fn without_reports(input: &[u8], report_length: impl Fn(&[u8]) -> Option<usize>) -> Vec<u8> {
+pub fn without_reports(
+    input: &[u8],
+    mut report_length: impl FnMut(&[u8]) -> Option<usize>,
+) -> Vec<u8> {
     let mut typed = Vec::with_capacity(input.len());
     let mut rest = input;
     while let Some(first) = rest.first() {

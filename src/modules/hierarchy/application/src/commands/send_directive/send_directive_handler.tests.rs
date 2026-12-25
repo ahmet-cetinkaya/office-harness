@@ -268,6 +268,8 @@ struct RecordingWriter {
     written: Mutex<Vec<Written>>,
     failing: Mutex<Option<AgentId>>,
     delivery: Mutex<Delivery>,
+    /// A person came to the line after the target was found ready.
+    line_in_use: Mutex<bool>,
 }
 
 impl RecordingWriter {
@@ -276,6 +278,7 @@ impl RecordingWriter {
             written: Mutex::new(Vec::new()),
             failing: Mutex::new(failing),
             delivery: Mutex::new(Delivery::Submitted),
+            line_in_use: Mutex::new(false),
         }
     }
 
@@ -285,6 +288,10 @@ impl RecordingWriter {
 }
 
 impl DirectiveWriter for RecordingWriter {
+    fn hold_line(&self, _target: AgentId, _is_for_task: bool) -> Option<Box<dyn HeldLine>> {
+        (!*locked(&self.line_in_use)).then(|| Box::new(()) as Box<dyn HeldLine>)
+    }
+
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String> {
         if *locked(&self.failing) == Some(agent_id) {
             return Err("the session pipe is closed".to_owned());
@@ -1233,6 +1240,46 @@ fn a_directive_whose_text_does_not_show_is_left_unsubmitted() {
     assert_eq!(attempts.len(), 2);
     assert_eq!(attempts[0].failure, None);
     assert_eq!(attempts[1].failure.as_deref(), Some(UNSUBMITTED));
+}
+
+/// 0110/FR-001: the last check finds a person at the line.
+#[test]
+fn a_directive_waits_in_the_queue_while_a_person_is_at_the_line() {
+    let family = family();
+    let harness = ready_harness(&family);
+    *locked(&harness.writer.line_in_use) = true;
+
+    assert_eq!(
+        send(&harness, &family, "please deploy"),
+        DirectiveOutcome::Waiting { position: 1 }
+    );
+    harness.handler.deliver_waiting();
+    assert!(harness.writer.lines().is_empty());
+    assert_eq!(harness.failures(), Vec::<String>::new());
+
+    *locked(&harness.writer.line_in_use) = false;
+    harness.handler.deliver_waiting();
+    assert_eq!(harness.writer.lines().len(), 1);
+}
+
+/// 0110/FR-002: the record says that a person interrupted the text.
+#[test]
+fn an_interrupted_directive_is_recorded_with_its_own_reason() {
+    let family = family();
+    let harness = ready_harness(&family);
+    *locked(&harness.writer.delivery) = Delivery::Interrupted;
+
+    assert_eq!(
+        send(&harness, &family, "please deploy"),
+        DirectiveOutcome::Interrupted
+    );
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "please test");
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert!(harness.receipt.received().is_empty());
+    assert_eq!(harness.failures(), [INTERRUPTED, INTERRUPTED]);
 }
 
 #[test]
