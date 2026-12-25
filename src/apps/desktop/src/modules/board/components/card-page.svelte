@@ -23,6 +23,7 @@
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
   import { CARD_DRAG_TYPE } from "../models/card-focus";
+  import { NO_FILES_HANDED } from "../models/file-transfer";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
@@ -462,6 +463,13 @@
     }
   }
 
+  // An editor takes a drop or a paste of files also when the system withholds
+  // them, and then hands over none.
+  function addEditorFiles(files: File[]): void {
+    if (files.length === 0) uploadFailures = [NO_FILES_HANDED];
+    else void addFiles(files);
+  }
+
   // Taken before the editor sees it, which would write the card's id as text.
   function refuseCard(event: DragEvent): void {
     if (event.dataTransfer?.types.includes(CARD_DRAG_TYPE) !== true) return;
@@ -592,7 +600,7 @@
           onKept={(comment) => show({ kind: "kept", comment })}
           onRemoved={(commentId) => show({ kind: "removed", commentId })}
           onOpenLink={openBodyLink}
-          onFiles={(files) => void addFiles(files)}
+          onFiles={addEditorFiles}
           onDraftChange={store.typeComment}
           sendDraft={store.sendComment}
           mentionAgents={agents}
@@ -605,7 +613,7 @@
           version={kept.version}
           isNewestRead={kept.version >= card.version}
           draft={page.description}
-          onFiles={(files) => void addFiles(files)}
+          onFiles={addEditorFiles}
           onOpenLink={openBodyLink}
           oncopy={(text) => void copy(text)}
         />
