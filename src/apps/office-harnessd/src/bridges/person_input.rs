@@ -10,6 +10,11 @@ use terminal_domain::services::{
     InputDraft, QuestionKeys, SentLine, query_answer_length, viewer_report_length, without_reports,
 };
 
+mod pace;
+mod sending;
+
+use sending::Sending;
+
 use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
 
@@ -147,6 +152,8 @@ struct TerminalInput {
     left_command: Option<LeftCommand>,
     /// When the office last typed a directive in (0019 A5).
     last_directive: Option<Instant>,
+    /// The text of the office that is on its way into the terminal (0110).
+    sending: Option<Sending>,
 }
 
 /// What people type into each terminal, as far as directives need it: when
@@ -308,6 +315,37 @@ impl PersonInput {
         }
     }
 
+    /// Takes one input of a window and gives what goes to the CLI now: all of
+    /// it, or nothing while the office sends a text there, because then it
+    /// waits and follows that text (0110/FR-001). Only the answers of the
+    /// terminal to the CLI never wait.
+    #[must_use]
+    pub fn receive(&self, agent_id: AgentId, bytes: Vec<u8>) -> Vec<u8> {
+        let passing = self.keep_while_sending(agent_id, bytes);
+        if !passing.is_empty() {
+            self.stamp(agent_id, &passing);
+        }
+        passing
+    }
+
+    /// Keeps the input when the office sends. Otherwise it marks it in the
+    /// same step, so that no sending starts before the input is out.
+    fn keep_while_sending(&self, agent_id: AgentId, bytes: Vec<u8>) -> Vec<u8> {
+        let mut terminals = self.locked();
+        let terminal = terminals.entry(agent_id).or_default();
+        let Some(sending) = &mut terminal.sending else {
+            terminal.last_input = Some(Instant::now());
+            return bytes;
+        };
+        let of_person = without_answers(&bytes);
+        if of_person.is_empty() {
+            return bytes;
+        }
+        let answers = answers_alone(&bytes);
+        sending.keep(of_person);
+        answers
+    }
+
     /// An input reached the terminal: it updates the person's unsent text.
     /// Only a key or a paste of the person ends the wait of office text; a
     /// report that the terminal sends on its own, such as a focus report at
@@ -435,7 +473,8 @@ impl PersonInput {
         self.settle_left_command(agent_id, now);
         let mut terminals = self.locked();
         let terminal = terminals.entry(agent_id).or_default();
-        let is_held = self.hold_of(terminal, Some(current_run), now).is_some();
+        let is_held =
+            terminal.sending.is_some() || self.hold_of(terminal, Some(current_run), now).is_some();
         (!is_held).then(|| (write(), terminal.person_actions))
     }
 
@@ -490,11 +529,9 @@ impl PersonInput {
     /// joins it (0052 D5).
     #[must_use]
     pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
-        self.locked().get(&agent_id).is_none_or(|terminal| {
-            terminal.last_person_typing.is_none()
-                && terminal.last_directive.is_none()
-                && terminal.left_command.is_none()
-        })
+        self.locked()
+            .get(&agent_id)
+            .is_none_or(TerminalInput::had_no_typing)
     }
 
     /// True while a person typed within the pause, their typed text waits
@@ -542,10 +579,10 @@ impl PersonInput {
         current_run: Option<RunId>,
         now: Instant,
     ) -> Option<DirectiveHold> {
-        if terminal
+        let typed_within_the_pause = terminal
             .last_input
-            .is_some_and(|at| now.duration_since(at) < self.typing_pause())
-        {
+            .is_some_and(|at| now.duration_since(at) < self.typing_pause());
+        if typed_within_the_pause || terminal.has_kept_input() {
             Some(DirectiveHold::PersonTyped)
         } else if terminal.draft.is_unsent() {
             Some(DirectiveHold::UnsentPersonText)
@@ -599,6 +636,17 @@ fn without_answers(bytes: &[u8]) -> Vec<u8> {
     })
 }
 
+/// The answers of the terminal to the queries of the CLI, without the rest.
+fn answers_alone(bytes: &[u8]) -> Vec<u8> {
+    let mut answers = Vec::new();
+    let _ = without_reports(bytes, |input| {
+        let length = terminal_report_length(input).or_else(|| query_answer_length(input))?;
+        answers.extend_from_slice(&input[..length]);
+        Some(length)
+    });
+    answers
+}
+
 /// The length of the report at the start of `input`: `ESC [ row ; column R`,
 /// `ESC [ 0 n`
 /// (status), or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
@@ -644,6 +692,12 @@ impl TerminalInput {
             self.left_command = None;
         }
         sent
+    }
+
+    fn had_no_typing(&self) -> bool {
+        self.last_person_typing.is_none()
+            && self.last_directive.is_none()
+            && self.left_command.is_none()
     }
 
     fn end_question(&mut self, question: Question) {

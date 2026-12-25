@@ -15,5 +15,5 @@ pub use send_directive_handler::{
     ListedTask, ParentReport, QueuedAnswer, ScheduledDirective, ScheduledQueue,
     SendDirectiveHandler, TaskDirectiveAnswer, WaitingList,
 };
-pub(crate) use send_directive_handler::{UNSUBMITTED, arrival_at};
+pub(crate) use send_directive_handler::{INTERRUPTED, UNSUBMITTED, arrival_at};
 pub use task_choice::TaskRequest;

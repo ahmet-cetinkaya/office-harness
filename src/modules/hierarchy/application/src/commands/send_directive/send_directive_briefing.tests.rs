@@ -635,6 +635,31 @@ fn an_update_that_does_not_show_says_why_and_is_not_typed_again_until_it_changes
     assert!(push_current(&harness, &family, &texts));
 }
 
+/// 0110: a briefing that a person interrupted waits until it changes; one that
+/// finds a person at the line stays in the queue.
+#[test]
+fn an_interrupted_briefing_says_why_and_one_at_a_used_line_waits() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    *locked(&harness.writer.line_in_use) = true;
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert!(harness.handler.has_briefing_update_waiting(family.member));
+
+    *locked(&harness.writer.line_in_use) = false;
+    *locked(&harness.writer.delivery) = Delivery::Interrupted;
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+    assert_eq!(
+        locked(&texts.failures).clone(),
+        vec![BRIEFING_INTERRUPTED.to_owned()]
+    );
+    assert!(!push_current(&harness, &family, &texts));
+}
+
 #[test]
 fn no_update_goes_in_for_an_agent_asleep_or_going_to_sleep() {
     let family = family();

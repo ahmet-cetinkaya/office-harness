@@ -38,6 +38,9 @@ pub enum Delivery {
     /// The text was typed, but it did not show at the input line, so no
     /// Enter followed.
     Unsubmitted,
+    /// The text was typed, but a person pressed Ctrl+C before the Enter, so
+    /// none followed (0110/FR-002).
+    Interrupted,
 }
 
 /// How far the wake of a receiver has come (0059/FR-003).
@@ -304,10 +307,24 @@ pub enum SweepEnd {
     },
 }
 
+/// The input line of a target that the office types into. What a person typed
+/// there meanwhile follows, at the latest when this drops (0110/FR-001).
+pub trait HeldLine: Send {}
+
+impl HeldLine for () {}
+
 /// Delivers one directive to a target agent's session: the text as one
 /// paste, then the Enter only once the text shows at the input line
 /// (0012/FR-003).
 pub trait DirectiveWriter: Send + Sync {
+    /// Looks once more whether the input line of `target` is free. While the
+    /// answer lives, what a person types there waits; `None` means the line is
+    /// in use (0110/FR-001). A task joins the startup prompt that waits at the
+    /// line, so the prompt alone does not hold it.
+    fn hold_line(&self, _target: AgentId, _is_for_task: bool) -> Option<Box<dyn HeldLine>> {
+        Some(Box::new(()))
+    }
+
     /// # Errors
     /// The host's message when the text could not be written.
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String>;

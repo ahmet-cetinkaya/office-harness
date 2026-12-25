@@ -583,7 +583,9 @@ fn delivery_json(outcome: DirectiveOutcome) -> Value {
         DirectiveOutcome::Waiting { position } => {
             json!({"delivery": "waiting", "position": position})
         }
-        DirectiveOutcome::Unsubmitted => json!({"delivery": "unsubmitted"}),
+        DirectiveOutcome::Unsubmitted | DirectiveOutcome::Interrupted => {
+            json!({"delivery": "unsubmitted"})
+        }
         DirectiveOutcome::WaitingForWake { position } => {
             json!({"delivery": "waiting", "position": position, "wake": WAKE_ANSWER})
         }

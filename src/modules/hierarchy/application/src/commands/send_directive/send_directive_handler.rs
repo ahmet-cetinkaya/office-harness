@@ -27,10 +27,11 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
-    DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, KeptEntryStore,
-    KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness, ReceiverWakes,
-    Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
-    StartBriefing, StartHolds, TaskRegistry, TaskSessionOpener, TempObjectives, WaitCause,
+    DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, HeldLine, KeptChange,
+    KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness,
+    ReceiverWakes, Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome,
+    ScheduledOutcomes, StartBriefing, StartHolds, TaskRegistry, TaskSessionOpener, TempObjectives,
+    WaitCause,
 };
 
 /// How an accepted entry reaches its receiver (0059/D5).
@@ -92,11 +93,17 @@ fn not_running_error(
 /// Why the Briefing section says that a briefing update was not given.
 const BRIEFING_BUILD_FAILED: &str = "the briefing could not be built";
 const BRIEFING_NOT_SHOWN: &str = "the briefing was typed but did not show at the input line";
+const BRIEFING_INTERRUPTED: &str =
+    "the briefing was typed but a person pressed Ctrl+C before its Enter";
 
 /// The record text of a directive that was typed but got no Enter
 /// (0012/FR-003).
 pub(crate) const UNSUBMITTED: &str =
     "typed but not submitted: the text did not show at the input line";
+
+/// The record text of a directive that a person interrupted before its Enter
+/// (0110/FR-002).
+pub(crate) const INTERRUPTED: &str = "typed but not submitted: a person pressed Ctrl+C";
 
 /// The reason a directive that waited too long is withdrawn (0012/FR-005).
 const EXPIRED: &str = "not typed within 10 minutes";
@@ -140,6 +147,7 @@ const SESSION_CHANGED: &str = "the agent started a new session";
 /// its text was typed and did not show at the input line (0055/FR-003,
 /// 0091/D12).
 const TYPED_NOT_SHOWN: &str = "the text did not show at the input line";
+const TYPED_INTERRUPTED: &str = "a person pressed Ctrl+C before the Enter";
 
 /// The reason of a name command that a server end dropped (0102/FR-003).
 const SERVER_ENDED: &str = "the background server ended";
@@ -215,6 +223,8 @@ pub enum DirectiveOutcome {
     Waiting { position: usize },
     /// Typed, but no Enter followed: the text did not show at the input line.
     Unsubmitted,
+    /// Typed, but a person pressed Ctrl+C before the Enter (0110/FR-002).
+    Interrupted,
     /// In the queue of a receiver that is asleep or going to sleep, at this
     /// place counted from 1; the office wakes it (0059/FR-001).
     WaitingForWake { position: usize },
@@ -696,7 +706,7 @@ impl SendDirectiveHandler {
                 self.release_report(report_slot);
                 return Err(HierarchyApplicationError::Refused(STOPPING.to_owned()));
             }
-            if self.targets.readiness(report.parent) == Ok(Readiness::Ready) {
+            if let Some(_line) = self.free_line(report.parent) {
                 return self.type_report_now(report);
             }
             self.queue.release(report.parent);
@@ -762,6 +772,7 @@ impl SendDirectiveHandler {
         match self.type_claimed(report.parent, &report.line, None) {
             Ok(Delivery::Submitted) => Ok(DirectiveOutcome::Submitted),
             Ok(Delivery::Unsubmitted) => Ok(DirectiveOutcome::Unsubmitted),
+            Ok(Delivery::Interrupted) => Ok(DirectiveOutcome::Interrupted),
             Err(message) => Err(HierarchyApplicationError::Conflict(message)),
         }
     }
@@ -1087,7 +1098,7 @@ impl SendDirectiveHandler {
                 self.queue.release(target);
                 return Err(self.push_refusal(target, DirectivePush::Closed));
             }
-            if self.targets.readiness(target) == Ok(Readiness::Ready) {
+            if let Some(_line) = self.free_line(target) {
                 return self.type_scheduled_now(directive);
             }
             self.queue.release(target);
@@ -1116,16 +1127,24 @@ impl SendDirectiveHandler {
         match self.type_claimed(directive.target, &directive.text, Some(&directive.text)) {
             Ok(Delivery::Submitted) => Ok(DirectiveOutcome::Submitted),
             Ok(Delivery::Unsubmitted) => {
-                self.journal.record_scheduled(
-                    directive.schedule,
-                    directive.target,
-                    &directive.text,
-                    UNSUBMITTED,
-                );
+                self.record_scheduled(directive, UNSUBMITTED);
                 Ok(DirectiveOutcome::Unsubmitted)
+            }
+            Ok(Delivery::Interrupted) => {
+                self.record_scheduled(directive, INTERRUPTED);
+                Ok(DirectiveOutcome::Interrupted)
             }
             Err(message) => Err(HierarchyApplicationError::Conflict(message)),
         }
+    }
+
+    fn record_scheduled(&self, directive: &ScheduledDirective, reason: &str) {
+        self.journal.record_scheduled(
+            directive.schedule,
+            directive.target,
+            &directive.text,
+            reason,
+        );
     }
 
     /// Types waiting directives whose target is ready, one per target, and
@@ -1561,7 +1580,7 @@ impl SendDirectiveHandler {
                     HierarchyApplicationError::Refused(STOPPING.to_owned()),
                 ));
             }
-            if self.targets.readiness(target) == Ok(Readiness::Ready) {
+            if let Some(_line) = self.free_line(target) {
                 return self.type_accepted(sender, target, text);
             }
             self.queue.release(target);
@@ -1690,7 +1709,9 @@ impl SendDirectiveHandler {
         };
         match delivery {
             Delivery::Submitted => registry.submitted(&task.delivery_id),
-            Delivery::Unsubmitted => registry.withdrawn(&task.delivery_id),
+            Delivery::Unsubmitted | Delivery::Interrupted => {
+                registry.withdrawn(&task.delivery_id);
+            }
         }
     }
 
@@ -1711,6 +1732,11 @@ impl SendDirectiveHandler {
                 self.journal.record(sender, target, text, Some(UNSUBMITTED));
                 Ok(DirectiveOutcome::Unsubmitted)
             }
+            Ok(Delivery::Interrupted) => {
+                self.journal.record(sender, target, text, None);
+                self.journal.record(sender, target, text, Some(INTERRUPTED));
+                Ok(DirectiveOutcome::Interrupted)
+            }
             Err(message) => Err(self.journaled(
                 sender,
                 target,
@@ -1718,6 +1744,15 @@ impl SendDirectiveHandler {
                 HierarchyApplicationError::Conflict(message),
             )),
         }
+    }
+
+    /// The line of a target that is ready to be typed into, held until it
+    /// drops. `None` when the target is not ready or a person was faster.
+    fn free_line(&self, target: AgentId) -> Option<Box<dyn HeldLine>> {
+        if self.targets.readiness(target) != Ok(Readiness::Ready) {
+            return None;
+        }
+        self.writer.hold_line(target, false)
     }
 
     /// Delivers `input` under the target's claim and ends it. The receipt
@@ -2125,6 +2160,10 @@ impl SendDirectiveHandler {
                     self.deliver_name_command(head);
                     return;
                 }
+                let Some(_line) = self.writer.hold_line(target, false) else {
+                    self.queue.release(target);
+                    return;
+                };
                 // Not taken: the person withdrew or edited it, so it stays
                 // untyped.
                 if !self.queue.take_head(head) {
@@ -2195,6 +2234,10 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         };
+        let Some(_line) = self.writer.hold_line(target, false) else {
+            self.queue.release(target);
+            return;
+        };
         // Taken before the head leaves the list, so no watch pass queues the
         // same text while it is typed.
         let mut settled = self.settled_briefings();
@@ -2225,6 +2268,9 @@ impl SendDirectiveHandler {
             // section says why it waits.
             Ok(Delivery::Unsubmitted) => {
                 texts.record_failure(target, BRIEFING_NOT_SHOWN.to_owned());
+            }
+            Ok(Delivery::Interrupted) => {
+                texts.record_failure(target, BRIEFING_INTERRUPTED.to_owned());
             }
         }
         self.queue.typed_settled(target, current.entry_id);
@@ -2273,15 +2319,18 @@ impl SendDirectiveHandler {
         }
         match typed {
             Ok(Delivery::Submitted) => self.settle(head, ScheduledOutcome::Submitted),
-            Ok(Delivery::Unsubmitted) => {
-                self.record_failure(head, UNSUBMITTED);
-                self.settle(head, ScheduledOutcome::Unsubmitted(UNSUBMITTED.to_owned()));
-            }
+            Ok(Delivery::Unsubmitted) => self.settle_without_enter(head, UNSUBMITTED),
+            Ok(Delivery::Interrupted) => self.settle_without_enter(head, INTERRUPTED),
             Err(message) => {
                 self.withdrawn(head, &format!("the text could not be typed: {message}"));
             }
         }
         self.queue.typed_settled(head.target, head.entry_id);
+    }
+
+    fn settle_without_enter(&self, head: &WaitingDirective, reason: &str) {
+        self.record_failure(head, reason);
+        self.settle(head, ScheduledOutcome::Unsubmitted(reason.to_owned()));
     }
 
     /// Tells `AnswerOutcomes` how the typing of an answer went, before the
@@ -2293,6 +2342,7 @@ impl SendDirectiveHandler {
         match typed {
             Ok(Delivery::Submitted) => outcomes.submitted(answer),
             Ok(Delivery::Unsubmitted) => outcomes.unsubmitted(answer, TYPED_NOT_SHOWN),
+            Ok(Delivery::Interrupted) => outcomes.unsubmitted(answer, TYPED_INTERRUPTED),
             Err(message) => {
                 outcomes.withdrawn(answer, &format!("the text could not be typed: {message}"));
             }
@@ -2307,6 +2357,7 @@ impl SendDirectiveHandler {
         match typed {
             Ok(Delivery::Submitted) => outcomes.submitted(message),
             Ok(Delivery::Unsubmitted) => outcomes.unsubmitted(message, TYPED_NOT_SHOWN),
+            Ok(Delivery::Interrupted) => outcomes.unsubmitted(message, TYPED_INTERRUPTED),
             Err(error) => {
                 outcomes.withdrawn(message, &format!("the text could not be typed: {error}"));
             }

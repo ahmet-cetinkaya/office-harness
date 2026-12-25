@@ -189,15 +189,20 @@ impl TerminalGateway {
         let handlers = Arc::clone(&self.handlers);
         let person_input = self.person_input.clone();
         run_blocking(move || {
+            // The handler refuses an id or data that does not parse.
+            let (Ok(agent_id), Ok(bytes)) = (body.agent_id.parse::<AgentId>(), body.bytes()) else {
+                return handlers.input(&body);
+            };
             // Before the bytes go in, so a directive gate never reads a
             // terminal as untouched while a person's keys are on their way.
             // On the blocking pool, because the wait end may read and write
-            // the store (0022). The handler refuses an id or data that does
-            // not parse.
-            if let (Ok(agent_id), Ok(bytes)) = (body.agent_id.parse::<AgentId>(), body.bytes()) {
-                person_input.stamp(agent_id, &bytes);
+            // the store (0022).
+            let is_empty = bytes.is_empty();
+            let passing = person_input.receive(agent_id, bytes);
+            if passing.is_empty() && !is_empty {
+                return Ok(());
             }
-            handlers.input(&body)
+            handlers.input_bytes(agent_id, &passing)
         })
         .await?;
         Ok(Response::success(request.id, Value::Null))
