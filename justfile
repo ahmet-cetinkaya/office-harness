@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # One entry point for the project commands. `just check` runs the same steps as
-# the Linux job in .github/workflows/ci.yml, in the same order. Run `just` to
+# the Linux jobs in .github/workflows/ci.yml, one after the other. Run `just` to
 # list the recipes.
 
 [windows]
@@ -81,7 +81,7 @@ fmt: fmt-web
 fmt-web:
     bunx prettier --write .
 
-# Run everything the Linux CI job runs, in the order of ci.yml
+# Run everything the Linux CI jobs run, one after the other
 check: sidecar lint-rust test-rust boundaries setup lint-web test-web e2e-install e2e build
 
 # Remove build output
