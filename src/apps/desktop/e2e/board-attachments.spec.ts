@@ -90,7 +90,7 @@ async function sendFile(
 }
 
 const NO_FILES_TEXT =
-  "This system does not hand dropped files to the app. Use Attach instead.";
+  "This system does not hand files to the app. Use Attach instead.";
 
 /** The content of a drop or a paste, by type, as the web view of Linux gave it. */
 type Transferred = Record<string, string>;

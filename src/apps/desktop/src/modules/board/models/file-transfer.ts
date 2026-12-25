@@ -3,7 +3,7 @@
 /** What the page says when a drop or a paste holds files that the app does not
  * get (0090/FR-010). */
 export const NO_FILES_HANDED =
-  "This system does not hand dropped files to the app. Use Attach instead.";
+  "This system does not hand files to the app. Use Attach instead.";
 
 const ADDRESS_LIST_TYPE = "text/uri-list";
 
