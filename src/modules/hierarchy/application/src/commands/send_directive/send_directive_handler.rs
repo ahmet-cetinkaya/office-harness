@@ -329,6 +329,7 @@ pub struct SendDirectiveHandler {
     task_steps_closed: AtomicBool,
     /// Held while a task session opens. The starts of agents come one after
     /// another anyway, and a server stop then waits for one start at most.
+    /// Nobody waits for it: see `try_task_opening`.
     task_opening: Mutex<()>,
     /// Held by the person's withdraw and edit from the check to the last
     /// record, so two quick changes from two windows never write their

@@ -871,10 +871,31 @@ fn a_stop_during_the_open_step_starts_no_submit_clears_typing_begun_and_keeps_th
     );
 }
 
-/// Several agents can wait for a task session at once. Only the one that opens
-/// now goes on after a stop began.
 #[test]
-fn a_task_directive_that_waits_for_another_opening_opens_nothing_after_a_stop() {
+fn a_task_directive_opens_nothing_while_another_session_opens() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness.set_readiness(Readiness::Ready);
+    let handler = &harness.handler;
+
+    let other_opening = locked(&handler.task_opening);
+    handler.deliver_next(family.member);
+
+    assert_eq!(opener.opens().len(), 0);
+    assert!(handler.wait_until_idle(Duration::ZERO));
+    let entries = handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].typing_begun);
+
+    drop(other_opening);
+    handler.deliver_next(family.member);
+    assert_eq!(opener.opens().len(), 1);
+}
+
+/// A person writes to the target while the session of another target opens.
+#[test]
+fn a_target_that_turns_busy_during_another_opening_keeps_its_run() {
     let family = family();
     let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
     send_task(&harness, &family, &named("fix login")).expect("queued");
@@ -883,18 +904,21 @@ fn a_task_directive_that_waits_for_another_opening_opens_nothing_after_a_stop() 
 
     let other_opening = locked(&handler.task_opening);
     std::thread::scope(|rounds| {
-        rounds.spawn(|| handler.deliver_next(family.member));
-        while handler.wait_until_idle(Duration::ZERO) {
+        let round = rounds.spawn(|| handler.deliver_next(family.member));
+        // Time to pass the checks, for a round that would wait after them.
+        let checked_by = std::time::Instant::now() + Duration::from_millis(200);
+        while !round.is_finished() && std::time::Instant::now() < checked_by {
             std::thread::sleep(Duration::from_millis(1));
         }
-        handler.close_queue();
+        harness.set_readiness(Readiness::Busy);
         drop(other_opening);
     });
-
+    handler.deliver_next(family.member);
     assert_eq!(opener.opens().len(), 0);
-    let entries = handler.queue.entries(family.member);
-    assert_eq!(entries.len(), 1);
-    assert!(!entries[0].typing_begun);
+
+    harness.set_readiness(Readiness::Ready);
+    handler.deliver_next(family.member);
+    assert_eq!(opener.opens().len(), 1);
 }
 
 #[test]

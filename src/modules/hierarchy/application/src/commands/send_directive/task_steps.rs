@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{MutexGuard, PoisonError};
+use std::sync::{MutexGuard, PoisonError, TryLockError};
 
 use kernel::AgentId;
 
@@ -68,13 +68,13 @@ impl SendDirectiveHandler {
         let Sender::Agent(sender) = head.sender else {
             return self.withdraw_head(head, "a task directive needs an agent as sender");
         };
-        let _one_opening = self
-            .task_opening
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        // The checks of this round would be old after a wait: the target may
+        // work or stand on hold by then. So the next round checks it again.
+        let Some(_opening) = self.try_task_opening() else {
+            return self.queue.release(head.target);
+        };
         // The person withdrew or edited the entry since the claim: their
         // action is recorded, so nothing opens and nothing is recorded here.
-        // The same after a server stop began while this one waited.
         if !self
             .queue
             .begin_steps(head.target, head.entry_id, head.version)
@@ -101,6 +101,15 @@ impl SendDirectiveHandler {
             Opening::StartFailed(reason) | Opening::Refused(reason) => {
                 self.withdraw_head(head, &reason);
             }
+        }
+    }
+
+    /// The right to open a task session, unless one opens now.
+    fn try_task_opening(&self) -> Option<MutexGuard<'_, ()>> {
+        match self.task_opening.try_lock() {
+            Ok(opening) => Some(opening),
+            Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
         }
     }
 
