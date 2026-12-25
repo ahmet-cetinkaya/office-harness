@@ -12,6 +12,7 @@ Archived change specs merged here:
 - [0052-task-sessions](../../changes/archive/0052-task-sessions/SPEC.md)
 - [0074-ceo-office-control](../../changes/archive/0074-ceo-office-control/SPEC.md)
 - [0102-session-rename](../../changes/archive/0102-session-rename/SPEC.md)
+- [0109-person-rename-at-once](../../changes/archive/0109-person-rename-at-once/SPEC.md)
 - [0088-ceo-always-awake](../../changes/archive/0088-ceo-always-awake/SPEC.md), folded in as the modified 0002/FR-008 only; its own requirements are in [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 
 ## How to read this file
@@ -35,6 +36,8 @@ Modified requirements:
 | 0074/FR-006, 0074/FR-007, 0074/FR-009 | 0102                        | Change 0074, Requirements     |
 | 0074/FR-001, 0074/FR-005 | 0097                                     | Change 0074, Requirements     |
 | 0074/FR-002              | 0098                                     | Change 0074, Requirements     |
+| 0102/FR-006, 0102/FR-007 | 0109                                     | Change 0102, Requirements     |
+| 0102/SC-002, 0102/SC-009 | 0109                                     | Change 0102, Success criteria |
 
 Changes of other capabilities that this file names:
 
@@ -386,8 +389,8 @@ A person who runs an office wants each session to carry a name that says what wa
 - **0102/FR-003** (US1, US2): WHEN a session is renamed WHILE its agent runs, THE SYSTEM SHALL also give the name to the CLI: for `opencode`, by the CLI's own title command as a process of its own (as 0052 does), at once; for `claude`, by FR-007; for `codex` and `pi`, by the name command as one paste, under the conditions of 0012/FR-002, only WHILE the CLI has its paste mode on, and with the Enter rule of 0012/FR-003. THE SYSTEM SHALL build the command from the stored name at the moment it types, and SHALL look at the input line again in the same step as the paste: IF the person types there or has unsent text, THEN THE SYSTEM SHALL type nothing and let the command wait, which counts as no try. IF the input line does not show the command in time and the person typed nothing after it, THEN THE SYSTEM SHALL press no Enter, remove its own text, try once more when the conditions hold again, and after a second failure remove its text again and keep the name in the office only. IF the person typed or clicked after the paste, or the input line still shows the command after its removal, THEN THE SYSTEM SHALL leave the line alone, keep the name in the office only, and count the command as pending office text (0012/FR-002), so that no directive is typed behind it; THE SYSTEM SHALL say so in the reason and in the waiting list (0058/FR-002), and SHALL let the directives go on when the line is clear. A name command that the office removed SHALL NOT hold a directive. A name command that has to wait keeps one place in the queue of the agent, has no 10-minute limit (0012/FR-005), and is replaced by a newer rename. THE SYSTEM SHALL drop it when the session ends, when another session becomes the current one, when a hold would refuse it, when the asking agent is no longer above the target or no longer a CEO or team lead, when the structure switch is off and an agent asked, when the person withdraws it, or when the background server ends. THE SYSTEM SHALL offer no edit for it in the waiting list (0058/FR-004) and record each drop and each withdrawal, with its reason, in the action record of the target and of the asking agent. For `agy`, `gemini`, and any other command, for an agent that does not run, and for a full queue, THE SYSTEM SHALL keep the name in the office only.
 - **0102/FR-004** (US1, US2): THE SYSTEM SHALL read the name back from the session data of the CLI after it sent the name, for at most 10 seconds, and SHALL say that the CLI shows the name only when it read exactly that name. The answer to a rename SHALL hold the session name in the office and one of three states: `shown` (the CLI has the name), `waiting` (the CLI gets it when the agent is free), or `office_only`, with the reason. `session.list` SHALL answer, for each session, its name and whether the CLI shows it, for the person and for an agent.
 - **0102/FR-005** (US1): THE SYSTEM SHALL NOT treat a name command as work: it SHALL leave the task text of the agent as it is, cause no "finished" notification, no Needs you item, and no wake, and count as no input of the person.
-- **0102/FR-006** (US2): THE SYSTEM SHALL show the session name on the line of each session that has one, and SHALL offer "Rename" on the line of the current session only, with a text field that holds the current name, Save, and Cancel. WHEN the person saves an empty field, THE SYSTEM SHALL clear the name of the person: a task session gets the name of 0052/FR-003 again, and any other session has none; a name that the CLI has already stays there, and a name that waits for the CLI is dropped. The list of an archived agent offers no rename. THE SYSTEM SHALL show a rename by an agent in an open list within 2 seconds, without a reload.
-- **0102/FR-007** (US1, US2): THE SYSTEM SHALL type nothing into `claude` for a rename. WHILE the session runs with the office settings file (0024/FR-001), THE SYSTEM SHALL give the name in the answer to the next prompt report of the main conversation, and in no other answer. WHEN the office continues a session of `claude` or `pi` whose name the CLI does not show, THE SYSTEM SHALL give the name with the name option of the start, where the installed version has it. Until one of the two happened, the state is `waiting`; for a `claude` session without the office settings file the state is `office_only` until its next start.
+- **0102/FR-006** (US2): THE SYSTEM SHALL show the session name on the line of each session that has one, and SHALL offer "Rename" on the line of the current session only, with a text field that holds the current name, Save, and Cancel. WHEN the person saves an empty field, THE SYSTEM SHALL clear the name of the person: a task session gets the name of 0052/FR-003 again, and any other session has none; a name that the CLI has already stays there, and a name that waits for the CLI is dropped. The list of an archived agent offers no rename. THE SYSTEM SHALL show a rename by an agent in an open list within 2 seconds, without a reload. WHILE the CLI does not show the name of the current session, THE SYSTEM SHALL say on its line when the CLI gets it, with one of the texts under Line texts, and SHALL change the text within 2 seconds after the case changed. (modified by 0109)
+- **0102/FR-007** (US1, US2): WHEN the person renames a session of `claude` that runs, THE SYSTEM SHALL give the name with the name command `/rename <name>` under every rule that FR-003 has for `codex` and `pi`. THE SYSTEM SHALL type nothing into `claude` for a rename by an agent. For a rename by an agent, and for a name of the person that the command could not give (it was not typed, not sent, or the read back did not find the name), WHILE the session runs with the office settings file (0024/FR-001), THE SYSTEM SHALL give the name in the answer to the next prompt report of the main conversation, and in no other answer; a command that was withdrawn is not such a case. WHEN the office continues a session of `claude` or `pi` whose name the CLI does not show, THE SYSTEM SHALL give the name with the name option of the start, where the installed version has it. Until one of the two happened, the state is `waiting`; for a `claude` session without the office settings file that no command gave the name, the state is `office_only` until its next start. (modified by 0109)
 - **0102/FR-008** (US1, US2): WHEN a secret is saved, replaced, or deleted, or the store is reset, THE SYSTEM SHALL replace its values in the stored session names in the same step as in the briefing texts (0096/FR-002), and in each name that waits for a CLI. It does not change a name that a CLI has already. An open session list SHALL show the changed name without a reload.
 - **0102/FR-009** (US1, US2): WHILE a session has a name of the person, THE SYSTEM SHALL refuse a rename by an agent with the reason that the person named the session, record the refusal, and keep the name.
 
@@ -423,14 +426,14 @@ Every state is text and not color alone. The result reaches a screen reader (000
 ### Success criteria
 
 - **0102/SC-001:** Of 10 renames of an agent that works on a turn, 10 of 10 show in `session.list` in the answer after the rename, and 0 turns are interrupted.
-- **0102/SC-002:** With the installed `codex`, `opencode`, and `pi` in a closed box with a stub model, a rename of an idle session shows in the CLI's own data in 3 of 3, and causes 0 model requests. In `claude` it shows there after the next message, and after a continue (2 of 2).
+- **0102/SC-002:** With the installed `codex`, `opencode`, and `pi` in a closed box with a stub model, a rename of an idle session shows in the CLI's own data in 3 of 3, and causes 0 model requests. In `claude` it shows there after the next message, and after a continue (2 of 2). (modified by 0109: a rename by the person shows in a waiting `claude` at once, 0109/SC-001)
 - **0102/SC-003:** 5 of 5 names with `@`, `/`, `$HOME`, quotes, or `#` arrive in each of the four CLIs unchanged.
 - **0102/SC-004:** 7 of 7 bad requests are refused, recorded, and change nothing: an agent outside the subtree, the caller itself, a member as caller, the switch off, a hold, the limit, and a session that the person named. After the person clears the name, the last one is taken.
 - **0102/SC-005:** 6 of 6 bad names are refused and the old name stays: empty (from an agent), 81 characters, a line break, a format character, a leading space, and a trailing space.
 - **0102/SC-006:** A name that holds a stored secret value shows the placeholder in the list, the record, the events, the typed line, and the answer to a prompt report (5 of 5); the value is in none of them.
 - **0102/SC-007:** After a continue and after a server restart the session keeps its name (2 of 2).
 - **0102/SC-008:** In the built app, the person renames the current session with the keyboard alone (1 of 1).
-- **0102/SC-009:** In `claude` with the stub model, no request after a rename holds a text about the name, by an agent and by the person (2 of 2), and 0 bytes are typed.
+- **0102/SC-009:** In `claude` with the stub model, no request after a rename holds a text about the name, by an agent and by the person (2 of 2), and 0 bytes are typed. (modified by 0109: now 0109/SC-001 and 0109/SC-003)
 - **0102/SC-010:** With a CLI that never turns its paste mode on, 0 bytes are typed and the state is `office_only` (1 of 1). With one that never shows the command, the office tries twice, no Enter is pressed, the input line is empty after it, the state is `office_only`, and the next directive is delivered (1 of 1). When the person clicks, or types a letter and deletes it, in that time, no key of the office removes a character of the person, the next directive waits, and it is delivered after the line is clear (2 of 2).
 - **0102/SC-011:** A waiting name command is dropped and recorded for the switch off, a lost role, a hold, and a lost place above the target (4 of 4), and a secret saved while it waits is in the typed line 0 times (1 of 1).
 - **0102/SC-012:** With a name that waits for `claude`, a clear by the person and a secret saved after the rename each change the next answer: no name, and the placeholder (2 of 2).
@@ -471,6 +474,59 @@ Every state is text and not color alone. The result reaches a screen reader (000
 - Giving a new `codex` task session its first name in the CLI. This change makes it possible; it is a change of its own.
 - `agy`: its documentation lists `/rename`, but it was not run, so it stays with the office name.
 
+## Change 0109: A rename by the person reaches claude at once
+
+### Intent
+
+The person renames the session of a `claude` agent that waits for input and expects the name in `claude` at once, as in `codex` and `pi`. Today `claude` gets it with its next message, and the line says only that the name is not there. This change gives the name of the person to a waiting `claude` at once, and each line says when a name that is not there yet will arrive.
+
+### Terms
+
+As in 0102: current session, session name, name in the CLI, name command. The name command of `claude` is `/rename <name>`, for a name of the person only.
+
+This change modified: 0102/FR-006, 0102/FR-007, 0102/SC-002, and 0102/SC-009. The final text is under Change 0102.
+
+### Line texts
+
+The first case that fits counts. The texts are for the line of the current session; the line of an earlier session keeps "name not in the CLI". `session.list` names the case in the field `name_arrival` of a session whose name the CLI does not show.
+
+| Case | Text | `name_arrival` |
+|---|---|---|
+| The name command waits in the queue. | "the CLI gets this name when the agent is free" | `when_free` |
+| The name waits for the next prompt report. | "the CLI gets this name with the next message" | `with_next_message` |
+| The CLI takes a name at a start, and the session can continue. | "the CLI gets this name when the session continues" | `at_next_continue` |
+| Any other case. | "name not in the CLI" | no field |
+
+### Preserved behaviors
+
+- **0109/PB-1:** A rename by an agent types nothing into `claude`, and no request of `claude` holds a text about that name (0102/A1).
+- **0109/PB-2:** The conditions for typing into a terminal stay the ones of 0012/FR-002: nothing is typed while the agent works, while a question is open, or while the person has text at the line (0102/PB-3).
+- **0109/PB-3:** `codex`, `pi`, and `opencode` get a name as before (0102/FR-003), with one difference for `codex` and `pi`: when the office looks whether the name command stands at the input line, it no longer counts the rows over a blank row or a border.
+- **0109/PB-4:** A name command is no work: no task text, no "finished" notification, no Needs you item (0102/FR-005).
+
+### Success criteria
+
+- **0109/SC-001:** With the installed `claude` in a closed box with a stub model, a rename by the person of a session that waits shows in the data of `claude` and in its `/resume` list in the answer to the rename (5 of 5 names of 0102/SC-003, and 1 of 1 before the first message), with 0 model requests and 0 prompt reports.
+- **0109/SC-002:** In the same box, an open question and unsent text of the person at the line each stay unchanged while a rename waits, and the name arrives after the line is free (2 of 2). A rename while the agent works does not interrupt the turn and arrives after it (1 of 1).
+- **0109/SC-003:** A rename by an agent types 0 bytes into `claude`, and no request holds a text about the name (1 of 1). This and SC-001 replace 0102/SC-009, and the part about `claude` in 0102/SC-002 holds for a rename by an agent.
+- **0109/SC-004:** When `claude` has its paste mode off, or never shows the command, the name goes with the answer to the next prompt report (2 of 2). After the person withdraws the waiting command, the next answer holds no name (1 of 1).
+- **0109/SC-005:** The line shows the right text in each of the four cases (4 of 4), also to a screen reader.
+
+### Edge cases
+
+- The person renames while a name of an agent waits for the next message: the name of the person takes its place and is typed.
+- The message comes before the command: the command is typed after that turn.
+- `claude` runs without the settings file of the office: the command is typed all the same. When it fails, the name comes when the session continues.
+
+### Assumptions
+
+- **0109/A1:** After its own `/rename`, `claude` tells its model with the next message "The user named this session ...". For a name of the person this is true, so it is accepted. It is the reason why the office still does not type the name of an agent (0102/A1). Seen in `claude` 2.1.354: the command makes no model request and no prompt report, and stores the name at once, also before the first message.
+
+### Out of scope
+
+- A first name for a task session, which `claude` gets at its start (0052).
+- The line of an earlier session, and a new field in the session list that an agent reads.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The split lines record the split of the office spec and the move of change 0012.
@@ -485,5 +541,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0097-project-folder - 2026-12-23 - modified 0002/FR-008, 0074/FR-001, and 0074/FR-005; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0002/FR-001, 0002/FR-002, 0002/FR-008, and 0074/FR-002; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0102-session-rename - 2026-12-23 - modified 0002/FR-008, 0052/FR-003, 0074/FR-006, 0074/FR-007, and 0074/FR-009, and, in other capabilities, 0007/FR-007, 0012/FR-005, 0024/FR-005, and 0073/FR-001
+- 0109-person-rename-at-once - 2026-12-25 - modified 0102/FR-006, 0102/FR-007, 0102/SC-002, and 0102/SC-009
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
 - split - 2026-12-13 - 0012/FR-001 to 0012/FR-005 and the rest of change 0012 moved to `specs/living/directive-delivery/SPEC.md` (capability `directive-delivery`)

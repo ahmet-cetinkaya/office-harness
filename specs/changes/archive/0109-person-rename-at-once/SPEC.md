@@ -1,7 +1,9 @@
 ---
-status: draft
+status: shipped
 shape: small
 capability: agent-hierarchy
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-25
 ---
 
 # 0109: A rename by the person reaches claude at once
@@ -25,19 +27,19 @@ As in 0102: current session, session name, name in the CLI, name command. The na
 
 - **PB-1:** A rename by an agent types nothing into `claude`, and no request of `claude` holds a text about that name (0102/A1).
 - **PB-2:** The conditions for typing into a terminal stay the ones of 0012/FR-002: nothing is typed while the agent works, while a question is open, or while the person has text at the line (0102/PB-3).
-- **PB-3:** `codex`, `pi`, and `opencode` get a name as before (0102/FR-003).
+- **PB-3:** `codex`, `pi`, and `opencode` get a name as before (0102/FR-003), with one difference for `codex` and `pi`: when the office looks whether the name command stands at the input line, it no longer counts the rows over a blank row or a border.
 - **PB-4:** A name command is no work: no task text, no "finished" notification, no Needs you item (0102/FR-005).
 
 ## Line texts
 
-The first case that fits counts. The texts are for the line of the current session; the line of an earlier session keeps "name not in the CLI".
+The first case that fits counts. The texts are for the line of the current session; the line of an earlier session keeps "name not in the CLI". `session.list` names the case in the field `name_arrival` of a session whose name the CLI does not show.
 
-| Case | Text |
-|---|---|
-| The name command waits in the queue. | "the CLI gets this name when the agent is free" |
-| The name waits for the next prompt report. | "the CLI gets this name with the next message" |
-| The CLI takes a name at a start, and the session can continue. | "the CLI gets this name when the session continues" |
-| Any other case. | "name not in the CLI" |
+| Case | Text | `name_arrival` |
+|---|---|---|
+| The name command waits in the queue. | "the CLI gets this name when the agent is free" | `when_free` |
+| The name waits for the next prompt report. | "the CLI gets this name with the next message" | `with_next_message` |
+| The CLI takes a name at a start, and the session can continue. | "the CLI gets this name when the session continues" | `at_next_continue` |
+| Any other case. | "name not in the CLI" | no field |
 
 ## Success criteria
 

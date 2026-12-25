@@ -1,6 +1,6 @@
 # Requirements checklist: 0109
 
-Checked on 2026-12-24 against `SPEC.md` (status `draft`, shape `small`).
+Checked on 2026-12-24 against `SPEC.md` (status `draft`, shape `small`). Approved on 2026-12-25 after two rounds of review.
 
 - [x] No library, function, or code file is named. `/rename` and the CLI names are what the person sees.
 - [x] The two changed requirements were copied from the living spec by a script; only the clauses of 0109 were added or replaced.
