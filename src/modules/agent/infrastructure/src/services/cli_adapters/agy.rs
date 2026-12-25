@@ -14,11 +14,13 @@ use super::command_builder::{continue_command, new_session_command};
 /// conversation files before and after the start (read only, FR-021). A
 /// conversation continues with `--conversation <id>`.
 /// `agy` has no sign-in status command; when it is not signed in, it says so
-/// and asks for a login method.
+/// and asks for a login method. Only that question tells: a
+/// signed-in `agy` 1.5.29 also says "You are currently not signed in. Signing
+/// in..." for about a second at a start.
 const SIGN_IN: SignIn = SignIn {
     cli: "agy",
     status: None,
-    screen_words: &["you are currently not signed in", "select login method"],
+    screen_words: &["select login method"],
 };
 
 pub struct AgyAdapter {

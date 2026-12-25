@@ -191,10 +191,7 @@ fn claude_and_codex_have_a_status_command_and_gemini_only_screen_words() {
     let agy = registry().for_program("/usr/local/bin/agy").sign_in();
     assert_eq!(agy.cli, "agy");
     assert_eq!(agy.status, None);
-    assert_eq!(
-        agy.screen_words,
-        ["you are currently not signed in", "select login method"]
-    );
+    assert_eq!(agy.screen_words, ["select login method"]);
 
     for program in ["opencode", "bash"] {
         assert_eq!(
