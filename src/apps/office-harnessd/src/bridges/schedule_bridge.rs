@@ -583,7 +583,7 @@ impl ScheduledOutcomes for ScheduleBridge {
     }
 
     /// The queue's word on a scheduled directive that had waited. It runs on
-    /// the delivery thread, inside the queue's own record-and-publish, or on
+    /// a delivery thread, inside the queue's own record-and-publish, or on
     /// the request thread of the person's withdrawal. Says whether this call
     /// stored the run's result.
     fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {

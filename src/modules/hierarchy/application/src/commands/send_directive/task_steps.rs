@@ -68,8 +68,13 @@ impl SendDirectiveHandler {
         let Sender::Agent(sender) = head.sender else {
             return self.withdraw_head(head, "a task directive needs an agent as sender");
         };
+        let _one_opening = self
+            .task_opening
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         // The person withdrew or edited the entry since the claim: their
         // action is recorded, so nothing opens and nothing is recorded here.
+        // The same after a server stop began while this one waited.
         if !self
             .queue
             .begin_steps(head.target, head.entry_id, head.version)

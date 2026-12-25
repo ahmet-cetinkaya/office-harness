@@ -327,6 +327,9 @@ pub struct SendDirectiveHandler {
     /// Set under the `task_steps` lock when a server stop ends the steps: a
     /// step kept after it would have no delivery left to finish it.
     task_steps_closed: AtomicBool,
+    /// Held while a task session opens. The starts of agents come one after
+    /// another anyway, and a server stop then waits for one start at most.
+    task_opening: Mutex<()>,
     /// Held by the person's withdraw and edit from the check to the last
     /// record, so two quick changes from two windows never write their
     /// records out of order (0058/D8a). The queue lock stays short inside it.
@@ -414,6 +417,7 @@ impl SendDirectiveHandler {
             receiver_wakes: None,
             task_steps: Mutex::default(),
             task_steps_closed: AtomicBool::new(false),
+            task_opening: Mutex::default(),
             person_changes: Mutex::new(()),
             kept_rechecks: Mutex::default(),
             orphan_runs: Mutex::default(),
@@ -1149,12 +1153,19 @@ impl SendDirectiveHandler {
 
     /// Types waiting directives whose target is ready, one per target, and
     /// withdraws the ones that may no longer be typed (0012/FR-001, FR-005).
-    /// A delivery thread calls it on a short period while directives wait.
+    /// The targets come one after another; a host that must not let one wait
+    /// for another calls `deliver_next` for each on a thread of its own.
     pub fn deliver_waiting(&self) {
         self.queue.retry_unremoved();
-        for target in self.queue.targets_with_waiting() {
+        for target in self.targets_to_deliver() {
             self.deliver_next(target);
         }
+    }
+
+    /// The targets for which a delivery round has work.
+    #[must_use]
+    pub fn targets_to_deliver(&self) -> Vec<AgentId> {
+        self.queue.targets_with_waiting()
     }
 
     /// Ends the delivery for a normal server stop and keeps every waiting
@@ -1998,8 +2009,9 @@ impl SendDirectiveHandler {
     }
 
     /// One delivery round for one target: withdraws what expired, then
-    /// types, withdraws, or keeps the head.
-    fn deliver_next(&self, target: AgentId) {
+    /// types, withdraws, or keeps the head. Rounds of different targets may
+    /// run at the same time.
+    pub fn deliver_next(&self, target: AgentId) {
         match self.targets.keeps_entries(target) {
             Err(_) => return,
             Ok(true) => return self.deliver_kept(target),

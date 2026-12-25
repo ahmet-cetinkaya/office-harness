@@ -871,6 +871,32 @@ fn a_stop_during_the_open_step_starts_no_submit_clears_typing_begun_and_keeps_th
     );
 }
 
+/// Several agents can wait for a task session at once. Only the one that opens
+/// now goes on after a stop began.
+#[test]
+fn a_task_directive_that_waits_for_another_opening_opens_nothing_after_a_stop() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness.set_readiness(Readiness::Ready);
+    let handler = &harness.handler;
+
+    let other_opening = locked(&handler.task_opening);
+    std::thread::scope(|rounds| {
+        rounds.spawn(|| handler.deliver_next(family.member));
+        while handler.wait_until_idle(Duration::ZERO) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        handler.close_queue();
+        drop(other_opening);
+    });
+
+    assert_eq!(opener.opens().len(), 0);
+    let entries = handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].typing_begun);
+}
+
 #[test]
 fn a_stop_while_a_task_directive_waits_for_its_retry_forgets_the_step_and_abandons_nothing() {
     let family = family();
