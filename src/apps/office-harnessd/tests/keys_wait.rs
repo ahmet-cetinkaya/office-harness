@@ -16,10 +16,13 @@ use std::time::{Duration, Instant};
 use agent_domain::enums::AgentStatus;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
+use hierarchy_application::commands::send_directive::DirectiveOutcome;
+use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use kernel::AgentId;
+use office_harnessd::server::ServerOptions;
 use serde_json::json;
 use support::fake_cli::FakeClis;
 use support::office_client::{Client, Office, wait_for};
@@ -36,12 +39,13 @@ const AT_ONCE: Duration = Duration::from_millis(500);
 const OFFICE_GAVE_UP: Duration = Duration::from_millis(2300);
 
 /// A CLI that keeps what it is typed in `<records>/<name of its folder>`.
-/// One in the folder `late` shows its input after a second, and one in `blind`
-/// never does.
+/// One in the folder `late` shows its input after a second, one in `quick` at
+/// once, and one in `blind` never does.
 fn input_cli(records: &Path) -> String {
     format!(
         "name=$(basename \"$PWD\")\necho ready\nstty raw -echo\n\
          [ \"$name\" = late ] && (while [ ! -s {0}/$name ]; do sleep 0.02; done; sleep 1; cat {0}/$name) &\n\
+         [ \"$name\" = quick ] && exec tee {0}/$name\n\
          cat > {0}/$name\n",
         records.display()
     )
@@ -55,7 +59,12 @@ struct World {
 
 impl World {
     async fn open() -> Self {
-        let office = Office::open_with_quiet_period(FakeClis::new(), 400).await;
+        Self::open_with(ServerOptions::default()).await
+    }
+
+    async fn open_with(options: ServerOptions) -> Self {
+        let office =
+            Office::open_with_options_and_quiet_period(FakeClis::new(), options, 400).await;
         office
             .clis
             .add("test-cli", &input_cli(office.records_path()));
@@ -119,8 +128,11 @@ impl World {
         fs::read_to_string(self.office.records_path().join(name)).unwrap_or_default()
     }
 
-    /// The lead sends its text, which the CLI has when this returns.
-    async fn lead_sends(&self, target: &str, name: &str) {
+    /// Starts to send the text of the lead, also when nobody awaits the answer.
+    fn sends(
+        &self,
+        target: &str,
+    ) -> impl Future<Output = Result<DirectiveOutcome, HierarchyApplicationError>> + use<> {
         let send = self
             .office
             .serving
@@ -130,7 +142,13 @@ impl World {
             .send_directive
             .clone();
         let (lead, target) = (self.lead, target.parse().expect("agent id"));
-        tokio::task::spawn_blocking(move || send.handle(lead, target, TEXT));
+        let sending = tokio::task::spawn_blocking(move || send.handle(lead, target, TEXT));
+        async { sending.await.expect("the sending ends") }
+    }
+
+    /// The lead sends its text, which the CLI has when this returns.
+    async fn lead_sends(&self, target: &str, name: &str) {
+        drop(self.sends(target));
         wait_for("the text of the office", || {
             self.typed(name).starts_with(TEXT).then_some(())
         })
@@ -210,5 +228,44 @@ async fn ctrl_c_ends_the_wait_and_the_record_says_so() {
         record.to_string().contains("a person pressed Ctrl+C"),
         "{record}"
     );
+    world.office.serving.stop().await;
+}
+
+/// The texts for several agents wait and get free at the same moment. An agent
+/// whose CLI shows nothing keeps its own line for 2 seconds and holds back no
+/// other agent (0012).
+#[tokio::test]
+async fn an_agent_whose_cli_shows_nothing_holds_back_no_other_agent() {
+    const BLIND: [&str; 3] = ["blind", "blind-2", "blind-3"];
+    let mut world = World::open_with(ServerOptions {
+        person_typing_pause: Duration::from_secs(1),
+        ..ServerOptions::default()
+    })
+    .await;
+    let mut members = Vec::new();
+    for name in BLIND.into_iter().chain(["quick"]) {
+        members.push(world.member(name).await);
+    }
+    for member in &members {
+        world.types(member, KEY).await;
+        let outcome = world.sends(member).await.expect("accepted");
+        assert_eq!(outcome, DirectiveOutcome::Waiting { position: 1 });
+    }
+    for member in &members {
+        world.types(member, KEY_AND_ENTER).await;
+    }
+
+    wait_for("the first text", || {
+        BLIND
+            .iter()
+            .any(|name| world.typed(name).ends_with(TEXT))
+            .then_some(())
+    })
+    .await;
+    let first_blind_at = Instant::now();
+    world
+        .wait_for_typed("quick", &format!("xy\r{TEXT}\r"))
+        .await;
+    assert!(first_blind_at.elapsed() < Duration::from_millis(1500));
     world.office.serving.stop().await;
 }

@@ -101,8 +101,8 @@ const INPUT_LINE_WAIT: Duration = Duration::from_secs(2);
 const INPUT_LINE_POLL: Duration = Duration::from_millis(50);
 
 /// How often the screen is read in the first moments, when a CLI that echoes
-/// its input shows the text at once. Deliveries run one after another, so a
-/// full poll period per delivery would add up for every agent that waits.
+/// its input shows the text at once. The next texts for the same agent wait
+/// for each delivery, so a full poll period would add up.
 const INPUT_LINE_FAST_POLL: Duration = Duration::from_millis(5);
 
 /// How long the fast poll lasts before the plain poll takes over.

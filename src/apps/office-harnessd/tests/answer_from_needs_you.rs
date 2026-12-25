@@ -904,9 +904,12 @@ async fn twenty_answers_wait_while_a_question_shows_and_are_typed_after_it() {
     fleet.release();
     for member in fleet.members.clone() {
         fleet.wait_for_file(&member, "cleared").await;
-        // SC-002 counts from the moment every other delivery condition
-        // holds, and the quiet period after the redraw is one of them.
-        let conditions_hold_at = Instant::now() + Duration::from_millis(QUIET_PERIOD_MS);
+    }
+    // SC-002 counts from the moment every other delivery condition holds, and
+    // the quiet period after the redraw is one of them. They hold for all
+    // twenty at once, so an agent that waits for another one shows here.
+    let conditions_hold_at = Instant::now() + Duration::from_millis(QUIET_PERIOD_MS);
+    for member in fleet.members.clone() {
         let typed = fleet.wait_for_typed_line(&member).await;
         let waited = conditions_hold_at.elapsed();
         assert!(waited < WITHIN, "{} got it after {waited:?}", member.name);

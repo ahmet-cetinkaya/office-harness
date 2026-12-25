@@ -26,6 +26,9 @@ const KEEPS_RUNNING: &str = "echo running; sleep 30";
 const SIGN_IN_SCREEN: &str = "How would you like to authenticate for this project?";
 /// The first screen of `agy` 1.4.8 when it is not signed in.
 const AGY_SIGN_IN_SCREEN: &str = "Welcome to the Antigravity CLI. You are currently not signed in.\nSelect login method:\n> 1. Google OAuth\n  2. Use a Google Cloud project";
+/// What `agy` 1.5.29 shows for about a second at a start when it is signed in.
+const AGY_SIGNING_IN: &str =
+    "Welcome to the Antigravity CLI. You are currently not signed in.\nSigning in...";
 /// What `gemini` shows for an account that it does not serve any more.
 const GEMINI_REFUSAL: &str = "Failed to sign in. Message: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google";
 const ENDED_WITHIN: Duration = Duration::from_secs(6);
@@ -370,6 +373,22 @@ async fn the_sign_in_screen_of_agy_ends_it_as_not_signed_in() {
         ended.starts_with("not-signed-in: agy is not signed in: its first screen asks to sign in."),
         "{ended}"
     );
+}
+
+#[tokio::test]
+async fn an_agy_that_still_signs_in_at_its_start_keeps_running() {
+    let office =
+        Office::open_with(FakeClis::new().with_sign_in_watch_period(Duration::from_secs(2))).await;
+    office
+        .clis
+        .add("agy", &format!("printf '{AGY_SIGNING_IN}\\n'; sleep 30"));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "agy", None).await;
+
+    client.start(&agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_ne!(client.status_of(&agent).await, "failed");
 }
 
 #[tokio::test]
