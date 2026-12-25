@@ -96,10 +96,11 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - On Linux, this hiding is no sandbox: an agent session can still reach the private files in other ways, for example through a program that it asks a user service to start (see [Private files and agent sessions](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#private-files-and-agent-sessions)).
 - The backup does not carry the comments, activity, and attachments of the cards, personas, changed system prompts, a changed CEO guide, the agent language, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are off, and you turn them on again if you want them.
 - On Linux, a file from another program cannot be dropped on a task, and a file copied in a file manager cannot be pasted. Use Attach instead. A file dropped on a title while you change it writes its path there. A copied picture can be pasted into the description or a comment.
+- On Linux, a click on a notification opens the agent in the app, but does not bring the window to the front. Switch to the window yourself.
+- On Linux, Attach opens the file dialog of GTK, not that of your desktop.
 - A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
 - OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore never uses that prompt: it types its texts after the start, and the briefing comes from a file (OpenCode 2.5.1 or newer). A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
 - Codex can take your Enter for a line break when it stands still for a moment while you type. Your line then stays at the input line; press Enter once more to send it.
-- Antigravity CLI: the start with a briefing works, but a text that the office types later, such as a directive, was not tried with the real program.
 - The database upgrade cannot be undone. Copy the data before you install a newer version (see [Known limits](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#known-limits)).
 
 ### If you used a build from source before
@@ -107,6 +108,8 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - The first start gives every agent a new briefing. An agent whose briefing is typed or is its first prompt takes one turn for it, and so does every agent that continues its last session from the older build. Sometimes a second turn follows when the window reports the language later.
 - Restart the server once after the update. An OpenCode agent uses its own server from its next start.
 - A text of the office, such as a directive, now reaches an agent on Gemini CLI. An older build left it unsent at the input line.
+- A signed-in Antigravity CLI now starts. An older build ended most of its starts as not signed in.
+- Each agent now gets a text of the office without waiting for the texts of other agents.
 - The default system prompts and the CEO guide have new parts. An agent with a default text gets them with that briefing.
 - If you replaced or deleted a secret in an older build, check your personas, system prompts, and the CEO guide once for the old value.
 - The private files, `office.db` among them, are now in the folder `private/` of the data folder.
