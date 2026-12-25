@@ -14,6 +14,9 @@ const TEXT_END_CHARS: usize = 24;
 /// for a name command that wraps in a narrow terminal.
 const COMMAND_ROWS_ABOVE_CURSOR: usize = 7;
 
+/// Two of these side by side are the border of an input box.
+const BORDER: &str = "\u{2500}\u{2500}";
+
 /// The word inside a CLI's short stand-in for a long paste, such as
 /// `[Pasted text #1]`.
 const PASTE_WORD: &str = "paste";
@@ -35,28 +38,37 @@ pub fn shows_typed_text(before: &ScreenView, after: &ScreenView, text: &str) -> 
 }
 
 /// How often the whole of `command` shows at the input line, wrapped or not
-/// (0102 D5a). Unlike `shows_typed_text`, its end alone does not count.
+/// (0102 D5a). Unlike `shows_typed_text`, its end alone does not count, and
+/// neither does a sent command that the CLI still shows over its input line.
 #[must_use]
 pub fn times_command_shows(screen: &ScreenView, command: &str) -> usize {
     let command = without_spacing(command);
     if command.is_empty() {
         return 0;
     }
-    compact_rows(screen, COMMAND_ROWS_ABOVE_CURSOR)
-        .matches(&command)
-        .count()
+    let rows = screen.rows_at_cursor(COMMAND_ROWS_ABOVE_CURSOR);
+    compact(rows_of_the_line(rows)).matches(&command).count()
+}
+
+/// The last of `rows` with those over it that the same input line fills: a
+/// blank row or a border ends the line.
+fn rows_of_the_line(rows: &[String]) -> &[String] {
+    let Some((_cursor_row, above)) = rows.split_last() else {
+        return rows;
+    };
+    let start = above
+        .iter()
+        .rposition(|row| row.trim().is_empty() || row.contains(BORDER))
+        .map_or(0, |end_of_other_output| end_of_other_output + 1);
+    &rows[start..]
 }
 
 fn input_line(screen: &ScreenView) -> String {
-    compact_rows(screen, ROWS_ABOVE_CURSOR)
+    compact(screen.rows_at_cursor(ROWS_ABOVE_CURSOR))
 }
 
-fn compact_rows(screen: &ScreenView, rows_above_cursor: usize) -> String {
-    screen
-        .rows_at_cursor(rows_above_cursor)
-        .iter()
-        .map(|row| without_spacing(row))
-        .collect()
+fn compact(rows: &[String]) -> String {
+    rows.iter().map(|row| without_spacing(row)).collect()
 }
 
 fn text_end(text: &str) -> String {

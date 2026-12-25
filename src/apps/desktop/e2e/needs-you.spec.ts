@@ -19,6 +19,14 @@ import {
   agentTreeRow,
   organizationTree,
 } from "./support/window-fixtures";
+import {
+  arrived,
+  listItem,
+  listItems,
+  needsYouDetail,
+  needsYouList,
+  showItem,
+} from "./support/needs-you";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+J";
@@ -112,11 +120,6 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
   await expect(shortList(page)).toBeVisible();
 }
 
-/** The Needs you view's section, which shows while that view shows. */
-function needsYouSection(page: Page) {
-  return page.getByRole("region", { name: /^Needs you/ });
-}
-
 /** The short list in the navigation region (0031/FR-002). */
 function shortList(page: Page) {
   return page.getByRole("region", { name: "Waiting on you" });
@@ -124,7 +127,7 @@ function shortList(page: Page) {
 
 async function openNeedsYouView(page: Page): Promise<void> {
   await openView(page, /^Needs you/);
-  await expect(needsYouSection(page)).toBeVisible();
+  await expect(needsYouList(page)).toBeVisible();
 }
 
 /** The app's live region; the scene's own region has the status role. */
@@ -184,24 +187,34 @@ test.describe("the Needs you section", () => {
   }) => {
     await openPanel(page, { needsYou: fiveItems() });
     await openNeedsYouView(page);
-    const section = needsYouSection(page);
+    const section = needsYouList(page);
 
-    const rows = section.getByRole("group");
+    // Project groups by name with "No project" last, each in queue order.
+    await expect(section.getByRole("heading", { level: 2 })).toHaveText([
+      "Api 1",
+      "Site 1",
+      "No project 3",
+    ]);
+    const rows = listItems(page);
     await expect(rows).toHaveCount(5);
     const names = await rows.evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute("aria-label")),
+      elements.map((element) => element.querySelector(".sr-only")?.textContent),
     );
-    expect(names[0]).toMatch(
-      new RegExp(`^Cy, failed: ${FAILED_DETAIL}, waiting \\d+ s$`),
-    );
+    expect(names[0]).toMatch(/^Bo, project Api, Reports, bell, waiting \d+ s$/);
     expect(names[1]).toMatch(
-      /^Ada, project Site, quiet for 5 s, waiting \d+ s$/,
+      /^Ada, project Site, Reports, quiet for 5 s, waiting \d+ s$/,
     );
-    expect(names[2]).toMatch(/^Bo, project Api, bell, waiting \d+ s$/);
+    expect(names[2]).toMatch(
+      new RegExp(
+        `^Cy, No project, Problems, failed: ${FAILED_DETAIL}, waiting \\d+ s$`,
+      ),
+    );
     expect(names[3]).toMatch(
-      /^Di, put on hold by the office, limit: directives_per_agent, waiting \d+ s$/,
+      /^Di, No project, Problems, put on hold by the office, limit: directives_per_agent, waiting \d+ s$/,
     );
-    expect(names[4]).toMatch(/^Ed, exited, waiting \d+ s$/);
+    expect(names[4]).toMatch(
+      /^Ed, No project, Problems, exited, waiting \d+ s$/,
+    );
     await expect(
       section.getByRole("heading", { name: "Needs you (5)" }),
     ).toBeVisible();
@@ -215,7 +228,7 @@ test.describe("the Needs you section", () => {
     await openNeedsYouView(page);
 
     await expect(
-      needsYouSection(page).getByText(EMPTY_TEXT, { exact: true }),
+      needsYouList(page).getByText(EMPTY_TEXT, { exact: true }),
     ).toBeVisible();
     await expect(
       shortList(page).getByText(EMPTY_TEXT, { exact: true }),
@@ -224,10 +237,10 @@ test.describe("the Needs you section", () => {
     expect(await titleCounts(page)).toEqual([]);
   });
 
-  test("scrolls when more items than fit exist, and the title shows the full count", async ({
+  test("reaches every item of a long list, and the title shows the full count", async ({
     page,
   }) => {
-    const manyAgents = Array.from({ length: 12 }, (_, index) =>
+    const manyAgents = Array.from({ length: 30 }, (_, index) =>
       agent({ id: `agent-${index}`, name: `Agent ${index}` }),
     );
     const manyItems = manyAgents.map((known, index) =>
@@ -236,12 +249,12 @@ test.describe("the Needs you section", () => {
     await openPanel(page, { agents: manyAgents, needsYou: manyItems });
     await openNeedsYouView(page);
 
-    const list = needsYouSection(page).getByRole("list");
-    const isScrollable = await list.evaluate(
-      (element) => element.scrollHeight > element.clientHeight,
-    );
-    expect(isScrollable).toBe(true);
-    await expect.poll(() => titleCounts(page)).toEqual([12]);
+    await listItems(page).first().focus();
+    await page.keyboard.press("End");
+
+    await expect(listItems(page).last()).toBeFocused();
+    await expect(listItems(page).last()).toBeInViewport();
+    await expect.poll(() => titleCounts(page)).toEqual([30]);
   });
 
   test("a dismiss by keyboard removes the item and leaves the agent's status", async ({
@@ -255,19 +268,20 @@ test.describe("the Needs you section", () => {
       /^Cy, waiting for input, needs you, no role, latest event: /,
     );
     await openNeedsYouView(page);
+    await showItem(page, "Cy");
+    await arrived(page);
 
     await page.getByRole("button", { name: "Dismiss Cy" }).focus();
     await page.keyboard.press("Enter");
 
-    await expect(needsYouSection(page).getByRole("group")).toHaveCount(4);
-    await expect(
-      needsYouSection(page).getByRole("group", { name: /^Cy,/ }),
-    ).toHaveCount(0);
+    await expect(listItems(page)).toHaveCount(4);
+    await expect(listItem(page, "Cy")).toHaveCount(0);
     expect(await requestsOf(page, "needs_you.dismiss")).toEqual([
-      { agent_id: "agent-cy" },
+      expect.objectContaining({ agent_id: "agent-cy" }),
     ]);
+    // The next item of the list shows and takes the focus.
     await expect(
-      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
+      needsYouDetail(page).locator("[data-detail-heading]"),
     ).toBeFocused();
     await openView(page, "Organization");
     await expect(cyRow).toHaveAccessibleName("Cy, waiting for input, no role");
@@ -276,6 +290,7 @@ test.describe("the Needs you section", () => {
   test("the dismiss button shows a focus ring", async ({ page }) => {
     await openPanel(page, { needsYou: fiveItems() });
     await openNeedsYouView(page);
+    await showItem(page, "Cy");
     const dismiss = page.getByRole("button", { name: "Dismiss Cy" });
 
     // A key press makes the next focus a keyboard focus, which shows the ring.
@@ -393,7 +408,7 @@ test.describe("the jump shortcut", () => {
     });
     await openNeedsYouView(page);
     await expect(
-      needsYouSection(page).getByText(/shortcut is off because/),
+      needsYouList(page).getByText(/shortcut is off because/),
     ).toContainText(
       'The "Next that needs you" shortcut is off because "Leave the terminal" uses the same keys. Change one of them in Settings, under Shortcuts.',
     );
@@ -422,7 +437,7 @@ test.describe("the jump shortcut", () => {
     await openNeedsYouView(page);
 
     await expect(
-      needsYouSection(page).getByText(/shortcut is off because/),
+      needsYouList(page).getByText(/shortcut is off because/),
     ).toHaveCount(0);
   });
 
@@ -477,13 +492,12 @@ test.describe("with an empty project chosen", () => {
     await openNeedsYouView(page);
 
     await expect(
-      needsYouSection(page).getByRole("heading", { name: "Needs you (1)" }),
+      needsYouList(page).getByRole("heading", { name: "Needs you (1)" }),
     ).toBeVisible();
-    await needsYouSection(page)
-      .getByRole("button", { name: "Dismiss Ada" })
-      .click();
+    await arrived(page);
+    await page.getByRole("button", { name: "Dismiss Ada" }).click();
     await expect(
-      needsYouSection(page).getByText(EMPTY_TEXT, { exact: true }),
+      needsYouList(page).getByText(EMPTY_TEXT, { exact: true }),
     ).toBeVisible();
   });
 
@@ -515,10 +529,16 @@ test.describe("the window title count", () => {
     await expect.poll(() => titleCounts(page)).toEqual([3]);
     await openNeedsYouView(page);
 
+    await showItem(page, "Cy");
+    await arrived(page);
     await page.getByRole("button", { name: "Dismiss Cy" }).click();
     await expect.poll(() => titleCounts(page)).toEqual([3, 2]);
 
+    await showItem(page, "Ada");
+    await arrived(page);
     await page.getByRole("button", { name: "Dismiss Ada" }).click();
+    await showItem(page, "Bo");
+    await arrived(page);
     await page.getByRole("button", { name: "Dismiss Bo" }).click();
     await expect.poll(() => titleCounts(page)).toEqual([3, 2, 1, 0]);
   });
@@ -566,7 +586,7 @@ test.describe("announcements", () => {
     await page.evaluate(() =>
       window.__mockCore.attention("agent-cy", "waiting_for_input", "5000"),
     );
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 item");
     // A later event of the same agent changes the item, not the count.
     await page.evaluate(() =>
       window.__mockCore.attention("agent-cy", "failed", "exit"),
@@ -576,7 +596,7 @@ test.describe("announcements", () => {
     const spoken = await page.evaluate(
       () => (window as unknown as { spoken: string[] }).spoken,
     );
-    expect(spoken.filter((text) => text === "Needs you: 1 agent")).toHaveLength(
+    expect(spoken.filter((text) => text === "Needs you: 1 item")).toHaveLength(
       1,
     );
     expect(spoken.some((text) => text.includes("needs you"))).toBe(false);
@@ -592,10 +612,10 @@ test.describe("announcements", () => {
       ],
     });
     await openNeedsYouView(page);
-    await needsYouSection(page)
-      .getByRole("button", { name: "Dismiss Ada" })
-      .click();
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await showItem(page, "Ada");
+    await arrived(page);
+    await page.getByRole("button", { name: "Dismiss Ada" }).click();
+    await expect(liveRegion(page)).toHaveText("Item of Ada dismissed.");
     const spoken = await liveRegion(page).locator("span").elementHandle();
 
     await openView(page, "Office");
@@ -605,7 +625,7 @@ test.describe("announcements", () => {
 
     // The region stays mounted, so its text node is the one spoken before.
     expect(await spoken?.evaluate((node) => node.isConnected)).toBe(true);
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Item of Ada dismissed.");
   });
 
   test("the count is announced in a view that is not Organization", async ({
@@ -618,7 +638,7 @@ test.describe("announcements", () => {
       window.__mockCore.attention("agent-cy", "waiting_for_input", "5000"),
     );
 
-    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 item");
   });
 
   test("an event for the on-screen agent in the focused window leaves no item, title, or count announcement", async ({

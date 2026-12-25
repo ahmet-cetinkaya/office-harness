@@ -16,9 +16,18 @@
     onsend: (text: string) => Promise<AnswerOutcome>;
     /** Closes the field and keeps the draft. */
     onclose: () => void;
+    /** False for a field that shows again and was not asked for. */
+    hasFocusOnOpen?: boolean;
   }
 
-  let { row, draft, ondraft, onsend, onclose }: Props = $props();
+  let {
+    row,
+    draft,
+    ondraft,
+    onsend,
+    onclose,
+    hasFocusOnOpen = true,
+  }: Props = $props();
 
   const id = $props.id();
   const descriptionId = `${id}-description`;
@@ -37,7 +46,9 @@
     }),
   );
 
-  onMount(() => field?.focus());
+  onMount(() => {
+    if (hasFocusOnOpen) field?.focus();
+  });
 
   function oninput(event: Event & { currentTarget: HTMLTextAreaElement }) {
     refusal = null;

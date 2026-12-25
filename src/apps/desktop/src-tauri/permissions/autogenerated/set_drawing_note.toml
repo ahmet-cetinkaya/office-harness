@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-drawing-note"
+description = "Enables the set_drawing_note command without any pre-configured scope."
+commands.allow = ["set_drawing_note"]
+
+[[permission]]
+identifier = "deny-set-drawing-note"
+description = "Denies the set_drawing_note command without any pre-configured scope."
+commands.deny = ["set_drawing_note"]

@@ -105,6 +105,10 @@ export interface WindowState {
   layoutMode: LayoutMode;
   /** True while the card page takes the agent region's place (0104). */
   isCardPageShown: boolean;
+  /** True while the Needs you view has a detail to show (0107/FR-009). */
+  hasDetail: boolean;
+  /** True from an open or a use of an agent until an item is shown again. */
+  isAgentOverDetail: boolean;
   /** The stored speed check result of the Isometric office (0051/FR-006). */
   sceneCheck: SceneCheck | null;
 }
@@ -128,6 +132,8 @@ export function initialWindowState(): WindowState {
     shownRegion: "middle",
     layoutMode: "three",
     isCardPageShown: false,
+    hasDetail: false,
+    isAgentOverDetail: false,
     sceneCheck: null,
   };
 }
@@ -166,6 +172,7 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
     shownFileTab: null,
     lastBrowseView: browseViewOf(view) ?? state.lastBrowseView,
     shownRegion: "middle",
+    isAgentOverDetail: false,
   };
 }
 
@@ -277,6 +284,7 @@ export function openAgent(
     shouldFocusTerminal: true,
     origin,
     shownRegion: "agent",
+    isAgentOverDetail: true,
   };
 }
 
@@ -324,6 +332,7 @@ export function selectPlace(
     shouldFocusTerminal: false,
     origin: null,
     shownRegion: "agent",
+    isAgentOverDetail: true,
   };
 }
 
@@ -385,6 +394,38 @@ export function setCardPageShown(
     : { ...state, isCardPageShown };
 }
 
+/** True while the detail of the Needs you view takes the agent region. */
+export function isDetailShown(state: WindowState): boolean {
+  return (
+    state.middleView === "needs-you" &&
+    state.shownFileTab === null &&
+    state.hasDetail &&
+    !state.isAgentOverDetail
+  );
+}
+
+export function setHasDetail(
+  state: WindowState,
+  hasDetail: boolean,
+): WindowState {
+  return state.hasDetail === hasDetail ? state : { ...state, hasDetail };
+}
+
+/** Shows the detail again, in one region as well (0107/FR-009). */
+export function showDetail(state: WindowState): WindowState {
+  return { ...state, shownRegion: "agent", isAgentOverDetail: false };
+}
+
+/**
+ * The person uses the agent in the agent region, so an item that arrives does
+ * not take its place (0107/FR-009). The region has no use under the detail.
+ */
+export function useAgent(state: WindowState): WindowState {
+  return state.isAgentOverDetail || isDetailShown(state)
+    ? state
+    : { ...state, isAgentOverDetail: true };
+}
+
 /**
  * The agent whose Terminal tab shows, or null. The one-region layout shows it
  * only while the agent region shows, and the card page hides that region. The
@@ -393,6 +434,7 @@ export function setCardPageShown(
 export function terminalAgentId(state: WindowState): string | null {
   const isAgentRegionHidden =
     state.isCardPageShown ||
+    isDetailShown(state) ||
     (state.layoutMode === "one" && state.shownRegion === "middle");
   if (isAgentRegionHidden) return null;
   return state.agentTab === "terminal" ? state.selectedAgentId : null;

@@ -46,6 +46,25 @@ function item(agentId: string, origin: string | null = null): NeedsYouItem {
   };
 }
 
+function question(
+  agentId: string,
+  reportId: string,
+  origin: string | null = null,
+): NeedsYouItem {
+  return {
+    ...item(agentId, origin),
+    kind: "report",
+    report: {
+      id: reportId,
+      kind: "question",
+      text: "Which branch?",
+      at: 1_000,
+      choices: [],
+      document: null,
+    },
+  };
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const allKnown = () => true;
 
@@ -77,10 +96,10 @@ describe("needs-you controller", () => {
     await controller.load();
 
     push({ type: "needs_you.changed", items: [item("a")] });
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
 
     push({ type: "needs_you.changed", items: [item("a")] });
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
     expect(state().items).toHaveLength(1);
   });
 
@@ -124,6 +143,51 @@ describe("needs-you controller", () => {
     expect(state().items).toEqual([]);
     expect(controller.takeTop(allKnown)).toBeNull();
     expect(state().announcement).toBe("No agent needs you");
+  });
+
+  test("the top press leaves a question in the list and opens the next item", async () => {
+    const { client, push } = fakeClient();
+    const { controller, state } = observe(client);
+    await controller.load();
+    push({
+      type: "needs_you.changed",
+      items: [question("a", "r1"), item("b"), question("c", "r2")],
+    });
+
+    const opened = [1, 2, 3, 4].map(() => controller.takeTop(allKnown));
+
+    expect(opened).toEqual(["a", "b", "c", "a"]);
+    expect(state().items.map((entry) => entry.agent_id)).toEqual(["a", "c"]);
+  });
+
+  test("the top press opens a newer question of an agent before it starts again", async () => {
+    const { client, push } = fakeClient();
+    const { controller } = observe(client);
+    await controller.load();
+    push({
+      type: "needs_you.changed",
+      items: [question("a", "r1"), question("b", "r2")],
+    });
+    controller.takeTop(allKnown);
+    controller.takeTop(allKnown);
+
+    push({
+      type: "needs_you.changed",
+      items: [question("a", "r1"), question("b", "r3")],
+    });
+
+    expect(controller.takeTop(allKnown)).toBe("b");
+  });
+
+  test("a question whose origin was read on arrival still shows", async () => {
+    const { client, push } = fakeClient();
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    controller.hideOrigin("n1");
+    push({ type: "needs_you.changed", items: [question("a", "r1", "n1")] });
+
+    expect(state().items).toHaveLength(1);
   });
 
   test("the top press skips an agent that no longer exists", async () => {
@@ -191,7 +255,7 @@ describe("needs-you controller", () => {
     stop();
 
     expect(state().now).toBeGreaterThan(before);
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
   });
 
   test("a resync reads the list again", async () => {
@@ -211,7 +275,7 @@ describe("needs-you controller", () => {
       type: "needs_you.changed",
       items: [item("a"), item("b"), item("c")],
     });
-    expect(state().announcement).toBe("Needs you: 3 agents");
+    expect(state().announcement).toBe("Needs you: 3 items");
 
     await controller.load();
 
@@ -439,7 +503,7 @@ describe("confirmation items", () => {
       type: "needs_you.changed",
       items: [confirmation],
     } as ServerEvent);
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
 
     fake.push({ type: "needs_you.changed", items: [] } as ServerEvent);
     expect(state().announcement).toBe("Needs you is empty");

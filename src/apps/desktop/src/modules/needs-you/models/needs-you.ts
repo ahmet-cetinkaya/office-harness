@@ -4,6 +4,7 @@ import { taskLine, visibleText } from "../../agent";
 import { readWakeResult, wakeText } from "../../sleep";
 import { quotedTimeText, waitReasonText, type WaitReason } from "../../waiting";
 import { readChoices, readDocument, type ItemDocument } from "./item-document";
+import { viewKindOf, type ViewKind } from "./needs-you-view";
 
 /** The event kinds of an item (contract `needs_you.list`). */
 export type NeedsYouKind =
@@ -90,6 +91,13 @@ export interface NeedsYouRow {
   /** "<report kind>: <report text>" when the item holds a report. */
   reportText: string | null;
   wait: string;
+  viewKind: ViewKind;
+  /** The report that the detail shows whole; null for an office-made item. */
+  report: ItemReport | null;
+  reportId: string | null;
+  document: ItemDocument | null;
+  /** The choices of the report in visible form (0107/FR-007). */
+  choices: string[];
   /** Unix ms of the first event, to place a confirmation row among the rows. */
   waitStart: number;
   /** The row's accessible name: name, project, event, wait time, and answer state. */
@@ -120,6 +128,16 @@ export interface AnswerRow {
   /** What the field says of the report that it quotes. */
   fieldDescription: string;
   shown: ShownItemState;
+}
+
+const QUESTION_REPORT = "question";
+
+/**
+ * The item holds a question that the agent asked in a report. An open of the
+ * agent does not answer it, so the item stays (0008/FR-004).
+ */
+export function holdsQuestion(item: NeedsYouItem): boolean {
+  return item.report?.kind === QUESTION_REPORT;
 }
 
 const KINDS: readonly string[] = [
@@ -454,6 +472,15 @@ export function rowOf(
     event,
     reportText: report === null ? null : `${report.kind}: ${report.text}`,
     wait,
+    viewKind: viewKindOf({
+      kind: item.kind,
+      detail: item.detail,
+      reportKind: report?.kind ?? null,
+    }),
+    report,
+    reportId: report?.id ?? null,
+    document: report?.document ?? null,
+    choices: report?.choices.map(visibleText) ?? [],
     waitStart: item.first_event_at,
     label,
     answer,
@@ -511,5 +538,5 @@ export function answerHint(field: {
 /** What the live region says when the count changes. */
 export function countAnnouncement(count: number): string {
   if (count === 0) return EMPTY_COUNT_TEXT;
-  return `Needs you: ${count} ${count === 1 ? "agent" : "agents"}`;
+  return `Needs you: ${count} ${count === 1 ? "item" : "items"}`;
 }

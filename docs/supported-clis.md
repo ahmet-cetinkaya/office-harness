@@ -159,15 +159,18 @@ When the command already chooses its own session (`--session`, `--session-id`, `
 
 You, a CEO, or a team lead can rename the current session of an agent. The office has the new name at once and also gives it to the CLI:
 
-| CLI                                | How the CLI gets the name                                                         | When                                           |
-| ---------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `claude`                           | in the answer to its status hook, or as a start option when the session continues | with the next message, or at the next continue |
-| `codex`                            | the office types `/rename <name>`                                                 | when the agent waits for input                 |
-| `pi`                               | the office types `/name <name>`                                                   | when the agent waits for input                 |
-| `opencode`                         | a command of its own, outside the terminal                                        | at once                                        |
-| `gemini`, `agy`, any other command | not at all                                                                        | the name stays in the office                   |
+| CLI                                  | How the CLI gets the name                                                         | When                                           |
+| ------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `claude`, a name that you give       | the office types `/rename <name>`                                                 | when the agent waits for input                 |
+| `claude`, a name that an agent gives | in the answer to its status hook, or as a start option when the session continues | with the next message, or at the next continue |
+| `codex`                              | the office types `/rename <name>`                                                 | when the agent waits for input                 |
+| `pi`                                 | the office types `/name <name>`                                                   | when the agent waits for input                 |
+| `opencode`                           | a command of its own, outside the terminal                                        | at once                                        |
+| `gemini`, `agy`, any other command   | not at all                                                                        | the name stays in the office                   |
 
 - The typed command follows the rules of a directive: it waits while the agent works, while a question is open, and while you type. It is no task: the task line stays, and no notification follows.
 - The office types it only while the CLI has its paste mode on, and presses Enter only when the input line shows the whole command. If the line does not show it, the office removes the text and tries once more. If you type or click in that moment, the office leaves the line to you, and directives wait until you send or clear it.
 - The office then reads the name back from the session data of the CLI. Only the exact name counts. A session that the CLI has not stored yet, which is one without a first message, keeps its name in the office.
-- `claude` gets the name in the background only while the session runs with the settings file of the office, which the hook status setting adds.
+- After `/rename`, `claude` tells its model with the next message that the user named the session. So the office types it only for a name that you give. When it cannot type your name, `claude` gets it in the background, as a name of an agent.
+- `claude` gets a name in the background only while the session runs with the settings file of the office, which the hook status setting adds.
+- While the CLI does not show the name, the line of the current session says when the CLI gets it, for example "the CLI gets this name when the agent is free".

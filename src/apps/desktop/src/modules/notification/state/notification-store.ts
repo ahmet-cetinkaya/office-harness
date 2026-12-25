@@ -253,14 +253,14 @@ export function createNotificationController(
      * The read that opening any agent's terminal asks for (FR-009). It is
      * fire-and-forget: the terminal must not wait on it.
      */
-    readAgent: async (agentId: string): Promise<void> => {
+    readAgent: async (agentId: string, keepItem?: boolean): Promise<void> => {
       publish({
         rows: snapshot.rows.map((row) =>
           row.agent_id === agentId ? markReadRow(row) : row,
         ),
       });
       try {
-        await service.readAgent(agentId);
+        await service.readAgent(agentId, keepItem);
       } catch (failure) {
         console.warn(
           "office-harness could not mark the agent's notifications read:",

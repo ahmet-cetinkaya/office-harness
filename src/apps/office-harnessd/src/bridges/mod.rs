@@ -159,7 +159,7 @@ pub use pending_retries::{
     OFFICE_ONLY_RETRY, PendingRetries, PendingRetry, RETRY_START_REQUEST, RETRY_WINDOW,
     RefusedOption, SpawnedRun,
 };
-pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
+pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput, PersonLine};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
 pub use place_change_bridges::{PlaceChangeJournalBridge, ProjectsBridge, TempAgentsBridge};
@@ -185,7 +185,9 @@ pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
     SessionConfinement, helper_launch,
 };
-pub use session_name_giver::{NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver};
+pub use session_name_giver::{
+    NameArrival, NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver,
+};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};

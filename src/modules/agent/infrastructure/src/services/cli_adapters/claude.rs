@@ -13,6 +13,9 @@ use super::command_builder::{continue_command, new_session_command};
 /// D5c).
 pub struct ClaudeAdapter;
 
+/// The command that names the open session.
+const RENAME_COMMAND: &str = "/rename ";
+
 /// The longest session name that `claude` shows (0052 D11).
 const SESSION_NAME_MAX_CHARS: usize = 200;
 
@@ -80,9 +83,11 @@ impl CliAdapter for ClaudeAdapter {
     }
 
     /// `/rename` tells the model that the user named the session, so the
-    /// office never types it for an agent's choice (0102/A1).
+    /// office types it for a name of the person only (0102/A1, 0109/A1).
     fn rename_way(&self) -> RenameWay {
-        RenameWay::PromptAnswer
+        RenameWay::PromptAnswer {
+            person_command: RENAME_COMMAND,
+        }
     }
 
     fn sign_in(&self) -> SignIn {

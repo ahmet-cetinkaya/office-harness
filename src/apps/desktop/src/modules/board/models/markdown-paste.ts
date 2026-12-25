@@ -7,6 +7,8 @@ export const PICTURE_REFUSAL = "A picture cannot go into the description";
 export interface ClipboardSnapshot {
   /** The number of files and pictures in it. */
   fileCount: number;
+  /** Whether the system withheld the files of it. */
+  isWithoutItsFiles: boolean;
   html: string;
   plain: string;
 }
@@ -23,7 +25,9 @@ export type PasteVerdict =
  * plain flavour first, and the editor reads it as markdown (0090/FR-005).
  */
 export function judgePaste(clipboard: ClipboardSnapshot): PasteVerdict {
-  if (clipboard.fileCount > 0) return { kind: "picture" };
+  if (clipboard.fileCount > 0 || clipboard.isWithoutItsFiles) {
+    return { kind: "picture" };
+  }
   return {
     kind: "text",
     text: clipboard.plain === "" ? clipboard.html : clipboard.plain,

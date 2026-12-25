@@ -38,7 +38,7 @@ export async function restoreLastView(
   } else if (plan.agent.kind === "present") {
     panel.office.controller.select(plan.agent.agentId);
     if (stored.agent_tab === "terminal") {
-      void panel.notifications.readAgent(plan.agent.agentId);
+      void panel.notifications.readAgent(plan.agent.agentId, true);
     }
   }
 }

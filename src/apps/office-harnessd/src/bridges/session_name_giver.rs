@@ -3,7 +3,8 @@
 //! Gives the new name of a renamed session to its CLI and reads it back
 //! (0102 D5 to D7): by the title command of the CLI, by a name command in the
 //! directive queue, by the answer to its next prompt report, or by the start
-//! option of a continue.
+//! option of a continue. It also says when the CLI gets a name that it does
+//! not show yet (0109).
 
 use std::sync::{Arc, OnceLock, Weak};
 use std::thread;
@@ -67,6 +68,29 @@ pub enum NameInCli {
 impl NameInCli {
     fn office_only(reason: impl Into<String>) -> Self {
         Self::OfficeOnly(reason.into())
+    }
+}
+
+/// When the CLI gets a name that it does not show yet (0109).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameArrival {
+    /// The name command waits in the directive queue.
+    WhenFree,
+    /// The answer to the next prompt report carries it.
+    WithNextMessage,
+    /// The start option of the next continue carries it.
+    AtNextContinue,
+}
+
+impl NameArrival {
+    /// The word of the wire.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WhenFree => "when_free",
+            Self::WithNextMessage => "with_next_message",
+            Self::AtNextContinue => "at_next_continue",
+        }
     }
 }
 
@@ -155,12 +179,63 @@ impl SessionNameGiver {
         if !agent.status.is_running() {
             return Err(NOT_RUNNING.to_owned());
         }
-        match self.rename_way(&agent)? {
-            RenameWay::OfficeOnly => Err(NO_NAMES.to_owned()),
-            RenameWay::PromptAnswer => self.wait_for_prompt(agent_id, run.id, actor),
-            RenameWay::Title => self.set_title(&named_run(agent, run)?, &name, actor),
-            RenameWay::Typed { .. } => self.queue_command(&named_run(agent, run)?, actor),
+        let way = self.rename_way(&agent)?;
+        if way.typed_command(actor == Actor::User).is_some() {
+            let run_id = run.id;
+            let queued = self.queue_command(&named_run(agent, run)?, actor);
+            return Ok(queued
+                .unwrap_or_else(|reason| self.without_command(agent_id, run_id, actor, reason)));
         }
+        match way {
+            RenameWay::PromptAnswer { .. } => self.wait_for_prompt(agent_id, run.id, actor),
+            RenameWay::Title => self.set_title(&named_run(agent, run)?, &name, actor),
+            RenameWay::Typed { .. } | RenameWay::OfficeOnly => Err(NO_NAMES.to_owned()),
+        }
+    }
+
+    /// When the CLI gets the name of the session `session` of `agent_id`, or
+    /// `None` when the office has no way left or another session is the
+    /// current one. The caller knows that the CLI does not show the name.
+    #[must_use]
+    pub fn arrival(&self, agent_id: AgentId, session: &str) -> Option<NameArrival> {
+        let run = self.current_run(agent_id).ok()??;
+        if run.id.to_string() != session {
+            return None;
+        }
+        let is_queued = self
+            .queue()
+            .is_some_and(|queue| queue.has_waiting_rename(agent_id, session));
+        if is_queued {
+            return Some(NameArrival::WhenFree);
+        }
+        // A name can still wait for a prompt report of a run that ended.
+        if run.is_running() && self.has_title_for(agent_id, session) {
+            return Some(NameArrival::WithNextMessage);
+        }
+        let agent = self.agent(agent_id).ok()?;
+        adapter_of(&*self.parts.adapters, &agent.command)
+            .is_ok_and(|adapter| adapter.session_naming().is_start_option())
+            .then_some(NameArrival::AtNextContinue)
+    }
+
+    /// The state after the name command could not give the name, for `reason`:
+    /// a CLI that also takes a name with a prompt report gets it there (0109).
+    fn without_command(
+        &self,
+        agent_id: AgentId,
+        run_id: SessionId,
+        actor: Actor,
+        reason: String,
+    ) -> NameInCli {
+        let is_answered_later = self
+            .agent(agent_id)
+            .and_then(|agent| self.rename_way(&agent))
+            .is_ok_and(|way| matches!(way, RenameWay::PromptAnswer { .. }));
+        if !is_answered_later {
+            return NameInCli::OfficeOnly(reason);
+        }
+        self.wait_for_prompt(agent_id, run_id, actor)
+            .unwrap_or(NameInCli::OfficeOnly(reason))
     }
 
     fn wait_for_prompt(
@@ -243,9 +318,7 @@ impl SessionNameGiver {
                 return;
             };
             let read = giver.read_back(&named, &name);
-            if read.is_ok() {
-                giver.titles.shown(agent_id, run_id);
-            } else if !answer.is_last {
+            if read.is_err() && !answer.is_last {
                 return;
             }
             let _ = giver.settle(&named, &name, answer.actor, read);
@@ -287,7 +360,10 @@ impl SessionNameGiver {
     ) -> NameInCli {
         let failure = match read {
             Ok(()) => match self.parts.names.mark_in_cli(named.run.id, name) {
-                Ok(true) => None,
+                Ok(true) => {
+                    self.titles.shown(named.agent.id, named.run.id);
+                    None
+                }
                 Ok(false) => return NameInCli::Waiting,
                 Err(error) => Some(error.to_string()),
             },
@@ -356,9 +432,9 @@ impl SessionNameGiver {
 
     /// Builds the line from the stored name and pastes it as one step against
     /// the change of a secret (0102/FR-008), then sends or removes it.
-    fn type_line(&self, target: AgentId) -> Result<NameTyping, String> {
+    fn type_line(&self, target: AgentId, is_by_person: bool) -> Result<NameTyping, String> {
         let agent = self.agent(target)?;
-        let RenameWay::Typed { command } = self.rename_way(&agent)? else {
+        let Some(command) = self.rename_way(&agent)?.typed_command(is_by_person) else {
             return Ok(NameTyping::OfficeOnly(NO_NAMES.to_owned()));
         };
         let run = self.current_run(target)?.ok_or(OTHER_SESSION)?;
@@ -377,18 +453,26 @@ impl SessionNameGiver {
 
     /// Reads back the name of a name command that was sent.
     fn settle_sent_command(&self, entry: &WaitingDirective) -> Result<NameInCli, String> {
-        let run = self.current_run(entry.target)?.ok_or(OTHER_SESSION)?;
-        let is_its_run = entry
-            .origin
-            .rename()
-            .is_some_and(|rename| rename.run_id == run.id.to_string());
-        if !is_its_run {
-            return Err(OTHER_SESSION.to_owned());
-        }
+        let run = self.run_of(entry)?;
         let name = self.stored_name(run.id)?.name.ok_or(NAME_CLEARED)?;
         let named = self.running(entry.target, run.id)?;
+        let actor = actor_of(entry.sender);
         let read = self.read_back(&named, &name);
-        Ok(self.settle(&named, &name, actor_of(entry.sender), read))
+        let Err(reason) = &read else {
+            return Ok(self.settle(&named, &name, actor, read));
+        };
+        // Before the record: a client reads the sessions again on it.
+        let state = self.without_command(entry.target, run.id, actor, reason.clone());
+        let _ = self.settle(&named, &name, actor, read);
+        Ok(state)
+    }
+
+    /// The renamed session of `entry`, while it is the current one.
+    fn run_of(&self, entry: &WaitingDirective) -> Result<Session, String> {
+        let rename = entry.origin.rename().ok_or(OTHER_SESSION)?;
+        self.current_run(entry.target)?
+            .filter(|run| run.id.to_string() == rename.run_id)
+            .ok_or_else(|| OTHER_SESSION.to_owned())
     }
 }
 
@@ -416,13 +500,9 @@ fn actor_of(sender: Sender) -> Actor {
 impl NameCommands for SessionNameGiver {
     /// A read that fails refuses the command: nothing is typed on a guess.
     fn refusal(&self, entry: &WaitingDirective) -> Option<String> {
-        let rename = entry.origin.rename()?;
-        let is_current = match self.current_run(entry.target) {
-            Ok(run) => run.is_some_and(|run| run.id.to_string() == rename.run_id),
-            Err(error) => return Some(error),
-        };
-        if !is_current {
-            return Some(OTHER_SESSION.to_owned());
+        entry.origin.rename()?;
+        if let Err(reason) = self.run_of(entry) {
+            return Some(reason);
         }
         let Sender::Agent(asker) = entry.sender else {
             return None;
@@ -435,7 +515,7 @@ impl NameCommands for SessionNameGiver {
 
     fn type_command(&self, entry: &WaitingDirective) -> Result<NameTyping, String> {
         self.steps.typing_began(entry.entry_id);
-        let typing = self.type_line(entry.target)?;
+        let typing = self.type_line(entry.target, entry.sender == Sender::Person)?;
         if typing == NameTyping::LineInUse {
             self.steps.ended(entry.entry_id, NameInCli::Waiting);
         }
@@ -443,10 +523,18 @@ impl NameCommands for SessionNameGiver {
     }
 
     fn ended(&self, entry: &WaitingDirective, end: NameCommandEnd) {
-        if let NameCommandEnd::NotGiven(reason) = end {
-            return self
-                .steps
-                .ended(entry.entry_id, NameInCli::OfficeOnly(reason));
+        let not_sent = match end {
+            NameCommandEnd::Submitted => None,
+            NameCommandEnd::Withdrawn(reason) => Some(NameInCli::OfficeOnly(reason)),
+            NameCommandEnd::NotGiven(reason) => Some(match self.run_of(entry) {
+                Ok(run) => {
+                    self.without_command(entry.target, run.id, actor_of(entry.sender), reason)
+                }
+                Err(_) => NameInCli::OfficeOnly(reason),
+            }),
+        };
+        if let Some(state) = not_sent {
+            return self.steps.ended(entry.entry_id, state);
         }
         let (giver, entry) = (self.clone(), entry.clone());
         // The read back takes up to 10 seconds; the delivery of other
@@ -479,7 +567,10 @@ impl ContinueNames for SessionNameGiver {
             };
             let read = giver.read_back(&named, &name);
             let is_answered_later = read.is_err()
-                && matches!(giver.rename_way(&named.agent), Ok(RenameWay::PromptAnswer));
+                && matches!(
+                    giver.rename_way(&named.agent),
+                    Ok(RenameWay::PromptAnswer { .. })
+                );
             if is_answered_later {
                 let _ = giver.wait_for_prompt(agent_id, run_id, Actor::Office);
                 return;

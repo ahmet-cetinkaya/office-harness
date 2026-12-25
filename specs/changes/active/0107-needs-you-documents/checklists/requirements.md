@@ -25,7 +25,7 @@ Readiness:
 - [x] At most three `[NEEDS CLARIFICATION]` markers (0).
 - [x] No vague words and no placeholders without an observable.
 - [x] Terminology is consistent across stories, requirements, entities, and criteria.
-- [x] The spec meets the Size rule, or Out of scope records the declined split: 13 added requirements, with the split proposed and the reason to keep one spec.
+- [x] The spec meets the Size rule, or Out of scope records the declined split: 14 added requirements, with the split proposed and the reason to keep one spec.
 
 ## Notes
 

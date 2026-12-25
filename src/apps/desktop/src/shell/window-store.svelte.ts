@@ -16,6 +16,8 @@ import {
   selectAgent as selectAgentIn,
   selectPlace as selectPlaceIn,
   setCardPageShown as setCardPageShownIn,
+  setHasDetail as setHasDetailIn,
+  showDetail as showDetailIn,
   setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
   setStatusFilter as setStatusFilterIn,
@@ -30,6 +32,7 @@ import {
   type SelectedPlace,
   type StatusFilter,
   type WindowState,
+  useAgent as useAgentIn,
 } from "./window-state";
 
 /** The window's state as runes state. It starts on the Office view (0031/US1). */
@@ -87,6 +90,15 @@ export function createWindowStore() {
     setCardPageShown(isShown: boolean): void {
       state = setCardPageShownIn(state, isShown);
     },
+    setHasDetail(hasDetail: boolean): void {
+      state = setHasDetailIn(state, hasDetail);
+    },
+    showDetail(): void {
+      state = showDetailIn(state);
+    },
+    useAgent(): void {
+      state = useAgentIn(state);
+    },
     setLayoutMode(mode: LayoutMode): void {
       state = setLayoutModeIn(state, mode);
     },
@@ -130,6 +142,8 @@ export function createWindowStore() {
         shownFileTab: state.shownFileTab,
         shownRegion: state.shownRegion,
         layoutMode: state.layoutMode,
+        hasDetail: state.hasDetail,
+        isAgentOverDetail: state.isAgentOverDetail,
         sceneCheck: hasOwnSceneCheck ? state.sceneCheck : stored.sceneCheck,
       };
       const kept = hasUserSwitched

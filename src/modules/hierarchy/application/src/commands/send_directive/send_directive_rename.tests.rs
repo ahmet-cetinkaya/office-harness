@@ -107,7 +107,7 @@ impl Fixture {
     /// The one end of the one name command is `reason`, and the record that
     /// names both agents says it.
     fn assert_dropped(&self, reason: &str) {
-        assert_eq!(self.ends(), [(RUN.to_owned(), not_given(reason))]);
+        assert_eq!(self.ends(), [(RUN.to_owned(), withdrawn(reason))]);
         let kept = self.harness.journal.kept();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].0.sender, Sender::Agent(self.family.lead));
@@ -119,6 +119,10 @@ impl Fixture {
 
 fn not_given(reason: &str) -> NameCommandEnd {
     NameCommandEnd::NotGiven(reason.to_owned())
+}
+
+fn withdrawn(reason: &str) -> NameCommandEnd {
+    NameCommandEnd::Withdrawn(reason.to_owned())
 }
 
 #[test]
@@ -175,7 +179,7 @@ fn a_newer_rename_takes_the_place_of_the_waiting_one() {
     assert_eq!(
         fixture.ends(),
         [
-            (RUN.to_owned(), not_given("replaced by a newer rename")),
+            (RUN.to_owned(), withdrawn("replaced by a newer rename")),
             (OTHER_RUN.to_owned(), NameCommandEnd::Submitted),
         ]
     );
@@ -307,7 +311,7 @@ fn a_target_that_left_the_subtree_drops_the_command() {
 
     let ends = fixture.ends();
     assert_eq!(ends.len(), 1);
-    let NameCommandEnd::NotGiven(reason) = &ends[0].1 else {
+    let NameCommandEnd::Withdrawn(reason) = &ends[0].1 else {
         panic!("{ends:?}");
     };
     assert!(reason.contains("is not a descendant of"), "{reason}");
@@ -363,13 +367,13 @@ fn the_person_withdraws_the_command_and_a_clear_drops_it() {
 
     assert_eq!(
         fixture.ends(),
-        [(RUN.to_owned(), not_given("withdrawn by the person"))]
+        [(RUN.to_owned(), withdrawn("withdrawn by the person"))]
     );
     assert_eq!(fixture.harness.journal.by_person().len(), 1);
     assert!(!fixture.harness.handler.withdraw_rename(member, "cleared"));
     fixture.lead_renames(OTHER_RUN);
     assert!(fixture.harness.handler.withdraw_rename(member, "cleared"));
-    assert_eq!(fixture.ends()[1].1, not_given("cleared"));
+    assert_eq!(fixture.ends()[1].1, withdrawn("cleared"));
     assert_eq!(fixture.waiting(), 0);
 }
 

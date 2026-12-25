@@ -19,6 +19,7 @@
   import {
     createPanelStore,
     effectiveChoice,
+    needsYouEntriesOf,
     NeedsYouView,
     SettingsView,
   } from "./modules/panel";
@@ -31,7 +32,12 @@
     type ModelSource,
   } from "./modules/agent";
   import { reportSystemLanguage } from "./modules/agent-language";
-  import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
+  import {
+    createNeedsYouScreen,
+    INITIAL_NEEDS_YOU,
+    NeedsYouDetail,
+    type ViewEntry,
+  } from "./modules/needs-you";
   import {
     BoardAnnouncer,
     BoardView,
@@ -247,7 +253,8 @@
     window: windowStore,
     leaveSettings,
     leaveCardPage,
-    hasNextThatNeedsYou: () => needsYouCount > 0,
+    hasNextThatNeedsYou: () =>
+      needsYouSnapshot.items.some((item) => isKnownAgent(item.agent_id)),
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
     readNotifications: panel.notifications.readAgent,
@@ -390,11 +397,77 @@
   $effect(() => panel.needsYou.subscribe((next) => (needsYouSnapshot = next)));
   // The panel's rows drop items of agents that are gone, so the title counts
   // the same items.
-  const needsYouCount = $derived(
-    needsYouSnapshot.items.filter((item) =>
-      panel.office.snapshot.agents.some((agent) => agent.id === item.agent_id),
-    ).length,
+  // The list and the detail of the Needs you view live in two regions, so the
+  // screen's state and its entries are here (0107/FR-009).
+  const needsYouScreen = createNeedsYouScreen();
+  const needsYouEntries = $derived(
+    needsYouEntriesOf(needsYouSnapshot, panel.office.snapshot, teamNames),
   );
+  const isNeedsYouShown = $derived(
+    windowStore.state.middleView === "needs-you" &&
+      windowStore.state.shownFileTab === null,
+  );
+  // Also with no entry, for the notice of an item that left (FR-011).
+  const hasNeedsYouDetail = $derived(
+    isNeedsYouShown &&
+      (needsYouEntries.length > 0 ||
+        needsYouScreen.held !== null ||
+        needsYouScreen.notice !== null),
+  );
+  /** With room beside the list, the view shows the first item (FR-009). */
+  function openDetail(entries: ViewEntry[]): void {
+    const hasRoom = windowStore.state.layoutMode !== "one";
+    needsYouScreen.open(entries, hasRoom);
+    if (hasRoom && needsYouScreen.held !== null) windowStore.showDetail();
+  }
+
+  $effect(() => {
+    if (!isNeedsYouShown) return;
+    untrack(() => openDetail(needsYouEntries));
+  });
+  // A view that opens before the first list takes its first item later, but
+  // never the place of an agent that the person uses.
+  $effect(() => {
+    const entries = needsYouEntries;
+    untrack(() => {
+      needsYouScreen.follow(entries);
+      const isEmpty =
+        needsYouScreen.held === null && needsYouScreen.notice === null;
+      const isAgentInUse = windowStore.state.isAgentOverDetail;
+      if (isNeedsYouShown && isEmpty && !isAgentInUse) openDetail(entries);
+    });
+  });
+
+  function showEntry(entry: ViewEntry): void {
+    needsYouScreen.show(entry);
+    windowStore.showDetail();
+    if (windowStore.state.layoutMode !== "one") return;
+    void tick().then(() =>
+      document.querySelector<HTMLElement>("[data-detail-heading]")?.focus(),
+    );
+  }
+
+  async function backToList(): Promise<void> {
+    const key = needsYouScreen.held?.key;
+    windowStore.showMiddleRegion();
+    await tick();
+    const row =
+      key === undefined
+        ? null
+        : document.querySelector<HTMLElement>(
+            `[data-needs-you-key="${CSS.escape(key)}"]`,
+          );
+    if (row === null) middleHeading()?.focus();
+    else row.focus();
+  }
+
+  function focusListHeading(): void {
+    windowStore.showMiddleRegion();
+    void tick().then(() => middleHeading()?.focus());
+  }
+
+  // Requests that wait for a decision count too (0107/SC-007).
+  const needsYouCount = $derived(needsYouEntries.length);
   // The window starts without a count, so a first count of 0 sends nothing.
   let titleCount = 0;
   $effect(() => {
@@ -446,6 +519,19 @@
 
 {#snippet assigneePicture(look: { command: string; status: string })}
   <Character command={look.command} status={look.status} />
+{/snippet}
+
+{#snippet needsYouDetail()}
+  <NeedsYouDetail
+    entries={needsYouEntries}
+    screen={needsYouScreen}
+    controller={panel.needsYou}
+    onopen={(agentId, control) =>
+      actions.look(agentId, originOf("needs-you-item", agentId, control))}
+    onback={windowStore.state.layoutMode === "one" ? backToList : null}
+    onlast={focusListHeading}
+    onannounce={announce}
+  />
 {/snippet}
 
 {#snippet middle(building: Building)}
@@ -517,11 +603,12 @@
     />
   {:else if shownView === "needs-you"}
     <NeedsYouView
-      store={panel}
-      onopen={openFrom("needs-you-item")}
+      entries={needsYouEntries}
+      screen={needsYouScreen}
+      agents={panel.office.snapshot.agents}
       {character}
       {shortWait}
-      {teamNames}
+      onshow={showEntry}
     />
   {:else if shownView === "templates"}
     <TemplatesView controller={panel.templates} />
@@ -555,6 +642,7 @@
     {needsYouCount}
     {middle}
     {cardPage}
+    detail={hasNeedsYouDetail ? needsYouDetail : null}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
