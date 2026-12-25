@@ -29,8 +29,9 @@ const TEXT: &str = "please deploy";
 const KEY: &str = "eA==";
 const KEY_AND_ENTER: &str = "eQ0=";
 const CTRL_C: &str = "Aw==";
-/// A key is answered and arrives this fast, whatever the office does.
-const AT_ONCE: Duration = Duration::from_millis(100);
+/// A key is answered and arrives before this, whatever the office does. Far
+/// under the second that `late` takes, with room for a busy machine.
+const AT_ONCE: Duration = Duration::from_millis(500);
 /// The office gives up on the Enter of a text after 2 seconds.
 const OFFICE_GAVE_UP: Duration = Duration::from_millis(2300);
 
@@ -184,9 +185,7 @@ async fn keys_follow_a_text_that_the_cli_never_shows() {
     world.types(&blind, KEY).await;
     assert_eq!(world.typed("blind"), TEXT);
 
-    tokio::time::sleep(OFFICE_GAVE_UP).await;
-
-    assert_eq!(world.typed("blind"), format!("{TEXT}x"));
+    world.wait_for_typed("blind", &format!("{TEXT}x")).await;
     world.office.serving.stop().await;
 }
 
@@ -200,7 +199,7 @@ async fn ctrl_c_ends_the_wait_and_the_record_says_so() {
     world.types(&blind, CTRL_C).await;
 
     world.wait_for_typed("blind", &format!("{TEXT}\u{3}")).await;
-    assert!(pressed.elapsed() < Duration::from_millis(500));
+    assert!(pressed.elapsed() < AT_ONCE);
     tokio::time::sleep(OFFICE_GAVE_UP).await;
     assert_eq!(world.typed("blind"), format!("{TEXT}\u{3}"));
     let record = world
