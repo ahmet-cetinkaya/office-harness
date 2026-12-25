@@ -62,6 +62,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | D2 | The detail: question, choices, actions, document, in the order of FR-006; choice into the field; answer and confirm with "the item changed"; Accept, Decline, and Dismiss wait 500 ms | D1 | SC-014, SC-010, SC-009 (window side); US4; US2/S2 |
 | D3 | The screen: groups, filters, view kinds, counts, the list in the middle region and the detail in the agent region, narrow window, keyboard, next item, focus | D2 | SC-007, SC-008; US3; accessibility check with 0 serious violations; 360, 959, 960, 1300 px and 200%; the agent region stays mounted under the detail (terminal and unsaved settings stay) |
 | D4 | `keep_item` on "Open terminal" of the detail, the Terminal tab switch, and the restore; jump and short list unchanged | D3 | US3/S6, S7; PB-1 |
+| D5 | Full screen: the document area as a modal dialog of the same element, the readable width, the shortcut, the close on a change | D4 | SC-015 with the fake core; one run in the real web view; US1/S6 |
 
 ### After both
 
@@ -83,6 +84,7 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | FR-011 | S4, S5, D2 |
 | FR-012 | S3, S4, S5 |
 | FR-013 | S6 |
+| FR-014 | D5 |
 | 0007/FR-007, 0015/FR-001 | S3 |
 | 0008/FR-002, 0008/FR-003 | D2, D3 |
 | 0008/FR-004 | S5, D4 |
@@ -98,7 +100,9 @@ In: the spec. Out: its Out of scope list; the common header of all views (anothe
 | SC-010, SC-014 | D2 |
 | SC-012 | S3, S4 |
 | SC-013 | S6 |
+| SC-015 | D5 |
 | US1/S1 to S5 | S3, D1, D2 |
+| US1/S6 | D5 |
 | US2/S1 to S3 | S4, D2 |
 | US3/S1 to S7 | D3, D4 |
 | US4/S1, S2 | D2 |

@@ -25,6 +25,7 @@ The office already has every piece; this change joins them.
 - **D8 Accept and Decline wait.** Accept, Decline, and Dismiss ignore an activation that began before the detail was 500 ms in view (pointer down and key down count); they stay focusable.
 - **D9 Refusal limit.** A small in-memory window per agent: 10 refused documents in 60 seconds, then no file is read.
 - **D10 Keep on a look.** The window sends `notification.read_agent` with `keep_item` for "Open terminal" of the detail, the Terminal tab switch (`shell/agent-actions.ts`), and the restore (`shell/restore-last-view.ts`). The server keeps an item that holds a report and marks the notifications read. No new state is stored.
+- **D11 Full screen without a second frame.** A frame that moves in the page loads again, so the document area itself is a `dialog` element: it lies in the detail while it is closed, and `showModal` puts the same element over the window. That gives the inert page behind it and the rule that the keys of the app rest while a dialog is open. The frame has no rights, so no key pressed inside it reaches the app; Escape works from the bar. For the same reason the app cannot move the document to the line that was read; a style with scroll snap kept the paragraph in WebKitGTK 2.54, but pulled a place inside a paragraph back to its start, so it is not used.
 
 ## The screen
 

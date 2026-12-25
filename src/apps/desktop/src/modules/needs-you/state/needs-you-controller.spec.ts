@@ -77,10 +77,10 @@ describe("needs-you controller", () => {
     await controller.load();
 
     push({ type: "needs_you.changed", items: [item("a")] });
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
 
     push({ type: "needs_you.changed", items: [item("a")] });
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
     expect(state().items).toHaveLength(1);
   });
 
@@ -191,7 +191,7 @@ describe("needs-you controller", () => {
     stop();
 
     expect(state().now).toBeGreaterThan(before);
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
   });
 
   test("a resync reads the list again", async () => {
@@ -211,7 +211,7 @@ describe("needs-you controller", () => {
       type: "needs_you.changed",
       items: [item("a"), item("b"), item("c")],
     });
-    expect(state().announcement).toBe("Needs you: 3 agents");
+    expect(state().announcement).toBe("Needs you: 3 items");
 
     await controller.load();
 
@@ -439,7 +439,7 @@ describe("confirmation items", () => {
       type: "needs_you.changed",
       items: [confirmation],
     } as ServerEvent);
-    expect(state().announcement).toBe("Needs you: 1 agent");
+    expect(state().announcement).toBe("Needs you: 1 item");
 
     fake.push({ type: "needs_you.changed", items: [] } as ServerEvent);
     expect(state().announcement).toBe("Needs you is empty");

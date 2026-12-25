@@ -21,11 +21,16 @@ import {
   SECOND_MS,
   terminalInput,
 } from "./support/window-fixtures";
+import {
+  detailOf,
+  listItem,
+  listItems,
+  needsYouList,
+  showItem,
+} from "./support/needs-you";
 
 const REQUEST_KIND = "needs_you.answer";
 const TAB_LIMIT = 40;
-/** Open, Dismiss, and Answer. */
-const CONTROLS_PER_ROW = 3;
 const MAX_CHARACTERS = 8192;
 const RULE_HINT = "1 to 8,192 characters on one line";
 const LINE_BREAK_RULE =
@@ -96,32 +101,25 @@ async function openNeedsYou(page: Page, office: OfficeSeed): Promise<void> {
   await page.goto("/");
   await openView(page, "Organization");
   await openView(page, /^Needs you/);
-  await expect(needsYouSection(page)).toBeVisible();
-}
-
-function needsYouSection(page: Page): Locator {
-  return page.getByRole("region", { name: /^Needs you/ });
-}
-
-function rowOf(page: Page, name: string): Locator {
-  return needsYouSection(page).getByRole("group", {
-    name: new RegExp(`^${name},`),
-  });
+  await expect(needsYouList(page)).toBeVisible();
 }
 
 function answerButton(page: Page, name: string): Locator {
-  return rowOf(page, name).getByRole("button", { name: `Answer ${name}` });
+  return detailOf(page, name).getByRole("button", { name: `Answer ${name}` });
 }
 
 function answerField(page: Page, name: string): Locator {
-  return rowOf(page, name).getByRole("textbox", {
+  return detailOf(page, name).getByRole("textbox", {
     name: `Answer to ${name}`,
     exact: true,
   });
 }
 
 function sendButton(page: Page, name: string): Locator {
-  return rowOf(page, name).getByRole("button", { name: "Send", exact: true });
+  return detailOf(page, name).getByRole("button", {
+    name: "Send",
+    exact: true,
+  });
 }
 
 async function openField(page: Page, name: string): Promise<Locator> {
@@ -220,11 +218,11 @@ test.describe("answering with the keyboard (SC-010)", () => {
       );
 
       await typeAndSend(page, `go ${index}`);
-      await expect(rowOf(page, name)).toContainText("Answer waits");
+      await expect(listItem(page, name)).toContainText("Answer waits");
     }
 
     await expect(
-      needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
+      needsYouList(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
     const sent = await sentAnswers(page);
     expect(sent.map((fields) => [fields.agent_id, fields.text])).toEqual(
@@ -232,41 +230,29 @@ test.describe("answering with the keyboard (SC-010)", () => {
     );
   });
 
-  for (const { list, names } of [
-    { list: "one row", names: FIVE_NAMES.slice(0, 1) },
-    { list: "a list that scrolls", names: FIVE_NAMES },
-  ]) {
-    test(`the focus mark of every control is whole in ${list}, forward and back`, async ({
-      page,
-    }) => {
-      await openNeedsYou(page, {
-        needsYou: names.map((name, index) =>
-          reportItem(name, (50 - index * 10) * SECOND_MS),
-        ),
-      });
-      const firstControl = rowOf(page, names[0]).getByRole("button").first();
-      const lastControl = answerButton(page, names[names.length - 1]);
-      await tabTo(page, firstControl);
-
-      const steps = names.length * CONTROLS_PER_ROW - 1;
-      const cut: string[] = [];
-      for (const [key, end] of [
-        ["Tab", lastControl],
-        ["Shift+Tab", firstControl],
-      ] as const) {
-        for (let step = 0; step < steps; step += 1) {
-          const clippedBy = await focusMarkClippedBy(page);
-          if (clippedBy !== null) cut.push(`${key} ${step}: ${clippedBy}`);
-          await page.keyboard.press(key);
-        }
-        await expect(end).toBeFocused();
-      }
-      if ((await focusMarkClippedBy(page)) !== null)
-        cut.push("the first control");
-
-      expect(cut).toEqual([]);
+  test("the focus mark of every item of the list is whole", async ({
+    page,
+  }) => {
+    await openNeedsYou(page, {
+      needsYou: FIVE_NAMES.map((name, index) =>
+        reportItem(name, (50 - index * 10) * SECOND_MS),
+      ),
     });
-  }
+    await listItems(page).first().focus();
+    // The focus mark shows for the keyboard, so the keys bring the focus here.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+
+    const cut: string[] = [];
+    for (let step = 0; step < FIVE_NAMES.length; step += 1) {
+      const clippedBy = await focusMarkClippedBy(page);
+      if (clippedBy !== null) cut.push(`${step}: ${clippedBy}`);
+      await page.keyboard.press("ArrowDown");
+    }
+
+    await expect(listItems(page).last()).toBeFocused();
+    expect(cut).toEqual([]);
+  });
 
   test("an item with no report is described as quoting none", async ({
     page,
@@ -296,12 +282,14 @@ test("an item that waits for a permission, or has failed, offers no Answer", asy
     ],
   });
 
+  await showItem(page, "Di");
   await expect(answerButton(page, "Di")).toBeVisible();
   for (const name of ["Ada", "Bo", "Cy"]) {
-    await expect(rowOf(page, name)).toBeVisible();
-    await expect(
-      rowOf(page, name).getByRole("button", { name: /^Answer/ }),
-    ).toHaveCount(0);
+    const detail = await showItem(page, name);
+    await expect(detail).toBeVisible();
+    await expect(detail.getByRole("button", { name: /^Answer/ })).toHaveCount(
+      0,
+    );
   }
 });
 
@@ -323,7 +311,7 @@ test.describe("a refused answer keeps its text", () => {
 
       await typeAndSend(page, "keep this");
 
-      await expect(rowOf(page, "Ada")).toContainText(`Not sent: ${reason}`);
+      await expect(detailOf(page, "Ada")).toContainText(`Not sent: ${reason}`);
       await expect(field).toHaveValue("keep this");
       await expect(field).toHaveAttribute("aria-invalid", "true");
       await expect(sendButton(page, "Ada")).toBeEnabled();
@@ -345,7 +333,7 @@ test.describe("a refused answer keeps its text", () => {
     await field.fill(tooLong);
     await field.press("Enter");
 
-    await expect(rowOf(page, "Ada")).toContainText(
+    await expect(detailOf(page, "Ada")).toContainText(
       "Not sent: the answer has more than 8,192 characters",
     );
     await expect(field).toHaveValue(tooLong);
@@ -353,7 +341,7 @@ test.describe("a refused answer keeps its text", () => {
     await field.fill("   ");
     await field.press("Enter");
 
-    await expect(rowOf(page, "Ada")).toContainText(
+    await expect(detailOf(page, "Ada")).toContainText(
       "Not sent: the answer is blank",
     );
     await expect(field).toHaveValue("   ");
@@ -369,13 +357,13 @@ test("a pasted line break is kept as pasted and Send is refused with the rule", 
   await page.keyboard.insertText("a\nb");
 
   await expect(field).toHaveValue("a\nb");
-  await expect(rowOf(page, "Ada")).toContainText(
+  await expect(detailOf(page, "Ada")).toContainText(
     `Will be refused: ${LINE_BREAK_RULE}`,
   );
 
   await sendButton(page, "Ada").click();
 
-  await expect(rowOf(page, "Ada")).toContainText(
+  await expect(detailOf(page, "Ada")).toContainText(
     `Not sent: ${LINE_BREAK_RULE}`,
   );
   await expect(field).toHaveValue("a\nb");
@@ -396,7 +384,7 @@ test.describe("what an item shows of its answer", () => {
 
     await typeAndSend(page, "use the index");
 
-    const row = rowOf(page, "Ada");
+    const row = listItem(page, "Ada");
     await expect(row.getByText(/^Answer waits, place 1: /)).toBeVisible();
     await expect(row).toHaveAccessibleName(/Answer waits, place 1/);
     await expect(answerField(page, "Ada")).toHaveCount(0);
@@ -420,15 +408,18 @@ test.describe("what an item shows of its answer", () => {
     await openView(page, /^Needs you/);
     await openField(page, "Ada");
 
-    await expect(rowOf(page, "Ada")).toContainText(RULE_HINT);
+    await expect(detailOf(page, "Ada")).toContainText(RULE_HINT);
     await page.keyboard.type("wake up");
-    await expect(rowOf(page, "Ada")).toContainText("Sending wakes the agent");
+    await expect(detailOf(page, "Ada")).toContainText(
+      "Sending wakes the agent",
+    );
     await page.keyboard.press("Enter");
 
-    await expect(rowOf(page, "Ada")).toContainText(
+    await showItem(page, "Ada");
+    await expect(detailOf(page, "Ada")).toContainText(
       "Answer waits, place 1: waits for the wake",
     );
-    await expect(rowOf(page, "Ada")).toContainText("Wake: Checking");
+    await expect(detailOf(page, "Ada")).toContainText("Wake: Checking");
   });
 
   test("an answer typed but not sent shows its state and offers no Answer", async ({
@@ -438,7 +429,7 @@ test.describe("what an item shows of its answer", () => {
 
     await setAnswer(page, "Ada", { state: "typed_not_sent" });
 
-    await expect(rowOf(page, "Ada")).toContainText(
+    await expect(detailOf(page, "Ada")).toContainText(
       "Answer typed but not sent: open the terminal to send or clear it",
     );
     await expect(answerButton(page, "Ada")).toHaveCount(0);
@@ -455,7 +446,7 @@ test.describe("what an item shows of its answer", () => {
       undelivered_text: UNDELIVERED_TEXT,
     });
 
-    const row = rowOf(page, "Ada");
+    const row = detailOf(page, "Ada");
     await expect(row).toContainText(
       `Answer not delivered: ${NEW_SESSION_REASON}`,
     );
@@ -490,7 +481,7 @@ test.describe("what an item shows of its answer", () => {
       reason: NEW_SESSION_REASON,
       undelivered_text: UNDELIVERED_TEXT,
     });
-    await rowOf(page, "Ada")
+    await detailOf(page, "Ada")
       .getByRole("button", { name: "Put the text in the field" })
       .click();
 
@@ -517,7 +508,7 @@ test.describe("what an item shows of its answer", () => {
       undelivered_text: UNDELIVERED_TEXT,
     });
 
-    const row = rowOf(page, "Ada");
+    const row = detailOf(page, "Ada");
     await expect(row).toContainText("Answer not delivered: the agent exited");
     await expect(
       row.getByRole("textbox", { name: "Undelivered answer to Ada" }),
@@ -534,14 +525,14 @@ test.describe("what an item shows of its answer", () => {
     });
     await openField(page, "Ada");
     await typeAndSend(page, "do it");
-    await expect(rowOf(page, "Ada")).toContainText("Answer waits");
+    await expect(listItem(page, "Ada")).toContainText("Answer waits");
 
     await submitAnswer(page, "Ada");
 
-    await expect(rowOf(page, "Ada")).toHaveCount(0);
-    await expect(rowOf(page, "Bo")).toBeVisible();
+    await expect(listItem(page, "Ada")).toHaveCount(0);
+    await expect(detailOf(page, "Bo")).toBeVisible();
     await expect(
-      needsYouSection(page).getByRole("heading", { name: "Needs you (1)" }),
+      needsYouList(page).getByRole("heading", { name: "Needs you (1)" }),
     ).toBeVisible();
   });
 });
@@ -570,7 +561,7 @@ test.describe("the waiting list", () => {
     await openNeedsYou(page, { needsYou: [reportItem("Ada", SECOND_MS)] });
     await openField(page, "Ada");
     await typeAndSend(page, text);
-    await expect(rowOf(page, "Ada")).toContainText("Answer waits");
+    await expect(listItem(page, "Ada")).toContainText("Answer waits");
   }
 
   test("shows the answer with Edit and Withdraw", async ({ page }) => {
@@ -608,7 +599,7 @@ test.describe("the waiting list", () => {
       .click();
     await openView(page, /^Needs you/);
 
-    const row = rowOf(page, "Ada");
+    const row = detailOf(page, "Ada");
     await expect(row).toContainText(WITHDRAWN_TEXT);
     await expect(
       row.getByRole("textbox", { name: "Undelivered answer to Ada" }),
@@ -637,36 +628,38 @@ test("the Needs you section has no serious accessibility violation in each answe
 
   await test.step("with a line break pasted", async () => {
     await page.keyboard.insertText("a\nb");
-    await expect(rowOf(page, "Ada")).toContainText("Will be refused:");
+    await expect(detailOf(page, "Ada")).toContainText("Will be refused:");
     await expectNoViolations(page);
   });
 
   await test.step("with a refusal shown", async () => {
     await page.keyboard.press("Enter");
-    await expect(rowOf(page, "Ada")).toContainText("Not sent:");
+    await expect(detailOf(page, "Ada")).toContainText("Not sent:");
     await expectNoViolations(page);
   });
 
   await test.step("with an answer waiting", async () => {
     await answerField(page, "Ada").fill("ok");
     await page.keyboard.press("Enter");
-    await expect(rowOf(page, "Ada")).toContainText("Answer waits");
+    await expect(listItem(page, "Ada")).toContainText("Answer waits");
     await expectNoViolations(page);
   });
 
   await test.step("with an answer typed but not sent", async () => {
+    await showItem(page, "Bo");
     await setAnswer(page, "Bo", { state: "typed_not_sent" });
-    await expect(rowOf(page, "Bo")).toContainText("typed but not sent");
+    await expect(detailOf(page, "Bo")).toContainText("typed but not sent");
     await expectNoViolations(page);
   });
 
   await test.step("with an answer not delivered", async () => {
+    await showItem(page, "Cy");
     await setAnswer(page, "Cy", {
       state: "not_delivered",
       reason: NEW_SESSION_REASON,
       undelivered_text: UNDELIVERED_TEXT,
     });
-    await expect(rowOf(page, "Cy")).toContainText("Answer not delivered");
+    await expect(detailOf(page, "Cy")).toContainText("Answer not delivered");
     await expectNoViolations(page);
   });
 });

@@ -81,6 +81,7 @@ export interface ConfirmationRow {
   stateText: string;
   /** True while Accept and Decline are offered. */
   isOpen: boolean;
+  document: ItemDocument | null;
   wait: string;
   /** Unix ms of the request, to place the row among the others. */
   waitStart: number;
@@ -355,6 +356,7 @@ export function confirmationRowOf(
     state: entry.state,
     stateText,
     isOpen: entry.state === "open",
+    document: entry.document,
     wait,
     waitStart: entry.createdAt,
     label: [asker, actionText, stateText, wait].join(", "),

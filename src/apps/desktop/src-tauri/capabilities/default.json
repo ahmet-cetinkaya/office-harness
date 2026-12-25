@@ -35,6 +35,8 @@
     "allow-set-unsaved-text",
     "allow-confirm-close-question",
     "allow-close-window",
+    "allow-set-drawing-note",
+    "allow-has-drawing-note",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"

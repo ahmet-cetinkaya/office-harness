@@ -32,6 +32,8 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "set_unsaved_text",
     "confirm_close_question",
     "close_window",
+    "set_drawing_note",
+    "has_drawing_note",
 ];
 
 fn main() {
