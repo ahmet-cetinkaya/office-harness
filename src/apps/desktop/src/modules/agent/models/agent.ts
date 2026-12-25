@@ -159,6 +159,10 @@ export interface AdditionsView extends Additions {
   applies_next_session: boolean;
 }
 
+/** When the CLI gets a name that it does not show yet (0109). */
+export type NameArrival =
+  "when_free" | "with_next_message" | "at_next_continue";
+
 export interface Session {
   id: string;
   agent_id: string;
@@ -173,6 +177,8 @@ export interface Session {
   /** The name and whether the CLI shows it; absent for a session with no name (0102). */
   session_name?: string;
   name_in_cli?: boolean;
+  /** Absent when the CLI shows the name or does not get it. */
+  name_arrival?: NameArrival;
   /** The fields of a task session; absent for a run that holds none (0052). */
   task_id?: string;
   task_name?: string;

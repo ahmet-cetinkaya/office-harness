@@ -21,8 +21,11 @@ pub enum NameTyping {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NameCommandEnd {
     Submitted,
-    /// The CLI does not get the name from this command, for this reason.
+    /// The CLI did not take the name from this command, for this reason.
     NotGiven(String),
+    /// The command was withdrawn or dropped before its typing, for this
+    /// reason.
+    Withdrawn(String),
 }
 
 /// The host's side of a name command (0102 D4): it knows the sessions, their

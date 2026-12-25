@@ -185,7 +185,9 @@ pub use session_confinement::{
     ConfinedLaunch, ConfinementParts, NotHiddenReason, Protection, ProtectionState,
     SessionConfinement, helper_launch,
 };
-pub use session_name_giver::{NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver};
+pub use session_name_giver::{
+    NameArrival, NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver,
+};
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
