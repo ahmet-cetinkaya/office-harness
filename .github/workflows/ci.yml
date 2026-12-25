@@ -90,8 +90,8 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    # The Linux job takes about 50 minutes on main (Playwright alone is 19 to 26),
-    # so 60 left no room for a change that adds tests.
+    # The Linux job takes about 50 minutes on main, most of it Rust tests,
+    # so 60 would leave no room for a change that adds tests.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -198,13 +198,6 @@ jobs:
         working-directory: src/apps/desktop
         run: bun test src scripts
 
-      - name: Playwright
-        if: runner.os == 'Linux' && needs.changes.outputs.web == 'true'
-        working-directory: src/apps/desktop
-        run: |
-          bunx playwright install --with-deps chromium
-          bun run e2e
-
       - name: Tauri build
         if: runner.os == 'Linux'
         working-directory: src/apps/desktop
@@ -214,3 +207,39 @@ jobs:
       - name: AppArmor profile of the deb package
         if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
         run: scripts/check-deb-apparmor.sh target/release/bundle/deb/*.deb
+
+  # The browser tests take about 40 minutes in one go, so they run beside the
+  # check job and in two halves. They need no Rust: the app is served by Vite
+  # and its core is a mock.
+  browser-tests:
+    name: browser tests (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      # bun installs and runs scripts; Playwright has a `node` shebang and runs on this pinned Node.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install JavaScript dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Playwright
+        working-directory: src/apps/desktop
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run e2e --shard=${{ matrix.shard }}/2
