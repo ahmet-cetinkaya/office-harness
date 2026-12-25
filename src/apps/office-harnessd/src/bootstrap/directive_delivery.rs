@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
+use kernel::AgentId;
 use tokio::task::spawn_blocking;
 
 use super::ServerLog;
@@ -27,9 +29,10 @@ const COUNT_CHECKPOINT: Duration = Duration::from_secs(30);
 const STOP_DELIVERY_WAIT: Duration = Duration::from_secs(30);
 
 /// Starts the thread that types waiting directives once their target is
-/// ready and withdraws the ones that may no longer be typed. The record
-/// entries it writes reach the clients as `action.recorded`. The thread ends
-/// soon after the handler is dropped.
+/// ready and withdraws the ones that may no longer be typed. Each target gets
+/// its round on a thread of its own. The record entries it writes reach the
+/// clients as `action.recorded`. The thread ends soon after the handler is
+/// dropped.
 pub fn spawn_directive_delivery(
     handler: &Arc<SendDirectiveHandler>,
     events: EventHub,
@@ -38,6 +41,7 @@ pub fn spawn_directive_delivery(
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
         let mut checkpoint = CheckpointTimer::started_at(Instant::now());
+        let rounds = Rounds::default();
         while let Some(handler) = handler.upgrade() {
             // Outside the gate below: with every queue empty nothing waits,
             // and the write log still has to be truncated after the last
@@ -47,12 +51,58 @@ pub fn spawn_directive_delivery(
                 write_checkpoint(&handler, &log);
             }
             if handler.wait_for_waiting(IDLE_CHECK) {
-                recorded_and_published(&events, || handler.deliver_waiting());
+                for target in handler.targets_to_deliver() {
+                    let (handler, events) = (Arc::clone(&handler), events.clone());
+                    rounds.start(target, move || {
+                        recorded_and_published(&events, || handler.deliver_next(target));
+                    });
+                }
             }
             drop(handler);
             thread::sleep(DELIVERY_POLL);
         }
     });
+}
+
+/// The targets whose delivery round runs now, at most one round each. A round
+/// can take 2 seconds when a CLI does not show its text, and longer when a
+/// task session opens, so no other target waits for it.
+#[derive(Clone, Default)]
+struct Rounds {
+    running: Arc<Mutex<HashSet<AgentId>>>,
+}
+
+impl Rounds {
+    /// Runs `round` on a thread of its own, unless one of the target runs.
+    fn start(&self, target: AgentId, round: impl FnOnce() + Send + 'static) {
+        if !self.locked().insert(target) {
+            return;
+        }
+        let running = RunningRound {
+            rounds: self.clone(),
+            target,
+        };
+        thread::spawn(move || {
+            let _running = running;
+            round();
+        });
+    }
+
+    fn locked(&self) -> MutexGuard<'_, HashSet<AgentId>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Ends the round when it drops, also after a panic.
+struct RunningRound {
+    rounds: Rounds,
+    target: AgentId,
+}
+
+impl Drop for RunningRound {
+    fn drop(&mut self) {
+        self.rounds.locked().remove(&self.target);
+    }
 }
 
 /// Says when the next count checkpoint is due.
