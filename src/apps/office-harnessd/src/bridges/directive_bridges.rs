@@ -8,21 +8,24 @@ use std::time::{Duration, Instant};
 use agent_application::commands::resume_agent::{ContinueRefusal, ResumeAgentHandler};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::briefing_gifts::BriefingGifts;
 use agent_application::common::briefing_service::BriefingService;
 use agent_application::common::errors::ApplicationError;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
-use agent_application::common::models::{BriefingSource, GivenBriefing};
+use agent_application::common::models::{BriefingSource, ChangeNote, GivenBriefing, SessionHolds};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
-use agent_domain::services::{BriefingWay, CutPart};
+use agent_domain::services::{
+    Briefing, BriefingPart, BriefingWay, CutPart, Holding, PartName, Telling, telling,
+};
 use agent_domain::value_objects::{AgentCommand, Objective, TaskSource, TaskText};
 use agent_presentation::agent_task_event;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
     BriefingText, BriefingTexts, Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget,
-    DirectiveWriter, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing,
+    DirectiveWriter, KeptChange, PersonChange, Receiving, ReportJournal, StartBriefing, StartHolds,
     TempObjectives, UnreadableBriefing, WaitCause, WakeStage as QueueWakeStage,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
@@ -991,6 +994,7 @@ pub struct BriefingTextsBridge {
     clock: Arc<dyn Clock>,
     recorder: ActionJournal,
     alerts: StorageAlerts,
+    gifts: BriefingGifts,
 }
 
 impl BriefingTextsBridge {
@@ -1001,6 +1005,7 @@ impl BriefingTextsBridge {
         clock: Arc<dyn Clock>,
         recorder: ActionJournal,
         alerts: StorageAlerts,
+        gifts: BriefingGifts,
     ) -> Self {
         Self {
             briefing,
@@ -1008,7 +1013,94 @@ impl BriefingTextsBridge {
             clock,
             recorder,
             alerts,
+            gifts,
         }
+    }
+}
+
+impl BriefingTextsBridge {
+    /// The row after a text was typed. A change note keeps the way and the
+    /// time of the last whole text (0068/FR-005).
+    fn typed_row(
+        &self,
+        agent_id: AgentId,
+        briefing: BriefingText,
+        start: Option<&StartBriefing>,
+    ) -> GivenBriefing {
+        let before = if briefing.is_note {
+            self.briefing.given(agent_id).ok().flatten()
+        } else {
+            None
+        };
+        let current = Briefing {
+            text: briefing.text,
+            cut_parts: briefing
+                .cut_parts
+                .iter()
+                .filter_map(|word| CutPart::parse(word))
+                .collect(),
+            parts: briefing
+                .parts
+                .into_iter()
+                .filter_map(|(word, text)| {
+                    PartName::parse(&word).map(|name| BriefingPart { name, text })
+                })
+                .collect(),
+        };
+        if let (Some(before), Some(typed)) = (before, briefing.typed) {
+            let note = ChangeNote {
+                text: typed,
+                noted_at: self.clock.now(),
+            };
+            return before.noted(current, note);
+        }
+        let (source, reason) = match start {
+            Some(start) => (BriefingSource::SessionStart, start.reason.clone()),
+            None => (BriefingSource::BriefingUpdate, None),
+        };
+        GivenBriefing {
+            agent_id,
+            text: current.text,
+            given_at: self.clock.now(),
+            way: BriefingWay::Typed,
+            source,
+            reason,
+            cut_parts: current.cut_parts,
+            parts: current.parts,
+            note: None,
+            has_typed_text: true,
+        }
+    }
+}
+
+fn session_holds(holds: StartHolds) -> SessionHolds {
+    match holds {
+        StartHolds::Nothing => SessionHolds::Nothing,
+        StartHolds::Given => SessionHolds::Given,
+        StartHolds::Other => SessionHolds::Other,
+    }
+}
+
+fn briefing_text(briefing: Briefing, holding: Holding<'_>) -> BriefingText {
+    let (typed, is_note) = match telling(&briefing, holding) {
+        Telling::Whole(whole) => (Some(whole), false),
+        Telling::Note(note) => (Some(note), true),
+        Telling::Nothing => (None, false),
+    };
+    BriefingText {
+        cut_parts: briefing
+            .cut_parts
+            .iter()
+            .map(|part| part.as_str().to_owned())
+            .collect(),
+        parts: briefing
+            .parts
+            .iter()
+            .map(|part| (part.name.as_str().to_owned(), part.text.clone()))
+            .collect(),
+        text: briefing.text,
+        typed,
+        is_note,
     }
 }
 
@@ -1024,16 +1116,14 @@ impl BriefingTexts for BriefingTextsBridge {
         }
     }
 
-    fn current(&self, agent_id: AgentId) -> Option<BriefingText> {
+    fn current(&self, agent_id: AgentId, holds: StartHolds) -> Option<BriefingText> {
+        let holds = session_holds(holds);
         match self.briefing.current(agent_id) {
-            Ok(briefing) => Some(BriefingText {
-                text: briefing.text,
-                cut_parts: briefing
-                    .cut_parts
-                    .iter()
-                    .map(|part| part.as_str().to_owned())
-                    .collect(),
-            }),
+            Ok(briefing) => {
+                // A store that cannot be read is reported by `given`.
+                let given = self.briefing.given(agent_id).ok().flatten();
+                Some(briefing_text(briefing, holds.holding(given.as_ref())))
+            }
             Err(error) => {
                 self.report_storage(&error);
                 None
@@ -1059,32 +1149,18 @@ impl BriefingTexts for BriefingTextsBridge {
         briefing: BriefingText,
         start: Option<&StartBriefing>,
     ) {
-        let (source, reason) = match start {
-            Some(start) => (BriefingSource::SessionStart, start.reason.clone()),
-            None => (BriefingSource::BriefingUpdate, None),
-        };
-        let given = GivenBriefing {
-            agent_id,
-            text: briefing.text,
-            given_at: self.clock.now(),
-            way: BriefingWay::Typed,
-            source,
-            reason,
-            cut_parts: briefing
-                .cut_parts
-                .iter()
-                .filter_map(|word| CutPart::parse(word))
-                .collect(),
-        };
+        // A run that took a paste took its start instructions too.
+        self.gifts.settle(agent_id);
+        let given = self.typed_row(agent_id, briefing, start);
         if let Err(error) = self.briefing.record_given(&given) {
             self.report_storage(&error);
         }
         let _office = ActorScope::enter(Actor::Office);
         let recorded = if start.is_some() {
             // The same detail as a start that passed its briefing.
-            let way = given.way.as_str();
-            let detail = given
-                .reason
+            let way = BriefingWay::Typed.as_str();
+            let detail = start
+                .and_then(|start| start.reason.as_ref())
                 .as_ref()
                 .map_or_else(|| way.to_owned(), |reason| format!("{way}: {reason}"));
             self.recorder

@@ -10,8 +10,8 @@ mod value_objects;
 
 pub use entities::{
     AfterSubmit, AnswerState, ConfirmationAction, ConfirmationItem, ConfirmationState,
-    ConfirmationTargetKind, ItemAnswer, ItemReport, NeedsYouItem, Notification, REASON_CUT_OFF,
-    REASON_LOST_AT_START, order, record_event, record_report,
+    ConfirmationTargetKind, DocumentFormat, ItemAnswer, ItemDocument, ItemReport, NeedsYouItem,
+    Notification, REASON_CUT_OFF, REASON_LOST_AT_START, order, record_event, record_report,
 };
 pub use enums::NotificationEvent;
 pub use errors::NotificationError;

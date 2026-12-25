@@ -135,6 +135,7 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
         lead: lead_line(&facts.lead, &shown),
         members: members_part(facts, &shown),
         rules: rule_lines(facts),
+        language: facts.language.map(language_line),
         requests: request_parts(&facts.helper.cli),
     };
     fit(&parts)
@@ -212,15 +213,13 @@ fn members_part(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> Member
 
 fn rule_lines(facts: &BriefingFacts) -> Vec<String> {
     let helper = &facts.helper;
-    let mut lines = vec![
+    vec![
         MESSAGING_RULE.to_owned(),
         format!(
             "Office channel: run \"${}\" agent-call <request> [<json fields>]. It reads {} and {}.",
             helper.cli, helper.agent_token, helper.server_file
         ),
-    ];
-    lines.extend(facts.language.map(language_line));
-    lines
+    ]
 }
 
 fn language_line(language: AgentLanguage) -> String {
@@ -253,7 +252,7 @@ fn request_parts(cli_variable: &str) -> Vec<RequestPart> {
         },
         RequestPart {
             line:
-                "- report.send: a report to your lead, or to the person with \"for_person\":true."
+                "- report.send: a report to your lead, or to the person with \"for_person\":true. A report to the person may add \"document\" (a .md or .html file, at most 1 MiB) and up to 4 \"choices\" of 80 characters each."
                     .to_owned(),
             example: call("report.send", Some(r#"{"kind":"done","text":"<text>"}"#)),
         },

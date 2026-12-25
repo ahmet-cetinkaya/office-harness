@@ -392,6 +392,16 @@ async fn a_report_item_stays_through_work_and_a_wait_and_leaves_when_the_termina
     let item = item_of(&items, &ceo).expect("the item stays");
     assert_eq!(item["report"]["text"], "which branch?", "{item}");
 
+    let looked = client
+        .ask(
+            "notification.read_agent",
+            json!({"agent_id": ceo, "keep_item": true}),
+        )
+        .await;
+    assert_eq!(looked["ok"], true, "{looked}");
+    let items = needs_you_items(&mut client).await;
+    assert!(item_of(&items, &ceo).is_some(), "a look keeps the report");
+
     let read = client
         .ask("notification.read_agent", json!({"agent_id": ceo}))
         .await;

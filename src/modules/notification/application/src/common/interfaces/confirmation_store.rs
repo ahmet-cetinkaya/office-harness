@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::{AgentId, Timestamp};
-use notification_domain::{ConfirmationItem, ConfirmationState};
+use notification_domain::{ConfirmationItem, ConfirmationState, ItemDocument};
 
 use crate::common::errors::NotificationApplicationError;
 
@@ -136,6 +136,23 @@ pub trait ConfirmationStore: Send + Sync {
     /// # Errors
     /// `Storage`.
     fn get(&self, item_id: &str) -> Result<Option<ConfirmationItem>, NotificationApplicationError>;
+
+    /// The document of each item in any state, with the id of the item.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn list_documents(&self) -> Result<Vec<(String, ItemDocument)>, NotificationApplicationError>;
+
+    /// Writes the description of the item's document again, and no other
+    /// field.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn set_document(
+        &self,
+        item_id: &str,
+        document: &ItemDocument,
+    ) -> Result<(), NotificationApplicationError>;
 
     /// Deletes the items that are not open and were decided before `cutoff`.
     /// How many went.

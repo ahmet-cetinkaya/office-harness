@@ -15,6 +15,8 @@
 #      the scratch folder and unsets DBUS_SESSION_BUS_ADDRESS. With no session
 #      bus, the login item falls back to an XDG autostart entry, which lands
 #      under the scratch HOME, not under your home;
+#      The programs that the app opens get this empty home too, so a link opens
+#      in the default browser of an empty home, not in yours;
 #   4. runs the app until you close it;
 #   5. stops the scratch server by the process id in its server.json, after a
 #      check that this process runs the given server binary, stops with an

@@ -16,8 +16,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::Briefing;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, ApprovedField, ApprovedSettings, ArchiveMark, DefinitionApproval,
-    DefinitionWrite, DisplayName, ExitResult, MachineId, PendingValue, ProjectId, SessionId,
-    Settings, TaskSessionId, TaskText,
+    DefinitionWrite, DisplayName, ExitResult, MachineId, OwnChange, PendingValue, ProjectId,
+    SessionId, Settings, TaskSessionId, TaskText,
 };
 use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
@@ -40,7 +40,7 @@ use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
-use crate::common::briefing_start::PlannedBriefing;
+use crate::common::briefing_start::BriefingStart;
 use crate::common::briefing_text_gate::BriefingTextGate;
 use crate::common::errors::{ApplicationError, PortError, ProjectInUse, TerminalHostError};
 use crate::common::hook_options_gate::StatusOptionsOffer;
@@ -358,19 +358,20 @@ impl AgentStore for MemoryAgents {
     fn set_pending(
         &self,
         id: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), PortError> {
-        let pending = Some(PendingValue {
+        let pending = |value: &str| PendingValue {
             value: value.to_owned(),
             item_id: Some(item_id.to_owned()),
-        });
+        };
         let mut approved = locked(&self.1);
         let settings = approved.entry(id).or_default();
-        match field {
-            ApprovedField::Command => settings.pending_command = pending,
-            ApprovedField::WorkingFolder => settings.pending_folder = pending,
+        if let Some(command) = change.command {
+            settings.pending_command = Some(pending(command));
+        }
+        if let Some(folder) = change.folder {
+            settings.pending_folder = Some(pending(folder));
         }
         Ok(())
     }
@@ -1077,6 +1078,9 @@ pub struct FakeTerminals {
     batch_programs: Mutex<Vec<String>>,
     hook_arguments: Mutex<Vec<String>>,
     programs_without_name_option: Mutex<Vec<String>>,
+    programs_without_snapshot_option: Mutex<Vec<String>>,
+    instructions: Mutex<Vec<(SessionId, String)>>,
+    refuses_instructions: Mutex<bool>,
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
@@ -1099,6 +1103,17 @@ impl FakeTerminals {
     #[must_use]
     pub fn stopped(&self) -> Vec<(AgentId, Duration)> {
         locked(&self.stopped).clone()
+    }
+
+    /// Every instructions file that was written, by its session.
+    #[must_use]
+    pub fn instructions(&self) -> Vec<(SessionId, String)> {
+        locked(&self.instructions).clone()
+    }
+
+    /// From now on no instructions file can be written.
+    pub fn refuse_instructions(&self) {
+        *locked(&self.refuses_instructions) = true;
     }
 
     /// From now on a stop finds no running terminal, as when the child
@@ -1130,6 +1145,11 @@ impl FakeTerminals {
         *locked(&self.refuses_stop_requests) = true;
     }
 
+    /// From now on a stop works again.
+    pub fn accept_stop_requests(&self) {
+        *locked(&self.refuses_stop_requests) = false;
+    }
+
     pub fn make_unstartable(&self, program: &str) {
         locked(&self.unstartable).push(program.to_owned());
     }
@@ -1150,6 +1170,12 @@ impl FakeTerminals {
         locked(&self.programs_without_name_option).push(program.to_owned());
     }
 
+    /// The program's version does not take the option for new start
+    /// instructions in a continued session, as `claude` before 2.1.257.
+    pub fn take_no_snapshot_option(&self, program: &str) {
+        locked(&self.programs_without_snapshot_option).push(program.to_owned());
+    }
+
     /// From now on a prepared launch names these hook arguments, as for a
     /// CLI that gets the office settings file.
     pub fn give_hook_arguments(&self, arguments: &[&str]) {
@@ -1167,6 +1193,7 @@ impl TerminalHost for FakeTerminals {
             )));
         }
         Ok(PreparedLaunch {
+            instructions_file: PathBuf::from(format!("/instructions/{}.md", request.session_id)),
             program: request.program.clone(),
             environment: request.environment_additions.clone(),
             is_batch_script: locked(&self.batch_programs).contains(&request.program),
@@ -1174,6 +1201,8 @@ impl TerminalHost for FakeTerminals {
             hook_note: None,
             takes_name_option: request.wants_name_option
                 && !locked(&self.programs_without_name_option).contains(&request.program),
+            takes_setting: request.setting_version.is_some()
+                && !locked(&self.programs_without_snapshot_option).contains(&request.program),
         })
     }
 
@@ -1189,6 +1218,19 @@ impl TerminalHost for FakeTerminals {
             ))),
             _ => Ok(()),
         }
+    }
+
+    fn write_instructions(
+        &self,
+        _agent_id: AgentId,
+        session_id: SessionId,
+        text: &str,
+    ) -> Result<(), TerminalHostError> {
+        if *locked(&self.refuses_instructions) {
+            return Err(TerminalHostError::Failed("the disk is full".to_owned()));
+        }
+        locked(&self.instructions).push((session_id, text.to_owned()));
+        Ok(())
     }
 
     fn start(&self, request: &StartTerminal) -> Result<(), TerminalHostError> {
@@ -1485,8 +1527,8 @@ impl FakeBriefings {
 }
 
 impl BriefingQueue for FakeBriefings {
-    fn session_started(&self, agent_id: AgentId, typed: Option<&PlannedBriefing>) {
-        if typed.is_some() {
+    fn session_started(&self, agent_id: AgentId, start: &BriefingStart) {
+        if start.to_queue.is_some() {
             self.queued.lock().expect("queued").push(agent_id);
         }
     }
@@ -1507,6 +1549,7 @@ impl Briefings for FakeBriefings {
         text.map(|text| Briefing {
             text,
             cut_parts: Vec::new(),
+            parts: Vec::new(),
         })
         .ok_or_else(|| ApplicationError::Internal("no briefing in this test".to_owned()))
     }

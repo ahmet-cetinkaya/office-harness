@@ -6,18 +6,21 @@ use kernel::{AgentId, Timestamp};
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::NeedsYouStore;
 use notification_domain::{
-    AnswerState, AttentionEvent, AttentionKind, ItemAnswer, ItemReport, NeedsYouItem,
+    AnswerState, AttentionEvent, AttentionKind, ItemAnswer, ItemDocument, ItemReport, NeedsYouItem,
     NotificationId,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::document_columns::{read_document, stored_size};
 use super::notification_repository::{SharedHandle, corrupt, storage_failure};
 
 const SELECT_ITEM: &str = "SELECT agent_id, first_event_at, latest_kind, latest_detail, \
                            latest_at, origin, report_kind, report_text, report_at, waits_only, \
                            latest_id, latest_session, report_id, report_session, \
                            answer_entry, answer_state, answer_reason, answer_text, \
-                           answer_report_id, answer_quoted_kind, answer_quoted_at \
+                           answer_report_id, answer_quoted_kind, answer_quoted_at, \
+                           report_choices, document_id, document_name, document_format, \
+                           document_size, document_copied_at, document_fingerprint \
                            FROM notification_needs_you";
 
 struct NeedsYouRow {
@@ -42,6 +45,8 @@ struct NeedsYouRow {
     answer_report_id: Option<String>,
     answer_quoted_kind: Option<String>,
     answer_quoted_at: Option<i64>,
+    report_choices: Option<String>,
+    document: Option<ItemDocument>,
 }
 
 impl NeedsYouRow {
@@ -68,6 +73,8 @@ impl NeedsYouRow {
             answer_report_id: row.get(18)?,
             answer_quoted_kind: row.get(19)?,
             answer_quoted_at: row.get(20)?,
+            report_choices: row.get(21)?,
+            document: read_document(row, 22)?,
         })
     }
 
@@ -105,6 +112,8 @@ impl NeedsYouRow {
                 text,
                 at: Timestamp::from_unix_millis(at),
                 session: self.report_session,
+                choices: choices_of(self.report_choices.as_deref())?,
+                document: self.document,
             }),
             _ => None,
         };
@@ -133,6 +142,21 @@ impl NeedsYouRow {
             answer,
         })
     }
+}
+
+/// The stored form of the choices; no column value for no choice.
+fn stored_choices(choices: &[String]) -> Option<String> {
+    (!choices.is_empty()).then(|| serde_json::json!(choices).to_string())
+}
+
+fn choices_of(stored: Option<&str>) -> Result<Vec<String>, NotificationApplicationError> {
+    stored.map_or_else(
+        || Ok(Vec::new()),
+        |text| {
+            serde_json::from_str(text)
+                .map_err(|error| corrupt("report choices", &error.to_string()))
+        },
+    )
 }
 
 /// The items in the `notification_needs_you` table.
@@ -190,6 +214,8 @@ impl NeedsYouStore for NeedsYouRepository {
 
     fn save(&self, item: &NeedsYouItem) -> Result<(), NotificationApplicationError> {
         let answer = item.answer.as_ref();
+        let report = item.report.as_ref();
+        let document = report.and_then(|report| report.document.as_ref());
         self.connection()
             .execute(
                 "INSERT OR REPLACE INTO notification_needs_you \
@@ -197,9 +223,12 @@ impl NeedsYouStore for NeedsYouRepository {
                  report_kind, report_text, report_at, waits_only, \
                  latest_id, latest_session, report_id, report_session, \
                  answer_entry, answer_state, answer_reason, answer_text, \
-                 answer_report_id, answer_quoted_kind, answer_quoted_at) \
+                 answer_report_id, answer_quoted_kind, answer_quoted_at, \
+                 report_choices, document_id, document_name, document_format, \
+                 document_size, document_copied_at, document_fingerprint) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, \
-                 ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                 ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, \
+                 ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
                 params![
                     item.agent_id.to_string(),
                     item.first_event_at.as_unix_millis(),
@@ -230,6 +259,13 @@ impl NeedsYouStore for NeedsYouRepository {
                     answer
                         .and_then(|answer| answer.quoted_at)
                         .map(Timestamp::as_unix_millis),
+                    report.and_then(|report| stored_choices(&report.choices)),
+                    document.map(|document| document.id.as_str()),
+                    document.map(|document| document.name.as_str()),
+                    document.map(|document| document.format.as_str()),
+                    document.map(stored_size),
+                    document.map(|document| document.copied_at.as_unix_millis()),
+                    document.map(|document| document.fingerprint.as_str()),
                 ],
             )
             .map_err(|error| storage_failure(&error))?;

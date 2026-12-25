@@ -134,6 +134,8 @@ describe("reports", () => {
     kind: "done",
     text: "All tests pass",
     at: 2_000,
+    choices: [],
+    document: null,
   };
   const base = { agent_id: "a", kind: "report", first_event_at: 1 };
 
@@ -271,7 +273,14 @@ describe("answer fields", () => {
     kind: "report",
     first_event_at: 1,
     event_id: "e7",
-    report: { id: "r3", kind: "question", text: "A or B?", at: 5_000 },
+    report: {
+      id: "r3",
+      kind: "question",
+      text: "A or B?",
+      at: 5_000,
+      choices: [],
+      document: null,
+    },
     answer: wireAnswer,
   };
 
@@ -311,7 +320,14 @@ describe("answer fields", () => {
 });
 
 describe("answer rows", () => {
-  const report = { id: "r1", kind: "question", text: "A or B?", at: 5_000 };
+  const report = {
+    id: "r1",
+    kind: "question",
+    text: "A or B?",
+    at: 5_000,
+    choices: [],
+    document: null,
+  };
 
   function answered(answer: Partial<ItemAnswer>, status = "working") {
     const base = item({

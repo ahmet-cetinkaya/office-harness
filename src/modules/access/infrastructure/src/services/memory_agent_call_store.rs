@@ -67,6 +67,10 @@ impl AgentCallStore for MemoryAgentCallStore {
     fn revoke_agent(&self, agent_id: AgentId) {
         self.lock().remove(&agent_id);
     }
+
+    fn revoke_ended(&self, is_running: &dyn Fn(AgentId) -> bool) {
+        self.lock().retain(|agent_id, _| is_running(*agent_id));
+    }
 }
 
 #[cfg(test)]

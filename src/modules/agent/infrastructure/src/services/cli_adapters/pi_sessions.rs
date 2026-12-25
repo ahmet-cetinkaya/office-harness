@@ -11,9 +11,9 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use agent_application::common::interfaces::{Presence, PresenceQuery};
+use agent_application::common::interfaces::{InstructionsStart, Presence, PresenceQuery};
 use serde_json::Value;
 
 use super::session_presence::{MAX_FIRST_LINE_BYTES, REASON_NO_HOME, REASON_TIMED_OUT};
@@ -26,6 +26,7 @@ const SESSION_DIR_VARIABLE: &str = "PI_CODING_AGENT_SESSION_DIR";
 const DEFAULT_AGENT_FOLDER: [&str; 2] = [".pi", "agent"];
 const PROJECT_FOLDER: &str = ".pi";
 const SETTINGS_FILE: &str = "settings.json";
+const OWN_INSTRUCTIONS_FILE: &str = "APPEND_SYSTEM.md";
 const SESSION_DIR_KEY: &str = "sessionDir";
 const SESSIONS_FOLDER: &str = "sessions";
 const SESSION_EXTENSION: &str = ".jsonl";
@@ -37,6 +38,9 @@ const WINDOWS_SHELL_DRIVE_PREFIXES: [&str; 3] = ["/mnt/", "/cygdrive/", "/"];
 const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const WINDOWS_HOME_VARIABLES: [&str; 2] = ["USERPROFILE", "HOME"];
 const REASON_UNSUPPORTED_FORM: &str = "the folder value has a form that the office does not read";
+/// How long a start waits to learn whether the person has a file of added
+/// instructions.
+const OWN_INSTRUCTIONS_LIMIT: Duration = Duration::from_secs(2);
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
 const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
 
@@ -188,6 +192,47 @@ fn find_session(query: &PresenceQuery<'_>, deadline: Instant, now: Now<'_>) -> O
         },
     };
     Ok(stored_file_of(&stored, &wanted, deadline, now)?.map_or(Found::NotStored, Found::Stored))
+}
+
+/// Whether the person has a file of added instructions for this start, in the
+/// project or in `pi`'s own folder. `pi` reads it only when no option gives
+/// such instructions, so an option of the office would switch it off. The file
+/// of the project counts also when `pi` does not trust the project. A file
+/// system that does not answer in time gives the reason, so it never holds up
+/// the start.
+pub(super) fn own_instructions_file(start: &InstructionsStart<'_>) -> Outcome<bool> {
+    let working_folder = start.working_folder.to_path_buf();
+    let arguments = start.arguments.to_vec();
+    let environment = start.environment.to_vec();
+    within(Instant::now() + OWN_INSTRUCTIONS_LIMIT, move || {
+        has_own_instructions(&working_folder, &arguments, &environment)
+    })
+    .unwrap_or_else(|| Err(REASON_TIMED_OUT.to_owned()))
+}
+
+fn has_own_instructions(
+    working_folder: &Path,
+    arguments: &[String],
+    environment: &[(String, String)],
+) -> Outcome<bool> {
+    let working_folder = physical_folder(working_folder)?;
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let places = Places {
+        home: home_folder(environment),
+        working_folder: &working_folder,
+        environment,
+        arguments: &arguments,
+    };
+    for folder in [working_folder.join(PROJECT_FOLDER), places.agent_folder()?] {
+        let file = folder.join(OWN_INSTRUCTIONS_FILE);
+        if file
+            .try_exists()
+            .map_err(|error| unreadable(&file, &error))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Where `pi` keeps its data for one launch.

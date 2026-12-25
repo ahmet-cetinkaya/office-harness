@@ -16,8 +16,12 @@ const TOKEN_FILE: &str = "token";
 const SECRET_KEY_FILE: &str = "secrets.key";
 const SECRET_OFFICE_ID_FILE: &str = "secret-office-id";
 pub const OUTPUT_FOLDER: &str = "output";
+/// The kept documents of the Needs you items (0107/FR-003).
+pub const DOCUMENTS_FOLDER: &str = "documents";
 pub const WORKTREES_FOLDER: &str = "worktrees";
 const HOOKS_FOLDER: &str = "hooks";
+/// The folder of the instructions files, which the shim covers by this name.
+pub const INSTRUCTIONS_FOLDER: &str = "instructions";
 const ATTACHMENTS_FOLDER: &str = "attachments";
 const BIN_FOLDER: &str = "bin";
 const PRIVATE_FOLDER: &str = "private";
@@ -25,13 +29,14 @@ const PRIVATE_FOLDER: &str = "private";
 /// The entries that the private layout keeps in the private folder, by name
 /// (0080/FR-001). The database comes first, so a move that cannot finish
 /// stops before the files that only make sense beside it.
-pub const PRIVATE_ENTRIES: [&str; 6] = [
+pub const PRIVATE_ENTRIES: [&str; 7] = [
     DATABASE_FILE,
     TOKEN_FILE,
     SECRET_KEY_FILE,
     SECRET_OFFICE_ID_FILE,
     LOG_FILE,
     OUTPUT_FOLDER,
+    DOCUMENTS_FOLDER,
 ];
 
 /// Where the files that agents must not read live (0080/FR-001).
@@ -188,6 +193,12 @@ impl Config {
         self.private_file(OUTPUT_FOLDER)
     }
 
+    /// One file for each kept document of a Needs you item (0107/FR-003).
+    #[must_use]
+    pub fn documents_folder_path(&self) -> PathBuf {
+        self.private_file(DOCUMENTS_FOLDER)
+    }
+
     /// The own worktrees of agents live here, outside every repository
     /// (0010 D2).
     #[must_use]
@@ -200,6 +211,14 @@ impl Config {
     #[must_use]
     pub fn hooks_folder_path(&self) -> PathBuf {
         self.data_folder.join(HOOKS_FOLDER)
+    }
+
+    /// The instructions file of each running session that takes its briefing
+    /// from a file lives here (0106/FR-002). The shim shows a hidden session
+    /// its own file and no other.
+    #[must_use]
+    pub fn instructions_folder_path(&self) -> PathBuf {
+        self.data_folder.join(INSTRUCTIONS_FOLDER)
     }
 
     /// The files that are attached to cards live here, each under its id, in

@@ -3,6 +3,8 @@
 use agent_domain::services::{BriefingWay, CutPart};
 use kernel::Timestamp;
 
+use super::ChangeNote;
+
 /// Which state the Briefing section of the desktop shows (0068 FR-005).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BriefingState {
@@ -42,4 +44,6 @@ pub struct BriefingView {
     /// For `Changed`: the text the office would give now, and when.
     pub current_text: Option<String>,
     pub delivery: Option<ChangeDelivery>,
+    /// The last change note of the session.
+    pub note: Option<ChangeNote>,
 }

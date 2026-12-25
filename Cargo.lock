@@ -99,6 +99,7 @@ version = "0.1.0"
 dependencies = [
  "agent-application",
  "agent-domain",
+ "app-image",
  "kernel",
  "nix 0.28.0",
  "private-fs",
@@ -158,6 +159,13 @@ name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
+
+[[package]]
+name = "app-image"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "apple-native-keyring-store"
@@ -2987,8 +2995,10 @@ dependencies = [
 name = "notification-application"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "kernel",
  "notification-domain",
+ "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -3010,15 +3020,19 @@ dependencies = [
  "kernel",
  "notification-application",
  "notification-domain",
+ "private-fs",
  "rusqlite",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]
 name = "notification-presentation"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "kernel",
  "notification-application",
  "notification-domain",
@@ -3387,6 +3401,7 @@ dependencies = [
 name = "office-harness-desktop"
 version = "0.1.0"
 dependencies = [
+ "app-image",
  "base64 0.22.1",
  "directories",
  "futures-util",

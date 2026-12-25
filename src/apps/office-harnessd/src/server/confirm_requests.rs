@@ -9,9 +9,10 @@
 use std::sync::Arc;
 
 use agent_application::commands::update_definition::DefinitionError;
-use agent_domain::value_objects::ApprovedField;
-use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, lead_in_team};
+use agent_domain::value_objects::OwnChange;
+use hierarchy_domain::{Role, TeamId, TreeRow, check_descendant, document_seen_part, lead_in_team};
 use kernel::AgentId;
+use notification_application::commands::documents::SeenCopy;
 use notification_domain::{
     ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
 };
@@ -30,7 +31,8 @@ use super::server_state::ServerState;
 
 const CONFIRM_REQUEST: &str = "needs_you.confirm";
 
-const NOT_OPEN: &str = "the request is no longer open";
+const ITEM_CHANGED: &str = "the item changed";
+const ITEM_GONE: &str = "the item is gone";
 const ASKER_GONE: &str = "the asking agent no longer exists or is archived";
 const ASKER_ROLE_LOST: &str = "the asking agent no longer has the role for this request";
 const TARGET_OUTSIDE: &str = "the target is no longer in the subtree of the asking agent";
@@ -74,17 +76,22 @@ pub(super) async fn answer_confirm(state: &ServerState, request: Request) -> Res
     };
     let needs_you = state.needs_you.clone();
     let taken = spawn_blocking(move || {
-        if accept {
+        let taken = if accept {
             needs_you.claim_confirmation(&item_id)
         } else {
             needs_you.decline_confirmation(&item_id)
+        }?;
+        match taken {
+            Some(item) => Ok(Ok(item)),
+            None if needs_you.has_newer_confirmation(&item_id)? => Ok(Err(ITEM_CHANGED)),
+            None => Ok(Err(ITEM_GONE)),
         }
     })
     .await
     .unwrap_or_else(|error| Err(error.to_string()));
     let item = match taken {
-        Ok(Some(item)) => item,
-        Ok(None) => return Response::failure(request.id, ErrorCode::Conflict, NOT_OPEN),
+        Ok(Ok(item)) => item,
+        Ok(Err(refusal)) => return Response::failure(request.id, ErrorCode::Conflict, refusal),
         Err(message) => return Response::failure(request.id, ErrorCode::Internal, message),
     };
     let outcome = if accept {
@@ -298,18 +305,10 @@ fn store_own_change(agents: &AgentGateway, item: &ConfirmationItem) -> Outcome {
             }
         }
     }
-    let waiting = [
-        (ApprovedField::Command, command),
-        (ApprovedField::WorkingFolder, folder),
-    ];
-    for (field, value) in waiting {
-        let Some(value) = value else { continue };
-        if let Err(error) = agents.set_pending(asker, field, value, &item.id) {
-            drop(agents.drop_pending(asker, &error));
-            return Outcome::ended(ConfirmationState::Refused, error);
-        }
+    match agents.set_pending(asker, OwnChange { command, folder }, &item.id) {
+        Ok(()) => accepted_outcome(),
+        Err(error) => Outcome::ended(ConfirmationState::Refused, error),
     }
-    accepted_outcome()
 }
 
 fn accepted_outcome() -> Outcome {
@@ -472,8 +471,13 @@ async fn approve_granted_values(state: &ServerState, item: &ConfirmationItem) ->
 
 /// One `confirmation_decided` entry that names the asker, with names only.
 fn record_decision(state: &ServerState, item: &ConfirmationItem, outcome: &Outcome) {
+    let seen = item
+        .document
+        .as_ref()
+        .map(|document| state.needs_you.seen_copy(document));
     let detail = format!(
-        "{}: {} {}",
+        "{}{}: {} {}",
+        document_seen_part(seen.as_ref().map(SeenCopy::mark)),
         outcome.state.as_str(),
         item.asker_name,
         request_detail(item)

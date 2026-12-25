@@ -1280,7 +1280,7 @@ async fn an_unsubmitted_directive_is_recorded_once_in_the_targets_record_and_not
         .collect();
     assert_eq!(failures.len(), 1, "{entries:?}");
     assert_eq!(failures[0]["actor_label"], "quiet");
-    assert_eq!(world.schedule_notifications().await.len(), 1);
+    assert_eq!(world.wait_for_schedule_notifications(1).await.len(), 1);
     world.stop().await;
 }
 

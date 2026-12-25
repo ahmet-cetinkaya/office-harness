@@ -12,6 +12,8 @@ use std::thread;
 use thiserror::Error;
 use wire::LOGIN_START_NOT_REGISTERED_EXIT_CODE;
 
+use crate::system_programs::leave_app_image;
+
 const SIDECAR_NAME: &str = "office-harnessd";
 const REGISTER_ARGUMENT: &str = "register";
 /// Registers only on a first start or a new version, and never after the
@@ -146,11 +148,12 @@ struct SidecarAnswer {
 
 fn run_sidecar(arguments: &[&str]) -> Result<SidecarAnswer, LoginStartError> {
     let program = locate_sidecar().map_err(LoginStartError::NoAppFolder)?;
-    let output = Command::new(program)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(LoginStartError::Run)?;
+    let mut command = Command::new(program);
+    command.args(arguments).stdin(Stdio::null());
+    // The sidecar asks `systemctl`, which does not start with the libraries of
+    // an AppImage: the login item would then miss its restart after a failure.
+    leave_app_image(&mut command);
+    let output = command.output().map_err(LoginStartError::Run)?;
     Ok(SidecarAnswer {
         exit_code: output.status.code(),
         stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),

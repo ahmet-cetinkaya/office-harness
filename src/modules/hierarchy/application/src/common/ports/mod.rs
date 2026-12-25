@@ -25,7 +25,8 @@ pub use directive_ports::{
     BriefingText, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt,
     DirectiveTarget, DirectiveWriter, EntryWakeCause, KeptChange, PersonChange, Readiness,
     ReceiverWakes, Receiving, ScheduledOutcome, ScheduledOutcomes, SettleScope, StartBriefing,
-    SweepEnd, TempObjectives, UnreadableBriefing, WaitCause, WakeActor, WakeMarks, WakeStage,
+    StartHolds, SweepEnd, TempObjectives, UnreadableBriefing, WaitCause, WakeActor, WakeMarks,
+    WakeStage,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use kept_entry_ports::{
@@ -34,7 +35,7 @@ pub use kept_entry_ports::{
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use reference_ports::ReferenceOutcomes;
 pub use rename_ports::{NameCommandEnd, NameCommands, NameTyping};
-pub use report_ports::{PersonReports, ReportJournal};
+pub use report_ports::{DeliveredReport, KeptDocument, PersonReport, PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };

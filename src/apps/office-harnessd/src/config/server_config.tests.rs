@@ -43,6 +43,10 @@ fn the_old_layout_keeps_the_private_files_beside_the_server_file() {
     assert_eq!(config.token_path(), data_folder.join("token"));
     assert_eq!(config.secret_key_path(), data_folder.join("secrets.key"));
     assert_eq!(config.output_folder_path(), data_folder.join("output"));
+    assert_eq!(
+        config.documents_folder_path(),
+        data_folder.join("documents")
+    );
     assert_eq!(config.lock_path(), data_folder.join("server.lock"));
 }
 

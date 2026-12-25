@@ -14,7 +14,7 @@ use agent_application::common::start_checks_scope::StartChecksScope;
 use agent_domain::entities::{Agent, DefinitionChange, DefinitionField};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    ApprovedField, ApprovedSettings, PendingValue, SessionId, SettingKey,
+    ApprovedField, ApprovedSettings, OwnChange, PendingValue, SessionId, SettingKey,
 };
 use agent_presentation::{
     AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event, definition_changed_event,
@@ -524,21 +524,20 @@ impl AgentGateway {
             .publish(&definition_changed_event(&saved.agent, task.as_ref()));
     }
 
-    /// Keeps an accepted own change of `field` until `agent` stops.
+    /// Keeps an accepted own change, whole or not at all, until `agent` stops.
     ///
     /// # Errors
     /// The text of a failed write.
     pub(crate) fn set_pending(
         &self,
         agent: AgentId,
-        field: ApprovedField,
-        value: &str,
+        change: OwnChange<'_>,
         item_id: &str,
     ) -> Result<(), String> {
         self.agents
             .use_cases()
             .update_definition
-            .set_pending(agent, field, value, item_id)
+            .set_pending(agent, change, item_id)
             .map_err(|error| error.to_string())
     }
 

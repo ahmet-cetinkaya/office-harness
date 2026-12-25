@@ -2,13 +2,16 @@
 
 mod confirmation_item;
 mod item_answer;
+mod item_document;
 mod needs_you_item;
 mod notification;
+mod wire_words;
 
 pub use confirmation_item::{
     ConfirmationAction, ConfirmationItem, ConfirmationState, ConfirmationTargetKind,
 };
 pub use item_answer::{AfterSubmit, AnswerState, ItemAnswer, REASON_CUT_OFF, REASON_LOST_AT_START};
+pub use item_document::{DocumentFormat, ItemDocument};
 pub use needs_you_item::{ItemReport, NeedsYouItem, order, record_event, record_report};
 pub use notification::Notification;
 

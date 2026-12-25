@@ -25,8 +25,9 @@ use crate::common::models::CliVersion;
 /// What the version gate decided for one start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VersionDecision {
-    /// The adapter of the CLI runs the start.
-    Supported,
+    /// The adapter of the CLI runs the start; with the version that the check
+    /// found, when the adapter asks for one.
+    Supported(Option<CliVersion>),
     /// The general adapter runs the start; the text is the status reason.
     General(String),
 }
@@ -114,7 +115,7 @@ impl CliVersionGate {
         additions: &OfficeAdditions,
     ) -> Result<VersionDecision, ApplicationError> {
         let Some(planned) = self.planned(agent)? else {
-            return Ok(VersionDecision::Supported);
+            return Ok(VersionDecision::Supported(None));
         };
         Ok(VersionScope::kept(agent.id, &planned.program)
             .unwrap_or_else(|| self.decide(&planned, folder, additions)))
@@ -160,7 +161,7 @@ impl CliVersionGate {
             ProbedVersion::Found(found) | ProbedVersion::FoundPreRelease(found, _)
                 if found >= *minimum =>
             {
-                VersionDecision::Supported
+                VersionDecision::Supported(Some(found))
             }
             ProbedVersion::Found(found) | ProbedVersion::FoundPreRelease(found, _) => {
                 VersionDecision::General(format!(

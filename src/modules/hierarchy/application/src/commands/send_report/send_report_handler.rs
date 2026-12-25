@@ -3,18 +3,28 @@
 use std::sync::Arc;
 
 use hierarchy_domain::{
-    AgentAction, ReportKind, ReportReceiver, TreeRow, report_line, report_receiver,
-    report_record_text, validate_report_text, visible_text,
+    DocumentMark, ReportKind, ReportReceiver, TreeRow, person_report_record_text, report_line,
+    report_receiver, report_record_text, validate_report_choices, validate_report_text,
+    visible_text,
 };
 use kernel::AgentId;
 
-use crate::commands::hold::HoldService;
+use crate::commands::hold::{HoldService, ReportSlot};
 use crate::commands::send_directive::{
     DirectiveOutcome, ParentReport, SendDirectiveHandler, UNSUBMITTED, arrival_at,
 };
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
-use crate::common::ports::{DirectiveTarget, PersonReports, ReportJournal};
+use crate::common::ports::{
+    DirectiveTarget, KeptDocument, PersonReport, PersonReports, ReportJournal,
+};
+
+/// Why a report to a parent names no document and no choice (0107).
+pub const FOR_PERSON_ONLY: &str = "a document and choices go only with a report for the person";
+/// Why the last report of a temp names no document (0107): its item goes with
+/// the temp.
+pub const NOT_WITH_THE_END: &str =
+    "a done report ends a temp; send the document with an info report first";
 
 /// One report as the sender sent it: the text is the raw text, before its
 /// visible form.
@@ -24,13 +34,18 @@ pub struct Report {
     pub kind: ReportKind,
     pub text: String,
     pub for_person: bool,
+    /// The answers that it offers, as the sender wrote them (0107).
+    pub choices: Vec<String>,
+    /// The path of its document, as the sender wrote it (0107).
+    pub document: Option<String>,
 }
 
 /// Where an accepted report went (0015 contract, `report.send` result).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportDelivery {
-    /// The report is on the sender's Needs you item.
-    NeedsYou,
+    /// The report is on the sender's Needs you item, with the kept document
+    /// when it named one.
+    NeedsYou(Option<KeptDocument>),
     /// The report went to the parent's terminal, or waits in its queue, as
     /// a directive does (0012/FR-004).
     Parent(DirectiveOutcome),
@@ -96,8 +111,8 @@ impl SendReportHandler {
     /// `Storage` when the tree cannot be read or the parent's state cannot
     /// be read; `Invalid` naming the rule when the text breaks the report
     /// rules or the parent is not running; `Refused` with the reason when
-    /// the parent's queue has no room, or a hold or the reports limit stops
-    /// it; `Conflict` when the line cannot be typed.
+    /// the parent's queue has no room, a hold or the reports limit stops it,
+    /// or its document is refused; `Conflict` when the line cannot be typed.
     pub fn handle(&self, report: &Report) -> Result<ReportDelivery, HierarchyApplicationError> {
         let snapshot = self
             .store
@@ -109,6 +124,9 @@ impl SendReportHandler {
         };
         if let Err(error) = validate_report_text(&report.text) {
             return Err(self.refused(report, parent, error.into()));
+        }
+        if let Err(error) = self.check_attached(report, parent) {
+            return Err(self.refused(report, parent, error));
         }
         let text = visible_text(&report.text);
         match parent {
@@ -123,14 +141,56 @@ impl SendReportHandler {
         text: &str,
         rows: &[TreeRow],
     ) -> Result<ReportDelivery, HierarchyApplicationError> {
-        self.check_holds(report, rows)?;
-        self.person.deliver(report.sender, report.kind, text);
+        let slot = self.pass_holds(report, rows)?;
+        let delivered = self
+            .person
+            .deliver(&PersonReport {
+                sender: report.sender,
+                kind: report.kind,
+                text,
+                choices: &report.choices,
+                document: report.document.as_deref(),
+            })
+            .map_err(|reason| {
+                // A refused document counts toward no limit (0107/FR-002).
+                self.give_back(slot);
+                self.refused(report, None, HierarchyApplicationError::Refused(reason))
+            })?;
+        let mark = delivered.document.as_ref().map(|document| DocumentMark {
+            name: &document.name,
+            size: document.size,
+            fingerprint: &document.fingerprint,
+        });
         self.journal.accepted(
             report.sender,
             report.sender,
-            &report_record_text(report.kind, text),
+            &person_report_record_text(report.kind, text, &delivered.choices, mark.as_ref()),
         );
-        Ok(ReportDelivery::NeedsYou)
+        Ok(ReportDelivery::NeedsYou(delivered.document))
+    }
+
+    /// The rules of the choices and of who may get a document, which need no
+    /// look at the file (0107/FR-002, FR-007).
+    fn check_attached(
+        &self,
+        report: &Report,
+        parent: Option<AgentId>,
+    ) -> Result<(), HierarchyApplicationError> {
+        // The text is the protocol's, without the prefix of `Invalid` (0107).
+        validate_report_choices(&report.choices)
+            .map_err(|error| HierarchyApplicationError::InvalidInput(error.to_string()))?;
+        let has_document = report.document.is_some();
+        if parent.is_some() && (has_document || !report.choices.is_empty()) {
+            return Err(HierarchyApplicationError::Refused(
+                FOR_PERSON_ONLY.to_owned(),
+            ));
+        }
+        if has_document && report.kind == ReportKind::Done && self.targets.is_temp(report.sender) {
+            return Err(HierarchyApplicationError::Refused(
+                NOT_WITH_THE_END.to_owned(),
+            ));
+        }
+        Ok(())
     }
 
     /// Hands the report to the parent's queue as one line with the office's
@@ -175,17 +235,19 @@ impl SendReportHandler {
     /// The holds and the reports limit for a report for the person, after
     /// every report rule, so a report the rules refuse never counts toward
     /// the limit (0007 A10). It has no target: a hold on the sender or one of
-    /// its ancestors refuses it.
-    fn check_holds(
+    /// its ancestors refuses it. The slot goes back when the document is
+    /// refused.
+    fn pass_holds(
         &self,
         report: &Report,
         rows: &[TreeRow],
-    ) -> Result<(), HierarchyApplicationError> {
+    ) -> Result<Option<ReportSlot>, HierarchyApplicationError> {
         let Some(hold_guard) = &self.hold_guard else {
-            return Ok(());
+            return Ok(None);
         };
         hold_guard
-            .guard(report.sender, AgentAction::Report, None, rows)
+            .reserve_report(report.sender, None, rows)
+            .map(Some)
             .map_err(|refusal| {
                 self.refused(
                     report,
@@ -193,6 +255,12 @@ impl SendReportHandler {
                     HierarchyApplicationError::Refused(refusal.reason),
                 )
             })
+    }
+
+    fn give_back(&self, slot: Option<ReportSlot>) {
+        if let (Some(slot), Some(hold_guard)) = (slot, &self.hold_guard) {
+            hold_guard.release_report(slot);
+        }
     }
 
     /// Journals a refusal with the text in visible form, so no control or

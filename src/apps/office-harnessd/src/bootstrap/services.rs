@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use agent_application::common::briefing_service::BriefingService;
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
@@ -49,9 +50,10 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
-    GateInputs, NeedsYouBridge, NotificationBridge, ProjectTeamsBridge, RedactingActionLog,
-    SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch, StoredTextsBridge,
-    SystemClock, helper_launch, status_options_offer,
+    DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge, NotificationBridge,
+    ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge, SessionConfinement,
+    StatusHookFiles, StatusHookLaunch, StoredTextsBridge, SystemClock, helper_launch,
+    status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -79,6 +81,8 @@ pub struct Services {
     /// The data folder as an agent may not reach it through the server
     /// (0080/FR-001).
     pub data_folder: DataFolderGuard,
+    /// Takes the files that agents name as documents (0107).
+    pub documents: Arc<DocumentIntake>,
     pub backup: BackupServices,
     pub secret: SecretServices,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
@@ -104,6 +108,8 @@ pub struct Services {
     /// Makes and ends the secrets, and the settings files of `claude`
     /// sessions, of the status hooks (0024, 0057).
     pub hook_launch: StatusHookLaunch,
+    /// The instructions files of the running sessions (0106/FR-002).
+    pub instructions: InstructionsFiles,
     /// What each running session got: hidden from the private files or
     /// not (0080).
     pub confinement: Arc<SessionConfinement>,
@@ -215,6 +221,12 @@ pub fn start_with(
         log.clone(),
         status_options.unwrap_or_else(status_options_offer),
     );
+    let briefing_texts = BriefingTextGate::new(Arc::clone(&terminal.redactor));
+    let instructions = InstructionsFiles::new(
+        config.instructions_folder_path(),
+        briefing_texts.clone(),
+        log.clone(),
+    );
     let server_program = std::env::current_exe().map_err(StartupError::ServerPath)?;
     let confinement = Arc::new(SessionConfinement::new(ConfinementParts {
         server_program: session_shim.unwrap_or_else(|| {
@@ -225,6 +237,7 @@ pub fn start_with(
         }),
         data_folder: config.data_folder.clone(),
         hooks_folder: config.hooks_folder_path(),
+        instructions_folder: config.instructions_folder_path(),
         layout: config.layout,
         runtime: Arc::clone(&terminal.runtime),
         record: RecordActionHandler::new(Arc::new(RedactingActionLog::new(
@@ -239,6 +252,7 @@ pub fn start_with(
     // Set once here; the slot is empty until now.
     let _ = confinement_slot.set(Arc::clone(&confinement));
     hook_launch.sweep_stale();
+    instructions.sweep_stale();
     confinement.sweep_stale();
     let agent_calls = AgentCalls {
         store: access.agent_calls.clone(),
@@ -247,6 +261,8 @@ pub fn start_with(
             server_file: config.server_file_path().display().to_string(),
         },
         hook_launch: hook_launch.clone(),
+        instructions: instructions.clone(),
+        briefing_texts: briefing_texts.clone(),
         confinement: Arc::clone(&confinement),
     };
     let agent = build_agent_services(
@@ -263,8 +279,12 @@ pub fn start_with(
     // adapter; the repository is only a handle on the connection.
     let agent_bridge_store: Arc<dyn agent_application::common::interfaces::AgentStore> =
         Arc::new(AgentRepository::new(connection.clone()));
-    let notification =
-        build_notification_services(connection.handle(), Arc::clone(&agent_bridge_store));
+    let notification = build_notification_services(
+        connection.handle(),
+        Arc::clone(&agent_bridge_store),
+        config.documents_folder_path(),
+        log,
+    )?;
     let needs_you_bridge = NeedsYouBridge::new(
         notification.needs_you.clone(),
         Arc::clone(&agent_bridge_store),
@@ -272,6 +292,7 @@ pub fn start_with(
         storage_alerts.clone(),
         log.clone(),
         Arc::clone(&agent.current_sessions),
+        notification.documents.clone(),
     );
     // Items of agents deleted while the server was down would never clear.
     needs_you_bridge.forget_deleted_agents();
@@ -296,6 +317,14 @@ pub fn start_with(
         &notification_bridge,
         (&events, &storage_alerts, log),
     )?;
+    let data_folder = DataFolderGuard::open(&config.data_folder);
+    let documents = Arc::new(DocumentIntake::new(
+        agent.handlers.use_cases().file_view.clone(),
+        data_folder.clone(),
+        agent.briefing_texts.clone(),
+        notification.documents.clone(),
+        (storage_alerts.clone(), log.clone()),
+    ));
     let hierarchy = build_hierarchy_services(
         &connection,
         &agent,
@@ -307,6 +336,7 @@ pub fn start_with(
         &needs_you_bridge,
         &notification.read_agent,
         &(Arc::clone(&redactor) as Arc<dyn TextRedactor>),
+        &documents,
     )?;
     agent
         .project_teams
@@ -333,10 +363,11 @@ pub fn start_with(
         Arc::clone(&agent_bridge_store),
         redactor,
         Arc::new(StoredTextsBridge::new(
-            agent.briefing_texts.clone(),
+            (briefing_texts, instructions.clone()),
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
+            needs_you_bridge.clone(),
             events.clone(),
             (storage_alerts.clone(), log.clone()),
         )),
@@ -384,7 +415,8 @@ pub fn start_with(
         template,
         schedule,
         board,
-        data_folder: DataFolderGuard::open(&config.data_folder),
+        data_folder,
+        documents,
         secret,
         briefing,
         backup,
@@ -394,6 +426,7 @@ pub fn start_with(
         orphan_sweep,
         session_processes,
         hook_launch,
+        instructions,
         confinement,
         hook_reports: None,
     };

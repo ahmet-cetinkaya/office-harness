@@ -1,54 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::fmt;
-use std::str::FromStr;
-
 use kernel::{AgentId, Timestamp};
 use uuid::Uuid;
 
-use crate::errors::NotificationError;
-
-/// Defines a stored and wire word for each variant, with `as_str`, `Display`,
-/// and `FromStr`.
-macro_rules! wire_words {
-    ($name:ident, $what:literal, { $($variant:ident => $word:literal),+ $(,)? }) => {
-        impl $name {
-            pub(crate) const ALL: &'static [Self] = &[$(Self::$variant),+];
-
-            /// The stored and wire word.
-            #[must_use]
-            pub const fn as_str(self) -> &'static str {
-                match self {
-                    $(Self::$variant => $word),+
-                }
-            }
-        }
-
-        impl fmt::Display for $name {
-            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str(self.as_str())
-            }
-        }
-
-        impl FromStr for $name {
-            type Err = NotificationError;
-
-            fn from_str(text: &str) -> Result<Self, Self::Err> {
-                Self::ALL
-                    .iter()
-                    .copied()
-                    .find(|value| value.as_str() == text)
-                    .ok_or_else(|| {
-                        NotificationError(format!(
-                            concat!($what, " is not one of {}: {}"),
-                            Self::ALL.iter().map(|value| value.as_str()).collect::<Vec<_>>().join(", "),
-                            text
-                        ))
-                    })
-            }
-        }
-    };
-}
+use super::item_document::ItemDocument;
+use super::wire_words::wire_words;
 
 /// What an agent asks the person to do (0074 data model).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +115,8 @@ pub struct ConfirmationItem {
     pub command_mark: Option<String>,
     pub folder_mark: Option<String>,
     pub mark_detail: Option<String>,
+    /// The document that the request named, if it named one (0107).
+    pub document: Option<ItemDocument>,
     pub state: ConfirmationState,
     /// Why the item is stale or refused.
     pub reason: Option<String>,
@@ -198,6 +156,7 @@ impl ConfirmationItem {
             current_folder: None,
             new_folder: None,
             raw_new_command: None,
+            document: None,
             raw_new_folder: None,
             shown_command: None,
             shown_folder: None,

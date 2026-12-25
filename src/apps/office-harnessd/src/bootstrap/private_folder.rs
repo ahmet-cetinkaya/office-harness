@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The folders that the data folder keeps for the server: the private folder
-//! that agents must not read (0080/FR-001), and the two that sessions read.
+//! that agents must not read (0080/FR-001), and those that sessions read.
 
 #[cfg(unix)]
 use std::fs;
@@ -15,7 +15,7 @@ use super::StartupError;
 use crate::config::{Config, Layout};
 
 /// Creates the data folder, the private folder (for the private layout),
-/// `hooks/`, and `bin/`.
+/// `hooks/`, `instructions/`, and `bin/`.
 ///
 /// # Errors
 /// `DataFolder` when a folder cannot be created, or when `private` exists but
@@ -25,7 +25,11 @@ pub fn prepare_folders(config: &Config) -> Result<(), StartupError> {
     if config.layout == Layout::Private {
         prepare_private_folder(&config.private_folder_path())?;
     }
-    for folder in [config.hooks_folder_path(), config.bin_folder_path()] {
+    for folder in [
+        config.hooks_folder_path(),
+        config.instructions_folder_path(),
+        config.bin_folder_path(),
+    ] {
         create_private_dir_all(&folder)?;
     }
     Ok(())

@@ -38,6 +38,7 @@ impl Briefings for AskedViews {
             cut_parts: Vec::new(),
             current_text: None,
             delivery: None,
+            note: None,
         })
     }
 

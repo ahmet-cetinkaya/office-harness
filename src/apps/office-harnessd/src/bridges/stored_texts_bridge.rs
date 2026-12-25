@@ -20,6 +20,7 @@ use agent_presentation::{
 use kernel::{AgentId, TextRedactor};
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
+use super::{InstructionsFiles, NeedsYouBridge};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -27,15 +28,19 @@ use crate::server::EventHub;
 /// OS keyring can ask the person to unlock it, and no save waits for that.
 const OPEN_LIMIT: Duration = Duration::from_secs(1);
 
-/// Rewrites the briefing texts for a change of a secret (0096 D3) and tells
+/// Rewrites the briefing texts and the documents of Needs you (0107/FR-004)
+/// for a change of a secret (0096 D3) and tells
 /// every client which agents changed (D7). No event holds a text of its own
 /// making: it carries the agent as the store has it after the change.
 pub struct StoredTextsBridge {
     gate: BriefingTextGate,
+    /// The files that hold a briefing while a session runs.
+    instructions: InstructionsFiles,
     texts: BriefingTextRepository,
     upkeep: MaintenanceRepository,
     agents: Arc<dyn AgentStore>,
     handlers: Arc<AgentHandlers>,
+    needs_you: NeedsYouBridge,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -44,23 +49,38 @@ pub struct StoredTextsBridge {
 impl StoredTextsBridge {
     #[must_use]
     pub fn new(
-        gate: BriefingTextGate,
+        (gate, instructions): (BriefingTextGate, InstructionsFiles),
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
+        needs_you: NeedsYouBridge,
         events: EventHub,
         (alerts, log): (StorageAlerts, ServerLog),
     ) -> Self {
         Self {
             gate,
+            instructions,
             texts: BriefingTextRepository::new(connection.clone()),
             upkeep: MaintenanceRepository::new(connection.clone()),
             agents,
             handlers,
+            needs_you,
             events,
             alerts,
             log,
         }
+    }
+
+    /// How many texts changed. The documents come first, because these files
+    /// can fail one by one and the briefing texts change in one transaction.
+    fn replace_everywhere(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
+        let changed_documents = self.needs_you.replace_values(redactor)?;
+        let changed = self
+            .texts
+            .replace_all(&|text| redactor.redact_text(text))
+            .map_err(|error| error.to_string())?;
+        self.publish(&changed);
+        Ok(changed.count() + changed_documents)
     }
 
     /// Drops the old texts from the write log. The texts are replaced
@@ -118,17 +138,21 @@ struct HeldStoredTexts<'bridge> {
 }
 
 impl HeldSecretTexts for HeldStoredTexts<'_> {
+    /// The files of the running sessions change first and go back when the
+    /// stored texts cannot change. They are copies, so the count leaves them
+    /// out.
     fn replace_values(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
-        let changed = self
-            .bridge
-            .texts
-            .replace_all(&|text| redactor.redact_text(text))
-            .map_err(|error| error.to_string())?;
-        if changed.count() > 0 {
-            self.bridge.drop_old_texts();
-            self.bridge.publish(&changed);
+        let instructions = &self.bridge.instructions;
+        let earlier = instructions.replace_values(redactor)?;
+        let outcome = self.bridge.replace_everywhere(redactor);
+        if outcome.is_err() {
+            instructions.restore(earlier);
         }
-        Ok(changed.count())
+        // After an error too: some documents can be changed already.
+        if outcome != Ok(0) {
+            self.bridge.drop_old_texts();
+        }
+        outcome
     }
 }
 

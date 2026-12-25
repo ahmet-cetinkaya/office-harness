@@ -2,4 +2,6 @@
 
 mod send_report_handler;
 
-pub use send_report_handler::{Report, ReportDelivery, ReportPorts, SendReportHandler};
+pub use send_report_handler::{
+    FOR_PERSON_ONLY, NOT_WITH_THE_END, Report, ReportDelivery, ReportPorts, SendReportHandler,
+};

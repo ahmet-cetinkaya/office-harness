@@ -167,6 +167,8 @@ the whole dialog scrolls as one (0045/FR-003). -->
         </button>
       {/if}
     </div>
+    <!-- "relative" keeps text for screen readers inside the body. Without it,
+    that text makes the dialog itself scroll past its end. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       bind:this={body}
@@ -174,7 +176,7 @@ the whole dialog scrolls as one (0045/FR-003). -->
       role={isBodyFocusable ? "region" : undefined}
       aria-labelledby={isBodyFocusable ? titleId : undefined}
       tabindex={isBodyFocusable ? 0 : undefined}
-      class="flex min-h-20 flex-auto flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0"
+      class="relative flex min-h-20 flex-auto flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0"
     >
       {@render children()}
     </div>

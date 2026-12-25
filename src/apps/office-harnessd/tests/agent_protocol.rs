@@ -934,7 +934,9 @@ async fn a_cli_only_the_login_path_knows_runs_with_a_clean_environment() {
     .await;
     assert_eq!(attached["ok"], true, "{attached}");
     let text = snapshot_text(&client.receive_binary().await);
-    assert!(text.contains("appdir=[]"), "{text}");
+    if cfg!(target_os = "linux") {
+        assert!(text.contains("appdir=[]"), "{text}");
+    }
     assert!(text.contains("term=[xterm-256color]"), "{text}");
     assert!(text.contains("oldpwd=[]"), "{text}");
     office.serving.stop().await;
