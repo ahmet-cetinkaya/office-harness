@@ -31,6 +31,8 @@ const AGY_SIGNING_IN: &str =
     "Welcome to the Antigravity CLI. You are currently not signed in.\nSigning in...";
 /// What `gemini` shows for an account that it does not serve any more.
 const GEMINI_REFUSAL: &str = "Failed to sign in. Message: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google";
+/// What `claude` 2.1.354 leaves in the chat when its sign-in is gone.
+const CLAUDE_EXPIRED_IN_CHAT: &str = "Not logged in · Please run /login";
 const ENDED_WITHIN: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(100);
 
@@ -475,6 +477,62 @@ async fn sign_in_words_after_the_watch_period_end_nothing() {
     tokio::time::sleep(Duration::from_secs(4)).await;
 
     assert_ne!(client.status_of(&agent).await, "failed");
+}
+
+/// Starts `agent`, stops it, and continues its session.
+async fn continue_after_a_stop(client: &mut Client, agent: &str) {
+    client.start(agent).await;
+    let session = client.sessions(agent).await[0]["id"].clone();
+    let stopped = client.ask("agent.stop", json!({"agent_id": agent})).await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    wait_for_end(client, agent, ENDED_WITHIN).await;
+    let continued = client
+        .ask("session.continue", json!({"session_id": session}))
+        .await;
+    assert_eq!(continued["ok"], true, "{continued}");
+}
+
+/// `claude` keeps its line about an expired sign-in in the chat, and draws it
+/// again when the session continues.
+#[tokio::test]
+async fn an_old_chat_with_the_words_does_not_end_a_continued_claude() {
+    let office = Office::open().await;
+    office.clis.add_with_status_answer(
+        "claude",
+        &format!("if [ \"$1 $2\" = 'auth status' ]; then {SIGNED_IN}; fi"),
+        &format!(
+            "case \"$*\" in *--resume*) echo '{CLAUDE_EXPIRED_IN_CHAT}';; *) echo ready;; esac; sleep 30"
+        ),
+    );
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+
+    continue_after_a_stop(&mut client, &agent).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_eq!(client.sessions(&agent).await.len(), 2);
+    assert_ne!(client.status_of(&agent).await, "failed");
+}
+
+/// `gemini` has no status command, so only its screen tells.
+#[tokio::test]
+async fn a_sign_in_screen_ends_a_continued_gemini() {
+    let office = Office::open().await;
+    office.clis.add(
+        "gemini",
+        &format!(
+            "case \"$*\" in *--resume*) echo '{SIGN_IN_SCREEN}';; *) echo ready;; esac; sleep 30"
+        ),
+    );
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "gemini", None).await;
+
+    continue_after_a_stop(&mut client, &agent).await;
+
+    assert_eq!(
+        wait_for_end(&mut client, &agent, ENDED_WITHIN).await,
+        "failed"
+    );
 }
 
 #[tokio::test]

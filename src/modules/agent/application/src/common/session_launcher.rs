@@ -38,8 +38,8 @@ use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
     BriefingSource, ChangeNote, CliVersion, GivenBriefing, PrepareLaunch, PreparedLaunch,
-    SessionCommand, SessionPlan, StartTerminal, StatusHookStyle, StatusHooksRequest, TitlePlace,
-    TrackedSession, TrackingRequest,
+    SessionCommand, SessionPlan, SignIn, StartTerminal, StatusHookStyle, StatusHooksRequest,
+    TitlePlace, TrackedSession, TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -71,6 +71,20 @@ pub enum LaunchKind<'a> {
         /// session id at the start (`claude`, `gemini`) keeps it.
         cli_session_id: Option<&'a str>,
     },
+}
+
+/// A continued session draws its old chat, where a CLI keeps lines such as
+/// "Please run /login" of a sign-in that has expired since (0019/FR-011). So its
+/// screen is not watched when the CLI has a status command, which the office
+/// asks before the start.
+fn sign_in_to_watch(kind: &LaunchKind<'_>, sign_in: SignIn) -> SignIn {
+    match kind {
+        LaunchKind::Continue { .. } if sign_in.status.is_some() => SignIn {
+            screen_words: &[],
+            ..sign_in
+        },
+        _ => sign_in,
+    }
 }
 
 /// The agent after a start that was accepted, and its new session.
@@ -1115,7 +1129,7 @@ impl SessionLauncher {
             without_terminal_interface: prepared.command.without_terminal_interface,
             works_outside_session: prepared.command.works_outside_session,
             reports_program_status: prepared.adapter.reports_program_status(),
-            sign_in: prepared.adapter.sign_in(),
+            sign_in: sign_in_to_watch(kind, prepared.adapter.sign_in()),
         });
         if let Err(error) = started {
             return self.fail_after_start(agent, session, error.to_string());
