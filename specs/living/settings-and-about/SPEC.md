@@ -13,7 +13,7 @@ Archived change specs merged here:
 - [0087-about-screen-cards](../../changes/archive/0087-about-screen-cards/SPEC.md)
 - [0078-first-run-setup-wizard](../../changes/archive/0078-first-run-setup-wizard/SPEC.md)
 - [0103-model-and-level](../../changes/archive/0103-model-and-level/SPEC.md) (modifies 0078/FR-004 only; its other entries are in [New agent form](../agent-form/SPEC.md))
-- [0092-office-day-night](../../changes/archive/0092-office-day-night/SPEC.md) (modifies 0049/FR-001 only; its other entries are in [Office isometric](../office-isometric/SPEC.md))
+- [0092-office-day-night](../../changes/archive/0092-office-day-night/SPEC.md) (modifies 0049/FR-001 only; its other entries are in [Office day and night](../office-day-night/SPEC.md))
 
 ## How to read this file
 
@@ -437,7 +437,7 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0074-ceo-office-control - 2026-12-18
 - 0083-theme-palettes-and-mode - 2026-12-20 - modified 0049/FR-001; removed 0049/SC-002, 0049/SC-008, 0049/A4, and 0049/A5; its own requirements are in [App appearance](../app-appearance/SPEC.md)
 - 0087-about-screen-cards - 2026-12-20
-- 0092-office-day-night - 2026-12-20 - modified 0049/FR-001; its own requirements are in [Office isometric](../office-isometric/SPEC.md)
+- 0092-office-day-night - 2026-12-20 - modified 0049/FR-001; its own requirements are in [Office day and night](../office-day-night/SPEC.md)
 - 0073-ceo-office-guide - 2026-12-21 - modified 0049/FR-001; its own requirements are in [Agent briefing](../agent-briefing/SPEC.md)
 - 0078-first-run-setup-wizard - 2026-12-22 - modified 0049/FR-001
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0078/FR-005, 0078/FR-007, and 0078/SC-009; its own requirements are in [Organization view](../organization-view/SPEC.md)
