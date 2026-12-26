@@ -57,6 +57,65 @@ fn enter_after_keys_that_show_no_text_is_a_line_with_unseen_text() {
 }
 
 #[test]
+fn enter_on_a_line_that_a_word_erase_emptied_sends_unseen_text() {
+    const CTRL_W: &[u8] = b"\x17";
+    const ALT_BACKSPACE: &[u8] = b"\x1b\x7f";
+    for erase in [CTRL_W, ALT_BACKSPACE] {
+        assert_eq!(sent_by(&[b"yes", erase, b"\r"]), SentLine::Unseen);
+        assert_eq!(sent_by(&[b"yes  ", erase, b"\r"]), SentLine::Unseen);
+        assert_eq!(
+            sent_by(&[b"use main", erase, erase, b"\r"]),
+            SentLine::Unseen
+        );
+        assert_eq!(sent_by(&[b"use main", erase, b"\r"]), SentLine::WithText);
+        assert_eq!(sent_by(&[b"yes", erase, b"no", b"\r"]), SentLine::WithText);
+        assert_eq!(sent_by(&[b"/model opus", erase, b"\r"]), SentLine::Command);
+        assert_eq!(
+            sent_by(&[b"/model", erase, b"use main\r"]),
+            SentLine::WithText
+        );
+    }
+}
+
+#[test]
+fn enter_on_blanks_that_an_erase_left_sends_unseen_text() {
+    assert_eq!(sent_by(&[b"  x", b"\x7f", b"\r"]), SentLine::Unseen);
+}
+
+#[test]
+fn a_choice_changes_nothing_of_the_text_at_the_line() {
+    let line_after_a_choice = |before: &[u8], choice: &[u8], next: &[u8]| {
+        let mut draft = after(&[before]);
+        let sent_by_choice = draft.feed_choice(choice);
+        (sent_by_choice, draft.feed(next))
+    };
+
+    assert_eq!(
+        line_after_a_choice(b"", b"3", b"\r"),
+        (SentLine::Nothing, SentLine::Unseen)
+    );
+    assert_eq!(
+        line_after_a_choice(b"", b"opus\r", b"\r"),
+        (SentLine::Unseen, SentLine::Empty)
+    );
+    assert_eq!(
+        line_after_a_choice(b"use main", b"3", b"\r"),
+        (SentLine::Nothing, SentLine::WithText)
+    );
+    assert_eq!(
+        line_after_a_choice(b"", b"3", b"use main\r"),
+        (SentLine::Nothing, SentLine::WithText)
+    );
+}
+
+#[test]
+fn a_choice_still_holds_the_line() {
+    let mut draft = InputDraft::default();
+    let _ = draft.feed_choice(b"3");
+    assert!(draft.is_unsent());
+}
+
+#[test]
 fn enter_inside_a_paste_sends_nothing() {
     assert_eq!(
         sent_by(&[b"\x1b[200~two\rlines\x1b[201~"]),
