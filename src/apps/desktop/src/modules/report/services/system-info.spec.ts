@@ -83,6 +83,34 @@ describe("readGraphicsRenderer", () => {
     ).toEqual({ graphicsAvailable: true, graphicsRenderer: null });
   });
 
+  test("the made-up name of the Linux web view is no renderer, on macOS it is one", () => {
+    const context = {
+      ...webglContext({
+        WEBGL_debug_renderer_info: { UNMASKED_RENDERER_WEBGL: 37446 },
+      }),
+      getParameter: () => "Apple GPU",
+    };
+    const rendererOn = (platform: string) => {
+      const before = globalThis.navigator;
+      Object.defineProperty(globalThis, "navigator", {
+        value: { platform },
+        configurable: true,
+      });
+      try {
+        return readGraphicsRenderer(canvasWith({ webgl2: context }))
+          .graphicsRenderer;
+      } finally {
+        Object.defineProperty(globalThis, "navigator", {
+          value: before,
+          configurable: true,
+        });
+      }
+    };
+
+    expect(rendererOn("Linux x86_64")).toBeNull();
+    expect(rendererOn("MacIntel")).toBe("Apple GPU");
+  });
+
   test("no context means no 3D drawing", () => {
     expect(readGraphicsRenderer(canvasWith({}))).toEqual({
       graphicsAvailable: false,
