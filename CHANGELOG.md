@@ -4,7 +4,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-25
+## [0.1.0] - 2026-12-27
 
 This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
 
