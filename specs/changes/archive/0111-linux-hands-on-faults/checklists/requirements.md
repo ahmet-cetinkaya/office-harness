@@ -1,6 +1,6 @@
 # Requirements checklist: 0111
 
-Checked against `SPEC.md` (status `approved`, shape `small`).
+Checked against `SPEC.md` (status `shipped`, shape `small`).
 
 - [x] No library, function, or code file is named.
 - [x] Three requirements in EARS form, and each refusal of the desktop has a result.

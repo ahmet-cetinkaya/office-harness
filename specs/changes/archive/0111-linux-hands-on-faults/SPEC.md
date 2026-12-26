@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-27
 shape: small
@@ -64,7 +64,6 @@ A run of the app on a Linux desktop showed three faults. A click on a system not
 
 - **A1:** On GNOME the permission of a click goes only to the program that sent the notification. So on Linux the app sends its notifications itself.
 - **A2:** GNOME was not in the hands-on run. SC-001 is checked there when a desktop with GNOME is at hand; the report says so when it was not.
-
 - **A3:** Nobody has tried whether a click brings the window to the front on Windows and macOS. When it does not, the item now stays until the person comes to the window.
 
 ## Out of scope
