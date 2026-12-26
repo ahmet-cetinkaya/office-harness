@@ -46,7 +46,7 @@ fn a_launcher_gets_the_environment_of_the_person() {
     let folder = tempfile::tempdir().expect("folder");
     let seen = folder.path().join("seen");
 
-    open_from_app_image(vec![launcher_in_the_app_image(&seen)], &changes()).expect("opened");
+    open_with_changes(vec![launcher_in_the_app_image(&seen)], &changes()).expect("opened");
 
     // The shell names its folder by the real path.
     let home = std::env::home_dir().expect("home folder");
@@ -70,7 +70,7 @@ fn the_next_launcher_opens_what_the_first_one_could_not() {
         launcher_in_the_app_image(&seen),
     ];
 
-    open_from_app_image(launchers, &changes()).expect("opened");
+    open_with_changes(launchers, &changes()).expect("opened");
 
     assert!(seen.exists());
 }
@@ -80,19 +80,19 @@ fn a_launcher_that_ends_with_an_error_soon_is_a_failure() {
     let late_failure = shell("sleep 0.6; exit 127");
     let missing = Command::new("office-harness-no-such-launcher");
 
-    let error = open_from_app_image(vec![late_failure, missing], &[]).expect_err("nothing opened");
+    let error = open_with_changes(vec![late_failure, missing], &[]).expect_err("nothing opened");
 
     assert!(error.to_string().contains("sh failed with"), "{error}");
 }
 
 #[test]
 fn a_launcher_that_keeps_running_has_opened() {
-    open_from_app_image(vec![shell("sleep 3; exit 1")], &[]).expect("handed over");
+    open_with_changes(vec![shell("sleep 3; exit 1")], &[]).expect("handed over");
 }
 
 #[test]
 fn a_system_without_a_launcher_says_so() {
     let missing = Command::new("office-harness-no-such-launcher");
-    let error = open_from_app_image(vec![missing], &[]).expect_err("nothing opened");
+    let error = open_with_changes(vec![missing], &[]).expect_err("nothing opened");
     assert!(error.to_string().contains("no program"), "{error}");
 }

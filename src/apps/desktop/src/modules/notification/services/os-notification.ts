@@ -7,6 +7,11 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
+import {
+  showClickNotification,
+  watchNotificationClicks,
+} from "../../../core/api/tauri-core-client";
+import { dataFolderPlatform } from "../../../core/connection/data-folder-place";
 
 /**
  * The OS notifications the webview sends (0003, D7). The plugin's imports
@@ -31,6 +36,8 @@ export function agentIdOf(performed: ActionPerformed): string | null {
 export function createOsNotificationService(): OsNotificationService {
   const available =
     typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  // The plugin cannot bring the window to the front on Linux (0111/FR-001).
+  const usesOwnNotifications = available && dataFolderPlatform() === "linux";
   let asked = false;
   let allowed = false;
 
@@ -48,11 +55,19 @@ export function createOsNotificationService(): OsNotificationService {
     return allowed;
   }
 
+  function warnNotShown(failure: unknown): void {
+    console.warn("office-harness could not notify:", failure);
+  }
+
   return {
     isAllowed,
 
     show(agentId: string | null, title: string, body: string): void {
       if (!allowed) return;
+      if (usesOwnNotifications) {
+        showClickNotification(agentId, title, body).catch(warnNotShown);
+        return;
+      }
       try {
         sendNotification({
           title,
@@ -60,13 +75,17 @@ export function createOsNotificationService(): OsNotificationService {
           extra: agentId === null ? {} : { agent_id: agentId },
         });
       } catch (failure) {
-        console.warn("office-harness could not notify:", failure);
+        warnNotShown(failure);
       }
     },
 
     async onTap(onTapAgent: (agentId: string) => void): Promise<void> {
       if (!available) return;
       try {
+        if (usesOwnNotifications) {
+          await watchNotificationClicks(onTapAgent);
+          return;
+        }
         await onAction((performed) => {
           if (performed.actionId !== "tap") return;
           const agentId = agentIdOf(performed);

@@ -71,6 +71,7 @@
   } from "./modules/hierarchy";
   import { commandsOf, TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import { whenWindowFocused } from "./shell/when-window-focused";
   import { refuseFileDrag } from "./shell/file-drop-guard";
   import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
@@ -258,6 +259,7 @@
     takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
     selectInOffice: panel.office.controller.select,
     readNotifications: panel.notifications.readAgent,
+    whenWindowFocused,
     showOpened: createShowOpenedAgent(() => agentRegion, isRunning),
   });
   // A control that opens an agent is the origin of the opening (0031 D12).
@@ -508,7 +510,7 @@
   /** Opens the tapped notification's agent, when it still exists (D7). */
   async function osNotificationTap(): Promise<void> {
     await panel.notifications.onTap((agentId) => {
-      if (isKnownAgent(agentId)) actions.open(agentId);
+      if (isKnownAgent(agentId)) actions.openFromNotification(agentId);
     });
   }
 </script>

@@ -5,6 +5,7 @@ import {
   readSystemInfo,
   type SystemInfo,
 } from "../../../core/api/tauri-core-client";
+import { dataFolderPlatform } from "../../../core/connection/data-folder-place";
 import type {
   Redactions,
   SystemReading,
@@ -13,6 +14,8 @@ import type {
 
 const WEBGL_CONTEXTS = ["webgl2", "webgl"] as const;
 const RENDERER_EXTENSION = "WEBGL_debug_renderer_info";
+/** The web view of Linux gives this name to every page, whatever draws. */
+const MADE_UP_RENDERER = "Apple GPU";
 const LOSE_CONTEXT_EXTENSION = "WEBGL_lose_context";
 
 /** What the 3D probe found: no context, a context with no renderer text, or both. */
@@ -47,7 +50,11 @@ function rendererOf(context: WebGLRenderingContext): string | null {
     const renderer: unknown = context.getParameter(
       extension.UNMASKED_RENDERER_WEBGL,
     );
-    return typeof renderer === "string" && renderer !== "" ? renderer : null;
+    const isMadeUp =
+      renderer === MADE_UP_RENDERER && dataFolderPlatform() === "linux";
+    return typeof renderer === "string" && renderer !== "" && !isMadeUp
+      ? renderer
+      : null;
   } catch {
     return null;
   } finally {

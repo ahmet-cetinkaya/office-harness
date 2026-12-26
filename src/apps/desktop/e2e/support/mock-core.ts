@@ -1091,6 +1091,7 @@ export async function installMockCore(
     const stateChannels: number[] = [];
     const eventChannels: number[] = [];
     const notificationActionChannels: number[] = [];
+    const notificationClickChannels: number[] = [];
     const terminalChannels: number[] = [];
     const themeHandlers: number[] = [];
     // The shell's side of a window close with unsaved text (0104).
@@ -6874,6 +6875,16 @@ export async function installMockCore(
             }
             return undefined;
           }
+          // The way of the Linux app (0111): one call shows a notification, and
+          // a channel gives the agent of each click.
+          case "show_click_notification":
+            calls.push({ command: "plugin:notification|notify", args });
+            return undefined;
+          case "watch_notification_clicks": {
+            const { id } = args.onClick as { id: number };
+            notificationClickChannels.push(id);
+            return undefined;
+          }
           case "plugin:clipboard-manager|write_text":
             if (mock.clipboardRefused === true) throw "clipboard refused";
             clipboardText = args.text as string;
@@ -7162,6 +7173,7 @@ export async function installMockCore(
           },
         },
         pushNotificationTap: (agentId: string) => {
+          notificationClickChannels.forEach((id) => send(id, agentId));
           notificationActionChannels.forEach((id) =>
             send(id, {
               actionId: "tap",
