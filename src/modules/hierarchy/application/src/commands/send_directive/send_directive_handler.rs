@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::{HashMap, HashSet};
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -16,9 +17,9 @@ pub use self::waiting_list::{
     DisplaySender, EntryKind, ListedEntry, ListedReason, ListedTask, WaitingList,
 };
 use super::directive_queue::{
-    AnswerEntry, AnswerPush, DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT,
-    QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss, WaitingDirective,
-    at_least,
+    AnswerEntry, AnswerPush, BrokenAt, DirectivePush, DirectiveQueue, EntryRefusal, Origin,
+    QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss,
+    WaitingDirective, at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::archive::ArchivingList;
@@ -134,6 +135,10 @@ const KEPT_RECHECK_PERIOD: Duration = Duration::from_secs(1);
 /// The run result reason and the record text of a scheduled entry whose
 /// typing the end of the server cut off (0063 contracts section 4).
 const CUT_OFF_REASON: &str = "the background server ended during typing";
+
+/// The reason when an entry left the queue because its delivery round
+/// panicked.
+const ROUND_BROKE: &str = "the office had an internal error";
 
 /// The reason that the record of an answer gives when the person takes it
 /// out of the waiting list (0055/D5).
@@ -2028,22 +2033,65 @@ impl SendDirectiveHandler {
             return;
         }
         let claim = self.queue.claim_head(target, self.clock.steady_now());
-        for directive in &claim.expired {
+        let Some(head) = &claim.head else {
+            return self.record_expired(&claim.expired);
+        };
+        let round = panic::catch_unwind(AssertUnwindSafe(|| {
+            self.record_expired(&claim.expired);
+            self.deliver_claimed(head);
+        }));
+        if let Err(fault) = round {
+            self.end_broken_round(head, claim.number);
+            panic::resume_unwind(fault);
+        }
+    }
+
+    fn record_expired(&self, expired: &[WaitingDirective]) {
+        for directive in expired {
             self.withdrawn(directive, EXPIRED);
         }
-        let Some(head) = claim.head else {
-            return;
-        };
-        if self.is_stale_answer(&head) {
-            return self.withdraw_head(&head, SESSION_CHANGED);
+    }
+
+    /// Ends what a round left when it panicked, so that the next texts of the
+    /// target go on and a server stop does not wait for it. The entry leaves
+    /// the queue with a record: a second try could break in the same way, or
+    /// type the text twice.
+    fn end_broken_round(&self, head: &WaitingDirective, claim: u64) {
+        match self.queue.break_claim(head, claim) {
+            BrokenAt::Untyped => {
+                if self.queue.take_head_untyped(head) {
+                    self.withdrawn(head, ROUND_BROKE);
+                }
+            }
+            BrokenAt::Typing => self.settle_typed(head, Err(ROUND_BROKE.to_owned())),
+            BrokenAt::Typed => self.queue.typed_settled(head.target, head.entry_id),
         }
-        let readiness = if self.delivers_in_steps(&head) {
-            self.targets.readiness_for_task(target)
+    }
+
+    /// Whether the target takes the head now.
+    fn readiness_for(&self, head: &WaitingDirective) -> Result<Readiness, String> {
+        let readiness = if self.delivers_in_steps(head) {
+            self.targets.readiness_for_task(head.target)
         } else {
-            self.targets.readiness(target)
+            self.targets.readiness(head.target)
         };
-        match self.after_failed_start(&head, readiness) {
-            Ok(Readiness::Ready) => self.deliver_head(&head),
+        self.after_failed_start(head, readiness)
+    }
+
+    /// Whether the round's checks of the head still hold: the target is free,
+    /// and neither the tree nor a hold refuses the head.
+    fn may_still_deliver(&self, head: &WaitingDirective) -> bool {
+        self.readiness_for(head) == Ok(Readiness::Ready)
+            && matches!(self.recheck(head), Recheck::Allowed)
+    }
+
+    fn deliver_claimed(&self, head: &WaitingDirective) {
+        let target = head.target;
+        if self.is_stale_answer(head) {
+            return self.withdraw_head(head, SESSION_CHANGED);
+        }
+        match self.readiness_for(head) {
+            Ok(Readiness::Ready) => self.deliver_head(head),
             Ok(Readiness::Gone) => {
                 self.queue.release(target);
                 self.drain_gone(target);
