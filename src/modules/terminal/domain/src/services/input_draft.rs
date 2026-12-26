@@ -7,6 +7,9 @@ const BACKSPACE: char = '\u{8}';
 const DELETE: char = '\u{7f}';
 /// Ctrl+C and Ctrl+U: the keys that clear a CLI's input line.
 const LINE_CLEARING_KEYS: [char; 2] = ['\u{3}', '\u{15}'];
+/// Ctrl+W, the key that erases the word before the cursor. With Alt,
+/// Backspace does the same.
+const WORD_ERASE: char = '\u{17}';
 const ENTER_KEYS: [char; 2] = ['\r', '\n'];
 const PASTE_START: &str = "200";
 const PASTE_END: &str = "201";
@@ -57,6 +60,35 @@ impl LineContent {
     }
 }
 
+/// Where the characters that a person typed are blanks and where they are
+/// words, without the characters themselves: enough to know what an erase
+/// key leaves.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct TypedShape {
+    is_blank: Vec<bool>,
+}
+
+impl TypedShape {
+    fn add(&mut self, character: char) {
+        self.is_blank.push(character.is_whitespace());
+    }
+
+    fn erase_character(&mut self) {
+        self.is_blank.pop();
+    }
+
+    /// Takes off the last word and the blanks behind it. A CLI may erase less,
+    /// such as only `main` of `use/main`, but none erases more.
+    fn erase_word(&mut self) {
+        while self.is_blank.pop_if(|is_blank| *is_blank).is_some() {}
+        while self.is_blank.pop_if(|is_blank| !*is_blank).is_some() {}
+    }
+
+    fn has_a_word(&self) -> bool {
+        self.is_blank.contains(&false)
+    }
+}
+
 /// What one input did with the input line: nothing was sent, or Enter sent an
 /// empty line, a line whose text no key showed, a command of the program such
 /// as `/model`, or a line with text. Ordered, so that the most an input sent is
@@ -83,6 +115,7 @@ pub enum SentLine {
 pub struct InputDraft {
     characters: usize,
     content: LineContent,
+    typed: TypedShape,
     in_paste: bool,
     escape: Escape,
     /// How often a key sent or cleared the line.
@@ -116,6 +149,20 @@ impl InputDraft {
         }
         self.settle_lone_escape();
         sent
+    }
+
+    /// Reads one input that the person typed at a menu or a question on the
+    /// screen. Its characters choose there and are no text at the input line,
+    /// so what the line holds stays as it was.
+    #[must_use]
+    pub fn feed_choice(&mut self, bytes: &[u8]) -> SentLine {
+        let (content, typed, line_ends) = (self.content, self.typed.clone(), self.line_ends);
+        let sent = self.feed(bytes);
+        if self.line_ends == line_ends {
+            self.content = content;
+            self.typed = typed;
+        }
+        sent.min(SentLine::Unseen)
     }
 
     /// What `character` sends, read before it changes the line.
@@ -160,18 +207,21 @@ impl InputDraft {
         } else if self.sends_or_clears(character) {
             self.characters = 0;
             self.content = LineContent::default();
+            self.typed = TypedShape::default();
             self.line_ends += 1;
         } else if character == BACKSPACE || character == DELETE {
             self.characters = self.characters.saturating_sub(1);
-            if self.characters == 0 {
-                self.content = LineContent::default();
-            }
+            self.typed.erase_character();
+            self.settle_content();
+        } else if character == WORD_ERASE && !self.in_paste {
+            self.erase_word();
         } else if character == '\t' || !character.is_control() || self.in_paste {
             self.content = self.content.with(character);
+            self.typed.add(character);
             self.characters += 1;
         } else {
-            // Another control key, such as a word erase: its effect on the
-            // line is unknown, so the line stays held.
+            // Another control key: its effect on the line is unknown, so the
+            // line stays held.
             self.keep_unsent();
         }
     }
@@ -189,6 +239,7 @@ impl InputDraft {
         match character {
             '[' => self.escape = Escape::ControlSequence(String::new()),
             'O' => self.escape = Escape::SingleShift,
+            BACKSPACE | DELETE => self.erase_word(),
             // A lone escape, or an Alt chord: unknown effect on the line.
             _ => self.keep_unsent(),
         }
@@ -208,6 +259,20 @@ impl InputDraft {
             // An arrow, Home, End, or Delete key moves or edits the line in
             // a way this count cannot follow.
             self.keep_unsent();
+        }
+    }
+
+    /// How much of the line a CLI erases is not sure, so the line stays held.
+    fn erase_word(&mut self) {
+        self.typed.erase_word();
+        self.settle_content();
+        self.keep_unsent();
+    }
+
+    /// Without a word left, nothing tells what the line holds.
+    fn settle_content(&mut self) {
+        if !self.typed.has_a_word() {
+            self.content = LineContent::default();
         }
     }
 
