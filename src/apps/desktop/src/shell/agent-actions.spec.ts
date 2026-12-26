@@ -21,6 +21,7 @@ function setup(
   const calls: string[] = [];
   const shown: Array<[string, boolean]> = [];
   const asked: Array<() => void> = [];
+  const waitingForFocus: Array<() => void> = [];
   const actions = createAgentActions({
     window: {
       get state() {
@@ -50,11 +51,13 @@ function setup(
     readNotifications: async (agentId) => {
       calls.push(`read ${agentId}`);
     },
+    whenWindowFocused: (then) => waitingForFocus.push(then),
     showOpened: async (agentId, wasTerminalShown) => {
       shown.push([agentId, wasTerminalShown]);
     },
   });
-  return { actions, asked, calls, shown, state: () => state };
+  const focusWindow = () => waitingForFocus.splice(0).forEach((then) => then());
+  return { actions, asked, calls, focusWindow, shown, state: () => state };
 }
 
 describe("open an agent", () => {
@@ -89,6 +92,37 @@ describe("open an agent", () => {
     actions.showTab("details");
     actions.open("a");
     expect(shown[1]).toEqual(["a", false]);
+  });
+});
+
+describe("open from a system notification", () => {
+  test("reads the agent only once the window has the focus", () => {
+    const { actions, calls, focusWindow, state } = setup();
+    actions.openFromNotification("a");
+    expect(state().selectedAgentId).toBe("a");
+    expect(state().agentTab).toBe("terminal");
+    expect(calls).toEqual(["select a"]);
+
+    focusWindow();
+    expect(calls).toEqual(["select a", "read a"]);
+  });
+
+  test("another agent that is open by then leaves the first one unread", () => {
+    const { actions, calls, focusWindow } = setup();
+    actions.openFromNotification("a");
+    actions.openFromNotification("b");
+
+    focusWindow();
+    expect(calls).toEqual(["select a", "select b", "read b"]);
+  });
+
+  test("another tab that shows by then leaves the agent unread", () => {
+    const { actions, calls, focusWindow } = setup();
+    actions.openFromNotification("a");
+    actions.showTab("details");
+
+    focusWindow();
+    expect(calls).toEqual(["select a"]);
   });
 });
 

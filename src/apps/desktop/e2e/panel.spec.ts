@@ -719,6 +719,26 @@ test.describe("notifications", () => {
     expect(await requestKinds(page)).toContain("notification.read");
   });
 
+  test("a click on a system notification reads the rows of an agent without an item only once the window has the focus (0111)", async ({
+    page,
+  }) => {
+    await openPanel(page, {
+      notifications: [notification({ id: "n1", event: "bell" })],
+    });
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+      window.__mockCore.pushNotificationTap("agent-bo");
+    });
+    await expect(
+      page.getByRole("group", { name: "Live terminal of Bo" }),
+    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 1")).toBeVisible();
+    expect(await requestKinds(page)).not.toContain("notification.read_agent");
+
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(navigationRow(page, "Notifications 0")).toBeVisible();
+  });
+
   test("a row of a deleted agent says so, reads, and opens nothing (edge case)", async ({
     page,
   }) => {

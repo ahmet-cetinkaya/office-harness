@@ -3406,6 +3406,7 @@ dependencies = [
  "directories",
  "futures-util",
  "gethostname",
+ "gtk",
  "nix 0.28.0",
  "objc2",
  "objc2-app-kit",
@@ -3426,6 +3427,7 @@ dependencies = [
  "tokio-tungstenite",
  "ts-rs",
  "wire",
+ "zbus 5.19.0",
 ]
 
 [[package]]

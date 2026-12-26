@@ -12,7 +12,7 @@ use std::thread;
 use thiserror::Error;
 use wire::LOGIN_START_NOT_REGISTERED_EXIT_CODE;
 
-use crate::system_programs::leave_app_image;
+use crate::system_programs::leave_app;
 
 const SIDECAR_NAME: &str = "office-harnessd";
 const REGISTER_ARGUMENT: &str = "register";
@@ -76,6 +76,10 @@ pub fn start_detached() -> Result<ServerExit, StartServerError> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(target_os = "linux")]
+    if crate::file_dialogs::is_set_by_app() {
+        command.env_remove(crate::file_dialogs::PORTAL_VARIABLE);
+    }
     detach(&mut command);
     let mut child = command.spawn().map_err(StartServerError::Spawn)?;
     let exit = ServerExit::default();
@@ -152,7 +156,7 @@ fn run_sidecar(arguments: &[&str]) -> Result<SidecarAnswer, LoginStartError> {
     command.args(arguments).stdin(Stdio::null());
     // The sidecar asks `systemctl`, which does not start with the libraries of
     // an AppImage: the login item would then miss its restart after a failure.
-    leave_app_image(&mut command);
+    leave_app(&mut command);
     let output = command.output().map_err(LoginStartError::Run)?;
     Ok(SidecarAnswer {
         exit_code: output.status.code(),

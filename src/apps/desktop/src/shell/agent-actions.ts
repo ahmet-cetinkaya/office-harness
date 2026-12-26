@@ -31,6 +31,8 @@ export interface AgentActionsHost {
    * except one with a report when `keepItem` is true (0107).
    */
   readNotifications: (agentId: string, keepItem?: boolean) => Promise<void>;
+  /** Runs `then` once the window has the focus, or at once when it has it. */
+  whenWindowFocused: (then: () => void) => void;
   /**
    * Runs once the agent region shows the opened agent: focuses its terminal
    * or heading, and shows its row or desk in the middle view.
@@ -56,6 +58,24 @@ export function createAgentActions(host: AgentActionsHost) {
     openAsking(agentId, origin, true);
   }
 
+  /**
+   * A click on a system notification. The window may stay behind the others,
+   * so the agent counts as seen only once the window has the focus (0111).
+   */
+  function openFromNotification(agentId: string): void {
+    host.leaveCardPage(() =>
+      host.leaveSettings(() => {
+        showAgent(agentId, null);
+        host.whenWindowFocused(() => {
+          const { selectedAgentId, agentTab } = host.window.state;
+          if (selectedAgentId === agentId && agentTab === "terminal") {
+            void host.readNotifications(agentId);
+          }
+        });
+      }),
+    );
+  }
+
   function openAsking(
     agentId: string,
     origin: Origin | null,
@@ -71,12 +91,16 @@ export function createAgentActions(host: AgentActionsHost) {
     origin: Origin | null,
     keepItem = false,
   ): void {
+    showAgent(agentId, origin);
+    void host.readNotifications(agentId, keepItem);
+  }
+
+  function showAgent(agentId: string, origin: Origin | null): void {
     const { selectedAgentId, agentTab } = host.window.state;
     const wasTerminalShown =
       selectedAgentId === agentId && agentTab === "terminal";
     host.window.openAgent(agentId, origin);
     host.selectInOffice(agentId);
-    void host.readNotifications(agentId, keepItem);
     void host.showOpened(agentId, wasTerminalShown);
   }
 
@@ -114,7 +138,14 @@ export function createAgentActions(host: AgentActionsHost) {
     }
   }
 
-  return { open, look, openNextThatNeedsYou, select, showTab };
+  return {
+    open,
+    look,
+    openFromNotification,
+    openNextThatNeedsYou,
+    select,
+    showTab,
+  };
 }
 
 export type AgentActions = ReturnType<typeof createAgentActions>;

@@ -34,6 +34,8 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "close_window",
     "set_drawing_note",
     "has_drawing_note",
+    "show_click_notification",
+    "watch_notification_clicks",
 ];
 
 fn main() {

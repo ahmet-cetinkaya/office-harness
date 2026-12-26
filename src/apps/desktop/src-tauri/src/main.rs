@@ -13,10 +13,14 @@ mod app_menu;
 mod attachment_copies;
 mod body_links;
 mod channels;
+#[cfg(target_os = "linux")]
+mod click_notifications;
 mod code_editor;
 mod commands;
 mod connection;
 mod drawing_notes;
+#[cfg(target_os = "linux")]
+mod file_dialogs;
 mod navigation_guard;
 mod office_files;
 mod office_transfer;
@@ -31,7 +35,11 @@ use connection::{Connection, DataFolder};
 use tauri::Manager;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    file_dialogs::use_portal_when_it_answers();
     let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(click_notifications::ClickNotifications::default());
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(app_menu::build)
@@ -90,6 +98,10 @@ fn main() {
             window_close::close_window,
             drawing_notes::set_drawing_note,
             drawing_notes::has_drawing_note,
+            #[cfg(target_os = "linux")]
+            click_notifications::show_click_notification,
+            #[cfg(target_os = "linux")]
+            click_notifications::watch_notification_clicks,
         ])
         .build(tauri::generate_context!());
     match result {
