@@ -81,17 +81,25 @@ impl SendDirectiveHandler {
         {
             return self.queue.release(head.target);
         }
-        let opening = task_opener.open(&OpenRequest {
+        let request = OpenRequest {
             delivery_id: &task.delivery_id,
             task_id: &task.task_id,
             task_name: &task.name,
             sender,
             target: head.target,
             retry_after,
-        });
+        };
+        let opening = task_opener.open(&request, &|| self.may_still_deliver(head));
         match opening {
             Opening::Opened(opened) => {
                 self.keep_task_step(head.target, task, TaskStep::Opened(opened));
+                self.queue.release(head.target);
+            }
+            Opening::NotNow => {
+                // A retry stays begun, as after its first start.
+                if retry_after.is_none() {
+                    self.queue.end_typing_begun(head.target, head.entry_id);
+                }
                 self.queue.release(head.target);
             }
             Opening::StartFailed(reason) if retry_after.is_none() => {

@@ -270,6 +270,8 @@ struct RecordingWriter {
     delivery: Mutex<Delivery>,
     /// A person came to the line after the target was found ready.
     line_in_use: Mutex<bool>,
+    /// The next typing panics.
+    breaks: Mutex<bool>,
 }
 
 impl RecordingWriter {
@@ -279,6 +281,7 @@ impl RecordingWriter {
             failing: Mutex::new(failing),
             delivery: Mutex::new(Delivery::Submitted),
             line_in_use: Mutex::new(false),
+            breaks: Mutex::new(false),
         }
     }
 
@@ -296,6 +299,10 @@ impl DirectiveWriter for RecordingWriter {
         if *locked(&self.failing) == Some(agent_id) {
             return Err("the session pipe is closed".to_owned());
         }
+        assert!(
+            !std::mem::take(&mut *locked(&self.breaks)),
+            "the typing broke"
+        );
         locked(&self.written).push(Written {
             agent_id,
             text: text.to_owned(),
