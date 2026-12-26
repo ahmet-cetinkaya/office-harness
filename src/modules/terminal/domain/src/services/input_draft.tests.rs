@@ -116,6 +116,28 @@ fn a_choice_still_holds_the_line() {
 }
 
 #[test]
+fn a_line_break_in_a_message_sends_nothing_and_holds_the_line() {
+    const CTRL_J: &[u8] = b"\n";
+    let breaks: [&[&[u8]]; 3] = [&[CTRL_J], &[b"\\", b"\r"], &[b"\\\r"]];
+    for keys in breaks {
+        let mut draft = after(&[b"first line"]);
+        for key in keys {
+            assert_eq!(draft.feed(key), SentLine::Nothing, "{keys:?}");
+        }
+        assert!(draft.is_unsent(), "{keys:?}");
+        assert_eq!(draft.line_ends(), 0, "{keys:?}");
+        assert_eq!(draft.feed(b"\r"), SentLine::WithText, "{keys:?}");
+        assert!(!draft.is_unsent(), "{keys:?}");
+    }
+}
+
+#[test]
+fn a_backslash_that_is_not_right_before_enter_breaks_no_line() {
+    assert_eq!(sent_by(&[b"a\\b\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"a\\", b"\x7f", b"\r"]), SentLine::WithText);
+}
+
+#[test]
 fn enter_inside_a_paste_sends_nothing() {
     assert_eq!(
         sent_by(&[b"\x1b[200~two\rlines\x1b[201~"]),
