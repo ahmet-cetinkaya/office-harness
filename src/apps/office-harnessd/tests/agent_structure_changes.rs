@@ -126,6 +126,25 @@ fn ok_result(answer: &Value) -> &Value {
     &answer["result"]
 }
 
+/// Waits until a window that reads the tree at each change event finds the
+/// agent in the team, at most two seconds. The read also passes the events of
+/// the change, so the next wait needs an event of its own.
+async fn wait_until_shown(window: &mut Client, team_id: &str, agent_id: &str) {
+    let shown = async {
+        loop {
+            window.next_event("hierarchy.changed").await;
+            let tree = window.ask("hierarchy.tree", json!({})).await;
+            let team = team_of(ok_result(&tree), team_id);
+            if team["lead"]["id"] == agent_id || member_ids(team).contains(&agent_id) {
+                return;
+            }
+        }
+    };
+    timeout(LIVE_UPDATE_LIMIT, shown)
+        .await
+        .expect("the window shows the agent within two seconds");
+}
+
 /// US1 and SC-001: a project, a team with a new lead, and two members, each
 /// recorded with the CEO as actor, told to the person, and shown to a window
 /// within two seconds.
@@ -145,6 +164,10 @@ async fn a_ceo_builds_a_project_a_team_with_its_lead_and_two_members() {
     )
     .await;
     let project_id = ok_result(&project)["id"].as_str().expect("id").to_owned();
+    let shown = timeout(LIVE_UPDATE_LIMIT, watcher.next_event("project.changed"))
+        .await
+        .expect("the window hears the new project within two seconds");
+    assert_eq!(shown["project_id"], project_id.as_str(), "{shown}");
     let team = call(
         &fixture.ceo,
         "team.create",
@@ -152,12 +175,11 @@ async fn a_ceo_builds_a_project_a_team_with_its_lead_and_two_members() {
                 "lead": {"name": "Cleo", "command": "cleo"}}),
     )
     .await;
-    timeout(LIVE_UPDATE_LIMIT, watcher.next_event("hierarchy.changed"))
-        .await
-        .expect("the window hears the new team within two seconds");
     let team = ok_result(&team);
     let team_id = team["id"].as_str().expect("team id").to_owned();
     let new_lead = team["lead_agent_id"].as_str().expect("lead").to_owned();
+    wait_until_shown(&mut watcher, &team_id, &new_lead).await;
+    let mut new_agents = vec![new_lead.clone()];
     for name in ["Dan", "Eve"] {
         let member = call(
             &fixture.ceo,
@@ -166,7 +188,9 @@ async fn a_ceo_builds_a_project_a_team_with_its_lead_and_two_members() {
                     "role": {"kind": "member", "parent_agent_id": new_lead}}),
         )
         .await;
-        ok_result(&member);
+        let member_id = ok_result(&member)["id"].as_str().expect("id").to_owned();
+        wait_until_shown(&mut watcher, &team_id, &member_id).await;
+        new_agents.push(member_id);
     }
 
     let tree = ok_result(&fixture.client.ask("hierarchy.tree", json!({})).await).clone();
@@ -176,8 +200,16 @@ async fn a_ceo_builds_a_project_a_team_with_its_lead_and_two_members() {
     assert_eq!(member_ids(created).len(), 2, "{created}");
     assert_eq!(
         entries_of(&mut fixture.client, &ceo_id, "structure_change").await,
-        2
+        2,
+        "the project and the team"
     );
+    let ceo_as_actor = json!(format!("agent:{ceo_id}"));
+    for agent_id in &new_agents {
+        let actions = actions_of(&mut fixture.client, agent_id).await;
+        let hire_entries = kind_entries(&actions, "create");
+        assert_eq!(hire_entries.len(), 1, "{actions:?}");
+        assert_eq!(hire_entries[0]["actor"], ceo_as_actor);
+    }
     let notices = notices(&mut fixture.client).await;
     assert_eq!(notices.len(), 2, "{notices:?}");
     assert!(

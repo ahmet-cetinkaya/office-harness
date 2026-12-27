@@ -253,8 +253,9 @@ impl TerminalHost for TerminalHostBridge {
     }
 
     fn stop(&self, agent_id: AgentId, grace: Duration) -> Result<(), TerminalHostError> {
-        // Every stop passes here, so the exit of the run it ends is never
-        // taken for a start that `codex` refused (0057 D11).
+        // Each stop but the end of a run at its sign-in screen, which marks
+        // that run itself, passes here, so the exit of the run is never taken
+        // for a start that `codex` refused (0057 D11).
         if let Some(run) = self.runtime.current_run(agent_id) {
             self.pending_retries.mark_stop(agent_id, run);
         }
