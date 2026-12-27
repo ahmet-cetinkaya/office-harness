@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { dataFolderPlatform } from "../core/connection/data-folder-place";
-import { isWithoutItsFiles, showsAddressList } from "$shared/file-transfer";
+import { isWithoutItsFiles, needsTakingOnLinux } from "$shared/file-transfer";
 
 /** Refuses a file drag that no drop target took, so that the window never opens
  * a dropped file (0104/FR-013). */
@@ -13,9 +13,7 @@ export function refuseFileDrag(event: DragEvent): void {
     transfer.dropEffect = "none";
     return;
   }
-  // On Linux the drag of files looks like the drag of a link until the drop,
-  // and the web view sends the page only the drop of a drag that it took.
-  if (dataFolderPlatform() === "linux" && showsAddressList(transfer)) {
+  if (dataFolderPlatform() === "linux" && needsTakingOnLinux(event)) {
     event.preventDefault();
   }
 }

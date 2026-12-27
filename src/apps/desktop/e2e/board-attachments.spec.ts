@@ -303,9 +303,35 @@ test("a drop whose files the web view withholds writes nothing into a field outs
   expect(await keptAttachments(page)).toEqual([]);
 });
 
-for (const { system, platform, isTaken } of [
-  { system: "Linux", platform: "Linux x86_64", isTaken: true },
-  { system: "macOS", platform: "MacIntel", isTaken: false },
+/** Sends one drag event and tells what the window did with it. */
+const sendDrag = (
+  target: Locator,
+  kind: "dragover" | "drop",
+  type: string,
+  address = "",
+) =>
+  target.evaluate(
+    (element, spec) => {
+      const event = new DragEvent(spec.kind, {
+        bubbles: true,
+        cancelable: true,
+      });
+      const transfer = {
+        types: [spec.type],
+        files: [],
+        getData: () => spec.address,
+        dropEffect: "copy",
+      };
+      Object.defineProperty(event, "dataTransfer", { value: transfer });
+      const isLeft = element.dispatchEvent(event);
+      return { isTaken: !isLeft, dropEffect: transfer.dropEffect };
+    },
+    { kind, type, address },
+  );
+
+for (const { system, platform, isTakenOffField } of [
+  { system: "Linux", platform: "Linux x86_64", isTakenOffField: true },
+  { system: "macOS", platform: "MacIntel", isTakenOffField: false },
 ]) {
   test(`a web link can still be dropped into a text field on ${system}, and a file cannot (0104/FR-013)`, async ({
     page,
@@ -315,42 +341,46 @@ for (const { system, platform, isTaken } of [
         Object.defineProperty(navigator, "platform", { get: () => value }),
       platform,
     );
-    await openCardOnLinux(page, []);
-    await page.getByRole("button", { name: "New card" }).click();
-    const title = page.getByRole("dialog").getByRole("textbox").first();
-    /** Sends one drag event and tells what the window did with it. */
-    const send = (kind: "dragover" | "drop", type: string, address = "") =>
-      title.evaluate(
-        (field, spec) => {
-          const event = new DragEvent(spec.kind, {
-            bubbles: true,
-            cancelable: true,
-          });
-          const transfer = {
-            types: [spec.type],
-            files: [],
-            getData: () => spec.address,
-            dropEffect: "copy",
-          };
-          Object.defineProperty(event, "dataTransfer", { value: transfer });
-          const isLeft = field.dispatchEvent(event);
-          return { isTaken: !isLeft, dropEffect: transfer.dropEffect };
-        },
-        { kind, type, address },
-      );
-
-    // While the drag moves, the list of every link reads as empty.
-    expect(await send("dragover", "text/uri-list")).toEqual({
-      isTaken,
-      dropEffect: "copy",
-    });
     const link = "https://example.org/page";
-    expect((await send("drop", "text/uri-list", link)).isTaken).toBe(false);
-    expect(await send("dragover", "Files")).toEqual({
+    const card = await openCardOnLinux(page, []);
+
+    /** The web view writes a link only when the page leaves it the drag, for
+     * which every list reads as empty. */
+    const expectLinkLeftAndFileRefused = async (field: Locator) => {
+      expect(await sendDrag(field, "dragover", "text/uri-list")).toEqual({
+        isTaken: false,
+        dropEffect: "copy",
+      });
+      expect(
+        (await sendDrag(field, "drop", "text/uri-list", link)).isTaken,
+      ).toBe(false);
+      expect((await sendDrag(field, "dragover", "Files")).isTaken).toBe(true);
+      expect((await sendDrag(field, "drop", "Files")).isTaken).toBe(true);
+    };
+
+    await card.getByRole("heading").getByRole("button").first().click();
+    const title = card.getByRole("textbox", { name: "Title" });
+    await expectLinkLeftAndFileRefused(title);
+
+    // A field that nobody can type in does not take a drag, so its drop would
+    // open the file in the window.
+    await title.evaluate(
+      (field) => ((field as HTMLInputElement).readOnly = true),
+    );
+    for (const place of [title, card]) {
+      expect((await sendDrag(place, "dragover", "text/uri-list")).isTaken).toBe(
+        isTakenOffField,
+      );
+    }
+
+    await title.press("Escape");
+    await page.getByRole("button", { name: "New card" }).click();
+    const newTitle = page.getByRole("dialog").getByRole("textbox").first();
+    await expectLinkLeftAndFileRefused(newTitle);
+    expect(await sendDrag(newTitle, "dragover", "Files")).toEqual({
       isTaken: true,
       dropEffect: "none",
     });
-    expect((await send("drop", "Files")).isTaken).toBe(true);
   });
 }
 

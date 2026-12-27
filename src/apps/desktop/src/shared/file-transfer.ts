@@ -39,3 +39,21 @@ export function showsAddressList(
 ): boolean {
   return transfer?.types.includes(ADDRESS_LIST_TYPE) === true;
 }
+
+/**
+ * Whether the page on Linux must take this drag to get its drop. A drag of
+ * files looks like the drag of a link there, and the web view sends the page
+ * only the drop of a drag that somebody took. A field that can be typed in
+ * takes the drag itself; when the page takes it there too, the web view does
+ * not write a dropped link into the field.
+ */
+export function needsTakingOnLinux(
+  event: Pick<DragEvent, "dataTransfer" | "target">,
+): boolean {
+  return showsAddressList(event.dataTransfer) && !isWritableField(event.target);
+}
+
+const isWritableField = (target: EventTarget | null): boolean =>
+  (target as Element | null)?.matches?.(
+    "input:read-write, textarea:read-write",
+  ) === true;

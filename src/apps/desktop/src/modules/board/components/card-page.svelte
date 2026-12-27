@@ -5,6 +5,7 @@
   import {
     isWithoutItsFiles,
     DROP_NOT_READ,
+    needsTakingOnLinux,
     NO_FILES_HANDED,
     showsAddressList,
   } from "$shared/file-transfer";
@@ -552,7 +553,11 @@
   // The window must not open a dropped file, so a file drag is always taken.
   // A drop that an editor already took is not taken again.
   function allowFileDrop(event: DragEvent): void {
-    if (card !== null && mayHoldFiles(event)) event.preventDefault();
+    if (card === null) return;
+    const isTaken =
+      isFileDrag(event) ||
+      (dataFolderPlatform() === "linux" && needsTakingOnLinux(event));
+    if (isTaken) event.preventDefault();
   }
 
   function dropFiles(event: DragEvent): void {
