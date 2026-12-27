@@ -11,7 +11,7 @@ A scope is the pair `scope_kind` (`project` or `team`) and `scope_id` (the id of
 | `memory_entries` | `id` (UUID v4, key), `scope_kind`, `scope_id`, `state` (`active`, `proposed`, `rejected`, `archived`), `version`, `title`, `title_key` (lower case, for equal titles), `text`, `kind`, `source`, `author_kind` (`person`, `agent`, `temp`), `author_id`, `author_name`, `has_person_word` (the person wrote or approved the current version), `changed_at`, `state_changed_at`, `last_read_at`, `pinned_at`, `added_change_number`, `change_number` | Unique index on scope and `title_key` for `active` rows, so two equal adds cannot both be kept. Both change numbers come from one counter that only grows and count writes of agents: the first for the version that added the entry, the second for the latest one. `title_key` is always worked out from the title. |
 | `memory_versions` | `entry_id`, `number`, `title`, `text`, `kind`, `source`, `author_kind`, `author_id`, `author_name`, `has_person_word`, `written_at` | Key: entry and number. It holds every kept version, the current one too. Rows go with their entry. |
 | `memory_proposals` | `id` (UUID v4, key), `entry_id`, `action` (`change`; `removal` with 0101), `base_version`, `title`, `text`, `kind`, `source`, `reason`, `author_kind`, `author_id`, `author_name`, `made_at`, `state` (`waiting`, `rejected`), `change_number` | Only proposals about an active entry. A proposed new entry is a row of `memory_entries` in state `proposed`. |
-| `memory_counters` | `last_change_number`, `revision` | One row. The first counts the writes of agents, the second every write. |
+| `memory_counters` | `last_change_number` | One row. It counts the writes of agents. |
 
 The caps of 0100/FR-007 are applied in the transaction that adds the row over the cap: the 50 newest versions of an entry and the latest version with `has_person_word`; for a scope the 200 newest archived entries and, counted apart, the 200 newest rejected entries and proposals.
 
@@ -21,7 +21,7 @@ The caps of 0100/FR-007 are applied in the transaction that adds the row over th
 |---|---|
 | `memory_entries.confirmed_at`, `imported_at` | For the reason "not read or confirmed for 90 days". |
 | `memory_entries.source_seen_at` | When the office last found the source as a file, at a save or a check. |
-| `memory_scopes` | One row for a scope that needs one: `scope_kind`, `scope_id`, `seen_change_number`, `daily_check` (default on), `last_check_at`, `sources_checked`. |
+| `memory_scopes` | One row for a scope that needs one: `scope_kind`, `scope_id`, `seen_change_number`, `daily_check` (default on), `last_check_at`, `sources_checked`, `revision`. Each write in the scope, a removal included, adds 1 to `revision` in its transaction and makes the row when there is none. |
 | `memory_flags` | `scope_kind`, `scope_id`, `entry_id` (null for a flag of the scope), `reason` (`similar_title`, `not_read`, `source_gone`, `near_cap`), `other_entry_id`, `found_at`. |
 | `memory_reviews` | `id`, scope, `agent_id`, `agent_name`, `directive_entry_id`, `started_at`, `request_given_at`, `ended_at`, `end_reason`, `is_weekly`. Unique index on the scope for rows without `ended_at`. |
 | `schedules.memory_scope_kind`, `memory_scope_id` | Migration of the module `schedule`. Set only for a weekly review; it marks the schedule as one that no agent changes and whose text nobody changes. It is the only link between the two. |
