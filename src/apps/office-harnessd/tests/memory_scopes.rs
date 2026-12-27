@@ -39,8 +39,7 @@ async fn opened_question(client: &mut Client, fields: Value) -> (String, u64) {
 }
 
 fn delete_team(team: &str, entries: u64) -> Value {
-    json!({"team_id": team, "confirm": true, "expected_agent_ids": Value::Null,
-           "expected_memory_entries": entries})
+    json!({"team_id": team, "confirm": true, "expected_memory_entries": entries})
 }
 
 /// Deletes a team as the window does: a first answer can name the agents.

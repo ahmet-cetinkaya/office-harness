@@ -80,7 +80,7 @@ impl Fixture {
         let actions = actions_of(&mut self.client, agent_id).await;
         kind_entries(&actions, "refused")
             .iter()
-            .map(|entry| entry["detail"].as_str().unwrap_or_default().to_owned())
+            .map(|entry| entry["result"].as_str().expect("reason").to_owned())
             .collect()
     }
 }
@@ -176,14 +176,25 @@ pub async fn new_agent(office: &Office, client: &mut Client, name: &str, place: 
         .as_object_mut()
         .expect("fields")
         .extend(place.as_object().expect("place").clone());
-    let is_temp = fields["temp"] == true;
     let id = id_of(&ok(client, "agent.create", fields).await);
-    if is_temp {
-        // The office starts a temp itself.
-        let caller = caller_of(office.records_path(), name).await;
-        return Agent { id, caller };
-    }
     started(office, client, &id, name).await
+}
+
+/// A temp that the agent makes itself, so it stands below that agent.
+pub async fn temp_of(office: &Office, parent: &Agent, name: &str) -> Agent {
+    office
+        .clis
+        .add(name, &credential_body(office.records_path(), name, ""));
+    let fields = json!({"name": name, "command": name, "working_folder": office.work_path(),
+                        "temp": true, "objective": "job"});
+    let made = call(&parent.caller, "agent.create", &fields).await;
+    assert_eq!(made["ok"], true, "{made}");
+    // The office starts a temp itself.
+    let caller = caller_of(office.records_path(), name).await;
+    Agent {
+        id: id_of(&made["result"]),
+        caller,
+    }
 }
 
 pub fn entry_fields(title: &str, scope: &Value) -> Value {

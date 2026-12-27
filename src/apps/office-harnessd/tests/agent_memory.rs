@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use support::archive_office::ok;
 use support::memory_office::{
-    Fixture, added, entry_fields, id_of, new_agent, replace_fields, seed,
+    Fixture, added, entry_fields, id_of, new_agent, replace_fields, seed, temp_of,
 };
 use support::office_client::error_text;
 use support::secret_agents::{actions_of, call, kind_entries};
@@ -41,8 +41,7 @@ async fn each_agent_reads_and_writes_what_the_table_says() {
     let of_project = seed(&database, ("project", &project), &["Seed".to_owned()], "x").remove(0);
     let office = &fixture.office;
     let client = &mut fixture.client;
-    let temp = json!({"temp": true, "objective": "job", "parent_agent_id": fixture.lea.id});
-    let tim = new_agent(office, client, "tim", temp).await;
+    let tim = temp_of(office, &fixture.lea, "tim").await;
     let pia = new_agent(office, client, "pia", json!({"project_id": project})).await;
     let nia = new_agent(office, client, "nia", json!({})).await;
     let chief = new_agent(office, client, "chief", json!({"role": {"kind": "ceo"}})).await;
