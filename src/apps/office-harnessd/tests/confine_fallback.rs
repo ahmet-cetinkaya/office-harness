@@ -164,8 +164,9 @@ async fn a_late_start_status_makes_the_session_hidden_and_a_stop_ask_it_once() {
         .create_agent(&office, "Ana", CLI_THAT_COUNTS_ITS_STOPS, None)
         .await;
     client.start(&agent).await;
-    let answer = protection_after_change(&mut listener, &mut client, "not_hidden").await;
-    assert_eq!(answer["reason"], "the check timed out");
+    // The late status can come before a request could ask for this state.
+    let timed_out = protection_event(&mut listener, "not_hidden").await;
+    assert_eq!(timed_out["reason"], "the check timed out");
 
     let answer = protection_after_change(&mut listener, &mut client, "hidden_file_reads").await;
 
@@ -188,8 +189,9 @@ async fn a_late_refusal_shows_and_records_its_reason_as_one_in_time_does() {
     let mut client = office.client().await;
     let mut listener = office.client().await;
     let agent = start_agent(&office, &mut client).await;
-    let answer = protection_after_change(&mut listener, &mut client, "not_hidden").await;
-    assert_eq!(answer["reason"], "the check timed out");
+    // The late status can come before a request could ask for this state.
+    let timed_out = protection_event(&mut listener, "not_hidden").await;
+    assert_eq!(timed_out["reason"], "the check timed out");
 
     let answer = protection_after_change(&mut listener, &mut client, "not_hidden").await;
 
@@ -307,21 +309,27 @@ async fn stop(client: &mut Client, agent: &str) {
     client.wait_for_status(agent, "stopped").await;
 }
 
-/// The state that the event and then the request tell, once both agree.
+async fn protection_event(listener: &mut Client, wanted: &str) -> Value {
+    loop {
+        let event = listener.next_event("protection.changed").await;
+        if event["state"] == wanted {
+            return event;
+        }
+    }
+}
+
+/// The state that the event and then the request tell. Only for a state that
+/// stays until the test itself changes it.
 async fn protection_after_change(
     listener: &mut Client,
     client: &mut Client,
     wanted: &str,
 ) -> Value {
-    loop {
-        let event = listener.next_event("protection.changed").await;
-        if event["state"] == wanted {
-            let answer = protection_of_office(client).await;
-            assert_eq!(answer["state"], wanted, "{answer}");
-            assert_eq!(answer["reason"], event["reason"], "{answer} {event}");
-            return answer;
-        }
-    }
+    let event = protection_event(listener, wanted).await;
+    let answer = protection_of_office(client).await;
+    assert_eq!(answer["state"], wanted, "{answer}");
+    assert_eq!(answer["reason"], event["reason"], "{answer} {event}");
+    answer
 }
 
 #[tokio::test]
