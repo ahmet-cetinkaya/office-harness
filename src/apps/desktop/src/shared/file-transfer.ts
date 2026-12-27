@@ -26,3 +26,11 @@ export function isWithoutItsFiles(transfer: FileTransfer | null): boolean {
     transfer.getData(ADDRESS_LIST_TYPE) === ""
   );
 }
+
+/** Whether a drag or a drop names an address list, as one of files on Linux
+ * does and one of a link does everywhere. */
+export function showsAddressList(
+  transfer: Pick<DataTransfer, "types"> | null,
+): boolean {
+  return transfer?.types.includes(ADDRESS_LIST_TYPE) === true;
+}

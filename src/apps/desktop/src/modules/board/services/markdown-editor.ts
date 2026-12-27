@@ -40,7 +40,7 @@ import type { MarkdownNode, SerializerState } from "@milkdown/kit/transformer";
 import { $prose } from "@milkdown/kit/utils";
 import { allowedAddress, imageAsText } from "../models/markdown";
 import type { EditorAction } from "../models/editor-action";
-import { isWithoutItsFiles } from "../models/file-transfer";
+import { isWithoutItsFiles } from "$shared/file-transfer";
 import { judgePaste, type ClipboardSnapshot } from "../models/markdown-paste";
 import { mentionedAgentId, type MentionAgent } from "../models/mention";
 import { hiddenCharacters, visibleBodyText } from "../models/visible-body-text";

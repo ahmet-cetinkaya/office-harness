@@ -23,12 +23,14 @@ export {
 export { hasDrawingNote, setDrawingNote } from "./drawing-notes";
 export {
   createTauriCoreClient,
+  namesOfDroppedFiles,
   openAttachmentCopy,
   openInEditor,
   openBodyLink,
   openRepositoryLink,
   readAppVersion,
   pickFolder,
+  readDroppedFile,
   readMachineName,
   saveAttachmentCopy,
   setAppIcon,

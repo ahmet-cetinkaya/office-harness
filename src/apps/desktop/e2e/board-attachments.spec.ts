@@ -57,6 +57,24 @@ async function openCard(
   return card;
 }
 
+/** Opens the card in an app whose core knows the files of the last drop. */
+async function openCardOnLinux(
+  page: Page,
+  droppedFiles: Array<{ name: string; text: string | null }>,
+): Promise<Locator> {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    droppedFiles,
+    office: { board: [{ title: TITLE, status: "todo", note: "Kept text" }] },
+  });
+  await page.goto("/");
+  await openView(page, "Tasks");
+  await titleButton(page, TITLE).click();
+  const card = pageOf(page);
+  await expectCardRead(card);
+  return card;
+}
+
 const keptAttachments = async (page: Page) =>
   page.evaluate(
     (id) => window.__mockCore.board.attachments(id),
@@ -243,6 +261,45 @@ for (const kind of ["drop", "paste"] as const) {
     await expect(card.getByRole("alert")).toHaveCount(0);
   });
 }
+
+test("the files that the web view withholds from a drop come from the core, also over a text field (0090/FR-010)", async ({
+  page,
+}) => {
+  const card = await openCardOnLinux(page, [
+    { name: "one.txt", text: "one" },
+    { name: "folder", text: null },
+    { name: "two.log", text: "two" },
+  ]);
+  await startDescription(card);
+  const editor = card.getByRole("textbox", { name: "Description" });
+
+  await sendWithoutFiles(editor, "drop", WITHHELD_BY_KIND.drop);
+
+  await expect(itemNamed(card, "one.txt")).toBeVisible();
+  await expect(itemNamed(card, "two.log")).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveText([
+    /folder: it is not a regular file/,
+  ]);
+  await expect(editor).toHaveText("Kept text");
+});
+
+test("a drop whose files the web view withholds writes nothing into a field outside the card", async ({
+  page,
+}) => {
+  await openCardOnLinux(page, [{ name: "a.txt", text: "a" }]);
+  await page.getByRole("button", { name: "New card" }).click();
+  const title = page.getByRole("dialog").getByRole("textbox").first();
+
+  const isLeftToTheField = await title.evaluate((field) => {
+    const event = new DragEvent("drop", { bubbles: true, cancelable: true });
+    const transfer = { types: ["text/uri-list"], files: [], getData: () => "" };
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    return field.dispatchEvent(event);
+  });
+
+  expect(isLeftToTheField).toBe(false);
+  expect(await keptAttachments(page)).toEqual([]);
+});
 
 test("a pasted image goes to the attachment flow from the comment box and puts nothing in the text (0090/FR-005)", async ({
   page,

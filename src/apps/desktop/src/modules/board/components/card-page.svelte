@@ -2,9 +2,15 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+  import {
+    isWithoutItsFiles,
+    NO_FILES_HANDED,
+    showsAddressList,
+  } from "$shared/file-transfer";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import type { FieldFailure } from "../../../core/api";
+  import { dataFolderPlatform } from "../../../core/connection/data-folder-place";
   import {
     withAttachment,
     withoutAttachment,
@@ -23,7 +29,10 @@
   } from "../models/board";
   import type { ActivityNames } from "../models/activity-text";
   import { CARD_DRAG_TYPE } from "../models/card-focus";
-  import { NO_FILES_HANDED } from "../models/file-transfer";
+  import {
+    droppedFileSources,
+    type FileSource,
+  } from "../services/dropped-files";
   import { createLinkOpener } from "../services/link-opener";
   import type {
     BoardController,
@@ -438,10 +447,13 @@
     // From the card page only (0090/FR-016).
     const origin = event.target as Element | null;
     if (origin?.closest("[data-region='card']") == null) return;
-    if (origin.closest(TEXT_FIELDS) != null) return;
+    if (isInTextField(origin)) return;
     event.preventDefault();
     if (page.question === null && canStep(step)) onstep(step);
   }
+
+  const isInTextField = (target: EventTarget | null): boolean =>
+    target instanceof Element && target.closest(TEXT_FIELDS) !== null;
 
   function handleWindowKeys(event: KeyboardEvent): void {
     closeOnEscape(event);
@@ -454,8 +466,12 @@
     if (files.length === 0) return;
     uploadFailures = [];
     uploadingCount += files.length;
-    const outcomes = await controller.addAttachments(cardId, files);
+    await attach(cardId, files);
     uploadingCount -= files.length;
+  }
+
+  async function attach(targetId: string, files: File[]): Promise<void> {
+    const outcomes = await controller.addAttachments(targetId, files);
     for (const outcome of outcomes) {
       if (outcome.saved) {
         show({ kind: "attachment_kept", attachment: outcome.attachment });
@@ -463,11 +479,47 @@
     }
   }
 
-  // An editor takes a drop or a paste of files also when the system withholds
-  // them, and then hands over none.
+  // The web view of Linux gives the page no dropped file, but the core has it.
+  // The files stay with the card of the drop, whatever card shows later.
+  async function addWithheldFiles(): Promise<void> {
+    const targetId = cardId;
+    const sources = await droppedFileSources();
+    uploadFailures = sources.length === 0 ? [NO_FILES_HANDED] : [];
+    uploadingCount += sources.length;
+    for (const source of sources) {
+      await attachSource(targetId, source);
+      uploadingCount -= 1;
+    }
+  }
+
+  async function attachSource(
+    targetId: string,
+    source: FileSource,
+  ): Promise<void> {
+    let file: File;
+    try {
+      file = await source();
+    } catch (failure) {
+      uploadFailures = [...uploadFailures, (failure as Error).message];
+      return;
+    }
+    await attach(targetId, [file]);
+  }
+
+  // An editor takes a paste of files also when the system withholds them, and
+  // then hands over none.
   function addEditorFiles(files: File[]): void {
     if (files.length === 0) uploadFailures = [NO_FILES_HANDED];
     else void addFiles(files);
+  }
+
+  // Taken before a text field sees it, which would write the path of the file.
+  function takeWithheldDrop(event: DragEvent): void {
+    refuseCard(event);
+    if (card === null || !isWithoutItsFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void addWithheldFiles();
   }
 
   // Taken before the editor sees it, which would write the card's id as text.
@@ -481,14 +533,20 @@
   const isFileDrag = (event: DragEvent): boolean =>
     event.dataTransfer?.types.includes("Files") === true;
 
+  // Until the drop, a drag of files on Linux looks like the drag of a link.
+  const mayHoldFiles = (event: DragEvent): boolean =>
+    isFileDrag(event) ||
+    (dataFolderPlatform() === "linux" && showsAddressList(event.dataTransfer));
+
   // The window must not open a dropped file, so a file drag is always taken.
   // A drop that an editor already took is not taken again.
   function allowFileDrop(event: DragEvent): void {
-    if (card !== null && isFileDrag(event)) event.preventDefault();
+    if (card !== null && mayHoldFiles(event)) event.preventDefault();
   }
 
   function dropFiles(event: DragEvent): void {
-    if (card === null || event.defaultPrevented || !isFileDrag(event)) return;
+    if (card === null || event.defaultPrevented || !mayHoldFiles(event)) return;
+    if (!isFileDrag(event) && isInTextField(event.target)) return;
     event.preventDefault();
     void addFiles([...(event.dataTransfer?.files ?? [])]);
   }
@@ -511,7 +569,7 @@
   ondrop={dropFiles}
   ondragentercapture={refuseCard}
   ondragovercapture={refuseCard}
-  ondropcapture={refuseCard}
+  ondropcapture={takeWithheldDrop}
   class="flex min-h-0 flex-1 flex-col"
 >
   <CardTopBar

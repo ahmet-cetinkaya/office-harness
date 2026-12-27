@@ -171,6 +171,26 @@ export function watchNotificationClicks(
   });
 }
 
+/** The files of a drop, by their names, in the order of the drop. */
+export interface DroppedFileNames {
+  readonly drop_number: number;
+  readonly names: readonly string[];
+}
+
+/** Names the files of the last drop on the window. Only Linux has it, where the
+ * web view gives the page no dropped file (0090/FR-010). */
+export function namesOfDroppedFiles(): Promise<DroppedFileNames> {
+  return call("dropped_files");
+}
+
+/** Reads one file of that drop. Each file can be read once. */
+export function readDroppedFile(
+  dropNumber: number,
+  place: number,
+): Promise<ArrayBuffer> {
+  return call("read_dropped_file", { dropNumber, place });
+}
+
 /**
  * Opens a page of the repository in the system browser. The core refuses any
  * other address (0042/FR-011).

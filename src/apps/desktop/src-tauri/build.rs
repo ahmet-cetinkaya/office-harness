@@ -36,6 +36,8 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "has_drawing_note",
     "show_click_notification",
     "watch_notification_clicks",
+    "dropped_files",
+    "read_dropped_file",
 ];
 
 fn main() {
