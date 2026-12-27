@@ -317,7 +317,7 @@ export async function installMockMemory(
         (item) => item.state === "active" && item.proposal_id === null,
       );
       if (active.length >= ACTIVE_CAP) {
-        refuse("refused", "the memory has 200 active entries already");
+        refuse("invalid", "the memory has 200 active entries already");
       }
     };
     const checkVersion = (entry: MemoryItem, version: unknown) => {

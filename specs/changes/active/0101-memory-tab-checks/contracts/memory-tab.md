@@ -38,10 +38,11 @@ Each request that changes an entry names `version`, the one that the window show
 | `memory.review.start` | `scope`, `agent_id` |
 | `memory.review.end` | `review_id` |
 
-- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then.
+- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then. A proposal that another window decided answers `conflict` while it is still kept (rejected), and `not_found` when it is gone (approved).
+- A title that another active entry has answers `invalid` with `field` `title`; a reached cap answers `invalid` without a field; a save for a scope that is gone answers `not_found`.
 - `repeat` has the weekly form of `schedule.save` with one day.
 - `memory.checks.set`, `memory.weekly_review.set`, and `memory.review.end` answer `{}`, the last one also when the review had ended already. `memory.review.start` answers `review_id`, and `conflict` while a review of the scope is open.
-- `memory.weekly_review.set` with an agent makes the review schedule, or changes the one that is there and switches it on. `is_on: false` deletes it, so `weekly_review` is null after it. A broken rule answers `invalid` with `field` `agent_id` or `repeat`. The window offers the agents of `memory.review.agents`.
+- `memory.weekly_review.set` with an agent makes the review schedule, or changes the one that is there and switches it on. `is_on: false` deletes it, so `weekly_review` is null after it. A broken rule answers `invalid` with `field` `agent_id` or `repeat`. The window offers the agents of `memory.review.agents`. The office takes each agent that is no temp and whose reach holds the scope, also a stopped one that is set already.
 - `memory.undo.preview` without an agent answers only `writers`; its lists are empty. With one it also answers what the undo does. `since` is Unix time in milliseconds.
   - `writers`: the agents that wrote in the scope, deleted ones too, by name: `agent_id`, `name`, `kind` (`agent` or `temp`).
   - `plan_id`: names exactly this list for the run, or null when there is nothing to undo.
