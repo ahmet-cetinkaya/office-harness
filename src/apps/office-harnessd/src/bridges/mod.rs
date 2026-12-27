@@ -34,6 +34,8 @@ mod hook_status_bridge;
 mod idle_sleep_gate;
 mod instructions_files;
 mod kept_entry_journal;
+mod memory_reach;
+mod memory_refusals;
 mod model_list_bridge;
 mod name_command_steps;
 mod name_command_writer;
@@ -142,6 +144,8 @@ pub use idle_sleep_gate::{
 };
 pub use instructions_files::InstructionsFiles;
 pub use kept_entry_journal::KeptEntryJournal;
+pub use memory_reach::MemoryReach;
+pub use memory_refusals::{MemoryRefusals, RefusalRecord};
 pub use model_list_bridge::ModelListBridge;
 pub use name_command_writer::NameCommandWriter;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};

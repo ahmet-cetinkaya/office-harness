@@ -12,7 +12,10 @@ use rusqlite::{Transaction, params};
 pub(super) fn trim_versions(transaction: &Transaction<'_>, entry_id: &str) -> rusqlite::Result<()> {
     transaction.execute(
         &format!(
-            "DELETE FROM memory_versions WHERE entry_id = ?1              AND number <= (SELECT version FROM memory_entries WHERE id = ?1) - {KEPT_VERSION_CAP}              AND number <> COALESCE((SELECT MAX(number) FROM memory_versions                                      WHERE entry_id = ?1 AND has_person_word = 1), 0)"
+            "DELETE FROM memory_versions WHERE entry_id = ?1 \
+             AND number <= (SELECT version FROM memory_entries WHERE id = ?1) - {KEPT_VERSION_CAP} \
+             AND number <> COALESCE((SELECT MAX(number) FROM memory_versions \
+             WHERE entry_id = ?1 AND has_person_word = 1), 0)"
         ),
         [entry_id],
     )?;
@@ -23,7 +26,13 @@ pub(super) fn trim_versions(transaction: &Transaction<'_>, entry_id: &str) -> ru
 pub(super) fn trim_archived(transaction: &Transaction<'_>, entry_id: &str) -> rusqlite::Result<()> {
     transaction.execute(
         &format!(
-            "DELETE FROM memory_entries WHERE id IN (                SELECT other.id FROM memory_entries AS other                JOIN memory_entries AS own ON own.id = ?1                 AND own.scope_kind = other.scope_kind AND own.scope_id = other.scope_id                WHERE other.state = 'archived'                ORDER BY other.state_changed_at DESC, other.rowid DESC                LIMIT -1 OFFSET {KEPT_ARCHIVED_CAP})"
+            "DELETE FROM memory_entries WHERE id IN ( \
+             SELECT other.id FROM memory_entries AS other \
+             JOIN memory_entries AS own ON own.id = ?1 \
+             AND own.scope_kind = other.scope_kind AND own.scope_id = other.scope_id \
+             WHERE other.state = 'archived' \
+             ORDER BY other.state_changed_at DESC, other.rowid DESC \
+             LIMIT -1 OFFSET {KEPT_ARCHIVED_CAP})"
         ),
         [entry_id],
     )?;
@@ -40,7 +49,13 @@ pub(super) fn trim_rejected(transaction: &Transaction<'_>, entry_id: &str) -> ru
     )?;
     let surplus = transaction
         .prepare(&format!(
-            "SELECT id, state_changed_at FROM memory_entries              WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'rejected'              UNION ALL              SELECT proposal.id, proposal.state_changed_at FROM memory_proposals AS proposal              JOIN memory_entries AS entry ON entry.id = proposal.entry_id              WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 AND proposal.state = 'rejected'              ORDER BY 2 DESC LIMIT -1 OFFSET {KEPT_REJECTED_CAP}"
+            "SELECT id, state_changed_at FROM memory_entries \
+             WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'rejected' \
+             UNION ALL \
+             SELECT proposal.id, proposal.state_changed_at FROM memory_proposals AS proposal \
+             JOIN memory_entries AS entry ON entry.id = proposal.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 AND proposal.state = 'rejected' \
+             ORDER BY 2 DESC LIMIT -1 OFFSET {KEPT_REJECTED_CAP}"
         ))?
         .query_map(params![scope_kind, scope_id], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;

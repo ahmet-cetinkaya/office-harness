@@ -8,7 +8,7 @@ use hierarchy_domain::{ArchivedRow, Role, Team, TreeRow, archived_below};
 use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::{ArchiveStore, HierarchyStore};
+use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeSnapshot};
 
 /// One agent as the tree shows it (FR-004).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +133,15 @@ impl TreeQuery {
     /// `Storage` when the read fails.
     pub fn store_snapshot(&self) -> Result<Vec<TreeRow>, HierarchyApplicationError> {
         Ok(self.store.snapshot()?.rows)
+    }
+
+    /// The rows and the active teams in one read, for a rule that needs the
+    /// project of a team too.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn snapshot(&self) -> Result<TreeSnapshot, HierarchyApplicationError> {
+        self.store.snapshot()
     }
 
     /// Every placed agent's role and team name as the rows hold them now,

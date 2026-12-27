@@ -836,6 +836,7 @@ impl Server {
             notifications: Arc::new(services.notification_bridge.clone()),
             needs_you: Arc::new(services.needs_you_bridge.clone()),
             board,
+            memory: services.memory.clone(),
             waiting: WaitingGateway::new(
                 Arc::clone(&services.hierarchy.send_directive),
                 Arc::clone(&services.agent_bridge_store),

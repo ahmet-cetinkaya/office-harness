@@ -407,6 +407,7 @@ pub const SETTINGS: &[(&str, Coverage)] = &[
     ("terminal_appearance", MACHINE_SETTING),
     ("agents_change_structure", SET_TO_OFF),
     ("limit_structure_changes_per_agent", NOT_YET_CARRIED),
+    ("limit_memory_writes_per_agent", NOT_YET_CARRIED),
     ("setup_state", MACHINE_SETTING),
     ("agent_language", NOT_YET_CARRIED),
     ("system_language", MACHINE_SETTING),

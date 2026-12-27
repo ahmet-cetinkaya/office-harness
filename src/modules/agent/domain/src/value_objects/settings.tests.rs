@@ -931,6 +931,20 @@ fn the_structure_limit_defaults_to_twenty_and_takes_one_to_a_hundred() {
 }
 
 #[test]
+fn the_memory_limit_is_twenty_and_takes_one_to_a_hundred() {
+    let mut settings = Settings::default();
+    let key = SettingKey::parse("limit_memory_writes_per_agent").expect("key");
+    assert_eq!(settings.limit_memory_writes_per_agent, 20);
+    for value in ["1", "100"] {
+        settings.set_from_text(key, value).expect(value);
+        assert_eq!(settings.value_of(key), value);
+    }
+    for value in ["0", "101", "abc"] {
+        assert!(settings.set_from_text(key, value).is_err(), "{value}");
+    }
+}
+
+#[test]
 fn the_structure_limit_refuses_zero_and_over_a_hundred() {
     let mut settings = Settings::default();
     for value in ["0", "101", "1000", "-1", "abc", ""] {

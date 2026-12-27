@@ -112,7 +112,7 @@ A hold or a limit can refuse these requests as well. The answer is `refused`, an
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `the office is on hold`                        | You hold the office.                                                                                                                                                                                                                                                                                                                                                       |
 | `the agent <id> is on hold`                    | The asking agent, the target, or one of their ancestors is on hold.                                                                                                                                                                                                                                                                                                        |
-| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, new tasks, sleeps, and wakes by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, `board changes by one agent`, `schedule changes by one agent`, or `structure changes by one agent`. |
+| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, new tasks, sleeps, and wakes by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, `board changes by one agent`, `schedule changes by one agent`, `structure changes by one agent`, or `memory writes by one agent`. |
 
 The agent decides whether to try again. See [Holding the office and limiting agents](organizing-agents.md#holding-the-office-and-limiting-agents).
 
@@ -181,6 +181,35 @@ The copy. `get` writes the copy to `<working folder>/.office-attachments/<attach
 The activity of the card records `attachment_added` for each kept attachment, `attachment_removed` for each removal by the person, and `attachment_copied` for each copy. Each kept attachment and each copy counts as one board change for the limit below, so the 21st change in 60 seconds, of comments, attachments, and copies together, is refused. A request that fails keeps nothing and counts none. `list` is a read. An attachment does not change the version or the changer of the card.
 
 A hold on the agent or on the office refuses every board request. The limit `board changes by one agent` (default 20 per 60 seconds) counts each change that the office keeps; a read, a refused change, and a change that keeps nothing count none. Each card shows its last changer to you as text: you, the agent by the name it had at the change, or the office when it cleared a link to an agent or a project that was deleted. A delete by an agent is in that agent's action record with the card's title, and every open window says once that the agent deleted the card. An agent change types nothing into any terminal.
+
+## The memory for agents
+
+A team and a project each have a memory: short notes that agents and you leave for the agents that come later. An entry has a title, a text, a kind (`fact`, `decision`, `how-to`, or `warning`), and, when the writer names one, a source such as a file path or a commit. Every agent uses the same requests, whatever program it runs.
+
+```sh
+office-harnessd agent-call memory.search '{"query":"port test"}'
+office-harnessd agent-call memory.get '{"entry_id":"<entry id>"}'
+office-harnessd agent-call memory.add '{"title":"The test server uses port 4100","text":"Port 4000 is taken by the preview.","kind":"fact","source":"docs/testing.md"}'
+office-harnessd agent-call memory.replace '{"entry_id":"<entry id>","version":2,"title":"The test server uses port 4200","text":"It moved from 4100.","kind":"fact"}'
+```
+
+`memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. An empty query gives the newest entries. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
+
+Who reads and writes what:
+
+| Agent                                        | Reads                                 | Its write to the team | Its write to the project |
+| -------------------------------------------- | ------------------------------------- | --------------------- | ------------------------ |
+| Team lead or member                          | Its team and the project of that team | Active at once        | Waits for you            |
+| Temp in a team                               | The same                              | Waits for you         | Waits for you            |
+| Agent or temp without a team, with a project | Its project                           | Refused               | Waits for you            |
+| Agent or temp with neither                   | Nothing                               | Refused               | Refused                  |
+| CEO                                          | Every project and every active team   | Waits for you         | Waits for you            |
+
+The office reads the place of the agent from the tree at each request. Without `scope`, an add goes to the team, or to the project for an agent without a team. A CEO names it: `{"team_id":"<team id>"}` or `{"project_id":"<project id>"}`. An entry, a team, or a project outside the reach gets the same answer as one that does not exist.
+
+`memory.replace` names the `version` that the agent read. If the entry changed since then, the answer is `conflict` with the current version. The office keeps the earlier versions. A replace of a pinned entry, and of an entry whose current version you wrote or approved, waits for you. An entry that waits is found by no search; the agent that proposed it still reads it with `memory.get`.
+
+The answer of a refused write names the rule and its value: a title of 1 to 120 characters on one line, a text of 1 to 2,000, a source of at most 300, no control or invisible characters, one active entry for each title in a team or a project, at most 200 active entries there, at most 20 waiting proposals of one agent and 200 of one team or project, and at most 10 replaces of one entry by agents in 24 hours. The limit `memory writes by one agent` (default 20 per 60 seconds) counts each write that the office keeps. A hold refuses every memory request. Each kept write adds one entry to the action record, with the title and without the text. The record keeps at most 20 refusals of one agent in 60 seconds. A write makes no notification and types nothing into a terminal.
 
 ## Schedules made by agents
 

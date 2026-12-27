@@ -70,14 +70,14 @@ impl MemoryRepository {
     fn list<T>(
         &self,
         query: &str,
-        id: MemoryId,
+        values: impl Params,
         read: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>, MemoryApplicationError> {
         let connection = self.connection();
         let read_all = || {
             connection
                 .prepare(query)?
-                .query_map([id.to_string()], read)?
+                .query_map(values, read)?
                 .collect::<rusqlite::Result<Vec<_>>>()
         };
         read_all().map_err(|error: rusqlite::Error| storage_failure(&error))
@@ -98,14 +98,15 @@ impl MemoryStore for MemoryRepository {
 
     fn versions(&self, id: MemoryId) -> Result<Vec<EntryVersion>, MemoryApplicationError> {
         let query = format!("{SELECT_VERSION} WHERE entry_id = ?1 ORDER BY number DESC");
-        self.list(&query, id, read_version)
+        self.list(&query, [id.to_string()], read_version)
     }
 
     fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError> {
         let query = format!(
-            "{SELECT_PROPOSAL} WHERE entry_id = ?1 AND action = 'change'              ORDER BY made_at DESC, rowid DESC"
+            "{SELECT_PROPOSAL} WHERE entry_id = ?1 AND action = 'change' \
+             ORDER BY made_at DESC, rowid DESC"
         );
-        self.list(&query, entry_id, read_proposal)
+        self.list(&query, [entry_id.to_string()], read_proposal)
     }
 
     fn active_titled(
@@ -116,7 +117,8 @@ impl MemoryStore for MemoryRepository {
         self.connection()
             .query_row(
                 &format!(
-                    "{SELECT_ENTRY} WHERE scope_kind = ?1 AND scope_id = ?2                      AND title_key = ?3 AND state = 'active'"
+                    "{SELECT_ENTRY} WHERE scope_kind = ?1 AND scope_id = ?2 \
+                     AND title_key = ?3 AND state = 'active'"
                 ),
                 params![scope.kind.as_str(), scope.id, title_key],
                 read_entry,
@@ -126,23 +128,38 @@ impl MemoryStore for MemoryRepository {
             .map_err(|error| storage_failure(&error))
     }
 
+    fn active_entries(&self, scope: &Scope) -> Result<Vec<MemoryEntry>, MemoryApplicationError> {
+        let query =
+            format!("{SELECT_ENTRY} WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'active'");
+        self.list(&query, params![scope.kind.as_str(), scope.id], read_entry)
+    }
+
     fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError> {
         self.count(
-            "SELECT COUNT(*) FROM memory_entries              WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'active'",
+            "SELECT COUNT(*) FROM memory_entries \
+             WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'active'",
             params![scope.kind.as_str(), scope.id],
         )
     }
 
     fn waiting_count_in(&self, scope: &Scope) -> Result<usize, MemoryApplicationError> {
         self.count(
-            "SELECT (SELECT COUNT(*) FROM memory_entries                      WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'proposed')                   + (SELECT COUNT(*) FROM memory_proposals AS proposal                      JOIN memory_entries AS entry ON entry.id = proposal.entry_id                      WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2                        AND proposal.state = 'waiting')",
+            "SELECT (SELECT COUNT(*) FROM memory_entries \
+             WHERE scope_kind = ?1 AND scope_id = ?2 AND state = 'proposed') \
+             + (SELECT COUNT(*) FROM memory_proposals AS proposal \
+             JOIN memory_entries AS entry ON entry.id = proposal.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
+             AND proposal.state = 'waiting')",
             params![scope.kind.as_str(), scope.id],
         )
     }
 
     fn waiting_count_of(&self, agent_id: &str) -> Result<usize, MemoryApplicationError> {
         self.count(
-            "SELECT (SELECT COUNT(*) FROM memory_entries                      WHERE author_id = ?1 AND state = 'proposed')                   + (SELECT COUNT(*) FROM memory_proposals                      WHERE author_id = ?1 AND state = 'waiting')",
+            "SELECT (SELECT COUNT(*) FROM memory_entries \
+             WHERE author_id = ?1 AND state = 'proposed') \
+             + (SELECT COUNT(*) FROM memory_proposals \
+             WHERE author_id = ?1 AND state = 'waiting')",
             [agent_id],
         )
     }
@@ -153,7 +170,8 @@ impl MemoryStore for MemoryRepository {
         since: Timestamp,
     ) -> Result<usize, MemoryApplicationError> {
         self.count(
-            "SELECT COUNT(*) FROM memory_versions WHERE entry_id = ?1 AND number > 1              AND has_person_word = 0 AND written_at > ?2",
+            "SELECT COUNT(*) FROM memory_versions WHERE entry_id = ?1 AND number > 1 \
+             AND has_person_word = 0 AND written_at > ?2",
             params![id.to_string(), since.as_unix_millis()],
         )
     }
@@ -163,7 +181,12 @@ impl MemoryStore for MemoryRepository {
             let change_number = next_change_number(transaction, &entry.author)?;
             let content = &entry.content;
             transaction.execute(
-                "INSERT INTO memory_entries (id, scope_kind, scope_id, state, version, title,                  title_key, text, kind, source, author_kind, author_id, author_name,                  has_person_word, changed_at, state_changed_at, last_read_at, pinned_at,                  added_change_number, change_number)                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15,                  ?16, ?17, ?18, ?18)",
+                "INSERT INTO memory_entries (id, scope_kind, scope_id, state, version, title, \
+                 title_key, text, kind, source, author_kind, author_id, author_name, \
+                 has_person_word, changed_at, state_changed_at, last_read_at, pinned_at, \
+                 added_change_number, change_number) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, \
+                 ?16, ?17, ?18, ?18)",
                 params![
                     entry.id.to_string(),
                     entry.scope.kind.as_str(),
@@ -189,13 +212,26 @@ impl MemoryStore for MemoryRepository {
         })
     }
 
+    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
+        self.connection()
+            .execute(
+                "UPDATE memory_entries SET last_read_at = ?2 WHERE id = ?1",
+                params![id.to_string(), at.as_unix_millis()],
+            )
+            .map(|_| ())
+            .map_err(|error| storage_failure(&error))
+    }
+
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError> {
         let id = id.to_string();
         self.write(|transaction| {
             let change_number = next_change_number(transaction, &version.author)?;
             let content = &version.content;
             let changed = transaction.execute(
-                "UPDATE memory_entries SET version = ?2, title = ?3, title_key = ?4, text = ?5,                  kind = ?6, source = ?7, author_kind = ?8, author_id = ?9, author_name = ?10,                  has_person_word = ?11, changed_at = ?12,                  change_number = MAX(change_number, ?13) WHERE id = ?1",
+                "UPDATE memory_entries SET version = ?2, title = ?3, title_key = ?4, text = ?5, \
+                 kind = ?6, source = ?7, author_kind = ?8, author_id = ?9, author_name = ?10, \
+                 has_person_word = ?11, changed_at = ?12, \
+                 change_number = MAX(change_number, ?13) WHERE id = ?1",
                 params![
                     id,
                     version.number,
@@ -223,7 +259,11 @@ impl MemoryStore for MemoryRepository {
             let change_number = next_change_number(transaction, &proposal.author)?;
             let content = &proposal.content;
             transaction.execute(
-                "INSERT INTO memory_proposals (id, entry_id, action, base_version, title, text,                  kind, source, reason, author_kind, author_id, author_name, made_at, state,                  state_changed_at, change_number)                  VALUES (?1, ?2, 'change', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11,                  'waiting', ?11, ?12)",
+                "INSERT INTO memory_proposals (id, entry_id, action, base_version, title, text, \
+                 kind, source, reason, author_kind, author_id, author_name, made_at, state, \
+                 state_changed_at, change_number) \
+                 VALUES (?1, ?2, 'change', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11, \
+                 'waiting', ?11, ?12)",
                 params![
                     proposal.id.to_string(),
                     proposal.entry_id.to_string(),
@@ -267,7 +307,8 @@ impl MemoryStore for MemoryRepository {
     fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
         self.write(|transaction| {
             let entry_id: String = transaction.query_row(
-                "UPDATE memory_proposals SET state = 'rejected', state_changed_at = ?2                  WHERE id = ?1 RETURNING entry_id",
+                "UPDATE memory_proposals SET state = 'rejected', state_changed_at = ?2 \
+                 WHERE id = ?1 RETURNING entry_id",
                 params![id.to_string(), at.as_unix_millis()],
                 |row| row.get(0),
             )?;
@@ -279,7 +320,10 @@ impl MemoryStore for MemoryRepository {
 /// Keeps the current words of the entry as the version with its number.
 fn copy_current_version(transaction: &Transaction<'_>, entry_id: &str) -> rusqlite::Result<()> {
     transaction.execute(
-        "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind,          author_id, author_name, has_person_word, written_at)          SELECT id, version, title, text, kind, source, author_kind, author_id, author_name,          has_person_word, changed_at FROM memory_entries WHERE id = ?1",
+        "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind, \
+         author_id, author_name, has_person_word, written_at) \
+         SELECT id, version, title, text, kind, source, author_kind, author_id, author_name, \
+         has_person_word, changed_at FROM memory_entries WHERE id = ?1",
         [entry_id],
     )?;
     Ok(())
@@ -291,7 +335,8 @@ fn next_change_number(transaction: &Transaction<'_>, author: &Author) -> rusqlit
         return Ok(NOT_COUNTED);
     }
     transaction.query_row(
-        "UPDATE memory_counters SET last_change_number = last_change_number + 1          RETURNING last_change_number",
+        "UPDATE memory_counters SET last_change_number = last_change_number + 1 \
+         RETURNING last_change_number",
         [],
         |row| row.get(0),
     )

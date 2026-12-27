@@ -2867,6 +2867,7 @@ name = "memory-domain"
 version = "0.1.0"
 dependencies = [
  "kernel",
+ "serde_json",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -2880,6 +2881,17 @@ dependencies = [
  "memory-domain",
  "rusqlite",
  "tempfile",
+]
+
+[[package]]
+name = "memory-presentation"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "memory-application",
+ "memory-domain",
+ "serde_json",
+ "wire",
 ]
 
 [[package]]
@@ -3496,7 +3508,10 @@ dependencies = [
  "hierarchy-presentation",
  "jiff",
  "kernel",
+ "memory-application",
+ "memory-domain",
  "memory-infrastructure",
+ "memory-presentation",
  "nix 0.28.0",
  "notification-application",
  "notification-domain",

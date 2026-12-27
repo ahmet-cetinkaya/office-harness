@@ -25,6 +25,9 @@ pub trait MemoryStore: Send + Sync {
         title_key: &str,
     ) -> Result<Option<MemoryId>, MemoryApplicationError>;
 
+    /// Every active entry of the scope.
+    fn active_entries(&self, scope: &Scope) -> Result<Vec<MemoryEntry>, MemoryApplicationError>;
+
     fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
 
     /// Proposed entries and proposed changes in the scope.
@@ -42,6 +45,9 @@ pub trait MemoryStore: Send + Sync {
 
     /// Keeps a new entry and its first version.
     fn insert(&self, entry: &MemoryEntry) -> Result<(), MemoryApplicationError>;
+
+    /// Keeps the time of the last read of an entry.
+    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
 
     /// Makes `version` the current one of an entry.
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError>;

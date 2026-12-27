@@ -45,12 +45,12 @@ use template_infrastructure::persistence::{
 use super::start_maintenance::clear_freed_text;
 use super::{
     AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
-    NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
-    TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_backup_services, build_board_services, build_hierarchy_services,
-    build_notification_services, build_schedule_services, build_secret_services,
-    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
-    run_migrations,
+    MemoryServices, NotificationServices, ScheduleServices, SecretServices, ServerLog,
+    StartupError, StorageAlerts, TemplateServices, TerminalServices, build_access_services,
+    build_agent_services, build_backup_services, build_board_services, build_hierarchy_services,
+    build_memory_services, build_notification_services, build_schedule_services,
+    build_secret_services, build_template_services, build_terminal_services, open_database,
+    refuse_memory_dumps, run_migrations,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
@@ -82,6 +82,7 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    pub memory: MemoryServices,
     /// The data folder as an agent may not reach it through the server
     /// (0080/FR-001).
     pub data_folder: DataFolderGuard,
@@ -397,6 +398,12 @@ pub fn start_with(
         config.attachments_folder_path(),
         log,
     )?;
+    let memory = build_memory_services(
+        &connection,
+        (Arc::clone(&hierarchy.tree), Arc::clone(&agent_bridge_store)),
+        agent.briefing_texts.clone(),
+        storage_alerts.clone(),
+    );
     let backup = build_backup_services(
         &connection,
         Arc::clone(&hierarchy.holds),
@@ -421,6 +428,7 @@ pub fn start_with(
         template,
         schedule,
         board,
+        memory,
         data_folder,
         documents,
         secret,

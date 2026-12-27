@@ -392,7 +392,8 @@ fn a_write_that_stops_leaves_nothing() {
     let memory = Memory::new();
     let id = memory.add("Port", &agent("a"), WriteWay::AtOnce).entry_id;
     memory.execute(
-        "CREATE TRIGGER stop BEFORE INSERT ON memory_versions          BEGIN SELECT RAISE(ABORT, 'stopped'); END",
+        "CREATE TRIGGER stop BEFORE INSERT ON memory_versions \
+         BEGIN SELECT RAISE(ABORT, 'stopped'); END",
     );
     assert!(
         memory

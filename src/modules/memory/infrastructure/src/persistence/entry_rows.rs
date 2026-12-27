@@ -12,9 +12,13 @@ use rusqlite::Row;
 use rusqlite::types::Type;
 
 /// The words and the author, in the order that `content` and `author` read.
-pub(super) const SELECT_ENTRY: &str = "SELECT title, text, kind, source, author_kind, author_id,      author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at,      last_read_at, pinned_at FROM memory_entries";
-pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id,      author_name, number, has_person_word, written_at FROM memory_versions";
-pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind,      author_id, author_name, id, entry_id, base_version, made_at, state FROM memory_proposals";
+pub(super) const SELECT_ENTRY: &str = "SELECT title, text, kind, source, author_kind, author_id, \
+     author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at, \
+     last_read_at, pinned_at FROM memory_entries";
+pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id, \
+     author_name, number, has_person_word, written_at FROM memory_versions";
+pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
+     author_id, author_name, id, entry_id, base_version, made_at, state FROM memory_proposals";
 
 const REJECTED: &str = "rejected";
 

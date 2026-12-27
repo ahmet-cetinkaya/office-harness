@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use serde_json::Value;
+
 use crate::EntryKind;
 
 use super::*;
+
+/// The window reads the same cases (0100/SC-003, 0101).
+const CASES: &str = include_str!("query_cases.json");
 
 fn content(title: &str, text: &str) -> Content {
     Content {
@@ -13,39 +18,17 @@ fn content(title: &str, text: &str) -> Content {
     }
 }
 
-/// 0100/SC-003: words inside longer words, in five languages, two of them
-/// written without spaces.
 #[test]
-fn a_word_is_found_inside_a_longer_word_in_any_language() {
-    let cases = [
-        ("Run the browsertests", "", "test"),
-        ("Oturumları kapat", "", "TURUM"),
-        ("Datenbankverbindung", "", "bank"),
-        ("測試伺服器的連接埠", "", "伺服"),
-        ("テストサーバーを再起動する", "", "再"),
-        ("Port", "The server uses port 4100", "41"),
-        ("Port", "The SERVER uses it", "server port"),
-        ("Straße", "Prüfung", "ß prüf"),
-    ];
-    for (title, text, query) in cases {
-        let query = Query::parse(query).expect("query");
-        assert!(query.matches(&content(title, text)), "{title} {query:?}");
+fn each_shared_case_matches_as_it_says() {
+    let cases: Vec<Value> = serde_json::from_str(CASES).expect("cases");
+    assert!(!cases.is_empty());
+    for case in cases {
+        let word = |field: &str| case[field].as_str().expect(field).to_owned();
+        let query = Query::parse(&word("query")).expect("query");
+        let entry = content(&word("title"), &word("text"));
+        assert_eq!(query.matches(&entry), case["matches"], "{case}");
+        assert_eq!(query.is_in_title(&entry), case["is_in_title"], "{case}");
     }
-}
-
-#[test]
-fn each_word_must_match_and_a_blank_query_matches_all() {
-    let entry = content("Run the checks", "before a commit");
-    assert!(!Query::parse("run push").expect("query").matches(&entry));
-    assert!(Query::parse("  ").expect("query").matches(&entry));
-    let across = Query::parse("run commit").expect("query");
-    assert!(across.matches(&entry));
-    assert!(!across.is_in_title(&entry));
-    assert!(
-        Query::parse("checks run")
-            .expect("query")
-            .is_in_title(&entry)
-    );
 }
 
 #[test]
