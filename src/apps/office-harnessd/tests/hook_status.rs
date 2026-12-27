@@ -289,21 +289,6 @@ async fn a_turn_that_ends_with_its_ask_open_leaves_an_item_that_says_so() {
     office.serving.stop().await;
 }
 
-#[tokio::test]
-async fn an_input_that_ends_an_ask_without_a_turn_leaves_a_plain_wait() {
-    let (office, mut client, agent, poster) = open_agent(WAITING_CLI).await;
-    poster.report("UserPromptSubmit", "").await;
-    poster.report("Stop", "").await;
-    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
-    poster.report("PermissionRequest", "").await;
-    wait_for_item_of_kind(&mut client, "permission_asked", None).await;
-
-    type_line(&mut client, &agent).await;
-
-    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
-    office.serving.stop().await;
-}
-
 /// One minute of the idle setting; 5 minutes pass in half a second.
 const MINUTE: Duration = Duration::from_millis(100);
 const IDLE_MINUTES: u32 = 5;
@@ -366,6 +351,30 @@ async fn an_agent_whose_turn_ended_with_its_ask_open_sleeps_and_keeps_its_item()
 
     client.wait_for_status(&agent, "asleep").await;
     assert_eq!(items(&mut client).await.len(), 1);
+    office.serving.stop().await;
+}
+
+/// The CLI can work on what the person just allowed, with no turn open for the
+/// office, so the end of the ask by a key lets nobody sleep.
+#[tokio::test]
+async fn an_agent_whose_ask_a_key_ended_without_a_turn_stays_awake_with_its_item() {
+    let (office, mut client, agent, poster) = open_agent_that_may_sleep().await;
+    poster.report("PermissionRequest", "").await;
+    wait_for_item_of_kind(&mut client, "permission_asked", None).await;
+
+    type_line(&mut client, &agent).await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while hook_of(&mut client, &agent).await["ask_open"] == true {
+        assert!(Instant::now() < deadline, "the key did not end the ask");
+        tokio::time::sleep(POLL).await;
+    }
+    client
+        .set_setting("idle_sleep_minutes", &IDLE_MINUTES.to_string())
+        .await;
+    tokio::time::sleep(AWAKE_WATCH).await;
+    assert_eq!(client.status_of(&agent).await, "waiting_for_input");
+    assert_eq!(items(&mut client).await[0]["kind"], "permission_asked");
     office.serving.stop().await;
 }
 

@@ -109,8 +109,8 @@ pub struct ReportOutcome {
     pub detail: Option<&'static str>,
     /// The report opened a permission ask.
     pub ask_opened: bool,
-    /// The report ended an open ask.
-    pub ask_ended: bool,
+    /// The turn stopped or failed, and an open ask ended with it.
+    pub ask_ended_with_turn: bool,
 }
 
 /// What the question on the screen did to the ask of a session whose status
@@ -850,7 +850,7 @@ impl HookSessions {
         }
         let state = &mut record.state;
         let by_helper = matches!(report, Report::OfHooks { from_helper: true });
-        let helper_ask_stays = record.ask_opened_by_helper && !ends_helper_ask(kind);
+        let helper_ask_stays = record.ask_opened_by_helper && !ends_turn(kind);
         // Every report but a permission ask ends an open ask: the CLI went
         // on. A helper's ask is the exception: the main conversation goes on
         // while the helper waits, and only a turn end or a new ask closes it.
@@ -879,7 +879,7 @@ impl HookSessions {
             },
             detail: waiting_detail(kind, state.works()),
             ask_opened: state.ask_open,
-            ask_ended: before.ask_open && !state.ask_open,
+            ask_ended_with_turn: before.ask_open && ends_turn(kind),
         };
         let after = state.clone();
         Some((outcome, before, after))
@@ -940,9 +940,9 @@ impl StatusChannel {
     }
 }
 
-/// Whether a report of the main conversation ends the ask of a helper: the
-/// end of the turn does, a tool or compaction report does not.
-const fn ends_helper_ask(kind: HookEventKind) -> bool {
+/// Whether a report of the main conversation ends its turn. It then ends the
+/// ask of a helper too, which a tool or compaction report does not.
+const fn ends_turn(kind: HookEventKind) -> bool {
     matches!(kind, HookEventKind::TurnStopped | HookEventKind::TurnFailed)
 }
 

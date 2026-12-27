@@ -160,7 +160,7 @@ Terms that this change defines. The other terms are as in 0001, 0003, 0007, 0008
 | Unprompted change | A change of an agent's status from `waiting for input` to `working`, or from `working` back to `waiting for input`, when no wait end occurred since the agent last changed to `waiting for input` in its current session. A redraw of a hint line is one example. A change to `working` is unprompted at first; when that stretch of `working` passes the work bound, the stretch is a wait end (4), and the return to `waiting for input` is prompted. |
 | Prompted change | A change of status between `working` and `waiting for input` that is not unprompted. The first change to `waiting for input` in a session is always prompted, because the start of the session is a wait end. |
 | Wait | The time from an agent's prompted change to `waiting for input` until its next wait end. Unprompted changes stay inside the same wait. |
-| Waiting item | An item in Needs you whose events since it was added are only waits for input and permission asks, whose latest event is a wait for input, and that holds no report for the person. A wait for input is a change to `waiting for input`, or the event that an item gets when its ask ended and the agent still waits (0093/FR-002, 0024/FR-013). (modified by 0112) |
+| Waiting item | An item in Needs you whose events since it was added are only waits for input and permission asks, whose latest event is a wait for input, and that holds no report for the person. A wait for input is a change to `waiting for input`, or the event that an item gets when its screen ask ended, or its ask ended with the turn, and the agent still waits (0093/FR-002, 0024/FR-013). (modified by 0112) |
 | Plain waiting item | A waiting item for which the question check finds no open question on the agent's screen at a check of 0018/FR-002. |
 
 Modified terms of 0018 (final text):
@@ -388,5 +388,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0093-question-on-screen - 2026-12-22 - modified 0018/FR-002; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
 - 0111-linux-hands-on-faults - 2026-12-27 - modified 0022/PB-2; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0097-project-folder - 2026-12-23 - modified 0018/FR-005, 0059/FR-001, 0059/FR-004, and 0059/SC-008; its own requirements are in [Organization view](../organization-view/SPEC.md)
-- 0112-sleep-after-ended-question - 2026-12-27 - extended on 2026-12-27: the term Waiting item also names the ask of an exact session that ended (0024/FR-013)
+- 0112-sleep-after-ended-question - 2026-12-27 - extended on 2026-12-27: the term Waiting item also names the ask of an exact session that ended with its turn (0024/FR-013)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
