@@ -106,6 +106,8 @@
   let placeRequest = $state<PlaceRequest | null>(null);
   /** The subject whose action opened the dialog; focus goes back to it. */
   let actionRowKey: string | null = null;
+  /** The subject of the dialog that closed last, for one that opens again. */
+  let closedRowKey: string | null = null;
 
   /**
    * Opens a dialog that no row asked for, such as a header button. With
@@ -132,6 +134,7 @@
     placeRequest = null;
     const key = actionRowKey;
     actionRowKey = null;
+    closedRowKey = key;
     if (key !== null) void returnFocus(key);
   }
 
@@ -395,6 +398,7 @@
     {tree}
     {onresult}
     {oncreated}
+    onaskagain={(request) => requestPlace(request, closedRowKey)}
     onclose={closePlaceRequest}
   />
 {/if}

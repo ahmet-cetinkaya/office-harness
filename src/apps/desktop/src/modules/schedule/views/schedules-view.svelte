@@ -6,7 +6,6 @@
   import { VIEW_BODY_CLASS } from "$shared/ui/view-body-class";
   import ViewHeader from "$shared/ui/view-header.svelte";
   import { ConfirmDialog, type Agent } from "../../agent";
-  import type { HierarchyTree } from "../../hierarchy";
   import {
     draftOf,
     changerText,
@@ -18,12 +17,14 @@
     NO_SCHEDULES_TEXT,
     offReasonText,
     repeatWords,
+    reviewedScopeText,
     rowDescription,
     rowName,
     switchText,
     targetText,
     type Schedule,
     type ScheduleDraft,
+    type TeamsWithLeads,
   } from "../models/schedule";
   import {
     INITIAL_SCHEDULES,
@@ -38,7 +39,7 @@
     controller: SchedulesController;
     agents: readonly Pick<Agent, "id" | "name">[];
     /** The teams, whose leads a new temp can be made under. */
-    tree: HierarchyTree;
+    tree: TeamsWithLeads;
     /** Opens a running temp in the agent region; the control is its origin. */
     onopenagent: (agentId: string, control: HTMLElement) => void;
     /** Opens the Temps view, where a temp that ended keeps its entry. */
@@ -190,6 +191,12 @@
                 <dd class="break-words">{targetText(schedule, agents)}</dd>
                 <dt class="font-medium">Action</dt>
                 <dd class="break-words">{schedule.text}</dd>
+                {#if schedule.memory_scope}
+                  <dt class="font-medium">Reviews</dt>
+                  <dd class="break-words">
+                    {reviewedScopeText(schedule.memory_scope)}
+                  </dd>
+                {/if}
                 <dt class="font-medium">Repeat</dt>
                 <dd>{repeatWords(schedule.repeat)}</dd>
                 <dt class="font-medium">Made by</dt>

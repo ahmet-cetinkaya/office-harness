@@ -92,8 +92,8 @@ impl ScreenAskNotices for NotificationBridge {
         self.record_permission_ask(agent_id);
     }
 
-    fn waits_without_ask(&self, agent_id: AgentId) {
-        self.replace_permission_ask(agent_id);
+    fn waits_without_ask(&self, agent_id: AgentId, turn_end: Option<&'static str>) {
+        self.replace_permission_ask(agent_id, turn_end);
     }
 }
 
@@ -285,15 +285,15 @@ impl NotificationBridge {
         self.record(agent_id, NotificationEvent::PermissionAsked, None, None);
     }
 
-    /// Names a plain wait on the item of an agent whose question left the
-    /// screen and that still waits (0093/FR-002).
-    fn replace_permission_ask(&self, agent_id: AgentId) {
+    /// Names a plain wait on the item of an agent whose ask ended and that
+    /// still waits (0093/FR-002, 0024/FR-013).
+    fn replace_permission_ask(&self, agent_id: AgentId, turn_end: Option<&'static str>) {
         let event = NotificationEvent::WaitingForInput;
         self.needs_you.replace_permission_ask(
             agent_id,
             AttentionEvent {
                 kind: AttentionKind::WaitingForInput,
-                detail: self.attention_detail(event, None),
+                detail: self.attention_detail(event, turn_end.map(str::to_owned)),
                 at: self.clock.now(),
             },
         );

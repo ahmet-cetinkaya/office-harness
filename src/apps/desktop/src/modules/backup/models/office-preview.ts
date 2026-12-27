@@ -49,7 +49,10 @@ export interface OfficePreview {
     cards: number;
     tasks: number;
     task_sessions: number;
+    memory_entries: number;
   };
+  /** The titles that stand in each briefing of their scope (0100/FR-008). */
+  pinned_memory_titles: string[];
   projects: { name: string; folder: string }[];
   agents: PreviewAgent[];
   schedules: PreviewSchedule[];
@@ -145,7 +148,11 @@ export function readOfficePreview(value: unknown): OfficePreview {
       cards: readNumber(counts.cards),
       tasks: readNumber(counts.tasks),
       task_sessions: readNumber(counts.task_sessions),
+      memory_entries: readNumber(counts.memory_entries),
     },
+    pinned_memory_titles: shownTextList(
+      readRecord(fields.memory).pinned_titles,
+    ),
     projects: readList(fields.projects, (item) => {
       const project = readRecord(item);
       return {

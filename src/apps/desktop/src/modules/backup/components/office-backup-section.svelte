@@ -67,9 +67,9 @@
   {#snippet details()}
     <p>
       The export file holds the agents, teams, projects, schedules, templates,
-      board, and settings. It leaves out every secret and every environment
-      value. Anyone who can read the file can read its commands, prompts, and
-      notes, so keep it private.
+      board, memory entries, and settings. It leaves out every secret and every
+      environment value. Anyone who can read the file can read its commands,
+      prompts, and notes, so keep it private.
     </p>
     <p>
       An import goes only into an empty office. You see what the file holds

@@ -123,9 +123,22 @@
         {/each}
       </ul>
     </li>
+    {#if preview.pinned_memory_titles.length > 0}
+      <li class="flex flex-col gap-1">
+        <h3 class="font-semibold">
+          Pinned memory entries ({preview.pinned_memory_titles.length})
+        </h3>
+        <p>Agents get these titles in their briefing.</p>
+        <ul class="list-disc pl-5">
+          {#each preview.pinned_memory_titles as title, index (index)}
+            <li class="break-all">{title}</li>
+          {/each}
+        </ul>
+      </li>
+    {/if}
     <li>
       Also: {counts.teams} teams, {counts.cards} cards, {counts.tasks} tasks, {counts.task_sessions}
-      task sessions.
+      task sessions, {counts.memory_entries} memory entries.
     </li>
   </ul>
   {#if failure !== null}
