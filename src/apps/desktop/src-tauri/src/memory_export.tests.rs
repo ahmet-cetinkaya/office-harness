@@ -167,7 +167,7 @@ fn a_write_that_fails_leaves_no_file_and_no_folder() {
     let error = write(&export_of(&["a.md", "b.md", "a.md"]), &target, &data).expect_err("taken");
 
     assert!(matches!(error, MemoryExportError::Write(_)));
-    assert!(names_in(&target).is_empty());
+    assert_eq!(names_in(&target), [] as [String; 0]);
 }
 
 #[cfg(unix)]
@@ -184,7 +184,7 @@ fn a_folder_that_cannot_be_written_is_refused() {
     let error = write(&export_of(&["a.md"]), &target, &data).expect_err("closed");
 
     assert!(matches!(error, MemoryExportError::Write(_)));
-    assert!(names_in(&target).is_empty());
+    assert_eq!(names_in(&target), [] as [String; 0]);
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn a_name_that_leads_elsewhere_writes_nothing() {
     let mut export = export_of(&["a.md"]);
     export.folder_name = "../elsewhere".to_owned();
     assert!(write(&export, &target, &data).is_err());
-    assert!(names_in(&target).is_empty());
+    assert_eq!(names_in(&target), [] as [String; 0]);
     assert_eq!(names_in(root.path()), ["data", "target"]);
 }
 

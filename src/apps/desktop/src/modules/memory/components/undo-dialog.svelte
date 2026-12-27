@@ -98,26 +98,29 @@
 
 <Dialog title="Undo an agent" onclose={oncancel}>
   {#if writers !== null && writers.length > 0}
-    <SelectField
-      label="Agent"
-      options={writers.map((writer) => ({
-        value: writer.agent_id,
-        label: `${writer.name} (${writer.kind})`,
-      }))}
-      bind:value={agentId}
-    />
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
-      <TextField
-        label="Since, date"
-        hint="Year, month, day, like 2026-03-15."
-        bind:value={date}
+    <!-- A new pick while the undo runs would show its answer under another name. -->
+    <fieldset class="flex flex-col gap-3" disabled={isUndoing}>
+      <SelectField
+        label="Agent"
+        options={writers.map((writer) => ({
+          value: writer.agent_id,
+          label: `${writer.name} (${writer.kind})`,
+        }))}
+        bind:value={agentId}
       />
-      <TextField
-        label="Since, time"
-        hint="Hours and minutes, like 09:30."
-        bind:value={time}
-      />
-    </div>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
+        <TextField
+          label="Since, date"
+          hint="Year, month, day, like 2026-03-15."
+          bind:value={date}
+        />
+        <TextField
+          label="Since, time"
+          hint="Hours and minutes, like 09:30."
+          bind:value={time}
+        />
+      </div>
+    </fieldset>
   {/if}
   <p role="status" class="text-ui text-mut">
     {isChanged

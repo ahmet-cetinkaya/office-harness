@@ -23,6 +23,8 @@ const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
 const SCOPE = { kind: "project", id: SITE.id } as const;
 const ACTIVE_CAP = 200;
 const TEXT_MAX_LENGTH = 2000;
+/** Search, two buttons, three filters, and the switch come before the rows. */
+const MOST_TAB_STOPS_TO_ROW = 10;
 const NARROW_VIEWPORT = { width: 360, height: 800 };
 
 const PORT: MemoryItemSeed = {
@@ -189,7 +191,7 @@ test("a named entry among 200 opens with the keyboard alone, and focus comes bac
   await expect(search(page)).toBeFocused();
   await page.keyboard.type("number 137.");
   await expect(rows(page)).toHaveCount(1);
-  for (let step = 0; step < 6; step += 1) {
+  for (let step = 0; step < MOST_TAB_STOPS_TO_ROW; step += 1) {
     const isOnRow = await row(page, "entry-137").evaluate(
       (shown) => shown === document.activeElement,
     );
