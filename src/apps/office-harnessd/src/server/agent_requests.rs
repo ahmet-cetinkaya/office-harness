@@ -844,16 +844,7 @@ impl AgentGateway {
                 board.forget_gone_links();
             }
         }
-        self.add_last_lines(&mut response);
-        self.add_hook_states(&mut response);
-        self.add_keep_awake_states(&mut response);
-        self.add_name_arrivals(request, &mut response);
-        if request.kind.starts_with(AGENT_PREFIX) {
-            self.add_places(&mut response);
-        }
-        if request.kind == LIST_ARCHIVED_REQUEST {
-            self.add_last_places(&mut response);
-        }
+        self.add_what_the_host_knows(request, &mut response);
         // The agent's own events go first, so a client knows a new agent
         // before the tree names it.
         let tree_change = tree_cause(request, &response, had_place).map(tree_event);
@@ -871,6 +862,21 @@ impl AgentGateway {
             start,
             changed,
             is_persona_changed,
+        }
+    }
+
+    /// The fields of the agents in an answer that no store of the agent module
+    /// holds.
+    fn add_what_the_host_knows(&self, request: &Request, response: &mut Response) {
+        self.add_last_lines(response);
+        self.add_hook_states(response);
+        self.add_keep_awake_states(response);
+        self.add_name_arrivals(request, response);
+        if request.kind.starts_with(AGENT_PREFIX) {
+            self.add_places(response);
+        }
+        if request.kind == LIST_ARCHIVED_REQUEST {
+            self.add_last_places(response);
         }
     }
 

@@ -157,7 +157,7 @@ impl MemoryScopes {
     pub fn scopes_of(&self, target: &DeleteTarget) -> Result<Vec<Scope>, String> {
         match target {
             DeleteTarget::Team(id) => Ok(TeamId::from_uuid_text(id)
-                .map(|id| team_scope(id))
+                .map(team_scope)
                 .into_iter()
                 .collect()),
             DeleteTarget::Project(id) => Ok(ProjectId::from_uuid_text(id)

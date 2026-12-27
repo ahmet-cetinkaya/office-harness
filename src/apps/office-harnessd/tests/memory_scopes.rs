@@ -211,7 +211,7 @@ async fn an_archived_team_keeps_its_entries_until_its_lead_is_deleted() {
     );
     fields["expected_memory_entries"] = json!(1);
     ok(&mut client, "agent.delete", fields).await;
-    assert!(kept().is_empty());
+    assert_eq!(kept(), Vec::<String>::new());
     office.serving.stop().await;
 }
 
@@ -264,7 +264,7 @@ async fn a_secret_that_changes_while_a_delete_is_accepted_blocks_nothing() {
         seed(
             &fixture.database(),
             ("team", &team),
-            &[value.clone()],
+            std::slice::from_ref(&value),
             &value,
         );
         let item = asked(&chief.caller, &team).await;
