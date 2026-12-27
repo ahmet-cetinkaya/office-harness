@@ -1526,6 +1526,11 @@ impl SendDirectiveHandler {
             .person_changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let waiting = self.queue.waiting_of(target);
+        let asked = waiting.iter().find(|entry| entry.entry_id == entry_id);
+        if asked.is_some_and(|entry| self.has_fixed_text(entry)) {
+            return Err(EntryRefusal::NotEditable);
+        }
         let edited = self
             .queue
             .replace_text_by_person(target, entry_id, version, text, text_check)?;
@@ -1538,6 +1543,14 @@ impl SendDirectiveHandler {
             },
         );
         Ok(edited.entry.version)
+    }
+
+    /// Whether `entry` is the directive of a run whose text the office fixes.
+    pub(super) fn has_fixed_text(&self, entry: &WaitingDirective) -> bool {
+        match (&entry.origin, &self.scheduled_outcomes) {
+            (Origin::Scheduled { run_id, .. }, Some(outcomes)) => outcomes.has_fixed_text(*run_id),
+            _ => false,
+        }
     }
 
     /// Stores the new text of an edited temp objective, whoever queued it:

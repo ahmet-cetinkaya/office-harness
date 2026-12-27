@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
-use support::archive_office::ok;
+use support::archive_office::{ok, restore};
 use support::fake_cli::FakeClis;
 use support::memory_office::{Fixture, busy, entry_fields, member, open_review, ready, waiting};
 use support::office_client::{Client, Leave, Office, error_text};
@@ -65,6 +65,19 @@ async fn setting(client: &mut Client, scope: &Value) -> Value {
 async fn schedules(client: &mut Client) -> Vec<Value> {
     let list = ok(client, "schedule.list", json!({})).await;
     list["schedules"].as_array().expect("schedules").clone()
+}
+
+/// Archives the agent and what is below it, as the window does after its
+/// question.
+async fn archive(client: &mut Client, agent: &str) {
+    let first = json!({"agent_id": agent, "expected_agent_ids": [], "expected_temp_ids": [],
+                       "expected_team_ids": []});
+    let counted = client.ask("agent.archive", first).await;
+    let counts = &counted["error"]["fields"];
+    let archive = json!({"agent_id": agent, "expected_agent_ids": counts["agent_ids"],
+                         "expected_temp_ids": counts["temp_ids"],
+                         "expected_team_ids": counts["team_ids"]});
+    ok(client, "agent.archive", archive).await;
 }
 
 /// The newest run of the schedule when the schedule has this many.
@@ -172,7 +185,13 @@ async fn a_request_that_waits_goes_with_its_review() {
 
     clock.pass_minutes(MINUTES_TO_RUN);
     run_number(client, &schedule, 1).await;
-    assert_eq!(waiting(client, &bea.id).await.len(), 1);
+    let entries = waiting(client, &bea.id).await;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["editable"], false, "{entries:?}");
+    let edit = json!({"agent_id": bea.id, "entry_id": entries[0]["entry_id"],
+                      "version": entries[0]["version"], "text": "do something else"});
+    let refused = client.ask("directive.waiting.edit", edit).await;
+    assert_eq!(refused["result"]["edited"], false, "{refused}");
     let review = open_review(client, &scope).await["review_id"].clone();
     ok(client, "memory.review.end", json!({"review_id": review})).await;
     assert_eq!(waiting(client, &bea.id).await, Vec::<Value>::new());
@@ -259,6 +278,36 @@ async fn only_the_person_changes_the_schedule_of_a_review_and_only_its_agent_and
     fixture.office.serving.stop().await;
 }
 
+/// Each change of the tree looks for reviews of deleted memories, also while
+/// a restore moves the team back.
+#[tokio::test]
+async fn a_restore_beside_other_changes_never_deletes_the_weekly_review() {
+    const ROUNDS: usize = 10;
+    const RENAMES: usize = 5;
+    let mut fixture = Box::pin(open(SetClock::leak_at(MONDAY_AT_TEN))).await;
+    let web = team_scope(&fixture.web);
+    let (max, lea) = (fixture.max.id.clone(), fixture.lea.id.clone());
+    set(&mut fixture.client, review_by(&web, &max)).await;
+    let mut other = fixture.office.client().await;
+    let mut name = "Ops".to_owned();
+    for _ in 0..ROUNDS {
+        archive(&mut fixture.client, &lea).await;
+        let renames = async {
+            for _ in 0..RENAMES {
+                let new_name = format!("{name}+");
+                let rename = json!({"team_id": fixture.ops, "name": new_name,
+                                    "expected_name": name});
+                ok(&mut other, "team.rename", rename).await;
+                name = new_name;
+            }
+        };
+        let (restored, ()) = tokio::join!(restore(&mut fixture.client, &lea), renames);
+        assert_eq!(restored["ok"], true, "{restored}");
+        assert_eq!(schedules(&mut fixture.client).await.len(), 1);
+    }
+    fixture.office.serving.stop().await;
+}
+
 /// The schedule is off while the team is archived, and goes with a team and a
 /// project.
 #[tokio::test]
@@ -271,14 +320,7 @@ async fn a_weekly_review_follows_its_team_and_its_project() {
     let client = &mut fixture.client;
     set(client, review_by(&web, &max)).await;
     set(client, review_by(&project, &lea)).await;
-    let first = json!({"agent_id": lea, "expected_agent_ids": [], "expected_temp_ids": [],
-                       "expected_team_ids": []});
-    let counted = client.ask("agent.archive", first).await;
-    let counts = &counted["error"]["fields"];
-    let archive = json!({"agent_id": lea, "expected_agent_ids": counts["agent_ids"],
-                         "expected_temp_ids": counts["temp_ids"],
-                         "expected_team_ids": counts["team_ids"]});
-    ok(client, "agent.archive", archive).await;
+    archive(client, &lea).await;
 
     let shown = schedules(client).await;
     let of_web = shown

@@ -481,6 +481,12 @@ pub trait ScheduledOutcomes: Send + Sync {
     fn refusal(&self, _run_id: i64) -> Option<String> {
         None
     }
+
+    /// Whether the office fixes the text of the run, so that the person can
+    /// only withdraw its directive (0101/FR-010).
+    fn has_fixed_text(&self, _run_id: i64) -> bool {
+        false
+    }
 }
 
 /// Tells the office that a target received a directive: the text is in its

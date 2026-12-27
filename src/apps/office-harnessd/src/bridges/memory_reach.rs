@@ -72,6 +72,17 @@ impl MemoryReach {
         Ok(scope_names(&[], &archived).remove(scope))
     }
 
+    /// Whether the project or the team was deleted. No archive and no restore
+    /// of a team runs during the look. The caller holds no lock of the tree.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn is_deleted(&self, scope: &Scope) -> Result<bool, String> {
+        let teams = self.tree.every_team().map_err(|error| error.to_string())?;
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        Ok(!scope_names(&projects, &teams).contains_key(scope))
+    }
+
     /// The folder of the project, or of the project that the team is in;
     /// `None` for a team without one and for a scope that is not there.
     ///

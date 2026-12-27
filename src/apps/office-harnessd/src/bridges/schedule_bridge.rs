@@ -46,6 +46,7 @@ const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the s
 const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
 const TARGET_ARCHIVED_NOTICE: &str = "its target is archived, so the schedule is off";
 const SCOPE_ARCHIVED_NOTICE: &str = "its team is archived, so the schedule is off";
+const REVIEW_ENDED: &str = "the review ended before the agent got its request";
 const PARENT_ARCHIVED_NOTICE: &str = "its parent is archived, so the schedule is off";
 
 /// The reason of the run result that the person's withdrawal of a waiting
@@ -630,7 +631,15 @@ impl RunNow for ScheduleBridge {
 impl ScheduledOutcomes for ScheduleBridge {
     fn refusal(&self, run_id: i64) -> Option<String> {
         let schedule = self.waiting_schedule(run_id)?;
+        // The review can end between its start and the push of its request.
+        if schedule.reviewed_scope.is_some() && !self.parts.reviews.waits_for_run(run_id) {
+            return Some(REVIEW_ENDED.to_owned());
+        }
         self.waiting_refusal(&schedule)
+    }
+
+    fn has_fixed_text(&self, run_id: i64) -> bool {
+        self.is_review_run(RunId(run_id))
     }
 
     /// The queue's word on a scheduled directive that had waited. It runs on

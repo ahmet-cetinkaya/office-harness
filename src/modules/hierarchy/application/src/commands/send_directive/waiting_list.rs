@@ -175,7 +175,9 @@ impl SendDirectiveHandler {
                     (0, None) => ListedReason::BeingTyped,
                     _ => ListedReason::Behind { count: index },
                 };
-                listed(entry, index + 1, reason, target_waits_for_wake)
+                let mut listed = listed(entry, index + 1, reason, target_waits_for_wake);
+                listed.is_editable &= !self.has_fixed_text(entry);
+                listed
             })
             .collect();
         Ok(WaitingList { entries })

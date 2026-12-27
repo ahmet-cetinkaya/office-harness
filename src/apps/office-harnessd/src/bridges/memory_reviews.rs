@@ -138,6 +138,12 @@ impl MemoryReviews {
         Ok(())
     }
 
+    /// Whether the review of the run is open and its agent has no request yet.
+    #[must_use]
+    pub fn waits_for_run(&self, run: i64) -> bool {
+        self.waiting_for(&run_key(run)).is_some()
+    }
+
     /// The agent got the directive of the run.
     pub fn run_given(&self, run: i64) {
         self.reviews.request_given(&run_key(run));

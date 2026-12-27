@@ -33,10 +33,13 @@ impl ReviewedMemoriesBridge {
             && matches!(self.reach.recorded_name(&scope), Ok(Some(_)))
     }
 
-    /// The project or the team was deleted.
+    /// The project or the team was deleted. A failed read says no; the next
+    /// look asks again.
     #[must_use]
     pub fn is_gone(&self, scope: &ReviewedScope) -> bool {
-        matches!(self.reach.recorded_name(&memory_scope_of(scope)), Ok(None))
+        self.reach
+            .is_deleted(&memory_scope_of(scope))
+            .unwrap_or(false)
     }
 }
 

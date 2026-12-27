@@ -57,10 +57,14 @@ pub fn import_schedules<S: BuildHasher>(
     ScheduleBackupRows {
         schedules: records
             .iter()
-            .map(|record| {
-                let scope = record.reviewed_scope.as_ref();
-                let scope = scope.and_then(|scope| stored_scope(scope, ids));
-                ScheduleBackupRow {
+            .filter_map(|record| {
+                let reviewed = record.reviewed_scope.as_ref();
+                let scope = reviewed.and_then(|scope| stored_scope(scope, ids));
+                // A review without its memory stays out, as an entry does.
+                if reviewed.is_some() && scope.is_none() {
+                    return None;
+                }
+                Some(ScheduleBackupRow {
                     id: ScheduleId::generate().to_string(),
                     name: record.name.clone(),
                     // The office fixes the text of a review, which names the
@@ -73,7 +77,7 @@ pub fn import_schedules<S: BuildHasher>(
                     maker: stored_maker(&record.maker, ids, agent_names),
                     off_reason: Some(off_reason_of(record)),
                     reviewed_scope: scope.as_ref().map(reviewed_scope_of),
-                }
+                })
             })
             .collect(),
     }

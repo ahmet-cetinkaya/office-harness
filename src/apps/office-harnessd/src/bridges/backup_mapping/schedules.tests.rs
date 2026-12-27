@@ -224,6 +224,12 @@ fn a_stored_schedule_exports_and_imports_back_with_links_and_maker_name() {
 fn a_weekly_review_comes_back_off_with_the_new_id_of_its_team() {
     let mut review = record(Target::Agent(carried()), Maker::Person(true));
     review.reviewed_scope = Some(MemoryScope::Team("t1".to_owned()));
+    let unknown = import_schedules(
+        std::slice::from_ref(&review),
+        &import_ids(),
+        &HashMap::new(),
+    );
+    assert_eq!(unknown.schedules, []);
     let mut ids = import_ids();
     ids.teams.insert("t1".to_owned(), "new-team".to_owned());
 
