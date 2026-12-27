@@ -19,7 +19,7 @@ pub fn review_request_text(scope: &Scope) -> String {
          for entries that are wrong, out of date, or there twice. Propose better words with \
          memory.replace, an entry that is missing with memory.add and \"scope\": {named}, and the \
          removal of an entry with memory.propose_removal. Until you are done, each of your \
-         changes waits for the person. At the end, send a report of the kind done that says what \
+         changes to this memory waits for the person. At the end, send a report of the kind done that says what \
          you proposed."
     )
 }

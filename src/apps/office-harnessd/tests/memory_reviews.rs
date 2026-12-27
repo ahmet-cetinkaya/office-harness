@@ -291,7 +291,8 @@ async fn the_request_of_a_review_leads_to_every_entry() {
         let mut seeded = seed(&fixture.database(), place, &titles, "words");
         start_review(&mut fixture.client, &scope, &bea.id).await;
         let request = waiting(&mut fixture.client, &bea.id).await.remove(0);
-        let mut search = first_object_in(request["text"].as_str().expect("text"));
+        let text = request["text"].as_str().expect("text");
+        let mut search = first_object_in(text);
 
         let mut found = Vec::new();
         loop {
@@ -306,6 +307,16 @@ async fn the_request_of_a_review_leads_to_every_entry() {
         }
         seeded.sort();
         assert_eq!(found, seeded, "{scope}");
+        let (_, of_an_add) = text.split_once("memory.add").expect("the add");
+        let missing = entry_fields("Missing", &first_object_in(of_an_add));
+        let added = call(&bea.caller, "memory.add", &missing).await;
+        assert_eq!(added["result"]["status"], "waits_for_person", "{added}");
+        let list = ok(&mut fixture.client, "memory.list", json!({"scope": scope})).await;
+        let items = list["items"].as_array().expect("items");
+        assert!(
+            items.iter().any(|item| item["title"] == "Missing"),
+            "{list}"
+        );
         let review = open_review(&mut fixture.client, &scope).await["review_id"].clone();
         let end = json!({"review_id": review});
         ok(&mut fixture.client, "memory.review.end", end).await;
