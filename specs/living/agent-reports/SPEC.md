@@ -24,6 +24,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
+| 0015/FR-001, 0015/FR-003 | 0107 | Change 0015, Requirements |
 | 0015/FR-005 | 0020, 0059, 0098 | Change 0015, Requirements |
 
 Changes of other capabilities that this file names:
@@ -32,7 +33,7 @@ Changes of other capabilities that this file names:
 - 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0003, 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
-- 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
+- 0008, 0107: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0018, 0059: [Idle sleep](../idle-sleep/SPEC.md)
@@ -85,9 +86,9 @@ Directives go down the tree (0002), and a parent can read its descendants' state
 
 ### Requirements
 
-- **0015/FR-001** (US1, US2, US3): WHEN a running agent sends a report with a kind of `done`, `question`, `blocked`, or `info` and a text of 1 to 1,000 characters that is not blank, THE SYSTEM SHALL accept it; otherwise THE SYSTEM SHALL refuse it, tell the sender the reason, and record the refusal.
+- **0015/FR-001** (US1, US2, US3): WHEN a running agent sends a report with a kind of `done`, `question`, `blocked`, or `info` and a text of 1 to 1,000 characters that is not blank, and each document and each choice that it names keeps the rules of 0107/FR-002 and 0107/FR-007, THE SYSTEM SHALL accept it; otherwise THE SYSTEM SHALL refuse it, tell the sender the reason, and record the refusal. (modified by 0107)
 - **0015/FR-002** (US1, US2): THE SYSTEM SHALL send an accepted report to the sender's parent as the tree is at the moment of the report, or to the person when the sender has no parent or marks the report for the person, and SHALL NOT take any input that names another agent as the report's receiver.
-- **0015/FR-003** (US3): WHEN the system accepts a report, THE SYSTEM SHALL replace each control character (C0, DEL, C1, including line breaks), escape code, and bidirectional format character in the text with its visible form, and SHALL use only the visible form in the parent's terminal, in Needs you, and in the action record.
+- **0015/FR-003** (US3): WHEN the system accepts a report, THE SYSTEM SHALL replace each control character (C0, DEL, C1, including line breaks), escape code, and bidirectional format character in the text with its visible form, and SHALL use only the visible form in the parent's terminal, in Needs you, and in the action record; only in Needs you, a line break SHALL stay a line break: the list shows it as a space, and the detail (0107/FR-006) shows the lines as one block, marked as the text of the agent, so that no line can look like another item or like words of the office. (modified by 0107)
 - **0015/FR-004** (US1): WHEN a report goes to a parent, THE SYSTEM SHALL type the report heading and the report text into the parent's terminal as one line, in the parent's queue together with its directives, under the rules of 0012/FR-001 to 0012/FR-005 as they apply to a directive whose target is the parent, and SHALL answer the sender that the report was submitted, waits with its place in the queue, or was left unsubmitted.
 - **0015/FR-005** (US1): IF the sender's parent is not running and is neither asleep nor going to sleep (0059/FR-001, 0059/FR-002), THEN THE SYSTEM SHALL refuse a report to it, say that the parent is not running, and record the refusal; IF the agent that a waiting report was sent to is no longer above its sender in the tree, THEN THE SYSTEM SHALL withdraw it as 0012/FR-005 withdraws a directive whose target left the sender's subtree, EXCEPT a waiting report or end notice of a temp that the system ended, which stays in the queue. (modified by 0020, 0059, 0098)
 - **0015/FR-006** (US3): THE SYSTEM SHALL treat sending a report as an agent-made action under 0007: the office hold and an agent hold that covers the sender refuse it (0007/FR-002, 0007/FR-004), and a rate limit "reports sent by one agent", 5 per rolling 60 seconds by default, refuses a report beyond it (0007/FR-007), counts toward the automatic hold (0007/FR-008), and is changed by the user in the office settings like the other limits (0007/FR-009).
@@ -147,4 +148,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0015-upward-reports - 2026-11-23
 - 0055-answer-from-needs-you - 2026-12-16 - noted as the end of the A8 and Out of scope lines of 0015 only; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0015/FR-005; its own requirements are in [Organization view](../organization-view/SPEC.md)
+- 0107-needs-you-documents - 2026-12-27 - modified 0015/FR-001 and 0015/FR-003; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

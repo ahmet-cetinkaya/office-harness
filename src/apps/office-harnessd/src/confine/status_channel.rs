@@ -14,6 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const POLL: Duration = Duration::from_millis(20);
+/// How often the server looks for a status that did not come in time.
+const LATE_POLL: Duration = Duration::from_millis(250);
 /// A status is one short word; more is not a status.
 const LONGEST_STATUS: u64 = 64;
 const BIND_ATTEMPTS: u32 = 3;
@@ -112,19 +114,39 @@ impl StatusListener {
         &self.address
     }
 
-    /// The status that `sender` sent within `wait`, or an empty text. A
-    /// connection of any other process is dropped unread.
+    /// The status of `sender`, which has to connect within `wait`, or an empty
+    /// text. A connection of any other process is dropped unread. The one of
+    /// `sender` is read with a wait of its own: dropped too early, it would
+    /// lose the only true answer.
     #[must_use]
     pub fn receive(&self, sender: u32, wait: Duration) -> String {
         let deadline = Instant::now() + wait;
+        self.accept_from(sender, POLL, || Instant::now() < deadline)
+            .map_or_else(String::new, read_status)
+    }
+
+    /// The status that `sender` sent late, or an empty text once `sender_runs`
+    /// says no.
+    #[must_use]
+    pub fn receive_late(&self, sender: u32, sender_runs: impl Fn() -> bool) -> String {
+        self.accept_from(sender, LATE_POLL, sender_runs)
+            .map_or_else(String::new, read_status)
+    }
+
+    fn accept_from(
+        &self,
+        sender: u32,
+        poll: Duration,
+        goes_on: impl Fn() -> bool,
+    ) -> Option<UnixStream> {
         loop {
             match self.listener.accept() {
-                Ok((stream, _)) if peer_process(&stream) == Some(sender) => {
-                    return read_status(stream, deadline);
-                }
+                Ok((stream, _)) if peer_process(&stream) == Some(sender) => return Some(stream),
                 Ok(_) => {}
-                Err(_) if Instant::now() >= deadline => return String::new(),
-                Err(_) => thread::sleep(POLL),
+                Err(_) => thread::sleep(poll),
+            }
+            if !goes_on() {
+                return None;
             }
         }
     }
@@ -210,10 +232,9 @@ fn peer_process(_stream: &UnixStream) -> Option<u32> {
     None
 }
 
-fn read_status(stream: UnixStream, deadline: Instant) -> String {
-    let remaining = deadline.saturating_duration_since(Instant::now());
+fn read_status(stream: UnixStream) -> String {
     if stream.set_nonblocking(false).is_err()
-        || stream.set_read_timeout(Some(remaining.max(POLL))).is_err()
+        || stream.set_read_timeout(Some(SERVER_READ_WAIT)).is_err()
     {
         return String::new();
     }

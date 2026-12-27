@@ -460,7 +460,7 @@ mod runs {
             self.0.lock().expect("lock").push("asks");
         }
 
-        fn waits_without_ask(&self, _agent_id: AgentId) {
+        fn waits_without_ask(&self, _agent_id: AgentId, _turn_end: Option<&'static str>) {
             self.0.lock().expect("lock").push("waits without ask");
         }
     }

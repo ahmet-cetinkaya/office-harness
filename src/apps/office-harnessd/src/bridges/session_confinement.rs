@@ -6,7 +6,7 @@
 //! private files are in the private folder; the shim says on the status
 //! channel whether the session is hidden, and only the session's own first
 //! process can say it. A session that is not hidden gets one entry in the
-//! action record, with the cause.
+//! action record, with the cause, and a second one when the cause comes late.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -154,6 +154,26 @@ pub enum ProtectionState {
     NoSession(Option<NotHiddenReason>),
     /// Every running session is hidden from agent file reads.
     HiddenFileReads,
+}
+
+/// The channel of a shim that said nothing in time and may still do so.
+#[cfg_attr(
+    not(unix),
+    allow(dead_code, reason = "only a Unix system starts the shim")
+)]
+#[derive(Debug)]
+struct LateStatus {
+    #[cfg(unix)]
+    listener: StatusListener,
+    pid_file: PathBuf,
+}
+
+/// The terminal process of one session start, and what its command does.
+#[derive(Debug, Clone, Copy)]
+struct StartedSession {
+    agent_id: AgentId,
+    root: Option<u32>,
+    works_outside_session: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -423,7 +443,7 @@ impl SessionConfinement {
     /// Learns, without holding up the start or the requests behind it, what
     /// the started session got; keeps it and records a session that is not
     /// hidden. A session is hidden only when its own first process said
-    /// `started` (N2).
+    /// `started` (N2). A status that comes late corrects what was kept.
     pub fn started(
         self: &Arc<Self>,
         agent_id: AgentId,
@@ -431,18 +451,22 @@ impl SessionConfinement {
         works_outside_session: bool,
     ) {
         let root = self.runtime.process_id(agent_id);
+        let session = StartedSession {
+            agent_id,
+            root,
+            works_outside_session,
+        };
         let confinement = Arc::clone(self);
         let spawned = thread::Builder::new()
             .name("session-confinement".to_owned())
             .spawn(move || {
-                let (protection, late_pid_file) = protection_of(launch.outcome, root);
-                // A session that is hidden itself ends as one, whatever the
-                // office may claim for it.
-                if protection == Protection::Hidden {
-                    confinement.runtime.ask_child_alone_to_end(agent_id);
+                let (protection, late_status) = protection_of(launch.outcome, root);
+                let claimed = confinement.settle_end_and_claim(session, protection);
+                let late_pid_file = late_status.as_ref().map(|late| late.pid_file.clone());
+                confinement.keep(agent_id, session.root, claimed, late_pid_file);
+                if let Some(late_status) = late_status {
+                    confinement.follow_late_status(session, late_status);
                 }
-                let claimed = claimed_protection(protection, works_outside_session);
-                confinement.keep(agent_id, root, claimed, late_pid_file);
             });
         if let Err(error) = spawned {
             self.log.error(&format!(
@@ -455,6 +479,62 @@ impl SessionConfinement {
                 None,
             );
         }
+    }
+
+    /// What the office claims for a session that got `protection`. A session
+    /// that is hidden itself ends as one, whatever the office may claim for it.
+    fn settle_end_and_claim(&self, session: StartedSession, protection: Protection) -> Protection {
+        if protection == Protection::Hidden {
+            self.runtime.ask_child_alone_to_end(session.agent_id);
+        }
+        claimed_protection(protection, session.works_outside_session)
+    }
+
+    /// Waits for the status as long as the session runs, and corrects what
+    /// was kept without it.
+    #[cfg(unix)]
+    fn follow_late_status(&self, session: StartedSession, late: LateStatus) {
+        let Some(root) = session.root else {
+            return;
+        };
+        let runs = || self.runs(session.agent_id, session.root);
+        let status = late.listener.receive_late(root, runs);
+        // The agent can have another session by now.
+        if status.is_empty() || !runs() {
+            return;
+        }
+        let _ = fs::remove_file(late.pid_file);
+        let claimed = self.settle_end_and_claim(session, protection_from(&status));
+        self.correct(session, &claimed);
+    }
+
+    #[cfg(not(unix))]
+    fn follow_late_status(&self, _: StartedSession, _: LateStatus) {}
+
+    #[cfg(unix)]
+    fn correct(&self, session: StartedSession, protection: &Protection) {
+        {
+            let mut sessions = self.locked();
+            let Some(kept) = sessions
+                .get_mut(&session.agent_id)
+                .filter(|kept| kept.root == session.root)
+            else {
+                return;
+            };
+            kept.protection = protection.clone();
+            kept.late_pid_file = None;
+        }
+        if let Protection::NotHidden(reason) = protection {
+            self.record_not_hidden(session.agent_id, reason);
+        }
+        self.publish_protection();
+    }
+
+    /// True while the session whose terminal process is `root` runs.
+    fn runs(&self, agent_id: AgentId, root: Option<u32>) -> bool {
+        root.is_some()
+            && self.runtime.is_running(agent_id)
+            && self.runtime.process_id(agent_id) == root
     }
 
     fn keep(
@@ -539,9 +619,7 @@ impl SessionConfinement {
     pub fn running(&self) -> Vec<(AgentId, Protection)> {
         let mut sessions = self.locked();
         sessions.retain(|agent_id, session| {
-            let still_runs = session.root.is_some()
-                && self.runtime.is_running(*agent_id)
-                && self.runtime.process_id(*agent_id) == session.root;
+            let still_runs = self.runs(*agent_id, session.root);
             if !still_runs && let Some(pid_file) = &session.late_pid_file {
                 let _ = fs::remove_file(pid_file);
             }
@@ -770,13 +848,14 @@ fn without_shim(program: &str, arguments: Vec<String>, reason: NotHiddenReason) 
     not(unix),
     allow(unused_variables, reason = "only a Unix shim reports")
 )]
-fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> (Protection, Option<PathBuf>) {
+fn protection_of(outcome: LaunchOutcome, root: Option<u32>) -> (Protection, Option<LateStatus>) {
     match outcome {
         #[cfg(unix)]
         LaunchOutcome::Shim { listener, pid_file } => {
             let status = root.map_or_else(String::new, |root| listener.receive(root, STATUS_WAIT));
-            let late_pid_file = remove_unless_status_missing(&status, pid_file);
-            (protection_from(&status), late_pid_file)
+            let late_status = remove_unless_status_missing(&status, pid_file)
+                .map(|pid_file| LateStatus { listener, pid_file });
+            (protection_from(&status), late_status)
         }
         LaunchOutcome::NotHidden(reason) => (Protection::NotHidden(reason), None),
     }

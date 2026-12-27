@@ -132,6 +132,9 @@ impl HookStatusBridge {
         match work {
             HookWork::Report(report) => self.apply_report(&report),
             HookWork::InputEndsAsk(agent_id) => {
+                // Its item stays at the ask when no turn is open: the CLI can
+                // work on what the person just allowed, and a plain wait would
+                // let the agent sleep (0112).
                 if let Some(event) = self.hooks.input_ends_ask(agent_id) {
                     let _ = self.change(agent_id, event, None);
                 }
@@ -203,11 +206,16 @@ impl HookStatusBridge {
         if changed {
             return;
         }
-        match (outcome.ask_opened, had_screen_ask) {
-            (true, false) => self.notifications.record_permission_ask(agent_id),
-            (false, true) => self.screen_asks.notices.waits_without_ask(agent_id),
-            // The screen told of this ask first, so the person knows it.
-            (true, true) | (false, false) => {}
+        // The screen told of an ask of its own first, so the person knows it.
+        if outcome.ask_opened && !had_screen_ask {
+            self.notifications.record_permission_ask(agent_id);
+        }
+        let ends_screen_ask = had_screen_ask && !outcome.ask_opened;
+        if ends_screen_ask || outcome.ask_ended_with_turn {
+            let turn_end = outcome.detail.filter(|_| !had_screen_ask);
+            self.screen_asks
+                .notices
+                .waits_without_ask(agent_id, turn_end);
         }
     }
 
