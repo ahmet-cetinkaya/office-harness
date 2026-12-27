@@ -22,7 +22,8 @@ An agent asks for permission on its screen, the person answers, and the agent wa
 ### MODIFIED
 
 - **0018/FR-002 (b):** "an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, a kept leftover, or a permission ask (0024)" becomes "an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, or a kept leftover, an item whose latest event is a permission ask (0024)". The rest of the requirement stays.
-- **0022 Terms, Waiting item:** becomes "An item in Needs you that recorded only changes to `waiting for input`, and permission asks that a later change to `waiting for input` followed, since it was added and that holds no report for the person."
+- **0022 Terms, Waiting item:** becomes "An item in Needs you whose events since it was added are only waits for input and permission asks, whose latest event is a wait for input, and that holds no report for the person. A wait for input is a change to `waiting for input`, or the event that an item gets when its screen ask ended and the agent still waits (0093/FR-002)."
+- **0022 Key entities, Item:** the attribute "whether it recorded any event other than a change to `waiting for input`" becomes "whether it recorded any event other than a wait for input or a permission ask". "Whether it is a waiting item follows from this attribute and its report" becomes "Whether it is a waiting item follows from this attribute, its latest event, and its report". The rest of the row stays.
 
 ### PRESERVED
 
@@ -54,5 +55,6 @@ none: no text and no control changes.
 
 ## Out of scope
 
+- An exact session whose turn stops while its permission ask is open: its item stays at `asks permission` and keeps the agent awake, as before.
 - What the office takes as a question (0093), and when an ask ends.
 - The status that shows after an ask.
