@@ -266,13 +266,50 @@ async fn an_ask_in_a_session_that_already_waits_still_brings_its_item() {
     office.serving.stop().await;
 }
 
+/// 0024/FR-013: the ask is over and the agent waits on, so its item says how
+/// the turn ended, and the person hears nothing new.
+#[tokio::test]
+async fn a_turn_that_ends_with_its_ask_open_leaves_an_item_that_says_so() {
+    let (office, mut client, agent, poster) = open_agent(WAITING_CLI).await;
+    for (report, detail) in [("Stop", "turn_stopped"), ("StopFailure", "turn_failed")] {
+        client.dismiss_needs_you(&agent).await;
+        poster.report("UserPromptSubmit", "").await;
+        wait_for_status_within(&mut client, &agent, "working", REPORT_LIMIT).await;
+        poster.report("PermissionRequest", "").await;
+        let ask = wait_for_item_of_kind(&mut client, "permission_asked", None).await;
+        let waits = notifications_of(&mut client, "waiting_for_input").await;
+
+        poster.report(report, "").await;
+
+        let item = wait_for_item_of_kind(&mut client, "waiting_for_input", Some(detail)).await;
+        assert_eq!(item["first_event_at"], ask["first_event_at"]);
+        let waits_after = notifications_of(&mut client, "waiting_for_input").await;
+        assert_eq!(waits_after, waits);
+    }
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_input_that_ends_an_ask_without_a_turn_leaves_a_plain_wait() {
+    let (office, mut client, agent, poster) = open_agent(WAITING_CLI).await;
+    poster.report("UserPromptSubmit", "").await;
+    poster.report("Stop", "").await;
+    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
+    poster.report("PermissionRequest", "").await;
+    wait_for_item_of_kind(&mut client, "permission_asked", None).await;
+
+    type_line(&mut client, &agent).await;
+
+    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
+    office.serving.stop().await;
+}
+
 /// One minute of the idle setting; 5 minutes pass in half a second.
 const MINUTE: Duration = Duration::from_millis(100);
 const IDLE_MINUTES: u32 = 5;
 const AWAKE_WATCH: Duration = Duration::from_millis(1_500);
 
-#[tokio::test]
-async fn an_open_ask_keeps_an_idle_agent_awake_even_after_its_item_is_dismissed() {
+async fn open_agent_that_may_sleep() -> (Office, Client, String, HookPoster) {
     let office = Office::open_with_options_and_quiet_period(
         FakeClis::new(),
         ServerOptions {
@@ -289,6 +326,12 @@ async fn an_open_ask_keeps_an_idle_agent_awake_even_after_its_item_is_dismissed(
     client.start(&agent).await;
     client.wait_for_status(&agent, "waiting_for_input").await;
     let poster = HookPoster::for_agent(&office, &agent);
+    (office, client, agent, poster)
+}
+
+#[tokio::test]
+async fn an_open_ask_keeps_an_idle_agent_awake_even_after_its_item_is_dismissed() {
+    let (office, mut client, agent, poster) = open_agent_that_may_sleep().await;
     poster.report("UserPromptSubmit", "").await;
     poster.report("PermissionRequest", "").await;
     wait_for_item_of_kind(&mut client, "permission_asked", None).await;
@@ -303,6 +346,26 @@ async fn an_open_ask_keeps_an_idle_agent_awake_even_after_its_item_is_dismissed(
     // The ask ends with the turn: the agent may sleep one idle time later.
     poster.report("Stop", "").await;
     client.wait_for_status(&agent, "asleep").await;
+    office.serving.stop().await;
+}
+
+/// 0112: an ask that ended with its turn keeps nobody awake.
+#[tokio::test]
+async fn an_agent_whose_turn_ended_with_its_ask_open_sleeps_and_keeps_its_item() {
+    let (office, mut client, agent, poster) = open_agent_that_may_sleep().await;
+    poster.report("UserPromptSubmit", "").await;
+    poster.report("PermissionRequest", "").await;
+    wait_for_item_of_kind(&mut client, "permission_asked", None).await;
+    client
+        .set_setting("idle_sleep_minutes", &IDLE_MINUTES.to_string())
+        .await;
+    tokio::time::sleep(AWAKE_WATCH).await;
+    assert_eq!(client.status_of(&agent).await, "waiting_for_input");
+
+    poster.report("Stop", "").await;
+
+    client.wait_for_status(&agent, "asleep").await;
+    assert_eq!(items(&mut client).await.len(), 1);
     office.serving.stop().await;
 }
 

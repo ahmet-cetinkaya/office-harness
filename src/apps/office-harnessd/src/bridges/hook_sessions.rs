@@ -109,6 +109,8 @@ pub struct ReportOutcome {
     pub detail: Option<&'static str>,
     /// The report opened a permission ask.
     pub ask_opened: bool,
+    /// The report ended an open ask.
+    pub ask_ended: bool,
 }
 
 /// What the question on the screen did to the ask of a session whose status
@@ -877,6 +879,7 @@ impl HookSessions {
             },
             detail: waiting_detail(kind, state.works()),
             ask_opened: state.ask_open,
+            ask_ended: before.ask_open && !state.ask_open,
         };
         let after = state.clone();
         Some((outcome, before, after))

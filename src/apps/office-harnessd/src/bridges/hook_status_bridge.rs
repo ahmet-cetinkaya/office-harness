@@ -13,7 +13,7 @@ use terminal_domain::events::ProgramState;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use super::agent_status_bridge::StatusOrder;
-use super::hook_sessions::{HookSessions, ReportOutcome, SUBMIT_GRACE};
+use super::hook_sessions::{DETAIL_TURN_STOPPED, HookSessions, ReportOutcome, SUBMIT_GRACE};
 use super::notification_bridge::NotificationBridge;
 use super::screen_asks::ScreenAsks;
 use super::task_session_names::TaskNameChecks;
@@ -133,7 +133,7 @@ impl HookStatusBridge {
             HookWork::Report(report) => self.apply_report(&report),
             HookWork::InputEndsAsk(agent_id) => {
                 if let Some(event) = self.hooks.input_ends_ask(agent_id) {
-                    let _ = self.change(agent_id, event, None);
+                    self.apply_input_after_ask(agent_id, event);
                 }
             }
             HookWork::SubmitDeadline {
@@ -141,6 +141,17 @@ impl HookStatusBridge {
                 run,
                 submitted_at,
             } => self.apply_submit_deadline(agent, run, submitted_at),
+        }
+    }
+
+    /// The status after a person's input ended the ask. An agent with no open
+    /// turn waits on, so only its item changes.
+    fn apply_input_after_ask(&self, agent_id: AgentId, event: StatusEvent) {
+        let changed = self.change(agent_id, event, None);
+        if !changed && event == StatusEvent::QuietPeriodElapsed {
+            self.screen_asks
+                .notices
+                .waits_without_ask(agent_id, Some(DETAIL_TURN_STOPPED));
         }
     }
 
@@ -203,11 +214,15 @@ impl HookStatusBridge {
         if changed {
             return;
         }
-        match (outcome.ask_opened, had_screen_ask) {
-            (true, false) => self.notifications.record_permission_ask(agent_id),
-            (false, true) => self.screen_asks.notices.waits_without_ask(agent_id),
-            // The screen told of this ask first, so the person knows it.
-            (true, true) | (false, false) => {}
+        // The screen told of an ask of its own first, so the person knows it.
+        if outcome.ask_opened && !had_screen_ask {
+            self.notifications.record_permission_ask(agent_id);
+        }
+        if outcome.ask_ended {
+            let turn_end = outcome.detail.filter(|_| !had_screen_ask);
+            self.screen_asks
+                .notices
+                .waits_without_ask(agent_id, turn_end);
         }
     }
 
