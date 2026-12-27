@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-27
 shape: small
 capability: idle-sleep
 ---
