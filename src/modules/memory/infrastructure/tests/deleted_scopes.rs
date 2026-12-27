@@ -86,7 +86,7 @@ fn a_question_keeps_agents_out_for_five_minutes_and_never_the_person() {
     let (web, ops) = (Scope::team("web"), Scope::team("ops"));
     let question = memory.deletes.ask(vec![web.clone()]).expect("question");
     assert_eq!(question.entry_count, 0);
-    *passed.lock().expect("stopwatch") = QUESTION_LIMIT - Duration::from_millis(1);
+    *passed.lock().expect("stopwatch") = Duration::from_secs(299);
     // The clock of the computer went back a day, which changes nothing.
     let day_before = -24 * 60 * 60 * 1_000;
     assert_eq!(memory.add(&web, "a", AuthorKind::Agent, day_before), CLOSED);
