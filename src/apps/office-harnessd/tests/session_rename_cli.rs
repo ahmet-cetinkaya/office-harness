@@ -23,6 +23,7 @@ use support::hook_client::HookPoster;
 use support::office_client::{Client, Office, wait_for};
 use support::secret_agents::{Caller, call, save};
 use support::session_runs::runs_of;
+use tokio::task::JoinHandle;
 
 const RENAME: &str = "session.rename";
 const SWITCH: &str = "agents_change_structure";
@@ -73,7 +74,8 @@ const CLAUDE: NamedCli = NamedCli {
 /// the screen over the input line as `claude` does, keeps each sent line in
 /// `<records>/sent`, and stores a name as the real one does. The file
 /// `<records>/blind` keeps it from drawing, and `<records>/plain` from turning
-/// its paste mode on. `<records>/line` holds the line that is not sent.
+/// its paste mode on. With `<records>/forgetful` it stores no name.
+/// `<records>/line` holds the line that is not sent.
 fn cli_with_input_line(cli: &NamedCli, records: &Path) -> String {
     const SCRIPT: &str = r#"
 id=''; previous=''
@@ -94,7 +96,7 @@ while IFS= read -r -n1 key; do
       [ -e "$records/blind" ] || printf "\r\033[J> %s\r\n\r\n" "$line"
       case "$line" in "COMMAND"*)
         name="${line#COMMAND}"; name="${name% }"; name="${name//\\/\\\\}"; name="${name//\"/\\\"}"
-        printf "STORED_NAME\n" "$name" >> "$file";;
+        [ -e "$records/forgetful" ] || printf "STORED_NAME\n" "$name" >> "$file";;
       esac
       line="";;
     "$(printf "\177")") line="${line%?}";;
@@ -244,6 +246,24 @@ impl InputLineOffice {
 
     async fn wait_for_arrival(&mut self, arrival: &str) {
         wait_for_arrival(&mut self.client, &self.member, arrival).await;
+    }
+
+    /// Renames in another window, so that this one can act before the answer.
+    async fn renames_elsewhere(&self, name: &'static str) -> JoinHandle<Value> {
+        let mut window = self.office.client().await;
+        let member = self.member.clone();
+        tokio::spawn(async move { renamed(&mut window, &member, json!(name)).await })
+    }
+
+    async fn withdraws_the_waiting_command(&mut self) {
+        let entry = self.waiting_entries().await.remove(0);
+        let fields = json!({
+            "agent_id": self.member,
+            "entry_id": entry["entry_id"],
+            "version": entry["version"],
+        });
+        let withdrawn = self.client.ask("directive.waiting.withdraw", fields).await;
+        assert_eq!(withdrawn["ok"], true, "{withdrawn}");
     }
 
     /// What the office answers to a prompt report of the member.
@@ -617,19 +637,49 @@ async fn a_withdrawn_command_leaves_the_name_to_the_next_continue() {
     let mut claude = InputLineOffice::open_with(&CLAUDE, &[]).await;
     claude.types("YQ==").await;
     claude.person_renames(NAME).await;
-    let entry = claude.waiting_entries().await.remove(0);
 
-    let fields = json!({
-        "agent_id": claude.member,
-        "entry_id": entry["entry_id"],
-        "version": entry["version"],
-    });
-    let withdrawn = claude
-        .client
-        .ask("directive.waiting.withdraw", fields)
-        .await;
+    claude.withdraws_the_waiting_command().await;
 
-    assert_eq!(withdrawn["ok"], true, "{withdrawn}");
+    assert_eq!(claude.arrival().await, "at_next_continue");
+    assert_eq!(claude.title_of_prompt().await, Value::Null);
+    claude.office.serving.stop().await;
+}
+
+/// The line text `when_free` holds from the rename until the office knows that
+/// the command gave no name.
+#[tokio::test]
+async fn the_line_tells_no_wrong_arrival_while_the_command_is_typed_and_read_back() {
+    let mut claude = InputLineOffice::open_with(&CLAUDE, &["forgetful"]).await;
+    let rename = claude.renames_elsewhere(NAME).await;
+    claude.wait_for_sent(&format!("/rename {NAME} ")).await;
+
+    let mut told = Vec::new();
+    while !rename.is_finished() {
+        told.push(claude.arrival().await);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    told.dedup();
+    assert_eq!(told.first(), Some(&json!("when_free")), "{told:?}");
+    assert!(!told.contains(&json!("at_next_continue")), "{told:?}");
+    claude.wait_for_arrival("with_next_message").await;
+    claude.office.serving.stop().await;
+}
+
+/// 0109/SC-004: the end of an older command brings back no name whose own
+/// command the person withdraws.
+#[tokio::test]
+async fn a_withdrawn_second_rename_stays_out_after_the_first_one_failed() {
+    let mut claude = InputLineOffice::open_with(&CLAUDE, &["forgetful"]).await;
+    let first = claude.renames_elsewhere("First name").await;
+    claude.wait_for_sent("/rename First name ").await;
+    claude.types("YQ==").await;
+    let second = claude.person_renames(NAME).await;
+    assert_eq!(second["cli"], "waiting", "{second}");
+    first.await.expect("the first rename");
+
+    claude.withdraws_the_waiting_command().await;
+
     assert_eq!(claude.arrival().await, "at_next_continue");
     assert_eq!(claude.title_of_prompt().await, Value::Null);
     claude.office.serving.stop().await;

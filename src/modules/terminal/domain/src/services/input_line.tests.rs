@@ -136,6 +136,22 @@ fn a_command_that_wraps_under_a_border_shows() {
 }
 
 #[test]
+fn a_wrapped_name_with_box_lines_shows_whole() {
+    let command = "/rename Fix the login of ── the ── office today";
+    let typed = screen(
+        &[
+            "───────────────────────",
+            "❯ /rename Fix the login",
+            "  of ── the ── office",
+            "  today",
+            "───────────────────────",
+        ],
+        3,
+    );
+    assert_eq!(times_command_shows(&typed, command), 1);
+}
+
+#[test]
 fn an_empty_command_never_shows() {
     assert_eq!(times_command_shows(&screen(&["› "], 0), " "), 0);
 }

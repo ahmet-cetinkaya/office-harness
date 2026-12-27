@@ -28,6 +28,7 @@ use hierarchy_application::common::ports::{NameCommandEnd, NameCommands, NameTyp
 use hierarchy_domain::Role;
 use kernel::{Actor, AgentId};
 
+use super::commands_on_the_way::CommandsOnTheWay;
 use super::name_command_steps::NameCommandSteps;
 use super::name_command_writer::{NameCommandWriter, NamePaste, PASTE_MODE_OFF};
 use super::prompt_titles::PromptTitles;
@@ -74,7 +75,7 @@ impl NameInCli {
 /// When the CLI gets a name that it does not show yet (0109).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameArrival {
-    /// The name command waits in the directive queue.
+    /// The name command waits in the directive queue, or is on its way.
     WhenFree,
     /// The answer to the next prompt report carries it.
     WithNextMessage,
@@ -119,6 +120,7 @@ pub struct SessionNameGiver {
     parts: Arc<NameGiverParts>,
     titles: PromptTitles,
     steps: NameCommandSteps,
+    on_the_way: CommandsOnTheWay,
     /// The queue holds the giver, so the link back is weak.
     queue: Arc<OnceLock<Weak<SendDirectiveHandler>>>,
 }
@@ -137,6 +139,7 @@ impl SessionNameGiver {
             parts: Arc::new(parts),
             titles: PromptTitles::default(),
             steps: NameCommandSteps::default(),
+            on_the_way: CommandsOnTheWay::default(),
             queue: Arc::default(),
         }
     }
@@ -161,6 +164,9 @@ impl SessionNameGiver {
         if let Some(task_session_id) = run.task_session_id {
             self.parts.name_checks.forget(agent_id, task_session_id);
         }
+        // In this order: the end of an older command can still write a title
+        // until the command counts as overtaken.
+        self.on_the_way.renamed(agent_id);
         self.titles.forget(agent_id);
         let stored = self.stored_name(run.id)?;
         let is_cleared = actor == Actor::User && !stored.is_named_by_person;
@@ -205,7 +211,7 @@ impl SessionNameGiver {
         let is_queued = self
             .queue()
             .is_some_and(|queue| queue.has_waiting_rename(agent_id, session));
-        if is_queued {
+        if is_queued || (run.is_running() && self.on_the_way.has(agent_id, session)) {
             return Some(NameArrival::WhenFree);
         }
         // A name can still wait for a prompt report of a run that ended.
@@ -236,6 +242,20 @@ impl SessionNameGiver {
         }
         self.wait_for_prompt(agent_id, run_id, actor)
             .unwrap_or(NameInCli::OfficeOnly(reason))
+    }
+
+    /// As `without_command`, for the queued command `entry`. A command that a
+    /// later rename overtook leaves the name to that rename.
+    fn without_queued_command(
+        &self,
+        entry: &WaitingDirective,
+        run_id: SessionId,
+        reason: String,
+    ) -> NameInCli {
+        let state = self.on_the_way.while_latest(entry, || {
+            self.without_command(entry.target, run_id, actor_of(entry.sender), reason)
+        });
+        state.unwrap_or(NameInCli::Waiting)
     }
 
     fn wait_for_prompt(
@@ -462,7 +482,8 @@ impl SessionNameGiver {
             return Ok(self.settle(&named, &name, actor, read));
         };
         // Before the record: a client reads the sessions again on it.
-        let state = self.without_command(entry.target, run.id, actor, reason.clone());
+        let state = self.without_queued_command(entry, run.id, reason.clone());
+        self.on_the_way.ended(entry);
         let _ = self.settle(&named, &name, actor, read);
         Ok(state)
     }
@@ -514,6 +535,7 @@ impl NameCommands for SessionNameGiver {
     }
 
     fn type_command(&self, entry: &WaitingDirective) -> Result<NameTyping, String> {
+        self.on_the_way.typing_began(entry);
         self.steps.typing_began(entry.entry_id);
         let typing = self.type_line(entry.target, entry.sender == Sender::Person)?;
         if typing == NameTyping::LineInUse {
@@ -527,13 +549,12 @@ impl NameCommands for SessionNameGiver {
             NameCommandEnd::Submitted => None,
             NameCommandEnd::Withdrawn(reason) => Some(NameInCli::OfficeOnly(reason)),
             NameCommandEnd::NotGiven(reason) => Some(match self.run_of(entry) {
-                Ok(run) => {
-                    self.without_command(entry.target, run.id, actor_of(entry.sender), reason)
-                }
+                Ok(run) => self.without_queued_command(entry, run.id, reason),
                 Err(_) => NameInCli::OfficeOnly(reason),
             }),
         };
         if let Some(state) = not_sent {
+            self.on_the_way.ended(entry);
             return self.steps.ended(entry.entry_id, state);
         }
         let (giver, entry) = (self.clone(), entry.clone());
@@ -543,6 +564,7 @@ impl NameCommands for SessionNameGiver {
             let state = giver
                 .settle_sent_command(&entry)
                 .unwrap_or_else(NameInCli::OfficeOnly);
+            giver.on_the_way.ended(&entry);
             giver.steps.ended(entry.entry_id, state);
         });
     }
@@ -566,6 +588,9 @@ impl ContinueNames for SessionNameGiver {
                 return;
             };
             let read = giver.read_back(&named, &name);
+            if giver.name_to_give(run_id).as_ref() != Some(&name) {
+                return;
+            }
             let is_answered_later = read.is_err()
                 && matches!(
                     giver.rename_way(&named.agent),

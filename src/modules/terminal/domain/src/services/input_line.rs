@@ -14,8 +14,14 @@ const TEXT_END_CHARS: usize = 24;
 /// for a name command that wraps in a narrow terminal.
 const COMMAND_ROWS_ABOVE_CURSOR: usize = 7;
 
-/// Two of these side by side are the border of an input box.
+/// A border of an input box begins with two of these side by side.
 const BORDER: &str = "\u{2500}\u{2500}";
+
+/// What a border ends with, also one that holds a title.
+const BORDER_END: char = '\u{2500}';
+
+/// What may stand at both ends of a border.
+const CORNERS: [char; 8] = ['╭', '╮', '╰', '╯', '┌', '┐', '└', '┘'];
 
 /// The word inside a CLI's short stand-in for a long paste, such as
 /// `[Pasted text #1]`.
@@ -58,9 +64,17 @@ fn rows_of_the_line(rows: &[String]) -> &[String] {
     };
     let start = above
         .iter()
-        .rposition(|row| row.trim().is_empty() || row.contains(BORDER))
+        .rposition(|row| row.trim().is_empty() || is_border(row))
         .map_or(0, |end_of_other_output| end_of_other_output + 1);
     &rows[start..]
+}
+
+/// A wrapped row of a name can hold box lines too, so only a row that has them
+/// at both ends is a border. No CLI with a name command was seen to draw a single line
+/// between a corner and a title.
+fn is_border(row: &str) -> bool {
+    let line = row.trim().trim_matches(CORNERS);
+    line.starts_with(BORDER) && line.ends_with(BORDER_END)
 }
 
 fn input_line(screen: &ScreenView) -> String {
