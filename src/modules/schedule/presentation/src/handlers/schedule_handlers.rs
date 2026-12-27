@@ -8,16 +8,16 @@ use schedule_application::common::interfaces::RunNow;
 use schedule_application::common::models::Requester;
 use schedule_application::services::{SaveInput, ScheduleService};
 use schedule_domain::{
-    DEFAULT_OWN_WORKTREE, FieldError, OffReason, PARENT_FIELD, Repeat, Rule, TARGET_FIELD, Target,
-    TempTemplate, normalize_name, validate_name_and_text,
+    DEFAULT_OWN_WORKTREE, FieldError, OffReason, PARENT_FIELD, Repeat, Rule, Schedule,
+    TARGET_FIELD, Target, TempTemplate, normalize_name, validate_name_and_text,
 };
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
 use super::handler_error::HandlerError;
 use crate::contracts::{
-    DELETE, DeleteFields, HISTORY, LIST, RUN_NOW, ReadError, SAVE, SWITCH, SaveFields,
-    ScheduleIdFields, SwitchFields, read_repeat,
+    AGENT_ID, DELETE, DeleteFields, HISTORY, LIST, RUN_NOW, ReadError, SAVE, SWITCH, SaveFields,
+    ScheduleIdFields, SwitchFields, WeeklyReviewFields, read_repeat,
 };
 use crate::mappings::{
     TARGET_KIND_AGENT, TARGET_KIND_NEW_TEMP, change_json, run_json, schedule_changed_event,
@@ -88,28 +88,13 @@ impl ScheduleHandlers {
     /// that exists; the person may leave the version out.
     #[must_use]
     pub fn handle_as(&self, request: &Request, requester: &Requester) -> Handled {
-        let id = request.id;
-        match self.route(request, requester) {
-            Ok(success) => Handled {
-                response: Response::success(id, success.result),
-                events: success.events,
-                error_fields: None,
-                disk_failure: None,
-                kept: success.kept,
-            },
-            Err(error) => Handled {
-                response: Response::failure_with_fields(
-                    id,
-                    error.code,
-                    error.message,
-                    error.fields.clone(),
-                ),
-                events: Vec::new(),
-                error_fields: error.fields,
-                disk_failure: error.disk_failure,
-                kept: false,
-            },
-        }
+        handled(request.id, self.route(request, requester))
+    }
+
+    /// Answers `memory.weekly_review.set` of the person.
+    #[must_use]
+    pub fn handle_review(&self, request: &Request) -> Handled {
+        handled(request.id, self.set_review(request))
     }
 
     fn route(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
@@ -126,10 +111,43 @@ impl ScheduleHandlers {
         }
     }
 
+    fn json_of(&self, schedule: &Schedule) -> Value {
+        schedule_json(schedule, self.service.reviewed_name(schedule).as_deref())
+    }
+
+    fn changed_event(&self, schedule: &Schedule) -> Event {
+        schedule_changed_event(schedule, self.service.reviewed_name(schedule).as_deref())
+    }
+
+    /// Sets the weekly review of a memory for the person (0101/FR-010): an
+    /// agent with a time makes or changes its schedule, and off deletes it.
+    /// The caller holds the lock of the schedules and knows the scope.
+    fn set_review(&self, request: &Request) -> Result<Success, HandlerError> {
+        let fields = WeeklyReviewFields::read(&request.fields)?;
+        let Some(setting) = fields.setting else {
+            return match self.service.review_of(&fields.scope)? {
+                Some(schedule) => {
+                    self.service.delete(&Requester::Person, None, schedule.id)?;
+                    Ok(Success::with_event(
+                        json!({}),
+                        schedule_removed_event(schedule.id),
+                    ))
+                }
+                None => Ok(Success::read(json!({}))),
+            };
+        };
+        let schedule = self
+            .service
+            .save_review(&fields.scope, setting.agent, setting.repeat)
+            .map_err(review_failure)?;
+        let event = self.changed_event(&schedule);
+        Ok(Success::with_event(json!({}), event))
+    }
+
     fn list(&self, requester: &Requester) -> Result<Success, HandlerError> {
         let schedules = self.service.list_for(requester)?;
         Ok(Success::read(json!({
-            "schedules": schedules.iter().map(schedule_json).collect::<Vec<_>>(),
+            "schedules": schedules.iter().map(|schedule| self.json_of(schedule)).collect::<Vec<_>>(),
             "zone": self.service.zone_name(),
         })))
     }
@@ -159,9 +177,9 @@ impl ScheduleHandlers {
         // answers with the version the requester read.
         let kept = fields.expected_version != Some(schedule.version);
         Ok(Success {
-            result: json!({"schedule": schedule_json(&schedule)}),
+            result: json!({"schedule": self.json_of(&schedule)}),
             events: if kept {
-                vec![schedule_changed_event(&schedule)]
+                vec![self.changed_event(&schedule)]
             } else {
                 Vec::new()
             },
@@ -179,8 +197,8 @@ impl ScheduleHandlers {
             fields.on,
         )?;
         Ok(Success {
-            result: json!({"schedule": schedule_json(&switched.schedule)}),
-            events: vec![schedule_changed_event(&switched.schedule)],
+            result: json!({"schedule": self.json_of(&switched.schedule)}),
+            events: vec![self.changed_event(&switched.schedule)],
             kept: switched.kept,
         })
     }
@@ -234,6 +252,43 @@ impl ScheduleHandlers {
             "changes": changes.iter().map(change_json).collect::<Vec<_>>(),
         })))
     }
+}
+
+fn handled(id: u32, answered: Result<Success, HandlerError>) -> Handled {
+    match answered {
+        Ok(success) => Handled {
+            response: Response::success(id, success.result),
+            events: success.events,
+            error_fields: None,
+            disk_failure: None,
+            kept: success.kept,
+        },
+        Err(error) => Handled {
+            response: Response::failure_with_fields(
+                id,
+                error.code,
+                error.message,
+                error.fields.clone(),
+            ),
+            events: Vec::new(),
+            error_fields: error.fields,
+            disk_failure: error.disk_failure,
+            kept: false,
+        },
+    }
+}
+
+/// The names that the setting of a weekly review gives the fields.
+fn review_failure(error: ScheduleApplicationError) -> HandlerError {
+    let mut failure = HandlerError::from(error);
+    if let Some(fields) = failure.fields.as_mut().and_then(Value::as_array_mut) {
+        for field in fields {
+            if field["field"] == TARGET_FIELD {
+                field["field"] = json!(AGENT_ID);
+            }
+        }
+    }
+    failure
 }
 
 /// An agent changes a schedule that exists only against the version it read,

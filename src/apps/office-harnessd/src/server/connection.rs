@@ -400,6 +400,7 @@ async fn answer_request(
         Some(request) if MemoryGateway::accepts(&request.kind) => {
             let memory = MemoryGateway::new(
                 state.memory.clone(),
+                state.schedules.clone(),
                 Arc::clone(&state.board_journal),
                 state.log.clone(),
             );

@@ -293,6 +293,8 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("maker_kind", CARRIED),
             ("maker_agent_id", CARRIED),
             ("maker_name", CARRIED),
+            ("reviewed_kind", CARRIED_WITH_MEMORY),
+            ("reviewed_id", CARRIED_WITH_MEMORY),
             ("changer_kind", COUNTER),
             ("changer_agent_id", COUNTER),
             ("changer_name", COUNTER),

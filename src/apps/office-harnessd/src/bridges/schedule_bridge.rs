@@ -20,23 +20,24 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, RunNow, ScheduleCapSource, ScheduleStore,
-    TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ReviewedMemories, RunNow, ScheduleCapSource,
+    ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, RunVia};
 use schedule_application::services::{
     DueRun, MissedBatch, RunBook, SETTLED_AT_START_REASON, WAITING_REASON,
 };
 use schedule_domain::{LastTemp, OffReason, Schedule, Target};
-use schedule_presentation::schedule_changed_event;
+use schedule_presentation::{schedule_changed_event, schedule_removed_event};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::directive_bridges::{scheduled_kind_label, withdrawn_detail_of};
 use super::schedule_maker::is_loss_notice;
 use super::{
-    NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
-    lasting_agent, take_recorded_events,
+    MemoryNews, MemoryReviews, NotificationBridge, ReviewedMemoriesBridge, ScheduleAgentSettings,
+    ScheduleLabels, ScheduleTime, SleepingAgents, lasting_agent, memory_scope_of,
+    take_recorded_events,
 };
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::{EventHub, ResumeContext};
@@ -44,6 +45,7 @@ use crate::server::{EventHub, ResumeContext};
 const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the schedule is off";
 const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
 const TARGET_ARCHIVED_NOTICE: &str = "its target is archived, so the schedule is off";
+const SCOPE_ARCHIVED_NOTICE: &str = "its team is archived, so the schedule is off";
 const PARENT_ARCHIVED_NOTICE: &str = "its parent is archived, so the schedule is off";
 
 /// The reason of the run result that the person's withdrawal of a waiting
@@ -91,6 +93,10 @@ pub struct ScheduleParts {
     /// the check before each run of an agent-made one applies again.
     pub parents: Arc<dyn ParentCheck>,
     pub commands: Arc<dyn CommandCheck>,
+    /// The weekly reviews of the memories (0101/FR-010).
+    pub memories: Arc<ReviewedMemoriesBridge>,
+    pub reviews: Arc<MemoryReviews>,
+    pub memory_news: MemoryNews,
     pub time: &'static dyn ScheduleTime,
     pub stopping: watch::Receiver<bool>,
     pub runtime: Handle,
@@ -273,6 +279,9 @@ impl ScheduleBridge {
         };
         let rows = self.rows_for_maker_scan();
         for schedule in &schedules {
+            if self.forget_lost_memory(schedule) {
+                continue;
+            }
             match self.loss_of_maker(schedule, rows.as_deref()) {
                 Some(loss) => {
                     self.switch_off_by_office(schedule, loss.reason, loss.notice);
@@ -286,6 +295,30 @@ impl ScheduleBridge {
                 None => {}
             }
         }
+    }
+
+    /// A weekly review goes with the memory that it looks through, and is off
+    /// while that team is archived (0101/FR-010). Says whether the schedule
+    /// needs no other look. The caller holds the schedule lock.
+    fn forget_lost_memory(&self, schedule: &Schedule) -> bool {
+        let Some(scope) = &schedule.reviewed_scope else {
+            return false;
+        };
+        if self.parts.memories.is_gone(scope) {
+            match self.parts.store.delete(schedule.id, None) {
+                Ok(_) => self
+                    .parts
+                    .events
+                    .publish(&schedule_removed_event(schedule.id)),
+                Err(error) => self.report_storage(&error),
+            }
+            return true;
+        }
+        let is_newly_archived = schedule.switched_on && self.parts.memories.is_archived(scope);
+        if is_newly_archived {
+            self.switch_off_by_office(schedule, OffReason::ScopeArchived, SCOPE_ARCHIVED_NOTICE);
+        }
+        is_newly_archived
     }
 
     /// The tree for the maker scan, or `None` after a failed read: the scan
@@ -468,10 +501,28 @@ impl ScheduleBridge {
 
     pub fn publish_changed(&self, schedule_id: ScheduleId) {
         if let Ok(Some(schedule)) = self.parts.store.get(schedule_id) {
+            let reviewed = schedule.reviewed_scope.as_ref();
+            let name = reviewed.and_then(|scope| self.parts.memories.name(scope));
             self.parts
                 .events
-                .publish(&schedule_changed_event(&schedule));
+                .publish(&schedule_changed_event(&schedule, name.as_deref()));
+            self.tell_reviewed_memory(&schedule);
         }
+    }
+
+    /// The Memory tab shows the schedule of its weekly review.
+    pub fn tell_reviewed_memory(&self, schedule: &Schedule) {
+        if let Some(scope) = &schedule.reviewed_scope {
+            self.parts.memory_news.changed(&memory_scope_of(scope));
+        }
+    }
+
+    /// Whether the run of a kept entry asks for a review, which ended with the
+    /// server.
+    #[must_use]
+    pub fn is_review_run(&self, run_id: RunId) -> bool {
+        self.waiting_schedule(run_id.0)
+            .is_some_and(|schedule| schedule.reviewed_scope.is_some())
     }
 
     pub fn report_storage(&self, error: &ScheduleApplicationError) {
@@ -590,6 +641,12 @@ impl ScheduledOutcomes for ScheduleBridge {
         let Some(WaitingRun { schedule, target }) = self.take_waiting(run_id) else {
             return false;
         };
+        if schedule.reviewed_scope.is_some() {
+            match &outcome {
+                ScheduledOutcome::Submitted => self.parts.reviews.run_given(run_id),
+                _ => self.parts.reviews.run_failed(run_id),
+            }
+        }
         let schedule_id = schedule.id;
         let label = self.parts.labels.get(schedule_id);
         let name = label.as_deref().unwrap_or_default();

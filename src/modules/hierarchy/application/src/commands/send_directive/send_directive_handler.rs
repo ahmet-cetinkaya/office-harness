@@ -1014,6 +1014,23 @@ impl SendDirectiveHandler {
             .is_some_and(|removed| self.person_message_left(&removed, reason))
     }
 
+    /// Takes the waiting directive of a schedule run back out of the queue of
+    /// `target` because the review that it asks for ended (0101/FR-010). The
+    /// run settles as withdrawn. The caller holds no lock of the queue.
+    pub fn withdraw_run(&self, target: AgentId, run: i64, reason: &str) {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_of_run = |entry: &WaitingDirective| matches!(entry.origin, Origin::Scheduled { run_id, .. } if run_id == run);
+        let waiting = self.queue.waiting_of(target);
+        let entry = waiting.iter().find(|entry| is_of_run(entry));
+        let removed = entry.and_then(|entry| self.queue.remove_by_office(target, entry.entry_id));
+        if let Some(removed) = removed {
+            self.withdrawn(&removed, reason);
+        }
+    }
+
     fn queue_person_message(
         &self,
         target: AgentId,

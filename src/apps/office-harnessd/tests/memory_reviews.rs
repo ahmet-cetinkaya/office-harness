@@ -8,91 +8,34 @@
 
 mod support;
 
-use std::path::Path;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
-use jiff::tz::TimeZone;
-use kernel::Timestamp;
-use office_harnessd::bridges::ScheduleTime;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
-use support::archive_office::{busy_until, credential_body, ok, restore};
+use support::archive_office::{ok, restore};
 use support::fake_cli::FakeClis;
 use support::memory_office::{
-    Agent, Fixture, entry_fields, id_of, new_agent, replace_fields, temp_of,
+    Fixture, busy, entry_fields, id_of, member, new_agent, open_review, ready, replace_fields,
+    temp_of, waiting,
 };
 use support::office_client::{Client, Office, error_text};
-use support::secret_agents::{actions_of, call, caller_of};
+use support::secret_agents::{actions_of, call};
+use support::set_clock::SetClock;
 use tokio::time::{sleep, timeout};
 
 const LIMIT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(50);
-const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 const WRITES: usize = 5;
 const RACES: usize = 20;
 
-#[derive(Debug)]
-struct SetClock(AtomicI64);
-
-impl SetClock {
-    fn leak() -> &'static Self {
-        let now = jiff::Timestamp::now().as_millisecond();
-        Box::leak(Box::new(Self(AtomicI64::new(now))))
-    }
-}
-
-impl ScheduleTime for SetClock {
-    fn now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(self.0.load(Ordering::SeqCst))
-    }
-
-    fn zone(&self) -> TimeZone {
-        TimeZone::UTC
-    }
-}
-
 fn web(fixture: &Fixture) -> Value {
     json!({"kind": "team", "id": fixture.web})
-}
-
-/// A program that works all the time, so that nothing is typed to it.
-fn busy(records: &Path) -> String {
-    busy_until(records, "never")
-}
-
-/// A program that shows its input line and takes what is typed to it.
-fn ready(_records: &Path) -> String {
-    "echo ready; stty raw echo; cat > /dev/null".to_owned()
-}
-
-/// A member of the team with a program that goes on like `rest`.
-async fn member(fixture: &mut Fixture, name: &str, rest: fn(&Path) -> String) -> Agent {
-    let office = &fixture.office;
-    let records = office.records_path();
-    let body = credential_body(records, name, &rest(records));
-    office.clis.add(name, &body);
-    let fields = json!({"name": name, "command": name, "working_folder": office.work_path(),
-                        "role": {"kind": "member", "team_id": fixture.web}});
-    let id = id_of(&ok(&mut fixture.client, "agent.create", fields).await);
-    fixture.client.start(&id).await;
-    let caller = caller_of(fixture.office.records_path(), name).await;
-    Agent { id, caller }
 }
 
 async fn start_review(client: &mut Client, scope: &Value, agent: &str) -> String {
     let fields = json!({"scope": scope, "agent_id": agent});
     let started = ok(client, "memory.review.start", fields).await;
     started["review_id"].as_str().expect("id").to_owned()
-}
-
-async fn open_review(client: &mut Client, scope: &Value) -> Value {
-    ok(client, "memory.list", json!({"scope": scope})).await["review"].clone()
-}
-
-async fn waiting(client: &mut Client, agent: &str) -> Vec<Value> {
-    let list = ok(client, "directive.waiting.list", json!({"agent_id": agent})).await;
-    list["entries"].as_array().expect("entries").clone()
 }
 
 /// The review of the scope ends without a request of the person.
@@ -236,7 +179,7 @@ async fn a_review_ends_when_its_agent_cannot_go_on() {
     let client = &mut fixture.client;
 
     start_review(client, &scope, &max).await;
-    clock.0.fetch_add(DAY_MS, Ordering::SeqCst);
+    clock.pass_days(1);
     ends(client, &scope).await;
 
     start_review(client, &scope, &max).await;

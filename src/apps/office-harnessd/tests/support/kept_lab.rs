@@ -262,6 +262,7 @@ impl Seed {
             off_reason: None,
             notified_since_success: false,
             last_temp: None,
+            reviewed_scope: None,
             maker: ScheduleMaker::Person,
             last_changer: Changer::Person,
             version: FIRST_VERSION,

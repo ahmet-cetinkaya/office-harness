@@ -95,6 +95,7 @@ fn off_for(reason: Option<OffReason>) -> Schedule {
         off_reason: reason,
         notified_since_success: false,
         last_temp: None,
+        reviewed_scope: None,
         maker: Actor::Person,
         last_changer: Changer::Person,
         version: 1,

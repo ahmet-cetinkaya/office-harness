@@ -6,6 +6,9 @@ use rusqlite::Connection;
 use schedule_infrastructure::persistence::SCRIPTS;
 use schedule_infrastructure::persistence::backup_store;
 
+use backup_domain::MemoryScope;
+use schedule_domain::{ReviewedKind, ReviewedScope};
+
 use super::*;
 
 const LEAD_ID: &str = "00000000-0000-0000-0000-000000000007";
@@ -39,6 +42,7 @@ fn record(target: Target, maker: Maker) -> Schedule {
             hours: Some(4),
         },
         maker,
+        reviewed_scope: None,
     }
 }
 
@@ -184,6 +188,7 @@ fn a_stored_schedule_exports_and_imports_back_with_links_and_maker_name() {
                 name: "Helper".to_owned(),
             },
             off_reason: None,
+            reviewed_scope: None,
         }],
     };
     let transaction = connection.transaction().expect("transaction");
@@ -213,4 +218,30 @@ fn a_stored_schedule_exports_and_imports_back_with_links_and_maker_name() {
     let imported = import_schedules(&records, &import_ids(), &names);
     assert_eq!(imported.schedules[0].repeat.time.as_deref(), Some("08:00"));
     assert_eq!(imported.schedules[0].off_reason, Some(OffReason::MakerGone));
+}
+
+#[test]
+fn a_weekly_review_comes_back_off_with_the_new_id_of_its_team() {
+    let mut review = record(Target::Agent(carried()), Maker::Person(true));
+    review.reviewed_scope = Some(MemoryScope::Team("t1".to_owned()));
+    let mut ids = import_ids();
+    ids.teams.insert("t1".to_owned(), "new-team".to_owned());
+
+    let rows = import_schedules(&[review], &ids, &HashMap::new());
+
+    let imported = &rows.schedules[0];
+    let scope = ReviewedScope {
+        kind: ReviewedKind::Team,
+        id: "new-team".to_owned(),
+    };
+    assert_eq!(imported.reviewed_scope, Some(scope));
+    assert_eq!(imported.off_reason, Some(OffReason::Imported));
+    assert!(imported.text.contains("new-team"), "{}", imported.text);
+
+    let mut refs = export_refs();
+    assert_eq!(export_schedules(&rows, &refs), []);
+    refs.teams.insert("new-team".to_owned(), "t9".to_owned());
+    let exported = export_schedules(&rows, &refs);
+    let scope = MemoryScope::Team("t9".to_owned());
+    assert_eq!(exported[0].reviewed_scope, Some(scope));
 }

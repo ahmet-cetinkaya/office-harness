@@ -80,6 +80,15 @@ pub(crate) struct DecideFields {
     pub decision: Decision,
 }
 
+/// The scope that a request of the person names, for a request that another
+/// module reads.
+///
+/// # Errors
+/// The form that a scope has.
+pub fn scope_in(fields: &FieldMap) -> Result<Scope, String> {
+    scope(fields)
+}
+
 pub(crate) fn check_scopes_fields(fields: &FieldMap) -> Result<(), String> {
     check_names(fields, &[])
 }

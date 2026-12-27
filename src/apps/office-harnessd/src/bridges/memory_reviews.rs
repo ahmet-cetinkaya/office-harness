@@ -32,6 +32,10 @@ use crate::bootstrap::ServerLog;
 /// A review that nobody ended ends by itself after this time.
 const REVIEW_LIMIT_MS: i64 = 24 * 60 * 60 * 1_000;
 const REVIEW_OF: &str = "review of the memory of";
+/// The key of a request that is the directive of a schedule run starts with
+/// this; any other key is the id of its entry.
+const RUN_KEY_PREFIX: &str = "run:";
+const NOT_READY: &str = "the server is not ready";
 const COULD_NOT_KEEP: &str = "the office could not keep the request";
 
 /// Why a review ended, as the action record says it.
@@ -107,6 +111,47 @@ impl MemoryReviews {
     pub fn connect(&self, services: ReviewServices) {
         // The server connects once; a second call has nothing to change.
         let _ = self.services.set(services);
+    }
+
+    /// Opens the review of a weekly run, whose directive is its request
+    /// (0101/FR-010).
+    ///
+    /// # Errors
+    /// Why no review starts, for the history of the schedule.
+    pub fn open_for_run(&self, scope: &Scope, agent_id: AgentId, run: i64) -> Result<(), String> {
+        let services = self.services.get().ok_or(NOT_READY)?;
+        let tree = self.reach.tree_now()?;
+        let caller = self.reach.caller(agent_id, &tree)?;
+        if !caller.place.reaches(scope) {
+            return Err(ReviewEnd::ReachLost.as_str().to_owned());
+        }
+        let reviewer = Reviewer {
+            agent_id: agent_id.to_string(),
+            name: caller.author.name,
+        };
+        let id = self
+            .reviews
+            .open(scope.clone(), reviewer, services.time.now())
+            .map_err(|error| error.to_string())?;
+        self.reviews.request_waits(id, run_key(run));
+        self.news.changed(scope);
+        Ok(())
+    }
+
+    /// The agent got the directive of the run.
+    pub fn run_given(&self, run: i64) {
+        self.reviews.request_given(&run_key(run));
+    }
+
+    /// The agent did not get the directive of the run. The history of the
+    /// schedule says why, so the action record stays quiet.
+    pub fn run_failed(&self, run: i64) {
+        let ended = self
+            .waiting_for(&run_key(run))
+            .and_then(|review| self.reviews.end(review.id));
+        if let Some(review) = ended {
+            self.news.changed(&review.scope);
+        }
     }
 
     /// The agent sent a `done` report. One that did not get the request yet
@@ -193,11 +238,8 @@ impl MemoryReviews {
         if let (Some(services), Ok(agent_id)) = (self.services.get(), agent_id_of(&review)) {
             // An entry that left the queue is gone, and the queue still holds
             // a lock while it says so.
-            let to_take_back = waiting_entry(&review).filter(|_| end != ReviewEnd::RequestNotGiven);
-            if let Some(entry_id) = to_take_back {
-                services
-                    .handler
-                    .withdraw_review_request(agent_id, entry_id, end.as_str());
+            if end != ReviewEnd::RequestNotGiven {
+                take_back_request(&services.handler, agent_id, &review, end);
             }
             if end != ReviewEnd::AgentGone {
                 self.record(agent_id, &review.scope, Some(end));
@@ -212,13 +254,17 @@ impl MemoryReviews {
             let _turn = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
             entry.entry_id.as_uuid_text()
         };
-        let found =
-            self.reviews.all().into_iter().find(
-                |review| matches!(&review.request, ReviewRequest::Waiting(own) if *own == key),
-            );
-        if let Some(review) = found {
+        if let Some(review) = self.waiting_for(&key) {
             self.end_with(review.id, ReviewEnd::RequestNotGiven);
         }
+    }
+
+    /// The review whose request has this key and still waits.
+    fn waiting_for(&self, key: &str) -> Option<Review> {
+        self.reviews
+            .all()
+            .into_iter()
+            .find(|review| matches!(&review.request, ReviewRequest::Waiting(own) if own == key))
     }
 
     fn record(&self, agent_id: AgentId, scope: &Scope, end: Option<ReviewEnd>) {
@@ -426,9 +472,23 @@ fn agent_id_of(review: &Review) -> Result<AgentId, String> {
         .map_err(|_| format!("{} is no id of an agent", review.agent_id))
 }
 
-fn waiting_entry(review: &Review) -> Option<EntryId> {
-    match &review.request {
-        ReviewRequest::Waiting(key) => EntryId::from_uuid_text(key),
-        ReviewRequest::NotQueued | ReviewRequest::Given => None,
+fn run_key(run: i64) -> String {
+    format!("{RUN_KEY_PREFIX}{run}")
+}
+
+fn take_back_request(
+    handler: &SendDirectiveHandler,
+    agent_id: AgentId,
+    review: &Review,
+    end: ReviewEnd,
+) {
+    let ReviewRequest::Waiting(key) = &review.request else {
+        return;
+    };
+    let run = key.strip_prefix(RUN_KEY_PREFIX);
+    if let Some(run) = run.and_then(|run| run.parse().ok()) {
+        handler.withdraw_run(agent_id, run, end.as_str());
+    } else if let Some(entry_id) = EntryId::from_uuid_text(key) {
+        handler.withdraw_review_request(agent_id, entry_id, end.as_str());
     }
 }

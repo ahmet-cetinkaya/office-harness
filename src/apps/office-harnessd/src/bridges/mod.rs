@@ -68,6 +68,7 @@ mod rate_limit_source;
 mod redacting_stores;
 mod reference_outcomes;
 mod references_bridge;
+mod reviewed_memories;
 mod role_requests;
 mod saved_output;
 mod schedule_agent_changes;
@@ -184,6 +185,7 @@ pub use reference_outcomes::{ReferenceOutcomesBridge, SETTLED_EVENT as REFERENCE
 pub use references_bridge::{
     AcceptedReferences, ReferencesBridge, ReferencesFailure, ReferencesRequest, ReferencesServices,
 };
+pub use reviewed_memories::{ReviewedMemoriesBridge, memory_scope_of, reviewed_scope_of};
 pub use role_requests::{AgentCreatorBridge, RoleRequestsBridge};
 pub use saved_output::{SavedOutputError, SavedOutputs};
 pub use schedule_agent_changes::{AgentChange, DELETED, kind_words};

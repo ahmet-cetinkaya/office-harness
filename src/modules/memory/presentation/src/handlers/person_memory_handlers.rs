@@ -26,6 +26,14 @@ pub fn is_export(kind: &str) -> bool {
     kind == EXPORT
 }
 
+/// What only the host knows about a project or a team.
+pub trait PersonHost {
+    fn has_scope(&self, scope: &Scope) -> bool;
+
+    /// The setting of the weekly review, or null (0101 contract).
+    fn weekly_review(&self, scope: &Scope) -> Value;
+}
+
 /// The answer to a request of the person, and what it changed.
 pub struct PersonHandled {
     pub response: Response,
@@ -50,19 +58,14 @@ impl PersonMemoryHandlers {
         Self { view, checks }
     }
 
-    /// `scope_exists` says whether the project or the team is there.
     #[must_use]
-    pub fn handle(
-        &self,
-        request: &Request,
-        scope_exists: impl FnOnce(&Scope) -> bool,
-    ) -> PersonHandled {
+    pub fn handle(&self, request: &Request, host: &dyn PersonHost) -> PersonHandled {
         let answered = match request.kind.as_str() {
             SCOPES => self.scopes(request),
-            LIST => self.list(request),
+            LIST => self.list(request, host),
             ENTRY => self.entry(request),
             SEEN => self.seen(request),
-            CHECKS_SET => self.set_checks(request, scope_exists),
+            CHECKS_SET => self.set_checks(request, host),
             _ => Err(PersonRefusal::Unknown),
         };
         handled(request, answered)
@@ -95,10 +98,12 @@ impl PersonMemoryHandlers {
         Ok((scopes_json(&self.view.scopes_with_news()?), None))
     }
 
-    fn list(&self, request: &Request) -> Answer {
+    fn list(&self, request: &Request, host: &dyn PersonHost) -> Answer {
         let fields = ListFields::read(&request.fields)?;
         let view = self.view.scope(&fields.scope)?;
-        Ok((list_json(&view, fields.after.as_deref()), None))
+        let weekly_review = host.weekly_review(&fields.scope);
+        let after = fields.after.as_deref();
+        Ok((list_json(&view, &weekly_review, after), None))
     }
 
     fn entry(&self, request: &Request) -> Answer {
@@ -108,9 +113,9 @@ impl PersonMemoryHandlers {
         Ok((entry_json(&view, fields.after.as_deref()), None))
     }
 
-    fn set_checks(&self, request: &Request, scope_exists: impl FnOnce(&Scope) -> bool) -> Answer {
+    fn set_checks(&self, request: &Request, host: &dyn PersonHost) -> Answer {
         let CheckFields { scope, is_on } = CheckFields::read(&request.fields)?;
-        if !scope_exists(&scope) {
+        if !host.has_scope(&scope) {
             return Err(MemoryApplicationError::NotFound.into());
         }
         self.checks.switch(&scope, is_on)?;

@@ -14,7 +14,7 @@ pub use agent_memory_handlers::{
 pub use person_change_handlers::{
     ChangeHandled, KeptChange, PersonAction, PersonChangeHandlers, is_person_change,
 };
-pub use person_memory_handlers::{PersonHandled, PersonMemoryHandlers, is_export};
+pub use person_memory_handlers::{PersonHandled, PersonHost, PersonMemoryHandlers, is_export};
 pub use person_review_handlers::{
     ReviewCandidate, ReviewHost, ReviewRefusal, answer_review, is_review,
 };

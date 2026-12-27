@@ -61,6 +61,7 @@ fn schedule(number: u128, name: &str, repeat: Repeat) -> Schedule {
         off_reason: None,
         notified_since_success: true,
         last_temp: None,
+        reviewed_scope: None,
         maker: Actor::Person,
         last_changer: Changer::Person,
         version: FIRST_VERSION,

@@ -7,13 +7,16 @@ use std::hash::BuildHasher;
 
 use backup_domain::{Link, Maker, NewTemp, Repeat, RepeatKind, Schedule, Target};
 use kernel::{AgentId, ScheduleId};
+use memory_presentation::review_request_text;
 use schedule_domain::OffReason;
 use schedule_infrastructure::persistence::backup_store::{
     ScheduleBackupMaker, ScheduleBackupRepeat, ScheduleBackupRow, ScheduleBackupRows,
     ScheduleBackupTarget,
 };
 
+use super::memory::{record_scope, stored_scope};
 use super::{ExportRefs, ImportIds};
+use crate::bridges::{memory_scope_of, reviewed_scope_of};
 
 /// The records in stored order. A target, parent, or maker that the file
 /// does not carry becomes a `not_carried` link; a maker keeps the name it had
@@ -22,12 +25,22 @@ use super::{ExportRefs, ImportIds};
 pub fn export_schedules(rows: &ScheduleBackupRows, refs: &ExportRefs) -> Vec<Schedule> {
     rows.schedules
         .iter()
-        .map(|row| Schedule {
-            name: row.name.clone(),
-            text: row.text.clone(),
-            target: record_target(&row.target, refs),
-            repeat: record_repeat(&row.repeat),
-            maker: record_maker(&row.maker, refs),
+        .filter_map(|row| {
+            let reviewed = row.reviewed_scope.as_ref().map(memory_scope_of);
+            let reviewed_scope = reviewed.as_ref().map(|scope| record_scope(scope, refs));
+            // A weekly review goes with its memory, so it stays behind with a
+            // team that is not in the file.
+            if reviewed_scope == Some(None) {
+                return None;
+            }
+            Some(Schedule {
+                name: row.name.clone(),
+                text: row.text.clone(),
+                target: record_target(&row.target, refs),
+                repeat: record_repeat(&row.repeat),
+                maker: record_maker(&row.maker, refs),
+                reviewed_scope: reviewed_scope.flatten(),
+            })
         })
         .collect()
 }
@@ -44,14 +57,23 @@ pub fn import_schedules<S: BuildHasher>(
     ScheduleBackupRows {
         schedules: records
             .iter()
-            .map(|record| ScheduleBackupRow {
-                id: ScheduleId::generate().to_string(),
-                name: record.name.clone(),
-                text: record.text.clone(),
-                target: stored_target(&record.target, ids),
-                repeat: stored_repeat(&record.repeat),
-                maker: stored_maker(&record.maker, ids, agent_names),
-                off_reason: Some(off_reason_of(record)),
+            .map(|record| {
+                let scope = record.reviewed_scope.as_ref();
+                let scope = scope.and_then(|scope| stored_scope(scope, ids));
+                ScheduleBackupRow {
+                    id: ScheduleId::generate().to_string(),
+                    name: record.name.clone(),
+                    // The office fixes the text of a review, which names the
+                    // project or the team by its new id.
+                    text: scope
+                        .as_ref()
+                        .map_or_else(|| record.text.clone(), review_request_text),
+                    target: stored_target(&record.target, ids),
+                    repeat: stored_repeat(&record.repeat),
+                    maker: stored_maker(&record.maker, ids, agent_names),
+                    off_reason: Some(off_reason_of(record)),
+                    reviewed_scope: scope.as_ref().map(reviewed_scope_of),
+                }
             })
             .collect(),
     }

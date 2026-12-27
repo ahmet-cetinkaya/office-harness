@@ -65,9 +65,9 @@ use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
     OptionsRetry, PersonRefusalJournal, ReferencesBridge, ReferencesServices, ReviewServices,
-    ScheduleBridge, ScheduleParts, ScheduleTime, ScreenAsks, SecretJournal, SharedScheduleTime,
-    StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
-    TempLedger, WakeRecorder,
+    ReviewedMemoriesBridge, ScheduleBridge, ScheduleParts, ScheduleTime, ScreenAsks, SecretJournal,
+    SharedScheduleTime, StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder,
+    TempEndings, TempHooks, TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -313,6 +313,10 @@ fn schedule_gateway(
 ) -> ScheduleGateway {
     let time: &'static dyn ScheduleTime = options.schedule_time.unwrap_or(&SystemScheduleTime);
     let store = Arc::clone(&services.schedule.store);
+    let memories = Arc::new(ReviewedMemoriesBridge::new(
+        Arc::clone(&services.memory.reach),
+        Arc::clone(&services.agent_bridge_store),
+    ));
     let bridge = ScheduleBridge::new(ScheduleParts {
         store: Arc::clone(&store),
         agents: Arc::clone(&services.agent_bridge_store),
@@ -335,6 +339,9 @@ fn schedule_gateway(
             Arc::clone(&services.agent_bridge_store),
         )),
         commands: Arc::new(AgentCommandCheck),
+        memories: Arc::clone(&memories),
+        reviews: Arc::clone(&services.memory.reviews),
+        memory_news: services.memory.news.clone(),
         time,
         stopping: stopping.clone(),
         runtime: tokio::runtime::Handle::current(),
@@ -382,6 +389,7 @@ fn schedule_gateway(
             Arc::clone(&services.agent_bridge_store),
         )),
         commands: Arc::new(AgentCommandCheck),
+        memories,
         zone: Arc::new(SharedScheduleTime(time)),
     });
     ScheduleGateway::new(

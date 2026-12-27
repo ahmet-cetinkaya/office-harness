@@ -367,6 +367,9 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "schedule_changes.kind",
     "schedule_changes.schedule_id",
     "schedule_schedules.changer_agent_id",
+    // The kind and the id of the project or the team whose memory it reviews (0101).
+    "schedule_schedules.reviewed_id",
+    "schedule_schedules.reviewed_kind",
     "schedule_schedules.changer_kind",
     "schedule_schedules.changer_name",
     "schedule_schedules.maker_agent_id",

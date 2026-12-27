@@ -60,6 +60,7 @@ fn made_by(maker: Actor, target: Target) -> Schedule {
         off_reason: None,
         notified_since_success: false,
         last_temp: None,
+        reviewed_scope: None,
         last_changer: Changer::Person,
         version: 1,
         maker,

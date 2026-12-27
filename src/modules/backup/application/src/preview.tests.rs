@@ -41,6 +41,7 @@ pub(crate) fn schedule(name: &str, text: &str, target: Target) -> Schedule {
             hours: None,
         },
         maker: Maker::Person(true),
+        reviewed_scope: None,
     }
 }
 

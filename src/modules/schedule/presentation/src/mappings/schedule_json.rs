@@ -18,9 +18,10 @@ const SCHEDULE_CHANGED_EVENT: &str = "schedule.changed";
 const SCHEDULE_REMOVED_EVENT: &str = "schedule.removed";
 
 /// The wire form of one schedule. Times are unix milliseconds; the view
-/// formats them in the zone that the list answer names.
+/// formats them in the zone that the list answer names. `reviewed_name` is the
+/// name of the memory that a weekly review looks through.
 #[must_use]
-pub fn schedule_json(schedule: &Schedule) -> Value {
+pub fn schedule_json(schedule: &Schedule, reviewed_name: Option<&str>) -> Value {
     let millis = |value: Option<kernel::Timestamp>| value.map(kernel::Timestamp::as_unix_millis);
     let (target_kind, target_agent_id, template) = match &schedule.target {
         Target::Agent(agent_id) => (TARGET_KIND_AGENT, Some(agent_id.to_string()), None),
@@ -46,6 +47,28 @@ pub fn schedule_json(schedule: &Schedule) -> Value {
         "maker": maker_json(&schedule.maker),
         "last_changer": changer_json(&schedule.last_changer),
         "version": schedule.version,
+        "memory_scope": schedule.reviewed_scope.as_ref().map(|scope| json!({
+            "kind": scope.kind.as_str(),
+            "id": scope.id,
+            "name": reviewed_name.unwrap_or_default(),
+        })),
+    })
+}
+
+/// The weekly review as the Memory tab shows it (0101 contract).
+#[must_use]
+pub fn weekly_review_json(schedule: &Schedule, agent_name: &str) -> Value {
+    let agent_id = match &schedule.target {
+        Target::Agent(agent_id) => Some(agent_id.to_string()),
+        Target::NewTemp(_) => None,
+    };
+    json!({
+        "schedule_id": schedule.id.to_string(),
+        "agent_id": agent_id,
+        "agent_name": agent_name,
+        "repeat": repeat_json(&schedule.repeat),
+        "is_on": schedule.switched_on,
+        "off_reason": schedule.off_reason.map(schedule_domain::OffReason::as_str),
     })
 }
 
@@ -118,6 +141,10 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::ParentNotTeamLead => "parent_not_team_lead",
         Rule::CommandRefused { .. } => "command_refused",
         Rule::FolderMissing => "folder_missing",
+        Rule::FixedText => "fixed_text",
+        Rule::ReviewNeedsAgent => "review_needs_agent",
+        Rule::ReviewIsWeekly => "review_is_weekly",
+        Rule::CannotReview => "cannot_review",
     }
 }
 
@@ -153,9 +180,12 @@ pub fn field_errors_json(errors: &[FieldError]) -> Value {
 /// `schedule.changed`: the whole row after a save, a switch, or a round that
 /// changed it.
 #[must_use]
-pub fn schedule_changed_event(schedule: &Schedule) -> Event {
+pub fn schedule_changed_event(schedule: &Schedule, reviewed_name: Option<&str>) -> Event {
     let mut fields = Map::new();
-    fields.insert("schedule".to_owned(), schedule_json(schedule));
+    fields.insert(
+        "schedule".to_owned(),
+        schedule_json(schedule, reviewed_name),
+    );
     Event::new(SCHEDULE_CHANGED_EVENT, fields)
 }
 

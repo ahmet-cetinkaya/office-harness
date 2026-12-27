@@ -835,6 +835,10 @@ impl AgentGateway {
         self.apply_kept_settings(request, &response);
         if request.kind == PROJECT_DELETE_REQUEST && matches!(response, Response::Success { .. }) {
             self.stale_project_items(request);
+            // The weekly review of its memory goes too (0101/FR-010).
+            if let Some(schedules) = self.schedules.get() {
+                schedules.forget_removed_targets();
+            }
         }
         if request.kind == DELETE_REQUEST || request.kind == PROJECT_DELETE_REQUEST {
             // The board cards that named the agent, a temp that ended

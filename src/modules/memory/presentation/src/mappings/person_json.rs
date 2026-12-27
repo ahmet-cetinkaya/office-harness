@@ -50,7 +50,7 @@ pub(crate) fn scopes_json(scopes: &[(Scope, ScopeNews)]) -> Value {
 }
 
 /// One page of the list, in the order of the ids.
-pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
+pub(crate) fn list_json(view: &ScopeView, weekly_review: &Value, after: Option<&str>) -> Value {
     let ScopeView {
         entries,
         proposals,
@@ -89,7 +89,7 @@ pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
         "newest_change": news.newest_change,
         "revision": news.revision,
         "counts": counts_json(view),
-        "checks": checks_json(checks, active),
+        "checks": checks_json(checks, active, weekly_review),
         "review": view.review.as_ref().map(review_json),
     });
     page(head, "items", items, after)
@@ -282,13 +282,13 @@ fn review_json(review: &Review) -> Value {
     })
 }
 
-fn checks_json(checks: &CheckState, active: usize) -> Value {
+fn checks_json(checks: &CheckState, active: usize, weekly_review: &Value) -> Value {
     json!({
         "daily_check": checks.is_on,
         "last_check_at": checks.last_check_at,
         "sources_checked": checks.has_checked_sources,
         "is_near_cap": checks.is_on && active >= NEAR_CAP_ENTRIES,
-        "weekly_review": null,
+        "weekly_review": weekly_review,
     })
 }
 

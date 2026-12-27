@@ -9,11 +9,8 @@
 
 mod support;
 
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
-use jiff::tz::TimeZone;
-use kernel::Timestamp;
 use office_harnessd::bridges::ScheduleTime;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
@@ -22,40 +19,14 @@ use support::fake_cli::FakeClis;
 use support::memory_office::{Fixture, seed};
 use support::office_client::{Client, Leave, Office, error_text};
 use support::secret_agents::call;
+use support::set_clock::SetClock;
 use tokio::time::{sleep, timeout};
 
 const TICK: Duration = Duration::from_millis(50);
 /// Long enough for several rounds of the check.
 const SEVERAL_ROUNDS: Duration = Duration::from_millis(400);
 const CHECK_LIMIT: Duration = Duration::from_secs(20);
-const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 const NEAR_CAP: usize = 180;
-
-/// The clock of the check, which starts with the real one that the writes use.
-#[derive(Debug)]
-struct SetClock(AtomicI64);
-
-impl SetClock {
-    /// The server keeps a reference for as long as it runs.
-    fn leak() -> &'static Self {
-        let now = jiff::Timestamp::now().as_millisecond();
-        Box::leak(Box::new(Self(AtomicI64::new(now))))
-    }
-
-    fn pass_days(&self, days: i64) {
-        self.0.fetch_add(days * DAY_MS, Ordering::SeqCst);
-    }
-}
-
-impl ScheduleTime for SetClock {
-    fn now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(self.0.load(Ordering::SeqCst))
-    }
-
-    fn zone(&self) -> TimeZone {
-        TimeZone::UTC
-    }
-}
 
 fn options(clock: &'static SetClock) -> ServerOptions {
     ServerOptions {

@@ -101,6 +101,7 @@ fn schedule(name: &str, target: Target, maker: Maker) -> Schedule {
             hours: None,
         },
         maker,
+        reviewed_scope: None,
     }
 }
 

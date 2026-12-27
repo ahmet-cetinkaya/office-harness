@@ -9,14 +9,15 @@ use jiff::civil::time;
 use jiff::tz::TimeZone;
 use kernel::{AgentId, ScheduleId, Timestamp};
 use schedule_domain::{
-    Actor, ChangeKind, LastTemp, Repeat, Schedule, ScheduleCap, ScheduleChange, Target, ZoneSource,
+    Actor, ChangeKind, LastTemp, Repeat, ReviewedScope, Schedule, ScheduleCap, ScheduleChange,
+    Target, ZoneSource,
 };
 
 use crate::common::errors::ConflictReason;
 use crate::common::errors::ScheduleApplicationError;
 use crate::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
-    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, ReviewedMemories,
+    SaveLimits, ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use crate::common::models::{HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
 use crate::services::{ScheduleService, ScheduleServicePorts};
@@ -318,6 +319,23 @@ pub struct KnownAgents {
     pub archived: HashSet<AgentId>,
 }
 
+/// A memory that every agent can read.
+pub struct AnyMemory;
+
+impl ReviewedMemories for AnyMemory {
+    fn name(&self, _scope: &ReviewedScope) -> Option<String> {
+        Some("Web".to_owned())
+    }
+
+    fn is_read_by(&self, _scope: &ReviewedScope, _agent: AgentId) -> bool {
+        true
+    }
+
+    fn request_text(&self, _scope: &ReviewedScope) -> String {
+        "review it".to_owned()
+    }
+}
+
 impl TargetCheck for KnownAgents {
     fn exists(&self, agent_id: AgentId) -> bool {
         self.existing.contains(&agent_id)
@@ -459,6 +477,7 @@ pub fn fixture_with_caps(cap: u32, per_agent_cap: u32) -> Fixture {
         }),
         commands: Arc::new(RefusesOneCommand),
         zone: Arc::new(FixedZone(utc())),
+        memories: Arc::new(AnyMemory),
     });
     Fixture {
         service,

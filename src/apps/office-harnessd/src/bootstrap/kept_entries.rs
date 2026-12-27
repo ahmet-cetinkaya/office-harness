@@ -25,6 +25,8 @@ use super::{ServerLog, Services};
 use crate::bridges::{KeptEntryJournal, RunAdoption, ScheduleBridge, SystemClock};
 use crate::server::EventHub;
 
+const REVIEW_ENDED: &str = "the server stopped, which ended the review";
+
 /// Reads the kept entries and settles the restart for them (0063/D9, steps
 /// 1 to 10). A step that fails is logged and reported; the start goes on,
 /// because the server has to come up whatever the table holds.
@@ -385,15 +387,18 @@ impl Restore<'_> {
         untyped
     }
 
-    /// Step 6: the entries that the tree or a hold no longer allows are
-    /// withdrawn with their reason.
+    /// Step 6: the entries that the tree or a hold no longer allows, and the
+    /// requests of reviews, are withdrawn with their reason.
     fn withdraw_refused(&self, rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
         let entries: Vec<WaitingDirective> = rows.iter().map(|row| row.entry.clone()).collect();
-        let refused = self
+        let mut refused = self
             .services
             .hierarchy
             .send_directive
             .refused_at_start(&entries);
+        refused.retain(|(entry, _)| !self.asks_for_review(entry));
+        let of_reviews = entries.iter().filter(|entry| self.asks_for_review(entry));
+        refused.extend(of_reviews.map(|entry| (entry.clone(), REVIEW_ENDED.to_owned())));
         let withdrawn: HashSet<EntryId> = refused.iter().map(|(entry, _)| entry.entry_id).collect();
         tally.removals.extend(
             withdrawn
@@ -407,6 +412,11 @@ impl Restore<'_> {
         rows.into_iter()
             .filter(|row| !withdrawn.contains(&row.entry.entry_id))
             .collect()
+    }
+
+    /// A stop of the server ended the review of a weekly run (0101/D8).
+    fn asks_for_review(&self, entry: &WaitingDirective) -> bool {
+        run_of(entry).is_some_and(|run| self.bridge.is_review_run(RunId(run)))
     }
 
     /// Step 6a (0055/D8): the answer rows that a stale item or an asleep

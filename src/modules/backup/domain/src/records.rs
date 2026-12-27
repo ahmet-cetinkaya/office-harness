@@ -56,7 +56,8 @@ impl OfficeDocument {
 
     /// Sets `version` to the oldest one that can carry the records.
     pub fn refresh_version(&mut self) {
-        self.version = if !self.memory_entries.is_empty() {
+        let has_review = |schedule: &Schedule| schedule.reviewed_scope.is_some();
+        self.version = if !self.memory_entries.is_empty() || self.schedules.iter().any(has_review) {
             MEMORY_VERSION
         } else if self.teams.iter().any(|team| team.lead.is_none()) {
             TEAM_WITHOUT_LEAD_VERSION
@@ -330,6 +331,10 @@ pub struct Schedule {
     pub target: Target,
     pub repeat: Repeat,
     pub maker: Maker,
+    /// The memory that a weekly review looks through; only a file of
+    /// `MEMORY_VERSION` has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_scope: Option<MemoryScope>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

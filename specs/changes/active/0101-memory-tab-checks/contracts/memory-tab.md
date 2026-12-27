@@ -41,6 +41,7 @@ Each request that changes an entry names `version`, the one that the window show
 - A decision on a proposal that is gone, because it was approved, answers `conflict` too.
 - `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then.
 - `repeat` has the weekly form of `schedule.save` with one day.
+- `memory.weekly_review.set` answers `{}`. With an agent it makes the review schedule, or changes the one that is there and switches it on; `is_on: false` deletes it. A broken rule answers `invalid` with a line in `fields` for `agent_id` or `repeat`, as `schedule.save` does; a scope that is gone or archived answers `not_found`.
 - `memory.undo.preview` without an agent answers only `writers`. With one it answers `writers` (the agents that wrote in the scope, deleted ones too), `plan_id`, `archived`, `reverted`, `rejected`, and `kept` with a reason for each (`changed_later`, `title_in_use`, `version_gone`). `memory.undo.run` answers `conflict` with a new preview when an entry of the list changed.
 - `memory.export` changes nothing and answers `folder_name` `files` (`name`, `text`), and `next`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails.
 - `memory.review.agents` answers `agents`, those that can review: `agent_id`, `name`, `status`.
@@ -58,4 +59,4 @@ After `client.resync` the window reads `memory.scopes` and an open list again.
 
 ## Schedules
 
-A schedule row gets `memory_scope` (`scope` with its name, or null). With a value the window shows the text as fixed. `schedule.save` then refuses another text, a new temp as target, and a repeat other than weekly on one day. Agent, day, and time stay the person's to change.
+A schedule row gets `memory_scope` (`kind`, `id`, and `name` of the scope, or null). With a value the window shows the text as fixed. `schedule.save` then refuses another text, a new temp as target, and a repeat other than weekly on one day. Agent, day, and time stay the person's to change. A schedule of an archived team is off with the reason `scope_archived`.
