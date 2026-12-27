@@ -1,6 +1,6 @@
 # Data model of the memory (0100 and 0101)
 
-The module `memory` owns every table with the prefix `memory_` in the office database and runs its own migrations (ledger `memory_schema_version`). `0001_memory.sql` and `0002_pinned_entries.sql` (an index) come with 0100, the later ones with 0101: `0003_memory_scopes.sql` with the list, the rest with the daily check and the reviews. No table has a foreign key to a table of another module; the host removes the rows of a scope that is gone (PLAN D5).
+The module `memory` owns every table with the prefix `memory_` in the office database and runs its own migrations (ledger `memory_schema_version`). `0001_memory.sql` and `0002_pinned_entries.sql` (an index) come with 0100, the later ones with 0101: `0003_memory_scopes.sql` with the list, the rest with the daily check. An open review has no table: a stop of the server ends every review, so it lives with the lock of the memory. No table has a foreign key to a table of another module; the host removes the rows of a scope that is gone (PLAN D5).
 
 A scope is the pair `scope_kind` (`project` or `team`) and `scope_id` (the id of that project or team). Times are milliseconds since 1970 in UTC.
 
@@ -23,7 +23,6 @@ The caps of 0100/FR-007 are applied in the transaction that adds the row over th
 | `memory_entries.source_was_file` | Whether the office found the source as a file, after a save or at a check. Null until it looked; another source makes it null again. |
 | `memory_scopes` | One row for a scope that needs one: `scope_kind`, `scope_id`, `seen_change_number`, `daily_check` (default on), `last_check_at`, `sources_checked`, `revision`. Each write in the scope, a removal included, adds 1 to `revision` in its transaction and makes the row when there is none. The columns of the check come with the check. |
 | `memory_flags` | `entry_id`, `reason` (`similar_title`, `not_read`, `source_gone`), `other_entry_id` (of a similar title), `found_at`. Near the cap is no row: the answer counts the active entries. |
-| `memory_reviews` | `id`, scope, `agent_id`, `agent_name`, `directive_entry_id`, `started_at`, `request_given_at`, `ended_at`, `end_reason`, `is_weekly`. Unique index on the scope for rows without `ended_at`. |
 | `schedules.memory_scope_kind`, `memory_scope_id` | Migration of the module `schedule`. Set only for a weekly review; it marks the schedule as one that no agent changes and whose text nobody changes. It is the only link between the two. |
 
 ## Outside the module (0100)

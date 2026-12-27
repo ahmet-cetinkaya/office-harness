@@ -11,6 +11,9 @@ mod mappings;
 pub use handlers::{
     AgentCaller, AgentMemoryHandlers, ChangeHandled, Handled, KeptChange, KeptWrite, NOT_AN_ORDER,
     PersonAction, PersonChangeHandlers, PersonHandled, PersonMemoryHandlers, PersonUndoHandlers,
-    StorageFailure, WriteAction, is_export, is_person_change, is_read, is_undo, is_write,
+    ReviewCandidate, ReviewHost, ReviewRefusal, StorageFailure, WriteAction, answer_review,
+    is_export, is_person_change, is_read, is_review, is_undo, is_write,
 };
-pub use mappings::{ExportFacts, memory_changed_event, memory_scope_removed_event};
+pub use mappings::{
+    ExportFacts, memory_changed_event, memory_scope_removed_event, review_request_text,
+};

@@ -33,6 +33,7 @@ mod keep_awake_run;
 mod keep_awake_state;
 mod memory_check_run;
 mod memory_requests;
+mod memory_review_run;
 mod notification_requests;
 mod office_backup_requests;
 mod options_retry_run;

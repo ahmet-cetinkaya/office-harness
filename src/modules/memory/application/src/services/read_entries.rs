@@ -8,6 +8,7 @@ use memory_domain::{
     Content, EntryKind, EntryState, MemoryEntry, MemoryId, Place, Proposal, Query, Scope,
 };
 
+use super::MemoryLock;
 use crate::common::errors::MemoryApplicationError;
 use crate::common::interfaces::MemoryStore;
 
@@ -35,13 +36,22 @@ pub struct ReadEntry {
 /// (0100/FR-004).
 pub struct ReadEntries {
     store: Arc<dyn MemoryStore>,
+    lock: MemoryLock,
     redactor: Arc<dyn TextRedactor>,
 }
 
 impl ReadEntries {
     #[must_use]
-    pub fn new(store: Arc<dyn MemoryStore>, redactor: Arc<dyn TextRedactor>) -> Self {
-        Self { store, redactor }
+    pub fn new(
+        store: Arc<dyn MemoryStore>,
+        lock: MemoryLock,
+        redactor: Arc<dyn TextRedactor>,
+    ) -> Self {
+        Self {
+            store,
+            lock,
+            redactor,
+        }
     }
 
     /// The active entries of the scopes that match: those with every word in
@@ -96,7 +106,11 @@ impl ReadEntries {
         let is_own_proposal = matches!(entry.state, EntryState::Proposed | EntryState::Rejected)
             && entry.author.is_agent(agent_id);
         let is_flag_gone = match entry.state {
-            EntryState::Active => self.store.mark_read(id, at)?,
+            EntryState::Active => {
+                // A check that runs now would keep its flag over this read.
+                let _turn = self.lock.acquire();
+                self.store.mark_read(id, at)?
+            }
             _ if is_own_proposal => false,
             _ => return Err(MemoryApplicationError::NotFound),
         };

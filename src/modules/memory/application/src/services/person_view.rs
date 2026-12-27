@@ -8,7 +8,7 @@ use memory_domain::{
     ScopeNews,
 };
 
-use super::MemoryLock;
+use super::{MemoryLock, Review};
 use crate::common::errors::MemoryApplicationError;
 use crate::common::interfaces::MemoryStore;
 
@@ -20,6 +20,7 @@ pub struct ScopeView {
     pub news: ScopeNews,
     pub flags: Vec<Flag>,
     pub checks: CheckState,
+    pub review: Option<Review>,
 }
 
 /// One entry with its history at one moment.
@@ -89,13 +90,14 @@ impl PersonView {
     /// `Storage`.
     pub fn scope(&self, scope: &Scope) -> Result<ScopeView, MemoryApplicationError> {
         let mut view = {
-            let _turn = self.lock.acquire();
+            let states = self.lock.acquire();
             ScopeView {
                 entries: self.store.listed_entries(scope)?,
                 proposals: self.store.proposals_in(scope)?,
                 news: self.store.news(scope)?,
                 flags: self.store.flags_in(scope)?,
                 checks: self.store.check_state(scope)?,
+                review: states.reviews.of(scope).cloned(),
             }
         };
         for listed in &mut view.entries {

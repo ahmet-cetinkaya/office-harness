@@ -115,6 +115,9 @@ impl CheckScopes {
             return Ok(false);
         }
         let current = self.store.checked_entries(scope)?;
+        if current.is_empty() {
+            return Ok(false);
+        }
         let unchanged = unchanged_entries(&entries, &current);
         flags.retain(|flag| {
             unchanged.contains(&flag.entry_id)

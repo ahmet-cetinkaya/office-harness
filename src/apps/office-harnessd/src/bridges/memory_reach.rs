@@ -57,6 +57,21 @@ impl MemoryReach {
         Ok(scope_names(&projects, &tree.teams).remove(scope))
     }
 
+    /// The name for a line of the action record, that of an archived team too.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn recorded_name(&self, scope: &Scope) -> Result<Option<String>, String> {
+        if let Some(name) = self.scope_name(scope)? {
+            return Ok(Some(name));
+        }
+        let archived = self
+            .tree
+            .archived_teams()
+            .map_err(|error| error.to_string())?;
+        Ok(scope_names(&[], &archived).remove(scope))
+    }
+
     /// The folder of the project, or of the project that the team is in;
     /// `None` for a team without one and for a scope that is not there.
     ///

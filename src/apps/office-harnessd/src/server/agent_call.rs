@@ -622,6 +622,7 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
     .await;
     match sent {
         Ok(Ok(delivery)) => {
+            end_review_after_done(state, &accepted).await;
             end_temp_after_done(state, &accepted);
             Response::success(request.id, report_answer(delivery))
         }
@@ -631,6 +632,24 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
             journal_refusal(state, sender, &message);
             Response::failure(request.id, ErrorCode::Internal, message)
         }
+    }
+}
+
+/// An accepted `done` report ends the review of its sender (0101/FR-009),
+/// before the answer, so that the next write of the agent is active at once.
+async fn end_review_after_done(
+    state: &ServerState,
+    (sender, kind, _): &(AgentId, ReportKind, String),
+) {
+    if *kind != ReportKind::Done {
+        return;
+    }
+    let reviews = Arc::clone(&state.memory.reviews);
+    let sender = *sender;
+    if let Err(error) = spawn_blocking(move || reviews.reported(sender)).await {
+        state
+            .log
+            .error(&format!("the end of a memory review failed: {error}"));
     }
 }
 

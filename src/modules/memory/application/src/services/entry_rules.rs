@@ -2,9 +2,9 @@
 
 //! The rules of 0100/FR-006 that a write of anybody keeps.
 
-use memory_domain::{ACTIVE_ENTRY_CAP, Author, Content, MemoryId, Scope, title_key};
+use memory_domain::{ACTIVE_ENTRY_CAP, Author, Content, MemoryId, Scope, WriteWay, title_key};
 
-use super::ClosedScopes;
+use super::ScopeStates;
 use crate::common::errors::{MemoryApplicationError, MemoryCap};
 use crate::common::interfaces::MemoryStore;
 
@@ -42,13 +42,27 @@ pub(super) fn check_room(
     Ok(())
 }
 
+/// While the author reviews the scope, each of its writes waits
+/// (0101/FR-009).
+pub(super) fn way_in_review(
+    states: &ScopeStates,
+    scope: &Scope,
+    author: &Author,
+    way: WriteWay,
+) -> WriteWay {
+    if states.reviews.is_reviewer(scope, author) {
+        return WriteWay::ForThePerson;
+    }
+    way
+}
+
 pub(super) fn check_open(
-    closed: &ClosedScopes,
+    states: &ScopeStates,
     scope: &Scope,
     author: &Author,
 ) -> Result<(), MemoryApplicationError> {
-    let is_asked_about = !author.is_person() && closed.is_asked_about(scope);
-    if closed.is_deleting(scope) || is_asked_about {
+    let is_asked_about = !author.is_person() && states.is_asked_about(scope);
+    if states.is_deleting(scope) || is_asked_about {
         return Err(MemoryApplicationError::ScopeClosed(scope.kind));
     }
     Ok(())

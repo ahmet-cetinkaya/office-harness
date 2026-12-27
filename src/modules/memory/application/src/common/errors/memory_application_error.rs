@@ -41,6 +41,8 @@ pub enum MemoryApplicationError {
     NotWaiting,
     #[error("a removal of this entry waits for the person already")]
     RemovalWaits,
+    #[error("an agent reviews this memory already")]
+    ReviewOpen,
     #[error("a removal has no words to edit")]
     NothingToEdit,
     #[error("the entry changed after this proposal was made")]

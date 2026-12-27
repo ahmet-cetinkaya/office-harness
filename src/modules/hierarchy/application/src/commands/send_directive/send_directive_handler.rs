@@ -29,8 +29,8 @@ use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, HeldLine, KeptChange,
-    KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness,
-    ReceiverWakes, Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome,
+    KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange,
+    PersonMessageOutcomes, Readiness, ReceiverWakes, Receiving, ReportJournal, ScheduledOutcome,
     ScheduledOutcomes, StartBriefing, StartHolds, TaskRegistry, TaskSessionOpener, TempObjectives,
     WaitCause,
 };
@@ -325,7 +325,7 @@ pub struct SendDirectiveHandler {
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
     answer_outcomes: Option<Arc<dyn AnswerOutcomes>>,
-    reference_outcomes: Option<Arc<dyn ReferenceOutcomes>>,
+    person_message_outcomes: Option<Arc<dyn PersonMessageOutcomes>>,
     answer_sessions: Option<Arc<dyn AnswerSessions>>,
     name_commands: Option<Arc<dyn NameCommands>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
@@ -425,7 +425,7 @@ impl SendDirectiveHandler {
             report_journal: None,
             scheduled_outcomes: None,
             answer_outcomes: None,
-            reference_outcomes: None,
+            person_message_outcomes: None,
             answer_sessions: None,
             name_commands: None,
             task_registry: None,
@@ -510,8 +510,11 @@ impl SendDirectiveHandler {
     /// Reports what became of a references message of the person (0091/D12);
     /// without it the outcomes of a references message are not recorded.
     #[must_use]
-    pub fn with_reference_outcomes(mut self, outcomes: Arc<dyn ReferenceOutcomes>) -> Self {
-        self.reference_outcomes = Some(outcomes);
+    pub fn with_person_message_outcomes(
+        mut self,
+        outcomes: Arc<dyn PersonMessageOutcomes>,
+    ) -> Self {
+        self.person_message_outcomes = Some(outcomes);
         self
     }
 
@@ -977,15 +980,48 @@ impl SendDirectiveHandler {
         target: AgentId,
         text: &str,
     ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        self.queue_person_message(target, text, Origin::References)
+    }
+
+    /// Puts the person's request to review a memory in its target's queue
+    /// (0101/FR-009), as `queue_references` does with its message.
+    ///
+    /// # Errors
+    /// The errors of `queue_references`.
+    pub fn queue_review_request(
+        &self,
+        target: AgentId,
+        text: &str,
+    ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        self.queue_person_message(target, text, Origin::MemoryReview)
+    }
+
+    /// Takes the review request `entry_id` back out of the queue of `target`
+    /// because its review ended, and says whether it still waited there. The
+    /// caller holds no lock of the queue.
+    pub fn withdraw_review_request(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        reason: &str,
+    ) -> bool {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.queue
+            .remove_by_office(target, entry_id)
+            .is_some_and(|removed| self.person_message_left(&removed, reason))
+    }
+
+    fn queue_person_message(
+        &self,
+        target: AgentId,
+        text: &str,
+        origin: Origin,
+    ) -> Result<QueuedAnswer, HierarchyApplicationError> {
         validate_directive_text(text)?;
-        let entry = self.entry(
-            Sender::Person,
-            String::new(),
-            target,
-            text,
-            Origin::References,
-            false,
-        );
+        let entry = self.entry(Sender::Person, String::new(), target, text, origin, false);
         match self.queue.push(entry.clone()) {
             DirectivePush::Added { position } => Ok(QueuedAnswer { entry, position }),
             refused => Err(self.push_refusal(target, refused)),
@@ -1275,7 +1311,7 @@ impl SendDirectiveHandler {
     /// task directive ends as cut off, and the run of a scheduled entry
     /// settles `unsubmitted` (0063/D9 step 5). An answer goes to
     /// `AnswerOutcomes` only (0055/D6), a references message to
-    /// `ReferenceOutcomes` only (0091/D12), and a briefing update has no record
+    /// `PersonMessageOutcomes` only (0091/D12), and a briefing update has no record
     /// (0068/D8). The caller removes the row.
     pub fn cut_off_at_start(&self, entry: &WaitingDirective) {
         if entry.origin.is_briefing_update() {
@@ -1287,8 +1323,8 @@ impl SendDirectiveHandler {
             }
             return;
         }
-        if entry.origin.is_references() {
-            if let Some(outcomes) = &self.reference_outcomes {
+        if entry.origin.is_person_message() {
+            if let Some(outcomes) = &self.person_message_outcomes {
                 outcomes.cut_off(entry);
             }
             return;
@@ -2279,10 +2315,10 @@ impl SendDirectiveHandler {
                 let typed = if head.origin.answer().is_some() {
                     self.type_answer(head)
                 } else {
-                    // A report and a references message are no task text
-                    // (0015 PB-3, 0091/D12).
+                    // A report and a message of the person are no task text
+                    // (0015 PB-3, 0091/D12, 0101/FR-009).
                     let task_text = (head.origin.report_text().is_none()
-                        && !head.origin.is_references())
+                        && !head.origin.is_person_message())
                     .then_some(head.text.as_str());
                     self.type_claimed(target, &head.text, task_text)
                 };
@@ -2414,8 +2450,8 @@ impl SendDirectiveHandler {
             self.queue.typed_settled(head.target, head.entry_id);
             return;
         }
-        if head.origin.is_references() {
-            self.settle_typed_references(head, typed);
+        if head.origin.is_person_message() {
+            self.settle_typed_message(head, typed);
             self.queue.typed_settled(head.target, head.entry_id);
             return;
         }
@@ -2454,9 +2490,9 @@ impl SendDirectiveHandler {
         }
     }
 
-    /// Tells `ReferenceOutcomes` how the typing of a references message went.
-    fn settle_typed_references(&self, message: &WaitingDirective, typed: Result<Delivery, String>) {
-        let Some(outcomes) = &self.reference_outcomes else {
+    /// Tells `PersonMessageOutcomes` how the typing of a references message went.
+    fn settle_typed_message(&self, message: &WaitingDirective, typed: Result<Delivery, String>) {
+        let Some(outcomes) = &self.person_message_outcomes else {
             return;
         };
         match typed {
@@ -2561,6 +2597,7 @@ impl SendDirectiveHandler {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::References
+            | Origin::MemoryReview
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate => None,
@@ -2655,17 +2692,18 @@ impl SendDirectiveHandler {
     /// Sends an answer or a references message that left the queue untyped to
     /// its outcome port, and says whether `directive` was one of them.
     fn person_message_withdrawn(&self, directive: &WaitingDirective, reason: &str) -> bool {
-        self.answer_withdrawn(directive, reason) || self.references_withdrawn(directive, reason)
+        self.answer_withdrawn(directive, reason) || self.person_message_left(directive, reason)
     }
 
-    /// Sends a references message that left the queue untyped to
-    /// `ReferenceOutcomes`, the one place that records it (0091/D12), and says
+    /// Sends a references message or a review request that left the queue
+    /// untyped to
+    /// `PersonMessageOutcomes`, the one place that records it (0091/D12), and says
     /// whether `directive` was one. It never reaches the directive journal.
-    fn references_withdrawn(&self, directive: &WaitingDirective, reason: &str) -> bool {
-        if !directive.origin.is_references() {
+    fn person_message_left(&self, directive: &WaitingDirective, reason: &str) -> bool {
+        if !directive.origin.is_person_message() {
             return false;
         }
-        if let Some(outcomes) = &self.reference_outcomes {
+        if let Some(outcomes) = &self.person_message_outcomes {
             outcomes.withdrawn(directive, reason);
         }
         true

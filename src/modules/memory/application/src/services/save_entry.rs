@@ -10,7 +10,7 @@ use memory_domain::{
 };
 
 use super::MemoryLock;
-use super::entry_rules::{check_active_room, check_open, check_room, check_title};
+use super::entry_rules::{check_active_room, check_open, check_room, check_title, way_in_review};
 use crate::common::errors::{MemoryApplicationError, MemoryCap};
 use crate::common::interfaces::MemoryStore;
 
@@ -82,7 +82,8 @@ impl SaveEntry {
         let closed = self.lock.acquire();
         check_open(&closed, &request.scope, &request.author)?;
         check_title(&*self.store, &request.scope, &content, None)?;
-        let state = match request.way {
+        let way = way_in_review(&closed, &request.scope, &request.author, request.way);
+        let state = match way {
             WriteWay::AtOnce => {
                 check_active_room(&*self.store, &request.scope)?;
                 EntryState::Active
@@ -109,7 +110,7 @@ impl SaveEntry {
             entry_id: entry.id,
             scope: entry.scope.clone(),
             version: entry.version,
-            way: request.way,
+            way,
             is_changed: true,
         })
     }
@@ -132,9 +133,8 @@ impl SaveEntry {
             });
         }
         check_title(&*self.store, &entry.scope, &content, Some(entry.id))?;
-        if request.author.is_person()
-            || (request.way == WriteWay::AtOnce && !entry.is_kept_by_person())
-        {
+        let way = way_in_review(&closed, &entry.scope, &request.author, request.way);
+        if request.author.is_person() || (way == WriteWay::AtOnce && !entry.is_kept_by_person()) {
             self.replace_at_once(&entry, content, request)
         } else {
             self.propose_change(&entry, content, request)

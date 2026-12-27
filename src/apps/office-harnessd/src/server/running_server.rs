@@ -32,6 +32,7 @@ use super::keep_awake_rules::Timing;
 use super::keep_awake_run::{KeepAwakeLoop, now_millis};
 use super::keep_awake_state::KeepAwakeStates;
 use super::memory_check_run::MemoryChecker;
+use super::memory_review_run::spawn_review_watch;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
@@ -63,8 +64,8 @@ use crate::bootstrap::{
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
     DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
-    OptionsRetry, PersonRefusalJournal, ReferencesBridge, ReferencesServices, ScheduleBridge,
-    ScheduleParts, ScheduleTime, ScreenAsks, SecretJournal, SharedScheduleTime,
+    OptionsRetry, PersonRefusalJournal, ReferencesBridge, ReferencesServices, ReviewServices,
+    ScheduleBridge, ScheduleParts, ScheduleTime, ScreenAsks, SecretJournal, SharedScheduleTime,
     StructureAgentSettings, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
     TempLedger, WakeRecorder,
 };
@@ -264,6 +265,27 @@ fn connect_directive_wakes(services: &Services, context: &ResumeContext, events:
             sleeping: services.agent.sleep_gate.sleeping(),
             recorder: wake_recorder(services, events),
         });
+}
+
+/// The reviews of the memories, over the queue and the wakes (0101/FR-009).
+fn connect_reviews(services: &Services, context: &ResumeContext, time: &'static dyn ScheduleTime) {
+    let hierarchy = &services.hierarchy;
+    let reviews = &services.memory.reviews;
+    hierarchy.person_messages.connect_reviews(reviews.clone());
+    reviews.connect(ReviewServices {
+        handler: Arc::clone(&hierarchy.send_directive),
+        agents: Arc::clone(&services.agent_bridge_store),
+        status_order: Arc::clone(&services.agent.status_order),
+        sleeping: services.agent.sleep_gate.sleeping(),
+        wakes: hierarchy.wake_book.clone(),
+        wake: AnswerWake::new(
+            context.clone(),
+            Arc::clone(&hierarchy.send_directive),
+            services.needs_you_bridge.clone(),
+        ),
+        journal: hierarchy.directive_journal.as_ref().clone(),
+        time,
+    });
 }
 
 /// The bulk resume of 0013 over `context`.
@@ -773,6 +795,12 @@ impl Server {
         let time = options.schedule_time.unwrap_or(&SystemScheduleTime);
         MemoryChecker::new(&services.memory, time, log.clone())
             .spawn(options.memory_check_tick, stopping.clone());
+        connect_reviews(services, &context, time);
+        spawn_review_watch(
+            Arc::clone(&services.memory.reviews),
+            events.subscribe(),
+            stopping.clone(),
+        );
         keep_awake_loop(
             services,
             &context,

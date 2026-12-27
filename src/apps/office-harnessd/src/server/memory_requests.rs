@@ -7,7 +7,9 @@ use backup_domain::nameless_text;
 use jiff::tz::TimeZone;
 use kernel::Timestamp;
 use memory_domain::Scope;
-use memory_presentation::{ExportFacts, StorageFailure, is_export, is_person_change, is_undo};
+use memory_presentation::{
+    ExportFacts, StorageFailure, answer_review, is_export, is_person_change, is_review, is_undo,
+};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -58,6 +60,7 @@ impl MemoryGateway {
     fn run(&self, request: &Request) -> Response {
         let answered = match request.kind.as_str() {
             QUESTION_OPEN => self.open_question(request),
+            kind if is_review(kind) => return answer_review(&*self.memory.reviews, request),
             QUESTION_CLOSE => self.close_question(request),
             kind if is_person_change(kind) || is_undo(kind) => return self.change(request),
             kind if is_export(kind) => return self.export(request),
@@ -97,7 +100,8 @@ impl MemoryGateway {
                 .handle(request, redactor, &scope_exists, now)
         };
         if let Some(kept) = &handled.kept {
-            let name = self.scope_name(&kept.scope).unwrap_or_default();
+            let name = self.name_or_log(memory.reach.recorded_name(&kept.scope));
+            let name = name.unwrap_or_default();
             let detail = record_detail(&kept.scope, &name, &kept.title);
             self.journal.memory_changed_by_person(kept.action, &detail);
         }
@@ -130,7 +134,11 @@ impl MemoryGateway {
 
     /// `None` also when the office cannot be read; the log says why.
     fn scope_name(&self, scope: &Scope) -> Option<String> {
-        self.memory.reach.scope_name(scope).unwrap_or_else(|error| {
+        self.name_or_log(self.memory.reach.scope_name(scope))
+    }
+
+    fn name_or_log(&self, name: Result<Option<String>, String>) -> Option<String> {
+        name.unwrap_or_else(|error| {
             self.log
                 .error(&format!("the name of a memory cannot be read: {error}"));
             None

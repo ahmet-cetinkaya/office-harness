@@ -221,6 +221,8 @@ fn an_archive_and_a_delete_take_the_flags_along() {
     assert_eq!(memory.flags(), [(second, FlagReason::NotRead)]);
     memory.store.delete_scope(&team()).expect("deleted");
     assert_eq!(memory.flags(), Vec::new());
+    let kept = memory.checks.check(&team(), &SourceFolder::None, on(101));
+    assert_eq!(kept, Ok(false), "nothing to check");
 }
 
 #[test]

@@ -55,6 +55,20 @@ pub(crate) struct CheckFields {
     pub is_on: bool,
 }
 
+pub(crate) struct ReviewAgentsFields {
+    pub scope: Scope,
+}
+
+pub(crate) struct ReviewStartFields {
+    pub scope: Scope,
+    pub agent_id: String,
+}
+
+/// `review_id` is `None` for a text that is no id.
+pub(crate) struct ReviewEndFields {
+    pub review_id: Option<MemoryId>,
+}
+
 pub(crate) struct PinFields {
     pub shown: Option<EntryAtVersion>,
     pub is_pinned: bool,
@@ -166,6 +180,34 @@ impl CheckFields {
                 .get("daily_check")
                 .and_then(Value::as_bool)
                 .ok_or("daily_check must be true or false")?,
+        })
+    }
+}
+
+impl ReviewAgentsFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["scope"])?;
+        Ok(Self {
+            scope: scope(fields)?,
+        })
+    }
+}
+
+impl ReviewStartFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["scope", "agent_id"])?;
+        Ok(Self {
+            scope: scope(fields)?,
+            agent_id: required_text(fields, "agent_id")?,
+        })
+    }
+}
+
+impl ReviewEndFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["review_id"])?;
+        Ok(Self {
+            review_id: required_text(fields, "review_id")?.parse().ok(),
         })
     }
 }

@@ -38,11 +38,14 @@ Each request that changes an entry names `version`, the one that the window show
 | `memory.review.start` | `scope`, `agent_id` |
 | `memory.review.end` | `review_id` |
 
+- A decision on a proposal that is gone, because it was approved, answers `conflict` too.
 - `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then.
 - `repeat` has the weekly form of `schedule.save` with one day.
 - `memory.undo.preview` without an agent answers only `writers`. With one it answers `writers` (the agents that wrote in the scope, deleted ones too), `plan_id`, `archived`, `reverted`, `rejected`, and `kept` with a reason for each (`changed_later`, `title_in_use`, `version_gone`). `memory.undo.run` answers `conflict` with a new preview when an entry of the list changed.
 - `memory.export` changes nothing and answers `folder_name` `files` (`name`, `text`), and `next`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails.
-- `memory.review.agents` answers the agents that can review: `agent_id`, `name`, `status`.
+- `memory.review.agents` answers `agents`, those that can review: `agent_id`, `name`, `status`.
+- `memory.review.start` answers `review_id`; `conflict` while a review of the scope is open or a delete is asked; `invalid` on `agent_id` for an agent that cannot review; and `refused` with the reason when its queue takes no request. `memory.review.end` answers `{}`, also when the review had ended already.
+- The request of a review shows in the waiting list of the agent with the kind `memory_review` and the person as sender. The person can withdraw it, which ends the review, and cannot edit it.
 
 ## Events
 

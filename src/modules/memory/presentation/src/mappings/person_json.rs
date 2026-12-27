@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use kernel::{Timestamp, visible_lines, visible_text};
-use memory_application::services::{EntryView, ScopeView};
+use memory_application::services::{EntryView, Review, ScopeView};
 use memory_domain::{
     Author, CheckState, Content, EntryState, EntryVersion, Flag, ListedEntry, MemoryId,
     NEAR_CAP_ENTRIES, Proposal, Scope, ScopeNews,
@@ -57,6 +57,7 @@ pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
         news,
         flags,
         checks,
+        review: _,
     } = view;
     let mut flags_of: HashMap<MemoryId, Vec<&Flag>> = HashMap::new();
     for flag in flags {
@@ -89,7 +90,7 @@ pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
         "revision": news.revision,
         "counts": counts_json(view),
         "checks": checks_json(checks, active),
-        "review": null,
+        "review": view.review.as_ref().map(review_json),
     });
     page(head, "items", items, after)
 }
@@ -269,6 +270,15 @@ fn counts_json(view: &ScopeView) -> Value {
         "needs_look": flagged.len(),
         "archived": entries_in(EntryState::Archived),
         "rejected": entries_in(EntryState::Rejected) + rejected_changes,
+    })
+}
+
+fn review_json(review: &Review) -> Value {
+    json!({
+        "review_id": review.id.to_string(),
+        "agent_id": review.agent_id,
+        "agent_name": review.agent_name,
+        "started_at": review.started_at,
     })
 }
 

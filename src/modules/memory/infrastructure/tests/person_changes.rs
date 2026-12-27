@@ -248,7 +248,24 @@ fn a_change_is_approved_only_for_the_version_that_the_agent_read() {
     assert_eq!(memory.versions(id), versions);
     assert_eq!(memory.entry(id).proposals, Vec::new());
     let gone = memory.decide(first, 4, &Decision::Approve);
-    assert_eq!(gone, Err(MemoryApplicationError::NotFound));
+    assert_eq!(gone, Err(MemoryApplicationError::NotWaiting));
+}
+
+/// The edit says that the person saw the entry of now, also with the words of
+/// the agent.
+#[test]
+fn an_outdated_change_is_approved_with_its_own_words_as_an_edit() {
+    let memory = Memory::new();
+    let id = memory.add("Port", agent(), WriteWay::AtOnce);
+    let proposal = memory.propose(id, "Port", "4100");
+    memory.replace(id, "Port", "4000", WriteWay::AtOnce);
+
+    assert_eq!(
+        memory.decide(proposal, 2, &edited("Port", "4100")),
+        Ok((4, EntryState::Active))
+    );
+    let newest = memory.versions(id).remove(0);
+    assert_eq!(newest, (4, "4100".to_owned(), AuthorKind::Person, true));
 }
 
 /// Another active entry has the title that the agent proposed, and the person

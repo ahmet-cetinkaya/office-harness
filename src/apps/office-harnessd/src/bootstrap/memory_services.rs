@@ -9,7 +9,7 @@ use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
     CheckScopes, DeleteScopes, MemoryLock, PersonChanges, PersonView, ReadEntries, ReplaceValues,
-    SaveEntry, UndoAgent,
+    ReviewScopes, SaveEntry, UndoAgent,
 };
 use memory_infrastructure::persistence::MemoryRepository;
 use memory_presentation::{
@@ -17,7 +17,7 @@ use memory_presentation::{
 };
 
 use super::{ServerLog, StorageAlerts};
-use crate::bridges::{MemoryNews, MemoryReach, MemoryRefusals, MemoryScopes};
+use crate::bridges::{MemoryNews, MemoryReach, MemoryRefusals, MemoryReviews, MemoryScopes};
 use crate::server::EventHub;
 
 /// The memory of the projects and the teams (0100).
@@ -30,6 +30,7 @@ pub struct MemoryServices {
     pub news: MemoryNews,
     pub checks: Arc<CheckScopes>,
     pub reach: Arc<MemoryReach>,
+    pub reviews: Arc<MemoryReviews>,
     pub refusals: Arc<MemoryRefusals>,
     /// Runs before a change of a secret.
     pub replace_values: Arc<ReplaceValues>,
@@ -52,8 +53,12 @@ pub fn build_memory_services(
     events: &EventHub,
 ) -> MemoryServices {
     let store: Arc<dyn MemoryStore> = Arc::new(MemoryRepository::new(connection.handle()));
-    let entries = ReadEntries::new(Arc::clone(&store), Arc::clone(texts.redactor()));
     let lock = MemoryLock::default();
+    let entries = ReadEntries::new(
+        Arc::clone(&store),
+        lock.clone(),
+        Arc::clone(texts.redactor()),
+    );
     let view = Arc::new(PersonView::new(
         Arc::clone(&store),
         lock.clone(),
@@ -70,6 +75,13 @@ pub fn build_memory_services(
         log.clone(),
     ));
     scopes.sweep();
+    let reach = Arc::new(MemoryReach::new(tree, agents, projects));
+    let reviews = Arc::new(MemoryReviews::new(
+        ReviewScopes::new(lock.clone()),
+        Arc::clone(&reach),
+        news.clone(),
+        log.clone(),
+    ));
     MemoryServices {
         handlers: Arc::new(AgentMemoryHandlers::new(
             entries,
@@ -86,7 +98,8 @@ pub fn build_memory_services(
         ))),
         news,
         checks,
-        reach: Arc::new(MemoryReach::new(tree, agents, projects)),
+        reach,
+        reviews,
         refusals: Arc::default(),
         replace_values: Arc::new(ReplaceValues::new(store, lock)),
         texts,
