@@ -23,13 +23,13 @@ This run found one fault that the browser tests had not shown: the Memory tab di
 
 | Criterion | Evidence | Note |
 |---|---|---|
-| SC-001 | `memory-marks.spec.ts`, `memory_list.rs` | Two windows |
+| SC-001 | `memory-marks.spec.ts`, `memory_list.rs` | One team with news and one project without, in two windows; not ten |
 | SC-002 | `memory-tab.spec.ts` | An entry among 200 opens with the keyboard alone; not timed by hand |
 | SC-003 | `memory_person.rs`, `memory-tab.spec.ts` | |
 | SC-004 | `memory_person.rs`, `memory-tab.spec.ts` | |
 | SC-005 | `memory_undo.rs`, `undo.tests.rs`, `memory-undo.spec.ts` | Also an undo after an undo |
 | SC-006 | `memory_undo.rs`, `memory_export.tests.rs` | |
-| SC-007 | `memory_checks.rs`, `check.tests.rs` | |
+| SC-007 | `memory_checks.rs`, `check.tests.rs` | Seven entries without a flag after one day, not ten; no imported entry among them |
 | SC-008 | `memory_reviews.rs` | |
 | SC-009 | `memory_weekly_review.rs`, `memory-checks.spec.ts` | |
 | SC-010 | `memory-tab.spec.ts`, `memory-undo.spec.ts`, `memory-checks.spec.ts`, `memory-marks.spec.ts` | Wide and narrow window |
