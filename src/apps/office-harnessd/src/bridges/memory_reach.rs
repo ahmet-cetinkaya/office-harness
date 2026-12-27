@@ -6,10 +6,12 @@ use std::sync::Arc;
 use agent_application::common::interfaces::{AgentStore, ProjectStore};
 use hierarchy_application::common::interfaces::TreeSnapshot;
 use hierarchy_application::queries::tree::TreeQuery;
-use hierarchy_domain::{Role, Team, TeamId, TreeRow};
+use hierarchy_domain::{Role, Team, TreeRow};
 use kernel::{AgentId, ProjectId};
 use memory_domain::{Author, AuthorKind, Place, Scope};
 use memory_presentation::AgentCaller;
+
+use super::memory_scopes::{project_scope, team_scope};
 
 /// Says which project and which team an agent belongs to at the moment of its
 /// request (0100/FR-002). It reads the tree and the agents, never the request.
@@ -134,12 +136,4 @@ fn team_of<'teams>(teams: &'teams [Team], row: &TreeRow) -> Option<&'teams Team>
     teams
         .iter()
         .find(|team| row.team_id == Some(team.id()) || team.lead_agent_id() == Some(row.agent_id))
-}
-
-fn team_scope(id: TeamId) -> Scope {
-    Scope::team(id.as_uuid_text())
-}
-
-fn project_scope(id: ProjectId) -> Scope {
-    Scope::project(id.as_uuid_text())
 }

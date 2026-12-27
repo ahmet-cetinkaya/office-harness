@@ -63,6 +63,15 @@ pub trait MemoryStore: Send + Sync {
 
     fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
 
+    /// Every scope that has an entry.
+    fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError>;
+
+    /// The entries of the scope in every state.
+    fn entry_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
+
+    /// Removes every entry of the scope with its versions and proposals.
+    fn delete_scope(&self, scope: &Scope) -> Result<(), MemoryApplicationError>;
+
     /// Replaces values in the texts of every entry, version, and proposal in
     /// every state, within the rules of 0100/D10, and says how many changed.
     fn replace_values(

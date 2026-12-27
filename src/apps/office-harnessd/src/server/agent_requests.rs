@@ -47,8 +47,8 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NameArrival, NameInCli,
-    NeedsYouBridge, PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, MemoryScopes, NameArrival,
+    NameInCli, NeedsYouBridge, PROJECT_DELETED_REASON, PendingApplyHook, PersonRefusalJournal,
     RETRY_START_REQUEST, ScheduleBridge, SessionNameGiver, StatusOrder, StoppingFlag, SystemClock,
     TaskOrder, TempHooks, TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
 };
@@ -215,6 +215,7 @@ pub struct AgentGateway {
     secrets: Option<SecretGateway>,
     /// Clears the board cards' links to a deleted agent or project (0029).
     board: Option<Arc<BoardGateway>>,
+    memory: Option<Arc<MemoryScopes>>,
     /// Records a temp create of the person that is refused (0020/FR-001).
     person_refusals: Option<PersonRefusalJournal>,
     /// The idle setting of the idle sleep task, which a kept change of the
@@ -270,6 +271,7 @@ impl AgentGateway {
             schedules: Arc::default(),
             secrets: None,
             board: None,
+            memory: None,
             person_refusals: None,
             idle_setting: Arc::default(),
             retries: None,
@@ -340,6 +342,14 @@ impl AgentGateway {
     #[must_use]
     pub fn with_secrets(mut self, secrets: SecretGateway) -> Self {
         self.secrets = Some(secrets);
+        self
+    }
+
+    /// Lets a delete of a project, or of an archived lead with its team, take
+    /// the memory along (0100/FR-007).
+    #[must_use]
+    pub fn with_memory(mut self, memory: Arc<MemoryScopes>) -> Self {
+        self.memory = Some(memory);
         self
     }
 
@@ -792,6 +802,14 @@ impl AgentGateway {
         let had_place = self.has_place(request);
         let deleting = self.temps_before_delete(request);
         let statuses_before = fills_in_status_events(&request.kind).then(|| self.agent_statuses());
+        let memory = self
+            .memory
+            .as_ref()
+            .map(|memory| memory.begin_delete(request));
+        let memory = match memory.transpose() {
+            Ok(memory) => memory,
+            Err(refusal) => return refusal.into(),
+        };
         let Handled {
             mut response,
             mut events,
@@ -799,6 +817,7 @@ impl AgentGateway {
             changed,
             is_persona_changed,
         } = self.agents.handle(request);
+        drop(memory);
         self.raise(disk_failure.as_deref());
         if let Some(before) = statuses_before
             && matches!(response, Response::Failure { .. })

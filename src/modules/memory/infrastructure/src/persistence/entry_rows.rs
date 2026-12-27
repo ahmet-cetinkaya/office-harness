@@ -44,6 +44,13 @@ pub(super) fn read_entry(row: &Row<'_>) -> rusqlite::Result<MemoryEntry> {
     })
 }
 
+pub(super) fn read_scope(row: &Row<'_>) -> rusqlite::Result<Scope> {
+    Ok(Scope {
+        kind: word(row, 0)?,
+        id: row.get(1)?,
+    })
+}
+
 pub(super) fn read_version(row: &Row<'_>) -> rusqlite::Result<EntryVersion> {
     Ok(EntryVersion {
         content: content(row)?,

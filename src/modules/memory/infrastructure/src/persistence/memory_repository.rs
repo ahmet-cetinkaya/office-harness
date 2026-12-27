@@ -12,7 +12,8 @@ use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 
 use super::entry_rows::{
-    SELECT_ENTRY, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_proposal, read_version,
+    SELECT_ENTRY, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_proposal, read_scope,
+    read_version,
 };
 use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
 use super::replaced_values::replace_values;
@@ -302,6 +303,31 @@ impl MemoryStore for MemoryRepository {
                 EntryState::Rejected => trim_rejected(transaction, &id),
                 EntryState::Active | EntryState::Proposed => Ok(()),
             }
+        })
+    }
+
+    fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError> {
+        self.list(
+            "SELECT DISTINCT scope_kind, scope_id FROM memory_entries",
+            [],
+            read_scope,
+        )
+    }
+
+    fn entry_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError> {
+        self.count(
+            "SELECT COUNT(*) FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2",
+            params![scope.kind.as_str(), scope.id],
+        )
+    }
+
+    fn delete_scope(&self, scope: &Scope) -> Result<(), MemoryApplicationError> {
+        self.write(|transaction| {
+            transaction.execute(
+                "DELETE FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2",
+                params![scope.kind.as_str(), scope.id],
+            )?;
+            Ok(())
         })
     }
 

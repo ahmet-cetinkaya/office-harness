@@ -9,7 +9,7 @@ use memory_domain::{
     WAITING_PROPOSAL_CAP_PER_AGENT, WAITING_PROPOSAL_CAP_PER_SCOPE, WriteWay, title_key,
 };
 
-use super::MemoryLock;
+use super::{ClosedScopes, MemoryLock};
 use crate::common::errors::{MemoryApplicationError, MemoryCap};
 use crate::common::interfaces::MemoryStore;
 
@@ -66,7 +66,8 @@ impl SaveEntry {
     /// The rule that the request breaks, or `Storage`.
     pub fn add(&self, request: AddRequest) -> Result<Saved, MemoryApplicationError> {
         let content = Content::parse(&request.draft)?;
-        let _turn = self.lock.acquire();
+        let closed = self.lock.acquire();
+        check_open(&closed, &request.scope, &request.author, request.at)?;
         self.check_title(&request.scope, &content, None)?;
         let state = match request.way {
             WriteWay::AtOnce => {
@@ -103,11 +104,12 @@ impl SaveEntry {
     /// The rule that the request breaks, or `Storage`.
     pub fn replace(&self, request: ReplaceRequest) -> Result<Saved, MemoryApplicationError> {
         let content = Content::parse(&request.draft)?;
-        let _turn = self.lock.acquire();
+        let closed = self.lock.acquire();
         let entry = self
             .store
             .entry(request.entry_id)?
             .ok_or(MemoryApplicationError::NotFound)?;
+        check_open(&closed, &entry.scope, &request.author, request.at)?;
         if entry.state != EntryState::Active {
             return Err(MemoryApplicationError::NotActive);
         }
@@ -234,6 +236,19 @@ impl SaveEntry {
             MemoryCap::ProposalsOfScope,
         )
     }
+}
+
+fn check_open(
+    closed: &ClosedScopes,
+    scope: &Scope,
+    author: &Author,
+    now: Timestamp,
+) -> Result<(), MemoryApplicationError> {
+    let is_asked_about = !is_person(author) && closed.is_asked_about(scope, now);
+    if closed.is_deleting(scope) || is_asked_about {
+        return Err(MemoryApplicationError::ScopeClosed(scope.kind));
+    }
+    Ok(())
 }
 
 fn is_person(author: &Author) -> bool {

@@ -31,6 +31,7 @@ mod keep_awake_ends;
 mod keep_awake_rules;
 mod keep_awake_run;
 mod keep_awake_state;
+mod memory_requests;
 mod notification_requests;
 mod office_backup_requests;
 mod options_retry_run;

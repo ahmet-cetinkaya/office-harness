@@ -159,6 +159,12 @@ async fn requested_item(
         _ => grant_item(state, caller, request, rows.clone()).await?,
     };
     item.asker_name = asker_name;
+    let (scopes, wanted) = (Arc::clone(&state.memory.scopes), request.clone());
+    let entries = spawn_blocking(move || scopes.entries_taken_by(&wanted))
+        .await
+        .map_err(|error| Rejection::Unreadable(error.to_string()))?
+        .map_err(Rejection::Unreadable)?;
+    item.expected_memory_entries = u32::try_from(entries).unwrap_or(u32::MAX);
     Ok(item)
 }
 

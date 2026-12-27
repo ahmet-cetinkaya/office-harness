@@ -3,16 +3,18 @@
 use std::sync::Arc;
 
 use agent_application::common::briefing_text_gate::BriefingTextGate;
-use agent_application::common::interfaces::AgentStore;
+use agent_application::common::interfaces::{AgentStore, ProjectStore};
 use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
 use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
-use memory_application::services::{MemoryLock, ReadEntries, ReplaceValues, SaveEntry};
+use memory_application::services::{
+    DeleteScopes, MemoryLock, ReadEntries, ReplaceValues, SaveEntry,
+};
 use memory_infrastructure::persistence::MemoryRepository;
 use memory_presentation::AgentMemoryHandlers;
 
-use super::StorageAlerts;
-use crate::bridges::{MemoryReach, MemoryRefusals};
+use super::{ServerLog, StorageAlerts};
+use crate::bridges::{MemoryReach, MemoryRefusals, MemoryScopes};
 
 /// The memory of the projects and the teams (0100).
 #[derive(Clone)]
@@ -26,6 +28,8 @@ pub struct MemoryServices {
     /// replacement of the values and the write (0100/D4).
     pub texts: BriefingTextGate,
     pub alerts: StorageAlerts,
+    /// The memory of what the office deletes.
+    pub scopes: Arc<MemoryScopes>,
 }
 
 /// Builds the memory over the one database connection. The tree and the agents
@@ -35,12 +39,19 @@ pub fn build_memory_services(
     connection: &SharedConnection,
     (tree, agents): (Arc<TreeQuery>, Arc<dyn AgentStore>),
     texts: BriefingTextGate,
-    alerts: StorageAlerts,
+    (alerts, log): (StorageAlerts, &ServerLog),
 ) -> MemoryServices {
     let store: Arc<dyn MemoryStore> = Arc::new(MemoryRepository::new(connection.handle()));
     let entries = ReadEntries::new(Arc::clone(&store), Arc::clone(texts.redactor()));
     let lock = MemoryLock::default();
-    let projects = Arc::new(ProjectRepository::new(connection.clone()));
+    let projects: Arc<dyn ProjectStore> = Arc::new(ProjectRepository::new(connection.clone()));
+    let scopes = Arc::new(MemoryScopes::new(
+        DeleteScopes::new(Arc::clone(&store), lock.clone()),
+        Arc::clone(&tree),
+        Arc::clone(&projects),
+        log.clone(),
+    ));
+    scopes.sweep();
     MemoryServices {
         handlers: Arc::new(AgentMemoryHandlers::new(
             entries,
@@ -51,5 +62,6 @@ pub fn build_memory_services(
         replace_values: Arc::new(ReplaceValues::new(store, lock)),
         texts,
         alerts,
+        scopes,
     }
 }

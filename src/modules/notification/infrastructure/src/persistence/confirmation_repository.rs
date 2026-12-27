@@ -24,7 +24,7 @@ const SELECT_ITEM: &str = "SELECT id, asker_id, asker_name, action, target_kind,
                            raw_new_folder, shown_command, shown_folder, command_mark, \
                            folder_mark, mark_detail, state, reason, created_at, decided_at, \
                            document_id, document_name, document_format, document_size, \
-                           document_copied_at, document_fingerprint \
+                           document_copied_at, document_fingerprint, expected_memory_entries \
                            FROM notification_confirmations";
 
 const OPEN_OF_KEY: &str = "WHERE state = 'open' AND asker_id = ?1 AND action = ?2 \
@@ -82,6 +82,7 @@ fn read_item(row: &Row<'_>) -> rusqlite::Result<ConfirmationItem> {
         expected_temp_ids: id_list(8)?,
         expected_team_ids: id_list(9)?,
         expected_team_id: row.get(10)?,
+        expected_memory_entries: row.get(34)?,
         target_fingerprint: row.get(11)?,
         secret_name: row.get(12)?,
         current_command: row.get(13)?,
@@ -168,9 +169,9 @@ fn insert(transaction: &Transaction<'_>, item: &ConfirmationItem) -> rusqlite::R
          new_folder, raw_new_command, raw_new_folder, shown_command, shown_folder, \
          command_mark, folder_mark, mark_detail, state, reason, created_at, decided_at, \
          document_id, document_name, document_format, document_size, document_copied_at, \
-         document_fingerprint) \
+         document_fingerprint, expected_memory_entries) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)",
+         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)",
         params![
             item.id,
             item.asker_id.to_string(),
@@ -206,6 +207,7 @@ fn insert(transaction: &Transaction<'_>, item: &ConfirmationItem) -> rusqlite::R
             document.map(stored_size),
             document.map(|document| document.copied_at.as_unix_millis()),
             document.map(|document| document.fingerprint.as_str()),
+            item.expected_memory_entries,
         ],
     )?;
     Ok(())

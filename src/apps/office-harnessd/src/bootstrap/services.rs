@@ -368,7 +368,7 @@ pub fn start_with(
         &connection,
         (Arc::clone(&hierarchy.tree), Arc::clone(&agent_bridge_store)),
         agent.briefing_texts.clone(),
-        storage_alerts.clone(),
+        (storage_alerts.clone(), log),
     );
     let secret = build_secret_services(
         &connection,

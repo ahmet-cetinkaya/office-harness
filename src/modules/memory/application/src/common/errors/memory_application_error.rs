@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use memory_domain::{
-    ACTIVE_ENTRY_CAP, MemoryId, MemoryRule, REPLACE_CAP, WAITING_PROPOSAL_CAP_PER_AGENT,
+    ACTIVE_ENTRY_CAP, MemoryId, MemoryRule, REPLACE_CAP, ScopeKind, WAITING_PROPOSAL_CAP_PER_AGENT,
     WAITING_PROPOSAL_CAP_PER_SCOPE,
 };
 use thiserror::Error;
@@ -39,6 +39,9 @@ pub enum MemoryApplicationError {
     NotFound,
     #[error(transparent)]
     CapReached(#[from] MemoryCap),
+    /// The person decides about a delete, or the delete runs.
+    #[error("the person decides about deleting this {}", .0.as_str())]
+    ScopeClosed(ScopeKind),
     #[error("storage failure: {message}")]
     Storage {
         message: String,
