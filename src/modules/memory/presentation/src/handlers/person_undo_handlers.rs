@@ -67,7 +67,7 @@ impl PersonUndoHandlers {
         let fields = UndoPreviewFields::read(&request.fields)?;
         let writers = self.undo.writers(&fields.scope)?;
         let plan = match &fields.target {
-            Some(target) => self.undo.plan(target)?,
+            Some(target) => self.undo.plan(target, redactor)?,
             None => UndoPlan::default(),
         };
         Ok(preview_json(&writers, &plan, redactor))
@@ -81,7 +81,7 @@ impl PersonUndoHandlers {
     ) -> Result<(Response, Option<KeptChange>), PersonRefusal> {
         let UndoRunFields { target, plan_id } = UndoRunFields::read(&request.fields)?;
         let writers = self.undo.writers(&target.scope)?;
-        match self.undo.run(&target, &plan_id, at) {
+        match self.undo.run(&target, &plan_id, redactor, at) {
             Ok(plan) => {
                 let answer = json!({
                     "archived": plan.archived.len(),

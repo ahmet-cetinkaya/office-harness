@@ -12,6 +12,10 @@ pub(crate) fn preview_json(
     plan: &UndoPlan,
     redactor: &dyn TextRedactor,
 ) -> Value {
+    let without_secrets = |author: &Author| Author {
+        name: redactor.redact_text(&author.name),
+        ..author.clone()
+    };
     let line = |id: MemoryId, title: &str| {
         json!({
             "entry_id": id.to_string(),
@@ -45,14 +49,18 @@ pub(crate) fn preview_json(
             let mut shown = line(kept.entry.id, &kept.entry.content.title);
             shown["reason"] = json!(reason_word(kept));
             shown["changed_by"] = match &kept.reason {
-                KeptReason::ChangedLater(author) => author_json(author),
+                KeptReason::ChangedLater(author) => author_json(&without_secrets(author)),
                 KeptReason::TitleInUse | KeptReason::VersionGone => Value::Null,
             };
             shown
         })
         .collect();
+    let shown_writers: Vec<Value> = writers
+        .iter()
+        .map(|writer| writer_json(&without_secrets(writer)))
+        .collect();
     json!({
-        "writers": writers.iter().map(writer_json).collect::<Vec<_>>(),
+        "writers": shown_writers,
         "plan_id": (!plan.is_empty()).then(|| plan.id()),
         "archived": archived,
         "reverted": reverted,

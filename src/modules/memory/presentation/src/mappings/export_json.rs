@@ -51,6 +51,9 @@ pub(crate) fn export_json(
 
 fn file_text(entry: &MemoryEntry, scope_name: &str, facts: &ExportFacts<'_>) -> String {
     let content = &entry.content;
+    // No name is replaced on its way here, and the shown form of one can hide
+    // a value from the last replacement.
+    let name = |name: &str| visible_text(&(facts.without_secrets)(name));
     let source = content
         .source
         .as_deref()
@@ -62,8 +65,8 @@ fn file_text(entry: &MemoryEntry, scope_name: &str, facts: &ExportFacts<'_>) -> 
         visible_text(&content.title),
         content.kind.as_str(),
         entry.scope.kind.as_str(),
-        visible_text(scope_name),
-        visible_text(&entry.author.name),
+        name(scope_name),
+        name(&entry.author.name),
         entry.author.kind.as_str(),
         (facts.day_of)(entry.changed_at),
         visible_lines(&content.text),

@@ -106,10 +106,12 @@ impl MemoryGateway {
         handled.response
     }
 
-    /// The files of an export, which the window writes (0101 D5).
+    /// The files of an export, which the window writes (0101 D5). The gate is
+    /// held as for the export of the office, so a store that opened since the
+    /// start gives its values first.
     fn export(&self, request: &Request) -> Response {
-        let redactor = self.memory.texts.redactor();
-        let without_secrets = |text: &str| nameless_text(redactor.redact_text(text));
+        let held = self.memory.texts.hold();
+        let without_secrets = |text: &str| nameless_text(held.replaced(text));
         let zone = TimeZone::system();
         let day_of = |time: Timestamp| day_in(&zone, time);
         let facts = ExportFacts {
@@ -121,6 +123,7 @@ impl MemoryGateway {
             self.memory
                 .person_handlers
                 .export(request, |scope| self.scope_name(scope), &facts);
+        drop(held);
         self.report(handled.storage_failure.as_ref());
         handled.response
     }
