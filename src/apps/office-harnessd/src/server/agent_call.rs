@@ -29,6 +29,7 @@ use super::agent_confirmations::CONFIRMED_REQUESTS;
 use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
+use super::agent_memory::{MEMORY_PREFIX, answer_memory_request};
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
 use super::agent_structure::{SWITCH_OFF_REFUSAL, answer_structure_request, is_structure_request};
@@ -237,6 +238,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         return answer_persona_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
+    } else if request.kind.starts_with(MEMORY_PREFIX) {
+        return answer_memory_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {
         return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {

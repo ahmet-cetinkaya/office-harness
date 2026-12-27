@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Memory module domain: the entries of a project or a team, their text
+//! rules, the match rule of a search, and which scopes an agent may read and
+//! write (0100). It knows a project and a team only by their ids. No I/O.
+
+mod access;
+mod author;
+mod content;
+mod entry;
+mod entry_kind;
+mod entry_state;
+mod invisible_characters;
+mod memory_id;
+mod memory_rule;
+mod query;
+mod replaced_text;
+mod scope;
+mod scope_news;
+mod undo;
+
+pub use access::{Place, PlaceFault, ScopeChoice, WriteWay};
+pub use author::{Author, AuthorKind};
+pub use content::{
+    Content, ContentDraft, REASON_MAX_CHARS, SOURCE_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS,
+    parse_reason, title_key,
+};
+pub use entry::{
+    ACTIVE_ENTRY_CAP, EntryVersion, KEPT_ARCHIVED_CAP, KEPT_REJECTED_CAP, KEPT_VERSION_CAP,
+    MemoryEntry, Proposal, REPLACE_CAP, REPLACE_CAP_PERIOD_MS, WAITING_PROPOSAL_CAP_PER_AGENT,
+    WAITING_PROPOSAL_CAP_PER_SCOPE,
+};
+pub use entry_kind::EntryKind;
+pub use entry_state::EntryState;
+pub use memory_id::MemoryId;
+pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
+pub use query::{QUERY_MAX_CHARS, Query};
+pub use replaced_text::{cut_to, free_title, replaced_content};
+pub use scope::{Scope, ScopeKind};
+pub use scope_news::{ListedEntry, ScopeNews};
+pub use undo::{KeptEntry, KeptReason, RejectedItem, Revert, UndoPlan, UndoSource};

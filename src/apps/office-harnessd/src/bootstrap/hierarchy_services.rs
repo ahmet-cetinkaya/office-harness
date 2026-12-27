@@ -37,6 +37,7 @@ use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::{AgentId, TextRedactor};
+use memory_infrastructure::persistence::MemoryRepository;
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_delivery::spawn_directive_delivery;
@@ -228,6 +229,7 @@ pub fn build_hierarchy_services(
             Arc::clone(&agents),
             Arc::new(ProjectRepository::new(connection.clone())),
             Arc::clone(&agent.settings),
+            Arc::new(MemoryRepository::new(connection.handle())),
             Arc::new(AppliedCeoGuide(
                 agent.handlers.use_cases().ceo_guide.clone(),
             )),

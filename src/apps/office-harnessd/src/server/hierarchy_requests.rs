@@ -20,8 +20,8 @@ use super::event_hub::EventHub;
 use super::hold_requests::{hold_changed_event, without_archived};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    ARCHIVED_REASON, NeedsYouBridge, ScheduleBridge, StatusOrder, TEAM_DELETED_REASON,
-    take_recorded_events,
+    ARCHIVED_REASON, MemoryScopes, NeedsYouBridge, ScheduleBridge, StatusOrder,
+    TEAM_DELETED_REASON, take_recorded_events,
 };
 
 /// The request whose `lead` object creates an agent (0002 contract).
@@ -49,6 +49,8 @@ pub struct HierarchyGateway {
     archive_effects: Option<ArchiveEffects>,
     /// Drops the own change that waits for an archived agent (0074 D14).
     pending_changes: Option<Arc<AgentGateway>>,
+    /// The memory that a deleted team takes along (0100/FR-007).
+    memory: Arc<MemoryScopes>,
 }
 
 /// What the host does around an archive: the order it keeps with starts, and
@@ -68,7 +70,7 @@ impl HierarchyGateway {
         holds: Arc<HoldService>,
         tree: Arc<TreeQuery>,
         events: EventHub,
-        storage_alerts: StorageAlerts,
+        (storage_alerts, memory): (StorageAlerts, Arc<MemoryScopes>),
     ) -> Self {
         Self {
             handlers,
@@ -80,6 +82,7 @@ impl HierarchyGateway {
             schedules: Arc::default(),
             archive_effects: None,
             pending_changes: None,
+            memory,
         }
     }
 
@@ -182,7 +185,12 @@ impl HierarchyGateway {
         drop(take_recorded_events());
         // Held to the end of the request, as the stop of a subtree holds it.
         let _turn = self.archive_turn(request);
+        let memory = match self.memory.begin_delete(request) {
+            Ok(memory) => memory,
+            Err(refusal) => return refusal,
+        };
         let handled = self.handlers.handle(request);
+        drop(memory);
         self.forget_archived_agents(request, &handled.response);
         self.stale_team_items(request, &handled.response);
         if request.kind == TEAM_DELETE_REQUEST || !handled.events.is_empty() {

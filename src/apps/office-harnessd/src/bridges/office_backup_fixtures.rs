@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use backup_application::{ImportService, SlotClock};
 use backup_domain::{
     Agent, AgentRole, Card, CardColumn, Hold, HoldSetter, Link, Maker, NewTemp, OfficeDocument,
@@ -21,7 +22,7 @@ use hierarchy_application::common::interfaces::HoldStore;
 use hierarchy_application::common::ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 use hierarchy_domain::{Hold as StoredHold, HoldScope, LimitRefusal, RateLimits};
 use hierarchy_infrastructure::persistence::HoldRepository;
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, NoRedaction, TextRedactor, Timestamp};
 use rusqlite::Connection;
 
 use super::office_backup_bridge::{
@@ -38,6 +39,14 @@ pub const CARD_COUNT: usize = 30;
 const MACHINE_ID: &str = "machine-1";
 const GOLDEN_FIXTURE: &str =
     include_str!("../../../../modules/backup/domain/tests/fixtures/office-v1.json");
+
+const MEMORY_FIXTURE: &str =
+    include_str!("../../../../modules/backup/domain/tests/fixtures/office-v3.json");
+
+/// A file with an entry of each state, a pin, and changes that wait.
+pub fn memory_document() -> OfficeDocument {
+    backup_domain::read(MEMORY_FIXTURE.as_bytes()).expect("the memory fixture reads")
+}
 
 /// Tables that the test itself adds; they are not part of the office.
 const SCAFFOLDING_TABLES: [&str; 2] = ["write_count", "fail_at"];
@@ -164,6 +173,10 @@ pub struct Harness {
 
 impl Harness {
     pub fn new() -> Self {
+        Self::with_redactor(Arc::new(NoRedaction))
+    }
+
+    pub fn with_redactor(redactor: Arc<dyn TextRedactor>) -> Self {
         let connection = Arc::new(Mutex::new(migrated_connection()));
         let store: Arc<dyn HoldStore> = Arc::new(HoldRepository::new(Arc::clone(&connection)));
         let holds = Arc::new(
@@ -181,6 +194,7 @@ impl Harness {
         let bridge = Arc::new(OfficeBackupBridge::new(
             Arc::clone(&connection),
             Arc::clone(&holds),
+            BriefingTextGate::new(redactor),
             idle_time.clone(),
             publisher.clone(),
         ));

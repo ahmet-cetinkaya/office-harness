@@ -29,7 +29,7 @@ impl GivenBriefingRepository {
             Ok(connection
                 .query_row(
                     "SELECT text, given_at, way, source, reason, cut_parts, \
-                     parts, note_text, noted_at, has_typed_text \
+                     parts, note_text, noted_at, has_typed_text, compared_text \
                      FROM agent_given_briefings WHERE agent_id = ?1",
                     [agent_id.to_string()],
                     |row| read_row(agent_id, row),
@@ -47,11 +47,11 @@ impl GivenBriefingRepository {
             connection.execute(
                 "INSERT INTO agent_given_briefings \
                  (agent_id, text, given_at, way, source, reason, cut_parts, parts, \
-                 note_text, noted_at, has_typed_text) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+                 note_text, noted_at, has_typed_text, compared_text) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
                  ON CONFLICT (agent_id) DO UPDATE SET text = ?2, given_at = ?3, way = ?4, \
                  source = ?5, reason = ?6, cut_parts = ?7, parts = ?8, note_text = ?9, \
-                 noted_at = ?10, has_typed_text = ?11",
+                 noted_at = ?10, has_typed_text = ?11, compared_text = ?12",
                 params![
                     given.agent_id.to_string(),
                     given.text,
@@ -67,6 +67,7 @@ impl GivenBriefingRepository {
                         .as_ref()
                         .map(|note| note.noted_at.as_unix_millis()),
                     given.has_typed_text,
+                    given.compared_text,
                 ],
             )?;
             Ok(())
@@ -81,6 +82,7 @@ fn read_row(agent_id: AgentId, row: &Row<'_>) -> rusqlite::Result<GivenBriefing>
     Ok(GivenBriefing {
         agent_id,
         text: row.get(0)?,
+        compared_text: row.get(10)?,
         given_at: Timestamp::from_unix_millis(row.get(1)?),
         way: BriefingWay::parse(&way).ok_or_else(|| invalid_column(2, "briefing way"))?,
         source: BriefingSource::parse(&source)

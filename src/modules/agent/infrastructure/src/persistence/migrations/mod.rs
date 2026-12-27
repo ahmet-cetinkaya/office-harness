@@ -45,6 +45,7 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0021_session_names.sql"),
     include_str!("0022_given_briefing_parts.sql"),
     include_str!("0023_given_briefing_typed_text.sql"),
+    include_str!("0024_given_briefing_compared_text.sql"),
 ];
 
 /// The data checks the server runs before it steps a database forward. Each

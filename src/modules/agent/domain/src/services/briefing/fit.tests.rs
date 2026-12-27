@@ -5,7 +5,7 @@ use super::*;
 fn request(name: &str, example_chars: usize) -> RequestPart {
     RequestPart {
         line: format!("- {name}: what it does."),
-        example: format!("Example: {}", "e".repeat(example_chars)),
+        example: Some(format!("Example: {}", "e".repeat(example_chars))),
     }
 }
 
@@ -40,7 +40,22 @@ fn parts(
         .iter()
         .map(|name| request(name, example_chars))
         .collect(),
+        memory: None,
     }
+}
+
+/// The parts with a memory part of two requests and `titles` pinned entries.
+fn with_memory(mut input: BriefingParts, titles: usize, title_chars: usize) -> BriefingParts {
+    input.memory = Some(MemoryPart {
+        heading: "Memory: notes to check.".to_owned(),
+        requests: ["memory.search", "memory.add"]
+            .iter()
+            .map(|name| request(name, 20))
+            .collect(),
+        titles: (0..titles).map(|_| "t".repeat(title_chars)).collect(),
+        unlisted: 0,
+    });
+    input
 }
 
 fn length(briefing: &Briefing) -> usize {
@@ -259,6 +274,7 @@ fn members_that_were_left_out_before_the_cuts_count_in_and_more() {
 
 #[test]
 fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
+    assert_eq!(CutPart::PinnedTitles.label(), "pinned titles");
     assert_eq!(CutPart::MemberNames.label(), "member names");
     assert_eq!(CutPart::RequestExamples.label(), "request examples");
     assert_eq!(CutPart::Persona.label(), "persona");
@@ -268,6 +284,7 @@ fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
 #[test]
 fn a_cut_part_reads_back_from_its_stored_word() {
     for part in [
+        CutPart::PinnedTitles,
         CutPart::MemberNames,
         CutPart::RequestExamples,
         CutPart::Persona,
@@ -394,4 +411,70 @@ fn a_cut_never_splits_a_secret_placeholder_in_the_system_prompt() {
             && briefing.text.contains(&"a".repeat(40));
     }
     assert!(dropped_whole, "no slack put the cut inside the placeholder");
+}
+
+#[test]
+fn pinned_titles_are_cut_first_and_only_as_many_as_needed() {
+    let without = length(&fit(&with_memory(parts(10, 300, 5, 40, 80), 0, 0)));
+    // Room for the note and for about two of the five titles.
+    let persona = 300 + BRIEFING_MAX_CHARS - without - 350;
+    let input = with_memory(parts(10, persona, 5, 40, 80), 5, 100);
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, [CutPart::PinnedTitles]);
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+    let kept = briefing.text.matches(&"t".repeat(100)).count();
+    assert!((1..5).contains(&kept), "{kept}");
+    assert!(briefing.text.contains(&format!("and {} more.", 5 - kept)));
+    assert_eq!(briefing.text.matches(&"n".repeat(40)).count(), 5);
+}
+
+#[test]
+fn the_examples_of_the_memory_part_are_cut_with_the_others_from_the_last() {
+    let input = with_memory(parts(10, 300, 3, 40, 2_500), 2, 100);
+
+    let briefing = fit(&input);
+
+    assert_eq!(
+        briefing.cut_parts,
+        [
+            CutPart::PinnedTitles,
+            CutPart::MemberNames,
+            CutPart::RequestExamples
+        ]
+    );
+    assert!(briefing.text.contains("Pinned entries: and 2 more."));
+    for name in ["memory.search", "memory.add"] {
+        assert!(
+            briefing
+                .text
+                .lines()
+                .any(|line| line == format!("- {name}: what it does."))
+        );
+    }
+}
+
+#[test]
+fn a_memory_part_keeps_to_its_own_limit_without_a_note() {
+    for titles in [9, 10] {
+        let input = with_memory(parts(10, 0, 0, 0, 80), titles, 120);
+
+        let briefing = fit(&input);
+
+        let memory = briefing
+            .parts
+            .iter()
+            .find(|part| part.name == PartName::Memory)
+            .expect("a memory part");
+        let kept = memory.text.matches(&"t".repeat(120)).count();
+        assert!(memory.text.chars().count() <= MEMORY_PART_MAX_CHARS);
+        assert!((1..titles).contains(&kept));
+        assert!(
+            memory
+                .text
+                .ends_with(&format!("and {} more.", titles - kept))
+        );
+        assert_eq!(briefing.cut_parts, []);
+    }
 }

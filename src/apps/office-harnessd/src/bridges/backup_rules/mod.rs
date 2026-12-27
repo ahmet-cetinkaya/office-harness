@@ -7,6 +7,7 @@ pub mod cards;
 pub mod check;
 pub mod coverage;
 pub mod links;
+pub mod memory;
 pub mod names;
 pub mod projects;
 pub mod schedules;

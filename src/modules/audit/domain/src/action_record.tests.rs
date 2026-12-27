@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 57);
+    assert_eq!(ActionKind::ALL.len(), 72);
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn the_answer_kind_has_its_wire_name_and_one_more_kind_exists() {
     assert_eq!(ActionKind::Answer.as_str(), "answer");
     assert_eq!("answer".parse::<ActionKind>(), Ok(ActionKind::Answer));
     assert!(ActionKind::ALL.contains(&ActionKind::Answer));
-    assert_eq!(ActionKind::ALL.len(), 57);
+    assert_eq!(ActionKind::ALL.len(), 72);
 }
 
 #[test]
@@ -203,6 +203,24 @@ fn the_briefing_persona_and_system_prompt_kinds_have_their_wire_names() {
         (ActionKind::SystemPromptChange, "system_prompt_change"),
         (ActionKind::SystemPromptRestore, "system_prompt_restore"),
         (ActionKind::SessionRename, "session_rename"),
+        (ActionKind::MemoryEntryAdd, "memory_entry_add"),
+        (ActionKind::MemoryEntryReplace, "memory_entry_replace"),
+        (ActionKind::MemoryEntryPropose, "memory_entry_propose"),
+        (ActionKind::MemoryChangePropose, "memory_change_propose"),
+        (ActionKind::MemoryEntryPin, "memory_entry_pin"),
+        (ActionKind::MemoryEntryUnpin, "memory_entry_unpin"),
+        (ActionKind::MemoryEntryConfirm, "memory_entry_confirm"),
+        (ActionKind::MemoryEntryArchive, "memory_entry_archive"),
+        (ActionKind::MemoryEntryRestore, "memory_entry_restore"),
+        (ActionKind::MemoryEntryDelete, "memory_entry_delete"),
+        (ActionKind::MemoryProposalApprove, "memory_proposal_approve"),
+        (
+            ActionKind::MemoryProposalApproveEdited,
+            "memory_proposal_approve_edited",
+        ),
+        (ActionKind::MemoryProposalReject, "memory_proposal_reject"),
+        (ActionKind::MemoryUndo, "memory_undo"),
+        (ActionKind::MemoryRemovalPropose, "memory_removal_propose"),
         (ActionKind::ExpertModeOn, "expert_mode_on"),
         (ActionKind::ExpertModeOff, "expert_mode_off"),
         (ActionKind::KeepAwakeChange, "keep_awake_change"),
