@@ -60,7 +60,11 @@ fn answer(state: &ServerState, caller: AgentId, request: &Request) -> Response {
         if let Some(reason) = state.hold_service.read_refusal(caller, &tree.rows) {
             return refuse(state, caller, request, reason);
         }
-        return run(state, caller, request, &agent).response;
+        let handled = run(state, caller, request, &agent);
+        if let Some(scope) = &handled.unflagged {
+            state.memory.news.changed(scope);
+        }
+        return handled.response;
     }
     let slot = match state.hold_service.reserve_memory_write(caller, &tree.rows) {
         Ok(slot) => slot,

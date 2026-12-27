@@ -331,6 +331,10 @@ async fn an_agent_gets_none_of_it_and_a_wrong_request_is_named() {
         ("memory.list", json!({"scope": scope})),
         ("memory.entry", json!({"entry_id": id})),
         ("memory.seen", json!({"scope": scope, "newest_change": 1})),
+        (
+            "memory.checks.set",
+            json!({"scope": scope, "daily_check": false}),
+        ),
     ] {
         let answer = call(&fixture.lea.caller, kind, &fields).await;
         assert_eq!(error_text(&answer), ("refused", PERSON_ONLY), "{kind}");
@@ -344,6 +348,10 @@ async fn an_agent_gets_none_of_it_and_a_wrong_request_is_named() {
         ),
         ("memory.entry", json!({"entry_id": 5})),
         ("memory.seen", json!({"scope": scope})),
+        (
+            "memory.checks.set",
+            json!({"scope": scope, "daily_check": "off"}),
+        ),
     ] {
         let answer = fixture.client.ask(kind, fields).await;
         assert_eq!(error_text(&answer).0, "invalid", "{answer}");

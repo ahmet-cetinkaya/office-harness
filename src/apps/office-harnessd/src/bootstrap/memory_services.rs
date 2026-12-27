@@ -8,8 +8,8 @@ use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
 use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
-    DeleteScopes, MemoryLock, PersonChanges, PersonView, ReadEntries, ReplaceValues, SaveEntry,
-    UndoAgent,
+    CheckScopes, DeleteScopes, MemoryLock, PersonChanges, PersonView, ReadEntries, ReplaceValues,
+    SaveEntry, UndoAgent,
 };
 use memory_infrastructure::persistence::MemoryRepository;
 use memory_presentation::{
@@ -28,6 +28,7 @@ pub struct MemoryServices {
     pub change_handlers: Arc<PersonChangeHandlers>,
     pub undo_handlers: Arc<PersonUndoHandlers>,
     pub news: MemoryNews,
+    pub checks: Arc<CheckScopes>,
     pub reach: Arc<MemoryReach>,
     pub refusals: Arc<MemoryRefusals>,
     /// Runs before a change of a secret.
@@ -59,6 +60,7 @@ pub fn build_memory_services(
         Arc::clone(texts.redactor()),
     ));
     let news = MemoryNews::new(Arc::clone(&view), events.clone(), log.clone());
+    let checks = Arc::new(CheckScopes::new(Arc::clone(&store), lock.clone()));
     let projects: Arc<dyn ProjectStore> = Arc::new(ProjectRepository::new(connection.clone()));
     let scopes = Arc::new(MemoryScopes::new(
         DeleteScopes::new(Arc::clone(&store), lock.clone()),
@@ -73,7 +75,7 @@ pub fn build_memory_services(
             entries,
             SaveEntry::new(Arc::clone(&store), lock.clone()),
         )),
-        person_handlers: Arc::new(PersonMemoryHandlers::new(view)),
+        person_handlers: Arc::new(PersonMemoryHandlers::new(view, Arc::clone(&checks))),
         change_handlers: Arc::new(PersonChangeHandlers::new(
             PersonChanges::new(Arc::clone(&store), lock.clone()),
             SaveEntry::new(Arc::clone(&store), lock.clone()),
@@ -83,6 +85,7 @@ pub fn build_memory_services(
             lock.clone(),
         ))),
         news,
+        checks,
         reach: Arc::new(MemoryReach::new(tree, agents, projects)),
         refusals: Arc::default(),
         replace_values: Arc::new(ReplaceValues::new(store, lock)),

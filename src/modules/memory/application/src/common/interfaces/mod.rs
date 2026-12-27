@@ -2,4 +2,4 @@
 
 mod memory_store;
 
-pub use memory_store::{EntryStep, MemoryStore};
+pub use memory_store::{CheckResult, CheckedEntry, EntryStep, MemoryStore, UnseenSource};

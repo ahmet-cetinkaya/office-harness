@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod check_scopes;
 mod closed_scopes;
 mod delete_scopes;
 mod entry_rules;
@@ -11,6 +12,7 @@ mod replace_values;
 mod save_entry;
 mod undo_agent;
 
+pub use check_scopes::{CheckScopes, SourceFolder, SourceLook};
 pub use closed_scopes::{ClosedScopes, QUESTION_LIMIT};
 pub use delete_scopes::{DeleteFault, DeleteQuestion, DeleteScopes};
 pub use memory_lock::MemoryLock;

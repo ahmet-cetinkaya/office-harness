@@ -70,7 +70,10 @@ impl MemoryGateway {
     }
 
     fn answer_person(&self, request: &Request) -> Response {
-        let handled = self.memory.person_handlers.handle(request);
+        let handled = self
+            .memory
+            .person_handlers
+            .handle(request, |scope| self.scope_name(scope).is_some());
         self.report(handled.storage_failure.as_ref());
         if let Some(scope) = &handled.changed {
             self.memory.news.changed(scope);

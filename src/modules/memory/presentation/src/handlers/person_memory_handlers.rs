@@ -3,20 +3,21 @@
 use std::sync::Arc;
 
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::services::PersonView;
+use memory_application::services::{CheckScopes, PersonView};
 use memory_domain::Scope;
 use serde_json::{Value, json};
 use wire::{Request, Response};
 
 use super::StorageFailure;
 use super::person_refusal::PersonRefusal;
-use crate::contracts::{EntryFields, ListFields, SeenFields, check_scopes_fields};
+use crate::contracts::{CheckFields, EntryFields, ListFields, SeenFields, check_scopes_fields};
 use crate::mappings::{ExportFacts, entry_json, export_json, list_json, scopes_json};
 
 const SCOPES: &str = "memory.scopes";
 const LIST: &str = "memory.list";
 const ENTRY: &str = "memory.entry";
 const SEEN: &str = "memory.seen";
+const CHECKS_SET: &str = "memory.checks.set";
 const EXPORT: &str = "memory.export";
 
 /// True for the request that the host answers with `export`.
@@ -38,23 +39,30 @@ pub struct PersonHandled {
 /// connection come here.
 pub struct PersonMemoryHandlers {
     view: Arc<PersonView>,
+    checks: Arc<CheckScopes>,
 }
 
 type Answer = Result<(Value, Option<Scope>), PersonRefusal>;
 
 impl PersonMemoryHandlers {
     #[must_use]
-    pub fn new(view: Arc<PersonView>) -> Self {
-        Self { view }
+    pub fn new(view: Arc<PersonView>, checks: Arc<CheckScopes>) -> Self {
+        Self { view, checks }
     }
 
+    /// `scope_exists` says whether the project or the team is there.
     #[must_use]
-    pub fn handle(&self, request: &Request) -> PersonHandled {
+    pub fn handle(
+        &self,
+        request: &Request,
+        scope_exists: impl FnOnce(&Scope) -> bool,
+    ) -> PersonHandled {
         let answered = match request.kind.as_str() {
             SCOPES => self.scopes(request),
             LIST => self.list(request),
             ENTRY => self.entry(request),
             SEEN => self.seen(request),
+            CHECKS_SET => self.set_checks(request, scope_exists),
             _ => Err(PersonRefusal::Unknown),
         };
         handled(request, answered)
@@ -98,6 +106,15 @@ impl PersonMemoryHandlers {
         let id = fields.entry_id.ok_or(MemoryApplicationError::NotFound)?;
         let view = self.view.entry(id)?;
         Ok((entry_json(&view, fields.after.as_deref()), None))
+    }
+
+    fn set_checks(&self, request: &Request, scope_exists: impl FnOnce(&Scope) -> bool) -> Answer {
+        let CheckFields { scope, is_on } = CheckFields::read(&request.fields)?;
+        if !scope_exists(&scope) {
+            return Err(MemoryApplicationError::NotFound.into());
+        }
+        self.checks.switch(&scope, is_on)?;
+        Ok((json!({}), Some(scope)))
     }
 
     fn seen(&self, request: &Request) -> Answer {

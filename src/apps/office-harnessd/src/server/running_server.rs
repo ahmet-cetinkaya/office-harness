@@ -31,6 +31,7 @@ use super::keep_awake_ends::KeepAwakeEnds;
 use super::keep_awake_rules::Timing;
 use super::keep_awake_run::{KeepAwakeLoop, now_millis};
 use super::keep_awake_state::KeepAwakeStates;
+use super::memory_check_run::MemoryChecker;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::options_retry_run::{GatewayRetries, spawn_options_retries};
@@ -769,6 +770,9 @@ impl Server {
         agents.connect_idle_setting(sleeper.setting());
         services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
+        let time = options.schedule_time.unwrap_or(&SystemScheduleTime);
+        MemoryChecker::new(&services.memory, time, log.clone())
+            .spawn(options.memory_check_tick, stopping.clone());
         keep_awake_loop(
             services,
             &context,

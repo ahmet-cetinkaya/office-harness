@@ -26,6 +26,8 @@ pub struct Found {
 pub struct ReadEntry {
     pub entry: MemoryEntry,
     pub own_proposals: Vec<Proposal>,
+    /// The read took away the flag that nobody read the entry.
+    pub is_flag_gone: bool,
 }
 
 /// Searches and reads entries for agents. Every text that it gives has the
@@ -93,11 +95,11 @@ impl ReadEntries {
         let mut entry = self.reachable(place, id)?;
         let is_own_proposal = matches!(entry.state, EntryState::Proposed | EntryState::Rejected)
             && entry.author.is_agent(agent_id);
-        match entry.state {
+        let is_flag_gone = match entry.state {
             EntryState::Active => self.store.mark_read(id, at)?,
-            _ if is_own_proposal => {}
+            _ if is_own_proposal => false,
             _ => return Err(MemoryApplicationError::NotFound),
-        }
+        };
         entry.content = self.replaced(&entry.content);
         let mut own_proposals = self.store.proposals(id)?;
         // The answer has the fields of a change (0100/PB-7), so a removal is
@@ -111,6 +113,7 @@ impl ReadEntries {
         Ok(ReadEntry {
             entry,
             own_proposals,
+            is_flag_gone,
         })
     }
 

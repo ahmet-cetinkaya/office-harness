@@ -98,6 +98,8 @@ impl StorageFailure {
 pub struct Handled {
     pub response: Response,
     pub kept: Option<KeptWrite>,
+    /// The scope that a read changed for the person: a flag went.
+    pub unflagged: Option<Scope>,
     /// The store failed; the host logs it and tells the agent no detail.
     pub storage_failure: Option<StorageFailure>,
 }
@@ -124,9 +126,13 @@ impl AgentMemoryHandlers {
         redactor: &dyn TextRedactor,
         at: Timestamp,
     ) -> Handled {
+        let mut unflagged = None;
         let answered = match request.kind.as_str() {
             SEARCH => self.search(request, caller).map(|answer| (answer, None)),
-            GET => self.get(request, caller, at).map(|answer| (answer, None)),
+            GET => self.get(request, caller, at).map(|(answer, scope)| {
+                unflagged = scope;
+                (answer, None)
+            }),
             ADD => self.add(request, caller, redactor, at),
             REPLACE => self.replace(request, caller, redactor, at),
             PROPOSE_REMOVAL => self.propose_removal(request, caller, redactor, at),
@@ -136,11 +142,13 @@ impl AgentMemoryHandlers {
             Ok((answer, kept)) => Handled {
                 response: Response::success(request.id, answer),
                 kept,
+                unflagged,
                 storage_failure: None,
             },
             Err(refusal) => Handled {
                 response: Response::failure(request.id, refusal.code(), refusal.to_string()),
                 kept: None,
+                unflagged: None,
                 storage_failure: refusal.storage_failure(),
             },
         }
@@ -161,14 +169,15 @@ impl AgentMemoryHandlers {
         request: &Request,
         caller: &AgentCaller,
         at: Timestamp,
-    ) -> Result<Value, Refusal> {
+    ) -> Result<(Value, Option<Scope>), Refusal> {
         let id = GetFields::read(&request.fields)?
             .entry_id
             .ok_or(MemoryApplicationError::NotFound)?;
         let read = self
             .entries
             .read(&caller.place, caller.agent_id(), id, at)?;
-        Ok(read_json(&read, caller))
+        let unflagged = read.is_flag_gone.then(|| read.entry.scope.clone());
+        Ok((read_json(&read, caller), unflagged))
     }
 
     fn add(

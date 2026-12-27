@@ -71,9 +71,14 @@ pub(super) fn read_listed(row: &Row<'_>) -> rusqlite::Result<ListedEntry> {
 }
 
 pub(super) fn read_scope(row: &Row<'_>) -> rusqlite::Result<Scope> {
+    read_scope_at(row, 0)
+}
+
+/// The kind of the scope from `column`, and the id from the next one.
+pub(super) fn read_scope_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Scope> {
     Ok(Scope {
-        kind: word(row, 0)?,
-        id: row.get(1)?,
+        kind: word(row, column)?,
+        id: row.get(column + 1)?,
     })
 }
 

@@ -32,7 +32,10 @@ pub struct Fixture {
 
 impl Fixture {
     pub async fn open() -> Self {
-        let office = Office::open().await;
+        Self::in_office(Office::open().await).await
+    }
+
+    pub async fn in_office(office: Office) -> Self {
         let mut client = office.client().await;
         let folder = office.work_path().to_owned();
         let project = id_of(

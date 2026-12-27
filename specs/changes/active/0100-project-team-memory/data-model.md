@@ -19,10 +19,10 @@ The caps of 0100/FR-007 are applied in the transaction that adds the row over th
 
 | Table or column | Content |
 |---|---|
-| `memory_entries.confirmed_at`, `imported_at` | For the reason "not read or confirmed for 90 days". |
-| `memory_entries.source_seen_at` | When the office last found the source as a file, at a save or a check. |
+| `memory_entries.confirmed_at` | For the reason "not read or confirmed for 90 days". The time of an import is `state_changed_at`. |
+| `memory_entries.source_was_file` | Whether the office found the source as a file, after a save or at a check. Null until it looked; another source makes it null again. |
 | `memory_scopes` | One row for a scope that needs one: `scope_kind`, `scope_id`, `seen_change_number`, `daily_check` (default on), `last_check_at`, `sources_checked`, `revision`. Each write in the scope, a removal included, adds 1 to `revision` in its transaction and makes the row when there is none. The columns of the check come with the check. |
-| `memory_flags` | `scope_kind`, `scope_id`, `entry_id` (null for a flag of the scope), `reason` (`similar_title`, `not_read`, `source_gone`, `near_cap`), `other_entry_id`, `found_at`. |
+| `memory_flags` | `entry_id`, `reason` (`similar_title`, `not_read`, `source_gone`), `other_entry_id` (of a similar title), `found_at`. Near the cap is no row: the answer counts the active entries. |
 | `memory_reviews` | `id`, scope, `agent_id`, `agent_name`, `directive_entry_id`, `started_at`, `request_given_at`, `ended_at`, `end_reason`, `is_weekly`. Unique index on the scope for rows without `ended_at`. |
 | `schedules.memory_scope_kind`, `memory_scope_id` | Migration of the module `schedule`. Set only for a weekly review; it marks the schedule as one that no agent changes and whose text nobody changes. It is the only link between the two. |
 

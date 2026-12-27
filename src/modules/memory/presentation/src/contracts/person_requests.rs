@@ -50,6 +50,11 @@ pub(crate) struct UndoRunFields {
     pub plan_id: String,
 }
 
+pub(crate) struct CheckFields {
+    pub scope: Scope,
+    pub is_on: bool,
+}
+
 pub(crate) struct PinFields {
     pub shown: Option<EntryAtVersion>,
     pub is_pinned: bool,
@@ -150,6 +155,19 @@ fn undo_target(fields: &FieldMap, scope: Scope) -> Result<UndoTarget, String> {
         agent_id: required_text(fields, "agent_id")?,
         since: Timestamp::from_unix_millis(since),
     })
+}
+
+impl CheckFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["scope", "daily_check"])?;
+        Ok(Self {
+            scope: scope(fields)?,
+            is_on: fields
+                .get("daily_check")
+                .and_then(Value::as_bool)
+                .ok_or("daily_check must be true or false")?,
+        })
+    }
 }
 
 impl PinFields {

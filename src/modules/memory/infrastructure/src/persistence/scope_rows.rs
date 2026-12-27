@@ -17,6 +17,19 @@ pub(super) fn move_revision(transaction: &Transaction<'_>, entry_id: &str) -> ru
     Ok(())
 }
 
+/// Moves the revision of the scope, and makes its row when there is none.
+pub(super) fn move_scope_revision(
+    transaction: &Transaction<'_>,
+    scope: &Scope,
+) -> rusqlite::Result<()> {
+    transaction.execute(
+        "INSERT INTO memory_scopes (scope_kind, scope_id, revision) VALUES (?1, ?2, 1) \
+         ON CONFLICT (scope_kind, scope_id) DO UPDATE SET revision = revision + 1",
+        params![scope.kind.as_str(), scope.id],
+    )?;
+    Ok(())
+}
+
 /// Moves the revision of every scope that has an entry.
 pub(super) fn move_every_revision(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
     transaction.execute(

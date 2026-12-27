@@ -367,6 +367,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("added_change_number", COUNTER),
             ("change_number", COUNTER),
             ("confirmed_at", COUNTER),
+            ("source_was_file", COUNTER),
         ]),
     ),
     ("memory_versions", HISTORY),
@@ -397,7 +398,11 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ),
     (
         "memory_scopes",
-        TableCoverage::NotCarried("what the person has seen, and a counter"),
+        TableCoverage::NotCarried("what the person has seen, a counter, and the daily check"),
+    ),
+    (
+        "memory_flags",
+        TableCoverage::NotCarried("the daily check finds them again"),
     ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),

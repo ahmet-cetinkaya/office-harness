@@ -11,4 +11,5 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0002_pinned_entries.sql"),
     include_str!("0003_memory_scopes.sql"),
     include_str!("0004_confirmed_entries.sql"),
+    include_str!("0005_memory_checks.sql"),
 ];

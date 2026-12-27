@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use kernel::TextRedactor;
 use memory_domain::{
-    Content, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews,
+    CheckState, Content, EntryVersion, Flag, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope,
+    ScopeNews,
 };
 
 use super::MemoryLock;
@@ -17,6 +18,8 @@ pub struct ScopeView {
     pub entries: Vec<ListedEntry>,
     pub proposals: Vec<Proposal>,
     pub news: ScopeNews,
+    pub flags: Vec<Flag>,
+    pub checks: CheckState,
 }
 
 /// One entry with its history at one moment.
@@ -27,6 +30,7 @@ pub struct EntryView {
     pub versions: Vec<EntryVersion>,
     pub proposals: Vec<Proposal>,
     pub news: ScopeNews,
+    pub flags: Vec<Flag>,
 }
 
 /// What the person reads in the Memory tab and the tree (0101/FR-001, FR-006).
@@ -90,6 +94,8 @@ impl PersonView {
                 entries: self.store.listed_entries(scope)?,
                 proposals: self.store.proposals_in(scope)?,
                 news: self.store.news(scope)?,
+                flags: self.store.flags_in(scope)?,
+                checks: self.store.check_state(scope)?,
             }
         };
         for listed in &mut view.entries {
@@ -112,6 +118,7 @@ impl PersonView {
                 versions: self.store.versions(id)?,
                 proposals: self.store.proposals(id)?,
                 news: self.store.news(&entry.scope)?,
+                flags: self.store.flags_of(id)?,
                 entry,
             }
         };

@@ -4,11 +4,40 @@ use std::collections::HashMap;
 
 use kernel::Timestamp;
 use memory_domain::{
-    Author, EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope,
-    ScopeNews,
+    Author, CheckState, EntryState, EntryVersion, Flag, ListedEntry, MemoryEntry, MemoryId,
+    Proposal, Scope, ScopeNews,
 };
 
 use crate::common::errors::MemoryApplicationError;
+
+/// An active entry as the daily check looks at it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedEntry {
+    pub id: MemoryId,
+    pub version: u32,
+    pub title: String,
+    pub source: Option<String>,
+    /// The office found the source as a file at an earlier look.
+    pub was_source_file: bool,
+    /// The latest read, write, confirm, approval, or import.
+    pub touched_at: Timestamp,
+}
+
+/// A source that was saved since the last look.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnseenSource {
+    pub entry_id: MemoryId,
+    pub scope: Scope,
+    pub source: String,
+}
+
+/// What one daily check of a scope found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckResult {
+    pub flags: Vec<Flag>,
+    pub at: Timestamp,
+    pub has_checked_sources: bool,
+}
 
 /// One part of a change of the person. None of them counts as a write of an
 /// agent.
@@ -108,8 +137,9 @@ pub trait MemoryStore: Send + Sync {
     /// Keeps a new entry and its first version.
     fn insert(&self, entry: &MemoryEntry) -> Result<(), MemoryApplicationError>;
 
-    /// Keeps the time of the last read of an entry.
-    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
+    /// Keeps the time of the last read of an entry, and says whether that took
+    /// a flag away.
+    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<bool, MemoryApplicationError>;
 
     /// Makes `version` the current one of an entry.
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError>;
@@ -128,6 +158,35 @@ pub trait MemoryStore: Send + Sync {
     /// The agents and temps that wrote in the scope, each as it was at its
     /// latest write, by name.
     fn writers(&self, scope: &Scope) -> Result<Vec<Author>, MemoryApplicationError>;
+
+    fn check_state(&self, scope: &Scope) -> Result<CheckState, MemoryApplicationError>;
+
+    /// Switches the daily check; off removes its flags.
+    fn switch_check(&self, scope: &Scope, is_on: bool) -> Result<(), MemoryApplicationError>;
+
+    /// The flags of every entry of the scope.
+    fn flags_in(&self, scope: &Scope) -> Result<Vec<Flag>, MemoryApplicationError>;
+
+    fn flags_of(&self, id: MemoryId) -> Result<Vec<Flag>, MemoryApplicationError>;
+
+    /// The active entries of the scope as the check looks at them.
+    fn checked_entries(&self, scope: &Scope) -> Result<Vec<CheckedEntry>, MemoryApplicationError>;
+
+    /// Active entries whose source the office has not looked at.
+    fn unseen_sources(&self, at_most: usize) -> Result<Vec<UnseenSource>, MemoryApplicationError>;
+
+    /// Keeps whether the source is a file, unless the entry has another source
+    /// by now.
+    fn keep_look(
+        &self,
+        id: MemoryId,
+        source: &str,
+        is_file: bool,
+    ) -> Result<(), MemoryApplicationError>;
+
+    /// Makes these the flags of the scope. One that was there keeps its time.
+    fn keep_check(&self, scope: &Scope, result: &CheckResult)
+    -> Result<(), MemoryApplicationError>;
 
     /// Runs changes of the person in their order, all of them or none.
     fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError>;
