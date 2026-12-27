@@ -75,6 +75,7 @@ const RESULT = {
     { agent: IMPORTED_NAME, names: ["API_KEY"] },
   ],
   schedules_off: [],
+  memory: { pinned_titles: ["Port of the test server"] },
   links_not_carried: { cards: [], task_sessions: [], schedules: [] },
   agents_held: [],
   holds_in_force: true,
@@ -242,6 +243,7 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     const result = page.getByRole("dialog", { name: "Office imported" });
     await expect(result).toContainText("Start the agents you need.");
     await expect(result).toContainText("12 memory entries");
+    await expect(result).toContainText("Port of the test server");
     await expect(result).toContainText(`${IMPORTED_NAME}: API_KEY`);
     await expect(
       result.getByRole("heading", { name: "Card data that did not come" }),

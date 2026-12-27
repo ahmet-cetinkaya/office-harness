@@ -74,6 +74,8 @@ export interface AgentHeld {
 /** What an import did and what is left to do (FR-008). */
 export interface ImportResult {
   counts: OfficeCounts;
+  /** The titles that agents get in their briefing from now on (0100/FR-008). */
+  pinned_memory_titles: string[];
   placeholders_nameless: number;
   environment_variables_without_value: AgentEnvironment[];
   schedules_off: ScheduleOff[];
@@ -213,6 +215,9 @@ export function readImportResult(value: unknown): ImportResult {
   const links = readRecord(fields.links_not_carried);
   return {
     counts: readCounts(fields.counts),
+    pinned_memory_titles: readTextList(
+      readRecord(fields.memory).pinned_titles,
+    ).map(visibleText),
     placeholders_nameless: readNumber(fields.placeholders_nameless),
     environment_variables_without_value: readList(
       fields.environment_variables_without_value,

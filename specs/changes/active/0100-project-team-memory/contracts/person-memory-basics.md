@@ -21,6 +21,6 @@ The setting `limit_memory_writes_per_agent`: 1 to 100, default 20. Label: "Memor
 
 ## The office file
 
-- `counts.memory_entries` in the export result, the import preview, and the import result; `memory.pinned_titles` in the preview.
+- `counts.memory_entries` in the export result, the import preview, and the import result; `memory.pinned_titles` in the preview and in the import result.
 - `memory.left_out` with a reason (`too_large`) in the answer of the export before the write and in its result.
 - The export result says that earlier versions are not in the file.

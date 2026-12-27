@@ -97,6 +97,7 @@
    * that takes none. */
   let memory = $state.raw<DeleteQuestion | null>(null);
   let memoryQuestion: DeleteQuestionController | null = null;
+  let isLeft = false;
   let isRecounted = $state(false);
   /** The stop answer the user picked; delete has no choice to make. */
   let stopsDescendants = $state(false);
@@ -172,6 +173,9 @@
    * the office holds their number until the question ends. */
   async function readMemory(): Promise<void> {
     if (kind !== "delete" || archived === undefined) return;
+    // A question that opens after the dialog went would hold the memory of the
+    // team, and nobody would end it.
+    if (isLeft) return;
     const before = memory;
     memoryQuestion?.close();
     memoryQuestion = controller.memoryQuestion({ agent_id: agentId });
@@ -249,7 +253,10 @@
   onMount(() => {
     void ask();
   });
-  onDestroy(() => memoryQuestion?.close());
+  onDestroy(() => {
+    isLeft = true;
+    memoryQuestion?.close();
+  });
 </script>
 
 {#if isAsked && kind === "delete" && worktrees.length > 0 && !isMemoryUnknown}
