@@ -17,6 +17,7 @@ pub const EDITOR_FAILED: &str = "editor_failed";
 pub const FOLDER_PICK_FAILED: &str = "folder_pick_failed";
 pub const APP_ICON_FAILED: &str = "app_icon_failed";
 pub const OFFICE_FILE_FAILED: &str = "office_file_failed";
+pub const MEMORY_EXPORT_FAILED: &str = "memory_export_failed";
 pub const ATTACHMENT_COPY_FAILED: &str = "attachment_copy_failed";
 pub const CORE_ONLY_REQUEST: &str = "core_only_request";
 

@@ -29,6 +29,7 @@ export {
   openBodyLink,
   openRepositoryLink,
   readAppVersion,
+  exportMemoryFolder,
   pickFolder,
   readMachineName,
   saveAttachmentCopy,

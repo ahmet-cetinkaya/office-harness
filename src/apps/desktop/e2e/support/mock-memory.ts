@@ -8,6 +8,7 @@ import type {
   EntryVersion,
 } from "../../src/modules/memory/models/memory-entry";
 import type { MemoryItem } from "../../src/modules/memory/models/memory-item";
+import type { UndoPreview } from "../../src/modules/memory/models/memory-undo";
 import type { MemoryScope } from "../../src/modules/memory/models/memory-scope";
 
 /** One item of a memory; what is left out gets a plain value. */
@@ -25,6 +26,8 @@ export interface MemoryMockOptions {
   pageSize?: number;
   /** The next readings of a list fail with this text. */
   listFailure?: string;
+  /** What an undo of any agent would do; nothing when left out. */
+  undo?: UndoPreview;
 }
 
 /** The faked memory of 0100 and 0101, one state for all windows of a test. */
@@ -37,6 +40,8 @@ export interface MemoryMock {
   changeAsAgent(scope: MemoryScope, entryId: string, text: string): void;
   /** Another window deletes an entry. */
   deleteElsewhere(scope: MemoryScope, entryId: string): void;
+  /** From now on an undo has this list; one that names the old plan is refused. */
+  setUndo(undo: UndoPreview): void;
   /** The items now kept, in no order. */
   items(scope: MemoryScope): MemoryItem[];
   /** From now on a list is read without a failure. */
@@ -68,6 +73,15 @@ export async function installMockMemory(
     const DEFAULT_PAGE_SIZE = 100;
     const pageSize = mock.pageSize ?? DEFAULT_PAGE_SIZE;
     let listFailure = mock.listFailure ?? null;
+    const NO_UNDO: UndoPreview = {
+      writers: [],
+      plan_id: null,
+      archived: [],
+      reverted: [],
+      rejected: [],
+      kept: [],
+    };
+    let undo = mock.undo ?? NO_UNDO;
     let clock = 1_800_000_000_000;
 
     const itemOf = (seed: MemoryItemSeed): MemoryItem => ({
@@ -408,6 +422,23 @@ export async function installMockMemory(
       return answerOf(memory, entry);
     };
 
+    const runUndo = (memory: Memory, planId: unknown) => {
+      if (planId !== undo.plan_id) {
+        throw {
+          code: "conflict",
+          message: "an entry of the list changed",
+          fields: { preview: structuredClone(undo) },
+        };
+      }
+      for (const { entry_id } of undo.archived) {
+        const entry = entryIn(memory, entry_id);
+        if (entry !== undefined) putAway(memory, entry);
+      }
+      undo = { ...NO_UNDO, writers: undo.writers };
+      keepChange(memory);
+      return {};
+    };
+
     const markSeen = (memory: Memory) => {
       for (const item of memory.items) {
         item.marks = item.marks.filter(
@@ -458,6 +489,14 @@ export async function installMockMemory(
         }
         const memory = memoryOf(fields.scope as MemoryScope);
         switch (kind) {
+          case "memory.undo.preview":
+            return structuredClone(
+              fields.agent_id === undefined
+                ? { ...NO_UNDO, writers: undo.writers }
+                : undo,
+            );
+          case "memory.undo.run":
+            return runUndo(memory, fields.plan_id);
           case "memory.list":
             if (listFailure !== null) {
               throw { code: "internal", message: listFailure };
@@ -492,6 +531,9 @@ export async function installMockMemory(
         const memory = memoryOf(scope);
         const entry = entryIn(memory, entryId);
         if (entry !== undefined) removeEntry(memory, entry);
+      },
+      setUndo(next) {
+        undo = next;
       },
       items: (scope) => structuredClone(memoryOf(scope).items),
       repairList() {

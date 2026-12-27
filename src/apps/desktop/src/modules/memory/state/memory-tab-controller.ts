@@ -13,10 +13,12 @@ import {
   type MemoryListCounts,
 } from "../models/memory-item";
 import { scopeKey, type MemoryScope } from "../models/memory-scope";
+import type { UndoPreview } from "../models/memory-undo";
 import type {
   Decision,
   EntryAtVersion,
   MemoryService,
+  UndoTarget,
 } from "../services/memory-service";
 
 /** The entry whose page shows in the place of the list. */
@@ -40,6 +42,15 @@ export type ActionResult =
       message: string;
       isOutdated: boolean;
     };
+
+export type UndoPreviewAnswer =
+  { kind: "ready"; preview: UndoPreview } | { kind: "failed"; message: string };
+
+/** What an undo came to; "changed" when its list is not true any more. */
+export type UndoResult =
+  | { kind: "done" }
+  | { kind: "changed"; preview: UndoPreview }
+  | { kind: "failed"; message: string };
 
 export interface MemoryTabSnapshot {
   phase: "loading" | "ready" | "failed";
@@ -70,6 +81,16 @@ const EVENT_RESYNC = "client.resync";
 const REQUEST_FAILED = "The request failed.";
 const CONFLICT = "conflict";
 const NOT_FOUND = "not_found";
+
+const failureText = (rejection: unknown): string =>
+  toCoreRequestError(rejection).message || REQUEST_FAILED;
+
+/** The list as it is now, from the refusal of an undo whose list was old. */
+function newUndoPreview(rejection: unknown): UndoPreview | null {
+  const { code, fields } = toCoreRequestError(rejection);
+  if (code !== CONFLICT) return null;
+  return (fields as { preview?: UndoPreview } | undefined)?.preview ?? null;
+}
 
 /**
  * Owns the list and the open entry of one Memory tab while it is open. It reads both
@@ -246,6 +267,35 @@ export function createMemoryTabController(
       decision: Decision,
       content?: EntryContent,
     ) => act(() => service.decide(itemId, version, decision, content)),
+
+    /** Without a target the preview names only who wrote here. */
+    previewUndo: async (
+      target: UndoTarget | null,
+    ): Promise<UndoPreviewAnswer> => {
+      try {
+        return {
+          kind: "ready",
+          preview: await service.previewUndo(scope, target),
+        };
+      } catch (rejection) {
+        return { kind: "failed", message: failureText(rejection) };
+      }
+    },
+    runUndo: async (
+      target: UndoTarget,
+      planId: string,
+    ): Promise<UndoResult> => {
+      try {
+        await service.runUndo(scope, target, planId);
+        return { kind: "done" };
+      } catch (rejection) {
+        const preview = newUndoPreview(rejection);
+        return preview === null
+          ? { kind: "failed", message: failureText(rejection) }
+          : { kind: "changed", preview };
+      }
+    },
+
     /** The tab closed: nothing is read or marked as seen any more. */
     close(): void {
       isOpen = false;

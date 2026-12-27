@@ -526,6 +526,12 @@ export interface MockCoreOptions {
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
+  /** What an export of a memory answers: what it wrote, a failure, or null
+   * for a closed folder dialog, which is also the default (0101/FR-005). */
+  memoryExport?:
+    | { folder: string; file_count: number }
+    | { failure: { code: string; message: string } }
+    | null;
   /** True lets the OS grant the permission to notify, so each notification
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
@@ -7045,6 +7051,11 @@ export async function installMockCore(
             const pick = folderPicks.shift() ?? null;
             if (pick !== null && typeof pick === "object") throw pick.failure;
             return pick;
+          }
+          case "export_memory_folder": {
+            const written = mock.memoryExport ?? null;
+            if (written !== null && "failure" in written) throw written.failure;
+            return written;
           }
           case "open_attachment_copy":
             if (mock.attachmentCopyRefusal !== undefined) {

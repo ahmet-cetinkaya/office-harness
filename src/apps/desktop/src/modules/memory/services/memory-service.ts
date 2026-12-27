@@ -14,6 +14,7 @@ import {
   type MemoryScope,
   type NewsByScope,
 } from "../models/memory-scope";
+import type { UndoPreview } from "../models/memory-undo";
 import { readPages, type MemoryPage } from "./memory-pages";
 
 type ListPage = MemoryList & MemoryPage;
@@ -29,6 +30,12 @@ export type Decision = "approve" | "approve_edited" | "reject";
 
 /** Where a save goes: a new entry of a scope, or a new version of an entry. */
 export type SaveTarget = { scope: MemoryScope } | EntryAtVersion;
+
+/** Whose writes an undo takes back, and since when (Unix ms). */
+export interface UndoTarget {
+  agent_id: string;
+  since: number;
+}
 
 /** The typed face of the `memory.*` requests of the person (0101 contract). */
 export function createMemoryService(client: CoreClient) {
@@ -108,6 +115,20 @@ export function createMemoryService(client: CoreClient) {
         decision,
         ...content,
       });
+    },
+
+    /** What an undo would do. Without a target only who wrote (0101/FR-004). */
+    previewUndo: async (
+      scope: MemoryScope,
+      target: UndoTarget | null,
+    ): Promise<UndoPreview> =>
+      (await send("memory.undo.preview", { scope, ...target })) as UndoPreview,
+    runUndo: async (
+      scope: MemoryScope,
+      target: UndoTarget,
+      planId: string,
+    ): Promise<void> => {
+      await send("memory.undo.run", { scope, ...target, plan_id: planId });
     },
 
     /** Marks what a list held as seen, up to its newest change. */

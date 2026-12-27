@@ -8,6 +8,7 @@
   import { formatTimestamp } from "$shared/utils";
   import MemoryEntryPage from "../components/memory-entry-page.svelte";
   import MemoryForm from "../components/memory-form.svelte";
+  import MemoryMoreMenu from "../components/memory-more-menu.svelte";
   import MemoryRow from "../components/memory-row.svelte";
   import type { EntryContent } from "../models/memory-entry";
   import type { MemoryItem } from "../models/memory-item";
@@ -98,8 +99,10 @@
   }
   /** What the last change did, shown and spoken. */
   let resultText = $state<string | null>(null);
+  let exportFailure = $state<string | null>(null);
   function showResult(text: string): void {
     resultText = text;
+    exportFailure = null;
     announce(text);
   }
 
@@ -260,6 +263,15 @@
       >
         Add entry
       </Button>
+      <MemoryMoreMenu
+        {tab}
+        {scope}
+        onresult={showResult}
+        onfailure={(text) => {
+          resultText = null;
+          exportFailure = text;
+        }}
+      />
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
@@ -281,7 +293,13 @@
       </label>
     </div>
     {#if resultText !== null}
-      <p class="text-mut">{resultText}</p>
+      <p class="[overflow-wrap:anywhere] text-mut">{resultText}</p>
+    {/if}
+    {#if exportFailure !== null}
+      <FailureMessage
+        lead="The memory was not exported."
+        message={exportFailure}
+      />
     {/if}
     <p role="status" class={isLooking ? "text-mut" : "sr-only"}>
       {isLooking ? `${entryCountText(items.length)} found` : ""}
