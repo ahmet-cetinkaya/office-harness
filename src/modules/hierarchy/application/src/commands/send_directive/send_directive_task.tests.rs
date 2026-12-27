@@ -371,6 +371,8 @@ pub(super) struct ScriptedOpener {
     abandoned: Mutex<Vec<OpenedTaskSession>>,
     /// Runs once, after the checks of the round and before the open.
     before_open: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// The next submit panics before its text is typed.
+    submit_breaks: Mutex<bool>,
 }
 
 impl ScriptedOpener {
@@ -383,6 +385,7 @@ impl ScriptedOpener {
             submitted: Mutex::new(Vec::new()),
             abandoned: Mutex::new(Vec::new()),
             before_open: Mutex::default(),
+            submit_breaks: Mutex::default(),
         })
     }
 
@@ -435,6 +438,10 @@ impl TaskSessionOpener for ScriptedOpener {
 
     fn before_submit(&self, _target: AgentId, opened: &OpenedTaskSession) {
         locked(&self.before_submit).push(opened.clone());
+        assert!(
+            !std::mem::take(&mut *locked(&self.submit_breaks)),
+            "the submit broke"
+        );
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
@@ -1015,7 +1022,7 @@ fn a_typing_that_panics_ends_with_a_record_and_the_next_text_goes_on() {
     harness.set_readiness(Readiness::Ready);
     *locked(&harness.writer.breaks) = true;
 
-    broken_round(&harness);
+    round(&harness);
 
     assert!(harness.handler.wait_until_idle(Duration::ZERO));
     assert_eq!(harness.handler.waiting_count(family.member), 1);
@@ -1026,6 +1033,55 @@ fn a_typing_that_panics_ends_with_a_record_and_the_next_text_goes_on() {
             .iter()
             .filter_map(|attempt| attempt.failure.as_deref())
             .any(|failure| failure.contains("internal error")),
+    );
+    round(&harness);
+    assert_eq!(harness.texts_written(), ["test it"]);
+}
+
+#[test]
+fn a_task_that_breaks_at_its_submit_abandons_the_session_that_it_opened() {
+    let family = family();
+    for breaks_before_the_typing in [true, false] {
+        let session = opened_session(&family, "");
+        let (harness, registry, opener) = with_opener(
+            ready_harness(&family),
+            vec![Opening::Opened(session.clone())],
+        );
+        send_task(&harness, &family, &named("fix login")).expect("queued");
+        round(&harness);
+        if breaks_before_the_typing {
+            *locked(&opener.submit_breaks) = true;
+            broken_round(&harness);
+        } else {
+            *locked(&harness.writer.breaks) = true;
+            round(&harness);
+        }
+
+        assert_eq!(*locked(&opener.abandoned), [session]);
+        assert_eq!(locked(&opener.submitted).len(), 0);
+        assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+        assert!(harness.handler.wait_until_idle(Duration::ZERO));
+    }
+}
+
+#[test]
+fn a_text_that_breaks_on_its_way_to_a_free_agent_leaves_nothing_taken() {
+    let family = family();
+    let harness = ready_harness(&family);
+    let send = |text| harness.handler.handle(family.lead, family.member, text);
+
+    *locked(&harness.writer.breaks) = true;
+    assert!(matches!(
+        send("ship it"),
+        Err(HierarchyApplicationError::Conflict(reason)) if reason.contains("internal error")
+    ));
+    assert!(harness.handler.wait_until_idle(Duration::ZERO));
+
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    *locked(&harness.writer.line_breaks) = true;
+    assert_eq!(
+        send("test it").expect("queued"),
+        DirectiveOutcome::Waiting { position: 1 }
     );
     round(&harness);
     assert_eq!(harness.texts_written(), ["test it"]);

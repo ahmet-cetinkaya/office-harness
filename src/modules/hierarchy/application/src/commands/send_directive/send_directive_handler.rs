@@ -140,6 +140,14 @@ const CUT_OFF_REASON: &str = "the background server ended during typing";
 /// panicked.
 const ROUND_BROKE: &str = "the office had an internal error";
 
+/// Runs one typing. A panic in it is a failed typing, so the steps after a
+/// typing run and nothing of the target stays taken.
+fn typed_or_broken(
+    type_text: impl FnOnce() -> Result<Delivery, String>,
+) -> Result<Delivery, String> {
+    panic::catch_unwind(AssertUnwindSafe(type_text)).unwrap_or_else(|_| Err(ROUND_BROKE.to_owned()))
+}
+
 /// The reason that the record of an answer gives when the person takes it
 /// out of the waiting list (0055/D5).
 const WITHDRAWN_BY_PERSON: &str = "withdrawn by the person";
@@ -1766,10 +1774,14 @@ impl SendDirectiveHandler {
     /// The line of a target that is ready to be typed into, held until it
     /// drops. `None` when the target is not ready or a person was faster.
     fn free_line(&self, target: AgentId) -> Option<Box<dyn HeldLine>> {
-        if self.targets.readiness(target) != Ok(Readiness::Ready) {
-            return None;
-        }
-        self.writer.hold_line(target, false)
+        let look = panic::catch_unwind(AssertUnwindSafe(|| {
+            (self.targets.readiness(target) == Ok(Readiness::Ready))
+                .then(|| self.writer.hold_line(target, false))
+                .flatten()
+        }));
+        // After a panic the text waits in the queue, whose rounds end what
+        // breaks in them.
+        look.unwrap_or(None)
     }
 
     /// Delivers `input` under the target's claim and ends it. The receipt
@@ -1783,9 +1795,12 @@ impl SendDirectiveHandler {
         input: &str,
         task_text: Option<&str>,
     ) -> Result<Delivery, String> {
-        let delivery = self.writer.deliver(target, input);
+        let delivery = typed_or_broken(|| self.writer.deliver(target, input));
         if let (Some(task_text), Ok(Delivery::Submitted)) = (task_text, &delivery) {
-            self.receipt.received(target, task_text);
+            // The text is sent, so a panic here changes nothing of its outcome.
+            let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+                self.receipt.received(target, task_text);
+            }));
         }
         self.queue.finish(target, self.clock.steady_now());
         delivery
@@ -1794,7 +1809,7 @@ impl SendDirectiveHandler {
     /// Types the line of an answer under the target's claim and ends it. No
     /// receipt follows: an answer is no task text (0055/PB-4).
     fn type_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
-        let delivery = self.writer.deliver_answer(answer);
+        let delivery = typed_or_broken(|| self.writer.deliver_answer(answer));
         self.queue.finish(answer.target, self.clock.steady_now());
         delivery
     }

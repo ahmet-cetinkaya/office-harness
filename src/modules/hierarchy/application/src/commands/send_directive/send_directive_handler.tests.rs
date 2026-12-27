@@ -272,6 +272,8 @@ struct RecordingWriter {
     line_in_use: Mutex<bool>,
     /// The next typing panics.
     breaks: Mutex<bool>,
+    /// The next look at the line panics.
+    line_breaks: Mutex<bool>,
 }
 
 impl RecordingWriter {
@@ -282,6 +284,7 @@ impl RecordingWriter {
             delivery: Mutex::new(Delivery::Submitted),
             line_in_use: Mutex::new(false),
             breaks: Mutex::new(false),
+            line_breaks: Mutex::new(false),
         }
     }
 
@@ -292,6 +295,10 @@ impl RecordingWriter {
 
 impl DirectiveWriter for RecordingWriter {
     fn hold_line(&self, _target: AgentId, _is_for_task: bool) -> Option<Box<dyn HeldLine>> {
+        assert!(
+            !std::mem::take(&mut *locked(&self.line_breaks)),
+            "the look at the line broke"
+        );
         (!*locked(&self.line_in_use)).then(|| Box::new(()) as Box<dyn HeldLine>)
     }
 
