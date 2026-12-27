@@ -286,7 +286,7 @@ test("the 201st active entry is refused with the reason (0101/SC-004)", async ({
   await field(page, "Text").fill("Too many.");
   await button(page, "Add entry").click();
 
-  await expect(agentRegion(page)).toContainText("200 active entries already");
+  await expect(agentRegion(page)).toContainText("at most 200 active entries");
   await expect(field(page, "Title")).toHaveValue("One more");
   expect(await keptItems(page)).toHaveLength(ACTIVE_CAP);
 });
