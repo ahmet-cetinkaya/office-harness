@@ -1,6 +1,6 @@
 # Definition protocol (0037)
 
-Additions to [the client protocol of 0001](../../archive/0001-office-server-and-terminal/contracts/client-protocol.md). Field names are snake_case like the rest of the wire.
+Additions to [the client protocol of 0001](../../0001-office-server-and-terminal/contracts/client-protocol.md). Field names are snake_case like the rest of the wire.
 
 ## Request
 
