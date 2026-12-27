@@ -107,8 +107,10 @@ async function sendFile(
   );
 }
 
-const NO_FILES_TEXT =
-  "This system does not hand files to the app. Use Attach instead.";
+const NO_FILES_TEXT = {
+  drop: "The app did not get the dropped file. Drop it again, or use Attach.",
+  paste: "This system does not hand files to the app. Use Attach instead.",
+};
 
 /** The content of a drop or a paste, by type, as the web view of Linux gave it. */
 type Transferred = Record<string, string>;
@@ -233,7 +235,7 @@ for (const kind of ["drop", "paste"] as const) {
 
     await sendWithoutFiles(editor, kind, WITHHELD_BY_KIND[kind]);
 
-    await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT);
+    await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT[kind]);
     await expect(editor).toHaveText("Kept text");
     await expect(itemsOf(card)).toHaveCount(0);
 
@@ -300,6 +302,57 @@ test("a drop whose files the web view withholds writes nothing into a field outs
   expect(isLeftToTheField).toBe(false);
   expect(await keptAttachments(page)).toEqual([]);
 });
+
+for (const { system, platform, isTaken } of [
+  { system: "Linux", platform: "Linux x86_64", isTaken: true },
+  { system: "macOS", platform: "MacIntel", isTaken: false },
+]) {
+  test(`a web link can still be dropped into a text field on ${system}, and a file cannot (0104/FR-013)`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (value) =>
+        Object.defineProperty(navigator, "platform", { get: () => value }),
+      platform,
+    );
+    await openCardOnLinux(page, []);
+    await page.getByRole("button", { name: "New card" }).click();
+    const title = page.getByRole("dialog").getByRole("textbox").first();
+    /** Sends one drag event and tells what the window did with it. */
+    const send = (kind: "dragover" | "drop", type: string, address = "") =>
+      title.evaluate(
+        (field, spec) => {
+          const event = new DragEvent(spec.kind, {
+            bubbles: true,
+            cancelable: true,
+          });
+          const transfer = {
+            types: [spec.type],
+            files: [],
+            getData: () => spec.address,
+            dropEffect: "copy",
+          };
+          Object.defineProperty(event, "dataTransfer", { value: transfer });
+          const isLeft = field.dispatchEvent(event);
+          return { isTaken: !isLeft, dropEffect: transfer.dropEffect };
+        },
+        { kind, type, address },
+      );
+
+    // While the drag moves, the list of every link reads as empty.
+    expect(await send("dragover", "text/uri-list")).toEqual({
+      isTaken,
+      dropEffect: "copy",
+    });
+    const link = "https://example.org/page";
+    expect((await send("drop", "text/uri-list", link)).isTaken).toBe(false);
+    expect(await send("dragover", "Files")).toEqual({
+      isTaken: true,
+      dropEffect: "none",
+    });
+    expect((await send("drop", "Files")).isTaken).toBe(true);
+  });
+}
 
 test("a pasted image goes to the attachment flow from the comment box and puts nothing in the text (0090/FR-005)", async ({
   page,

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import {
     isWithoutItsFiles,
+    DROP_NOT_READ,
     NO_FILES_HANDED,
     showsAddressList,
   } from "$shared/file-transfer";
@@ -475,8 +476,18 @@
     for (const outcome of outcomes) {
       if (outcome.saved) {
         show({ kind: "attachment_kept", attachment: outcome.attachment });
-      } else uploadFailures = [...uploadFailures, outcome.message];
+      } else showUploadFailure(outcome.message);
     }
+  }
+
+  // Files still go up after the person left the page, which then cannot say
+  // why one was refused; the board can.
+  let isLeft = false;
+  onDestroy(() => (isLeft = true));
+
+  function showUploadFailure(text: string): void {
+    if (isLeft) controller.showNotice(text);
+    else uploadFailures = [...uploadFailures, text];
   }
 
   // The web view of Linux gives the page no dropped file, but the core has it.
@@ -484,7 +495,7 @@
   async function addWithheldFiles(): Promise<void> {
     const targetId = cardId;
     const sources = await droppedFileSources();
-    uploadFailures = sources.length === 0 ? [NO_FILES_HANDED] : [];
+    uploadFailures = sources.length === 0 ? [DROP_NOT_READ] : [];
     uploadingCount += sources.length;
     for (const source of sources) {
       await attachSource(targetId, source);
@@ -500,7 +511,7 @@
     try {
       file = await source();
     } catch (failure) {
-      uploadFailures = [...uploadFailures, (failure as Error).message];
+      showUploadFailure((failure as Error).message);
       return;
     }
     await attach(targetId, [file]);

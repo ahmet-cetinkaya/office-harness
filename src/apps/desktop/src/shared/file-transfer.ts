@@ -5,6 +5,11 @@
 export const NO_FILES_HANDED =
   "This system does not hand files to the app. Use Attach instead.";
 
+/** What the page says when the app has no name of a dropped file, as when the
+ * drop came before the system had named it. */
+export const DROP_NOT_READ =
+  "The app did not get the dropped file. Drop it again, or use Attach.";
+
 const ADDRESS_LIST_TYPE = "text/uri-list";
 
 /** What a drop or a paste says about its content. */
