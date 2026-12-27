@@ -1,6 +1,6 @@
 # Requirements checklist: 0112
 
-Checked against `SPEC.md` (status `approved`, shape `small`).
+Checked against `SPEC.md` (status `shipped`, shape `small`).
 
 - [x] No library, function, or code file is named.
 - [x] The changed living entries are named under `MODIFIED` (one requirement, one term, one entity), with the words that change.
