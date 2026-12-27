@@ -492,7 +492,7 @@ The first case that fits counts. The texts are for the line of the current sessi
 
 | Case | Text | `name_arrival` |
 |---|---|---|
-| The name command waits in the queue. | "the CLI gets this name when the agent is free" | `when_free` |
+| The name command waits in the queue, or it is being typed and the office still looks for the name in the CLI. | "the CLI gets this name when the agent is free" | `when_free` |
 | The name waits for the next prompt report. | "the CLI gets this name with the next message" | `with_next_message` |
 | The CLI takes a name at a start, and the session can continue. | "the CLI gets this name when the session continues" | `at_next_continue` |
 | Any other case. | "name not in the CLI" | no field |
@@ -541,6 +541,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0097-project-folder - 2026-12-23 - modified 0002/FR-008, 0074/FR-001, and 0074/FR-005; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0002/FR-001, 0002/FR-002, 0002/FR-008, and 0074/FR-002; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0102-session-rename - 2026-12-23 - modified 0002/FR-008, 0052/FR-003, 0074/FR-006, 0074/FR-007, and 0074/FR-009, and, in other capabilities, 0007/FR-007, 0012/FR-005, 0024/FR-005, and 0073/FR-001
-- 0109-person-rename-at-once - 2026-12-25 - modified 0102/FR-006, 0102/FR-007, 0102/SC-002, and 0102/SC-009
+- 0109-person-rename-at-once - 2026-12-25 - modified 0102/FR-006, 0102/FR-007, 0102/SC-002, and 0102/SC-009; corrected on 2026-12-27: the row of `when_free` under Line texts also names a command that is being typed and read back
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
 - split - 2026-12-13 - 0012/FR-001 to 0012/FR-005 and the rest of change 0012 moved to `specs/living/directive-delivery/SPEC.md` (capability `directive-delivery`)
