@@ -21,6 +21,8 @@ mod connection;
 mod drawing_notes;
 #[cfg(target_os = "linux")]
 mod file_dialogs;
+#[cfg(target_os = "linux")]
+mod file_drops;
 mod navigation_guard;
 mod office_files;
 mod office_transfer;
@@ -39,7 +41,9 @@ fn main() {
     file_dialogs::use_portal_when_it_answers();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "linux")]
-    let builder = builder.manage(click_notifications::ClickNotifications::default());
+    let builder = builder
+        .manage(click_notifications::ClickNotifications::default())
+        .manage(file_drops::FileDrops::default());
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(app_menu::build)
@@ -60,6 +64,8 @@ fn main() {
         .on_window_event(window_close::handle_window_event)
         .setup(|app| {
             remove_attachment_copies();
+            #[cfg(target_os = "linux")]
+            file_drops::watch(app)?;
             let connection = Connection::new(DataFolder::locate()?);
             app.manage(connection.clone());
             tauri::async_runtime::spawn(connection.run());
@@ -102,6 +108,10 @@ fn main() {
             click_notifications::show_click_notification,
             #[cfg(target_os = "linux")]
             click_notifications::watch_notification_clicks,
+            #[cfg(target_os = "linux")]
+            file_drops::dropped_files,
+            #[cfg(target_os = "linux")]
+            file_drops::read_dropped_file,
         ])
         .build(tauri::generate_context!());
     match result {

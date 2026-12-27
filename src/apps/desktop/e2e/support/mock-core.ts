@@ -473,6 +473,9 @@ export interface MockCoreOptions {
   windowTheme?: "light" | "dark";
   /** Makes "open_attachment_copy" fail, as a core that refuses the bytes. */
   attachmentCopyRefusal?: { code: string; message: string };
+  /** The files that the core of Linux knows of the last drop, with their text,
+   * or with null for one that it cannot read. */
+  droppedFiles?: Array<{ name: string; text: string | null }>;
   /** Makes "set_app_icon" fail, as a system that keeps its icon (0071/FR-009). */
   appIconRefused?: boolean;
   /**
@@ -6985,6 +6988,21 @@ export async function installMockCore(
               throw mock.attachmentCopyRefusal;
             }
             return undefined;
+          case "dropped_files":
+            return {
+              drop_number: 1,
+              names: (mock.droppedFiles ?? []).map((file) => file.name),
+            };
+          case "read_dropped_file": {
+            const file = mock.droppedFiles?.[Number(args.place)];
+            if (file === undefined || file.text === null) {
+              throw {
+                code: "dropped_file_failed",
+                message: "it is not a regular file",
+              };
+            }
+            return new TextEncoder().encode(file.text).buffer;
+          }
           case "save_attachment_copy":
             return args.fileName;
           case "set_app_icon":
