@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 spec: specs/changes/active/0100-project-team-memory/SPEC.md
 commits: per-task
 approved_by: Ahmet Çetinkaya (by delegated review)

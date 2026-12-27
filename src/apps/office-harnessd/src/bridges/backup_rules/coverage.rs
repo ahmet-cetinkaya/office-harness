@@ -31,6 +31,8 @@ const COUNTER: Coverage = Coverage::NotCarried("counter or history, restarted at
 const SETTING_KEY: Coverage = Coverage::NotCarried("carried by key, see the setting lines");
 const MIGRATION_LEDGER: TableCoverage = TableCoverage::NotCarried("migration ledger");
 const HISTORY: TableCoverage = TableCoverage::NotCarried("history");
+const MEMORY_NOT_YET: TableCoverage =
+    TableCoverage::NotCarried("the office file does not hold the memory yet (0100/FR-008)");
 const RUNTIME_TABLE: TableCoverage =
     TableCoverage::NotCarried("machine, session, temp, and upkeep state");
 const SECRET_TABLE: TableCoverage =
@@ -337,6 +339,13 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             "the attached files stay with this office; no row or file is exported",
         ),
     ),
+    ("memory_entries", MEMORY_NOT_YET),
+    ("memory_versions", HISTORY),
+    ("memory_proposals", MEMORY_NOT_YET),
+    (
+        "memory_counters",
+        TableCoverage::NotCarried("a counter, restarted at import"),
+    ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),
     ("secret_store", SECRET_TABLE),
@@ -347,6 +356,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("audit_actions", HISTORY),
     ("agent_schema_version", MIGRATION_LEDGER),
     ("audit_schema_version", MIGRATION_LEDGER),
+    ("memory_schema_version", MIGRATION_LEDGER),
     ("notification_schema_version", MIGRATION_LEDGER),
     ("template_schema_version", MIGRATION_LEDGER),
     ("schedule_schema_version", MIGRATION_LEDGER),

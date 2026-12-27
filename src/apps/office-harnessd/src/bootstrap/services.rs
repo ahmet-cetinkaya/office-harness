@@ -24,6 +24,9 @@ use hierarchy_infrastructure::persistence::migrations::{
     LEDGER_TABLE as HIERARCHY_LEDGER_TABLE, SCRIPTS as HIERARCHY_SCRIPTS,
 };
 use kernel::TextRedactor;
+use memory_infrastructure::persistence::{
+    LEDGER_TABLE as MEMORY_LEDGER_TABLE, SCRIPTS as MEMORY_SCRIPTS,
+};
 use notification_application::commands::needs_you::NeedsYouClearReason;
 use notification_infrastructure::persistence::{
     LEDGER_TABLE as NOTIFICATION_LEDGER_TABLE, SCRIPTS as NOTIFICATION_SCRIPTS,
@@ -136,6 +139,7 @@ pub fn migrate_all(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    run_migrations(connection, MEMORY_LEDGER_TABLE, MEMORY_SCRIPTS, &[])?;
     // The hierarchy ledger guards no hand-edited data, so it needs no checks.
     run_migrations(connection, HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS, &[])?;
     Ok(())
