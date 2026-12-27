@@ -144,10 +144,11 @@ impl SendDirectiveHandler {
             self.queue.release(head.target);
             return;
         }
-        self.forget_task_step(task);
         let input = format!("{}{}", opened.input_before_task, head.text);
         task_opener.before_submit(head.target, opened);
         let typed = self.type_claimed(head.target, &input, Some(&head.text));
+        // Not before the typing: a panic on the way abandons the step.
+        self.forget_task_step(task);
         if typed == Ok(Delivery::Submitted) {
             task_opener.submitted(head.target, opened, &head.text);
         } else {

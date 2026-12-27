@@ -106,6 +106,8 @@ pub(super) struct RecordingRuntime {
     echo: bool,
     running_for: AgentId,
     quiet_for: Option<Duration>,
+    /// The first look at the screen after a paste panics.
+    breaks_after_paste: Mutex<bool>,
 }
 
 impl RecordingRuntime {
@@ -121,6 +123,7 @@ impl RecordingRuntime {
             echo,
             running_for,
             quiet_for: None,
+            breaks_after_paste: Mutex::default(),
         }
     }
 
@@ -194,6 +197,11 @@ impl TerminalRuntime for RecordingRuntime {
     }
 
     fn screen(&self, agent_id: AgentId) -> Option<ScreenView> {
+        assert!(
+            locked(&self.pasted).is_empty()
+                || !std::mem::take(&mut *locked(&self.breaks_after_paste)),
+            "the look at the screen broke"
+        );
         (agent_id == self.running_for).then(|| locked(&self.screen).clone())
     }
 
@@ -614,6 +622,28 @@ fn a_text_that_does_not_show_gets_no_enter_and_holds_the_next_directives() {
     assert_eq!(*locked(&runtime.pasted), ["ship it"]);
     assert!(locked(&runtime.written).is_empty());
     assert!(input.holds_directives(agent_id, Some(RUN)));
+}
+
+/// The text stands at the line, so the next one would join it.
+#[test]
+fn a_typing_that_panics_behind_its_paste_holds_the_next_text() {
+    let agent_id = AgentId::generate();
+    let runtime = Arc::new(RecordingRuntime::idle(agent_id));
+    *locked(&runtime.breaks_after_paste) = true;
+    let input = PersonInput::default();
+    let writer = DirectiveWriterBridge::new(runtime.clone(), input.clone());
+
+    let line = writer.hold_line(agent_id, false).expect("a free line");
+    assert_eq!(
+        writer.deliver(agent_id, "ship it"),
+        Ok(Delivery::Unsubmitted)
+    );
+    drop(line);
+
+    assert_eq!(*locked(&runtime.pasted), ["ship it"]);
+    assert!(locked(&runtime.written).is_empty());
+    assert!(input.holds_directives(agent_id, Some(RUN)));
+    assert!(writer.hold_line(agent_id, false).is_none());
 }
 
 #[test]
