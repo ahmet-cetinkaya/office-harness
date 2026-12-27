@@ -10,7 +10,12 @@ const LINE_CLEARING_KEYS: [char; 2] = ['\u{3}', '\u{15}'];
 /// Ctrl+W, the key that erases the word before the cursor. With Alt,
 /// Backspace does the same.
 const WORD_ERASE: char = '\u{17}';
-const ENTER_KEYS: [char; 2] = ['\r', '\n'];
+const ENTER: char = '\r';
+/// Ctrl+J: the agent CLIs add a line to the message with it and send nothing.
+const LINE_BREAK: char = '\n';
+/// Before Enter, `claude` takes it for a line break too. A CLI that sends the
+/// line instead only holds directives until the next Enter.
+const LINE_BREAK_ESCAPE: char = '\\';
 const PASTE_START: &str = "200";
 const PASTE_END: &str = "201";
 /// The last characters of the escape sequences a terminal sends for a
@@ -116,6 +121,8 @@ pub struct InputDraft {
     characters: usize,
     content: LineContent,
     typed: TypedShape,
+    /// The last key was a backslash, so Enter may break the line.
+    after_backslash: bool,
     in_paste: bool,
     escape: Escape,
     /// How often a key sent or cleared the line.
@@ -202,22 +209,26 @@ impl InputDraft {
     }
 
     fn read_key(&mut self, character: char) {
+        let breaks_the_line = character == LINE_BREAK || character == ENTER;
         if character == ESCAPE {
             self.escape = Escape::Started;
         } else if self.sends_or_clears(character) {
             self.characters = 0;
             self.content = LineContent::default();
             self.typed = TypedShape::default();
+            self.after_backslash = false;
             self.line_ends += 1;
         } else if character == BACKSPACE || character == DELETE {
             self.characters = self.characters.saturating_sub(1);
             self.typed.erase_character();
+            self.after_backslash = false;
             self.settle_content();
         } else if character == WORD_ERASE && !self.in_paste {
             self.erase_word();
-        } else if character == '\t' || !character.is_control() || self.in_paste {
+        } else if character == '\t' || breaks_the_line || !character.is_control() || self.in_paste {
             self.content = self.content.with(character);
             self.typed.add(character);
+            self.after_backslash = character == LINE_BREAK_ESCAPE;
             self.characters += 1;
         } else {
             // Another control key: its effect on the line is unknown, so the
@@ -232,7 +243,7 @@ impl InputDraft {
     }
 
     fn sends_line(&self, character: char) -> bool {
-        ENTER_KEYS.contains(&character) && !self.in_paste
+        character == ENTER && !self.in_paste && !self.after_backslash
     }
 
     fn read_after_escape(&mut self, character: char) {
@@ -278,6 +289,7 @@ impl InputDraft {
 
     fn keep_unsent(&mut self) {
         self.characters = self.characters.max(1);
+        self.after_backslash = false;
     }
 }
 

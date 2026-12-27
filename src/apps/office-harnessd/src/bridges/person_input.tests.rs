@@ -234,6 +234,27 @@ fn a_message_of_the_person_is_told_as_the_persons_own() {
     assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
 }
 
+/// Ctrl+J, and in `claude` a backslash before Enter.
+#[test]
+fn a_message_with_a_line_break_holds_directives_until_it_is_sent() {
+    for line_break in [&b"\n"[..], b"\\\r"] {
+        let (input, lines) = recorded_person_lines();
+        let hold = || {
+            let after_the_pause = Instant::now() + PERSON_TYPING_PAUSE;
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause)
+        };
+
+        input.stamp(agent(), b"first line");
+        input.stamp(agent(), line_break);
+        assert_eq!(hold(), Some(DirectiveHold::UnsentPersonText));
+        assert_eq!(*lines.lock().expect("lock"), []);
+
+        input.stamp(agent(), b"\r");
+        assert_eq!(hold(), None);
+        assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
+    }
+}
+
 #[test]
 fn enter_on_the_text_of_the_office_is_told_as_the_text_of_the_office() {
     let (input, lines) = recorded_person_lines();
@@ -394,9 +415,10 @@ mod submit_deadline {
     }
 
     #[test]
-    fn a_line_with_text_or_a_line_feed_is_a_submit() {
+    fn a_line_with_text_is_a_submit_and_a_line_break_in_it_is_none() {
         assert_eq!(submits_after(&[b"ls\r"]), 1);
-        assert_eq!(submits_after(&[b"ls\n"]), 1);
+        assert_eq!(submits_after(&[b"ls\n"]), 0);
+        assert_eq!(submits_after(&[b"ls\n", b"\r"]), 1);
     }
 
     #[test]
