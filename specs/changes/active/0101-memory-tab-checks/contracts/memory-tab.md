@@ -1,0 +1,54 @@
+# Contract: the Memory tab (0101)
+
+Every request here is for the person; an agent gets `only the person does this`. `scope` is `{"kind": "team" or "project", "id": "..."}`. Texts come in visible form.
+
+## Reading
+
+| Request | Fields | Answer |
+|---|---|---|
+| `memory.scopes` | none | `scopes`: one row for each scope with something new, changed, or waiting: `scope`, `new`, `changed`, `waiting` |
+| `memory.list` | `scope` | `items`, `newest_change`, `counts` (`active`, `waiting`, `needs_look`, `archived`, `rejected`), `checks`, `review` |
+| `memory.entry` | `entry_id` | the entry with `versions`, `proposals`, `flags`, `last_read_at` |
+| `memory.seen` | `scope`, `newest_change` (from the list) | `{}` |
+
+An item of the list: `item_id`, `entry_id`, `proposal_id` or null, `item_kind` (`entry`, `proposed_entry`, `change`, `removal`), `title`, `text`, `kind`, `source`, `state`, `version`, `author` (`kind`, `id`, `name`), `changed_at`, `marks` (any of `pinned`, `new`, `changed`, `waiting`, `needs_look`), `flags`. A list has at most 200 active entries, 200 waiting, 200 archived, and 200 rejected items, so the window gets all of them and searches and filters by itself with the rule of 0100/FR-003.
+
+`flags`: `reason` (`similar_title`, `not_read`, `source_gone`), `other_entry_id` or null, `found_at`. `checks`: `daily_check`, `last_check_at`, `sources_checked`, `is_near_cap`, `weekly_review` (`agent_id`, `agent_name`, `weekday`, `time`, `is_on`, `off_reason`) or null. `review`: `review_id`, `agent_id`, `agent_name`, `started_at`, or null.
+
+## Changing
+
+Each request that changes an entry names `version`, the one that the window shows; another current version answers `conflict` and changes nothing. A broken rule answers `invalid` with `field` in the error data.
+
+| Request | Fields |
+|---|---|
+| `memory.save` | `scope` for a new entry, or `entry_id` and `version`; `title`, `text`, `kind`, `source` |
+| `memory.pin` | `entry_id`, `is_pinned` |
+| `memory.confirm` | `entry_id`, `version` |
+| `memory.archive` / `memory.restore` | `entry_id`, `version`; restore takes an archived or a rejected entry |
+| `memory.delete` | `entry_id`, `version` |
+| `memory.decide` | `item_id`, `version`, `decision` (`approve`, `approve_edited`, `reject`), and for `approve_edited` `title`, `text`, `kind`, `source` |
+| `memory.undo.preview` | `scope`, `agent_id`, `since` |
+| `memory.undo.run` | `scope`, `agent_id`, `since`, `plan_id` from the preview |
+| `memory.export` | `scope` |
+| `memory.checks.set` | `scope`, `daily_check` |
+| `memory.weekly_review.set` | `scope`, and `agent_id`, `weekday`, `time`, or `is_on: false` |
+| `memory.review.agents` | `scope` |
+| `memory.review.start` | `scope`, `agent_id` |
+| `memory.review.end` | `review_id` |
+
+- `memory.undo.preview` answers `writers` (the agents that wrote in the scope, deleted ones too), `plan_id`, `archived`, `reverted`, `rejected`, and `kept` with a reason for each (`changed_later`, `title_in_use`, `version_gone`). `memory.undo.run` answers `conflict` with a new preview when an entry of the list changed.
+- `memory.export` changes nothing and answers `folder_name` and `files` (`name`, `text`), with every secret placeholder and every stored secret value already written as "[secret]". The desktop core writes them, as it writes the office file: it makes a new folder in the picked one, replaces no file, and removes what it wrote when a write fails.
+- `memory.review.agents` answers the agents that can review: `agent_id`, `name`, `status`.
+
+## Events
+
+| Event | Body | When |
+|---|---|---|
+| `memory.changed` | `scope`, `new`, `changed`, `waiting`, `newest_change` | an entry, a proposal, a flag, a check setting, or a review of the scope changed, or the tab was seen |
+| `memory.scope_removed` | `scope` | the project or the team was deleted |
+
+After `client.resync` the window reads `memory.scopes` and an open list again.
+
+## Schedules
+
+A schedule row gets `memory_scope` (`scope` with its name, or null). With a value the window shows the text as fixed, and `schedule.save` refuses another text. Target, day, and time stay the person's to change.
