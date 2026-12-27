@@ -6,7 +6,7 @@ An agent sends each request with the call helper: `"$OFFICE_HARNESS_CLI" agent-c
 
 | Request | Fields | Answer |
 |---|---|---|
-| `memory.search` | `query` (at most 200 characters, may be empty), optional `scope`, optional `kind` | `note`, `entries` (at most 5 of `id`, `title`, `kind`, `scope`, `changed_at`, `author_kind`, `has_person_word`), `more` (number of further matches), and `message` "No entry matches" when there is none |
+| `memory.search` | `query` (at most 200 characters, may be empty), optional `scope`, optional `kind`, optional `after` (`""` or the id of the last entry of the answer before; the matches then come in the order of their ids) | `note`, `entries` (at most 5 of `id`, `title`, `kind`, `scope`, `changed_at`, `author_kind`, `has_person_word`), `more` (number of further matches), and `message` "No entry matches" when there is none |
 | `memory.get` | `entry_id` | `note`, `entry`: `id`, `scope`, `title`, `text`, `kind`, `author_name`, `author_kind`, `changed_at`, `source`, `state`, `version`, `has_person_word`; and `own_proposals` with the state of each change that the caller proposed for it |
 | `memory.add` | `title`, `text`, `kind`, optional `source`, optional `scope` | `id`, `version`, `status` (`active` or `waits_for_person`) |
 | `memory.replace` | `entry_id`, `version` (the one that the agent read), `title`, `text`, `kind`, optional `source` | `id`, `version`, `status` |
@@ -31,6 +31,7 @@ The error code is `refused`; a clash with a newer state is `conflict`. Each refu
 | The entry is not active | `the entry is not active` |
 | 200 active entries, 20 waiting proposals of the agent, 200 waiting proposals of the scope, 10 replaces of the entry by agents in 24 hours | names the cap |
 | The rate limit | the text of 0007, with "memory writes" and the value |
+| A removal of the entry waits already (0101) | `a removal of this entry waits for the person already` |
 | A hold | the text of 0007 for a hold |
 | The person deletes the scope at the moment | `the person decides about deleting this team` / `project` |
 | `memory.` and any other word | `only the person does this` |

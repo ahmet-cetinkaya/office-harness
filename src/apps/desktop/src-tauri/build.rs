@@ -26,6 +26,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "pick_folder",
     "set_app_icon",
     "export_office_file",
+    "export_memory_folder",
     "import_office_file",
     "preview_office_import",
     "confirm_office_import",
@@ -36,6 +37,8 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "has_drawing_note",
     "show_click_notification",
     "watch_notification_clicks",
+    "dropped_files",
+    "read_dropped_file",
 ];
 
 fn main() {

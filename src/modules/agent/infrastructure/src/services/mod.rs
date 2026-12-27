@@ -29,6 +29,7 @@ mod status_command;
 pub use cli_adapters::{
     AttributionTiming, CliAdapterRegistry, CliSessionPresence, CliSessionTitler,
 };
+pub use folder_reader::{FilePresence, file_presence};
 pub use git_runner::{GitRunner, LazyGitRunner};
 pub use git_worktrees::GitWorktrees;
 pub use helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};

@@ -12,7 +12,8 @@ import {
 const HIDDEN = "\u202e\u0007";
 
 const PREVIEW = {
-  counts: { teams: 1, cards: 2, tasks: 3, task_sessions: 4 },
+  counts: { teams: 1, cards: 2, tasks: 3, task_sessions: 4, memory_entries: 5 },
+  memory: { pinned_titles: [`Port${HIDDEN}`] },
   projects: [{ name: `Site${HIDDEN}`, folder: "/work/site" }],
   agents: [
     {
@@ -66,6 +67,7 @@ describe("the office preview (FR-003)", () => {
       preview.schedules[0]?.text,
       preview.templates[0]?.body,
       ...preview.warnings,
+      ...preview.pinned_memory_titles,
     ];
     for (const text of texts) {
       expect(typeof text).toBe("string");
@@ -102,6 +104,13 @@ describe("the office preview (FR-003)", () => {
         { set_by: "office", reason: null },
       ]),
     ).toBe("set by you: late; set by the office");
+  });
+
+  test("the memory reads as its number and its pinned titles (0100/FR-008)", () => {
+    const preview = readOfficePreview(PREVIEW);
+    expect(preview.counts.memory_entries).toBe(5);
+    expect(preview.pinned_memory_titles).toHaveLength(1);
+    expect(readOfficePreview({}).pinned_memory_titles).toEqual([]);
   });
 
   test("a broken answer reads as an empty preview, not a crash", () => {

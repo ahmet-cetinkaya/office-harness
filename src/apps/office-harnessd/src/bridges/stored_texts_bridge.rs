@@ -18,9 +18,10 @@ use agent_presentation::{
     system_prompt_changed_event,
 };
 use kernel::{AgentId, TextRedactor};
+use memory_application::services::ReplaceValues;
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
-use super::{InstructionsFiles, NeedsYouBridge};
+use super::{InstructionsFiles, MemoryNews, NeedsYouBridge};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -29,7 +30,7 @@ use crate::server::EventHub;
 const OPEN_LIMIT: Duration = Duration::from_secs(1);
 
 /// Rewrites the briefing texts and the documents of Needs you (0107/FR-004)
-/// for a change of a secret (0096 D3) and tells
+/// and the memory (0100/FR-004) for a change of a secret (0096 D3), and tells
 /// every client which agents changed (D7). No event holds a text of its own
 /// making: it carries the agent as the store has it after the change.
 pub struct StoredTextsBridge {
@@ -41,6 +42,8 @@ pub struct StoredTextsBridge {
     agents: Arc<dyn AgentStore>,
     handlers: Arc<AgentHandlers>,
     needs_you: NeedsYouBridge,
+    memory: Arc<ReplaceValues>,
+    memory_news: MemoryNews,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -53,7 +56,7 @@ impl StoredTextsBridge {
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
-        needs_you: NeedsYouBridge,
+        (needs_you, memory, memory_news): (NeedsYouBridge, Arc<ReplaceValues>, MemoryNews),
         events: EventHub,
         (alerts, log): (StorageAlerts, ServerLog),
     ) -> Self {
@@ -65,6 +68,8 @@ impl StoredTextsBridge {
             agents,
             handlers,
             needs_you,
+            memory,
+            memory_news,
             events,
             alerts,
             log,
@@ -72,15 +77,23 @@ impl StoredTextsBridge {
     }
 
     /// How many texts changed. The documents come first, because these files
-    /// can fail one by one and the briefing texts change in one transaction.
+    /// can fail one by one; the memory and the briefing texts each change in
+    /// one transaction.
     fn replace_everywhere(&self, redactor: &dyn TextRedactor) -> Result<usize, String> {
         let changed_documents = self.needs_you.replace_values(redactor)?;
+        let changed_entries = self
+            .memory
+            .run(redactor)
+            .map_err(|error| error.to_string())?;
+        if changed_entries > 0 {
+            self.memory_news.all_changed();
+        }
         let changed = self
             .texts
             .replace_all(&|text| redactor.redact_text(text))
             .map_err(|error| error.to_string())?;
         self.publish(&changed);
-        Ok(changed.count() + changed_documents)
+        Ok(changed.count() + changed_documents + changed_entries)
     }
 
     /// Drops the old texts from the write log. The texts are replaced

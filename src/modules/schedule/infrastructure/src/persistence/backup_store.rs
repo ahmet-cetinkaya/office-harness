@@ -6,9 +6,9 @@
 
 use rusqlite::{Connection, Transaction, params};
 use schedule_application::common::errors::ScheduleApplicationError;
-use schedule_domain::{FIRST_VERSION, OffReason, normalize_name};
+use schedule_domain::{FIRST_VERSION, OffReason, ReviewedScope, normalize_name};
 
-use super::schedule_repository::{corrupt, storage_failure};
+use super::schedule_repository::{corrupt, decode_reviewed, storage_failure};
 
 const KIND_SCHEDULES: &str = "schedules";
 const KIND_PERSON: &str = "person";
@@ -17,17 +17,18 @@ const KIND_NEW_TEMP: &str = "new_temp";
 const KIND_OFFICE: &str = "office";
 const SELECT_SCHEDULES: &str = "SELECT id, name, text, target_kind, target_agent_id, \
      temp_parent_id, temp_cli_command, temp_working_folder, temp_own_worktree, repeat_kind, \
-     repeat_date, repeat_time, repeat_days, repeat_hours, maker_kind, maker_agent_id, maker_name \
-     FROM schedule_schedules ORDER BY rowid";
+     repeat_date, repeat_time, repeat_days, repeat_hours, maker_kind, maker_agent_id, maker_name, \
+     reviewed_kind, reviewed_id FROM schedule_schedules ORDER BY rowid";
 // A schedule that came in has not run, has not been handled, and was last
 // changed by the office, which put it there.
 const INSERT_SCHEDULE: &str = "INSERT INTO schedule_schedules \
      (id, name, name_key, text, target_kind, target_agent_id, temp_parent_id, temp_cli_command, \
       temp_working_folder, temp_own_worktree, repeat_kind, repeat_date, repeat_time, \
       repeat_days, repeat_hours, switched_on, anchor, next_due, off_reason, \
-      notified_since_success, maker_kind, maker_agent_id, maker_name, changer_kind, version) \
+      notified_since_success, maker_kind, maker_agent_id, maker_name, changer_kind, version, \
+      reviewed_kind, reviewed_id) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, ?16, NULL, ?17, \
-      0, ?18, ?19, ?20, ?21, ?22)";
+      0, ?18, ?19, ?20, ?21, ?22, ?23, ?24)";
 
 /// What a schedule runs against.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +74,9 @@ pub struct ScheduleBackupRow {
     /// Why the schedule is off after a write; a read leaves it `None`
     /// because the file does not carry it.
     pub off_reason: Option<OffReason>,
+    /// The memory that a weekly review looks through, with the id of its
+    /// project or team as for the links above.
+    pub reviewed_scope: Option<ReviewedScope>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -138,6 +142,10 @@ fn read_row(row: &rusqlite::Row<'_>) -> Result<ScheduleBackupRow, ScheduleApplic
         },
         maker,
         off_reason: None,
+        reviewed_scope: decode_reviewed(
+            row.get::<_, Option<String>>(17).map_err(column)?.as_deref(),
+            row.get(18).map_err(column)?,
+        )?,
     })
 }
 
@@ -216,6 +224,8 @@ fn write_row(
             maker_name,
             KIND_OFFICE,
             FIRST_VERSION,
+            row.reviewed_scope.as_ref().map(|scope| scope.kind.as_str()),
+            row.reviewed_scope.as_ref().map(|scope| &scope.id),
         ],
     )?;
     Ok(())

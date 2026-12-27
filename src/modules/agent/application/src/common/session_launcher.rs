@@ -1203,6 +1203,7 @@ impl SessionLauncher {
         if let (Some(before), Some(note)) = (before, &planned.note) {
             let current = Briefing {
                 text: planned.text.clone(),
+                compared_text: planned.compared_text.clone(),
                 cut_parts: planned.cut_parts.clone(),
                 parts: planned.parts.clone(),
             };
@@ -1215,6 +1216,7 @@ impl SessionLauncher {
         GivenBriefing {
             agent_id,
             text: planned.text.clone(),
+            compared_text: Some(planned.compared_text.clone()),
             given_at: self.now(),
             way: planned.way,
             source: BriefingSource::SessionStart,

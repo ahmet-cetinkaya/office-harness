@@ -53,6 +53,7 @@ fn row(number: u128, name: &str) -> ScheduleBackupRow {
         repeat: daily_repeat(),
         maker: ScheduleBackupMaker::Person,
         off_reason: Some(OffReason::Imported),
+        reviewed_scope: None,
     }
 }
 

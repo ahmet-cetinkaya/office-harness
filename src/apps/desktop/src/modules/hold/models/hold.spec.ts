@@ -18,6 +18,7 @@ import {
   LIMIT_INVALID_MESSAGE,
   LIMIT_SETTINGS,
   limitProblem,
+  MEMORY_SETTINGS,
   SCHEDULE_SETTINGS,
   STRUCTURE_SETTINGS,
   TEMP_SETTINGS,
@@ -270,5 +271,21 @@ describe("structure settings", () => {
     expect(agentsChangeStructureOf("off")).toBe(false);
     expect(agentsChangeStructureValue(false)).toBe("off");
     expect(agentsChangeStructureValue(true)).toBe("on");
+  });
+});
+
+describe("memory settings", () => {
+  const [limit] = MEMORY_SETTINGS;
+
+  test("the limit of memory writes is named, defaults to 20, and takes 1 to 100 (0100)", () => {
+    expect(limit.label).toBe("Memory writes by one agent");
+    expect(limit.key).toBe("limit_memory_writes_per_agent");
+    expect(limit.defaultValue).toBe(20);
+    for (const text of ["1", "20", "100"]) {
+      expect(tempProblem(text, limit)).toBeNull();
+    }
+    for (const text of ["0", "101", "2.5", ""]) {
+      expect(tempProblem(text, limit)).toBe(limit.invalidMessage);
+    }
   });
 });

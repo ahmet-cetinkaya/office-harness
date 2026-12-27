@@ -888,6 +888,8 @@ fn assert_notice_tells_what_the_file_lacks(prepared: &Value) {
         "keep-awake switch",
         "switch for structure changes",
         "agent language",
+        "limit of memory writes",
+        "earlier versions of the memory entries",
     ] {
         assert!(
             not_held.contains(kind),
@@ -988,7 +990,8 @@ fn assert_preview_shows_every_record(preview: &Value, file: &Value) {
     assert_eq!(preview["templates"].as_array().expect("templates").len(), 4);
     assert_eq!(
         preview["counts"],
-        json!({"teams": 2, "cards": CARD_COUNT, "tasks": 2, "task_sessions": SESSION_COUNT})
+        json!({"teams": 2, "cards": CARD_COUNT, "tasks": 2, "task_sessions": SESSION_COUNT,
+               "memory_entries": 0})
     );
 }
 

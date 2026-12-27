@@ -41,6 +41,7 @@ pub(crate) fn schedule(name: &str, text: &str, target: Target) -> Schedule {
             hours: None,
         },
         maker: Maker::Person(true),
+        reviewed_scope: None,
     }
 }
 
@@ -151,7 +152,8 @@ fn counts_teams_cards_tasks_and_task_sessions() {
             teams: 1,
             cards: 0,
             tasks: 1,
-            task_sessions: 0
+            task_sessions: 0,
+            memory_entries: 0,
         }
     );
 }

@@ -37,6 +37,7 @@ use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::{AgentId, TextRedactor};
+use memory_infrastructure::persistence::MemoryRepository;
 use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_delivery::spawn_directive_delivery;
@@ -47,10 +48,10 @@ use crate::bridges::{
     CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge,
     NameCommandWriter, NameGiverParts, NeedsYouBridge, NotificationBridge, OpenerServices,
-    PendingApplyHook, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
-    ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay,
-    SessionNameGiver, SettingsRateLimits, SteadyClock, StructureAgentSettings,
-    SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
+    PendingApplyHook, PersonMessageRelay, PersonReportsBridge, PlaceChangeJournalBridge,
+    ProjectsBridge, ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels,
+    ScheduledOutcomeRelay, SessionNameGiver, SettingsRateLimits, SteadyClock,
+    StructureAgentSettings, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
     TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
     spawn_briefing_watch, spawn_waiting_list_watch,
 };
@@ -116,6 +117,7 @@ pub struct HierarchyServices {
     /// Writes the records and the events of a references message; the send,
     /// the delivery, and the start step share it (0091/D13).
     pub reference_outcomes: ReferenceOutcomesBridge,
+    pub person_messages: PersonMessageRelay,
     /// The briefing of each agent and the one it was given (0068 D7, D10).
     pub briefing: BriefingService,
 }
@@ -228,6 +230,7 @@ pub fn build_hierarchy_services(
             Arc::clone(&agents),
             Arc::new(ProjectRepository::new(connection.clone())),
             Arc::clone(&agent.settings),
+            Arc::new(MemoryRepository::new(connection.handle())),
             Arc::new(AppliedCeoGuide(
                 agent.handlers.use_cases().ceo_guide.clone(),
             )),
@@ -337,6 +340,7 @@ pub fn build_hierarchy_services(
         events.clone(),
         agent.actions.clone(),
     );
+    let person_messages = PersonMessageRelay::new(Arc::new(reference_outcomes.clone()));
     let session_names = session_name_giver(
         agent,
         terminal,
@@ -379,7 +383,7 @@ pub fn build_hierarchy_services(
         .with_receiver_wakes(Arc::new(directive_wakes.clone()))
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
         .with_answer_outcomes(Arc::new(answer_outcomes.clone()))
-        .with_reference_outcomes(Arc::new(reference_outcomes.clone()))
+        .with_person_message_outcomes(Arc::new(person_messages.clone()))
         .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
@@ -462,6 +466,7 @@ pub fn build_hierarchy_services(
         task_registry,
         answer_outcomes,
         reference_outcomes,
+        person_messages,
         briefing,
     })
 }

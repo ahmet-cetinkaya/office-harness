@@ -1,11 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { dataFolderPlatform } from "../core/connection/data-folder-place";
+import { isWithoutItsFiles, needsTakingOnLinux } from "$shared/file-transfer";
+
 /** Refuses a file drag that no drop target took, so that the window never opens
  * a dropped file (0104/FR-013). */
 export function refuseFileDrag(event: DragEvent): void {
   const transfer = event.dataTransfer;
   if (event.defaultPrevented || transfer === null) return;
-  if (!transfer.types.includes("Files")) return;
-  event.preventDefault();
-  transfer.dropEffect = "none";
+  if (transfer.types.includes("Files")) {
+    event.preventDefault();
+    transfer.dropEffect = "none";
+    return;
+  }
+  if (dataFolderPlatform() === "linux" && needsTakingOnLinux(event)) {
+    event.preventDefault();
+  }
+}
+
+/** Refuses the drop of files that no drop target took, so that no text field
+ * takes their path. A link is left to the field (0104/FR-013). */
+export function refuseFileDrop(event: DragEvent): void {
+  const transfer = event.dataTransfer;
+  if (event.defaultPrevented || transfer === null) return;
+  if (transfer.types.includes("Files") || isWithoutItsFiles(transfer)) {
+    event.preventDefault();
+  }
 }

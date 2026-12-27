@@ -1071,6 +1071,10 @@ export function createBoardController(
     editComment,
     deleteComment,
     addAttachments,
+
+    /** Shows and speaks a text of a task page that is closed. */
+    showNotice: (text: string): void => announce(text, { notice: text }),
+
     removeAttachment,
     readAttachmentFile,
 

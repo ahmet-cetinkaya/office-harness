@@ -18,7 +18,7 @@ use crate::office_errors::{
 use crate::office_requests::{
     EXPORT_CANCEL, EXPORT_CHUNK, EXPORT_DONE, EXPORT_PREPARE, Fields, IMPORT_CANCEL, IMPORT_CHUNK,
     IMPORT_CONFIRM, IMPORT_PREVIEW, IMPORT_PREVIEW_PAGE, IMPORT_RESULT_PAGE, counts_json,
-    prepared_json, refuse_unknown_fields,
+    memory_json, prepared_json, refuse_unknown_fields,
 };
 
 const UPLOAD_ID_PREFIX: &str = "upload";
@@ -105,8 +105,11 @@ impl OfficeBackupHandlers {
             EXPORT_PREPARE => Ok(prepared_json(&self.export.prepare()?)),
             EXPORT_CHUNK => self.export_chunk(&fields),
             EXPORT_DONE => {
-                let counts = self.export.done(&fields.required_text("export_id")?)?;
-                Ok(json!({ "counts": counts_json(&counts) }))
+                let done = self.export.done(&fields.required_text("export_id")?)?;
+                Ok(json!({
+                    "counts": counts_json(&done.counts),
+                    "memory": memory_json(&done.memory),
+                }))
             }
             EXPORT_CANCEL => {
                 self.export.cancel(&fields.required_text("export_id")?);

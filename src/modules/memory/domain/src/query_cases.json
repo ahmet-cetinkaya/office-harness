@@ -1,0 +1,15 @@
+[
+  { "query": "test", "title": "Run the browsertests", "text": "", "matches": true, "is_in_title": true },
+  { "query": "TURUM", "title": "Oturumları kapat", "text": "", "matches": true, "is_in_title": true },
+  { "query": "bank", "title": "Datenbankverbindung", "text": "", "matches": true, "is_in_title": true },
+  { "query": "伺服", "title": "測試伺服器的連接埠", "text": "", "matches": true, "is_in_title": true },
+  { "query": "再", "title": "テストサーバーを再起動する", "text": "", "matches": true, "is_in_title": true },
+  { "query": "41", "title": "Port", "text": "The server uses port 4100", "matches": true, "is_in_title": false },
+  { "query": "server port", "title": "Port", "text": "The SERVER uses it", "matches": true, "is_in_title": false },
+  { "query": "ß prüf", "title": "Straße", "text": "Prüfung", "matches": true, "is_in_title": false },
+  { "query": "ÉCOLE", "title": "Fermer l'école", "text": "", "matches": true, "is_in_title": true },
+  { "query": "ecole", "title": "Fermer l'école", "text": "", "matches": false, "is_in_title": false },
+  { "query": "run push", "title": "Run the checks", "text": "before a commit", "matches": false, "is_in_title": false },
+  { "query": "checks run", "title": "Run the checks", "text": "before a commit", "matches": true, "is_in_title": true },
+  { "query": "  ", "title": "Run the checks", "text": "before a commit", "matches": true, "is_in_title": true }
+]

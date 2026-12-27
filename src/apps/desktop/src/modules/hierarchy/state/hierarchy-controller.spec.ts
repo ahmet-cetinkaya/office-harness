@@ -210,7 +210,7 @@ describe("hierarchy controller", () => {
     const client = fakeClient(TREE);
     const controller = createHierarchyController(client);
 
-    await controller.deleteSubtree("lead-1", true, 2, []);
+    await controller.deleteSubtree("lead-1", true, 2, [], null);
 
     expect(client.sentFields("agent.delete")).toEqual({
       agent_id: "lead-1",
@@ -234,8 +234,8 @@ describe("hierarchy controller", () => {
     });
     const controller = createHierarchyController(client, markOwnDeletes);
 
-    await controller.deleteSubtree("lead-1", true, 2, ["a", "b"]);
-    await controller.deleteSubtree("lead-1", false, 0, ["a", "b"]);
+    await controller.deleteSubtree("lead-1", true, 2, ["a", "b"], null);
+    await controller.deleteSubtree("lead-1", false, 0, ["a", "b"], null);
 
     expect(marked).toEqual([["lead-1", "a", "b"], ["lead-1"]]);
     expect(taken).toEqual(marked);
@@ -249,10 +249,17 @@ describe("hierarchy controller", () => {
     );
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2, [], {
-      worktrees: "remove",
-      confirmed_status: { "lead-1": "h" },
-    });
+    const outcome = await controller.deleteSubtree(
+      "lead-1",
+      true,
+      2,
+      [],
+      null,
+      {
+        worktrees: "remove",
+        confirmed_status: { "lead-1": "h" },
+      },
+    );
 
     expect(client.sentFields("agent.delete")).toEqual({
       agent_id: "lead-1",
@@ -279,10 +286,17 @@ describe("hierarchy controller", () => {
     });
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2, [], {
-      worktrees: "remove",
-      confirmed_status: {},
-    });
+    const outcome = await controller.deleteSubtree(
+      "lead-1",
+      true,
+      2,
+      [],
+      null,
+      {
+        worktrees: "remove",
+        confirmed_status: {},
+      },
+    );
 
     expect(outcome.kind).toBe("changed");
   });
@@ -319,7 +333,7 @@ describe("hierarchy controller", () => {
     });
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2, []);
+    const outcome = await controller.deleteSubtree("lead-1", true, 2, [], null);
 
     expect(outcome).toEqual({
       kind: "refused",
@@ -369,13 +383,36 @@ describe("hierarchy controller", () => {
     const client = fakeClient(TREE);
     const controller = createHierarchyController(client);
 
-    expect(await controller.deleteTeam("team-1")).toEqual({
+    expect(await controller.deleteTeam("team-1", 12)).toEqual({
       kind: "done",
       result: { keptHolds: [], coveredBy: [] },
     });
     expect(client.sentFields("team.delete")).toEqual({
       team_id: "team-1",
       confirm: true,
+      expected_memory_entries: 12,
+    });
+  });
+
+  test("a delete that names an old number of memory entries is asked again (0100/FR-007)", async () => {
+    const client = fakeClient((kind: string) => {
+      if (kind === "hierarchy.tree") return TREE;
+      throw {
+        code: "conflict",
+        message: "the memory has 13 entries now",
+        fields: { memory_entry_count: 13 },
+      };
+    });
+    const controller = createHierarchyController(client);
+
+    expect(await controller.deleteTeam("team-1", 12)).toEqual({
+      kind: "recounted",
+    });
+    const outcome = await controller.deleteSubtree("lead-1", false, 0, [], 12);
+
+    expect(outcome.kind).toBe("changed");
+    expect(client.sentFields("agent.delete")).toMatchObject({
+      expected_memory_entries: 12,
     });
   });
 

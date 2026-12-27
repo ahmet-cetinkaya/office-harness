@@ -11,15 +11,18 @@ use agent_application::common::interfaces::{
 };
 use agent_domain::entities::Agent;
 use agent_domain::services::{
-    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts,
-    default_text_of,
+    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, PinnedTitle,
+    SystemPromptFacts, default_text_of,
 };
 use agent_domain::value_objects::AgentLanguage;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
 use hierarchy_domain::{Role, TreeRow};
-use kernel::AgentId;
+use kernel::{AgentId, ProjectId};
+use memory_application::common::interfaces::MemoryStore;
+use memory_domain::{MemoryEntry, Place};
 
 use crate::bootstrap::ServerLog;
+use crate::bridges::memory_reach::place_of;
 use crate::bridges::terminal_host::{AGENT_TOKEN_VARIABLE, CLI_VARIABLE, SERVER_FILE_VARIABLE};
 
 /// What the briefing says for an agent with no project.
@@ -76,7 +79,15 @@ pub struct BriefingFactsBridge {
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
     settings: Arc<dyn SettingsStore>,
+    memory: Arc<dyn MemoryStore>,
     guide: GuideReader,
+}
+
+/// The pinned entries, the newest pin first, and the projects that a CEO
+/// reaches, read once for a pass.
+struct PinnedNow {
+    entries: Vec<MemoryEntry>,
+    projects: Vec<ProjectId>,
 }
 
 impl BriefingFactsBridge {
@@ -86,6 +97,7 @@ impl BriefingFactsBridge {
         agents: Arc<dyn AgentStore>,
         projects: Arc<dyn ProjectStore>,
         settings: Arc<dyn SettingsStore>,
+        memory: Arc<dyn MemoryStore>,
         guide: Arc<dyn CeoGuideSource>,
         log: ServerLog,
     ) -> Self {
@@ -94,6 +106,7 @@ impl BriefingFactsBridge {
             agents,
             projects,
             settings,
+            memory,
             guide: GuideReader {
                 source: guide,
                 log,
@@ -125,6 +138,21 @@ impl BriefingFactsBridge {
         Ok(self.settings.load()?.language_in_use())
     }
 
+    fn pinned_now(&self) -> Result<PinnedNow, PortError> {
+        let entries = self
+            .memory
+            .pinned_entries()
+            .map_err(|error| PortError::Storage {
+                message: error.to_string(),
+                is_disk_failure: false,
+            })?;
+        let projects = self.projects.list()?;
+        Ok(PinnedNow {
+            entries,
+            projects: projects.into_iter().map(|project| project.id).collect(),
+        })
+    }
+
     fn snapshot(&self) -> Result<TreeSnapshot, PortError> {
         self.tree.snapshot().map_err(|error| PortError::Storage {
             message: error.to_string(),
@@ -149,11 +177,12 @@ impl BriefingFactsSource for BriefingFactsBridge {
             project,
             guide.as_deref(),
             self.language()?,
+            self.pinned_now()?.titles_for(agent, &snapshot),
         )))
     }
 
-    /// One read of the agents, the tree, and the settings for all of `agent_ids`, so
-    /// the cost of a pass of the briefing watch does not grow with the
+    /// One read of the agents, the tree, the settings, and the pinned entries
+    /// for all of `agent_ids`, so the cost of a pass of the briefing watch does not grow with the
     /// number of agents that it builds for.
     fn facts_many(&self, agent_ids: &[AgentId]) -> Result<FactsByAgent, PortError> {
         if agent_ids.is_empty() {
@@ -167,6 +196,7 @@ impl BriefingFactsSource for BriefingFactsBridge {
             &snapshot,
         );
         let language = self.language()?;
+        let pinned = self.pinned_now()?;
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
@@ -179,11 +209,46 @@ impl BriefingFactsSource for BriefingFactsBridge {
                         project,
                         guide.as_deref(),
                         language,
+                        pinned.titles_for(agent, &snapshot),
                     )
                 });
                 (agent.id, facts)
             })
             .collect())
+    }
+}
+
+impl PinnedNow {
+    /// The titles in the reach of `agent`, those of its team first; `None`
+    /// when it reaches no project and no team (0100/FR-009).
+    fn titles_for(&self, agent: &Agent, snapshot: &TreeSnapshot) -> Option<Vec<PinnedTitle>> {
+        let place = place_of(
+            agent.id,
+            agent.temp.is_some(),
+            agent.project_id,
+            snapshot,
+            || self.projects.clone(),
+        );
+        if place.reach().is_empty() {
+            return None;
+        }
+        let own_team = match &place {
+            Place::Agent { team, .. } => team.as_ref(),
+            Place::Ceo { .. } => None,
+        };
+        let (of_team, of_others): (Vec<&MemoryEntry>, Vec<&MemoryEntry>) = self
+            .entries
+            .iter()
+            .filter(|entry| place.reaches(&entry.scope))
+            .partition(|entry| Some(&entry.scope) == own_team);
+        let titles = of_team
+            .into_iter()
+            .chain(of_others)
+            .map(|entry| PinnedTitle {
+                entry_id: entry.id.to_string(),
+                title: entry.content.title.clone(),
+            });
+        Some(titles.collect())
     }
 }
 
@@ -210,6 +275,7 @@ pub(crate) fn facts_of(
     project: String,
     ceo_guide: Option<&str>,
     language: Option<AgentLanguage>,
+    memory: Option<Vec<PinnedTitle>>,
 ) -> BriefingFacts {
     let row = snapshot.rows.iter().find(|row| row.agent_id == agent.id);
     let role = role_of(agent, row.and_then(|row| row.role));
@@ -246,6 +312,7 @@ pub(crate) fn facts_of(
             server_file: SERVER_FILE_VARIABLE.to_owned(),
         },
         language,
+        memory,
     }
 }
 

@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { dataFolderPlatform } from "../../../core/connection/data-folder-place";
   import type { Attachment } from "../models/attachment";
   import { createAttachmentCopies } from "../services/attachment-copies";
   import type { BoardController } from "../state/board-controller";
@@ -31,11 +30,7 @@
 
   const uid = $props.id();
   const copies = createAttachmentCopies();
-  // The web view of Linux does not hand dropped files to the app.
-  const HINT_TEXT =
-    dataFolderPlatform() === "linux"
-      ? "You can also paste an image."
-      : "You can also drop files on this page or paste an image.";
+  const HINT_TEXT = "You can also drop files on this page or paste an image.";
 
   let picker = $state<HTMLInputElement | null>(null);
   let addButton = $state<HTMLButtonElement | null>(null);

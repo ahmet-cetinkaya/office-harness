@@ -12,6 +12,7 @@ use hierarchy_domain::value_objects::TeamName;
 use kernel::{Actor, ArchiveSetId, Timestamp};
 
 use super::*;
+use crate::bridges::memory_scopes::{project_scope, team_scope};
 
 const PROJECT: &str = "Office";
 
@@ -20,6 +21,8 @@ struct Office {
     teams: Vec<Team>,
     agents: HashMap<AgentId, Agent>,
     guide: Option<String>,
+    projects: Vec<ProjectId>,
+    pinned: Vec<MemoryEntry>,
 }
 
 impl Office {
@@ -29,6 +32,8 @@ impl Office {
             teams: Vec::new(),
             agents: HashMap::new(),
             guide: None,
+            projects: Vec::new(),
+            pinned: Vec::new(),
         }
     }
 
@@ -55,6 +60,10 @@ impl Office {
             rows: self.rows.clone(),
             teams: self.teams.clone(),
         };
+        let pinned = PinnedNow {
+            entries: self.pinned.clone(),
+            projects: self.projects.clone(),
+        };
         facts_of(
             &self.agents[&agent_id],
             &snapshot,
@@ -62,6 +71,7 @@ impl Office {
             PROJECT.to_owned(),
             self.guide.as_deref(),
             None,
+            pinned.titles_for(&self.agents[&agent_id], &snapshot),
         )
     }
 }
@@ -359,4 +369,73 @@ fn a_guide_that_cannot_be_read_gives_none_and_is_logged_once_until_it_works_agai
     calls.is_failing.store(true, Ordering::Relaxed);
     assert_eq!(ask(), None);
     assert_eq!(logged(), 2);
+}
+
+fn pinned_entry(scope: memory_domain::Scope, title: &str) -> MemoryEntry {
+    MemoryEntry {
+        id: memory_domain::MemoryId::generate(),
+        scope,
+        state: memory_domain::EntryState::Active,
+        version: 1,
+        content: memory_domain::Content {
+            title: title.to_owned(),
+            text: "text".to_owned(),
+            kind: memory_domain::EntryKind::Fact,
+            source: None,
+        },
+        author: memory_domain::Author {
+            kind: memory_domain::AuthorKind::Person,
+            agent_id: None,
+            name: "You".to_owned(),
+        },
+        has_person_word: true,
+        changed_at: Timestamp::from_unix_millis(1),
+        last_read_at: None,
+        pinned_at: Some(Timestamp::from_unix_millis(1)),
+    }
+}
+
+/// 0100/FR-009: the entries come with the newest pin first.
+#[test]
+fn an_agent_gets_the_pinned_titles_of_its_reach_with_those_of_its_team_first() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let lead = office.place("Ana", Role::Lead, Some(ceo));
+    let loner = office.place("Lo", Role::Member, Some(ceo));
+    let (project, other) = (ProjectId::generate(), ProjectId::generate());
+    let team = Team::new(
+        TeamName::parse("Platform").expect("team"),
+        Some(project),
+        lead,
+        Timestamp::from_unix_millis(1),
+    );
+    office.projects = vec![project, other];
+    office.pinned = vec![
+        pinned_entry(project_scope(other), "Other"),
+        pinned_entry(project_scope(project), "Of the project"),
+        pinned_entry(team_scope(team.id()), "Newer of the team"),
+        pinned_entry(team_scope(team.id()), "Older of the team"),
+    ];
+    office.teams.push(team);
+    let titles = |agent_id| {
+        office.facts(agent_id).memory.map(|pinned| {
+            let titles = pinned.into_iter().map(|entry| entry.title);
+            titles.collect::<Vec<String>>()
+        })
+    };
+
+    assert_eq!(
+        titles(lead).expect("a memory part"),
+        ["Newer of the team", "Older of the team", "Of the project"]
+    );
+    assert_eq!(
+        titles(ceo).expect("a memory part"),
+        [
+            "Other",
+            "Of the project",
+            "Newer of the team",
+            "Older of the team"
+        ]
+    );
+    assert_eq!(titles(loner), None);
 }

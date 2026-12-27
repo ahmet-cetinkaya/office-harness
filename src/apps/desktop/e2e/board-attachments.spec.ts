@@ -57,6 +57,24 @@ async function openCard(
   return card;
 }
 
+/** Opens the card in an app whose core knows the files of the last drop. */
+async function openCardOnLinux(
+  page: Page,
+  droppedFiles: Array<{ name: string; text: string | null }>,
+): Promise<Locator> {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    droppedFiles,
+    office: { board: [{ title: TITLE, status: "todo", note: "Kept text" }] },
+  });
+  await page.goto("/");
+  await openView(page, "Tasks");
+  await titleButton(page, TITLE).click();
+  const card = pageOf(page);
+  await expectCardRead(card);
+  return card;
+}
+
 const keptAttachments = async (page: Page) =>
   page.evaluate(
     (id) => window.__mockCore.board.attachments(id),
@@ -89,8 +107,10 @@ async function sendFile(
   );
 }
 
-const NO_FILES_TEXT =
-  "This system does not hand files to the app. Use Attach instead.";
+const NO_FILES_TEXT = {
+  drop: "The app did not get the dropped file. Drop it again, or use Attach.",
+  paste: "This system does not hand files to the app. Use Attach instead.",
+};
 
 /** The content of a drop or a paste, by type, as the web view of Linux gave it. */
 type Transferred = Record<string, string>;
@@ -215,7 +235,7 @@ for (const kind of ["drop", "paste"] as const) {
 
     await sendWithoutFiles(editor, kind, WITHHELD_BY_KIND[kind]);
 
-    await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT);
+    await expect(card.getByRole("alert")).toContainText(NO_FILES_TEXT[kind]);
     await expect(editor).toHaveText("Kept text");
     await expect(itemsOf(card)).toHaveCount(0);
 
@@ -241,6 +261,126 @@ for (const kind of ["drop", "paste"] as const) {
     await sendWithoutFiles(editor, kind, { "text/plain": "/home/me/note.txt" });
     await expect(editor).toContainText("/home/me/note.txt");
     await expect(card.getByRole("alert")).toHaveCount(0);
+  });
+}
+
+test("the files that the web view withholds from a drop come from the core, also over a text field (0090/FR-010)", async ({
+  page,
+}) => {
+  const card = await openCardOnLinux(page, [
+    { name: "one.txt", text: "one" },
+    { name: "folder", text: null },
+    { name: "two.log", text: "two" },
+  ]);
+  await startDescription(card);
+  const editor = card.getByRole("textbox", { name: "Description" });
+
+  await sendWithoutFiles(editor, "drop", WITHHELD_BY_KIND.drop);
+
+  await expect(itemNamed(card, "one.txt")).toBeVisible();
+  await expect(itemNamed(card, "two.log")).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveText([
+    /folder: it is not a regular file/,
+  ]);
+  await expect(editor).toHaveText("Kept text");
+});
+
+test("a drop whose files the web view withholds writes nothing into a field outside the card", async ({
+  page,
+}) => {
+  await openCardOnLinux(page, [{ name: "a.txt", text: "a" }]);
+  await page.getByRole("button", { name: "New card" }).click();
+  const title = page.getByRole("dialog").getByRole("textbox").first();
+
+  const isLeftToTheField = await title.evaluate((field) => {
+    const event = new DragEvent("drop", { bubbles: true, cancelable: true });
+    const transfer = { types: ["text/uri-list"], files: [], getData: () => "" };
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    return field.dispatchEvent(event);
+  });
+
+  expect(isLeftToTheField).toBe(false);
+  expect(await keptAttachments(page)).toEqual([]);
+});
+
+/** Sends one drag event and tells what the window did with it. */
+const sendDrag = (
+  target: Locator,
+  kind: "dragover" | "drop",
+  type: string,
+  address = "",
+) =>
+  target.evaluate(
+    (element, spec) => {
+      const event = new DragEvent(spec.kind, {
+        bubbles: true,
+        cancelable: true,
+      });
+      const transfer = {
+        types: [spec.type],
+        files: [],
+        getData: () => spec.address,
+        dropEffect: "copy",
+      };
+      Object.defineProperty(event, "dataTransfer", { value: transfer });
+      const isLeft = element.dispatchEvent(event);
+      return { isTaken: !isLeft, dropEffect: transfer.dropEffect };
+    },
+    { kind, type, address },
+  );
+
+for (const { system, platform, isTakenOffField } of [
+  { system: "Linux", platform: "Linux x86_64", isTakenOffField: true },
+  { system: "macOS", platform: "MacIntel", isTakenOffField: false },
+]) {
+  test(`a web link can still be dropped into a text field on ${system}, and a file cannot (0104/FR-013)`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (value) =>
+        Object.defineProperty(navigator, "platform", { get: () => value }),
+      platform,
+    );
+    const link = "https://example.org/page";
+    const card = await openCardOnLinux(page, []);
+
+    /** The web view writes a link only when the page leaves it the drag, for
+     * which every list reads as empty. */
+    const expectLinkLeftAndFileRefused = async (field: Locator) => {
+      expect(await sendDrag(field, "dragover", "text/uri-list")).toEqual({
+        isTaken: false,
+        dropEffect: "copy",
+      });
+      expect(
+        (await sendDrag(field, "drop", "text/uri-list", link)).isTaken,
+      ).toBe(false);
+      expect((await sendDrag(field, "dragover", "Files")).isTaken).toBe(true);
+      expect((await sendDrag(field, "drop", "Files")).isTaken).toBe(true);
+    };
+
+    await card.getByRole("heading").getByRole("button").first().click();
+    const title = card.getByRole("textbox", { name: "Title" });
+    await expectLinkLeftAndFileRefused(title);
+
+    // A field that nobody can type in does not take a drag, so its drop would
+    // open the file in the window.
+    await title.evaluate(
+      (field) => ((field as HTMLInputElement).readOnly = true),
+    );
+    for (const place of [title, card]) {
+      expect((await sendDrag(place, "dragover", "text/uri-list")).isTaken).toBe(
+        isTakenOffField,
+      );
+    }
+
+    await title.press("Escape");
+    await page.getByRole("button", { name: "New card" }).click();
+    const newTitle = page.getByRole("dialog").getByRole("textbox").first();
+    await expectLinkLeftAndFileRefused(newTitle);
+    expect(await sendDrag(newTitle, "dragover", "Files")).toEqual({
+      isTaken: true,
+      dropEffect: "none",
+    });
   });
 }
 

@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::Arc;
-
+use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use kernel::{AgentId, ScheduleId};
 use schedule_domain::{
-    Actor, ChangeKind, FIRST_VERSION, FieldError, NAME_FIELD, OffReason, PARENT_FIELD, Repeat,
-    Rule, SWITCH_FIELD, Schedule, ScheduleChange, TARGET_FIELD, TEMP_COMMAND_FIELD,
-    TEMP_FOLDER_FIELD, Target, TempTemplate, ZoneSource, normalize_name, validate_fields,
-    validate_template,
+    Actor, ChangeKind, FIRST_VERSION, FieldError, NAME_FIELD, NAME_MAX_CHARS, OffReason,
+    PARENT_FIELD, Repeat, ReviewedScope, Rule, SWITCH_FIELD, Schedule, ScheduleChange,
+    TARGET_FIELD, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, Target, TempTemplate, ZoneSource,
+    normalize_name, validate_fields, validate_review, validate_template,
 };
 
 use crate::common::errors::{ConflictReason, ScheduleApplicationError, SwitchRefusal};
 use crate::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
-    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, ReviewedMemories,
+    SaveLimits, ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use crate::common::models::{Requester, ScheduleRun};
+
+const REVIEW_NAME: &str = "Review of the memory of";
+/// A name that is taken gets a number, which needs this many characters.
+const ROOM_FOR_NUMBER: usize = 5;
 
 /// The fields the person saves.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +54,7 @@ pub struct ScheduleServicePorts {
     pub parents: Arc<dyn ParentCheck>,
     pub commands: Arc<dyn CommandCheck>,
     pub zone: Arc<dyn ZoneSource + Send + Sync>,
+    pub memories: Arc<dyn ReviewedMemories>,
 }
 
 /// Saves, switches, deletes, and lists schedules for the person and for
@@ -67,6 +72,7 @@ pub struct ScheduleService {
     parents: Arc<dyn ParentCheck>,
     commands: Arc<dyn CommandCheck>,
     zone: Arc<dyn ZoneSource + Send + Sync>,
+    memories: Arc<dyn ReviewedMemories>,
 }
 
 impl ScheduleService {
@@ -82,6 +88,7 @@ impl ScheduleService {
             parents: ports.parents,
             commands: ports.commands,
             zone: ports.zone,
+            memories: ports.memories,
         }
     }
 
@@ -141,7 +148,92 @@ impl ScheduleService {
         &self,
         requester: &Requester,
         expected_version: Option<u32>,
+        input: SaveInput,
+    ) -> Result<Schedule, ScheduleApplicationError> {
+        self.save_for(requester, expected_version, input, None)
+    }
+
+    /// The weekly review of `scope`, or `None` when it has none.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn review_of(
+        &self,
+        scope: &ReviewedScope,
+    ) -> Result<Option<Schedule>, ScheduleApplicationError> {
+        let mut schedules = self.store.list()?;
+        schedules.retain(|schedule| schedule.reviewed_scope.as_ref() == Some(scope));
+        Ok(schedules.pop())
+    }
+
+    /// The name of the memory that a schedule reviews.
+    #[must_use]
+    pub fn reviewed_name(&self, schedule: &Schedule) -> Option<String> {
+        self.memories.name(schedule.reviewed_scope.as_ref()?)
+    }
+
+    /// Makes the weekly review of `scope` for the person, or changes the agent
+    /// and the time of the one that is there, and switches it on
+    /// (0101/FR-010).
+    ///
+    /// # Errors
+    /// Those of `save`, and `NotFound` for a scope that is gone.
+    pub fn save_review(
+        &self,
+        scope: &ReviewedScope,
+        target: AgentId,
+        repeat: Repeat,
+    ) -> Result<Schedule, ScheduleApplicationError> {
+        let current = self.review_of(scope)?;
+        let (id, name, text) = match current {
+            Some(current) => (Some(current.id), current.name, current.text),
+            None => (
+                None,
+                self.free_review_name(scope)?,
+                self.memories.request_text(scope),
+            ),
+        };
+        let input = SaveInput {
+            id,
+            name,
+            text,
+            target: Target::Agent(target),
+            repeat,
+            switched_on: true,
+        };
+        self.save_for(&Requester::Person, None, input, Some(scope.clone()))
+    }
+
+    fn free_review_name(&self, scope: &ReviewedScope) -> Result<String, ScheduleApplicationError> {
+        let memory = self.memories.name(scope).ok_or_else(|| {
+            ScheduleApplicationError::NotFound(format!("no such {}", scope.kind.as_str()))
+        })?;
+        let taken: HashSet<String> = self
+            .store
+            .list()?
+            .into_iter()
+            .map(|schedule| schedule.name.to_lowercase())
+            .collect();
+        let wanted: String = format!("{REVIEW_NAME} {memory}")
+            .chars()
+            .take(NAME_MAX_CHARS - ROOM_FOR_NUMBER)
+            .collect();
+        let wanted = normalize_name(&wanted);
+        let numbered = (2..).map(|number| format!("{wanted} {number}"));
+        let free = std::iter::once(wanted.clone())
+            .chain(numbered)
+            .find(|name| !taken.contains(&name.to_lowercase()));
+        Ok(free.unwrap_or(wanted))
+    }
+
+    /// `new_review` marks a new schedule as the review of a memory; an edit
+    /// keeps the mark that the schedule has.
+    fn save_for(
+        &self,
+        requester: &Requester,
+        expected_version: Option<u32>,
         mut input: SaveInput,
+        new_review: Option<ReviewedScope>,
     ) -> Result<Schedule, ScheduleApplicationError> {
         input.name = normalize_name(&input.name);
         let now = self.clock.now();
@@ -157,7 +249,11 @@ impl ScheduleService {
         reach.require(&input.target, maker)?;
         if let Some(existing) = &existing {
             reach.require(&existing.target, maker)?;
+            refuse_agent_change_of_review(requester, existing)?;
         }
+        let reviewed_scope = existing
+            .as_ref()
+            .map_or(new_review, |existing| existing.reviewed_scope.clone());
 
         let mut errors = validate_fields(
             &input.name,
@@ -168,23 +264,33 @@ impl ScheduleService {
             &zone,
         );
         errors.extend(self.target_errors(&input.target));
+        if let Some(scope) = &reviewed_scope {
+            errors.extend(validate_review(
+                existing.as_ref(),
+                &input.text,
+                &input.target,
+                &input.repeat,
+            ));
+            errors.extend(self.reader_error(scope, &input.target));
+        }
         if !errors.is_empty() {
             return Err(ScheduleApplicationError::Invalid(errors));
         }
 
-        let (mut schedule, kind, fields) = match &existing {
-            Some(existing) => {
-                let mut schedule = edited(existing, input, requester, now);
-                apply_edit_rules(requester, existing, &mut schedule)?;
-                let fields = existing.changed_fields(&schedule);
-                if fields.is_empty() {
-                    // An edit that changes nothing keeps nothing, for the
-                    // person as for an agent: no new version, no record.
-                    return Ok(existing.clone());
-                }
-                (schedule, ChangeKind::Edited, fields)
+        let (mut schedule, kind, fields) = if let Some(existing) = &existing {
+            let mut schedule = edited(existing, input, requester, now);
+            apply_edit_rules(requester, existing, &mut schedule)?;
+            let fields = existing.changed_fields(&schedule);
+            if fields.is_empty() {
+                // An edit that changes nothing keeps nothing, for the
+                // person as for an agent: no new version, no record.
+                return Ok(existing.clone());
             }
-            None => (created(input, requester, now), ChangeKind::Made, Vec::new()),
+            (schedule, ChangeKind::Edited, fields)
+        } else {
+            let mut schedule = created(input, requester, now);
+            schedule.reviewed_scope = reviewed_scope;
+            (schedule, ChangeKind::Made, Vec::new())
         };
         schedule.mark_handled_through(now);
         schedule.recompute_next_due(now, &zone);
@@ -258,6 +364,28 @@ impl ScheduleService {
         }
     }
 
+    /// An agent that is there and cannot read the memory cannot review it.
+    fn reader_error(&self, scope: &ReviewedScope, target: &Target) -> Option<FieldError> {
+        let Target::Agent(agent) = target else {
+            return None;
+        };
+        let can_review = !self.targets.exists(*agent) || self.memories.is_read_by(scope, *agent);
+        (!can_review).then_some(FieldError {
+            field: TARGET_FIELD,
+            rule: Rule::CannotReview,
+        })
+    }
+
+    /// A review does not go on while its agent cannot read the memory, as after
+    /// a move or while the team is archived.
+    fn refuse_lost_reader(&self, schedule: &Schedule) -> Result<(), ScheduleApplicationError> {
+        let scope = schedule.reviewed_scope.as_ref();
+        match scope.and_then(|scope| self.reader_error(scope, &schedule.target)) {
+            Some(error) => Err(ScheduleApplicationError::Invalid(vec![error])),
+            None => Ok(()),
+        }
+    }
+
     /// A schedule does not go on while the agent it follows, or the parent of
     /// its new temp, is archived (0044/FR-002).
     fn refuse_archived_followed(
@@ -304,6 +432,7 @@ impl ScheduleService {
         let mut schedule = self.current(id, expected_version)?;
         self.reach_of(requester)
             .require(&schedule.target, &schedule.maker)?;
+        refuse_agent_change_of_review(requester, &schedule)?;
         if on && requester.agent_id().is_some() {
             // Refused also when the schedule is already on: an agent never
             // switches a schedule of the person on (FR-003).
@@ -321,6 +450,7 @@ impl ScheduleService {
             self.refuse_archived_followed(&schedule)?;
             refuse_broken_field(&schedule)?;
             self.refuse_lost_agent(&schedule)?;
+            self.refuse_lost_reader(&schedule)?;
             schedule.off_reason = None;
             schedule.anchor = now;
             schedule.mark_handled_through(now);
@@ -384,6 +514,7 @@ impl ScheduleService {
         let schedule = self.current(id, expected_version)?;
         self.reach_of(requester)
             .require(&schedule.target, &schedule.maker)?;
+        refuse_agent_change_of_review(requester, &schedule)?;
         refuse_agent_delete_of_office_off(requester, &schedule)?;
         // The stored version is checked again in the delete itself, so a
         // change between the read and the delete is a conflict.
@@ -513,6 +644,17 @@ fn keep_person_switch_off(existing: &Schedule, edited: &mut Schedule) {
     }
 }
 
+/// Only the person changes the schedule of a memory review (0101/FR-010).
+fn refuse_agent_change_of_review(
+    requester: &Requester,
+    schedule: &Schedule,
+) -> Result<(), ScheduleApplicationError> {
+    if requester.agent_id().is_some() && schedule.reviewed_scope.is_some() {
+        return Err(ScheduleApplicationError::ReviewIsThePersons);
+    }
+    Ok(())
+}
+
 /// An agent does not delete a schedule that the office switched off by a
 /// policy, because the person has not looked at it yet.
 fn refuse_agent_delete_of_office_off(
@@ -590,6 +732,7 @@ fn created(input: SaveInput, maker: &Requester, now: kernel::Timestamp) -> Sched
         off_reason: None,
         notified_since_success: false,
         last_temp: None,
+        reviewed_scope: None,
         maker: maker.clone(),
         last_changer: maker.as_changer(),
         version: FIRST_VERSION,

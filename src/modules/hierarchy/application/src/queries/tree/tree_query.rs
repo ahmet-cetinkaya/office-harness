@@ -8,7 +8,7 @@ use hierarchy_domain::{ArchivedRow, Role, Team, TreeRow, archived_below};
 use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::{ArchiveStore, HierarchyStore};
+use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeSnapshot};
 
 /// One agent as the tree shows it (FR-004).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +83,18 @@ impl TreeQuery {
         }
     }
 
+    /// Every team, the archived ones included. No archive and no restore runs
+    /// between the two reads, so no team is missing from both.
+    ///
+    /// # Errors
+    /// `Storage` when a read fails.
+    pub fn every_team(&self) -> Result<Vec<Team>, HierarchyApplicationError> {
+        let _tree = self.store.tree_exclusion();
+        let mut teams = self.store.snapshot()?.teams;
+        teams.extend(self.archived_teams()?);
+        Ok(teams)
+    }
+
     /// The archived agents as tree rows at their last place, which the rules
     /// that walk a chain read beside `store_snapshot` to tell an archived
     /// agent that a caller could have acted on (0044 D10). Empty while no
@@ -133,6 +145,15 @@ impl TreeQuery {
     /// `Storage` when the read fails.
     pub fn store_snapshot(&self) -> Result<Vec<TreeRow>, HierarchyApplicationError> {
         Ok(self.store.snapshot()?.rows)
+    }
+
+    /// The rows and the active teams in one read, for a rule that needs the
+    /// project of a team too.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn snapshot(&self) -> Result<TreeSnapshot, HierarchyApplicationError> {
+        self.store.snapshot()
     }
 
     /// Every placed agent's role and team name as the rows hold them now,

@@ -28,6 +28,7 @@ use super::agent_structure::SWITCH_OFF_REFUSAL;
 use super::agent_structure_changes::teams_without_lead;
 use super::pending_own_change::{change_of, own_change_refusal_async};
 use super::server_state::ServerState;
+use crate::bridges::EXPECTED_ENTRIES_FIELD;
 
 const CONFIRM_REQUEST: &str = "needs_you.confirm";
 
@@ -424,6 +425,7 @@ fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>)
                 "agent_id": target,
                 "include_descendants": true,
                 "descendant_count": item.expected_agent_ids.len(),
+                (EXPECTED_ENTRIES_FIELD): item.expected_memory_entries,
             }),
         ),
         ConfirmationAction::DeleteTeam => (
@@ -432,9 +434,16 @@ fn person_request(item: &ConfirmationItem) -> (&'static str, Map<String, Value>)
                 "team_id": target,
                 "confirm": true,
                 "expected_agent_ids": item.expected_agent_ids,
+                (EXPECTED_ENTRIES_FIELD): item.expected_memory_entries,
             }),
         ),
-        ConfirmationAction::DeleteProject => ("project.delete", json!({ "project_id": target })),
+        ConfirmationAction::DeleteProject => (
+            "project.delete",
+            json!({
+                "project_id": target,
+                (EXPECTED_ENTRIES_FIELD): item.expected_memory_entries,
+            }),
+        ),
         ConfirmationAction::GrantSecret => (
             "secret.grant",
             json!({ "name": item.secret_name, "agent_id": target }),

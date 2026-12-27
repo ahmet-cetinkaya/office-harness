@@ -970,6 +970,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::References
+            | Origin::MemoryReview
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate
@@ -1063,6 +1064,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::References => REFERENCES_LABEL.to_owned(),
+        Origin::MemoryReview => "memory review".to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
         Origin::SessionRename(_) => "name command".to_owned(),
     }
@@ -1115,6 +1117,7 @@ impl BriefingTextsBridge {
         };
         let current = Briefing {
             text: briefing.text,
+            compared_text: briefing.compared_text,
             cut_parts: briefing
                 .cut_parts
                 .iter()
@@ -1142,6 +1145,7 @@ impl BriefingTextsBridge {
         GivenBriefing {
             agent_id,
             text: current.text,
+            compared_text: Some(current.compared_text),
             given_at: self.clock.now(),
             way: BriefingWay::Typed,
             source,
@@ -1180,6 +1184,7 @@ fn briefing_text(briefing: Briefing, holding: Holding<'_>) -> BriefingText {
             .map(|part| (part.name.as_str().to_owned(), part.text.clone()))
             .collect(),
         text: briefing.text,
+        compared_text: briefing.compared_text,
         typed,
         is_note,
     }
@@ -1201,7 +1206,7 @@ impl BriefingTexts for BriefingTextsBridge {
         let holds = session_holds(holds);
         match self.briefing.current(agent_id) {
             Ok(briefing) => {
-                // A store that cannot be read is reported by `given`.
+                // A store that cannot be read is reported by `is_given`.
                 let given = self.briefing.given(agent_id).ok().flatten();
                 Some(briefing_text(briefing, holds.holding(given.as_ref())))
             }
@@ -1212,9 +1217,15 @@ impl BriefingTexts for BriefingTextsBridge {
         }
     }
 
-    fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing> {
+    fn is_given(
+        &self,
+        agent_id: AgentId,
+        briefing: &BriefingText,
+    ) -> Result<bool, UnreadableBriefing> {
         match self.briefing.given(agent_id) {
-            Ok(given) => Ok(given.map(|given| given.text)),
+            Ok(given) => Ok(given.is_some_and(|given| {
+                given.needs_no_update_to(&briefing.text, &briefing.compared_text)
+            })),
             Err(error) => {
                 self.report_storage(&error);
                 Err(UnreadableBriefing)

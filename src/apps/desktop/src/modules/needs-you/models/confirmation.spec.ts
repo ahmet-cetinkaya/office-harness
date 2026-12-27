@@ -138,6 +138,16 @@ describe("confirmation texts", () => {
     );
     expect(lines).toEqual(["Also restores team: Web"]);
   });
+
+  test("a delete names the memory entries that go with it (0100/FR-007)", () => {
+    const linesOf = (count: number) =>
+      alsoLinesOf(
+        entry({ action: "delete_team", expected_memory_entries: count }),
+        new Map(),
+      );
+    expect(linesOf(12)).toEqual(["12 memory entries are deleted with it"]);
+    expect(linesOf(0)).toEqual(["No memory entries"]);
+  });
 });
 
 describe("grant marks", () => {

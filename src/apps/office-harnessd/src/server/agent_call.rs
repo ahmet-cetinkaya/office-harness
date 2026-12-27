@@ -29,6 +29,7 @@ use super::agent_confirmations::CONFIRMED_REQUESTS;
 use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
+use super::agent_memory::{MEMORY_PREFIX, answer_memory_request};
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
 use super::agent_structure::{SWITCH_OFF_REFUSAL, answer_structure_request, is_structure_request};
@@ -237,6 +238,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         return answer_persona_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
+    } else if request.kind.starts_with(MEMORY_PREFIX) {
+        return answer_memory_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {
         return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
@@ -619,6 +622,7 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
     .await;
     match sent {
         Ok(Ok(delivery)) => {
+            end_review_after_done(state, &accepted).await;
             end_temp_after_done(state, &accepted);
             Response::success(request.id, report_answer(delivery))
         }
@@ -628,6 +632,24 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
             journal_refusal(state, sender, &message);
             Response::failure(request.id, ErrorCode::Internal, message)
         }
+    }
+}
+
+/// An accepted `done` report ends the review of its sender (0101/FR-009),
+/// before the answer, so that the next write of the agent is active at once.
+async fn end_review_after_done(
+    state: &ServerState,
+    (sender, kind, _): &(AgentId, ReportKind, String),
+) {
+    if *kind != ReportKind::Done {
+        return;
+    }
+    let reviews = Arc::clone(&state.memory.reviews);
+    let sender = *sender;
+    if let Err(error) = spawn_blocking(move || reviews.reported(sender)).await {
+        state
+            .log
+            .error(&format!("the end of a memory review failed: {error}"));
     }
 }
 
