@@ -4,9 +4,9 @@ import type { CoreClient, ServerEvent } from "../../../core/api";
 import type { MemoryScope, NewsByScope } from "../models/memory-scope";
 import { createMemoryService } from "../services/memory-service";
 import {
-  createMemoryListController,
-  type MemoryListController,
-} from "./memory-list-controller";
+  createMemoryTabController,
+  type MemoryTabController,
+} from "./memory-tab-controller";
 
 /** After each of these the numbers can be others than the ones that show. */
 const NEWS_EVENTS: readonly string[] = [
@@ -21,14 +21,14 @@ export const NO_NEWS: NewsByScope = new Map();
  * Owns what is new, changed, or waiting in each memory. It reads
  * `memory.scopes` on load and again after each change, so the marks of the
  * tree and the line of a page stay current in every window (0101/FR-006). It
- * also opens the list of a Memory tab and passes the events on to it, because
+ * also opens the state of a Memory tab and passes the events on to it, because
  * a listener of the core cannot leave.
  */
 export function createMemoryController(client: CoreClient) {
   const service = createMemoryService(client);
   let snapshot: NewsByScope = NO_NEWS;
   const listeners = new Set<(snapshot: NewsByScope) => void>();
-  const openLists = new Set<MemoryListController>();
+  const openTabs = new Set<MemoryTabController>();
   // Reads can overlap; only the newest one may publish.
   let newestRead = 0;
 
@@ -46,7 +46,7 @@ export function createMemoryController(client: CoreClient) {
 
   function handleEvent(event: ServerEvent): void {
     if (NEWS_EVENTS.includes(event.type)) void load();
-    for (const list of openLists) list.handleEvent(event);
+    for (const tab of openTabs) tab.handleEvent(event);
   }
 
   return {
@@ -58,13 +58,13 @@ export function createMemoryController(client: CoreClient) {
         // Outside the desktop core there are no events; the load tells it.
       }
     },
-    /** The list of a scope for one Memory tab, which closes it. */
-    openList(scope: MemoryScope): MemoryListController {
-      const list = createMemoryListController(service, scope, () =>
-        openLists.delete(list),
+    /** The state of one Memory tab, which closes it. */
+    openTab(scope: MemoryScope): MemoryTabController {
+      const tab = createMemoryTabController(service, scope, () =>
+        openTabs.delete(tab),
       );
-      openLists.add(list);
-      return list;
+      openTabs.add(tab);
+      return tab;
     },
     subscribe(listener: (snapshot: NewsByScope) => void): () => void {
       listeners.add(listener);

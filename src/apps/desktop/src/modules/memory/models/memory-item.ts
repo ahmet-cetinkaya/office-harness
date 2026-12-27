@@ -52,10 +52,16 @@ export interface MemoryListCounts {
   rejected: number;
 }
 
+/** What the daily check of a scope found out about itself. */
+export interface MemoryChecks {
+  last_check_at: number | null;
+}
+
 /** The whole list of one scope, put together from its pages. */
 export interface MemoryList {
   items: MemoryItem[];
   counts: MemoryListCounts;
+  checks: MemoryChecks;
   /** The newest change that the first page held. */
   newest_change: number;
 }

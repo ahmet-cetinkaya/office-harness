@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Page } from "@playwright/test";
+import type {
+  EntryContent,
+  EntryPart,
+  EntryProposal,
+  EntryVersion,
+} from "../../src/modules/memory/models/memory-entry";
 import type { MemoryItem } from "../../src/modules/memory/models/memory-item";
 import type { MemoryScope } from "../../src/modules/memory/models/memory-scope";
 
@@ -27,6 +33,12 @@ export interface MemoryMock {
   answer(kind: string, fields: Record<string, unknown>): unknown;
   /** An agent adds an entry, and its event is sent to every window. */
   addAsAgent(scope: MemoryScope, seed: MemoryItemSeed): void;
+  /** An agent replaces an entry, as another window or a request would. */
+  changeAsAgent(scope: MemoryScope, entryId: string, text: string): void;
+  /** Another window deletes an entry. */
+  deleteElsewhere(scope: MemoryScope, entryId: string): void;
+  /** The items now kept, in no order. */
+  items(scope: MemoryScope): MemoryItem[];
   /** From now on a list is read without a failure. */
   repairList(): void;
 }
@@ -48,7 +60,11 @@ export async function installMockMemory(
       items: MemoryItem[];
       newestChange: number;
       revision: number;
+      /** The versions of each entry before the current one, by entry id. */
+      history: Record<string, EntryVersion[]>;
     }
+    const ACTIVE_CAP = 200;
+    const TEXT_MAX_LENGTH = 2000;
     const DEFAULT_PAGE_SIZE = 100;
     const pageSize = mock.pageSize ?? DEFAULT_PAGE_SIZE;
     let listFailure = mock.listFailure ?? null;
@@ -75,14 +91,26 @@ export async function installMockMemory(
     const memories = new Map<string, Memory>(
       mock.memories.map(({ scope, items }) => [
         keyOf(scope),
-        { scope, items: items.map(itemOf), newestChange: 1, revision: 1 },
+        {
+          scope,
+          items: items.map(itemOf),
+          newestChange: 1,
+          revision: 1,
+          history: {},
+        },
       ]),
     );
     const memoryOf = (scope: MemoryScope): Memory => {
       const key = keyOf(scope);
       const known = memories.get(key);
       if (known !== undefined) return known;
-      const empty = { scope, items: [], newestChange: 0, revision: 0 };
+      const empty = {
+        scope,
+        items: [],
+        newestChange: 0,
+        revision: 0,
+        history: {},
+      };
       memories.set(key, empty);
       return empty;
     };
@@ -138,7 +166,246 @@ export async function installMockMemory(
           archived: stateCount(memory, "archived"),
           rejected: stateCount(memory, "rejected"),
         },
+        checks: { last_check_at: null },
       };
+    };
+
+    const refuse = (code: string, message: string, field?: string): never => {
+      throw field === undefined
+        ? { code, message }
+        : { code, message, fields: [{ field, rule: "memory", message }] };
+    };
+    /** The entry itself, not one of its proposals. */
+    const entryIn = (memory: Memory, entryId: unknown) =>
+      memory.items.find(
+        (item) => item.entry_id === entryId && item.proposal_id === null,
+      );
+    const findEntry = (entryId: unknown): [Memory, MemoryItem] => {
+      for (const memory of memories.values()) {
+        const entry = entryIn(memory, entryId);
+        if (entry !== undefined) return [memory, entry];
+      }
+      return refuse("not_found", "no such project, team, or memory entry");
+    };
+    const versionOf = (item: MemoryItem): EntryVersion => ({
+      part_kind: "version",
+      number: item.version,
+      title: item.title,
+      text: item.text,
+      kind: item.kind,
+      source: item.source,
+      author: item.author,
+      written_at: item.changed_at,
+      has_person_word: item.author.kind === "person",
+    });
+    const proposalOf = (item: MemoryItem): EntryProposal => ({
+      part_kind: "proposal",
+      item_id: item.item_id,
+      action: item.item_kind === "removal" ? "removal" : "change",
+      state: item.state === "rejected" ? "rejected" : "waiting",
+      base_version: item.base_version ?? 0,
+      title: item.title,
+      text: item.text,
+      kind: item.kind,
+      source: item.source,
+      reason: item.reason,
+      author: item.author,
+      made_at: item.changed_at,
+    });
+    const entryPage = (entryId: unknown) => {
+      const [memory, entry] = findEntry(entryId);
+      const parts: EntryPart[] = [
+        ...(memory.history[entry.entry_id] ?? []),
+        versionOf(entry),
+        ...memory.items
+          .filter(
+            (item) => item.entry_id === entryId && item.proposal_id !== null,
+          )
+          .map(proposalOf),
+      ];
+      return {
+        entry_id: entry.entry_id,
+        scope: memory.scope,
+        title: entry.title,
+        text: entry.text,
+        kind: entry.kind,
+        source: entry.source,
+        state: entry.state,
+        version: entry.version,
+        author: entry.author,
+        changed_at: entry.changed_at,
+        has_person_word: entry.author.kind === "person",
+        is_pinned: entry.marks.includes("pinned"),
+        flags: entry.flags,
+        last_read_at: null,
+        parts: structuredClone(parts),
+        next: null,
+        revision: memory.revision,
+      };
+    };
+
+    const PERSON = { kind: "person", id: null, name: "Person" } as const;
+    const checkContent = (
+      memory: Memory,
+      content: EntryContent,
+      ownEntryId: unknown,
+    ) => {
+      if (content.title.trim() === "") {
+        refuse("invalid", "the title is empty", "title");
+      }
+      if (content.text.length > TEXT_MAX_LENGTH) {
+        refuse("invalid", "the text has more than 2000 characters", "text");
+      }
+      const twin = memory.items.find(
+        (item) =>
+          item.state === "active" &&
+          item.proposal_id === null &&
+          item.entry_id !== ownEntryId &&
+          item.title.toLowerCase() === content.title.toLowerCase(),
+      );
+      if (twin !== undefined) {
+        refuse(
+          "invalid",
+          `an active entry has this title: ${twin.entry_id}`,
+          "title",
+        );
+      }
+    };
+    const checkCap = (memory: Memory) => {
+      const active = memory.items.filter(
+        (item) => item.state === "active" && item.proposal_id === null,
+      );
+      if (active.length >= ACTIVE_CAP) {
+        refuse("refused", "the memory has 200 active entries already");
+      }
+    };
+    const checkVersion = (entry: MemoryItem, version: unknown) => {
+      if (entry.version !== version) {
+        refuse(
+          "conflict",
+          `the entry changed; its current version is ${entry.version}`,
+        );
+      }
+    };
+    const contentOf = (fields: Record<string, unknown>): EntryContent => ({
+      title: String(fields.title),
+      text: String(fields.text),
+      kind: fields.kind as EntryContent["kind"],
+      source: (fields.source as string | null) ?? null,
+    });
+    const replaceContent = (
+      memory: Memory,
+      entry: MemoryItem,
+      content: EntryContent,
+      author: MemoryItem["author"],
+    ) => {
+      const { [entry.entry_id]: earlier = [] } = memory.history;
+      memory.history[entry.entry_id] = [...earlier, versionOf(entry)];
+      Object.assign(entry, content, {
+        author,
+        version: entry.version + 1,
+        changed_at: (clock += 1),
+      });
+    };
+    const without = (item: MemoryItem, mark: string) =>
+      item.marks.filter((known) => known !== mark);
+    const answerOf = (memory: Memory, entry: MemoryItem) => {
+      keepChange(memory);
+      return {
+        entry_id: entry.entry_id,
+        version: entry.version,
+        state: entry.state,
+      };
+    };
+
+    const save = (fields: Record<string, unknown>) => {
+      const content = contentOf(fields);
+      if (fields.entry_id !== undefined) {
+        const [memory, entry] = findEntry(fields.entry_id);
+        checkVersion(entry, fields.version);
+        checkContent(memory, content, entry.entry_id);
+        replaceContent(memory, entry, content, PERSON);
+        return answerOf(memory, entry);
+      }
+      const memory = memoryOf(fields.scope as MemoryScope);
+      checkContent(memory, content, null);
+      checkCap(memory);
+      const entry = itemOf({
+        item_id: `entry-of-person-${memory.revision}`,
+        ...content,
+        author: PERSON,
+      });
+      memory.items.push(entry);
+      return answerOf(memory, entry);
+    };
+    const setPinned = (fields: Record<string, unknown>) => {
+      const [memory, entry] = findEntry(fields.entry_id);
+      checkVersion(entry, fields.version);
+      entry.marks = without(entry, "pinned");
+      if (fields.is_pinned === true) entry.marks.push("pinned");
+      return answerOf(memory, entry);
+    };
+    const putAway = (memory: Memory, entry: MemoryItem) => {
+      entry.state = "archived";
+      entry.marks = [];
+      for (const item of memory.items) {
+        if (item.entry_id !== entry.entry_id || item === entry) continue;
+        item.state = "rejected";
+        item.marks = [];
+      }
+    };
+    const activate = (memory: Memory, entry: MemoryItem) => {
+      checkContent(memory, entry, entry.entry_id);
+      checkCap(memory);
+      entry.state = "active";
+      entry.item_kind = "entry";
+      entry.marks = without(entry, "waiting");
+    };
+    const removeEntry = (memory: Memory, entry: MemoryItem) => {
+      memory.items = memory.items.filter(
+        (item) => item.entry_id !== entry.entry_id,
+      );
+      keepChange(memory);
+    };
+    const itemIn = (itemId: unknown): [Memory, MemoryItem] => {
+      for (const memory of memories.values()) {
+        const item = memory.items.find((known) => known.item_id === itemId);
+        if (item !== undefined) return [memory, item];
+      }
+      return refuse("not_found", "no such project, team, or memory entry");
+    };
+    const decide = (fields: Record<string, unknown>) => {
+      const [memory, item] = itemIn(fields.item_id);
+      const [, entry] = findEntry(item.entry_id);
+      checkVersion(entry, fields.version);
+      if (fields.decision === "reject") {
+        item.state = "rejected";
+        item.marks = [];
+        return answerOf(memory, entry);
+      }
+      const isEdited = fields.decision === "approve_edited";
+      if (!isEdited && item !== entry) {
+        checkVersion(entry, item.base_version);
+      }
+      const content = isEdited ? contentOf(fields) : item;
+      if (item === entry) {
+        if (isEdited) {
+          checkContent(memory, content, entry.entry_id);
+          replaceContent(memory, entry, content, PERSON);
+        }
+        activate(memory, entry);
+        return answerOf(memory, entry);
+      }
+      if (item.item_kind === "removal") {
+        putAway(memory, entry);
+      } else {
+        const { title, text, kind, source } = content;
+        const next = { title, text, kind, source };
+        checkContent(memory, next, entry.entry_id);
+        replaceContent(memory, entry, next, isEdited ? PERSON : item.author);
+      }
+      memory.items = memory.items.filter((known) => known !== item);
+      return answerOf(memory, entry);
     };
 
     const markSeen = (memory: Memory) => {
@@ -160,6 +427,34 @@ export async function installMockMemory(
               (news) => news.new + news.changed + news.waiting > 0,
             ),
           };
+        }
+        switch (kind) {
+          case "memory.entry":
+            return entryPage(fields.entry_id);
+          case "memory.save":
+            return save(fields);
+          case "memory.pin":
+            return setPinned(fields);
+          case "memory.decide":
+            return decide(fields);
+          case "memory.confirm":
+          case "memory.archive":
+          case "memory.restore":
+          case "memory.delete": {
+            const [memory, entry] = findEntry(fields.entry_id);
+            checkVersion(entry, fields.version);
+            if (kind === "memory.delete") {
+              removeEntry(memory, entry);
+              return { entry_id: entry.entry_id };
+            }
+            if (kind === "memory.archive") putAway(memory, entry);
+            if (kind === "memory.restore") activate(memory, entry);
+            if (kind === "memory.confirm") {
+              entry.flags = [];
+              entry.marks = without(entry, "needs_look");
+            }
+            return answerOf(memory, entry);
+          }
         }
         const memory = memoryOf(fields.scope as MemoryScope);
         switch (kind) {
@@ -183,6 +478,22 @@ export async function installMockMemory(
         memory.newestChange += 1;
         keepChange(memory);
       },
+      changeAsAgent(scope, entryId, text) {
+        const memory = memoryOf(scope);
+        const entry = entryIn(memory, entryId);
+        if (entry === undefined) return;
+        const author = { kind: "agent", id: "agent-lead", name: "Bo" } as const;
+        const { title, kind, source } = entry;
+        replaceContent(memory, entry, { title, text, kind, source }, author);
+        memory.newestChange += 1;
+        keepChange(memory);
+      },
+      deleteElsewhere(scope, entryId) {
+        const memory = memoryOf(scope);
+        const entry = entryIn(memory, entryId);
+        if (entry !== undefined) removeEntry(memory, entry);
+      },
+      items: (scope) => structuredClone(memoryOf(scope).items),
       repairList() {
         listFailure = null;
       },

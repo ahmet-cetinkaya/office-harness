@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { CoreClient } from "../../../core/api";
+import {
+  entryOf,
+  type EntryContent,
+  type EntryHead,
+  type EntryPart,
+  type MemoryEntry,
+} from "../models/memory-entry";
 import type { MemoryList } from "../models/memory-item";
 import {
   readScopeNews,
@@ -10,11 +17,28 @@ import {
 import { readPages, type MemoryPage } from "./memory-pages";
 
 type ListPage = MemoryList & MemoryPage;
+type EntryPage = EntryHead & MemoryPage & { parts: EntryPart[] };
+
+/** The entry that a change is about, in the version that the window shows. */
+export interface EntryAtVersion {
+  entry_id: string;
+  version: number;
+}
+
+export type Decision = "approve" | "approve_edited" | "reject";
+
+/** Where a save goes: a new entry of a scope, or a new version of an entry. */
+export type SaveTarget = { scope: MemoryScope } | EntryAtVersion;
 
 /** The typed face of the `memory.*` requests of the person (0101 contract). */
 export function createMemoryService(client: CoreClient) {
   const send = (kind: string, fields?: Record<string, unknown>) =>
     client.sendRequest(kind, fields);
+  /** Only the two fields, because the office refuses others by name. */
+  const atVersion = ({ entry_id, version }: EntryAtVersion) => ({
+    entry_id,
+    version,
+  });
   /** The field of a page after the first one. */
   const from = (after: string | null) => (after === null ? {} : { after });
 
@@ -27,12 +51,63 @@ export function createMemoryService(client: CoreClient) {
         async (after) =>
           (await send("memory.list", { scope, ...from(after) })) as ListPage,
       );
-      const { counts, newest_change } = pages[0];
+      const { checks, counts, newest_change } = pages[0];
       return {
         items: pages.flatMap((page) => page.items),
+        checks,
         counts,
         newest_change,
       };
+    },
+
+    entry: async (entryId: string): Promise<MemoryEntry> => {
+      const pages = await readPages(
+        async (after) =>
+          (await send("memory.entry", {
+            entry_id: entryId,
+            ...from(after),
+          })) as EntryPage,
+      );
+      return entryOf(
+        pages[0],
+        pages.flatMap((page) => page.parts),
+      );
+    },
+
+    save: async (target: SaveTarget, content: EntryContent): Promise<void> => {
+      await send("memory.save", { ...target, ...content });
+    },
+
+    pin: async (entry: EntryAtVersion, isPinned: boolean): Promise<void> => {
+      await send("memory.pin", { ...atVersion(entry), is_pinned: isPinned });
+    },
+    confirm: async (entry: EntryAtVersion): Promise<void> => {
+      await send("memory.confirm", atVersion(entry));
+    },
+    archive: async (entry: EntryAtVersion): Promise<void> => {
+      await send("memory.archive", atVersion(entry));
+    },
+    restore: async (entry: EntryAtVersion): Promise<void> => {
+      await send("memory.restore", atVersion(entry));
+    },
+    /** Deletes the entry with its versions and proposals, for good. */
+    remove: async (entry: EntryAtVersion): Promise<void> => {
+      await send("memory.delete", atVersion(entry));
+    },
+
+    /** `version` is that of the entry; `content` is what the person wrote. */
+    decide: async (
+      itemId: string,
+      version: number,
+      decision: Decision,
+      content?: EntryContent,
+    ): Promise<void> => {
+      await send("memory.decide", {
+        item_id: itemId,
+        version,
+        decision,
+        ...content,
+      });
     },
 
     /** Marks what a list held as seen, up to its newest change. */
