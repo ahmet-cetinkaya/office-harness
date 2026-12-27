@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use kernel::Timestamp;
 use memory_domain::{MemoryId, Scope};
 
 use super::MemoryLock;
@@ -59,15 +58,11 @@ impl DeleteScopes {
     ///
     /// # Errors
     /// `Storage`; then no question is open.
-    pub fn ask(
-        &self,
-        scopes: Vec<Scope>,
-        now: Timestamp,
-    ) -> Result<DeleteQuestion, MemoryApplicationError> {
+    pub fn ask(&self, scopes: Vec<Scope>) -> Result<DeleteQuestion, MemoryApplicationError> {
         let mut closed = self.lock.acquire();
         let entry_count = self.count_held(&scopes)?;
         Ok(DeleteQuestion {
-            id: closed.ask(scopes, now),
+            id: closed.ask(scopes),
             entry_count,
         })
     }

@@ -6,11 +6,12 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
 use memory_application::services::{
-    AddRequest, DeleteFault, DeleteScopes, MemoryLock, QUESTION_LIMIT_MS, SaveEntry,
+    AddRequest, DeleteFault, DeleteScopes, MemoryLock, QUESTION_LIMIT, SaveEntry,
 };
 use memory_domain::{Author, AuthorKind, ContentDraft, Scope, ScopeKind, WriteWay};
 use memory_infrastructure::persistence::{MemoryRepository, SCRIPTS};
@@ -23,12 +24,15 @@ struct Memory {
 
 impl Memory {
     fn new() -> Self {
+        Self::under(MemoryLock::default())
+    }
+
+    fn under(lock: MemoryLock) -> Self {
         let connection = Connection::open_in_memory().expect("open");
         for script in SCRIPTS {
             connection.execute_batch(script).expect("migrate");
         }
         let store = Arc::new(MemoryRepository::new(Arc::new(Mutex::new(connection))));
-        let lock = MemoryLock::default();
         Self {
             save: SaveEntry::new(store.clone(), lock.clone()),
             deletes: DeleteScopes::new(store, lock),
@@ -73,23 +77,23 @@ const CLOSED: Result<(), MemoryApplicationError> =
 
 #[test]
 fn a_question_keeps_agents_out_for_five_minutes_and_never_the_person() {
-    let memory = Memory::new();
+    let start = Instant::now();
+    let passed = Arc::new(Mutex::new(Duration::ZERO));
+    let stopwatch = Arc::clone(&passed);
+    let memory = Memory::under(MemoryLock::timed_by(move || {
+        start + *stopwatch.lock().expect("stopwatch")
+    }));
     let (web, ops) = (Scope::team("web"), Scope::team("ops"));
-    let question = memory
-        .deletes
-        .ask(vec![web.clone()], Timestamp::from_unix_millis(0))
-        .expect("question");
+    let question = memory.deletes.ask(vec![web.clone()]).expect("question");
     assert_eq!(question.entry_count, 0);
-    assert_eq!(
-        memory.add(&web, "a", AuthorKind::Agent, QUESTION_LIMIT_MS - 1),
-        CLOSED
-    );
+    *passed.lock().expect("stopwatch") = QUESTION_LIMIT - Duration::from_millis(1);
+    // The clock of the computer went back a day, which changes nothing.
+    let day_before = -24 * 60 * 60 * 1_000;
+    assert_eq!(memory.add(&web, "a", AuthorKind::Agent, day_before), CLOSED);
     assert_eq!(memory.add(&web, "b", AuthorKind::Person, 1), Ok(()));
     assert_eq!(memory.add(&ops, "a", AuthorKind::Agent, 1), Ok(()));
-    assert_eq!(
-        memory.add(&web, "a", AuthorKind::Agent, QUESTION_LIMIT_MS),
-        Ok(())
-    );
+    *passed.lock().expect("stopwatch") = QUESTION_LIMIT;
+    assert_eq!(memory.add(&web, "a", AuthorKind::Agent, day_before), Ok(()));
 }
 
 #[test]

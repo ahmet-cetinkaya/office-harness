@@ -83,6 +83,18 @@ impl TreeQuery {
         }
     }
 
+    /// Every team, the archived ones included. No archive and no restore runs
+    /// between the two reads, so no team is missing from both.
+    ///
+    /// # Errors
+    /// `Storage` when a read fails.
+    pub fn every_team(&self) -> Result<Vec<Team>, HierarchyApplicationError> {
+        let _tree = self.store.tree_exclusion();
+        let mut teams = self.store.snapshot()?.teams;
+        teams.extend(self.archived_teams()?);
+        Ok(teams)
+    }
+
     /// The archived agents as tree rows at their last place, which the rules
     /// that walk a chain read beside `store_snapshot` to tell an archived
     /// agent that a caller could have acted on (0044 D10). Empty while no

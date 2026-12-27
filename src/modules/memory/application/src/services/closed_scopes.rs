@@ -1,41 +1,56 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use kernel::Timestamp;
 use memory_domain::{MemoryId, Scope};
 
 /// How long an open delete question keeps the agents out (0100/FR-007).
-pub const QUESTION_LIMIT_MS: i64 = 5 * 60 * 1_000;
+pub const QUESTION_LIMIT: Duration = Duration::from_mins(5);
+
+/// Tells the time that has passed. A change of the clock of the computer does
+/// not move it.
+pub(super) type Stopwatch = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 struct Question {
     scopes: Vec<Scope>,
-    opened_at: Timestamp,
+    opened_at: Instant,
 }
 
 /// The scopes that take no write now, because the person decides about their
 /// delete or the office deletes them. They live in the memory lock, so no
 /// write passes between a count and the delete. A restart forgets them.
-#[derive(Default)]
 pub struct ClosedScopes {
+    stopwatch: Stopwatch,
     questions: HashMap<MemoryId, Question>,
     deleting: Vec<Scope>,
 }
 
 impl ClosedScopes {
+    pub(super) fn new(stopwatch: Stopwatch) -> Self {
+        Self {
+            stopwatch,
+            questions: HashMap::new(),
+            deleting: Vec::new(),
+        }
+    }
+
     /// True when nobody may write to the scope.
     pub(super) fn is_deleting(&self, scope: &Scope) -> bool {
         self.deleting.contains(scope)
     }
 
     /// True when agents may not write to the scope.
-    pub(super) fn is_asked_about(&self, scope: &Scope, now: Timestamp) -> bool {
+    pub(super) fn is_asked_about(&self, scope: &Scope) -> bool {
+        let now = (self.stopwatch)();
         self.questions
             .values()
             .any(|question| question.is_open(now) && question.scopes.contains(scope))
     }
 
-    pub(super) fn ask(&mut self, scopes: Vec<Scope>, now: Timestamp) -> MemoryId {
+    pub(super) fn ask(&mut self, scopes: Vec<Scope>) -> MemoryId {
+        let now = (self.stopwatch)();
         self.questions.retain(|_, question| question.is_open(now));
         let id = MemoryId::generate();
         self.questions.insert(
@@ -67,7 +82,7 @@ impl ClosedScopes {
 }
 
 impl Question {
-    fn is_open(&self, now: Timestamp) -> bool {
-        now.as_unix_millis() - self.opened_at.as_unix_millis() < QUESTION_LIMIT_MS
+    fn is_open(&self, now: Instant) -> bool {
+        now.duration_since(self.opened_at) < QUESTION_LIMIT
     }
 }

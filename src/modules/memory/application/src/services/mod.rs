@@ -7,7 +7,7 @@ mod read_entries;
 mod replace_values;
 mod save_entry;
 
-pub use closed_scopes::{ClosedScopes, QUESTION_LIMIT_MS};
+pub use closed_scopes::{ClosedScopes, QUESTION_LIMIT};
 pub use delete_scopes::{DeleteFault, DeleteQuestion, DeleteScopes};
 pub use memory_lock::MemoryLock;
 pub use read_entries::{Found, ReadEntries, ReadEntry, SEARCH_RESULT_CAP};

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::ProjectStore;
 use hierarchy_application::queries::tree::TreeQuery;
-use hierarchy_domain::{Team, TeamId};
+use hierarchy_domain::TeamId;
 use kernel::{AgentId, ProjectId};
 use memory_application::services::{DeleteFault, DeleteScopes};
 use memory_domain::Scope;
@@ -203,15 +203,11 @@ impl MemoryScopes {
 
     /// Every project and every team, those of archived leads included.
     fn existing(&self) -> Result<HashSet<Scope>, String> {
-        let active = self.tree.snapshot().map_err(|error| error.to_string())?;
-        let archived = self
-            .tree
-            .archived_teams()
-            .map_err(|error| error.to_string())?;
+        let teams = self.tree.every_team().map_err(|error| error.to_string())?;
         let projects = self.projects.list().map_err(|error| error.to_string())?;
-        let teams = active.teams.iter().chain(&archived).map(Team::id);
         Ok(teams
-            .map(team_scope)
+            .iter()
+            .map(|team| team_scope(team.id()))
             .chain(projects.iter().map(|project| project_scope(project.id)))
             .collect())
     }

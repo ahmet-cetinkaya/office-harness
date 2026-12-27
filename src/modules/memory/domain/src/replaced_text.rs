@@ -9,6 +9,8 @@ use crate::{Content, SOURCE_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS, title_ke
 
 const PLACEHOLDER_START: &str = "[secret ";
 const PLACEHOLDER_END: char = ']';
+/// "[secret ", a name of 64 characters, and "]" (0026/FR-016).
+const PLACEHOLDER_MAX_CHARS: usize = 8 + 64 + 1;
 const FIRST_NUMBER: usize = 2;
 
 /// The content with each text replaced and cut to its limit.
@@ -44,7 +46,8 @@ fn numbered_title(title: &str, number: usize) -> String {
 }
 
 /// Cuts the end of a text that is too long, before a placeholder and never
-/// inside one. A joiner that lost its letter to a placeholder or to the cut
+/// inside one. What starts like a placeholder and is longer than any of them is
+/// a word of the writer and stays. A joiner that lost its letter to a placeholder or to the cut
 /// goes too, because an import refuses it.
 #[must_use]
 pub fn cut_to(text: &str, max: usize) -> String {
@@ -53,7 +56,7 @@ pub fn cut_to(text: &str, max: usize) -> String {
     };
     let kept = &text[..end];
     let kept = match kept.rfind(PLACEHOLDER_START) {
-        Some(start) if !kept[start..].contains(PLACEHOLDER_END) => &kept[..start],
+        Some(start) if may_be_cut_placeholder(&kept[start..]) => &kept[..start],
         // The cut can also stand inside the first letters of a placeholder.
         _ => (1..PLACEHOLDER_START.len())
             .filter_map(|length| end.checked_sub(length))
@@ -63,6 +66,11 @@ pub fn cut_to(text: &str, max: usize) -> String {
             .map_or(kept, |start| &text[..start]),
     };
     without_invisible_characters(kept.trim_end())
+}
+
+/// The end of a cut text that starts like a placeholder and has no end.
+fn may_be_cut_placeholder(rest: &str) -> bool {
+    !rest.contains(PLACEHOLDER_END) && rest.chars().count() < PLACEHOLDER_MAX_CHARS
 }
 
 #[cfg(test)]

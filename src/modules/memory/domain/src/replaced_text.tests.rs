@@ -42,6 +42,18 @@ fn no_cut_stands_inside_a_placeholder() {
 }
 
 #[test]
+fn an_open_bracket_of_the_writer_takes_no_text_along() {
+    let written = format!("[secret {}", "w".repeat(TEXT_MAX_CHARS));
+    let cut = cut_to(&written, TEXT_MAX_CHARS);
+    assert_eq!(cut, written[..TEXT_MAX_CHARS]);
+
+    let longest = format!("[secret {}]", "A".repeat(64));
+    assert_eq!(longest.len(), PLACEHOLDER_MAX_CHARS);
+    let text = format!("{}{longest}", "t".repeat(100));
+    assert_eq!(cut_to(&text, text.len() - 1), "t".repeat(100));
+}
+
+#[test]
 fn a_full_title_takes_a_number_within_its_limit() {
     let full = "t".repeat(TITLE_MAX_CHARS);
     let numbered = numbered_title(&full, 12);

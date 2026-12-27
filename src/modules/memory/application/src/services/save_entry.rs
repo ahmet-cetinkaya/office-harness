@@ -67,7 +67,7 @@ impl SaveEntry {
     pub fn add(&self, request: AddRequest) -> Result<Saved, MemoryApplicationError> {
         let content = Content::parse(&request.draft)?;
         let closed = self.lock.acquire();
-        check_open(&closed, &request.scope, &request.author, request.at)?;
+        check_open(&closed, &request.scope, &request.author)?;
         self.check_title(&request.scope, &content, None)?;
         let state = match request.way {
             WriteWay::AtOnce => {
@@ -109,7 +109,7 @@ impl SaveEntry {
             .store
             .entry(request.entry_id)?
             .ok_or(MemoryApplicationError::NotFound)?;
-        check_open(&closed, &entry.scope, &request.author, request.at)?;
+        check_open(&closed, &entry.scope, &request.author)?;
         if entry.state != EntryState::Active {
             return Err(MemoryApplicationError::NotActive);
         }
@@ -242,9 +242,8 @@ fn check_open(
     closed: &ClosedScopes,
     scope: &Scope,
     author: &Author,
-    now: Timestamp,
 ) -> Result<(), MemoryApplicationError> {
-    let is_asked_about = !is_person(author) && closed.is_asked_about(scope, now);
+    let is_asked_about = !is_person(author) && closed.is_asked_about(scope);
     if closed.is_deleting(scope) || is_asked_about {
         return Err(MemoryApplicationError::ScopeClosed(scope.kind));
     }

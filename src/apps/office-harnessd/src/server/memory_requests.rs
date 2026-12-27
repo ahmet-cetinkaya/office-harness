@@ -2,12 +2,11 @@
 
 use std::sync::Arc;
 
-use agent_application::common::interfaces::Clock;
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
-use crate::bridges::{DeleteTarget, MemoryScopes, SystemClock};
+use crate::bridges::{DeleteTarget, MemoryScopes};
 
 const REQUEST_PREFIX: &str = "memory.";
 const QUESTION_OPEN: &str = "memory.delete_question.open";
@@ -68,7 +67,7 @@ impl MemoryGateway {
         let question = self
             .scopes
             .deletes()
-            .ask(scopes, Clock::now(&SystemClock))
+            .ask(scopes)
             .map_err(|error| (ErrorCode::Internal, error.to_string()))?;
         Ok(json!({
             "question_id": question.id.to_string(),
