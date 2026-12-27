@@ -163,6 +163,33 @@ async fn a_list_that_is_old_is_not_run() {
     fixture.office.serving.stop().await;
 }
 
+/// The words that an undo took away stay away when the author of the ones that
+/// it brought back is undone since a time after them.
+#[tokio::test]
+async fn an_undo_of_the_earlier_author_keeps_what_the_first_undo_did() {
+    let mut fixture = Fixture::open().await;
+    let id = added(&fixture.lea, "Port").await;
+    replaced(&fixture.max, &id, 1, "wrong").await;
+    let of_max = all_of_max(&fixture);
+    let preview = ok(&mut fixture.client, "memory.undo.preview", of_max.clone()).await;
+    let run = with_plan(of_max, &preview);
+    ok(&mut fixture.client, "memory.undo.run", run).await;
+
+    let since: i64 = fixture
+        .database()
+        .query_row(
+            "SELECT written_at FROM memory_versions WHERE number = 2",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the time of the wrong text");
+    let of_lea = json!({"scope": {"kind": "team", "id": fixture.web},
+                        "agent_id": fixture.lea.id, "since": since});
+    let preview = ok(&mut fixture.client, "memory.undo.preview", of_lea).await;
+    assert_eq!(preview["plan_id"], Value::Null, "{preview}");
+    fixture.office.serving.stop().await;
+}
+
 /// SC-006 on the side of the server, and the names of FR-005.
 #[tokio::test]
 async fn an_export_names_its_files_from_ids_and_holds_no_secret() {

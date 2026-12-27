@@ -89,12 +89,12 @@ pub(super) fn replace_version(
         ],
     )?;
     expect_one(changed)?;
-    copy_current_version(transaction, entry_id)?;
+    keep_version(transaction, entry_id, version)?;
     move_revision(transaction, entry_id)?;
     trim_versions(transaction, entry_id)
 }
 
-/// Keeps the current words of the entry as the version with its number.
+/// Keeps the words of a new entry as its first kept version.
 pub(super) fn copy_current_version(
     transaction: &Transaction<'_>,
     entry_id: &str,
