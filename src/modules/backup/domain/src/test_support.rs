@@ -3,6 +3,7 @@
 use crate::{OfficeDocument, codec};
 
 pub const FIXTURE: &str = include_str!("../tests/fixtures/office-v1.json");
+pub const MEMORY_FIXTURE: &str = include_str!("../tests/fixtures/office-v3.json");
 pub const TEAM_WITHOUT_LEAD_FIXTURE: &str = include_str!("../tests/fixtures/office-v2.json");
 
 /// A check time after every time field of the fixture.

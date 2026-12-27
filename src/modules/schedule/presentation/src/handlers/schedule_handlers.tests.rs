@@ -6,12 +6,14 @@ use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
-    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, ReviewedMemories,
+    SaveLimits, ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, ScheduleRun};
 use schedule_application::services::ScheduleServicePorts;
-use schedule_domain::{Actor, LastTemp, Schedule, ScheduleCap, ScheduleChange, Target, ZoneSource};
+use schedule_domain::{
+    Actor, LastTemp, ReviewedScope, Schedule, ScheduleCap, ScheduleChange, Target, ZoneSource,
+};
 use serde_json::{Map, json};
 use wire::ErrorCode;
 
@@ -167,6 +169,22 @@ impl ReachView for NoReach {
 
 struct OnlyTarget;
 
+struct NoMemory;
+
+impl ReviewedMemories for NoMemory {
+    fn name(&self, _scope: &ReviewedScope) -> Option<String> {
+        None
+    }
+
+    fn is_read_by(&self, _scope: &ReviewedScope, _agent: AgentId) -> bool {
+        false
+    }
+
+    fn request_text(&self, _scope: &ReviewedScope) -> String {
+        String::new()
+    }
+}
+
 impl TargetCheck for OnlyTarget {
     fn exists(&self, agent_id: AgentId) -> bool {
         agent_id == AgentId::from_u128(42)
@@ -255,6 +273,7 @@ fn handlers_over(
             parents: Arc::new(Parents),
             commands: Arc::new(Commands),
             zone: Arc::new(Berlin),
+            memories: Arc::new(NoMemory),
         }),
         run_now,
     )
@@ -850,7 +869,7 @@ fn the_schedule_json_carries_the_last_temp_and_the_off_reason() {
     });
     schedule.off_reason = Some(OffReason::ParentRemoved);
 
-    let json = schedule_json(&schedule);
+    let json = schedule_json(&schedule, None);
 
     assert_eq!(
         json["last_temp"],

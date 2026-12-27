@@ -129,6 +129,40 @@ pub fn read_file(
     Ok(content(ContentState::Text, size, Some(bytes)))
 }
 
+/// What stands at a path below a root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilePresence {
+    File,
+    Missing,
+    /// Something else, or a place that the office does not look at.
+    Unknown,
+}
+
+/// Looks whether a file is at `path` below `root`, without opening it. A path
+/// that leads out of the root is not looked at.
+#[must_use]
+pub fn file_presence(root: &Path, path: &RelativePath) -> FilePresence {
+    let Ok(root) = canonical_root(root) else {
+        return FilePresence::Unknown;
+    };
+    let Ok(resolved) = contained_path(&root, path) else {
+        return FilePresence::Unknown;
+    };
+    // A link that is left leads to nothing, and that place can be outside.
+    let has_broken_link = resolved
+        .ancestors()
+        .take_while(|part| *part != root)
+        .any(Path::is_symlink);
+    if has_broken_link {
+        return FilePresence::Unknown;
+    }
+    match fs::metadata(&resolved) {
+        Ok(metadata) if metadata.is_file() => FilePresence::File,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => FilePresence::Missing,
+        _ => FilePresence::Unknown,
+    }
+}
+
 /// The time of a read, for the `read_at` of an answer.
 pub(crate) fn now() -> Timestamp {
     let elapsed = SystemTime::now()

@@ -65,11 +65,11 @@ The Details tab of the CEO and its row in the "Organization" view show the state
 
 ## Persona and briefing
 
-Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, `agy`, or `pi`), it gives the agent a short briefing: first its system prompt, then its name, role, team, and project, its lead, its direct members, and how to use the office channel, and last its persona. A command of another kind gets no briefing.
+Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, `agy`, or `pi`), it gives the agent a short briefing: first its system prompt, then its name, role, team, and project, its lead, its direct members, how to use the office channel, and, for an agent with a project or a team, how to use the memory with the titles of its pinned entries, and last its persona. A command of another kind gets no briefing.
 
 **How the briefing reaches the agent.** `claude`, `codex`, `opencode`, and `pi` have a setting for added instructions, so the office passes the text there and nothing of it shows in the terminal. `gemini` and `agy` get it as their first prompt. The office types it instead, or passes it as the first prompt, when a program is too old for its setting, when the command of the agent already uses that setting, or when the program refuses it. The Details tab then says why. See [Supported CLIs](supported-clis.md) for the versions.
 
-**When something changes.** A running agent gets a short note in its terminal with only the parts that changed, for example its new lead, and the sentence that this replaces what it was told before. It gets the whole briefing again only when a note would not be shorter, or when the office does not know what the session was told before. An agent that does not run gets the new text at its next start.
+**When something changes.** A running agent gets a short note in its terminal with only the parts that changed, for example its new lead, and the sentence that this replaces what it was told before. It gets the whole briefing again only when a note would not be shorter, or when the office does not know what the session was told before. An agent that does not run gets the new text at its next start. A changed pin of a memory entry sends no note by itself: a running agent gets it at its next start, or with the next note.
 
 - **Persona.** A persona is text that you write for one agent: who it is, how it works, its tone. Write it in the "Persona" field of the new agent form, or change it in the "Persona" block of the Settings tab, in any status of the agent. The field shows a count, for example "300 of 2,000 characters". A persona has at most 2,000 characters, with line breaks and no other control character. A save that breaks a rule names the rule and keeps the old persona. An empty persona is no persona. "Save persona" does not touch the agent definition form.
 - **System prompt.** The system prompt says what the role of the agent is in the office. The office ships one text for a CEO (the [CEO guide](#ceo-guide)), one for a team lead, and one for a member; a temporary agent and an agent without a role get the text for a member. The Settings tab shows the text below the persona, with its source ("Default" or "Custom") and its length. The text is read-only until you turn on "Expert mode" for that agent. A dialog warns that an edited text can make the agent misread its role or the office, and "Turn on Expert mode" confirms it. You can then edit the text and choose "Save". A text has at most 4,000 characters, with line breaks and no other control character, and it cannot be blank. When you turn Expert mode off, your text stays in use. "Restore default" brings the text of the role back after a confirmation, also while Expert mode is off. The office always adds the facts about the agent and the office channel after the system prompt, whatever the text says. A stored secret value in the text shows as `[secret NAME]`; if you save the text then, the placeholder is saved in place of the value.
@@ -174,6 +174,25 @@ The palette colors the whole window, not only the accent: the background, the si
 ## Support the project
 
 If office-harness is useful to you, you can support its development. Select "Support the project" at the bottom of the navigation, or in the "Links" card of the "About" view. Both open https://ahmetcetinkaya.me/donate/ in your browser. The app sends nothing else to that page. When the link does not open, the navigation shows the reason beside it.
+
+## The memory of a team and a project
+
+Each team and each project has a memory: short notes that agents and you leave for the agents that come later. Open the page of a team or a project and choose the "Memory" tab. How agents use it is in [the agent API](agent-api.md#the-memory-for-agents).
+
+- **What waits for you.** A lead and a member write to their own team at once. Every other write of an agent waits: open the entry and choose "Approve", "Edit then approve", or "Reject". A change of an entry that you wrote, approved, or pinned waits too. No agent removes an entry; it can only propose it.
+- **What is new.** The tree marks a team or a project whose memory has a new, changed, or waiting entry. The mark of new and changed entries goes when you open the tab.
+- **Your own changes.** "Add entry", "Edit", "Archive", and "Restore" work at once. "Delete permanently" cannot be undone. "Confirm" says that an entry is still right.
+- **Pin.** The titles of pinned entries are in the briefing of each agent that can read the memory. A running agent gets a new pin at its next start.
+- **Undo an agent** (under "More"). Pick an agent and a time. The list shows first what the undo does: entries that the agent added are archived, entries that it changed get their earlier text back, and its proposals are rejected. An entry that somebody else changed later stays.
+- **Export to a folder** (under "More"). The app writes one Markdown file for each active entry into a new folder. A saved secret stands in it as `[secret]`.
+
+A memory holds at most 200 active entries.
+
+**Checks.** The part "Checks" at the end of the tab helps you to keep the memory right.
+
+- **Daily check.** Once a day the office marks entries that are worth a look: two with nearly the same title, one that no agent read and you did not confirm for 90 days, and one whose source file is gone from the project folder. It uses no agent and changes nothing. The filter "Needs a look" shows them.
+- **Review with an agent.** Pick a running or asleep agent that can read the memory. It goes through all entries and proposes changes, and this uses its plan. Until it is done, all its writes to this memory wait for you, also those to its own team. The review ends with the report of the agent, with "End review", when the agent stops, when the background server stops, or after 24 hours.
+- **Weekly review.** The same on a day and at a time that you pick. It is a schedule, so it also shows in the Schedules view. There you can change its agent, day, and time, but not its text. It is off while its team is archived.
 
 ## Needs you
 
@@ -285,7 +304,7 @@ Open the "Tasks" view for the board of the office. It has four columns in a fixe
 
 **Comments.** A comment has at most 4,000 characters, and a card at most 500 comments. Type `@` to name an agent. A mention sends nothing to the agent. You can edit and delete your own comments and delete a comment of an agent.
 
-**Attachments.** Add files with "Attach", by a drop, or by a paste. The board takes images (PNG, JPEG, GIF, WebP), PDF, zip, and text files (`.txt`, `.md`, `.log`, `.csv`, `.json`, `.yaml`, `.yml`, `.toml`, `.diff`, `.patch`). A file has at most 10 MB, a card at most 20 files, and the office at most 1 GB. Images and text show in the app; a PDF opens with the system program; "Save a copy" saves a PDF or a zip file. The office does not scan a file for secrets, and each CEO and team lead agent can read every attachment.
+**Attachments.** Add files with "Attach", by a drop, or by a paste. On Linux, a drop refuses a hidden file, a file in a hidden folder of your home folder, and a link to a file in another folder; use "Attach" for these. The program where the drag starts names the file, so drop only from programs that you trust. The board takes images (PNG, JPEG, GIF, WebP), PDF, zip, and text files (`.txt`, `.md`, `.log`, `.csv`, `.json`, `.yaml`, `.yml`, `.toml`, `.diff`, `.patch`). A file has at most 10 MB, a card at most 20 files, and the office at most 1 GB. Images and text show in the app; a PDF opens with the system program; "Save a copy" saves a PDF or a zip file. The office does not scan a file for secrets, and each CEO and team lead agent can read every attachment.
 
 **Activity.** The list shows what changed on the card, who did it, and when, newest first. "Show more" shows the older entries.
 

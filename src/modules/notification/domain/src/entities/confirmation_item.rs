@@ -93,6 +93,8 @@ pub struct ConfirmationItem {
     pub expected_temp_ids: Vec<String>,
     pub expected_team_ids: Vec<String>,
     pub expected_team_id: Option<String>,
+    /// The memory entries that a delete takes along (0100).
+    pub expected_memory_entries: u32,
     /// SHA-256 of the target's raw command, folder, and project at request
     /// time, for a grant or an own change, and of the raw folder of a project
     /// for a change of it.
@@ -149,6 +151,7 @@ impl ConfirmationItem {
             expected_temp_ids: Vec::new(),
             expected_team_ids: Vec::new(),
             expected_team_id: None,
+            expected_memory_entries: 0,
             target_fingerprint: None,
             secret_name: None,
             current_command: None,

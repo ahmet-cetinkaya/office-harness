@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { isWithoutItsFiles } from "./file-transfer";
+import { isWithoutItsFiles, needsTakingOnLinux } from "./file-transfer";
 
 const transfer = (
   types: string[],
@@ -41,5 +41,22 @@ describe("isWithoutItsFiles", () => {
     expect(isWithoutItsFiles(transfer(["text/plain"]))).toBe(false);
     expect(isWithoutItsFiles(transfer([]))).toBe(false);
     expect(isWithoutItsFiles(null)).toBe(false);
+  });
+});
+
+describe("needsTakingOnLinux", () => {
+  const over = (isWritable: boolean, types: string[]) =>
+    needsTakingOnLinux({
+      dataTransfer: transfer(types) as unknown as DataTransfer,
+      target: { matches: () => isWritable } as unknown as EventTarget,
+    });
+
+  test("the page takes an address list, but not over a field that takes it", () => {
+    expect(over(false, ["text/uri-list"])).toBe(true);
+    expect(over(true, ["text/uri-list"])).toBe(false);
+  });
+
+  test("a drag of plain text is never taken", () => {
+    expect(over(false, ["text/plain"])).toBe(false);
   });
 });

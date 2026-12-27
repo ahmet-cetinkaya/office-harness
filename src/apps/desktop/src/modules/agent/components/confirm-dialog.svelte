@@ -8,6 +8,11 @@
 
   interface Props {
     text: ConfirmationText;
+    /** A line of its own under the text, spoken when it changes. */
+    note?: string;
+    /** "waiting" while the question still reads what it asks about, "none"
+     * when it could not read it, so that nothing can be confirmed. */
+    confirm?: "offered" | "waiting" | "none";
     onconfirm: () => void;
     oncancel: () => void;
     /** A live region that this dialog holds while it is open, for a text that
@@ -15,7 +20,14 @@
     announcer?: Snippet;
   }
 
-  let { text, onconfirm, oncancel, announcer }: Props = $props();
+  let {
+    text,
+    note,
+    confirm = "offered",
+    onconfirm,
+    oncancel,
+    announcer,
+  }: Props = $props();
 
   // Cancel takes the first focus, so a stray Enter does not confirm.
   let cancelButton = $state<HTMLButtonElement | null>(null);
@@ -24,13 +36,19 @@
 <Dialog title={text.title} onclose={oncancel} initialFocus={cancelButton}>
   {@render announcer?.()}
   <p class="text-mut">{text.body} Press Escape to cancel.</p>
+  {#if note !== undefined}
+    <p role="status" class="text-fg">{note}</p>
+  {/if}
   <DialogFooter>
-    <Button
-      variant={text.isDestructive ? "danger" : "primary"}
-      onclick={onconfirm}
-    >
-      {text.confirmLabel}
-    </Button>
+    {#if confirm !== "none"}
+      <Button
+        variant={text.isDestructive ? "danger" : "primary"}
+        disabled={confirm === "waiting"}
+        onclick={onconfirm}
+      >
+        {text.confirmLabel}
+      </Button>
+    {/if}
     <Button variant="secondary" onclick={oncancel} bind:element={cancelButton}>
       Cancel
     </Button>

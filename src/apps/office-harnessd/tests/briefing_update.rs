@@ -23,7 +23,10 @@ use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
+use rusqlite::Connection;
 use serde_json::json;
+use support::archive_office::ok;
+use support::memory_office::{pin, seed};
 use support::office_client::{Client, Office, wait_for};
 use support::secret_agents::save;
 
@@ -80,7 +83,7 @@ fn typed_path(records: &Path, name: &str) -> PathBuf {
 /// placement request, as in `agent_directive.rs`.
 fn place(office: &Office, agent_id: &str, role: Role, parent: Option<&str>) {
     let connection =
-        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+        Connection::open(office.serving.office.config.database_path()).expect("database");
     let store: Arc<dyn HierarchyStore> = Arc::new(HierarchyRepository::new(
         SharedConnection::new(connection).handle(),
         AgentPlaces::new(),
@@ -432,4 +435,75 @@ async fn a_change_types_only_what_changed_and_the_section_keeps_the_whole_text()
     assert_eq!(section["way"], at_start["way"]);
     assert_eq!(section["given_at"], at_start["given_at"]);
     office.serving.stop().await;
+}
+
+/// The programs of the three ways that reach a running agent: start
+/// instructions, a first prompt, and typed text, because the command passes
+/// the option of the first way itself.
+const WAYS: [(&str, &str, &str); 3] = [
+    ("start", "claude", "start_instructions"),
+    ("prompt", "agy", "first_prompt"),
+    ("typing", "claude --append-system-prompt Mine", "typed"),
+];
+
+/// 0100/FR-009: a pin gives no update, and the next note brings it.
+#[tokio::test]
+async fn a_changed_pin_queues_nothing_and_comes_with_the_next_change() {
+    for (name, command, way) in WAYS {
+        let office = Office::open().await;
+        let records = office.records_path().to_path_buf();
+        let program = command.split(' ').next().expect("program");
+        office.clis.add(program, &submitting_cli(&records, name));
+        let mut client = office.client().await;
+        let project = ok(
+            &mut client,
+            "project.create",
+            json!({"name": "Site", "folder": office.work_path()}),
+        )
+        .await;
+        let project_id = project["id"].as_str().expect("id");
+        let database =
+            Connection::open(office.serving.office.config.database_path()).expect("database");
+        let titles = ["Port of the site".to_owned(), "Branch names".to_owned()];
+        let entries = seed(&database, ("project", project_id), &titles, "text");
+        let agent = ok(
+            &mut client,
+            "agent.create",
+            json!({"name": "Ana", "command": command, "project_id": project_id,
+                   "working_folder": office.work_path()}),
+        )
+        .await;
+        let agent = agent["id"].as_str().expect("id").to_owned();
+        client.start(&agent).await;
+        client.wait_for_status(&agent, "waiting_for_input").await;
+        let at_start = client.wait_for_given_briefing(&agent).await;
+        assert_eq!(at_start["way"], way, "{at_start}");
+        tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+        let typed_before = typed(&records, name);
+
+        for (entry, at) in entries.iter().zip(1..) {
+            pin(&database, entry, at);
+        }
+        tokio::time::sleep(QUIET_SPAN).await;
+
+        assert_eq!(typed(&records, name), typed_before, "{name}");
+        assert_eq!(waiting_entries(&mut client, &agent).await, 0);
+        let section = briefing_section(&mut client, &agent).await;
+        assert_eq!(section["state"], "changed", "{section}");
+        assert_eq!(section["delivery"], "next_start", "{section}");
+
+        set_persona(&mut client, &agent, "Careful with tests").await;
+        typed_within(&records, name, "Careful with tests", Instant::now()).await;
+        let all_typed = typed(&records, name);
+        let note = &all_typed[typed_before.len()..];
+        assert!(note.starts_with(NOTE_START), "{note}");
+        let newest_first = note
+            .find("Branch names (id")
+            .zip(note.find("Port of the site (id"));
+        assert!(
+            newest_first.is_some_and(|(newer, older)| newer < older),
+            "{note}"
+        );
+        office.serving.stop().await;
+    }
 }

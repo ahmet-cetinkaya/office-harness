@@ -98,6 +98,7 @@ pub fn confirmation_json(item: &ConfirmationItem) -> Value {
         "expected_temp_ids": item.expected_temp_ids,
         "expected_team_ids": item.expected_team_ids,
         "expected_team_id": item.expected_team_id,
+        "expected_memory_entries": item.expected_memory_entries,
         "secret_name": item.secret_name,
         "current_command": item.current_command,
         "new_command": item.new_command,

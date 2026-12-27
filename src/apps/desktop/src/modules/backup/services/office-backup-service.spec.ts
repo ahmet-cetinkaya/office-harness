@@ -40,7 +40,7 @@ describe("the office backup requests (contract 0061)", () => {
     });
     const service = createOfficeBackupService(client);
     await service.prepareExport();
-    expect((await service.finishExport("export-1")).agents).toBe(3);
+    expect((await service.finishExport("export-1")).counts.agents).toBe(3);
     await service.cancelExport("export-1");
     await service.cancelImport("import-1");
     expect(sent).toEqual([

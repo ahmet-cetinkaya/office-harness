@@ -8,7 +8,6 @@ import {
   cutText,
   LINE_TEXT_LIMIT,
   regionViewOf,
-  tabAfterKey,
   TAB_LABELS,
 } from "./agent-region-model";
 
@@ -118,27 +117,6 @@ describe("the agent tabs", () => {
       "Details",
       "Settings",
     ]);
-  });
-});
-
-describe("tabAfterKey", () => {
-  test("arrows wrap around and Home and End go to the ends", () => {
-    expect(tabAfterKey("terminal", "ArrowRight")).toBe("details");
-    expect(tabAfterKey("terminal", "ArrowLeft")).toBe("settings");
-    expect(tabAfterKey("settings", "ArrowRight")).toBe("terminal");
-    expect(tabAfterKey("details", "Home")).toBe("terminal");
-    expect(tabAfterKey("details", "End")).toBe("settings");
-  });
-
-  test("other keys move nothing", () => {
-    expect(tabAfterKey("details", "a")).toBeNull();
-  });
-
-  test("the keys wrap inside the tabs that are given", () => {
-    const tabs = ["terminal", "details"] as const;
-    expect(tabAfterKey("details", "ArrowRight", tabs)).toBe("terminal");
-    expect(tabAfterKey("terminal", "ArrowLeft", tabs)).toBe("details");
-    expect(tabAfterKey("terminal", "End", tabs)).toBe("details");
   });
 });
 

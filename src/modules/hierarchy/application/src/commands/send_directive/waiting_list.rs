@@ -23,6 +23,7 @@ pub enum EntryKind {
     ScheduledDirective,
     Answer,
     References,
+    MemoryReview,
     OfficeNotice,
     StartupReport,
     BriefingUpdate,
@@ -42,6 +43,7 @@ impl EntryKind {
             Origin::EndNotice { .. } => Self::EndNotice,
             Origin::Answer(_) => Self::Answer,
             Origin::References => Self::References,
+            Origin::MemoryReview => Self::MemoryReview,
             Origin::OfficeNotice { .. } => Self::OfficeNotice,
             Origin::StartupReport { .. } => Self::StartupReport,
             Origin::BriefingUpdate => Self::BriefingUpdate,
@@ -64,6 +66,7 @@ impl EntryKind {
             Self::ScheduledDirective => "scheduled_directive",
             Self::Answer => "answer",
             Self::References => "references",
+            Self::MemoryReview => "memory_review",
             Self::OfficeNotice => "office_notice",
             Self::StartupReport => "startup_report",
             Self::BriefingUpdate => "briefing_update",
@@ -172,7 +175,9 @@ impl SendDirectiveHandler {
                     (0, None) => ListedReason::BeingTyped,
                     _ => ListedReason::Behind { count: index },
                 };
-                listed(entry, index + 1, reason, target_waits_for_wake)
+                let mut listed = listed(entry, index + 1, reason, target_waits_for_wake);
+                listed.is_editable &= !self.has_fixed_text(entry);
+                listed
             })
             .collect();
         Ok(WaitingList { entries })
@@ -232,6 +237,6 @@ fn listed(
         is_editable: entry.is_editable() && !is_being_typed,
         reason,
         waits_for_wake: target_waits_for_wake
-            && (entry.origin.answer().is_some() || entry.origin.is_references()),
+            && (entry.origin.answer().is_some() || entry.origin.is_person_message()),
     }
 }

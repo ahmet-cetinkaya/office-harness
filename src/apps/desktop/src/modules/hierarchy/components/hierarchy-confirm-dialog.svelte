@@ -12,7 +12,11 @@
   interface Props {
     title: string;
     body: string;
-    confirmLabel: string;
+    /** A line of its own under the text. */
+    note?: string | null;
+    /** Null when the question could not read what it asks about, so that
+     * nothing can be confirmed. */
+    confirmLabel: string | null;
     /** The mutually exclusive answers when the question is a choice
      * (FR-007 stop). Null keeps the single confirm button. */
     choices?: ConfirmChoice[] | null;
@@ -26,6 +30,7 @@
   let {
     title,
     body,
+    note = null,
     confirmLabel,
     choices = null,
     selectedChoice = null,
@@ -40,6 +45,9 @@
 
 <Dialog {title} onclose={oncancel} initialFocus={cancelButton}>
   <p class="text-mut">{body} Press Escape to cancel.</p>
+  {#if note !== null}
+    <p class="text-fg">{note}</p>
+  {/if}
   {#if choices !== null && onchoose !== null}
     <fieldset class="flex flex-col gap-2">
       <!-- The legend names the radio group for screen readers; the visible
@@ -63,7 +71,9 @@
     </fieldset>
   {/if}
   <DialogFooter>
-    <Button variant="danger" onclick={onconfirm}>{confirmLabel}</Button>
+    {#if confirmLabel !== null}
+      <Button variant="danger" onclick={onconfirm}>{confirmLabel}</Button>
+    {/if}
     <Button variant="secondary" onclick={oncancel} bind:element={cancelButton}>
       Cancel
     </Button>

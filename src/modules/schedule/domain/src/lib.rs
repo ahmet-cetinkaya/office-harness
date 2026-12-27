@@ -8,6 +8,7 @@ mod actor;
 mod change;
 mod due;
 mod repeat;
+mod review;
 mod schedule;
 mod schedule_cap;
 mod target;
@@ -20,6 +21,7 @@ pub use due::{
     DueWindow, MAX_STEPS, Missed, Split, TAIL_LEN, classify, due_times_in, next_due_after,
 };
 pub use repeat::{Repeat, parse_time, parse_weekday, time_text, weekday_code};
+pub use review::{ReviewedKind, ReviewedScope, validate_review};
 pub use schedule::{FIRST_VERSION, OffReason, SWITCH_FIELD, Schedule, TEMP_WORKTREE_FIELD};
 pub use schedule_cap::{ScheduleCap, ScheduleCapError};
 pub use target::{DEFAULT_OWN_WORKTREE, LastTemp, Target, TempTemplate};

@@ -9,8 +9,10 @@ use agent_application::common::models::AgentAction;
 use kernel::{Actor, AgentId, ScheduleId};
 use schedule_application::common::interfaces::ScheduleStore;
 use schedule_application::common::models::Requester;
-use schedule_domain::Schedule;
-use schedule_presentation::{REQUEST_PREFIX, ScheduleHandlers, refuse_unknown_fields};
+use schedule_domain::{ReviewedScope, Schedule};
+use schedule_presentation::{
+    REQUEST_PREFIX, ScheduleHandlers, refuse_unknown_fields, weekly_review_json,
+};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -121,6 +123,58 @@ impl ScheduleGateway {
             })
     }
 
+    /// Sets the weekly review of a memory for the person (0101/FR-010), under
+    /// the same lock and with the same record as the requests of the schedules.
+    #[must_use]
+    pub fn set_weekly_review(&self, request: &Request, scope: &ReviewedScope) -> Response {
+        let _locked = self.bridge.lock_schedules();
+        let before = self.weekly_review(scope);
+        let handled = self.handlers.handle_review(request);
+        if let Some(message) = &handled.disk_failure {
+            self.alerts.report_disk_failure(message);
+        }
+        let after = self.weekly_review(scope);
+        if before != after
+            && let Some(schedule) = after.as_ref().or(before.as_ref())
+        {
+            drop(take_recorded_events());
+            let verb = match (&before, &after) {
+                (None, _) => "created",
+                (_, None) => "deleted",
+                _ => "edited",
+            };
+            self.record_by_person(&person_action_on(schedule, verb));
+            for event in handled.events.iter().chain(&take_recorded_events()) {
+                self.events.publish(event);
+            }
+            self.bridge.tell_reviewed_memory(schedule);
+        }
+        handled.response
+    }
+
+    /// The schedule of the weekly review of the scope.
+    #[must_use]
+    pub fn weekly_review(&self, scope: &ReviewedScope) -> Option<Schedule> {
+        let schedules = self.store.list().unwrap_or_else(|error| {
+            self.bridge.report_storage(&error);
+            Vec::new()
+        });
+        schedules
+            .into_iter()
+            .find(|schedule| schedule.reviewed_scope.as_ref() == Some(scope))
+    }
+
+    /// The setting of the weekly review as the Memory tab shows it, or null.
+    #[must_use]
+    pub fn weekly_review_json(&self, scope: &ReviewedScope) -> Value {
+        let Some(schedule) = self.weekly_review(scope) else {
+            return Value::Null;
+        };
+        let agent = self.agents.find(lasting_agent(&schedule)).ok().flatten();
+        let name = agent.map_or_default(|agent| agent.name.to_string());
+        weekly_review_json(&schedule, &name)
+    }
+
     fn run(&self, request: &Request, requester: &Requester, admit: Option<Admission>) -> Answered {
         if let Err(message) = refuse_unknown_fields(request) {
             return Answered {
@@ -143,6 +197,9 @@ impl ScheduleGateway {
             self.alerts.report_disk_failure(message);
         }
         let is_unchanged = is_unchanged_save(request, &handled.response, before.as_ref());
+        let deleted_review = before
+            .clone()
+            .filter(|_| handled.kept && request.kind == DELETE);
         if let Response::Success { result, .. } = &handled.response {
             match requester {
                 Requester::Person if is_unchanged => {}
@@ -161,6 +218,9 @@ impl ScheduleGateway {
         };
         for event in notices.iter().chain(&take_recorded_events()) {
             self.events.publish(event);
+        }
+        if let Some(schedule) = deleted_review.or_else(|| self.saved_in(&handled.response)) {
+            self.bridge.tell_reviewed_memory(&schedule);
         }
         Answered {
             response: handled.response,
@@ -229,10 +289,21 @@ impl ScheduleGateway {
         self.stored(id)
     }
 
+    /// The schedule that a save or a switch answered with.
+    fn saved_in(&self, response: &Response) -> Option<Schedule> {
+        match response {
+            Response::Success { result, .. } => self.schedule_of(result.get("schedule")?),
+            Response::Failure { .. } => None,
+        }
+    }
+
     fn record_person_action(&self, request: &Request, result: &Value, before: Option<Schedule>) {
-        let Some(action) = self.person_action(request, result, before) else {
-            return;
-        };
+        if let Some(action) = self.person_action(request, result, before) {
+            self.record_by_person(&action);
+        }
+    }
+
+    fn record_by_person(&self, action: &PersonAction) {
         // Only while the target, or the parent of a new-temp schedule, exists
         // (FR-012).
         let agent = lasting_agent(&action.schedule);
@@ -278,11 +349,7 @@ impl ScheduleGateway {
             DELETE => (before?, "deleted".to_owned()),
             _ => return None,
         };
-        let detail = format!(
-            "schedule {:?} ({}) {verb} by the person",
-            schedule.name, schedule.id
-        );
-        Some(PersonAction { schedule, detail })
+        Some(person_action_on(&schedule, &verb))
     }
 
     fn schedule_of(&self, json: &Value) -> Option<Schedule> {
@@ -300,6 +367,16 @@ impl ScheduleGateway {
                 None
             }
         }
+    }
+}
+
+fn person_action_on(schedule: &Schedule, verb: &str) -> PersonAction {
+    PersonAction {
+        schedule: schedule.clone(),
+        detail: format!(
+            "schedule {:?} ({}) {verb} by the person",
+            schedule.name, schedule.id
+        ),
     }
 }
 

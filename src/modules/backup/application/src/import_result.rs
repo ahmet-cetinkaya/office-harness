@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::BackupError;
 use crate::ports::WriteOutcome;
+use crate::preview::PreviewMemory;
 
 /// The off reason of a schedule whose every link came with the file.
 const IMPORTED_REASON: &str = "imported";
@@ -50,6 +51,7 @@ const LEFT_RESTART_FOR_HOLDS: &str =
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportResult {
     pub counts: Counts,
+    pub memory: PreviewMemory,
     pub placeholders_nameless: u64,
     pub environment_variables_without_value: Vec<AgentEnvironment>,
     pub schedules_off: Vec<ScheduleOff>,
@@ -114,6 +116,9 @@ impl ImportResult {
         let agents_held = agents_held(&document.agents);
         let mut result = Self {
             counts: outcome.counts.clone(),
+            memory: PreviewMemory {
+                pinned_titles: outcome.pinned_titles.clone(),
+            },
             placeholders_nameless,
             environment_variables_without_value,
             schedules_off,

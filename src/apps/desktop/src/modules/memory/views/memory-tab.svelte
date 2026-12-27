@@ -1,0 +1,349 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { onMount, tick, untrack } from "svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
+  import Button from "$shared/ui/button.svelte";
+  import { FIELD_CLASS } from "$shared/ui/field-class";
+  import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { formatTimestamp } from "$shared/utils";
+  import MemoryChecks from "../components/memory-checks.svelte";
+  import MemoryEntryPage from "../components/memory-entry-page.svelte";
+  import MemoryForm from "../components/memory-form.svelte";
+  import MemoryMoreMenu from "../components/memory-more-menu.svelte";
+  import MemoryRow from "../components/memory-row.svelte";
+  import type { EntryContent } from "../models/memory-entry";
+  import type { MemoryItem } from "../models/memory-item";
+  import type { MemoryScope } from "../models/memory-scope";
+  import {
+    hiddenMatches,
+    itemsFor,
+    type MemoryFilter,
+  } from "../models/memory-search";
+  import { entryCountText } from "../models/memory-text";
+  import type { MemoryController } from "../state/memory-controller";
+  import { INITIAL_MEMORY_TAB } from "../state/memory-tab-controller";
+
+  interface Props {
+    memory: MemoryController;
+    /** The scope of the page; another scope gets another tab. */
+    scope: MemoryScope;
+  }
+
+  let { memory, scope }: Props = $props();
+
+  /** The most archived, and the most rejected, entries that a memory keeps. */
+  const PUT_AWAY_CAP = 200;
+  const QUERY_MAX_LENGTH = 200;
+  const EMPTY_CONTENT: EntryContent = {
+    title: "",
+    text: "",
+    kind: "fact",
+    source: null,
+  };
+
+  const uid = $props.id();
+  const searchId = `${uid}-search`;
+
+  const tab = untrack(() => memory.openTab(scope));
+  let snapshot = $state.raw(INITIAL_MEMORY_TAB);
+  onMount(() => {
+    const stop = tab.subscribe((next) => (snapshot = next));
+    void tab.load();
+    return () => {
+      stop();
+      tab.close();
+    };
+  });
+
+  let query = $state("");
+  let filter = $state<MemoryFilter>("all");
+  let showsPutAway = $state(false);
+  let isAdding = $state(false);
+
+  const look = $derived({ query, filter, showsPutAway });
+  const items = $derived(itemsFor(snapshot.items, look));
+  const hiddenCount = $derived(hiddenMatches(snapshot.items, look));
+  const isLooking = $derived(query.trim() !== "" || filter !== "all");
+  const filters = $derived<{ value: MemoryFilter; label: string }[]>([
+    {
+      value: "all",
+      label: `All ${snapshot.counts.active + snapshot.counts.waiting}`,
+    },
+    { value: "waiting", label: `Waiting ${snapshot.counts.waiting}` },
+    {
+      value: "needs_look",
+      label: `Needs a look ${snapshot.counts.needs_look}`,
+    },
+  ]);
+  const checkText = $derived(
+    snapshot.checks.last_check_at === null
+      ? "No check ran yet."
+      : `Last check ${formatTimestamp(snapshot.checks.last_check_at)}.`,
+  );
+  const noMatchText = $derived.by(() => {
+    if (query.trim() !== "") return "No entry matches.";
+    if (filter === "waiting") return "No proposal waits.";
+    if (filter === "needs_look") return `Nothing needs a look. ${checkText}`;
+    return "No entries yet. Agents add what they learn, and you can add an entry.";
+  });
+
+  const titleOf = (entryId: string): string | null =>
+    snapshot.items.find(
+      (item) => item.item_kind === "entry" && item.entry_id === entryId,
+    )?.title ?? null;
+
+  let announcement = $state<string | null>(null);
+  let announcementCount = $state(0);
+  function announce(text: string): void {
+    announcement = text;
+    announcementCount += 1;
+  }
+  /** What the last change did, shown and spoken. */
+  let resultText = $state<string | null>(null);
+  let exportFailure = $state<string | null>(null);
+  function showResult(text: string): void {
+    resultText = text;
+    exportFailure = null;
+    announce(text);
+  }
+
+  const arrival = $derived(snapshot.arrival);
+  $effect(() => {
+    const { count } = arrival;
+    if (count > 0) {
+      untrack(() => announce(`${entryCountText(count)} came in.`));
+    }
+  });
+
+  let listElement = $state<HTMLElement | null>(null);
+  let addButton = $state<HTMLButtonElement | null>(null);
+  let entryPage = $state<ReturnType<typeof MemoryEntryPage>>();
+  /** The place in the list that the open entry was opened from. */
+  let openedFrom = { itemId: "", index: 0 };
+
+  async function open(item: MemoryItem): Promise<void> {
+    openedFrom = { itemId: item.item_id, index: items.indexOf(item) };
+    resultText = null;
+    await tab.openEntry(item.entry_id);
+    await tick();
+    entryPage?.focusHeading();
+  }
+
+  /** Focus goes to the row again, or to the one in its place (0101 UX). */
+  async function backToList(): Promise<void> {
+    tab.closeEntry();
+    await tick();
+    const rows = [
+      ...(listElement?.querySelectorAll<HTMLElement>("[data-memory-item]") ??
+        []),
+    ];
+    const row =
+      rows.find((shown) => shown.dataset.memoryItem === openedFrom.itemId) ??
+      rows[Math.min(openedFrom.index, rows.length - 1)];
+    (row ?? addButton)?.focus();
+  }
+
+  async function backAfterDelete(): Promise<void> {
+    showResult("The entry was deleted.");
+    // The list still holds the entry until its event comes.
+    await tab.load();
+    await backToList();
+  }
+
+  async function endAdding(result: string | null): Promise<void> {
+    isAdding = false;
+    if (result !== null) showResult(result);
+    await tick();
+    addButton?.focus();
+  }
+
+  async function clearLook(): Promise<void> {
+    query = "";
+    filter = "all";
+    await tick();
+    document.getElementById(searchId)?.focus();
+  }
+</script>
+
+<div class="flex flex-col gap-3 p-3 text-ui">
+  {#if snapshot.phase === "loading"}
+    <p role="status" class="text-mut">Loading memory</p>
+  {:else if snapshot.phase === "failed"}
+    <FailureMessage
+      lead="The memory could not be loaded."
+      message={snapshot.failure ?? ""}
+    />
+    <div>
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() => void tab.load()}
+      >
+        Try again
+      </Button>
+    </div>
+  {:else if snapshot.open !== null}
+    <div>
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() => void backToList()}
+      >
+        Back to the list
+      </Button>
+    </div>
+    {#if resultText !== null}
+      <p class="text-mut">{resultText}</p>
+    {/if}
+    {#if snapshot.open.phase === "gone"}
+      <p role="status">This entry was deleted.</p>
+    {/if}
+    {#if snapshot.open.phase === "failed"}
+      <FailureMessage
+        lead="The entry could not be loaded."
+        message={snapshot.open.failure ?? ""}
+      />
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void tab.reloadEntry()}
+        >
+          Try again
+        </Button>
+      </div>
+    {:else if snapshot.open.phase === "loading"}
+      <p role="status" class="text-mut">Loading the entry</p>
+    {:else if snapshot.open.entry !== null}
+      <MemoryEntryPage
+        bind:this={entryPage}
+        entry={snapshot.open.entry}
+        isGone={snapshot.open.phase === "gone"}
+        {tab}
+        {titleOf}
+        onresult={showResult}
+        ondeleted={() => void backAfterDelete()}
+      />
+    {/if}
+  {:else if isAdding}
+    <MemoryForm
+      heading="Add an entry"
+      initial={EMPTY_CONTENT}
+      current={null}
+      saveLabel="Add entry"
+      save={tab.add}
+      onsaved={() => void endAdding("The entry was added.")}
+      oncancel={() => void endAdding(null)}
+    />
+  {:else}
+    {#if snapshot.failure !== null}
+      <FailureMessage
+        lead="The memory could not be read again."
+        message={snapshot.failure}
+      />
+    {/if}
+    <div class="flex flex-wrap items-center gap-2">
+      <label for={searchId} class="sr-only">Search memory</label>
+      <input
+        id={searchId}
+        type="search"
+        placeholder="Search memory"
+        maxlength={QUERY_MAX_LENGTH}
+        autocomplete="off"
+        spellcheck="false"
+        class="{FIELD_CLASS} min-w-0 flex-1"
+        bind:value={query}
+      />
+      <Button
+        bind:element={addButton}
+        size="compact"
+        onclick={() => {
+          resultText = null;
+          isAdding = true;
+        }}
+      >
+        Add entry
+      </Button>
+      <MemoryMoreMenu
+        {tab}
+        {scope}
+        onresult={showResult}
+        onfailure={(text) => {
+          resultText = null;
+          exportFailure = text;
+        }}
+      />
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
+        {#each filters as choice (choice.value)}
+          <Button
+            variant="secondary"
+            size="compact"
+            pressed={filter === choice.value}
+            onclick={() => (filter = choice.value)}
+          >
+            {choice.label}
+          </Button>
+        {/each}
+      </div>
+      <label class="flex min-h-6 items-center gap-1.5">
+        <input type="checkbox" bind:checked={showsPutAway} />
+        Show archived ({snapshot.counts.archived} of {PUT_AWAY_CAP}) and
+        rejected ({snapshot.counts.rejected} of {PUT_AWAY_CAP})
+      </label>
+    </div>
+    {#if resultText !== null}
+      <p class="[overflow-wrap:anywhere] text-mut">{resultText}</p>
+    {/if}
+    {#if exportFailure !== null}
+      <FailureMessage
+        lead="The memory was not exported."
+        message={exportFailure}
+      />
+    {/if}
+    <p role="status" class={isLooking ? "text-mut" : "sr-only"}>
+      {isLooking ? `${entryCountText(items.length)} found` : ""}
+    </p>
+    {#if items.length === 0}
+      <p>{noMatchText}</p>
+      {#if hiddenCount > 0}
+        <p class="text-mut">
+          {hiddenCount === 1
+            ? "1 entry that is archived or rejected matches."
+            : `${hiddenCount} entries that are archived or rejected match.`}
+        </p>
+      {/if}
+      {#if isLooking}
+        <div>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => void clearLook()}
+          >
+            Clear search and filter
+          </Button>
+        </div>
+      {/if}
+    {:else}
+      <ul
+        bind:this={listElement}
+        aria-label="Entries"
+        class="-mx-2 flex flex-col"
+      >
+        {#each items as item (item.item_id)}
+          <MemoryRow {item} {titleOf} onopen={(opened) => void open(opened)} />
+        {/each}
+      </ul>
+    {/if}
+    <MemoryChecks
+      {tab}
+      checks={snapshot.checks}
+      review={snapshot.review}
+      lastCheckText="{checkText} Needs a look: {snapshot.counts.needs_look}."
+      onresult={showResult}
+    />
+  {/if}
+</div>
+
+<Announcer {announcement} count={announcementCount} />

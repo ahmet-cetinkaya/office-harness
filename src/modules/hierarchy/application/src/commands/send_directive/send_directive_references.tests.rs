@@ -9,7 +9,7 @@ use hierarchy_domain::{DIRECTIVE_MAX_CHARS, HoldScope};
 use super::hold_guard::guarded;
 use super::wake_accept::sleeping_harness;
 use super::*;
-use crate::common::ports::ReferenceOutcomes;
+use crate::common::ports::PersonMessageOutcomes;
 
 const REFERENCES_TEXT: &str = "Look at src/lib.rs:3-9 (the loop)";
 const NOT_SHOWN: &str = "the text did not show at the input line";
@@ -35,7 +35,7 @@ impl ReferenceLog {
     }
 }
 
-impl ReferenceOutcomes for ReferenceLog {
+impl PersonMessageOutcomes for ReferenceLog {
     fn submitted(&self, _entry: &WaitingDirective) {
         locked(&self.outcomes).push(Outcome::Submitted);
     }
@@ -55,7 +55,7 @@ impl ReferenceOutcomes for ReferenceLog {
 
 fn with_log(mut harness: Harness) -> (Harness, Arc<ReferenceLog>) {
     let log = Arc::new(ReferenceLog::default());
-    harness.handler = harness.handler.with_reference_outcomes(log.clone());
+    harness.handler = harness.handler.with_person_message_outcomes(log.clone());
     (harness, log)
 }
 

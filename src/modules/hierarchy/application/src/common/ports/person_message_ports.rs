@@ -3,11 +3,11 @@
 use crate::commands::send_directive::WaitingDirective;
 
 /// Tells the host what became of a references message of the person
-/// (0091/D12). The handler calls each method once per entry, after the entry
-/// left the queue and outside the queue lock; the host records the outcome
-/// and publishes the event. A references message never reaches the directive
-/// journal.
-pub trait ReferenceOutcomes: Send + Sync {
+/// (0091/D12) or of a request to review a memory (0101/FR-009). The handler
+/// calls each method once per entry, after the entry left the queue and
+/// outside the queue lock; the host records the outcome and publishes the
+/// event. Neither message reaches the directive journal.
+pub trait PersonMessageOutcomes: Send + Sync {
     /// The text showed at the input line and the Enter followed.
     fn submitted(&self, entry: &WaitingDirective);
 

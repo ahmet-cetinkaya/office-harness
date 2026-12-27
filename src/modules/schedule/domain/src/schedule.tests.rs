@@ -21,6 +21,7 @@ fn schedule(repeat: Repeat) -> Schedule {
         off_reason: None,
         notified_since_success: false,
         last_temp: None,
+        reviewed_scope: None,
         maker: Actor::Person,
         last_changer: Changer::Person,
         version: FIRST_VERSION,
@@ -121,7 +122,8 @@ fn the_policy_reasons_are_office_off_and_the_broken_field_reasons_are_not() {
             OffReason::SwitchedOffByPerson,
             OffReason::TemplateRefused,
             OffReason::AgentArchived,
-            OffReason::Imported
+            OffReason::Imported,
+            OffReason::ScopeArchived,
         ]
     );
 }

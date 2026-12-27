@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   countsText,
+  memoryInFileText,
   linkText,
   listText,
   readImportResult,
@@ -20,6 +21,7 @@ const COUNTS = {
   cards: 30,
   tasks: 3,
   task_sessions: 1,
+  memory_entries: 12,
 };
 
 describe("the export notice (FR-002)", () => {
@@ -41,9 +43,19 @@ describe("the export notice (FR-002)", () => {
     expect(sizeText(prepared.size_bytes)).toBe("2.0 KiB");
   });
 
+  test("a memory that is left out reads with its reason (0100/FR-008)", () => {
+    const prepared = readPreparedExport({ memory: { left_out: "too_large" } });
+    expect(memoryInFileText(prepared.memory_left_out)).toBe(
+      "The memory of projects and teams is not in the file: it is too large for the file.",
+    );
+    expect(memoryInFileText(readPreparedExport({}).memory_left_out)).toBe(
+      "Earlier versions of memory entries are not in the file.",
+    );
+  });
+
   test("counts read as words with one and many", () => {
     expect(countsText(COUNTS)).toBe(
-      "1 project, 12 agents, 2 teams, 0 templates, 5 schedules, 30 cards, 3 tasks, 1 task session",
+      "1 project, 12 agents, 2 teams, 0 templates, 5 schedules, 30 cards, 3 tasks, 1 task session, 12 memory entries",
     );
     expect(sizeText(10)).toBe("10 bytes");
     expect(sizeText(3 * 1024 * 1024)).toBe("3.0 MiB");

@@ -67,6 +67,17 @@
           {/each}
         </ul>
       </li>
+      {#if result.pinned_memory_titles.length > 0}
+        <li class="flex flex-col gap-1">
+          <h3 class="font-semibold">Pinned memory entries</h3>
+          <p>Agents get these titles in their briefing.</p>
+          <ul class="list-disc pl-5">
+            {#each result.pinned_memory_titles as title, index (index)}
+              <li class="break-all">{title}</li>
+            {/each}
+          </ul>
+        </li>
+      {/if}
       {#if result.environment_variables_without_value.length > 0}
         <li class="flex flex-col gap-1">
           <h3 class="font-semibold">Environment variables without a value</h3>

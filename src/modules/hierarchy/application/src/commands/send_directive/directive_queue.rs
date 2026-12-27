@@ -72,6 +72,9 @@ pub enum Origin {
     /// The message that sends the person's line references to an agent
     /// (0091/D12); the `text` of the entry is the whole message.
     References,
+    /// The person's request to review a memory (0101/FR-009). A restart ends
+    /// the review, so it drops the entry.
+    MemoryReview,
     /// The line that tells an agent the outcome of its confirmation request
     /// (0074 D4); `text` holds ids and fixed words only, never a name.
     OfficeNotice { text: String },
@@ -153,6 +156,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -178,6 +182,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -197,6 +202,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -217,6 +223,12 @@ impl Origin {
     #[must_use]
     pub const fn is_references(&self) -> bool {
         matches!(self, Self::References)
+    }
+
+    /// Whether the host records this entry through `PersonMessageOutcomes`.
+    #[must_use]
+    pub const fn is_person_message(&self) -> bool {
+        matches!(self, Self::References | Self::MemoryReview)
     }
 
     /// The task of a task directive.
@@ -289,12 +301,13 @@ impl WaitingDirective {
 
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8). A
-    /// references message is built from the tray, so it is not edited either
-    /// (0091/D12), and a name command shows the stored name (0102/FR-003).
+    /// references message is built from the tray and the office fixes the text
+    /// of a review request, so they are not edited either (0091/D12,
+    /// 0101/FR-009), and a name command shows the stored name (0102/FR-003).
     pub(super) fn is_editable(&self) -> bool {
         self.origin.report_text().is_none()
             && !self.origin.is_briefing_update()
-            && !self.origin.is_references()
+            && !self.origin.is_person_message()
             && self.origin.rename().is_none()
     }
 

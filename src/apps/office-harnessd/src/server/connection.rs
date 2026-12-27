@@ -17,6 +17,7 @@ use super::confirm_requests::{answer_confirm, is_confirm_request};
 use super::handshake::{Authenticated, HandshakeFailure, authenticate};
 use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
+use super::memory_requests::MemoryGateway;
 use super::notification_requests::NotificationGateway;
 use super::office_backup_requests::OfficeBackupGateway;
 use super::pending_own_change::{answer_pending_change, is_pending_change_request};
@@ -394,6 +395,19 @@ async fn answer_request(
             spawn_answer(responses.clone(), async move {
                 board.handle(request, &uploads).await
             });
+            return Ok(());
+        }
+        Some(request) if MemoryGateway::accepts(&request.kind) => {
+            let memory = MemoryGateway::new(
+                state.memory.clone(),
+                state.schedules.clone(),
+                Arc::clone(&state.board_journal),
+                state.log.clone(),
+            );
+            spawn_answer(
+                responses.clone(),
+                async move { memory.handle(request).await },
+            );
             return Ok(());
         }
         Some(request) if WaitingGateway::accepts(&request.kind) => {

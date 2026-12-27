@@ -7,6 +7,7 @@ use crate::preview::tests::{agent, schedule};
 
 fn outcome_for(document: &OfficeDocument, reasons: &[&str]) -> WriteOutcome {
     WriteOutcome {
+        pinned_titles: crate::memory_summary::pinned_titles(document),
         counts: Counts::of(document),
         schedule_off_reasons: reasons.iter().map(|reason| (*reason).to_owned()).collect(),
         holds_in_force: true,

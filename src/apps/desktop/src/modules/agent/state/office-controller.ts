@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  conflictMemoryCount,
   fieldFailures,
   reasonText,
   toCoreRequestError,
@@ -342,16 +343,20 @@ export function createOfficeController(
     void loadBriefing(agentId);
   }
 
+  /** The notice of a failed read that `load` makes again. */
+  let readFailure: Notice | null = null;
+
+  /** Shows why a read in the background failed, until the next `load` succeeds. */
+  function showReadFailure(lead: string, rejection: unknown): void {
+    readFailure = { lead, message: describe(rejection) };
+    update({ notice: readFailure });
+  }
+
   async function refreshSessions(agentId: string): Promise<void> {
     try {
       updateDetails(agentId, { sessions: await service.listSessions(agentId) });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The session list did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The session list did not load.", rejection);
     }
   }
 
@@ -388,12 +393,7 @@ export function createOfficeController(
       const fresh = await service.listAgents();
       update({ agents: withTaskLabels(snapshot.agents, fresh) });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The task of an agent did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The task of an agent did not load.", rejection);
     }
   }
 
@@ -405,12 +405,7 @@ export function createOfficeController(
     try {
       update({ projects: await service.listProjects() });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The project list did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The project list did not load.", rejection);
     }
   }
 
@@ -653,6 +648,7 @@ export function createOfficeController(
         agents,
         archivedAgents,
         projects,
+        notice: snapshot.notice === readFailure ? null : snapshot.notice,
       });
       const selected = snapshot.selectedAgentId;
       if (selected === null) return;
@@ -803,15 +799,31 @@ export function createOfficeController(
         });
       }),
 
-    deleteProject: (projectId: string): Promise<void> =>
-      perform("The project was not deleted.", async () => {
-        await service.deleteProject(projectId);
+    /** Deletes a project after its question. "recounted" when the number of
+     * its memory entries is not the one that the question named
+     * (0100/FR-007); every other refusal shows as a notice. */
+    deleteProject: async (
+      projectId: string,
+      memoryEntryCount: number,
+    ): Promise<"answered" | "recounted"> => {
+      let isRecounted = false;
+      await perform("The project was not deleted.", async () => {
+        try {
+          await service.deleteProject(projectId, memoryEntryCount);
+        } catch (rejection) {
+          isRecounted =
+            conflictMemoryCount(toCoreRequestError(rejection)) !== undefined;
+          if (isRecounted) return;
+          throw rejection;
+        }
         update({
           projects: snapshot.projects.filter(
             (project) => project.id !== projectId,
           ),
         });
-      }),
+      });
+      return isRecounted ? "recounted" : "answered";
+    },
 
     startAgent: (agentId: string): Promise<void> =>
       perform("The agent did not start.", async () => {

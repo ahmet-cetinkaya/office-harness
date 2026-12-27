@@ -29,6 +29,7 @@
     "allow-pick-folder",
     "allow-set-app-icon",
     "allow-export-office-file",
+    "allow-export-memory-folder",
     "allow-import-office-file",
     "allow-preview-office-import",
     "allow-confirm-office-import",
@@ -39,6 +40,8 @@
     "allow-has-drawing-note",
     "allow-show-click-notification",
     "allow-watch-notification-clicks",
+    "allow-dropped-files",
+    "allow-read-dropped-file",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"
