@@ -41,6 +41,12 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["user"] }
 
+# The notifications with their click, and the file dialogs of the desktop on
+# Linux (0111). Both crates come with Tauri and its notification plugin.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+zbus = "5"
+
 # Linux reads the distribution from os-release; the other systems ask sysinfo.
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 sysinfo.workspace = true

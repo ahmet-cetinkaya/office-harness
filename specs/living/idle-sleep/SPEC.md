@@ -32,6 +32,7 @@ Modified requirements:
 | 0018/FR-009 | 0022 | Change 0018, Requirements |
 | 0018 Terms, Idle and Idle since | 0022 | Change 0022, Terms |
 | 0018/SC-009 | removed by 0059 | Change 0018, Success criteria |
+| 0022/PB-2 | 0111 | Change 0022, Preserved behaviors |
 | 0022/A10 | 0050 | Change 0022, Notes from Deviations |
 | 0059/FR-001, 0059/FR-004, 0059/SC-008 | 0097 | Change 0059 |
 
@@ -137,7 +138,7 @@ This change modified: 0003/FR-006, 0003/SC-004, 0008/FR-001, 0008/FR-005, 0018/F
 ### Preserved behaviors
 
 - **0022/PB-1:** An item that recorded a bell, an automatic hold, a resume hold, or a kept leftover, an item that holds a report for the person, and a waiting item whose agent's screen shows an open question under the 0012 question check keep the agent awake (0018/FR-002 b, as modified). Holds, waiting directives and reports, pending office text, unsent person text, and running children keep it awake as before (0018/FR-002 c to f).
-- **0022/PB-2:** When the person opens an agent's terminal by any route or dismisses its item, the item leaves Needs you at once (0008/FR-004), and opening the terminal marks the agent's notifications read (0003/FR-009). Dismiss changes no status and is not recorded (0008 A4).
+- **0022/PB-2:** When the person opens an agent's terminal by any route or dismisses its item, the item leaves Needs you at once (0008/FR-004), and opening the terminal marks the agent's notifications read (0003/FR-009). A click on a system notification is an exception, as 0008/FR-004 and 0003/FR-009 say. Dismiss changes no status and is not recorded (0008 A4). (modified by 0111)
 - **0022/PB-3:** An agent that works after a wait end, such as a person input, a directive, a report, or office text, and then changes back to `waiting for input` gets a new item and 1 notification, under the read rule of 0003/FR-006 (b), and its earlier item leaves when it changes to `working` (0008 US1 scenario 5).
 - **0022/PB-4:** A bell, an exit, a failure, an automatic hold, a resume hold, a kept leftover, and a report for the person notify and change the item as before, with the coalescing of 0003/FR-006 (a). This change touches only the change between `working` and `waiting for input`.
 - **0022/PB-5:** The status that the office shows does not change: an unprompted change still shows `working` for as long as the CLI prints, in the agent list, the office scene, and the subtree read of 0014 (0001/FR-014).
@@ -349,5 +350,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0055-answer-from-needs-you - 2026-12-16 - folded in as the modified 0018/FR-002 only; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0088-ceo-always-awake - 2026-12-21 - modified 0018/FR-002, 0018/FR-003, and 0018/FR-004; its own requirements are in [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 - 0093-question-on-screen - 2026-12-22 - modified 0018/FR-002; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
+- 0111-linux-hands-on-faults - 2026-12-27 - modified 0022/PB-2; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0097-project-folder - 2026-12-23 - modified 0018/FR-005, 0059/FR-001, 0059/FR-004, and 0059/SC-008; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

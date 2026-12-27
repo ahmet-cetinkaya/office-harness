@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0008-needs-you-queue](../../changes/archive/0008-needs-you-queue/SPEC.md)
 - [0055-answer-from-needs-you](../../changes/archive/0055-answer-from-needs-you/SPEC.md)
+- [0111-linux-hands-on-faults](../../changes/archive/0111-linux-hands-on-faults/SPEC.md)
 
 ## How to read this file
 
@@ -26,7 +27,7 @@ Modified requirements:
 | 0008/FR-001 | 0022 | Change 0008, Requirements |
 | 0008/FR-002 | 0015, 0024, 0093 | Change 0008, Requirements |
 | 0008/FR-003 | 0015 | Change 0008, Requirements |
-| 0008/FR-004 | 0031, 0055, 0074 | Change 0008, Requirements |
+| 0008/FR-004 | 0031, 0055, 0074, 0111 | Change 0008, Requirements |
 | 0008/FR-005 | 0015, 0022, 0055, 0074 | Change 0008, Requirements |
 | 0008/FR-010 | removed by 0031 | Change 0008, Requirements |
 | 0008/SC-005 | 0050 | Change 0008, Success criteria |
@@ -73,7 +74,7 @@ With 12 to 30 agents, the owner must find the agents that wait for him. Today 00
 - **0008/FR-001** (US1): WHEN an attention event occurs that 0003/FR-006 does not show as read on arrival, THE SYSTEM SHALL add an item for that agent to Needs you, or, if the agent already has an item, SHALL keep that one item and its wait time and record the new event as its latest event. A bell that 0003/FR-006 (a) coalesces still counts as an attention event for Needs you. An unprompted change to `waiting for input` is not an attention event for Needs you: THE SYSTEM SHALL NOT add an item for it and SHALL NOT change an existing item, its wait time, or its latest event because of it.
 - **0008/FR-002** (US1): THE SYSTEM SHALL show each item with the agent's name, project, latest event as the office saw it (for an exact session `finished its turn`, `its turn ended with an error`, or `asks permission`; for any other session `asks permission` while a screen ask is open (0093/FR-001); otherwise quiet for the quiet period, bell, exit with its exit code, put on hold by the office with the limit it hit, or a report with its kind), and wait time, as text, and, while the item holds a report, the report's kind and its whole text in visible form. (modified by 0093)
 - **0008/FR-003** (US1): THE SYSTEM SHALL order the items in groups by their latest event, `failed` first, then `waiting for input`, bell, automatic hold (the resume hold of 0013 included), report, permission ask (`permission_asked`, 0024), and kept leftover (`leftover_kept`, 0017), then `exited`, and inside each group by wait time, longest first, and items with the same wait time by agent name.
-- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, or an answer to that agent is submitted (0055/FR-005) and the item holds no report for the person that the office accepted after that answer, THE SYSTEM SHALL remove that agent's item from Needs you; selecting an agent without opening it (0031/FR-004) SHALL leave its item, and so SHALL an answer that waits (0055/FR-005); none of these SHALL remove a confirmation item of 0074, which stays until the person accepts or declines it or it turns stale (0074/FR-005). (modified by 0031, 0055, 0074)
+- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, or an answer to that agent is submitted (0055/FR-005) and the item holds no report for the person that the office accepted after that answer, THE SYSTEM SHALL remove that agent's item from Needs you; selecting an agent without opening it (0031/FR-004) SHALL leave its item, and so SHALL an answer that waits (0055/FR-005); none of these SHALL remove a confirmation item of 0074, which stays until the person accepts or declines it or it turns stale (0074/FR-005). WHEN a notification click (0111, Terms) opens the agent WHILE the window of the app has no focus, THE SYSTEM SHALL count this as an open only once the window has the focus and still shows that agent; until then the item stays. This holds on every system, because the item is about what the person has seen. (modified by 0031, 0055, 0074, 0111)
 - **0008/FR-005** (US1): WHEN an agent with an item is deleted or changes to `stopped`, or, for an item that holds no report, changes to `starting`, makes a prompted change to `working`, gets a person input or office text in its terminal while it shows `working`, or has shown `working` without a break for longer than the work bound, or, for an item that holds no report and whose latest event is an automatic hold (the resume hold of 0013 included), has its hold released, THE SYSTEM SHALL remove that agent's item from Needs you; an unprompted change to `working` SHALL leave the item, its wait time, and its latest event unchanged while the stretch of `working` stays within the work bound; WHILE an answer from the item waits (0055/FR-005), only deletion, a change to `stopped`, and 0008/FR-004 SHALL remove the item; none of these SHALL remove a confirmation item of 0074, which shows stale WHEN its asking agent or its target is deleted or archived (0074/FR-005). (modified by 0015, 0022, 0055, 0074)
 - **0008/FR-006** (US1): IF an attention event occurs while the desktop app is closed, THEN THE SYSTEM SHALL show its item in Needs you, with the wait time counted from the event, when the app opens.
 - **0008/FR-007** (US2): WHEN the user presses the jump shortcut and Needs you has items, THE SYSTEM SHALL open the terminal of the agent at the top of Needs you with keyboard focus.
@@ -271,6 +272,65 @@ With 12 to 30 agents, the action that the person does most is to answer an agent
 - **An item that shows "answer not delivered" keeps the protection of a waiting answer (0055/FR-005, MODIFIED 0008/FR-005) (2026-12-14).** An item that shows answer not delivered is removed only by deletion, a stop, a terminal open, and Dismiss, as while an answer waits, so that the undelivered text stays as /SC-012, and the edge rows say. Reason: 0055/FR-005's "unless 0008/FR-005 removes it" would otherwise remove an item with no report at the `starting` of the new session. (decided on the owner's behalf; the owner may overturn it)
 - **A crash between the record of a submit and the removal of its kept row can give a second record (0055/FR-007, 0055/SC-008) (2026-12-14).** A crash after the record of a submit that removed the item, and before the removal of its row, gives a second record for the same answer (cut off), although 0055/FR-007 says to record each result once and 0055/SC-008 says exactly one entry. Reason: the item may be gone, so nothing proves that the first record was the only one, and a possible second record beats a missing one (0063 OD-9). (decided on the owner's behalf; the owner may overturn it)
 
+## Change 0111: Faults of the Linux desktop app in daily use
+
+### Intent
+
+A run of the app on a Linux desktop showed three faults. A click on a system notification opens the agent, but the window stays behind the others, and the question of the agent leaves Needs you although nobody has seen it. Attach opens a file dialog that is not the one of the desktop. And a language that the person chose but did not save is lost without a word. This change repairs them.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Notification click | A click on the body of a system notification that names an agent. |
+| Portal | The service of a Linux desktop that shows its own file dialog for an app (XDG Desktop Portal). |
+
+### Requirements
+
+- **0111/FR-001:** WHERE the app runs on Linux, WHEN the person clicks on a system notification that names an existing agent, THE SYSTEM SHALL open that agent and bring the window of the app to the front, also from the minimized state, with the permission that the desktop gives for this click. IF the desktop gives none or refuses it, THEN THE SYSTEM SHALL still open the agent and ask for the attention of the person as the desktop offers it.
+- **0111/FR-002:** WHERE the app runs on Linux with a portal that offers a file dialog, WHEN the person activates Attach, THE SYSTEM SHALL show the file dialog of the portal. IF no such portal answers within 2 seconds at the start of the app, THEN THE SYSTEM SHALL show the file dialog that it shows today. The programs that the app starts SHALL NOT take over this choice.
+- **0111/FR-003:** WHILE the chosen agent language is not the saved one, THE SYSTEM SHALL say beside Save that the choice is not saved.
+
+This change modified: 0008/FR-004, 0003/FR-009, and 0022/PB-2. The final text of 0008/FR-004 is under Change 0008, that of 0003/FR-009 in the [Agent panel](../agent-panel/SPEC.md), and that of 0022/PB-2 in [Idle sleep](../idle-sleep/SPEC.md).
+
+### Preserved behaviors
+
+- **0111/PB-1:** An agent that the person opens in a window with the focus leaves Needs you at once (0008/FR-004).
+- **0111/PB-2:** Which events notify stays as it is (0003/FR-006). Outside a notification click, a notification is read as before (0003/FR-009).
+- **0111/PB-3:** Attach takes the same files with the same rules (0090/FR-010).
+- **0111/PB-4:** The agent language changes only at Save (0099/FR-003).
+- **0111/PB-5:** On Windows and macOS the way in which notifications are sent, what a click does with the window, and the file dialogs stay as they are. Only the item in Needs you follows the changed 0008/FR-004.
+
+### User experience
+
+- 0111/FR-003: the text "Not saved yet." stands before Save while the choice differs, and screen readers read it when it comes.
+
+### Success criteria
+
+- **0111/SC-001:** On a KDE Plasma desktop with Wayland, a notification click brings the window in front of another window that has the focus, and opens the right agent (5 of 5), and from the minimized state (1 of 1).
+- **0111/SC-002:** With a desktop that refuses the front, the agent is open, and its item stays in Needs you until the window gets the focus (1 of 1).
+- **0111/SC-003:** Attach opens the dialog of the desktop on KDE Plasma (1 of 1) and on the supported Ubuntu versions (1 of 1 each), and the dialog of today on a system without a portal (1 of 1). A chosen file is attached in each case. An editor that the app starts has the same portal setting as when the person starts it (1 of 1).
+- **0111/SC-004:** The text of FR-003 shows after each choice that differs from the saved one, and goes at Save and at a return to the saved choice (3 of 3).
+
+### Edge cases
+
+- Another agent is opened before the window gets the focus: the item of the first agent stays.
+- The agent of the notification was deleted: nothing opens, as today.
+- The notification service restarts while a notification shows: a click on it does nothing, and the item stays.
+- The app gets the setting for the file dialog from the person: it stays as the person set it.
+- Two notifications show, and the person clicks on the older one: its agent opens.
+
+### Assumptions
+
+- **0111/A1:** On GNOME the permission of a click goes only to the program that sent the notification. So on Linux the app sends its notifications itself.
+- **0111/A2:** GNOME was not in the hands-on run. SC-001 is checked there when a desktop with GNOME is at hand; the report says so when it was not.
+- **0111/A3:** Nobody has tried whether a click brings the window to the front on Windows and macOS. When it does not, the item now stays until the person comes to the window.
+
+### Out of scope
+
+- Files that the person drops on the window on Linux (0090/FR-010 says what happens).
+- Settings other than the agent language.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -279,5 +339,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0031-window-regions - 2026-12-03 - folded in as modified and removed requirements only; its own requirements are in the [Agent panel](../agent-panel/SPEC.md)
 - 0055-answer-from-needs-you - 2026-12-16
 - 0074-ceo-office-control - 2026-12-18
+- 0111-linux-hands-on-faults - 2026-12-27 - modified 0008/FR-004, and, in other capabilities, 0003/FR-009 and 0022/PB-2
 - 0093-question-on-screen - 2026-12-22 - modified 0008/FR-002 and 0055/A7; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
