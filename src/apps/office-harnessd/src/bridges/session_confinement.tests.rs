@@ -93,10 +93,10 @@ fn only_a_probe_that_timed_out_or_failed_unexpectedly_runs_again() {
 
 #[test]
 fn a_start_without_the_shim_keeps_its_reason() {
-    assert_eq!(
-        protection_of(LaunchOutcome::NotHidden(NotHiddenReason::Windows), Some(1)),
-        (Protection::NotHidden(NotHiddenReason::Windows), None)
-    );
+    let (protection, late_status) =
+        protection_of(LaunchOutcome::NotHidden(NotHiddenReason::Windows), Some(1));
+    assert_eq!(protection, Protection::NotHidden(NotHiddenReason::Windows));
+    assert!(late_status.is_none());
 }
 
 #[test]

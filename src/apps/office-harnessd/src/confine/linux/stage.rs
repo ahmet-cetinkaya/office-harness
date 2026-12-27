@@ -119,11 +119,15 @@ fn spawn_first_process(
 }
 
 /// The fault that a test asks for in `hooks/confine-fault`: the name of a
-/// cause, or `hang`, which waits past the server's wait for the status.
+/// cause, or `hang`, which waits past the server's wait for the status. A
+/// first word `slow` waits past it too and then does what the rest says.
 #[cfg(feature = "confine-fault")]
 fn fault_for_tests(arguments: &ShimArguments) -> Result<(), Cause> {
     const FAULT_FILE: &str = "hooks/confine-fault";
     const HANG: &str = "hang";
+    const SLOW: &str = "slow";
+    // The server waits 5 seconds, counted from a moment after this start.
+    const SLOW_TIME: std::time::Duration = std::time::Duration::from_secs(10);
     // Far past the server's wait for the status, so that a test on a loaded
     // machine still finds the shim in the session.
     const HANG_TIME: std::time::Duration = std::time::Duration::from_secs(30);
@@ -132,6 +136,10 @@ fn fault_for_tests(arguments: &ShimArguments) -> Result<(), Cause> {
         return Ok(());
     };
     let fault = fault.trim();
+    if let Some(rest) = fault.strip_prefix(SLOW) {
+        std::thread::sleep(SLOW_TIME);
+        return Cause::from_name(rest.trim()).map_or(Ok(()), Err);
+    }
     if fault == HANG {
         std::thread::sleep(HANG_TIME);
         return Err(Cause::Unexpected);
