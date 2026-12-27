@@ -17,28 +17,36 @@ const ACTIONS_OUTSIDE_A_DIALOG: [&str; 3] = ["send", "stop", "interrupt"];
 /// Selection marks that a CLI also draws before the person's own text.
 const PROMPT_MARKS: [char; 2] = ['>', '›'];
 
+/// The mark that `claude` draws at the first column before the person's own
+/// text, unsent and sent. It indents the same mark in its dialogs.
+const PROMPT_MARK_AT_FIRST_COLUMN: char = '❯';
+
 /// The rows of a live dialog among the bottom rows, top first, without their
 /// frame and the spaces around them (0093 Terms, "question line"). They are
 /// narrower than the words of 0012: text that only names a question, and a
 /// question that got its answer, are not among them.
 #[must_use]
 pub fn question_lines(screen: &ScreenView) -> Vec<String> {
-    let rows: Vec<&str> = screen
-        .bottom_rows(QUESTION_ROWS)
-        .into_iter()
-        .map(without_frame)
-        .collect();
+    let framed_rows = screen.bottom_rows(QUESTION_ROWS);
+    let rows: Vec<&str> = framed_rows.iter().copied().map(without_frame).collect();
     let numbers: Vec<u32> = rows.iter().copied().filter_map(choice_number).collect();
-    let is_question = |row: &&str| {
-        offers_answers(row) || (is_marked_choice(row, &numbers) && !row.starts_with(PROMPT_MARKS))
+    let is_question = |framed_row: &&str| {
+        let row = without_frame(framed_row);
+        offers_answers(row)
+            || (is_marked_choice(row, &numbers) && !may_be_text_of_the_person(framed_row))
     };
-    if !rows.iter().any(is_question) {
+    if !framed_rows.iter().any(is_question) {
         return Vec::new();
     }
     rows.into_iter()
         .filter(|row| offers_answers(row) || is_marked_choice(row, &numbers))
         .map(str::to_owned)
         .collect()
+}
+
+fn may_be_text_of_the_person(framed_row: &str) -> bool {
+    framed_row.starts_with(PROMPT_MARK_AT_FIRST_COLUMN)
+        || without_frame(framed_row).starts_with(PROMPT_MARKS)
 }
 
 fn without_frame(row: &str) -> &str {
