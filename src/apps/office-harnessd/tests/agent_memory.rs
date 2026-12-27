@@ -498,3 +498,47 @@ async fn ninety_five_of_a_hundred_searches_are_answered_within_a_second() {
     assert!(times[94] < Duration::from_secs(1), "{:?}", times[94]);
     fixture.office.serving.stop().await;
 }
+
+/// 0101/FR-007: a removal waits for the person in the own team too, stands in
+/// the record, and tells nothing about an entry outside the reach.
+#[tokio::test]
+async fn an_agent_asks_for_a_removal_and_removes_nothing() {
+    let mut fixture = Fixture::open().await;
+    let id = added(&fixture.lea, "Port").await;
+    let outside = seed(
+        &fixture.database(),
+        ("team", &fixture.ops),
+        &["Other".to_owned()],
+        "x",
+    )
+    .remove(0);
+    let max = &fixture.max.caller;
+    let removal = |id: &str| json!({"entry_id": id, "version": 1, "reason": "It moved."});
+
+    let answer = call(max, "memory.propose_removal", &removal(&id)).await;
+    assert_eq!(
+        answer["result"],
+        json!({"id": id, "version": 1, "status": "waits_for_person"})
+    );
+    let again = call(max, "memory.propose_removal", &removal(&id)).await;
+    let waits = "a removal of this entry waits for the person already";
+    assert_eq!(error_text(&again), ("refused", waits));
+    let unknown = without_id(call(max, "memory.propose_removal", &removal(UNKNOWN_ID)).await);
+    assert_eq!(error_text(&unknown), ("refused", UNKNOWN));
+    let other = call(max, "memory.propose_removal", &removal(&outside)).await;
+    assert_eq!(without_id(other), unknown);
+
+    let read = call(max, "memory.get", &json!({"entry_id": id})).await;
+    assert_eq!(read["result"]["entry"]["state"], "active");
+    assert_eq!(read["result"]["own_proposals"], json!([]));
+    let actions = actions_of(&mut fixture.client, &fixture.max.id).await;
+    let recorded = kind_entries(&actions, "memory_removal_propose");
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0]["detail"], "team Web: Port");
+    let entry = ok(&mut fixture.client, "memory.entry", json!({"entry_id": id})).await;
+    let part = entry["parts"].as_array().expect("parts")[1].clone();
+    assert_eq!(part["action"], "removal");
+    assert_eq!(part["reason"], "It moved.");
+    assert_eq!(part["title"], "Port");
+    fixture.office.serving.stop().await;
+}

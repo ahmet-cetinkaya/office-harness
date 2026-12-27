@@ -100,7 +100,11 @@ impl ReadEntries {
         }
         entry.content = self.replaced(&entry.content);
         let mut own_proposals = self.store.proposals(id)?;
-        own_proposals.retain(|proposal| proposal.author.is_agent(agent_id));
+        // The answer has the fields of a change (0100/PB-7), so a removal is
+        // not in it.
+        own_proposals.retain(|proposal| {
+            proposal.author.is_agent(agent_id) && proposal.removal_reason.is_none()
+        });
         for proposal in &mut own_proposals {
             proposal.content = self.replaced(&proposal.content);
         }

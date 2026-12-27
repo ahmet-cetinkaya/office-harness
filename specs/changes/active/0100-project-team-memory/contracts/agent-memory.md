@@ -31,6 +31,7 @@ The error code is `refused`; a clash with a newer state is `conflict`. Each refu
 | The entry is not active | `the entry is not active` |
 | 200 active entries, 20 waiting proposals of the agent, 200 waiting proposals of the scope, 10 replaces of the entry by agents in 24 hours | names the cap |
 | The rate limit | the text of 0007, with "memory writes" and the value |
+| A removal of the entry waits already (0101) | `a removal of this entry waits for the person already` |
 | A hold | the text of 0007 for a hold |
 | The person deletes the scope at the moment | `the person decides about deleting this team` / `project` |
 | `memory.` and any other word | `only the person does this` |

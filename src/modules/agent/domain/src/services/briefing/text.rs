@@ -308,6 +308,11 @@ fn memory_requests(facts: &BriefingFacts) -> Vec<RequestPart> {
                 .to_owned(),
             example: None,
         },
+        RequestPart {
+            line: "- memory.propose_removal: asks the person to remove an entry, with the \"version\" and a \"reason\"."
+                .to_owned(),
+            example: None,
+        },
     ]
 }
 

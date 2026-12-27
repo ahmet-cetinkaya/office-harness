@@ -191,6 +191,7 @@ office-harnessd agent-call memory.search '{"query":"port test"}'
 office-harnessd agent-call memory.get '{"entry_id":"<entry id>"}'
 office-harnessd agent-call memory.add '{"title":"The test server uses port 4100","text":"Port 4000 is taken by the preview.","kind":"fact","source":"docs/testing.md"}'
 office-harnessd agent-call memory.replace '{"entry_id":"<entry id>","version":2,"title":"The test server uses port 4200","text":"It moved from 4100.","kind":"fact"}'
+office-harnessd agent-call memory.propose_removal '{"entry_id":"<entry id>","version":3,"reason":"The test server is gone."}'
 ```
 
 `memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. An empty query gives the newest entries. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
@@ -208,6 +209,8 @@ Who reads and writes what:
 The office reads the place of the agent from the tree at each request. Without `scope`, an add goes to the team, or to the project for an agent without a team. A CEO names it: `{"team_id":"<team id>"}` or `{"project_id":"<project id>"}`. An entry, a team, or a project outside the reach gets the same answer as one that does not exist.
 
 `memory.replace` names the `version` that the agent read. If the entry changed since then, the answer is `conflict` with the current version. The office keeps the earlier versions. A replace of a pinned entry, and of an entry whose current version you wrote or approved, waits for you. An entry that waits is found by no search; the agent that proposed it still reads it with `memory.get`.
+
+No agent removes an entry. `memory.propose_removal` asks you to do it, with a reason of 1 to 300 characters on one line, also for an entry of the own team. The entry stays active until you approve, and is archived then. One removal of an entry can wait at a time.
 
 The answer of a refused write names the rule and its value: a title of 1 to 120 characters on one line, a text of 1 to 2,000, a source of at most 300, no control or invisible characters, one active entry for each title in a team or a project, at most 200 active entries there, at most 20 waiting proposals of one agent and 200 of one team or project, and at most 10 replaces of one entry by agents in 24 hours. The limit `memory writes by one agent` (default 20 per 60 seconds) counts each write that the office keeps. A hold refuses every memory request. Each kept write adds one entry to the action record, with the title and without the text. The record keeps at most 20 refusals of one agent in 60 seconds. A write makes no notification and types nothing into a terminal.
 

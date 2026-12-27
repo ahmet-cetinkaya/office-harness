@@ -49,7 +49,7 @@ fn row(title: &str, text: &str) -> MemoryBackupRow {
             last_read_at: None,
             pinned_at: None,
         },
-        changes: Vec::new(),
+        proposals: Vec::new(),
     }
 }
 
@@ -114,25 +114,26 @@ fn an_outdated_change_stays_outdated_and_a_current_one_current() {
         entry_id: stored.entry.id,
         base_version,
         content: stored.entry.content.clone(),
+        removal_reason: None,
         author: stored.entry.author.clone(),
         made_at: Timestamp::from_unix_millis(2),
         is_rejected: false,
     };
     let changes = vec![change(7), change(3)];
-    stored.changes = changes;
+    stored.proposals = changes;
 
     let rows = imported(&file_of(&[stored]));
 
     assert_eq!(rows[0].entry.version, 1);
     let bases: Vec<u32> = rows[0]
-        .changes
+        .proposals
         .iter()
         .map(|change| change.base_version)
         .collect();
     assert_eq!(bases, [1, 0]);
     assert!(
         rows[0]
-            .changes
+            .proposals
             .iter()
             .all(|change| change.entry_id == rows[0].entry.id)
     );
@@ -185,4 +186,40 @@ fn an_author_whose_whole_name_is_a_secret_keeps_a_name() {
 
     assert_eq!(document.memory_entries[0].author.name, "[secret]");
     check(&document).expect("the office takes its own file");
+}
+
+/// 0101/FR-007: the reason keeps its limit and loses its secret, and the
+/// removal stays apart from the changes.
+#[test]
+fn a_waiting_removal_comes_back_with_its_reason() {
+    let mut stored = row("Port", "text");
+    stored.proposals.push(Proposal {
+        id: MemoryId::generate(),
+        entry_id: stored.entry.id,
+        base_version: stored.entry.version,
+        content: stored.entry.content.clone(),
+        removal_reason: Some(format!(
+            "{VALUE}{}",
+            "r".repeat(REASON_MAX_CHARS - VALUE.len())
+        )),
+        author: stored.entry.author.clone(),
+        made_at: Timestamp::from_unix_millis(2),
+        is_rejected: false,
+    });
+
+    let document = file_of(&[stored]);
+
+    check(&document).expect("the office takes its own file");
+    assert_eq!(document.memory_entries[0].changes, Vec::new());
+    let back = imported(&document).remove(0);
+    let removal = &back.proposals[0];
+    assert_eq!(removal.base_version, back.entry.version);
+    let reason = removal.removal_reason.as_deref().expect("reason");
+    assert!(reason.starts_with("[secret]rrr"), "{reason}");
+    assert!(reason.chars().count() <= REASON_MAX_CHARS);
+
+    let mut archived = document;
+    archived.memory_entries[0].state = MemoryState::Archived;
+    let refusal = check(&archived).expect_err("only an active entry has one");
+    assert_eq!(refusal.field(), "removal");
 }

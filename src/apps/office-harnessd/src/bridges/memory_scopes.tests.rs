@@ -3,12 +3,14 @@
 use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
-use memory_application::services::MemoryLock;
+use kernel::NoRedaction;
+use memory_application::services::{MemoryLock, PersonView};
 use memory_infrastructure::persistence::MemoryRepository;
 
 use super::*;
 use crate::bootstrap::{migrate_all, open_log, prepare_folders};
 use crate::config::Config;
+use crate::server::EventHub;
 
 const LEFT_OVER: &str = "INSERT INTO memory_entries (id, scope_kind, scope_id, state, version, \
      title, title_key, text, kind, author_kind, author_name, has_person_word, changed_at, \
@@ -31,11 +33,14 @@ fn left_after_sweep(damage: &str) -> usize {
         AgentPlaces::new(),
     )));
     let store = Arc::new(MemoryRepository::new(connection.handle()));
+    let log = open_log(&config).expect("log");
+    let view = PersonView::new(store.clone(), MemoryLock::default(), Arc::new(NoRedaction));
     let scopes = MemoryScopes::new(
         DeleteScopes::new(store, MemoryLock::default()),
         Arc::new(tree),
         Arc::new(ProjectRepository::new(connection)),
-        open_log(&config).expect("log"),
+        MemoryNews::new(Arc::new(view), EventHub::new(), log.clone()),
+        log,
     );
     scopes.sweep();
     scopes

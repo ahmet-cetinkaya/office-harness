@@ -19,7 +19,7 @@ An item of the list: `item_id`, `entry_id`, `proposal_id` or null, `item_kind` (
 
 ## Changing
 
-Each request that changes an entry names `version`, the one that the window shows; another current version answers `conflict` and changes nothing. A broken rule answers `invalid` with `field` in the error data. Each request that worked answers `entry_id`, `version`, and `state` of the entry after it; after `memory.delete` only `entry_id`. After a `conflict` the window reads `memory.entry` again.
+Each request that changes an entry names `version`, the one that the window shows; another current version answers `conflict` and changes nothing. A broken rule of a field answers `invalid`, with `field`, `rule`, and `message` in the list `fields` of the error, as every form of the office does; a title in use counts as a rule of `title`, and a reached cap names no field. A change that the state of the entry does not allow any more, and a decision on a proposal that another decision settled, answer `conflict`; an entry, a proposal, or a scope that is gone answers `not_found`. Each request that worked answers `entry_id`, `version`, and `state` of the entry after it; after `memory.delete` only `entry_id`. After a `conflict` the window reads `memory.entry` again.
 
 | Request | Fields |
 |---|---|

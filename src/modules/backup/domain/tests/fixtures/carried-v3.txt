@@ -51,11 +51,13 @@ column memory_entries.source
 column memory_entries.state
 column memory_entries.text
 column memory_entries.title
+column memory_proposals.action
 column memory_proposals.author_kind
 column memory_proposals.author_name
 column memory_proposals.base_version
 column memory_proposals.kind
 column memory_proposals.made_at
+column memory_proposals.reason
 column memory_proposals.source
 column memory_proposals.text
 column memory_proposals.title

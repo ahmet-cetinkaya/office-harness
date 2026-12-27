@@ -209,3 +209,34 @@ async fn a_value_that_becomes_a_secret_leaves_every_kept_text() {
     }
     fixture.office.serving.stop().await;
 }
+
+/// 0101/FR-007: the reason of a removal is a text of an agent like the others.
+#[tokio::test]
+async fn the_reason_of_a_removal_holds_no_value() {
+    const LATER_VALUE: &str = "Later-Value-0101";
+    let mut fixture = fixture().await;
+    assert_eq!(save(&mut fixture.client, NAME, VALUE).await["ok"], true);
+    let id = fixture.add("Port", "team").await;
+    let removal = json!({"entry_id": id, "version": 1,
+                         "reason": format!("{VALUE} and {LATER_VALUE}")});
+    let answer = call(&fixture.caller, "memory.propose_removal", &removal).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    let reason_of = |entry: Value| entry["parts"][1]["reason"].clone();
+    let entry = json!({"entry_id": id});
+
+    let shown = ok(&mut fixture.client, "memory.entry", entry.clone()).await;
+    let expected = format!("{PLACEHOLDER} and {LATER_VALUE}");
+    assert_eq!(reason_of(shown), expected);
+
+    let saved = save(&mut fixture.client, "LATER_KEY", LATER_VALUE).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    let shown = ok(&mut fixture.client, "memory.entry", entry).await;
+    let expected = format!("{PLACEHOLDER} and [secret LATER_KEY]");
+    assert_eq!(reason_of(shown), expected);
+    let stored: String = fixture
+        .database()
+        .query_row("SELECT reason FROM memory_proposals", [], |row| row.get(0))
+        .expect("reason");
+    assert_eq!(stored, expected);
+    fixture.office.serving.stop().await;
+}

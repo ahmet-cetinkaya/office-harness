@@ -398,7 +398,11 @@ async fn answer_request(
             return Ok(());
         }
         Some(request) if MemoryGateway::accepts(&request.kind) => {
-            let memory = MemoryGateway::new(Arc::clone(&state.memory.scopes));
+            let memory = MemoryGateway::new(
+                state.memory.clone(),
+                Arc::clone(&state.board_journal),
+                state.log.clone(),
+            );
             spawn_answer(
                 responses.clone(),
                 async move { memory.handle(request).await },

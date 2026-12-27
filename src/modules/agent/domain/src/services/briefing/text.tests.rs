@@ -326,6 +326,7 @@ fn the_parts_that_are_never_cut_fit_at_the_longest_names() {
             "memory.get",
             "memory.add",
             "memory.replace",
+            "memory.propose_removal",
         ] {
             assert!(briefing.text.contains(request), "{request}");
         }

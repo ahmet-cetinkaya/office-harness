@@ -2,4 +2,4 @@
 
 mod memory_store;
 
-pub use memory_store::MemoryStore;
+pub use memory_store::{EntryStep, MemoryStore};

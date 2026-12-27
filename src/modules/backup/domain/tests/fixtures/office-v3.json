@@ -444,7 +444,8 @@
           },
           "made_at": 1700000003000
         }
-      ]
+      ],
+      "removal": null
     },
     {
       "scope": {
@@ -462,7 +463,16 @@
       "has_person_word": true,
       "changed_at": 1700000004000,
       "pinned_at": 1700000005000,
-      "changes": []
+      "changes": [],
+      "removal": {
+        "base": "current",
+        "reason": "The rule moved to the handbook.",
+        "author": {
+          "kind": "agent",
+          "name": "Bo"
+        },
+        "made_at": 1700000009000
+      }
     },
     {
       "scope": {
@@ -480,7 +490,8 @@
       "has_person_word": false,
       "changed_at": 1700000006000,
       "pinned_at": null,
-      "changes": []
+      "changes": [],
+      "removal": null
     },
     {
       "scope": {
@@ -498,7 +509,8 @@
       "has_person_word": false,
       "changed_at": 1700000007000,
       "pinned_at": null,
-      "changes": []
+      "changes": [],
+      "removal": null
     },
     {
       "scope": {
@@ -516,7 +528,8 @@
       "has_person_word": true,
       "changed_at": 1700000008000,
       "pinned_at": null,
-      "changes": []
+      "changes": [],
+      "removal": null
     }
   ]
 }

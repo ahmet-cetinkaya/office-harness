@@ -2,11 +2,19 @@
 
 use std::sync::Arc;
 
+use agent_application::common::interfaces::Clock;
+use backup_domain::nameless_text;
+use jiff::tz::TimeZone;
+use kernel::Timestamp;
+use memory_domain::Scope;
+use memory_presentation::{ExportFacts, StorageFailure, is_export, is_person_change, is_undo};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
-use crate::bridges::{DeleteTarget, MemoryScopes};
+use super::agent_memory::record_detail;
+use crate::bootstrap::{MemoryServices, ServerLog};
+use crate::bridges::{BoardJournal, DeleteTarget, SystemClock};
 
 const REQUEST_PREFIX: &str = "memory.";
 const QUESTION_OPEN: &str = "memory.delete_question.open";
@@ -16,13 +24,19 @@ const QUESTION_CLOSE: &str = "memory.delete_question.close";
 /// the requests of agents go through `agent_memory` (0100).
 #[derive(Clone)]
 pub struct MemoryGateway {
-    scopes: Arc<MemoryScopes>,
+    memory: MemoryServices,
+    journal: Arc<BoardJournal>,
+    log: ServerLog,
 }
 
 impl MemoryGateway {
     #[must_use]
-    pub fn new(scopes: Arc<MemoryScopes>) -> Self {
-        Self { scopes }
+    pub fn new(memory: MemoryServices, journal: Arc<BoardJournal>, log: ServerLog) -> Self {
+        Self {
+            memory,
+            journal,
+            log,
+        }
     }
 
     #[must_use]
@@ -45,11 +59,87 @@ impl MemoryGateway {
         let answered = match request.kind.as_str() {
             QUESTION_OPEN => self.open_question(request),
             QUESTION_CLOSE => self.close_question(request),
-            _ => Err((ErrorCode::NotFound, "unknown memory request".to_owned())),
+            kind if is_person_change(kind) || is_undo(kind) => return self.change(request),
+            kind if is_export(kind) => return self.export(request),
+            _ => return self.answer_person(request),
         };
         match answered {
             Ok(result) => Response::success(request.id, result),
             Err((code, message)) => Response::failure(request.id, code, message),
+        }
+    }
+
+    fn answer_person(&self, request: &Request) -> Response {
+        let handled = self.memory.person_handlers.handle(request);
+        self.report(handled.storage_failure.as_ref());
+        if let Some(scope) = &handled.changed {
+            self.memory.news.changed(scope);
+        }
+        handled.response
+    }
+
+    /// Runs a change of the person and records it. The gate of the secrets is
+    /// held to the end of the record, as for a write of an agent (0100/D4).
+    fn change(&self, request: &Request) -> Response {
+        let memory = &self.memory;
+        let held = memory.texts.hold();
+        let redactor = &**memory.texts.redactor();
+        let now = Clock::now(&SystemClock);
+        let handled = if is_undo(&request.kind) {
+            memory.undo_handlers.handle(request, redactor, now)
+        } else {
+            let scope_exists = |scope: &Scope| self.scope_name(scope).is_some();
+            memory
+                .change_handlers
+                .handle(request, redactor, &scope_exists, now)
+        };
+        if let Some(kept) = &handled.kept {
+            let name = self.scope_name(&kept.scope).unwrap_or_default();
+            let detail = record_detail(&kept.scope, &name, &kept.title);
+            self.journal.memory_changed_by_person(kept.action, &detail);
+        }
+        drop(held);
+        self.report(handled.storage_failure.as_ref());
+        if let Some(kept) = &handled.kept {
+            memory.news.changed(&kept.scope);
+        }
+        handled.response
+    }
+
+    /// The files of an export, which the window writes (0101 D5). The gate is
+    /// held as for the export of the office, so a store that opened since the
+    /// start gives its values first.
+    fn export(&self, request: &Request) -> Response {
+        let held = self.memory.texts.hold();
+        let without_secrets = |text: &str| nameless_text(held.replaced(text));
+        let zone = TimeZone::system();
+        let day_of = |time: Timestamp| day_in(&zone, time);
+        let facts = ExportFacts {
+            now: Clock::now(&SystemClock),
+            day_of: &day_of,
+            without_secrets: &without_secrets,
+        };
+        let handled =
+            self.memory
+                .person_handlers
+                .export(request, |scope| self.scope_name(scope), &facts);
+        drop(held);
+        self.report(handled.storage_failure.as_ref());
+        handled.response
+    }
+
+    /// `None` also when the office cannot be read; the log says why.
+    fn scope_name(&self, scope: &Scope) -> Option<String> {
+        self.memory.reach.scope_name(scope).unwrap_or_else(|error| {
+            self.log
+                .error(&format!("the name of a memory cannot be read: {error}"));
+            None
+        })
+    }
+
+    fn report(&self, failure: Option<&StorageFailure>) {
+        if let Some(failure) = failure.filter(|failure| failure.is_disk_failure) {
+            self.memory.alerts.report_disk_failure(&failure.message);
         }
     }
 
@@ -61,10 +151,12 @@ impl MemoryGateway {
             (ErrorCode::Invalid, message.to_owned())
         })?;
         let scopes = self
+            .memory
             .scopes
             .scopes_of(&target)
             .map_err(|error| (ErrorCode::Internal, error))?;
         let question = self
+            .memory
             .scopes
             .deletes()
             .ask(scopes)
@@ -83,7 +175,16 @@ impl MemoryGateway {
             .and_then(Value::as_str)
             .and_then(|id| id.parse().ok())
             .ok_or_else(|| (ErrorCode::Invalid, "question_id is not valid".to_owned()))?;
-        self.scopes.deletes().end_question(id);
+        self.memory.scopes.deletes().end_question(id);
         Ok(json!({}))
     }
+}
+
+/// The day of a time where the person is, as "2026-12-27".
+fn day_in(zone: &TimeZone, time: Timestamp) -> String {
+    jiff::Timestamp::from_millisecond(time.as_unix_millis())
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned(zone.clone())
+        .date()
+        .to_string()
 }

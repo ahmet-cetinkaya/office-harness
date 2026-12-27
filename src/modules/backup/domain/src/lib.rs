@@ -24,12 +24,13 @@ pub use format::{
 pub use links::Link;
 pub use placeholders::{
     SECRET_NAME_MAX_CHARS, count_nameless, is_named_placeholder, is_secret_name, make_nameless,
+    nameless_text,
 };
 pub use records::{
     ARCHIVED_BY_PERSON, Agent, AgentRole, Archive, Card, CardColumn, Counts, Hold, HoldSetter,
     Maker, MemoryAuthor, MemoryAuthorKind, MemoryBase, MemoryChange, MemoryEntry, MemoryKind,
-    MemoryScope, MemoryState, NewTemp, OfficeDocument, Project, Repeat, RepeatKind, Schedule,
-    Settings, Target, Task, TaskSession, Team, Template, TemplateKind, UnixMillis,
+    MemoryRemoval, MemoryScope, MemoryState, NewTemp, OfficeDocument, Project, Repeat, RepeatKind,
+    Schedule, Settings, Target, Task, TaskSession, Team, Template, TemplateKind, UnixMillis,
 };
 pub use refusal::Refusal;
 

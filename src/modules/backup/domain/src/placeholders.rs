@@ -64,6 +64,13 @@ fn make_text_nameless(text: &mut String) -> usize {
     spans.len()
 }
 
+/// The text with every named placeholder replaced by `[secret]`.
+#[must_use]
+pub fn nameless_text(mut text: String) -> String {
+    make_text_nameless(&mut text);
+    text
+}
+
 /// Makes every string of the document nameless and returns the number of
 /// placeholders replaced.
 ///

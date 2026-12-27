@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::common::interfaces::MemoryStore;
+use memory_application::common::interfaces::{EntryStep, MemoryStore};
 use memory_domain::{
-    Author, AuthorKind, EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal, Scope, title_key,
+    Author, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews, title_key,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 
 use super::entry_rows::{
-    SELECT_ENTRY, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_proposal, read_scope,
-    read_version,
+    SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, SELECT_VERSION_OF_ENTRY,
+    read_entry, read_listed, read_proposal, read_scope, read_version, read_version_of_entry,
+    read_writer,
 };
-use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
+use super::entry_steps::{apply_step, copy_current_version, replace_version};
 use super::replaced_values::replace_values;
+use super::scope_rows::{move_every_revision, move_revision, read_news, write_seen};
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
@@ -105,10 +108,21 @@ impl MemoryStore for MemoryRepository {
 
     fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError> {
         let query = format!(
-            "{SELECT_PROPOSAL} WHERE entry_id = ?1 AND action = 'change' \
-             ORDER BY made_at DESC, rowid DESC"
+            "{SELECT_PROPOSAL} WHERE entry_id = ?1 \
+             ORDER BY made_at DESC, place DESC"
         );
         self.list(&query, [entry_id.to_string()], read_proposal)
+    }
+
+    fn proposal(&self, id: MemoryId) -> Result<Option<Proposal>, MemoryApplicationError> {
+        self.connection()
+            .query_row(
+                &format!("{SELECT_PROPOSAL} WHERE id = ?1"),
+                [id.to_string()],
+                read_proposal,
+            )
+            .optional()
+            .map_err(|error| storage_failure(&error))
     }
 
     fn active_titled(
@@ -204,68 +218,80 @@ impl MemoryStore for MemoryRepository {
     }
 
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError> {
-        let id = id.to_string();
         self.write(|transaction| {
             let change_number = next_change_number(transaction, &version.author)?;
-            let content = &version.content;
-            let changed = transaction.execute(
-                "UPDATE memory_entries SET version = ?2, title = ?3, title_key = ?4, text = ?5, \
-                 kind = ?6, source = ?7, author_kind = ?8, author_id = ?9, author_name = ?10, \
-                 has_person_word = ?11, changed_at = ?12, \
-                 change_number = MAX(change_number, ?13) WHERE id = ?1",
-                params![
-                    id,
-                    version.number,
-                    content.title,
-                    title_key(&content.title),
-                    content.text,
-                    content.kind.as_str(),
-                    content.source,
-                    version.author.kind.as_str(),
-                    version.author.agent_id,
-                    version.author.name,
-                    version.has_person_word,
-                    version.written_at.as_unix_millis(),
-                    change_number,
-                ],
-            )?;
-            expect_one(changed)?;
-            copy_current_version(transaction, &id)?;
-            trim_versions(transaction, &id)
+            replace_version(transaction, &id.to_string(), version, change_number)
         })
     }
 
-    fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError> {
+    fn propose(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError> {
         self.write(|transaction| {
             let change_number = next_change_number(transaction, &proposal.author)?;
-            insert_change(transaction, proposal, change_number)
+            insert_proposal(transaction, proposal, change_number)
         })
     }
 
-    fn set_state(
+    fn versions_written_since(
         &self,
-        id: MemoryId,
-        state: EntryState,
-        at: Timestamp,
-    ) -> Result<(), MemoryApplicationError> {
-        let id = id.to_string();
+        scope: &Scope,
+        agent_id: &str,
+        since: Timestamp,
+    ) -> Result<HashMap<MemoryId, Vec<EntryVersion>>, MemoryApplicationError> {
+        let query = format!(
+            "{SELECT_VERSION_OF_ENTRY} WHERE entry_id IN \
+             (SELECT version.entry_id FROM memory_versions AS version \
+             JOIN memory_entries AS entry ON entry.id = version.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
+             AND version.author_id = ?3 AND version.written_at >= ?4)"
+        );
+        let found = self.list(
+            &query,
+            params![
+                scope.kind.as_str(),
+                scope.id,
+                agent_id,
+                since.as_unix_millis()
+            ],
+            read_version_of_entry,
+        )?;
+        let mut versions: HashMap<MemoryId, Vec<EntryVersion>> = HashMap::new();
+        for (entry_id, version) in found {
+            versions.entry(entry_id).or_default().push(version);
+        }
+        Ok(versions)
+    }
+
+    fn writers(&self, scope: &Scope) -> Result<Vec<Author>, MemoryApplicationError> {
+        // SQLite takes the other columns from the row with the latest time.
+        self.list(
+            "SELECT written.author_kind, written.author_id, written.author_name, \
+             MAX(written.written_at) FROM ( \
+             SELECT version.author_kind, version.author_id, version.author_name, \
+             version.written_at, version.entry_id FROM memory_versions AS version \
+             UNION ALL \
+             SELECT author_kind, author_id, author_name, made_at, entry_id \
+             FROM memory_proposals) AS written \
+             JOIN memory_entries AS entry ON entry.id = written.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
+             AND written.author_id IS NOT NULL GROUP BY written.author_id \
+             ORDER BY written.author_name COLLATE NOCASE, written.author_id",
+            params![scope.kind.as_str(), scope.id],
+            read_writer,
+        )
+    }
+
+    fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError> {
         self.write(|transaction| {
-            let changed = transaction.execute(
-                "UPDATE memory_entries SET state = ?2, state_changed_at = ?3 WHERE id = ?1",
-                params![id, state.as_str(), at.as_unix_millis()],
-            )?;
-            expect_one(changed)?;
-            match state {
-                EntryState::Archived => trim_archived(transaction, &id),
-                EntryState::Rejected => trim_rejected(transaction, &id),
-                EntryState::Active | EntryState::Proposed => Ok(()),
-            }
+            steps
+                .iter()
+                .try_for_each(|step| apply_step(transaction, step))
         })
     }
 
     fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError> {
         self.list(
-            "SELECT DISTINCT scope_kind, scope_id FROM memory_entries",
+            "SELECT scope_kind, scope_id FROM memory_entries \
+             UNION SELECT scope_kind, scope_id FROM memory_scopes",
             [],
             read_scope,
         )
@@ -284,6 +310,10 @@ impl MemoryStore for MemoryRepository {
                 "DELETE FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2",
                 params![scope.kind.as_str(), scope.id],
             )?;
+            transaction.execute(
+                "DELETE FROM memory_scopes WHERE scope_kind = ?1 AND scope_id = ?2",
+                params![scope.kind.as_str(), scope.id],
+            )?;
             Ok(())
         })
     }
@@ -292,19 +322,38 @@ impl MemoryStore for MemoryRepository {
         &self,
         replace: &dyn Fn(&str) -> String,
     ) -> Result<usize, MemoryApplicationError> {
-        self.write(|transaction| replace_values(transaction, replace))
+        self.write(|transaction| {
+            let changed = replace_values(transaction, replace)?;
+            if changed > 0 {
+                move_every_revision(transaction)?;
+            }
+            Ok(changed)
+        })
     }
 
-    fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
-        self.write(|transaction| {
-            let entry_id: String = transaction.query_row(
-                "UPDATE memory_proposals SET state = 'rejected', state_changed_at = ?2 \
-                 WHERE id = ?1 RETURNING entry_id",
-                params![id.to_string(), at.as_unix_millis()],
-                |row| row.get(0),
-            )?;
-            trim_rejected(transaction, &entry_id)
-        })
+    fn listed_entries(&self, scope: &Scope) -> Result<Vec<ListedEntry>, MemoryApplicationError> {
+        let query = format!("{SELECT_LISTED} WHERE scope_kind = ?1 AND scope_id = ?2");
+        self.list(&query, params![scope.kind.as_str(), scope.id], read_listed)
+    }
+
+    fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError> {
+        let query = format!(
+            "{SELECT_PROPOSAL} WHERE entry_id IN \
+             (SELECT id FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2)"
+        );
+        self.list(
+            &query,
+            params![scope.kind.as_str(), scope.id],
+            read_proposal,
+        )
+    }
+
+    fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError> {
+        read_news(&self.connection(), scope).map_err(|error| storage_failure(&error))
+    }
+
+    fn mark_seen(&self, scope: &Scope, change: i64) -> Result<(), MemoryApplicationError> {
+        write_seen(&self.connection(), scope, change).map_err(|error| storage_failure(&error))
     }
 }
 
@@ -345,30 +394,37 @@ pub(super) fn insert_entry(
             change_number,
         ],
     )?;
-    copy_current_version(transaction, &entry.id.to_string())
+    let id = entry.id.to_string();
+    copy_current_version(transaction, &id)?;
+    move_revision(transaction, &id)
 }
 
-/// Adds a proposed change that waits for the person.
-pub(super) fn insert_change(
+/// Adds a proposal that waits for the person. A removal keeps no words.
+pub(super) fn insert_proposal(
     transaction: &Transaction<'_>,
     proposal: &Proposal,
     change_number: i64,
 ) -> rusqlite::Result<()> {
-    let content = &proposal.content;
+    let (action, content) = match proposal.removal_reason {
+        Some(_) => ("removal", None),
+        None => ("change", Some(&proposal.content)),
+    };
     transaction.execute(
         "INSERT INTO memory_proposals (id, entry_id, action, base_version, title, text, \
          kind, source, reason, author_kind, author_id, author_name, made_at, state, \
          state_changed_at, change_number) \
-         VALUES (?1, ?2, 'change', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11, \
-         'waiting', ?11, ?12)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, \
+         'waiting', ?13, ?14)",
         params![
             proposal.id.to_string(),
             proposal.entry_id.to_string(),
+            action,
             proposal.base_version,
-            content.title,
-            content.text,
-            content.kind.as_str(),
-            content.source,
+            content.map(|content| &content.title),
+            content.map(|content| &content.text),
+            content.map(|content| content.kind.as_str()),
+            content.and_then(|content| content.source.as_ref()),
+            proposal.removal_reason,
             proposal.author.kind.as_str(),
             proposal.author.agent_id,
             proposal.author.name,
@@ -376,24 +432,12 @@ pub(super) fn insert_change(
             change_number,
         ],
     )?;
-    Ok(())
-}
-
-/// Keeps the current words of the entry as the version with its number.
-fn copy_current_version(transaction: &Transaction<'_>, entry_id: &str) -> rusqlite::Result<()> {
-    transaction.execute(
-        "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind, \
-         author_id, author_name, has_person_word, written_at) \
-         SELECT id, version, title, text, kind, source, author_kind, author_id, author_name, \
-         has_person_word, changed_at FROM memory_entries WHERE id = ?1",
-        [entry_id],
-    )?;
-    Ok(())
+    move_revision(transaction, &proposal.entry_id.to_string())
 }
 
 /// Counts a write of an agent.
 fn next_change_number(transaction: &Transaction<'_>, author: &Author) -> rusqlite::Result<i64> {
-    if author.kind == AuthorKind::Person {
+    if author.is_person() {
         return Ok(NOT_COUNTED);
     }
     transaction.query_row(
@@ -402,14 +446,6 @@ fn next_change_number(transaction: &Transaction<'_>, author: &Author) -> rusqlit
         [],
         |row| row.get(0),
     )
-}
-
-fn expect_one(changed: usize) -> rusqlite::Result<()> {
-    if changed == 1 {
-        Ok(())
-    } else {
-        Err(rusqlite::Error::StatementChangedRows(changed))
-    }
 }
 
 pub(super) fn storage_failure(error: &rusqlite::Error) -> MemoryApplicationError {
