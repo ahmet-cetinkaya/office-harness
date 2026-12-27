@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
 //! The rules of 0100/FR-006 and the caps of FR-007 on a real database file.
 
 use std::path::Path;
@@ -327,7 +329,7 @@ fn an_entry_keeps_its_50_newest_versions_and_the_latest_word_of_the_person() {
         .expect("replaced");
     // An undo can bring an entry back to agents; here the store is told so.
     memory.execute("UPDATE memory_entries SET has_person_word = 0");
-    for number in 0..KEPT_VERSION_CAP + 1 {
+    for number in 0..=KEPT_VERSION_CAP {
         let days = i64::try_from(number).expect("number") + 1;
         let text = number.to_string();
         memory

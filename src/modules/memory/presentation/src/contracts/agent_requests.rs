@@ -128,8 +128,8 @@ fn scope(fields: &FieldMap) -> Result<Option<ScopeChoice>, String> {
 }
 
 fn named_scope(named: &FieldMap) -> Option<Scope> {
-    let mut names = named.iter();
-    let (name, Value::String(id)) = names.next()? else {
+    let mut fields = named.iter();
+    let (name, Value::String(id)) = fields.next()? else {
         return None;
     };
     let kind = match name.as_str() {
@@ -137,7 +137,7 @@ fn named_scope(named: &FieldMap) -> Option<Scope> {
         "project_id" => ScopeKind::Project,
         _ => return None,
     };
-    names.next().is_none().then(|| Scope {
+    fields.next().is_none().then(|| Scope {
         kind,
         id: id.clone(),
     })

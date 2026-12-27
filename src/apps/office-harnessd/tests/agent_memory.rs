@@ -387,20 +387,22 @@ async fn two_replaces_of_one_version_keep_one_and_the_earlier_words() {
     fixture.office.serving.stop().await;
 }
 
-/// SC-006: each refusal names its reason, is recorded, and changes nothing.
-#[tokio::test]
-async fn each_broken_rule_is_named_and_recorded_and_changes_nothing() {
-    let mut fixture = Fixture::open().await;
-    fixture
-        .client
-        .set_setting("limit_memory_writes_per_agent", "100")
-        .await;
-    let (web, max_id) = (fixture.web.clone(), fixture.max.id.clone());
-    let database = fixture.database();
+/// Entries at the limits of their rules.
+struct EntriesAtLimits {
+    /// In version 2.
+    port: String,
+    /// Replaced 10 times by agents.
+    busy: String,
+    archived: String,
+}
+
+/// Makes them with the requests of `max`, who then has 20 waiting proposals.
+async fn entries_at_limits(fixture: &Fixture) -> EntriesAtLimits {
     let port = added(&fixture.max, "Port").await;
     let busy = added(&fixture.max, "Busy").await;
     let archived = added(&fixture.max, "Old").await;
-    database
+    fixture
+        .database()
         .execute(
             "UPDATE memory_entries SET state = 'archived' WHERE id = ?1",
             [&archived],
@@ -423,6 +425,28 @@ async fn each_broken_rule_is_named_and_recorded_and_changes_nothing() {
         let answer = call(&fixture.max.caller, "memory.add", &fields).await;
         assert_eq!(answer["ok"], true, "{answer}");
     }
+    EntriesAtLimits {
+        port,
+        busy,
+        archived,
+    }
+}
+
+/// SC-006: each refusal names its reason, is recorded, and changes nothing.
+#[tokio::test]
+async fn each_broken_rule_is_named_and_recorded_and_changes_nothing() {
+    let mut fixture = Fixture::open().await;
+    fixture
+        .client
+        .set_setting("limit_memory_writes_per_agent", "100")
+        .await;
+    let (web, max_id) = (fixture.web.clone(), fixture.max.id.clone());
+    let database = fixture.database();
+    let EntriesAtLimits {
+        port,
+        busy,
+        archived,
+    } = entries_at_limits(&fixture).await;
 
     let team = json!("team");
     let with = |field: &str, value: Value| {
@@ -592,7 +616,7 @@ async fn fifty_requests_of_three_agents_change_no_file_and_queue_no_update() {
         let waiting = ok(&mut fixture.client, "directive.waiting.list", fields).await;
         assert_eq!(waiting["entries"], json!([]), "{waiting}");
         let actions = actions_of(&mut fixture.client, &agent.id).await;
-        assert!(kind_entries(&actions, "briefing_update_given").is_empty());
+        assert_eq!(kind_entries(&actions, "briefing_update_given").len(), 0);
     }
     fixture.office.serving.stop().await;
 }

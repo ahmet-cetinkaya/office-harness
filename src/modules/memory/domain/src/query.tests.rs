@@ -21,7 +21,7 @@ fn content(title: &str, text: &str) -> Content {
 #[test]
 fn each_shared_case_matches_as_it_says() {
     let cases: Vec<Value> = serde_json::from_str(CASES).expect("cases");
-    assert!(!cases.is_empty());
+    assert_ne!(cases, Vec::<Value>::new());
     for case in cases {
         let word = |field: &str| case[field].as_str().expect(field).to_owned();
         let query = Query::parse(&word("query")).expect("query");
