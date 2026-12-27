@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
 //! What keeps a write out while a project or a team goes (0100/FR-007).
 
 use std::collections::HashSet;
