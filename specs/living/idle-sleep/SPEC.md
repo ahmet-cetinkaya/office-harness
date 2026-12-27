@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0018-idle-sleep](../../changes/archive/0018-idle-sleep/SPEC.md)
 - [0022-waiting-item-sleep](../../changes/archive/0022-waiting-item-sleep/SPEC.md)
 - [0059-wake-on-directive](../../changes/archive/0059-wake-on-directive/SPEC.md)
+- [0112-sleep-after-ended-question](../../changes/archive/0112-sleep-after-ended-question/SPEC.md)
 - [0088-ceo-always-awake](../../changes/archive/0088-ceo-always-awake/SPEC.md), folded in as the modified 0018/FR-002, 0018/FR-003, and 0018/FR-004 only; its own requirements are in [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 
 ## How to read this file
@@ -24,7 +25,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0018/FR-002 | 0022, 0024, 0055, 0088, 0093 | Change 0018, Requirements |
+| 0018/FR-002 | 0022, 0024, 0055, 0088, 0093, 0112 | Change 0018, Requirements |
 | 0018/FR-003 | 0088 | Change 0018, Requirements |
 | 0018/FR-004 | 0025, 0059, 0088 | Change 0018, Requirements |
 | 0018/FR-005 | 0059, 0097 | Change 0018, Requirements |
@@ -33,6 +34,8 @@ Modified requirements:
 | 0018 Terms, Idle and Idle since | 0022 | Change 0022, Terms |
 | 0018/SC-009 | removed by 0059 | Change 0018, Success criteria |
 | 0022/PB-2 | 0111 | Change 0022, Preserved behaviors |
+| 0022 Terms, Waiting item | 0112 | Change 0022, Terms |
+| 0022 Key entities, Item | 0112 | Change 0022, Key entities |
 | 0022/A10 | 0050 | Change 0022, Notes from Deviations |
 | 0059/FR-001, 0059/FR-004, 0059/SC-008 | 0097 | Change 0059 |
 
@@ -67,7 +70,7 @@ With 20 to 30 agents, many of them wait for input for hours. Each idle CLI, and 
 ### Requirements
 
 - **0018/FR-001** (US1): THE SYSTEM SHALL let the person turn idle sleep on and off in the office settings, with idle sleep off by default and an idle time of 30 minutes when the person first turns it on; SHALL accept an idle time only as a whole number of minutes from 5 to 1440, and refuse any other value with that rule and keep the previous value; SHALL keep the setting in the background server across server and machine restarts; and SHALL apply each change at once, without a restart.
-- **0018/FR-002** (US1): WHILE idle sleep is on, THE SYSTEM SHALL begin to put an agent to sleep within 60 seconds of the first moment at which the agent shows `waiting for input`, the idle time has passed since its idle-since moment, and none of these blocking conditions holds: (a) the agent does not show `waiting for input`; (b) it has an item in Needs you that is not a plain waiting item, that is, an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, a kept leftover, or a permission ask (0024), an item that holds a report for the person, or a waiting item whose agent's screen shows an open question under the question check of 0012/FR-002; (c) a hold covers it (0007/FR-004); (d) a directive, a report, or an answer waits in its queue (0012, 0015, 0055); (e) pending office text or unsent person text waits at its input line (0012); (f) one of its children runs; (g) the agent's session is exact and a permission ask is open, or a screen ask is open (0093/FR-001), also when the agent has no item (0024/FR-017); (h) the agent is a CEO whose keep-awake switch is on (0088/FR-001). The idle-since moment is the latest of the agent's last prompted change to `waiting for input`, the last person input that reached its terminal, and the last time the person turned idle sleep on or changed the idle time; an unprompted change does not move it. THE SYSTEM SHALL check all eight conditions again right before it ends the CLI, and SHALL NOT end it when one of them holds. (modified by 0022, 0024, 0055, 0088, 0093)
+- **0018/FR-002** (US1): WHILE idle sleep is on, THE SYSTEM SHALL begin to put an agent to sleep within 60 seconds of the first moment at which the agent shows `waiting for input`, the idle time has passed since its idle-since moment, and none of these blocking conditions holds: (a) the agent does not show `waiting for input`; (b) it has an item in Needs you that is not a plain waiting item, that is, an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, or a kept leftover, an item whose latest event is a permission ask (0024), an item that holds a report for the person, or a waiting item whose agent's screen shows an open question under the question check of 0012/FR-002; (c) a hold covers it (0007/FR-004); (d) a directive, a report, or an answer waits in its queue (0012, 0015, 0055); (e) pending office text or unsent person text waits at its input line (0012); (f) one of its children runs; (g) the agent's session is exact and a permission ask is open, or a screen ask is open (0093/FR-001), also when the agent has no item (0024/FR-017); (h) the agent is a CEO whose keep-awake switch is on (0088/FR-001). The idle-since moment is the latest of the agent's last prompted change to `waiting for input`, the last person input that reached its terminal, and the last time the person turned idle sleep on or changed the idle time; an unprompted change does not move it. THE SYSTEM SHALL check all eight conditions again right before it ends the CLI, and SHALL NOT end it when one of them holds. (modified by 0022, 0024, 0055, 0088, 0093, 0112)
 - **0018/FR-003** (US1): WHEN the system puts an agent to sleep, THE SYSTEM SHALL end the agent's CLI as the person's stop does (0001 A3), SHALL show the agent as `asleep` once the CLI has ended, SHALL keep the last session as the session that a wake continues, SHALL keep the recent output of that session with the lines that the CLI printed while it ended, SHALL add one action record entry for the sleep, and no separate stop entry, with the office as actor and the reason "idle for N minutes", or, for a sleep that an agent asked for (0088/FR-007), with that agent as actor and the reason "put to sleep by <agent name>", and SHALL NOT notify the person or add a Needs you item for the sleep or for the end of the CLI that the sleep caused. (modified by 0088)
 - **0018/FR-004** (US1, US2): WHILE an agent is asleep, THE SYSTEM SHALL keep it `asleep` across server and machine restarts and after idle sleep is turned off, until the person wakes it, a run of a schedule wakes it (0025/FR-010), a directive or a report wakes it (0059/FR-001), its CEO or team lead wakes it (0088/FR-008), the office wakes a kept-awake CEO (0088/FR-002), the person or an agent-made action stops it (it then shows `stopped`), deletes it, starts a new task on it (0001/FR-024), or continues one of its sessions (0001/FR-025), or an agent-made action starts it as 0002/FR-008 allows for an agent that is not running; and SHALL NOT list it in "Resume interrupted" (0013/FR-001). (modified by 0025, 0059, 0088)
 - **0018/FR-005** (US4): WHILE an agent is going to sleep or asleep, THE SYSTEM SHALL accept a directive to it and a report to it as 0059/FR-001 and 0059/FR-002 say, SHALL answer the sender that the receiver is asleep and is being woken, with the place of the entry in the queue, and SHALL record the directive or the report, and each refusal at sending, as 0002/FR-011 and 0015/FR-009 require; IF the agent's CLI cannot continue its last session for another reason than a moved session (0097/FR-004), THEN THE SYSTEM SHALL refuse the directive or the report with the reason that the receiver is asleep and its session cannot be continued (0059/FR-001); and WHEN a directive or a report still waits in the queue of an agent that is going to sleep, THE SYSTEM SHALL keep it in its place instead of withdrawing it, SHALL wake the agent once it is asleep (0059/FR-002), and SHALL record a withdrawal of it, when 0059/FR-004 or 0012/FR-005 withdraws it, as 0012/FR-005 requires. (modified by 0059, 0097)
@@ -157,7 +160,7 @@ Terms that this change defines. The other terms are as in 0001, 0003, 0007, 0008
 | Unprompted change | A change of an agent's status from `waiting for input` to `working`, or from `working` back to `waiting for input`, when no wait end occurred since the agent last changed to `waiting for input` in its current session. A redraw of a hint line is one example. A change to `working` is unprompted at first; when that stretch of `working` passes the work bound, the stretch is a wait end (4), and the return to `waiting for input` is prompted. |
 | Prompted change | A change of status between `working` and `waiting for input` that is not unprompted. The first change to `waiting for input` in a session is always prompted, because the start of the session is a wait end. |
 | Wait | The time from an agent's prompted change to `waiting for input` until its next wait end. Unprompted changes stay inside the same wait. |
-| Waiting item | An item in Needs you that recorded only changes to `waiting for input` since it was added and that holds no report for the person. |
+| Waiting item | An item in Needs you whose events since it was added are only waits for input and permission asks, whose latest event is a wait for input, and that holds no report for the person. A wait for input is a change to `waiting for input`, or the event that an item gets when its screen ask ended and the agent still waits (0093/FR-002). (modified by 0112) |
 | Plain waiting item | A waiting item for which the question check finds no open question on the agent's screen at a check of 0018/FR-002. |
 
 Modified terms of 0018 (final text):
@@ -170,7 +173,7 @@ Modified terms of 0018 (final text):
 | Entity | Represents | Key attributes | Identity and relationships |
 |---|---|---|---|
 | Wait | The time from a prompted change to `waiting for input` until the next wait end. | agent, start time, whether a wait end has occurred, start of the current stretch of `working` | At most one open wait per agent. It ends at a wait end. It is not shown and lives only while the session runs; a server stop is a wait end. |
-| Item (extends 0008) | One agent that waits for the person. | adds: whether it recorded any event other than a change to `waiting for input` | As in 0008: at most one per agent, kept by the background server. Whether it is a waiting item follows from this attribute and its report; whether a waiting item is plain follows from the question check at each sleep check. |
+| Item (extends 0008) | One agent that waits for the person. | adds: whether it recorded any event other than a wait for input or a permission ask | As in 0008: at most one per agent, kept by the background server. Whether it is a waiting item follows from this attribute, its latest event, and its report; whether a waiting item is plain follows from the question check at each sleep check. |
 
 ### Success criteria
 
@@ -341,6 +344,40 @@ This change modified: 0018/FR-004, 0018/FR-005, 0018/FR-008 (final text under Ch
 - **In production, an answer to an asleep agent whose wake ends `on hold` is withdrawn with "the agent started a new session" (FR-001, 0055/FR-003) (2026-12-16).** Every wake that ends `on hold` has started a new session first (the fallback of 0013/FR-004), so the session change of 0055/FR-001 withdraws the waiting answer before the hold is the reason. The reason "the wake ended on hold" is reached only through a wake of the person whose session does not change. Reason: found in review of the code; both reasons withdraw the answer once and show "answer not delivered", so the person loses nothing. (decided on the owner's behalf; the owner may overturn it)
 - **The fallback after a refused continue, with the person joined, is a wake of the office without `continue_only` (FR-001, FR-004) (2026-12-16).** When the continue of a wake on directive is refused (the session cannot be continued any more) and the person joined the wake or a person entry waits, the fallback of 0013/FR-004 is a normal wake with the office as actor (recorded as a wake, with the sender's detail kept), not a call of the resume handler's fallback step, because that step needs a status `exited` or `failed` and a refused session id, and the agent is still `asleep`. Reason: the wake still starts one new session at most, as the person's wake does, and the refusal stays the one wake entry with the sender as actor. (decided on the owner's behalf; the owner may overturn it)
 
+## Change 0112: Sleep after a question that has ended
+
+### Intent
+
+An agent asks for permission on its screen, the person answers, and the agent waits again. It should then go to sleep like any idle agent. When the server pauses for about a second at the moment in which the question leaves the screen, it sees no work after the answer. The item in Needs you then stays, and because it once recorded a permission ask, it keeps the agent awake until the person opens the agent or dismisses the item. This change lets the agent sleep.
+
+This change modified 0018/FR-002, the 0022 term Waiting item, and the 0022 key entity Item. Their final text is under the change that owns each.
+
+### Preserved behaviors
+
+- **0112/PB-1:** An item whose latest event is `asks permission` keeps its agent awake (0024/FR-017), and so does an open permission ask or screen ask without an item (0018/FR-002 g).
+- **0112/PB-2:** A waiting item keeps the agent awake while the screen shows an open question under the question check, or cannot be read (0018/FR-002 b, 0022/FR-002).
+- **0112/PB-3:** An item that recorded a bell, a failure, an exit, a hold, or a kept leftover, or that holds a report, keeps the agent awake, also when a permission ask came and ended after it (0022/PB-1).
+- **0112/PB-4:** The item stays in Needs you when the agent goes to sleep, with its wait time and its latest event (0022/FR-001).
+- **0112/PB-5:** A temporary agent with an item in Needs you is not ended because it is idle (0020/FR-004).
+
+### Success criteria
+
+- **0112/SC-001:** Of 10 agents whose question left the screen, and whose end the office saw later than the quiet period after their last output, 10 go to sleep in the time of 0018/SC-002, and 10 of 10 items are still in Needs you.
+- **0112/SC-002:** Of 10 agents whose question still shows, 0 go to sleep in 3 times the idle time.
+- **0112/SC-003:** For each other cause in PB-3, an item with that cause, then a permission ask, then its end keeps the agent awake.
+
+### Edge cases
+
+- A second question comes after the first one ended: its ask is the latest event, so the agent stays awake until this one ends too.
+- The question leaves the bottom lines without an answer, for example behind new output: the ask is over by 0093/FR-002. The agent sleeps only when the question check finds no open question on its screen, and the item stays for the person.
+- The item was stored by an earlier version after its ask had ended: it keeps the agent awake as before, until it leaves.
+
+### Out of scope
+
+- An exact session whose turn stops while its permission ask is open: its item stays at `asks permission` and keeps the agent awake, as before.
+- What the office takes as a question (0093), and when an ask ends.
+- The status that shows after an ask.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -352,4 +389,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0093-question-on-screen - 2026-12-22 - modified 0018/FR-002; its own requirements are in [A question on the screen](../screen-question/SPEC.md)
 - 0111-linux-hands-on-faults - 2026-12-27 - modified 0022/PB-2; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0097-project-folder - 2026-12-23 - modified 0018/FR-005, 0059/FR-001, 0059/FR-004, and 0059/SC-008; its own requirements are in [Organization view](../organization-view/SPEC.md)
+- 0112-sleep-after-ended-question - 2026-12-27
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
