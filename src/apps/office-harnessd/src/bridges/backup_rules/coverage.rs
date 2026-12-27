@@ -7,11 +7,15 @@
 //! without saying what the backup does with it. The format snapshot takes its
 //! lines from `carried_lines`.
 
+use backup_domain::MEMORY_VERSION;
+
 /// What the backup does with one column, one setting key, or one entry of the
 /// data folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Coverage {
     Carried,
+    /// Only a file of this format version or a later one holds it.
+    CarriedSince(u32),
     NotCarried(&'static str),
 }
 
@@ -24,6 +28,7 @@ pub enum TableCoverage {
 }
 
 const CARRIED: Coverage = Coverage::Carried;
+const CARRIED_WITH_MEMORY: Coverage = Coverage::CarriedSince(MEMORY_VERSION);
 const NEW_IDENTITY: Coverage = Coverage::NotCarried("a new identity is made at import");
 const DERIVED: Coverage = Coverage::NotCarried("derived from a carried column at import");
 const RUNTIME_STATE: Coverage = Coverage::NotCarried("state of a running office");
@@ -31,8 +36,6 @@ const COUNTER: Coverage = Coverage::NotCarried("counter or history, restarted at
 const SETTING_KEY: Coverage = Coverage::NotCarried("carried by key, see the setting lines");
 const MIGRATION_LEDGER: TableCoverage = TableCoverage::NotCarried("migration ledger");
 const HISTORY: TableCoverage = TableCoverage::NotCarried("history");
-const MEMORY_NOT_YET: TableCoverage =
-    TableCoverage::NotCarried("the office file does not hold the memory yet (0100/FR-008)");
 const RUNTIME_TABLE: TableCoverage =
     TableCoverage::NotCarried("machine, session, temp, and upkeep state");
 const SECRET_TABLE: TableCoverage =
@@ -339,9 +342,55 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             "the attached files stay with this office; no row or file is exported",
         ),
     ),
-    ("memory_entries", MEMORY_NOT_YET),
+    (
+        "memory_entries",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("scope_kind", CARRIED_WITH_MEMORY),
+            ("scope_id", CARRIED_WITH_MEMORY),
+            ("state", CARRIED_WITH_MEMORY),
+            ("version", COUNTER),
+            ("title", CARRIED_WITH_MEMORY),
+            ("title_key", DERIVED),
+            ("text", CARRIED_WITH_MEMORY),
+            ("kind", CARRIED_WITH_MEMORY),
+            ("source", CARRIED_WITH_MEMORY),
+            ("author_kind", CARRIED_WITH_MEMORY),
+            ("author_id", NEW_IDENTITY),
+            ("author_name", CARRIED_WITH_MEMORY),
+            ("has_person_word", CARRIED_WITH_MEMORY),
+            ("changed_at", CARRIED_WITH_MEMORY),
+            // The entries stand in this order in the file.
+            ("state_changed_at", COUNTER),
+            ("last_read_at", COUNTER),
+            ("pinned_at", CARRIED_WITH_MEMORY),
+            ("added_change_number", COUNTER),
+            ("change_number", COUNTER),
+        ]),
+    ),
     ("memory_versions", HISTORY),
-    ("memory_proposals", MEMORY_NOT_YET),
+    (
+        "memory_proposals",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("entry_id", DERIVED),
+            // Agents propose no removal yet.
+            ("action", DERIVED),
+            ("base_version", CARRIED_WITH_MEMORY),
+            ("title", CARRIED_WITH_MEMORY),
+            ("text", CARRIED_WITH_MEMORY),
+            ("kind", CARRIED_WITH_MEMORY),
+            ("source", CARRIED_WITH_MEMORY),
+            ("reason", DERIVED),
+            ("author_kind", CARRIED_WITH_MEMORY),
+            ("author_id", NEW_IDENTITY),
+            ("author_name", CARRIED_WITH_MEMORY),
+            ("made_at", CARRIED_WITH_MEMORY),
+            ("state", DERIVED),
+            ("state_changed_at", COUNTER),
+            ("change_number", COUNTER),
+        ]),
+    ),
     (
         "memory_counters",
         TableCoverage::NotCarried("a counter, restarted at import"),
@@ -467,21 +516,27 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
     ("worktrees", OFFICE_FILE),
 ];
 
-/// The carried part of the manifest as sorted lines: `column <table>.<column>`
-/// and `setting <key>`. The snapshot of a format version holds these lines.
+/// The part of the manifest that a file of `version` carries, as sorted lines:
+/// `column <table>.<column>` and `setting <key>`. The snapshot of a format
+/// version holds these lines.
 #[must_use]
-pub fn carried_lines() -> Vec<String> {
+pub fn carried_lines(version: u32) -> Vec<String> {
+    let is_carried = |coverage: Coverage| match coverage {
+        Coverage::Carried => true,
+        Coverage::CarriedSince(first) => version >= first,
+        Coverage::NotCarried(_) => false,
+    };
     let columns = TABLES.iter().flat_map(|(table, coverage)| match coverage {
         TableCoverage::Columns(columns) => columns
             .iter()
-            .filter(|(_, column_coverage)| *column_coverage == Coverage::Carried)
+            .filter(|(_, coverage)| is_carried(*coverage))
             .map(|(column, _)| format!("column {table}.{column}"))
             .collect(),
         TableCoverage::NotCarried(_) => Vec::new(),
     });
     let settings = SETTINGS
         .iter()
-        .filter(|(_, coverage)| *coverage == Coverage::Carried)
+        .filter(|(_, coverage)| is_carried(*coverage))
         .map(|(key, _)| format!("setting {key}"));
     let mut lines: Vec<String> = columns.chain(settings).collect();
     lines.sort();

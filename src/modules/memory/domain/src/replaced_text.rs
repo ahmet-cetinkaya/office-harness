@@ -4,10 +4,12 @@
 //! placeholder can be longer than the value, and it can make two titles
 //! equal, so these texts are brought back into the rules (0100/D10).
 
-use crate::{Content, SOURCE_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS};
+use crate::invisible_characters::without_invisible_characters;
+use crate::{Content, SOURCE_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS, title_key};
 
 const PLACEHOLDER_START: &str = "[secret ";
 const PLACEHOLDER_END: char = ']';
+const FIRST_NUMBER: usize = 2;
 
 /// The content with each text replaced and cut to its limit.
 #[must_use]
@@ -23,19 +25,31 @@ pub fn replaced_content(content: &Content, replace: &dyn Fn(&str) -> String) -> 
     }
 }
 
-/// The title with a number at its end, within the limit of a title.
+/// The title itself, or with the first number at its end that makes it free.
+/// `is_taken` gets the key of a title.
 #[must_use]
-pub fn numbered_title(title: &str, number: usize) -> String {
+pub fn free_title(title: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    let numbered = (FIRST_NUMBER..).map(|number| numbered_title(title, number));
+    std::iter::once(title.to_owned())
+        .chain(numbered)
+        .find(|candidate| !is_taken(&title_key(candidate)))
+        .unwrap_or_else(|| title.to_owned())
+}
+
+/// The title with a number at its end, within the limit of a title.
+fn numbered_title(title: &str, number: usize) -> String {
     let suffix = format!(" {number}");
     let room = TITLE_MAX_CHARS.saturating_sub(suffix.chars().count());
     cut_to(title, room) + &suffix
 }
 
 /// Cuts the end of a text that is too long, before a placeholder and never
-/// inside one.
-fn cut_to(text: &str, max: usize) -> String {
+/// inside one. A joiner that lost its letter to a placeholder or to the cut
+/// goes too, because an import refuses it.
+#[must_use]
+pub fn cut_to(text: &str, max: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(max) else {
-        return text.to_owned();
+        return without_invisible_characters(text);
     };
     let kept = &text[..end];
     let kept = match kept.rfind(PLACEHOLDER_START) {
@@ -48,7 +62,7 @@ fn cut_to(text: &str, max: usize) -> String {
             })
             .map_or(kept, |start| &text[..start]),
     };
-    kept.trim_end().to_owned()
+    without_invisible_characters(kept.trim_end())
 }
 
 #[cfg(test)]

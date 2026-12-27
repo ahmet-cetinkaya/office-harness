@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::test_support::{FIXTURE, NOW_MS, TEAM_WITHOUT_LEAD_FIXTURE, sample};
+use crate::test_support::{FIXTURE, MEMORY_FIXTURE, NOW_MS, TEAM_WITHOUT_LEAD_FIXTURE, sample};
 use crate::{AgentRole, HoldSetter, Link, Maker, RepeatKind, Target, codec, structural_checks};
 
 #[test]
@@ -129,4 +129,56 @@ fn the_old_version_refuses_a_team_without_a_lead() {
     let refusal = codec::read(text.as_bytes()).expect_err("refused");
 
     assert_eq!(refusal.field(), "lead");
+}
+
+#[test]
+fn a_file_with_a_memory_reads_and_is_byte_stable() {
+    let document = codec::read(MEMORY_FIXTURE.as_bytes()).expect("the file reads");
+
+    structural_checks::check(&document, NOW_MS).expect("a valid file");
+    assert_eq!(document.version, 3);
+    assert_eq!(document.memory_entries.len(), 5);
+    assert_eq!(codec::write(&document).expect("written"), MEMORY_FIXTURE);
+}
+
+#[test]
+fn an_older_version_refuses_a_memory_and_its_count() {
+    for version in [1, 2] {
+        let text = MEMORY_FIXTURE.replace("\"version\": 3,", &format!("\"version\": {version},"));
+        let refusal = codec::read(text.as_bytes()).expect_err("refused");
+        assert_eq!(refusal.field(), "memory_entries");
+
+        let counted = FIXTURE
+            .replace("\"version\": 1,", &format!("\"version\": {version},"))
+            .replace("\"counts\": {", "\"counts\": {\n    \"memory_entries\": 0,");
+        let refusal = codec::read(counted.as_bytes()).expect_err("refused");
+        assert_eq!(
+            (refusal.record(), refusal.field()),
+            ("counts", "memory_entries")
+        );
+    }
+}
+
+#[test]
+fn a_memory_entry_names_a_record_of_the_file_and_a_time_of_the_office() {
+    let entry = |change: &dyn Fn(&mut crate::MemoryEntry)| {
+        let mut document = codec::read(MEMORY_FIXTURE.as_bytes()).expect("the file reads");
+        change(&mut document.memory_entries[1]);
+        structural_checks::check(&document, NOW_MS).expect_err("refused")
+    };
+    let gone = entry(&|entry| entry.scope = crate::MemoryScope::Team("p1".to_owned()));
+    assert_eq!(
+        (gone.record(), gone.field()),
+        ("memory_entries[1]", "scope")
+    );
+    assert_eq!(
+        entry(&|entry| entry.pinned_at = Some(1)).field(),
+        "pinned_at"
+    );
+    assert_eq!(
+        entry(&|entry| entry.changed_at = i64::MAX).field(),
+        "changed_at"
+    );
+    let named = entry(&|entry| entry.text = "[secret API_KEY]".to_owned());
+    assert_eq!(named.field(), "text");
 }

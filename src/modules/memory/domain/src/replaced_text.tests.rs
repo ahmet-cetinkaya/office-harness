@@ -49,3 +49,30 @@ fn a_full_title_takes_a_number_within_its_limit() {
     assert!(numbered.ends_with("t 12"));
     assert_eq!(numbered_title("Port", 2), "Port 2");
 }
+
+#[test]
+fn a_joiner_that_lost_its_letter_to_a_placeholder_or_a_cut_goes_too() {
+    let letters = "\u{06A9}\u{200C}";
+    let content = Content {
+        title: format!("{letters}{VALUE}"),
+        text: format!("{letters}{VALUE}"),
+        kind: EntryKind::Fact,
+        source: None,
+    };
+    assert_eq!(
+        replaced_content(&content, &replace).title,
+        format!("\u{06A9}{PLACEHOLDER}")
+    );
+    let cut = cut_to(&letters.repeat(3), 4);
+    assert!(!crate::invisible_characters::holds_invisible_character(
+        &cut
+    ));
+}
+
+#[test]
+fn a_taken_title_gets_the_first_free_number() {
+    let taken = ["port", "port 2"];
+    let free = free_title("Port", |key| taken.contains(&key));
+    assert_eq!(free, "Port 3");
+    assert_eq!(free_title("Branch", |key| taken.contains(&key)), "Branch");
+}

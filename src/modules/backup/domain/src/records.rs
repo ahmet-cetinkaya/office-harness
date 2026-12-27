@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::format::{FORMAT_NAME, FORMAT_VERSION, TEAM_WITHOUT_LEAD_VERSION};
+use crate::format::{FORMAT_NAME, FORMAT_VERSION, MEMORY_VERSION, TEAM_WITHOUT_LEAD_VERSION};
 use crate::links::Link;
 
 /// Unix milliseconds, the stored form of every time column.
@@ -28,6 +28,9 @@ pub struct OfficeDocument {
     pub cards: Vec<Card>,
     pub tasks: Vec<Task>,
     pub task_sessions: Vec<TaskSession>,
+    /// Only a file of `MEMORY_VERSION` has this section.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub memory_entries: Vec<MemoryEntry>,
 }
 
 impl OfficeDocument {
@@ -47,12 +50,15 @@ impl OfficeDocument {
             cards: Vec::new(),
             tasks: Vec::new(),
             task_sessions: Vec::new(),
+            memory_entries: Vec::new(),
         }
     }
 
     /// Sets `version` to the oldest one that can carry the records.
     pub fn refresh_version(&mut self) {
-        self.version = if self.teams.iter().any(|team| team.lead.is_none()) {
+        self.version = if !self.memory_entries.is_empty() {
+            MEMORY_VERSION
+        } else if self.teams.iter().any(|team| team.lead.is_none()) {
             TEAM_WITHOUT_LEAD_VERSION
         } else {
             FORMAT_VERSION
@@ -76,6 +82,16 @@ pub struct Counts {
     pub cards: u64,
     pub tasks: u64,
     pub task_sessions: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub memory_entries: u64,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls it with a reference"
+)]
+const fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 impl Counts {
@@ -90,6 +106,7 @@ impl Counts {
             cards: document.cards.len() as u64,
             tasks: document.tasks.len() as u64,
             task_sessions: document.task_sessions.len() as u64,
+            memory_entries: document.memory_entries.len() as u64,
         }
     }
 }
@@ -401,4 +418,86 @@ pub struct TaskSession {
     pub started_at: UnixMillis,
     pub last_used_at: UnixMillis,
     pub last_text: Option<String>,
+}
+
+/// The project or the team of the file that an entry belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryScope {
+    Project(String),
+    Team(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryState {
+    Active,
+    Proposed,
+    Rejected,
+    Archived,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MemoryKind {
+    Fact,
+    Decision,
+    HowTo,
+    Warning,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryAuthorKind {
+    Person,
+    Agent,
+    Temp,
+}
+
+/// The author as it was at the write, by name only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryAuthor {
+    pub kind: MemoryAuthorKind,
+    pub name: String,
+}
+
+/// An entry of the memory in its current version (0100). Earlier versions are
+/// not in the file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryEntry {
+    pub scope: MemoryScope,
+    pub state: MemoryState,
+    pub title: String,
+    pub text: String,
+    pub kind: MemoryKind,
+    pub source: Option<String>,
+    pub author: MemoryAuthor,
+    /// The person wrote or approved this version.
+    pub has_person_word: bool,
+    pub changed_at: UnixMillis,
+    pub pinned_at: Option<UnixMillis>,
+    /// The changes that wait for the person.
+    pub changes: Vec<MemoryChange>,
+}
+
+/// Whether the entry is still in the version that the author of a change read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryBase {
+    Current,
+    Outdated,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryChange {
+    pub base: MemoryBase,
+    pub title: String,
+    pub text: String,
+    pub kind: MemoryKind,
+    pub source: Option<String>,
+    pub author: MemoryAuthor,
+    pub made_at: UnixMillis,
 }

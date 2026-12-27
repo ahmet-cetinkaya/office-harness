@@ -32,5 +32,5 @@ pub use entry_state::EntryState;
 pub use memory_id::MemoryId;
 pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
 pub use query::{QUERY_MAX_CHARS, Query};
-pub use replaced_text::{numbered_title, replaced_content};
+pub use replaced_text::{cut_to, free_title, replaced_content};
 pub use scope::{Scope, ScopeKind};

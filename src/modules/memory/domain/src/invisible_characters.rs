@@ -12,17 +12,31 @@ const KEYCAP: char = '\u{20E3}';
 #[must_use]
 pub fn holds_invisible_character(text: &str) -> bool {
     let characters: Vec<char> = text.chars().collect();
-    characters.iter().enumerate().any(|(index, &character)| {
-        let before = index.checked_sub(1).map(|before| characters[before]);
-        let after = characters.get(index + 1).copied();
-        if matches!(character, NON_JOINER | JOINER) {
-            return !(before.is_some_and(joins) && after.is_some_and(joins));
-        }
-        if is_variation_selector(character) {
-            return !before.is_some_and(|before| takes_selector(before, after));
-        }
-        is_format_char(character)
-    })
+    (0..characters.len()).any(|index| shows_nothing(&characters, index))
+}
+
+/// The text without the characters that show nothing.
+pub fn without_invisible_characters(text: &str) -> String {
+    let characters: Vec<char> = text.chars().collect();
+    characters
+        .iter()
+        .enumerate()
+        .filter(|&(index, _)| !shows_nothing(&characters, index))
+        .map(|(_, character)| character)
+        .collect()
+}
+
+fn shows_nothing(characters: &[char], index: usize) -> bool {
+    let character = characters[index];
+    let before = index.checked_sub(1).map(|before| characters[before]);
+    let after = characters.get(index + 1).copied();
+    if matches!(character, NON_JOINER | JOINER) {
+        return !(before.is_some_and(joins) && after.is_some_and(joins));
+    }
+    if is_variation_selector(character) {
+        return !before.is_some_and(|before| takes_selector(before, after));
+    }
+    is_format_char(character)
 }
 
 /// A letter or a mark of a script beyond Latin. A joiner stands after a mark

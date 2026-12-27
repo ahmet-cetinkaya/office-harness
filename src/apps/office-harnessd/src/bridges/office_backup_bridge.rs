@@ -8,15 +8,19 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_infrastructure::persistence::backup_store as agent_store;
 use audit_domain::{ActionEntry, ActionKind, ActionRecord, ActionResult};
 use audit_infrastructure::persistence::ActionRepository;
-use backup_application::{BackupError, OfficeRead, OfficeSnapshot, OfficeWriter, WriteOutcome};
+use backup_application::{
+    BackupError, MemorySummary, OfficeRead, OfficeSnapshot, OfficeWriter, WriteOutcome,
+};
 use backup_domain::{Counts, OfficeDocument};
 use board_infrastructure::persistence::backup_store as board_store;
 use hierarchy_application::HoldService;
 use hierarchy_infrastructure::persistence::backup_store as hierarchy_store;
 use kernel::{Actor, AgentId, Timestamp};
+use memory_infrastructure::persistence::backup_store as memory_store;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use schedule_infrastructure::persistence::backup_store as schedule_store;
 use template_infrastructure::persistence::backup_store as template_store;
@@ -28,6 +32,7 @@ use super::backup_mapping::agents::{
 };
 use super::backup_mapping::cards::export_cards;
 use super::backup_mapping::hierarchy::export_hierarchy;
+use super::backup_mapping::memory::export_memory;
 use super::backup_mapping::schedules::export_schedules;
 use super::backup_mapping::templates::export_templates;
 use super::office_backup_rules_bridge::{present_kinds, storage_error};
@@ -36,6 +41,8 @@ use super::office_import_plan::ImportPlan;
 /// The result text of a refused import; it holds no value of the file
 /// (FR-008).
 pub(super) const REFUSED_RESULT: &str = "refused";
+/// The most pinned titles that one entry of the action record names.
+const MAX_RECORDED_TITLES: usize = 20;
 
 /// What an import changed, for the clients that show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +72,9 @@ pub trait IdleTimeSink: Send + Sync {
 pub struct OfficeBackupBridge {
     connection: Arc<Mutex<Connection>>,
     holds: Arc<HoldService>,
+    /// Held while the memory is read or written, so that no text of it goes
+    /// out or comes in with a value that the office keeps secret (0100/D4).
+    texts: BriefingTextGate,
     idle_time: Arc<dyn IdleTimeSink>,
     publisher: Arc<dyn OfficeChangePublisher>,
 }
@@ -80,12 +90,14 @@ impl OfficeBackupBridge {
     pub fn new(
         connection: Arc<Mutex<Connection>>,
         holds: Arc<HoldService>,
+        texts: BriefingTextGate,
         idle_time: Arc<dyn IdleTimeSink>,
         publisher: Arc<dyn OfficeChangePublisher>,
     ) -> Self {
         Self {
             connection,
             holds,
+            texts,
             idle_time,
             publisher,
         }
@@ -149,8 +161,11 @@ impl OfficeBackupBridge {
 
 impl OfficeWriter for OfficeBackupBridge {
     fn write(&self, document: &OfficeDocument, now_ms: i64) -> Result<WriteOutcome, BackupError> {
-        let plan = ImportPlan::of(document, now_ms)?;
-        let committed = self.commit(&plan, now_ms)?;
+        let committed = {
+            let held = self.texts.hold();
+            let plan = ImportPlan::of(document, now_ms, held.redactor())?;
+            self.commit(&plan, now_ms)?
+        };
         let holds_in_force = self.after_commit(document, &committed);
         Ok(WriteOutcome {
             holds_in_force,
@@ -163,7 +178,8 @@ impl OfficeSnapshot for OfficeBackupBridge {
     /// Reads every store under one hold of the lock, so the file shows one
     /// moment (plan D4); the lock is released before the records are built.
     fn read(&self) -> Result<OfficeRead, BackupError> {
-        let (agents, hierarchy, templates, schedules, cards) = {
+        let held = self.texts.hold();
+        let (agents, hierarchy, templates, schedules, cards, memory) = {
             let connection = self.locked();
             let rows = (
                 agent_store::read(&connection).map_err(storage_error)?,
@@ -171,6 +187,7 @@ impl OfficeSnapshot for OfficeBackupBridge {
                 template_store::read(&connection).map_err(storage_error)?,
                 schedule_store::read(&connection).map_err(storage_error)?,
                 board_store::read(&connection).map_err(storage_error)?,
+                memory_store::read(&connection).map_err(storage_error)?,
             );
             backup_failpoints::pause_export_read();
             rows
@@ -187,6 +204,7 @@ impl OfficeSnapshot for OfficeBackupBridge {
         document.templates = export_templates(&templates);
         document.schedules = export_schedules(&schedules, &refs);
         document.cards = export_cards(&cards, &refs);
+        document.memory_entries = export_memory(&memory, &refs, held.redactor());
         document.tasks = tasks;
         document.task_sessions = task_sessions;
         document.refresh_counts();
@@ -237,9 +255,14 @@ fn record_import(
     counts: &Counts,
     now_ms: i64,
 ) -> Result<ActionEntry, BackupError> {
+    let memory = MemorySummary {
+        pinned_titles: plan.pinned_titles(),
+        left_out: None,
+    };
+    let detail = file_detail(counts, &memory);
     let import_entry = append(
         transaction,
-        &import_record(ActionResult::Ok, counts_detail(counts), now_ms),
+        &import_record(ActionResult::Ok, detail, now_ms),
     )?;
     for agent_id in plan.created_agent_ids() {
         append(transaction, &create_record(agent_id, now_ms))?;
@@ -275,10 +298,37 @@ fn append(connection: &Connection, record: &ActionRecord) -> Result<ActionEntry,
     ActionRepository::append_in(connection, record).map_err(storage_error)
 }
 
-/// The number of records of each kind, never a command or a value (FR-008).
-pub(super) fn counts_detail(counts: &Counts) -> String {
+/// The number of records of each kind and the titles of the pinned memory
+/// entries, never a command or another value (FR-008, 0100/FR-008).
+pub(super) fn file_detail(counts: &Counts, memory: &MemorySummary) -> String {
+    let mut detail = counts_detail(counts);
+    if memory.left_out.is_some() {
+        detail.push_str("; the memory is left out because it is too large");
+    }
+    if !memory.pinned_titles.is_empty() {
+        detail.push_str("; pinned: ");
+        detail.push_str(&listed_titles(&memory.pinned_titles));
+    }
+    detail
+}
+
+/// The first titles and how many more there are.
+fn listed_titles(titles: &[String]) -> String {
+    let listed: Vec<String> = titles
+        .iter()
+        .take(MAX_RECORDED_TITLES)
+        .map(|title| format!("\"{title}\""))
+        .collect();
+    let listed = listed.join(", ");
+    match titles.len().saturating_sub(MAX_RECORDED_TITLES) {
+        0 => listed,
+        more => format!("{listed}, and {more} more"),
+    }
+}
+
+fn counts_detail(counts: &Counts) -> String {
     format!(
-        "projects {}, agents {}, teams {}, templates {}, schedules {}, cards {}, tasks {}, task sessions {}",
+        "projects {}, agents {}, teams {}, templates {}, schedules {}, cards {}, tasks {}, task sessions {}, memory entries {}",
         counts.projects,
         counts.agents,
         counts.teams,
@@ -286,7 +336,8 @@ pub(super) fn counts_detail(counts: &Counts) -> String {
         counts.schedules,
         counts.cards,
         counts.tasks,
-        counts.task_sessions
+        counts.task_sessions,
+        counts.memory_entries
     )
 }
 

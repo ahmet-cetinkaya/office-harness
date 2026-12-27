@@ -12,7 +12,9 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, SeqAccess, Visito
 use serde_json::error::Category;
 use serde_json::value::RawValue;
 
-use crate::format::{FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, TEAM_WITHOUT_LEAD_VERSION};
+use crate::format::{
+    FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, MEMORY_VERSION, TEAM_WITHOUT_LEAD_VERSION,
+};
 use crate::records::{Counts, OfficeDocument};
 use crate::refusal::{Refusal, shown_name};
 
@@ -30,6 +32,9 @@ const KNOWN_SECTIONS: [&str; 12] = [
     "tasks",
     "task_sessions",
 ];
+/// The section and the count that only a file of `MEMORY_VERSION` has.
+const MEMORY_SECTION: &str = "memory_entries";
+const COUNTS: &str = "counts";
 const DOCUMENT: &str = "document";
 
 /// The top-level keys of the file, each with its value unread.
@@ -74,11 +79,11 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
         .map_err(|_| Refusal::new("file", "content", "the file is not text"))?;
     let mut sections = read_sections(text)?;
     let version = check_header(&sections)?;
-    refuse_unknown_sections(&sections)?;
+    refuse_unknown_sections(&sections, version)?;
     let document = OfficeDocument {
         format: FORMAT_NAME.to_owned(),
         version,
-        counts: read_record(take(&mut sections, "counts")?, || "counts".to_owned())?,
+        counts: read_record(take(&mut sections, COUNTS)?, || COUNTS.to_owned())?,
         settings: read_record(take(&mut sections, "settings")?, || "settings".to_owned())?,
         projects: read_list(&mut sections, "projects")?,
         agents: read_list(&mut sections, "agents")?,
@@ -88,6 +93,11 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
         cards: read_list(&mut sections, "cards")?,
         tasks: read_list(&mut sections, "tasks")?,
         task_sessions: read_list(&mut sections, "task_sessions")?,
+        memory_entries: if version == MEMORY_VERSION {
+            read_list(&mut sections, MEMORY_SECTION)?
+        } else {
+            Vec::new()
+        },
     };
     check_counts(&document)?;
     check_leads(&document)?;
@@ -135,7 +145,7 @@ fn check_header(sections: &Sections<'_>) -> Result<u32, Refusal> {
             "the format version is not a whole number",
         ));
     };
-    [FORMAT_VERSION, TEAM_WITHOUT_LEAD_VERSION]
+    [FORMAT_VERSION, TEAM_WITHOUT_LEAD_VERSION, MEMORY_VERSION]
         .into_iter()
         .find(|known| u64::from(*known) == version)
         .ok_or_else(|| {
@@ -143,14 +153,14 @@ fn check_header(sections: &Sections<'_>) -> Result<u32, Refusal> {
                 DOCUMENT,
                 "version",
                 format!(
-                    "format version {version}; this build reads {FORMAT_VERSION} \
-                     and {TEAM_WITHOUT_LEAD_VERSION}"
+                    "format version {version}; this build reads {FORMAT_VERSION}, \
+                     {TEAM_WITHOUT_LEAD_VERSION}, and {MEMORY_VERSION}"
                 ),
             )
         })
 }
 
-/// Only the newer version may hold a team without a lead: in the old one a
+/// Only the newer versions may hold a team without a lead: in the old one a
 /// lead that is not there is a damaged file.
 fn check_leads(document: &OfficeDocument) -> Result<(), Refusal> {
     if document.version != FORMAT_VERSION {
@@ -166,14 +176,21 @@ fn check_leads(document: &OfficeDocument) -> Result<(), Refusal> {
     }
 }
 
-fn refuse_unknown_sections(sections: &Sections<'_>) -> Result<(), Refusal> {
-    match sections
-        .keys()
-        .find(|key| !KNOWN_SECTIONS.contains(&key.as_str()))
-    {
-        Some(key) => Err(Refusal::new(DOCUMENT, shown_name(key), "unknown field")),
-        None => Ok(()),
+fn refuse_unknown_sections(sections: &Sections<'_>, version: u32) -> Result<(), Refusal> {
+    let is_known = |key: &str| {
+        KNOWN_SECTIONS.contains(&key) || (key == MEMORY_SECTION && version == MEMORY_VERSION)
+    };
+    if let Some(key) = sections.keys().find(|key| !is_known(key)) {
+        return Err(Refusal::new(DOCUMENT, shown_name(key), "unknown field"));
     }
+    // A count is a name and a number, so the name can only be the field.
+    let counts_memory = sections
+        .get(COUNTS)
+        .is_some_and(|counts| counts.get().contains(MEMORY_SECTION));
+    if counts_memory && version != MEMORY_VERSION {
+        return Err(Refusal::new(COUNTS, MEMORY_SECTION, "unknown field"));
+    }
+    Ok(())
 }
 
 fn take<'a>(sections: &mut Sections<'a>, name: &str) -> Result<&'a RawValue, Refusal> {
@@ -271,6 +288,7 @@ fn check_counts(document: &OfficeDocument) -> Result<(), Refusal> {
         ("cards", stated.cards, actual.cards),
         ("tasks", stated.tasks, actual.tasks),
         ("task_sessions", stated.task_sessions, actual.task_sessions),
+        (MEMORY_SECTION, stated.memory_entries, actual.memory_entries),
     ];
     match pairs.iter().find(|(_, stated, actual)| stated != actual) {
         Some((name, _, _)) => Err(Refusal::new(

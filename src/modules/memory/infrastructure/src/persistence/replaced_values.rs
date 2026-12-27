@@ -4,13 +4,12 @@
 
 use std::collections::HashSet;
 
-use memory_domain::{Content, numbered_title, replaced_content, title_key};
+use memory_domain::{Content, free_title, replaced_content, title_key};
 use rusqlite::{Row, Transaction, params};
 
 const ENTRIES: &str = "memory_entries";
 const VERSIONS: &str = "memory_versions";
 const PROPOSALS: &str = "memory_proposals";
-const FIRST_NUMBER: usize = 2;
 
 /// The words of one row. The three tables name their columns alike.
 #[derive(Clone, PartialEq, Eq)]
@@ -38,7 +37,8 @@ pub(super) fn replace_values(
                 continue;
             }
             if table == ENTRIES {
-                words.content.title = free_title(transaction, &words)?;
+                let taken = other_active_titles(transaction, words.rowid)?;
+                words.content.title = free_title(&words.content.title, |key| taken.contains(key));
             }
             write_words(transaction, table, &words)?;
             changed += 1;
@@ -77,25 +77,21 @@ fn read_words(row: &Row<'_>) -> rusqlite::Result<StoredWords> {
     })
 }
 
-/// The title of an active entry, with a number when another active entry of
-/// its scope has it already.
-fn free_title(transaction: &Transaction<'_>, words: &StoredWords) -> rusqlite::Result<String> {
-    let taken: HashSet<String> = transaction
+/// The keys of the other active titles in the scope of an active entry; none
+/// for an entry in another state.
+fn other_active_titles(
+    transaction: &Transaction<'_>,
+    rowid: i64,
+) -> rusqlite::Result<HashSet<String>> {
+    transaction
         .prepare(
             "SELECT other.title_key FROM memory_entries AS other \
              JOIN memory_entries AS own ON own.rowid = ?1 AND own.state = 'active' \
              AND own.scope_kind = other.scope_kind AND own.scope_id = other.scope_id \
              WHERE other.state = 'active' AND other.rowid <> ?1",
         )?
-        .query_map([words.rowid], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut title = words.content.title.clone();
-    let mut number = FIRST_NUMBER;
-    while taken.contains(&title_key(&title)) {
-        title = numbered_title(&words.content.title, number);
-        number += 1;
-    }
-    Ok(title)
+        .query_map([rowid], |row| row.get(0))?
+        .collect()
 }
 
 fn write_words(
