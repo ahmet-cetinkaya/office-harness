@@ -366,6 +366,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("pinned_at", CARRIED_WITH_MEMORY),
             ("added_change_number", COUNTER),
             ("change_number", COUNTER),
+            ("confirmed_at", COUNTER),
         ]),
     ),
     ("memory_versions", HISTORY),
@@ -374,14 +375,13 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
         TableCoverage::Columns(&[
             ("id", NEW_IDENTITY),
             ("entry_id", DERIVED),
-            // Agents propose no removal yet.
-            ("action", DERIVED),
+            ("action", CARRIED_WITH_MEMORY),
             ("base_version", CARRIED_WITH_MEMORY),
             ("title", CARRIED_WITH_MEMORY),
             ("text", CARRIED_WITH_MEMORY),
             ("kind", CARRIED_WITH_MEMORY),
             ("source", CARRIED_WITH_MEMORY),
-            ("reason", DERIVED),
+            ("reason", CARRIED_WITH_MEMORY),
             ("author_kind", CARRIED_WITH_MEMORY),
             ("author_id", NEW_IDENTITY),
             ("author_name", CARRIED_WITH_MEMORY),
@@ -394,6 +394,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     (
         "memory_counters",
         TableCoverage::NotCarried("a counter, restarted at import"),
+    ),
+    (
+        "memory_scopes",
+        TableCoverage::NotCarried("what the person has seen, and a counter"),
     ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),

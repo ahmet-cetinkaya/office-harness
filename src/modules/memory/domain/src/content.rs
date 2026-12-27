@@ -6,6 +6,7 @@ use crate::{EntryKind, MemoryField, MemoryRule};
 pub const TITLE_MAX_CHARS: usize = 120;
 pub const TEXT_MAX_CHARS: usize = 2_000;
 pub const SOURCE_MAX_CHARS: usize = 300;
+pub const REASON_MAX_CHARS: usize = 300;
 
 const LINE_FEED: char = '\n';
 const LINE_SEPARATOR: char = '\u{2028}';
@@ -87,6 +88,15 @@ fn check(
         return Err(MemoryRule::InvisibleCharacter(field));
     }
     Ok(())
+}
+
+/// Checks why an agent wants an entry removed (0101/FR-007) and removes the
+/// spaces at its ends.
+///
+/// # Errors
+/// The rule that the reason broke.
+pub fn parse_reason(reason: &str) -> Result<String, MemoryRule> {
+    one_line(MemoryField::Reason, reason, REASON_MAX_CHARS)
 }
 
 /// Two titles with the same key are equal, ignoring case.

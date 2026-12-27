@@ -33,6 +33,18 @@ pub enum MemoryApplicationError {
     VersionChanged { current: u32 },
     #[error("the entry is not active")]
     NotActive,
+    /// Only an archived or a rejected entry can come back.
+    #[error("the entry is neither archived nor rejected")]
+    NotRestorable,
+    /// Another decision came first.
+    #[error("this proposal does not wait any more")]
+    NotWaiting,
+    #[error("a removal of this entry waits for the person already")]
+    RemovalWaits,
+    #[error("a removal has no words to edit")]
+    NothingToEdit,
+    #[error("the entry changed after this proposal was made")]
+    ProposalOutdated,
     /// Also the answer for everything outside the reach of an agent, so that
     /// it cannot learn that it exists (0100/FR-002).
     #[error("no such project, team, or memory entry")]

@@ -12,6 +12,7 @@ use memory_domain::Scope;
 use serde_json::{Map, Value, json};
 use wire::{ErrorCode, Request, Response};
 
+use super::MemoryNews;
 use crate::bootstrap::ServerLog;
 
 pub const EXPECTED_ENTRIES_FIELD: &str = "expected_memory_entries";
@@ -26,6 +27,7 @@ pub struct MemoryScopes {
     deletes: DeleteScopes,
     tree: Arc<TreeQuery>,
     projects: Arc<dyn ProjectStore>,
+    news: MemoryNews,
     log: ServerLog,
 }
 
@@ -84,12 +86,14 @@ impl MemoryScopes {
         deletes: DeleteScopes,
         tree: Arc<TreeQuery>,
         projects: Arc<dyn ProjectStore>,
+        news: MemoryNews,
         log: ServerLog,
     ) -> Self {
         Self {
             deletes,
             tree,
             projects,
+            news,
             log,
         }
     }
@@ -228,6 +232,9 @@ impl MemoryScopes {
         if let Err(error) = self.deletes.end(closed, &gone) {
             self.log
                 .error(&format!("the memory waits for the next start: {error}"));
+        }
+        for scope in &gone {
+            self.news.removed(scope);
         }
     }
 }

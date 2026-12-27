@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use agent_application::common::interfaces::{AgentStore, ProjectStore};
+use agent_domain::entities::Project;
 use hierarchy_application::common::interfaces::TreeSnapshot;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::{Role, Team, TreeRow};
@@ -44,6 +45,17 @@ impl MemoryReach {
         self.tree.snapshot().map_err(|error| error.to_string())
     }
 
+    /// The name of a project or a team that is not archived; `None` for one
+    /// that is not there.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn scope_name(&self, scope: &Scope) -> Result<Option<String>, String> {
+        let tree = self.tree_now()?;
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        Ok(scope_names(&projects, &tree.teams).remove(scope))
+    }
+
     /// The agent, its place, and the names of the scopes in its reach.
     ///
     /// # Errors
@@ -59,15 +71,6 @@ impl MemoryReach {
         let place = place_of(id, is_temp, agent.project_id, tree, || {
             projects.iter().map(|project| project.id).collect()
         });
-        let mut scope_names: HashMap<Scope, String> = projects
-            .iter()
-            .map(|project| (project_scope(project.id), project.name.to_string()))
-            .collect();
-        scope_names.extend(
-            tree.teams
-                .iter()
-                .map(|team| (team_scope(team.id()), team.name().display().to_owned())),
-        );
         Ok(AgentCaller {
             author: Author {
                 kind: if is_temp {
@@ -79,9 +82,19 @@ impl MemoryReach {
                 name: agent.name.to_string(),
             },
             place,
-            scope_names,
+            scope_names: scope_names(&projects, &tree.teams),
         })
     }
+}
+
+fn scope_names(projects: &[Project], teams: &[Team]) -> HashMap<Scope, String> {
+    let of_projects = projects
+        .iter()
+        .map(|project| (project_scope(project.id), project.name.to_string()));
+    let of_teams = teams
+        .iter()
+        .map(|team| (team_scope(team.id()), team.name().display().to_owned()));
+    of_projects.chain(of_teams).collect()
 }
 
 pub(super) fn place_of(

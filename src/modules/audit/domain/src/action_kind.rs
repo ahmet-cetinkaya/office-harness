@@ -127,19 +127,41 @@ pub enum ActionKind {
     References,
     /// The current session of an agent got another name (0102/FR-002).
     SessionRename,
-    /// An agent added an entry to the memory of its team; the detail holds
+    /// An agent or the person added an entry to a memory; the detail holds
     /// the scope and the title, never the text (0100).
     MemoryEntryAdd,
-    /// An agent replaced an entry of its team (0100).
+    /// An agent or the person replaced an entry of a memory (0100, 0101).
     MemoryEntryReplace,
     /// An agent proposed a new entry; it waits for the person (0100).
     MemoryEntryPropose,
     /// An agent proposed a change of an entry; it waits for the person (0100).
     MemoryChangePropose,
+    /// The person pinned an entry of a memory (0101).
+    MemoryEntryPin,
+    /// The person took a pin away (0101).
+    MemoryEntryUnpin,
+    /// The person said that an entry is still right (0101).
+    MemoryEntryConfirm,
+    /// The person archived an entry (0101).
+    MemoryEntryArchive,
+    /// The person made an archived or a rejected entry active (0101).
+    MemoryEntryRestore,
+    /// The person deleted an entry for good (0101).
+    MemoryEntryDelete,
+    /// The person approved a proposal of an agent (0101).
+    MemoryProposalApprove,
+    /// The person changed a proposal and approved it (0101).
+    MemoryProposalApproveEdited,
+    /// The person rejected a proposal of an agent (0101).
+    MemoryProposalReject,
+    /// The person took back what one agent wrote in a memory (0101).
+    MemoryUndo,
+    /// An agent asked the person to remove an entry (0101/FR-007).
+    MemoryRemovalPropose,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 72] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -201,6 +223,17 @@ impl ActionKind {
         Self::MemoryEntryReplace,
         Self::MemoryEntryPropose,
         Self::MemoryChangePropose,
+        Self::MemoryEntryPin,
+        Self::MemoryEntryUnpin,
+        Self::MemoryEntryConfirm,
+        Self::MemoryEntryArchive,
+        Self::MemoryEntryRestore,
+        Self::MemoryEntryDelete,
+        Self::MemoryProposalApprove,
+        Self::MemoryProposalApproveEdited,
+        Self::MemoryProposalReject,
+        Self::MemoryUndo,
+        Self::MemoryRemovalPropose,
     ];
 
     /// The stored and wire name.
@@ -268,6 +301,17 @@ impl ActionKind {
             Self::MemoryEntryReplace => "memory_entry_replace",
             Self::MemoryEntryPropose => "memory_entry_propose",
             Self::MemoryChangePropose => "memory_change_propose",
+            Self::MemoryEntryPin => "memory_entry_pin",
+            Self::MemoryEntryUnpin => "memory_entry_unpin",
+            Self::MemoryEntryConfirm => "memory_entry_confirm",
+            Self::MemoryEntryArchive => "memory_entry_archive",
+            Self::MemoryEntryRestore => "memory_entry_restore",
+            Self::MemoryEntryDelete => "memory_entry_delete",
+            Self::MemoryProposalApprove => "memory_proposal_approve",
+            Self::MemoryProposalApproveEdited => "memory_proposal_approve_edited",
+            Self::MemoryProposalReject => "memory_proposal_reject",
+            Self::MemoryUndo => "memory_undo",
+            Self::MemoryRemovalPropose => "memory_removal_propose",
         }
     }
 }

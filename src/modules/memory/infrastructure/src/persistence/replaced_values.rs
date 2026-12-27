@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use memory_domain::{Content, free_title, replaced_content, title_key};
+use memory_domain::{Content, REASON_MAX_CHARS, cut_to, free_title, replaced_content, title_key};
 use rusqlite::{Row, Transaction, params};
 
 const ENTRIES: &str = "memory_entries";
@@ -44,6 +44,7 @@ pub(super) fn replace_values(
             changed += 1;
         }
     }
+    changed += replace_reasons(transaction, replace)?;
     // A number of an entry belongs to its current version too.
     transaction.execute(
         "UPDATE memory_versions SET title = entry.title FROM memory_entries AS entry \
@@ -51,6 +52,34 @@ pub(super) fn replace_values(
          AND entry.title <> memory_versions.title",
         [],
     )?;
+    Ok(changed)
+}
+
+/// The reasons and the authors of the removals, which have no other words.
+fn replace_reasons(
+    transaction: &Transaction<'_>,
+    replace: &dyn Fn(&str) -> String,
+) -> rusqlite::Result<usize> {
+    let removals: Vec<(i64, String, String)> = transaction
+        .prepare(
+            "SELECT rowid, reason, author_name FROM memory_proposals WHERE action = 'removal'",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (rowid, reason, author_name) in removals {
+        let replaced = (
+            cut_to(&replace(&reason), REASON_MAX_CHARS),
+            replace(&author_name),
+        );
+        if replaced != (reason, author_name) {
+            transaction.execute(
+                "UPDATE memory_proposals SET reason = ?2, author_name = ?3 WHERE rowid = ?1",
+                params![rowid, replaced.0, replaced.1],
+            )?;
+            changed += 1;
+        }
+    }
     Ok(changed)
 }
 

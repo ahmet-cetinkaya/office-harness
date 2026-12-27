@@ -3,11 +3,12 @@
 //! The answers of the memory to an agent. Each text of a writer goes out in
 //! visible form (0015/FR-003).
 
-use kernel::{visible_lines, visible_text};
+use kernel::visible_text;
 use memory_application::services::{Found, ReadEntry, Saved};
-use memory_domain::{Content, MemoryEntry, Proposal, WriteWay};
+use memory_domain::{MemoryEntry, Proposal, WriteWay};
 use serde_json::{Value, json};
 
+use super::person_json::content_json;
 use crate::handlers::{AgentCaller, NOT_AN_ORDER};
 
 const NO_MATCH: &str = "No entry matches";
@@ -68,15 +69,6 @@ fn proposal_json(proposal: &Proposal) -> Value {
     shown["base_version"] = json!(proposal.base_version);
     shown["made_at"] = json!(proposal.made_at);
     shown
-}
-
-fn content_json(content: &Content) -> Value {
-    json!({
-        "title": visible_text(&content.title),
-        "text": visible_lines(&content.text),
-        "kind": content.kind.as_str(),
-        "source": content.source.as_deref().map(visible_text),
-    })
 }
 
 fn scope_json(entry: &MemoryEntry, caller: &AgentCaller) -> Value {

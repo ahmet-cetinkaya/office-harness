@@ -69,7 +69,7 @@ In: the requirements of 0101. Out: everything under "Out of scope" there. The lo
 Owner C builds the server, owner U the window.
 
 ### S1 (C, Q1): list, entry, seen, and events
-Files: `M/memory/*` (`0002_memory_checks.sql`, queries, presentation), `H/bridges/backup_rules/coverage.rs` (each new table and column), `H/server/memory_requests.rs`, event builders.
+Files: `M/memory/*` (`0003_memory_scopes.sql`, queries, presentation), `H/bridges/backup_rules/coverage.rs` (each new table and column), `H/server/memory_requests.rs`, event builders.
 First: measure that the largest list, entry, and export keep the limit of a message. Done when: the list holds each item with its marks; a scope with 800 items of 2,000 characters of 4 bytes each comes in pages under the limit, and so do an entry with 50 versions and 200 proposals and an export; a new number shows after an agent's write and none after the person's; `seen` in one window reaches a second one within 2 seconds; an agent that sends any of these requests is refused.
 
 ### S2 (C, Q1): the changes and decisions of the person

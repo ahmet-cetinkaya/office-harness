@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use kernel::Timestamp;
 use memory_application::common::errors::{MemoryApplicationError, MemoryCap};
-use memory_application::common::interfaces::MemoryStore;
+use memory_application::common::interfaces::{EntryStep, MemoryStore};
 use memory_application::services::{AddRequest, MemoryLock, ReplaceRequest, SaveEntry, Saved};
 use memory_domain::{
     ACTIVE_ENTRY_CAP, Author, AuthorKind, ContentDraft, EntryState, KEPT_ARCHIVED_CAP,
@@ -51,6 +51,19 @@ impl Memory {
             .expect("connection")
             .execute_batch(statement)
             .expect("statement");
+    }
+
+    fn set_state(
+        &self,
+        entry_id: MemoryId,
+        state: EntryState,
+        at: Timestamp,
+    ) -> Result<(), MemoryApplicationError> {
+        self.store.apply(&[EntryStep::SetState {
+            entry_id,
+            state,
+            at,
+        }])
     }
 
     fn add(&self, title: &str, author: &Author, way: WriteWay) -> Saved {
@@ -190,7 +203,6 @@ fn a_title_is_active_once_in_a_scope_ignoring_case() {
         Err(taken)
     );
     memory
-        .store
         .set_state(first.entry_id, EntryState::Archived, at(1))
         .expect("archive");
     memory.add("ÜBUNG", &agent("b"), WriteWay::AtOnce);
@@ -242,7 +254,6 @@ fn a_replace_needs_the_current_version_of_an_active_entry() {
     assert_eq!(memory.save.replace(stale), Err(changed));
 
     memory
-        .store
         .set_state(id, EntryState::Archived, at(3))
         .expect("archive");
     let refused = memory.replace(id, "4300", &agent("a"), 4);
@@ -352,7 +363,10 @@ fn archived_and_rejected_items_are_capped_apart_and_the_oldest_go_first() {
     let proposal = memory.store.proposals(anchor).expect("proposals")[0].id;
     memory
         .store
-        .reject_proposal(proposal, at(0))
+        .apply(&[EntryStep::RejectProposal {
+            id: proposal,
+            at: at(0),
+        }])
         .expect("reject");
 
     let mut archived = Vec::new();
@@ -361,13 +375,11 @@ fn archived_and_rejected_items_are_capped_apart_and_the_oldest_go_first() {
         let time = at(i64::try_from(number).expect("number"));
         let entry = memory.add(&format!("a {number}"), &agent("a"), WriteWay::AtOnce);
         memory
-            .store
             .set_state(entry.entry_id, EntryState::Archived, time)
             .expect("archive");
         archived.push(entry.entry_id);
         let entry = memory.add(&format!("r {number}"), &agent("a"), WriteWay::ForThePerson);
         memory
-            .store
             .set_state(entry.entry_id, EntryState::Rejected, time)
             .expect("reject");
         rejected.push(entry.entry_id);
@@ -381,7 +393,6 @@ fn archived_and_rejected_items_are_capped_apart_and_the_oldest_go_first() {
     assert_eq!(memory.state(archived[0]), Some(EntryState::Archived));
 
     memory
-        .store
         .set_state(anchor, EntryState::Archived, at(10_000))
         .expect("archive");
     assert_eq!(memory.state(archived[0]), None);

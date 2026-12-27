@@ -39,7 +39,7 @@ impl FromStr for AuthorKind {
 
 /// The author as it was at the write, so a later rename, archive, or delete
 /// of the agent changes nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Author {
     pub kind: AuthorKind,
     /// The id of the agent; the person has none, nor has an imported author.
@@ -48,6 +48,21 @@ pub struct Author {
 }
 
 impl Author {
+    /// The person who owns the office.
+    #[must_use]
+    pub fn person() -> Self {
+        Self {
+            kind: AuthorKind::Person,
+            agent_id: None,
+            name: "You".to_owned(),
+        }
+    }
+
+    #[must_use]
+    pub fn is_person(&self) -> bool {
+        self.kind == AuthorKind::Person
+    }
+
     #[must_use]
     pub fn is_agent(&self, agent_id: &str) -> bool {
         self.agent_id.as_deref() == Some(agent_id)
