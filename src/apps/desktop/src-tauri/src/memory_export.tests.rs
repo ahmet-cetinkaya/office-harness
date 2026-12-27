@@ -214,5 +214,5 @@ fn the_data_folder_of_the_server_holds_no_export() {
     let (_root, _target, data) = folders();
     let error = write(&export_of(&["a.md"]), &data, &data).expect_err("inside");
     assert!(matches!(error, MemoryExportError::InsideDataFolder));
-    assert!(names_in(&data).is_empty());
+    assert_eq!(names_in(&data), [] as [String; 0]);
 }
