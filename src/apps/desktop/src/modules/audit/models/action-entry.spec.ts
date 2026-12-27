@@ -60,6 +60,28 @@ describe("schedule change entries (0035)", () => {
 });
 
 describe("definition change entries (0037)", () => {
+  test("each memory write of an agent reads as text with a Detail line (0100)", () => {
+    for (const [action, text] of [
+      ["memory_entry_add", "Added a memory entry"],
+      ["memory_entry_replace", "Replaced a memory entry"],
+      ["memory_entry_propose", "Proposed a memory entry"],
+      ["memory_change_propose", "Proposed a change of a memory entry"],
+    ]) {
+      expect(actionText(action)).toBe(text);
+      expect(
+        detailText({
+          id: 1,
+          actor: "agent:a",
+          agent_id: "a",
+          action,
+          result: "ok",
+          at: 1,
+          detail: "team Web: Port",
+        }),
+      ).toBe("Detail: team Web: Port");
+    }
+  });
+
   test("a definition change reads as text with a Detail line", () => {
     expect(actionText("definition_change")).toBe("Changed the definition");
     const changed = {

@@ -61,6 +61,10 @@ const ACTION_TEXT: Record<string, string> = {
   pending_change_dropped: "Dropped a pending change",
   keep_awake_change: "Changed the keep-awake switch",
   project_folder_change: "Changed the folder of the project",
+  memory_entry_add: "Added a memory entry",
+  memory_entry_replace: "Replaced a memory entry",
+  memory_entry_propose: "Proposed a memory entry",
+  memory_change_propose: "Proposed a change of a memory entry",
   private_files_not_hidden: "Started while agents can read the private files",
 };
 
@@ -98,6 +102,10 @@ const DETAIL_ACTIONS: readonly string[] = [
   "pending_change_dropped",
   "keep_awake_change",
   "project_folder_change",
+  "memory_entry_add",
+  "memory_entry_replace",
+  "memory_entry_propose",
+  "memory_change_propose",
 ];
 
 /**

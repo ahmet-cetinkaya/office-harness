@@ -9,6 +9,8 @@ import { visibleText } from "../../agent";
 import type { OfficePreview } from "../models/office-preview";
 import {
   countsText,
+  memoryInFileText,
+  type ExportResult,
   type ImportResult,
   type PreparedExport,
 } from "../models/office-result";
@@ -65,8 +67,8 @@ export const PREVIEW_READY_TEXT =
 export const IMPORT_CANCELLED_TEXT =
   "The import was cancelled. Nothing was imported.";
 
-export function exportedText(fileName: string, counts: string): string {
-  return `The office was exported to ${visibleText(fileName)}: ${counts}.`;
+function exportedText(fileName: string, result: ExportResult): string {
+  return `The office was exported to ${visibleText(fileName)}: ${countsText(result.counts)}. ${memoryInFileText(result.memory_left_out)}`;
 }
 
 export function importedText(result: ImportResult): string {
@@ -168,8 +170,7 @@ export function createOfficeBackupController(client: CoreClient) {
       return;
     }
     try {
-      const counts = await service.finishExport(exportId);
-      endExport(exportedText(fileName, countsText(counts)));
+      endExport(exportedText(fileName, await service.finishExport(exportId)));
     } catch (rejection) {
       endExport(
         `The file ${visibleText(fileName)} was saved, but the export was not recorded. ${describe(rejection)}`,

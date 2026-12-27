@@ -6234,6 +6234,8 @@ export async function installMockCore(
           return {
             counts: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
               .counts,
+            memory: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
+              .memory,
           };
         case "office.export.cancel":
         case "office.import.cancel":

@@ -22,6 +22,7 @@ const COUNTS = {
   cards: 0,
   tasks: 0,
   task_sessions: 0,
+  memory_entries: 12,
 };
 
 function importedAgent(): Agent {
@@ -39,7 +40,14 @@ function importedAgent(): Agent {
 }
 
 const PREVIEW = {
-  counts: { teams: 0, cards: 0, tasks: 0, task_sessions: 0 },
+  counts: {
+    teams: 0,
+    cards: 0,
+    tasks: 0,
+    task_sessions: 0,
+    memory_entries: 12,
+  },
+  memory: { pinned_titles: ["Port of the test server"] },
   projects: [{ name: "Site", folder: `/work/${LONG_TEXT}` }],
   agents: Array.from({ length: 12 }, (_, index) => ({
     name: `Agent ${index + 1}`,
@@ -159,6 +167,27 @@ test.describe("office export (SC-010, PB-5)", () => {
     expect(kinds).toContain("office.export.done");
   });
 
+  test("a memory that does not fit is told before the write and after it (0100/FR-008)", async ({
+    page,
+  }) => {
+    const leftOut =
+      "The memory of projects and teams is not in the file: it is too large for the file.";
+    const section = await openSettings(page, {
+      prepared: {
+        export_id: "export-1",
+        size_bytes: 2048,
+        notice: { not_held: [], written_as_is: [] },
+        counts: COUNTS,
+        memory: { left_out: "too_large" },
+      },
+    });
+    await pressButton(section, "Export office");
+    const notice = page.getByRole("dialog", { name: "Export office" });
+    await expect(notice).toContainText(leftOut);
+    await pressButton(notice, "Choose file");
+    await expect(section).toContainText(leftOut);
+  });
+
   test("a cancel of the notice sends cancel and writes no file", async ({
     page,
   }) => {
@@ -197,6 +226,8 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
       list.getByRole("heading", { name: "Agents (12)" }),
     ).toBeVisible();
     await expect(liveRegion(page, "The preview is ready.")).toHaveCount(1);
+    await expect(list).toContainText("Port of the test server");
+    await expect(list).toContainText("12 memory entries");
 
     // The list takes the focus and scrolls with the keyboard.
     await list.focus();
@@ -210,6 +241,7 @@ test.describe("office import (SC-010, SC-012, PB-5)", () => {
     await pressButton(preview, "Import this office");
     const result = page.getByRole("dialog", { name: "Office imported" });
     await expect(result).toContainText("Start the agents you need.");
+    await expect(result).toContainText("12 memory entries");
     await expect(result).toContainText(`${IMPORTED_NAME}: API_KEY`);
     await expect(
       result.getByRole("heading", { name: "Card data that did not come" }),
