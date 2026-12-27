@@ -487,8 +487,9 @@ test("an outdated change cannot be approved as it is, but after an edit it can (
   await button(page, "Approve").click();
 
   await expect(heading(page, PORT.title)).toBeFocused();
+  // Version 3 has the words of the agent.
   expect(await keptItems(page)).toMatchObject([
-    { text: "Listens on 4400.", author: { kind: "person" }, version: 3 },
+    { text: "Listens on 4400.", author: { kind: "person" }, version: 4 },
   ]);
 });
 
