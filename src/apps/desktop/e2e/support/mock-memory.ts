@@ -36,6 +36,9 @@ export interface MemoryMockOptions {
   undo?: UndoPreview;
   /** The checks of every memory, over a new office's. */
   checks?: Partial<MemoryChecks>;
+  /** The office is one from before the checks and reviews of 0101: it sends
+   * only the time of the last check, and knows none of their requests. */
+  isWithoutChecks?: boolean;
   /** The agents that can review a memory; none when left out. */
   reviewAgents?: ReviewAgent[];
   /** The start of a review is refused with this text. */
@@ -85,6 +88,8 @@ export async function installMockMemory(
       review: OpenReview | null;
       /** The versions of each entry before the current one, by entry id. */
       history: Record<string, EntryVersion[]>;
+      /** The version of an entry that the person approved, by entry id. */
+      approved: Record<string, number>;
     }
     const ACTIVE_CAP = 200;
     const TEXT_MAX_LENGTH = 2000;
@@ -139,6 +144,7 @@ export async function installMockMemory(
           checks: newChecks(),
           review: null,
           history: {},
+          approved: {},
         },
       ]),
     );
@@ -154,6 +160,7 @@ export async function installMockMemory(
         checks: newChecks(),
         review: null,
         history: {},
+        approved: {},
       };
       memories.set(key, empty);
       return empty;
@@ -181,10 +188,13 @@ export async function installMockMemory(
       memories.set(keyOf(memory.scope), memory);
       tellThisWindow(memory);
     };
-    const keepChange = (memory: Memory) => {
-      memory.revision += 1;
+    const tellEveryWindow = (memory: Memory) => {
       otherWindows.postMessage(memory);
       tellThisWindow(memory);
+    };
+    const keepChange = (memory: Memory) => {
+      memory.revision += 1;
+      tellEveryWindow(memory);
     };
 
     const stateCount = (memory: Memory, state: string) =>
@@ -210,15 +220,22 @@ export async function installMockMemory(
           archived: stateCount(memory, "archived"),
           rejected: stateCount(memory, "rejected"),
         },
-        checks: structuredClone(memory.checks),
+        checks: mock.isWithoutChecks
+          ? { last_check_at: null }
+          : structuredClone(memory.checks),
         review: structuredClone(memory.review),
       };
     };
 
-    const refuse = (code: string, message: string, field?: string): never => {
-      throw field === undefined
-        ? { code, message }
-        : { code, message, fields: [{ field, rule: "memory", message }] };
+    const refuse = (code: string, message: string): never => {
+      throw { code, message };
+    };
+    const refuseField = (
+      field: string,
+      rule: string,
+      message: string,
+    ): never => {
+      throw { code: "invalid", message, fields: [{ field, rule, message }] };
     };
     /** The entry itself, not one of its proposals. */
     const entryIn = (memory: Memory, entryId: unknown) =>
@@ -232,7 +249,10 @@ export async function installMockMemory(
       }
       return refuse("not_found", "no such project, team, or memory entry");
     };
-    const versionOf = (item: MemoryItem): EntryVersion => ({
+    const hasPersonWord = (memory: Memory, entry: MemoryItem) =>
+      entry.author.kind === "person" ||
+      memory.approved[entry.entry_id] === entry.version;
+    const versionOf = (memory: Memory, item: MemoryItem): EntryVersion => ({
       part_kind: "version",
       number: item.version,
       title: item.title,
@@ -241,7 +261,7 @@ export async function installMockMemory(
       source: item.source,
       author: item.author,
       written_at: item.changed_at,
-      has_person_word: item.author.kind === "person",
+      has_person_word: hasPersonWord(memory, item),
     });
     const proposalOf = (item: MemoryItem): EntryProposal => ({
       part_kind: "proposal",
@@ -261,7 +281,7 @@ export async function installMockMemory(
       const [memory, entry] = findEntry(entryId);
       const parts: EntryPart[] = [
         ...(memory.history[entry.entry_id] ?? []),
-        versionOf(entry),
+        versionOf(memory, entry),
         ...memory.items
           .filter(
             (item) => item.entry_id === entryId && item.proposal_id !== null,
@@ -279,7 +299,7 @@ export async function installMockMemory(
         version: entry.version,
         author: entry.author,
         changed_at: entry.changed_at,
-        has_person_word: entry.author.kind === "person",
+        has_person_word: hasPersonWord(memory, entry),
         is_pinned: entry.marks.includes("pinned"),
         flags: entry.flags,
         last_read_at: null,
@@ -296,10 +316,14 @@ export async function installMockMemory(
       ownEntryId: unknown,
     ) => {
       if (content.title.trim() === "") {
-        refuse("invalid", "the title is empty", "title");
+        refuseField("title", "blank", "the title is empty");
       }
       if (content.text.length > TEXT_MAX_LENGTH) {
-        refuse("invalid", "the text has more than 2000 characters", "text");
+        refuseField(
+          "text",
+          "too_long",
+          `the text has more than ${TEXT_MAX_LENGTH} characters`,
+        );
       }
       const twin = memory.items.find(
         (item) =>
@@ -309,10 +333,10 @@ export async function installMockMemory(
           item.title.toLowerCase() === content.title.toLowerCase(),
       );
       if (twin !== undefined) {
-        refuse(
-          "invalid",
-          `an active entry has this title: ${twin.entry_id}`,
+        refuseField(
           "title",
+          "duplicate",
+          `an active entry has this title: ${twin.entry_id}`,
         );
       }
     };
@@ -321,7 +345,10 @@ export async function installMockMemory(
         (item) => item.state === "active" && item.proposal_id === null,
       );
       if (active.length >= ACTIVE_CAP) {
-        refuse("invalid", "the memory has 200 active entries already");
+        refuse(
+          "invalid",
+          `a project or a team has at most ${ACTIVE_CAP} active entries`,
+        );
       }
     };
     const checkVersion = (entry: MemoryItem, version: unknown) => {
@@ -332,11 +359,26 @@ export async function installMockMemory(
         );
       }
     };
+    const checkIs = (state: MemoryItem["state"], entry: MemoryItem) => {
+      if (entry.state === state) return;
+      refuse(
+        "conflict",
+        state === "active"
+          ? "the entry is not active"
+          : "this proposal does not wait any more",
+      );
+    };
     const contentOf = (fields: Record<string, unknown>): EntryContent => ({
       title: String(fields.title),
       text: String(fields.text),
       kind: fields.kind as EntryContent["kind"],
       source: (fields.source as string | null) ?? null,
+    });
+    const wordsOf = ({ title, text, kind, source }: EntryContent) => ({
+      title,
+      text,
+      kind,
+      source,
     });
     const replaceContent = (
       memory: Memory,
@@ -345,7 +387,7 @@ export async function installMockMemory(
       author: MemoryItem["author"],
     ) => {
       const { [entry.entry_id]: earlier = [] } = memory.history;
-      memory.history[entry.entry_id] = [...earlier, versionOf(entry)];
+      memory.history[entry.entry_id] = [...earlier, versionOf(memory, entry)];
       Object.assign(entry, content, {
         author,
         version: entry.version + 1,
@@ -386,6 +428,7 @@ export async function installMockMemory(
     const setPinned = (fields: Record<string, unknown>) => {
       const [memory, entry] = findEntry(fields.entry_id);
       checkVersion(entry, fields.version);
+      checkIs("active", entry);
       entry.marks = without(entry, "pinned");
       if (fields.is_pinned === true) entry.marks.push("pinned");
       return answerOf(memory, entry);
@@ -423,14 +466,20 @@ export async function installMockMemory(
       const [memory, item] = itemIn(fields.item_id);
       const [, entry] = findEntry(item.entry_id);
       checkVersion(entry, fields.version);
+      checkIs("proposed", item);
       if (fields.decision === "reject") {
         item.state = "rejected";
         item.marks = [];
         return answerOf(memory, entry);
       }
-      const isEdited = fields.decision === "approve_edited";
-      if (!isEdited && item !== entry) {
-        checkVersion(entry, item.base_version);
+      // The same words again are no edit.
+      const words = JSON.stringify(wordsOf(item));
+      const isEdited =
+        fields.decision === "approve_edited" &&
+        JSON.stringify(contentOf(fields)) !== words;
+      if (item !== entry) checkIs("active", entry);
+      if (!isEdited && item !== entry && item.base_version !== entry.version) {
+        refuse("conflict", "the entry changed after this proposal was made");
       }
       const content = isEdited ? contentOf(fields) : item;
       if (item === entry) {
@@ -439,15 +488,21 @@ export async function installMockMemory(
           replaceContent(memory, entry, content, PERSON);
         }
         activate(memory, entry);
+        memory.approved[entry.entry_id] = entry.version;
         return answerOf(memory, entry);
       }
       if (item.item_kind === "removal") {
         putAway(memory, entry);
       } else {
-        const { title, text, kind, source } = content;
-        const next = { title, text, kind, source };
-        checkContent(memory, next, entry.entry_id);
-        replaceContent(memory, entry, next, isEdited ? PERSON : item.author);
+        checkContent(memory, content, entry.entry_id);
+        // The office keeps the words of the agent as a version of their own,
+        // before the ones that the person made of them.
+        replaceContent(memory, entry, wordsOf(item), item.author);
+        if (isEdited) {
+          replaceContent(memory, entry, wordsOf(content), PERSON);
+        } else {
+          memory.approved[entry.entry_id] = entry.version;
+        }
       }
       memory.items = memory.items.filter((known) => known !== item);
       return answerOf(memory, entry);
@@ -457,7 +512,7 @@ export async function installMockMemory(
       if (planId !== undo.plan_id) {
         throw {
           code: "conflict",
-          message: "an entry of the list changed",
+          message: "the memory changed after the list was made",
           fields: { preview: structuredClone(undo) },
         };
       }
@@ -465,9 +520,14 @@ export async function installMockMemory(
         const entry = entryIn(memory, entry_id);
         if (entry !== undefined) putAway(memory, entry);
       }
+      const { archived, reverted, rejected } = undo;
       undo = { ...NO_UNDO, writers: undo.writers };
       keepChange(memory);
-      return {};
+      return {
+        archived: archived.length,
+        reverted: reverted.length,
+        rejected: rejected.length,
+      };
     };
 
     const reviewerName = (agentId: unknown): string => {
@@ -476,7 +536,11 @@ export async function installMockMemory(
       );
       return (
         agent?.name ??
-        refuse("invalid", "this agent cannot read the memory", "agent_id")
+        refuseField(
+          "agent_id",
+          "cannot_review",
+          "only a running or asleep agent that is no temp and that can read this memory can review it",
+        )
       );
     };
     const setWeeklyReview = (
@@ -493,7 +557,11 @@ export async function installMockMemory(
       }
       const repeat = fields.repeat as WeeklyReview["repeat"];
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(repeat.time ?? "")) {
-        refuse("invalid", "a time must be hours and minutes, HH:MM", "repeat");
+        refuseField(
+          "repeat",
+          "time",
+          "a time must be hours and minutes, HH:MM",
+        );
       }
       memory.checks.weekly_review = {
         schedule_id: "schedule-review",
@@ -510,7 +578,9 @@ export async function installMockMemory(
       if (mock.reviewFailure !== undefined) {
         refuse("refused", mock.reviewFailure);
       }
-      if (memory.review !== null) refuse("conflict", "a review is open");
+      if (memory.review !== null) {
+        refuse("conflict", "an agent reviews this memory already");
+      }
       memory.review = {
         review_id: "review-1",
         agent_id: String(agentId),
@@ -530,18 +600,24 @@ export async function installMockMemory(
       return {};
     };
 
+    /** The numbers can change by it, the revision does not. */
     const markSeen = (memory: Memory) => {
+      if (countOf(memory, "new") + countOf(memory, "changed") === 0) return {};
       for (const item of memory.items) {
         item.marks = item.marks.filter(
           (mark) => mark !== "new" && mark !== "changed",
         );
       }
-      keepChange(memory);
+      tellEveryWindow(memory);
       return {};
     };
+    const CHECK_REQUESTS = /^memory\.(checks|weekly_review|review)\./;
 
     window.__mockMemory = {
       answer(kind, fields) {
+        if (mock.isWithoutChecks && CHECK_REQUESTS.test(kind)) {
+          refuse("not_found", "unknown memory request");
+        }
         if (kind === "memory.scopes") {
           const scopes = [...memories.values()].map(newsOf);
           return {
@@ -567,6 +643,9 @@ export async function installMockMemory(
           case "memory.delete": {
             const [memory, entry] = findEntry(fields.entry_id);
             checkVersion(entry, fields.version);
+            if (kind === "memory.archive" || kind === "memory.confirm") {
+              checkIs("active", entry);
+            }
             if (kind === "memory.delete") {
               removeEntry(memory, entry);
               return { entry_id: entry.entry_id };

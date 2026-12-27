@@ -73,6 +73,22 @@ test("a new office has the daily check on and the weekly review off", async ({
   ).toBeVisible();
 });
 
+test("an office without the daily check shows its entries and refuses the switch", async ({
+  page,
+}) => {
+  await openMemory(page, { isWithoutChecks: true });
+
+  await expect(agentRegion(page).getByText("One")).not.toHaveCount(0);
+  await expect(checks(page)).toContainText("No check ran yet.");
+  await expect(checks(page)).toContainText("Weekly review: Off.");
+
+  await checks(page).getByRole("switch", { name: "Daily check" }).click();
+  await expect(checks(page).getByRole("alert")).toContainText(
+    "unknown memory request",
+  );
+  await expect(checks(page).getByRole("switch")).toBeChecked();
+});
+
 test("the line of the daily check says what it did not check", async ({
   page,
 }) => {

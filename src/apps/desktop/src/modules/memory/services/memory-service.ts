@@ -8,7 +8,12 @@ import {
   type EntryPart,
   type MemoryEntry,
 } from "../models/memory-entry";
-import type { ReviewAgent, WeeklyReviewChoice } from "../models/memory-checks";
+import {
+  INITIAL_CHECKS,
+  type MemoryChecks,
+  type ReviewAgent,
+  type WeeklyReviewChoice,
+} from "../models/memory-checks";
 import type { MemoryList } from "../models/memory-item";
 import {
   readScopeNews,
@@ -18,7 +23,9 @@ import {
 import type { UndoPreview } from "../models/memory-undo";
 import { readPages, type MemoryPage } from "./memory-pages";
 
-type ListPage = MemoryList & MemoryPage;
+/** An office without the daily check sends only the time of the last one. */
+type ListPage = Omit<MemoryList, "checks"> &
+  MemoryPage & { checks: Partial<MemoryChecks> };
 type EntryPage = EntryHead & MemoryPage & { parts: EntryPart[] };
 
 /** The entry that a change is about, in the version that the window shows. */
@@ -62,7 +69,7 @@ export function createMemoryService(client: CoreClient) {
       const { checks, review, counts, newest_change } = pages[0];
       return {
         items: pages.flatMap((page) => page.items),
-        checks,
+        checks: { ...INITIAL_CHECKS, ...checks },
         review,
         counts,
         newest_change,
