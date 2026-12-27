@@ -234,6 +234,27 @@ fn a_message_of_the_person_is_told_as_the_persons_own() {
     assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
 }
 
+/// Ctrl+J, and in `claude` a backslash before Enter.
+#[test]
+fn a_message_with_a_line_break_holds_directives_until_it_is_sent() {
+    for line_break in [&b"\n"[..], b"\\\r"] {
+        let (input, lines) = recorded_person_lines();
+        let hold = || {
+            let after_the_pause = Instant::now() + PERSON_TYPING_PAUSE;
+            input.directive_hold_at(agent(), Some(RUN), after_the_pause)
+        };
+
+        input.stamp(agent(), b"first line");
+        input.stamp(agent(), line_break);
+        assert_eq!(hold(), Some(DirectiveHold::UnsentPersonText));
+        assert_eq!(*lines.lock().expect("lock"), []);
+
+        input.stamp(agent(), b"\r");
+        assert_eq!(hold(), None);
+        assert_eq!(*lines.lock().expect("lock"), [PersonLine::Own]);
+    }
+}
+
 #[test]
 fn enter_on_the_text_of_the_office_is_told_as_the_text_of_the_office() {
     let (input, lines) = recorded_person_lines();
@@ -268,6 +289,17 @@ fn a_choice_in_the_menu_of_a_command_is_no_message() {
 
         assert_eq!(*lines.lock().expect("lock"), [], "{key:?}");
     }
+}
+
+#[test]
+fn enter_on_a_line_that_a_word_erase_emptied_is_no_message() {
+    let (input, lines) = recorded_person_lines();
+
+    for keys in [&b"yes"[..], b"\x17", b"\r"] {
+        input.stamp(agent(), keys);
+    }
+
+    assert_eq!(*lines.lock().expect("lock"), []);
 }
 
 #[test]
@@ -383,9 +415,10 @@ mod submit_deadline {
     }
 
     #[test]
-    fn a_line_with_text_or_a_line_feed_is_a_submit() {
+    fn a_line_with_text_is_a_submit_and_a_line_break_in_it_is_none() {
         assert_eq!(submits_after(&[b"ls\r"]), 1);
-        assert_eq!(submits_after(&[b"ls\n"]), 1);
+        assert_eq!(submits_after(&[b"ls\n"]), 0);
+        assert_eq!(submits_after(&[b"ls\n", b"\r"]), 1);
     }
 
     #[test]
@@ -613,6 +646,56 @@ mod answer_key {
         assert!(terminal.holds());
     }
 
+    /// A free agent whose person opened a menu with a command, and the lines of
+    /// the person that the office tells.
+    fn terminal_with_a_menu(session: Session) -> (Terminal, Arc<Mutex<Vec<PersonLine>>>) {
+        let terminal = Terminal::new();
+        if matches!(session, Session::Exact) {
+            terminal.report(HookEventKind::TurnStopped);
+            assert!(terminal.hooks.is_exact(agent()));
+        }
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let told = Arc::clone(&lines);
+        terminal
+            .input
+            .set_person_line_listener(Box::new(move |_, line| {
+                told.lock().expect("lock").push(line);
+            }));
+        terminal.keys(&[b"/model", b"\r"]);
+        terminal.show_question();
+        (terminal, lines)
+    }
+
+    #[test]
+    fn a_choice_with_letters_or_digits_in_a_menu_is_no_message() {
+        for session in SESSIONS {
+            for choice in [&b"3"[..], b"opus"] {
+                let (terminal, lines) = terminal_with_a_menu(session);
+                terminal.keys(&[choice, b"\r"]);
+                assert_eq!(*lines.lock().expect("lock"), [], "{session:?} {choice:?}");
+
+                terminal.end_screen_question();
+                terminal.keys(&[b"use main", b"\r"]);
+                assert_eq!(
+                    *lines.lock().expect("lock"),
+                    [PersonLine::Own],
+                    "{session:?} {choice:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_digit_that_closes_a_menu_and_a_later_enter_are_no_message() {
+        for session in SESSIONS {
+            let (terminal, lines) = terminal_with_a_menu(session);
+            terminal.keys(&[b"3"]);
+            terminal.end_screen_question();
+            terminal.keys(&[b"\r"]);
+            assert_eq!(*lines.lock().expect("lock"), [], "{session:?}");
+        }
+    }
+
     #[test]
     fn a_session_that_turns_exact_leaves_the_end_of_its_question_to_the_screen() {
         let terminal = Terminal::new();
@@ -686,7 +769,7 @@ mod answer_key {
         };
         let newer = Question { number: 2, ..older };
         let mut terminal = TerminalInput::default();
-        let _ = terminal.read_input(b"1", Some(newer));
+        let _ = terminal.read_input(b"1", Some(newer), true);
         terminal.end_question(older);
         assert!(terminal.draft.is_unsent());
         terminal.end_question(newer);

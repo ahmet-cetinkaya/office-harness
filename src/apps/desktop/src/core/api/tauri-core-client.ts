@@ -151,6 +151,27 @@ export async function readAppVersion(): Promise<string> {
 }
 
 /**
+ * Shows a system notification on Linux. A click on it brings the window to the
+ * front and reports the agent (0111/FR-001).
+ */
+export function showClickNotification(
+  agentId: string | null,
+  title: string,
+  body: string,
+): Promise<void> {
+  return call("show_click_notification", { agentId, title, body });
+}
+
+/** Calls back with the agent of each clicked notification on Linux. */
+export function watchNotificationClicks(
+  onClick: (agentId: string) => void,
+): Promise<void> {
+  return call("watch_notification_clicks", {
+    onClick: new Channel<string>(onClick),
+  });
+}
+
+/**
  * Opens a page of the repository in the system browser. The core refuses any
  * other address (0042/FR-011).
  */

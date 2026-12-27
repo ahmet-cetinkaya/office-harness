@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-watch-notification-clicks"
+description = "Enables the watch_notification_clicks command without any pre-configured scope."
+commands.allow = ["watch_notification_clicks"]
+
+[[permission]]
+identifier = "deny-watch-notification-clicks"
+description = "Denies the watch_notification_clicks command without any pre-configured scope."
+commands.deny = ["watch_notification_clicks"]

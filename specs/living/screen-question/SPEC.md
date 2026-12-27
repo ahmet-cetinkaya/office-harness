@@ -36,7 +36,7 @@ Changes of other capabilities that this file names:
 |---|---|
 | Session, quiet period, visible output, estimated and late session, permission ask | As defined in 0001, 0024, and 0050. |
 | Bottom lines | The last 15 lines of the screen that show anything, as in 0012. |
-| Question line | One of the bottom lines that, without the frame and the spaces around it, is one of these: **marked choice**, a selection mark of 0012 (❯ › ▶ ► → ● >) and a number, as "● 1. Allow once", with the number before or after it on another bottom line, where the marks "›" and ">" count only while a question line of another kind also shows, because CLIs draw them before the person's own text; **answers**, at least two of "Allow once", "Always allow", and "Reject"; **keys**, a key hint that names both Enter and Esc, each with its own action, and does not say that a key sends, stops, or interrupts, because those are hints of the input line or of running work ("Enter/Esc to cancel" gives both keys one action and does not count); **yes or no**, a line that ends with "(y/n)", "[y/n]", "(yes/no)", or "[yes/no]", or with one of them and ":" or "?". Upper and lower case do not count. |
+| Question line | One of the bottom lines that, without the frame and the spaces around it, is one of these: **marked choice**, a selection mark of 0012 (❯ › ▶ ► → ● >) and a number, as "● 1. Allow once", with the number before or after it on another bottom line, where the marks "›" and ">", and "❯" at the first column, count only while a question line of another kind also shows, because CLIs draw them before the person's own text; **answers**, at least two of "Allow once", "Always allow", and "Reject"; **keys**, a key hint that names both Enter and Esc, each with its own action, and does not say that a key sends, stops, or interrupts, because those are hints of the input line or of running work ("Enter/Esc to cancel" gives both keys one action and does not count); **yes or no**, a line that ends with "(y/n)", "[y/n]", "(yes/no)", or "[yes/no]", or with one of them and ":" or "?". Upper and lower case do not count. |
 | Standing question | At least one question line has shown the same text on every screen of the last quiet period. Every other part of the screen may change: a moving sign, a clock, a counter, other lines. |
 | Screen ask | The time from FR-001 to FR-002 in which the office takes one question as open. |
 
@@ -62,7 +62,7 @@ Changes of other capabilities that this file names:
 - **0093/SC-004:** With a screen ask open for 3 times the idle time, 0 of 10 agents go to sleep, and with one open for 3 times the idle limit 0 of 10 temps are ended, also when the person dismissed the item.
 - **0093/SC-005:** The status tests of exact sessions give the same results as before, also when a question line shows on their screens.
 - **0093/SC-006:** A replay of 10 minutes of work with ended "[y/N]" commands and with the words of 0012 in answers gives 0 items and 0 notifications.
-- **0093/SC-007:** The screens of `claude`, `codex`, `pi`, and `agy` that show no dialog (idle, working, with a draft) give 0 question lines, and so does a numbered text of the person behind ">" or "›" while a sign moves.
+- **0093/SC-007:** The screens of `claude`, `codex`, `pi`, and `agy` that show no dialog (idle, working, with a draft) give 0 question lines, and so does a numbered text of the person behind ">" or "›", or behind "❯" at the first column, while a sign moves.
 
 ## Edge cases
 
@@ -75,7 +75,7 @@ Changes of other capabilities that this file names:
 | A second question follows the first within 1 second. | Boundary | It is the same ask, with 1 item (A4). |
 | The question is higher than the bottom lines. | Boundary | It is not found, as in 0012. |
 | An agent quotes a dialog in its answer and then works for a long time with no new text. | Invalid | A false `asks permission` with 1 item; it ends when the text leaves the bottom lines or changes (A3). |
-| The person has a numbered text behind ">" or "›" while the agent works. | Concurrent | No question line, so the status stays (Terms). Before typing, 0012 still reads it as a question, as today. |
+| The person has a numbered text behind ">" or "›", or behind "❯" at the first column, while the agent works. | Concurrent | No question line, so the status stays (Terms). Before typing, 0012 still reads it as a question, as today. |
 | A program prints a question line on purpose. | Unauthorized | The same as the row above. No text is typed because of it. |
 | A command asks "Password:" or "Continue?". | Empty | As today (A2). |
 | The window of the terminal changes its size during a question. | Concurrent | A line that wraps in a new way starts again; an open ask stays while a question line shows (FR-002). |

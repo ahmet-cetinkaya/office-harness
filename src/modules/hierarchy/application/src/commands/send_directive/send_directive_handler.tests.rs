@@ -270,6 +270,10 @@ struct RecordingWriter {
     delivery: Mutex<Delivery>,
     /// A person came to the line after the target was found ready.
     line_in_use: Mutex<bool>,
+    /// The next typing panics.
+    breaks: Mutex<bool>,
+    /// The next look at the line panics.
+    line_breaks: Mutex<bool>,
 }
 
 impl RecordingWriter {
@@ -279,6 +283,8 @@ impl RecordingWriter {
             failing: Mutex::new(failing),
             delivery: Mutex::new(Delivery::Submitted),
             line_in_use: Mutex::new(false),
+            breaks: Mutex::new(false),
+            line_breaks: Mutex::new(false),
         }
     }
 
@@ -289,6 +295,10 @@ impl RecordingWriter {
 
 impl DirectiveWriter for RecordingWriter {
     fn hold_line(&self, _target: AgentId, _is_for_task: bool) -> Option<Box<dyn HeldLine>> {
+        assert!(
+            !std::mem::take(&mut *locked(&self.line_breaks)),
+            "the look at the line broke"
+        );
         (!*locked(&self.line_in_use)).then(|| Box::new(()) as Box<dyn HeldLine>)
     }
 
@@ -296,6 +306,10 @@ impl DirectiveWriter for RecordingWriter {
         if *locked(&self.failing) == Some(agent_id) {
             return Err("the session pipe is closed".to_owned());
         }
+        assert!(
+            !std::mem::take(&mut *locked(&self.breaks)),
+            "the typing broke"
+        );
         locked(&self.written).push(Written {
             agent_id,
             text: text.to_owned(),

@@ -37,6 +37,8 @@
     "allow-close-window",
     "allow-set-drawing-note",
     "allow-has-drawing-note",
+    "allow-show-click-notification",
+    "allow-watch-notification-clicks",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"

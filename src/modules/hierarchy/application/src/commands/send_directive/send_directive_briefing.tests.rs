@@ -635,6 +635,22 @@ fn an_update_that_does_not_show_says_why_and_is_not_typed_again_until_it_changes
     assert!(push_current(&harness, &family, &texts));
 }
 
+#[test]
+fn a_briefing_whose_typing_broke_before_the_text_is_typed_again() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    *locked(&harness.writer.breaks) = true;
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), [FIRST]);
+}
+
 /// 0110: a briefing that a person interrupted waits until it changes; one that
 /// finds a person at the line stays in the queue.
 #[test]

@@ -29,6 +29,8 @@ enum Cli {
     DrawsLateAndKeeps,
     /// A list takes the Enter and changes the last word.
     ListTakesEnter,
+    /// The first look at the screen after the paste panics.
+    BreaksOnce,
 }
 
 /// A CLI with one input line, and a record of each key that it got.
@@ -38,6 +40,7 @@ struct FakeCli {
     keys: Mutex<Vec<Vec<u8>>>,
     /// The person acts right after the paste.
     person_keys: Mutex<Option<(PersonInput, &'static [u8])>>,
+    has_broken: Mutex<bool>,
 }
 
 impl FakeCli {
@@ -47,7 +50,11 @@ impl FakeCli {
             Cli::DrawsNothing => String::new(),
             Cli::DrawsTheEnd => line.chars().skip(1).collect(),
             Cli::DrawsLateAndKeeps if self.keys.lock().expect("lock").is_empty() => String::new(),
-            Cli::Normal | Cli::PasteModeOff | Cli::DrawsLateAndKeeps | Cli::ListTakesEnter => line,
+            Cli::Normal
+            | Cli::PasteModeOff
+            | Cli::DrawsLateAndKeeps
+            | Cli::ListTakesEnter
+            | Cli::BreaksOnce => line,
         };
         vec!["ready".to_owned(), format!("› {shown}")]
     }
@@ -123,6 +130,11 @@ impl TerminalRuntime for FakeCli {
         {
             person_input.stamp(agent_id, keys);
         }
+        let is_pasted = !self.line.lock().expect("lock").is_empty();
+        if self.cli == Cli::BreaksOnce && is_pasted {
+            let had_broken = std::mem::replace(&mut *self.has_broken.lock().expect("lock"), true);
+            assert!(had_broken, "the look at the screen broke");
+        }
         let rows = self.rows();
         Some(ScreenView {
             cursor_row: rows.len() - 1,
@@ -159,6 +171,7 @@ fn typed_into(cli: Cli, person_keys: Option<&'static [u8]>) -> Typed {
         line: Mutex::default(),
         keys: Mutex::default(),
         person_keys: Mutex::new(person_keys.map(|keys| (input.clone(), keys))),
+        has_broken: Mutex::default(),
     });
     let agent_id = AgentId::generate();
     let writer = NameCommandWriter::with_line_wait(runtime.clone(), input.clone(), SHORT_WAIT);
@@ -192,6 +205,18 @@ fn a_cli_with_its_paste_mode_off_gets_no_byte() {
     assert_eq!(typed.outcome, None);
     assert_eq!(typed.keys, Vec::<Vec<u8>>::new());
     assert_eq!(typed.line, "");
+}
+
+#[test]
+fn a_command_whose_check_panics_stays_and_holds_the_directives() {
+    let typed = typed_into(Cli::BreaksOnce, None);
+    assert_eq!(
+        typed.outcome,
+        Some(NameTyping::OfficeOnly(OFFICE_BROKE.to_owned()))
+    );
+    assert_eq!(typed.keys, Vec::<Vec<u8>>::new());
+    assert_eq!(typed.line, LINE);
+    assert!(typed.holds_directives());
 }
 
 #[test]
@@ -231,6 +256,7 @@ fn nothing_is_pasted_behind_a_letter_that_the_person_typed_before_it() {
         line: Mutex::default(),
         keys: Mutex::default(),
         person_keys: Mutex::default(),
+        has_broken: Mutex::default(),
     });
     let agent_id = AgentId::generate();
     let writer = NameCommandWriter::with_line_wait(runtime.clone(), input.clone(), SHORT_WAIT);

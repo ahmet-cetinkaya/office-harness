@@ -28,7 +28,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(20);
 /// Longer than the quiet period and than three idle times.
 const WATCH: Duration = Duration::from_millis(1_800);
 /// "y" and Enter, as the CLI's terminal receives a person's line.
-const TYPED_ANSWER: &str = "eQo=";
+const TYPED_ANSWER: &str = "eQ0=";
 /// Draws a sign that moves every 0.1 s until it is killed.
 const SIGN: &str =
     "sign() { while :; do for s in a b c; do printf '\\033[4;1H%s' $s; sleep 0.1; done; done; }";

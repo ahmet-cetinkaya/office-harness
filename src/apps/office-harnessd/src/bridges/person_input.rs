@@ -26,9 +26,9 @@ pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
 /// agent's terminal.
 pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 
-/// A line that a person sent to an agent in its terminal, apart from an answer
-/// key at a question of the screen, a command of the program, and a line whose
-/// text no key showed, such as a choice in a menu.
+/// A line that a person sent to an agent in its terminal, apart from a choice
+/// at a menu or a question of the screen, a command of the program, and a line
+/// whose text no key showed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersonLine {
     /// The person typed it.
@@ -282,6 +282,13 @@ impl PersonInput {
         self.screen_questions.as_ref()?(agent_id)
     }
 
+    /// A menu, such as that of `/model`, looks like a question on the screen.
+    /// Hooks do not tell of it, so the screen counts in an exact session too.
+    fn shows_a_menu(&self, agent_id: AgentId) -> bool {
+        self.screen_question(agent_id)
+            .is_some_and(|on_screen| on_screen.shows)
+    }
+
     fn is_over(&self, agent_id: AgentId, question: Question) -> bool {
         let open = (question.run, question.number);
         match question.source {
@@ -365,6 +372,7 @@ impl PersonInput {
         let question = typed_by_person
             .then(|| self.open_question(agent_id))
             .flatten();
+        let is_choice = typed_by_person && (question.is_some() || self.shows_a_menu(agent_id));
         let (sends_a_line, person_line) = {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
@@ -377,9 +385,8 @@ impl PersonInput {
                 terminal.last_person_typing = Some(at);
                 terminal.pending_office_text = None;
             }
-            let is_answer_key = question.is_some();
-            match terminal.read_input(&keys, question) {
-                SentLine::WithText => (true, (!is_answer_key).then_some(PersonLine::Own)),
+            match terminal.read_input(&keys, question, is_choice) {
+                SentLine::WithText => (true, Some(PersonLine::Own)),
                 SentLine::Command | SentLine::Unseen => (true, None),
                 SentLine::Empty => (
                     office_text_waited,
@@ -673,7 +680,14 @@ impl TerminalInput {
     /// Counts one input at the line. `question` is the open question that the
     /// person typed at. A key at any open question belongs to the answer that
     /// is not over yet, so two keys can never pass as two answer keys.
-    fn read_input(&mut self, bytes: &[u8], question: Option<Question>) -> SentLine {
+    /// `is_choice` says that the keys choose on the screen and are no text at
+    /// the input line.
+    fn read_input(
+        &mut self,
+        bytes: &[u8],
+        question: Option<Question>,
+        is_choice: bool,
+    ) -> SentLine {
         if let Some(question) = question {
             self.answer
                 .get_or_insert_with(|| Answer {
@@ -687,7 +701,11 @@ impl TerminalInput {
             let _ = answer.line_without_keys.feed(bytes);
         }
         let line_ends = self.draft.line_ends();
-        let sent = self.draft.feed(bytes);
+        let sent = if is_choice {
+            self.draft.feed_choice(bytes)
+        } else {
+            self.draft.feed(bytes)
+        };
         if self.draft.line_ends() > line_ends {
             self.left_command = None;
         }

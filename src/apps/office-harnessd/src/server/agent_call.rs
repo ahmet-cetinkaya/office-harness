@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
 use access_application::commands::authenticate_agent_call::AgentGrant;
@@ -433,15 +434,15 @@ async fn journal_report_refusal(
 /// every client. The recorder keeps them per thread, so the publish must run
 /// on the thread that recorded; the entries an earlier request on this
 /// thread left behind are dropped first, and only the entries of `work` go
-/// out. A request forwarded to the `AgentGateway` publishes its own, so it
-/// needs no wrap.
+/// out, also those before a panic of it. A request forwarded to the
+/// `AgentGateway` publishes its own, so it needs no wrap.
 pub fn recorded_and_published<T>(events: &EventHub, work: impl FnOnce() -> T) -> T {
     drop(take_recorded_events());
-    let outcome = work();
+    let outcome = panic::catch_unwind(AssertUnwindSafe(work));
     for event in take_recorded_events() {
         events.publish(&event);
     }
-    outcome
+    outcome.unwrap_or_else(|fault| panic::resume_unwind(fault))
 }
 
 /// The reason that names a smuggled field, which the server does not take.

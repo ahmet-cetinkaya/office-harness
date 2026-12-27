@@ -28,6 +28,7 @@
     "Your system language is not in the list, so agents get no language. Pick one.";
   const UPDATE_NOTE =
     "Each running agent gets a briefing update, which takes one turn of it.";
+  const NOT_SAVED_TEXT = "Not saved yet.";
   const SAVED_TEXT = "The agent language was saved.";
   const REQUEST_FAILED = "The office did not answer.";
 
@@ -46,6 +47,11 @@
       savedChoice === NO_LANGUAGE ? systemLanguage : (savedChoice ?? ""),
     ),
   );
+
+  const saveState = $derived.by(() => {
+    if (choice !== savedChoice) return NOT_SAVED_TEXT;
+    return isSaved ? SAVED_TEXT : "";
+  });
 
   function describe(rejection: unknown): string {
     return toCoreRequestError(rejection).message || REQUEST_FAILED;
@@ -112,10 +118,8 @@
           message={failure}
         />
       {/if}
-      {#if isSaved}
-        <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
-      {/if}
-      <div class="flex justify-end">
+      <div class="flex items-center justify-end gap-3">
+        <p role="status" class="text-ui text-fg">{saveState}</p>
         <Button
           type="submit"
           size="compact"
