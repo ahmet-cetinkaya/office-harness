@@ -27,7 +27,7 @@ use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult,
 use schedule_application::services::{
     DueRun, MissedBatch, RunBook, SETTLED_AT_START_REASON, WAITING_REASON,
 };
-use schedule_domain::{LastTemp, OffReason, Schedule, Target};
+use schedule_domain::{LastTemp, OffReason, ReviewedScope, Schedule, Target};
 use schedule_presentation::{schedule_changed_event, schedule_removed_event};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
@@ -273,6 +273,10 @@ impl ScheduleBridge {
     /// archived agent, or whose maker is archived, goes off with the reason
     /// that the agent is archived (0044/FR-002); the restore switches nothing on.
     pub fn forget_removed_targets(&self) {
+        // The look waits for the lock of the tree, whose holder can stop an
+        // agent, so it ends before the schedule lock is taken. A deleted
+        // memory never comes back, so the answer stays true.
+        let deleted_memories = self.deleted_reviewed_memories();
         let _locked = self.lock_schedules();
         let schedules = match self.parts.store.list() {
             Ok(schedules) => schedules,
@@ -280,7 +284,7 @@ impl ScheduleBridge {
         };
         let rows = self.rows_for_maker_scan();
         for schedule in &schedules {
-            if self.forget_lost_memory(schedule) {
+            if self.forget_lost_memory(schedule, &deleted_memories) {
                 continue;
             }
             match self.loss_of_maker(schedule, rows.as_deref()) {
@@ -298,14 +302,31 @@ impl ScheduleBridge {
         }
     }
 
+    /// The memories of the weekly reviews whose project or team was deleted.
+    /// The caller holds no schedule lock.
+    fn deleted_reviewed_memories(&self) -> Vec<ReviewedScope> {
+        let schedules = match self.parts.store.list() {
+            Ok(schedules) => schedules,
+            Err(error) => {
+                self.report_storage(&error);
+                return Vec::new();
+            }
+        };
+        schedules
+            .into_iter()
+            .filter_map(|schedule| schedule.reviewed_scope)
+            .filter(|scope| self.parts.memories.is_gone(scope))
+            .collect()
+    }
+
     /// A weekly review goes with the memory that it looks through, and is off
     /// while that team is archived (0101/FR-010). Says whether the schedule
     /// needs no other look. The caller holds the schedule lock.
-    fn forget_lost_memory(&self, schedule: &Schedule) -> bool {
+    fn forget_lost_memory(&self, schedule: &Schedule, deleted: &[ReviewedScope]) -> bool {
         let Some(scope) = &schedule.reviewed_scope else {
             return false;
         };
-        if self.parts.memories.is_gone(scope) {
+        if deleted.contains(scope) {
             match self.parts.store.delete(schedule.id, None) {
                 Ok(_) => self
                     .parts
