@@ -6,7 +6,7 @@
 //! private files are in the private folder; the shim says on the status
 //! channel whether the session is hidden, and only the session's own first
 //! process can say it. A session that is not hidden gets one entry in the
-//! action record, with the cause.
+//! action record, with the cause, and a second one when the cause comes late.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -463,7 +463,7 @@ impl SessionConfinement {
                 let (protection, late_status) = protection_of(launch.outcome, root);
                 let claimed = confinement.settle_end_and_claim(session, protection);
                 let late_pid_file = late_status.as_ref().map(|late| late.pid_file.clone());
-                confinement.keep(agent_id, root, claimed, late_pid_file);
+                confinement.keep(agent_id, session.root, claimed, late_pid_file);
                 if let Some(late_status) = late_status {
                     confinement.follow_late_status(session, late_status);
                 }

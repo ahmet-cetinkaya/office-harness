@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::io::Write;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{StatusListener, send};
+use super::{StatusListener, connect, send};
 
 const WAIT: Duration = Duration::from_millis(400);
 /// A process number that is not this test's.
@@ -64,4 +65,19 @@ fn an_address_fits_the_shortest_socket_path_limit() {
         "{}",
         listener.address()
     );
+}
+
+#[test]
+fn a_sender_that_connected_in_time_is_heard_after_the_wait_for_a_connection() {
+    let listener = listener();
+    let address = listener.address().to_owned();
+    let sender = thread::spawn(move || {
+        let mut stream = connect(&address).expect("connection");
+        thread::sleep(2 * WAIT);
+        writeln!(stream, "started").expect("status");
+    });
+
+    assert_eq!(listener.receive(std::process::id(), WAIT), "started");
+
+    sender.join().expect("sender");
 }

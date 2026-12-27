@@ -114,13 +114,15 @@ impl StatusListener {
         &self.address
     }
 
-    /// The status that `sender` sent within `wait`, or an empty text. A
-    /// connection of any other process is dropped unread.
+    /// The status of `sender`, which has to connect within `wait`, or an empty
+    /// text. A connection of any other process is dropped unread. The one of
+    /// `sender` is read with a wait of its own: dropped too early, it would
+    /// lose the only true answer.
     #[must_use]
     pub fn receive(&self, sender: u32, wait: Duration) -> String {
         let deadline = Instant::now() + wait;
         self.accept_from(sender, POLL, || Instant::now() < deadline)
-            .map_or_else(String::new, |stream| read_status(stream, deadline))
+            .map_or_else(String::new, read_status)
     }
 
     /// The status that `sender` sent late, or an empty text once `sender_runs`
@@ -128,9 +130,7 @@ impl StatusListener {
     #[must_use]
     pub fn receive_late(&self, sender: u32, sender_runs: impl Fn() -> bool) -> String {
         self.accept_from(sender, LATE_POLL, sender_runs)
-            .map_or_else(String::new, |stream| {
-                read_status(stream, Instant::now() + SERVER_READ_WAIT)
-            })
+            .map_or_else(String::new, read_status)
     }
 
     fn accept_from(
@@ -232,10 +232,9 @@ fn peer_process(_stream: &UnixStream) -> Option<u32> {
     None
 }
 
-fn read_status(stream: UnixStream, deadline: Instant) -> String {
-    let remaining = deadline.saturating_duration_since(Instant::now());
+fn read_status(stream: UnixStream) -> String {
     if stream.set_nonblocking(false).is_err()
-        || stream.set_read_timeout(Some(remaining.max(POLL))).is_err()
+        || stream.set_read_timeout(Some(SERVER_READ_WAIT)).is_err()
     {
         return String::new();
     }

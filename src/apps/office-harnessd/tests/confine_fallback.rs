@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! A session that cannot start hidden still starts, not hidden, and the
-//! office records why (0080/FR-009, D5 as amended). These tests need the
+//! office records why, once more when the reason comes late (0080/FR-009, D5 as amended). These tests need the
 //! `confine-fault` feature, which makes the shim's stage fail on purpose.
 
 #![cfg(all(target_os = "linux", feature = "confine-fault"))]
