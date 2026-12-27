@@ -215,3 +215,18 @@ pub async fn added(agent: &Agent, title: &str) -> String {
 pub fn replace_fields(id: &str, version: u32, text: &str) -> Value {
     json!({"entry_id": id, "version": version, "title": "Port", "text": text, "kind": "fact"})
 }
+
+pub fn delete_team(team: &str, entries: u64) -> Value {
+    json!({"team_id": team, "confirm": true, "expected_memory_entries": entries})
+}
+
+/// Deletes a team as the window does: a first answer can name the agents.
+pub async fn deleted_team(client: &mut Client, team: &str, entries: u64) -> Value {
+    let mut fields = delete_team(team, entries);
+    let first = client.ask("team.delete", fields.clone()).await;
+    let Some(agents) = first["error"]["fields"].get("agent_ids") else {
+        return first;
+    };
+    fields["expected_agent_ids"] = agents.clone();
+    client.ask("team.delete", fields).await
+}

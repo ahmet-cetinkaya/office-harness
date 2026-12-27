@@ -395,6 +395,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
         "memory_counters",
         TableCoverage::NotCarried("a counter, restarted at import"),
     ),
+    (
+        "memory_scopes",
+        TableCoverage::NotCarried("what the person has seen, and a counter"),
+    ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),
     ("secret_store", SECRET_TABLE),

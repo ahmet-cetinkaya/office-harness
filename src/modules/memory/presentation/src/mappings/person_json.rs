@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! What the person reads in the Memory tab and in the tree (0101). Each text
+//! goes out in visible form (0015/FR-003).
+
+use std::collections::HashMap;
+
+use kernel::{Timestamp, visible_lines, visible_text};
+use memory_application::services::{EntryView, ScopeView};
+use memory_domain::{
+    Author, Content, EntryState, EntryVersion, ListedEntry, MemoryId, Proposal, Scope, ScopeNews,
+};
+use serde_json::{Value, json};
+use wire::Event;
+
+use super::pages::{Part, page};
+
+const CHANGED_EVENT: &str = "memory.changed";
+const SCOPE_REMOVED_EVENT: &str = "memory.scope_removed";
+
+/// The news of a scope changed.
+#[must_use]
+pub fn memory_changed_event(scope: &Scope, news: &ScopeNews) -> Event {
+    let mut body = news_json(scope, news);
+    body["newest_change"] = json!(news.newest_change);
+    event(CHANGED_EVENT, body)
+}
+
+/// The project or the team of a memory was deleted.
+#[must_use]
+pub fn memory_scope_removed_event(scope: &Scope) -> Event {
+    event(SCOPE_REMOVED_EVENT, json!({"scope": scope_json(scope)}))
+}
+
+fn event(kind: &str, body: Value) -> Event {
+    let fields = match body {
+        Value::Object(fields) => fields,
+        _ => serde_json::Map::new(),
+    };
+    Event::new(kind, fields)
+}
+
+pub(crate) fn scopes_json(scopes: &[(Scope, ScopeNews)]) -> Value {
+    let rows: Vec<Value> = scopes
+        .iter()
+        .map(|(scope, news)| news_json(scope, news))
+        .collect();
+    json!({"scopes": rows})
+}
+
+/// One page of the list, in the order of the ids.
+pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
+    let ScopeView {
+        entries,
+        proposals,
+        news,
+    } = view;
+    let versions: HashMap<MemoryId, u32> = entries
+        .iter()
+        .map(|listed| (listed.entry.id, listed.entry.version))
+        .collect();
+    let entry_items = entries.iter().map(|listed| Part {
+        key: listed.entry.id.to_string(),
+        value: entry_item(listed, news.seen_change),
+    });
+    let change_items = proposals.iter().map(|proposal| Part {
+        key: proposal.id.to_string(),
+        value: change_item(proposal, versions.get(&proposal.entry_id).copied()),
+    });
+    let mut items: Vec<Part> = entry_items.chain(change_items).collect();
+    items.sort_by(|first, second| first.key.cmp(&second.key));
+    let head = json!({
+        "newest_change": news.newest_change,
+        "revision": news.revision,
+        "counts": counts_json(view),
+        "checks": {"last_check_at": null},
+        "review": null,
+    });
+    page(head, "items", items, after)
+}
+
+/// One page of an entry: its versions, the newest first, then its proposals.
+pub(crate) fn entry_json(view: &EntryView, after: Option<&str>) -> Value {
+    let entry = &view.entry;
+    let mut head = content_json(&entry.content);
+    head["entry_id"] = json!(entry.id.to_string());
+    head["scope"] = scope_json(&entry.scope);
+    head["state"] = json!(entry.state.as_str());
+    head["version"] = json!(entry.version);
+    head["author"] = author_json(&entry.author);
+    head["changed_at"] = json!(entry.changed_at);
+    head["has_person_word"] = json!(entry.has_person_word);
+    head["is_pinned"] = json!(entry.pinned_at.is_some());
+    head["flags"] = json!([]);
+    head["last_read_at"] = json!(entry.last_read_at);
+    head["revision"] = json!(view.news.revision);
+    let versions = view.versions.iter().map(version_part);
+    let proposals = view.proposals.iter().map(proposal_part);
+    page(head, "parts", versions.chain(proposals).collect(), after)
+}
+
+fn version_part(version: &EntryVersion) -> Part {
+    let mut value = content_json(&version.content);
+    value["part_kind"] = json!("version");
+    value["number"] = json!(version.number);
+    value["author"] = author_json(&version.author);
+    value["written_at"] = json!(version.written_at);
+    value["has_person_word"] = json!(version.has_person_word);
+    Part {
+        key: format!("version-{}", version.number),
+        value,
+    }
+}
+
+fn proposal_part(proposal: &Proposal) -> Part {
+    let mut value = content_json(&proposal.content);
+    value["part_kind"] = json!("proposal");
+    value["item_id"] = json!(proposal.id.to_string());
+    value["action"] = json!("change");
+    value["state"] = json!(if proposal.is_rejected {
+        "rejected"
+    } else {
+        "waiting"
+    });
+    value["base_version"] = json!(proposal.base_version);
+    value["reason"] = Value::Null;
+    value["author"] = author_json(&proposal.author);
+    value["made_at"] = json!(proposal.made_at);
+    Part {
+        key: proposal.id.to_string(),
+        value,
+    }
+}
+
+fn entry_item(listed: &ListedEntry, seen_change: i64) -> Value {
+    let entry = &listed.entry;
+    let item_kind = match entry.state {
+        EntryState::Active | EntryState::Archived => "entry",
+        EntryState::Proposed | EntryState::Rejected => "proposed_entry",
+    };
+    let mut marks = Vec::new();
+    if entry.pinned_at.is_some() {
+        marks.push("pinned");
+    }
+    if listed.is_new_after(seen_change) {
+        marks.push("new");
+    }
+    if listed.is_changed_after(seen_change) {
+        marks.push("changed");
+    }
+    if entry.state == EntryState::Proposed {
+        marks.push("waiting");
+    }
+    item(
+        &ItemHead {
+            item_id: entry.id,
+            entry_id: entry.id,
+            proposal_id: None,
+            item_kind,
+            state: entry.state,
+            version: Some(entry.version),
+            base_version: None,
+            marks,
+        },
+        (&entry.content, &entry.author, entry.changed_at),
+    )
+}
+
+fn change_item(proposal: &Proposal, entry_version: Option<u32>) -> Value {
+    let (state, marks) = if proposal.is_rejected {
+        (EntryState::Rejected, Vec::new())
+    } else {
+        (EntryState::Proposed, vec!["waiting"])
+    };
+    item(
+        &ItemHead {
+            item_id: proposal.id,
+            entry_id: proposal.entry_id,
+            proposal_id: Some(proposal.id),
+            item_kind: "change",
+            state,
+            version: entry_version,
+            base_version: Some(proposal.base_version),
+            marks,
+        },
+        (&proposal.content, &proposal.author, proposal.made_at),
+    )
+}
+
+/// What an item of the list is, beside its words.
+struct ItemHead {
+    item_id: MemoryId,
+    entry_id: MemoryId,
+    proposal_id: Option<MemoryId>,
+    item_kind: &'static str,
+    state: EntryState,
+    /// The current version of the entry.
+    version: Option<u32>,
+    base_version: Option<u32>,
+    marks: Vec<&'static str>,
+}
+
+fn item(head: &ItemHead, (content, author, at): (&Content, &Author, Timestamp)) -> Value {
+    let mut item = content_json(content);
+    item["item_id"] = json!(head.item_id.to_string());
+    item["entry_id"] = json!(head.entry_id.to_string());
+    item["proposal_id"] = json!(head.proposal_id.map(|id| id.to_string()));
+    item["item_kind"] = json!(head.item_kind);
+    item["state"] = json!(head.state.as_str());
+    item["version"] = json!(head.version);
+    item["base_version"] = json!(head.base_version);
+    item["author"] = author_json(author);
+    item["changed_at"] = json!(at);
+    item["reason"] = Value::Null;
+    item["marks"] = json!(head.marks);
+    item["flags"] = json!([]);
+    item
+}
+
+fn counts_json(view: &ScopeView) -> Value {
+    let entries_in = |state: EntryState| {
+        view.entries
+            .iter()
+            .filter(|listed| listed.entry.state == state)
+            .count()
+    };
+    let rejected_changes = view
+        .proposals
+        .iter()
+        .filter(|proposal| proposal.is_rejected)
+        .count();
+    json!({
+        "active": entries_in(EntryState::Active),
+        "waiting": view.news.waiting,
+        "needs_look": 0,
+        "archived": entries_in(EntryState::Archived),
+        "rejected": entries_in(EntryState::Rejected) + rejected_changes,
+    })
+}
+
+fn news_json(scope: &Scope, news: &ScopeNews) -> Value {
+    json!({
+        "scope": scope_json(scope),
+        "new": news.new,
+        "changed": news.changed,
+        "waiting": news.waiting,
+    })
+}
+
+fn scope_json(scope: &Scope) -> Value {
+    json!({"kind": scope.kind.as_str(), "id": scope.id})
+}
+
+fn author_json(author: &Author) -> Value {
+    json!({
+        "kind": author.kind.as_str(),
+        "id": author.agent_id,
+        "name": visible_text(&author.name),
+    })
+}
+
+/// The four fields of a writer. The answers for an agent use it too.
+pub(crate) fn content_json(content: &Content) -> Value {
+    json!({
+        "title": visible_text(&content.title),
+        "text": visible_lines(&content.text),
+        "kind": content.kind.as_str(),
+        "source": content.source.as_deref().map(visible_text),
+    })
+}

@@ -9,4 +9,5 @@ pub const LEDGER_TABLE: &str = "memory_schema_version";
 pub const SCRIPTS: &[&str] = &[
     include_str!("0001_memory.sql"),
     include_str!("0002_pinned_entries.sql"),
+    include_str!("0003_memory_scopes.sql"),
 ];

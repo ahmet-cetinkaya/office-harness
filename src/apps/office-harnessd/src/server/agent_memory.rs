@@ -67,8 +67,9 @@ fn answer(state: &ServerState, caller: AgentId, request: &Request) -> Response {
         Err(refusal) => return refuse(state, caller, request, refusal.reason),
     };
     let handled = run(state, caller, request, &agent);
-    if handled.kept.is_none() {
-        state.hold_service.release_memory_write(slot);
+    match &handled.kept {
+        Some(kept) => state.memory.news.changed(&kept.scope),
+        None => state.hold_service.release_memory_write(slot),
     }
     handled.response
 }

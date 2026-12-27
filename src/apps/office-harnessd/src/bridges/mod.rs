@@ -34,6 +34,7 @@ mod hook_status_bridge;
 mod idle_sleep_gate;
 mod instructions_files;
 mod kept_entry_journal;
+mod memory_news;
 mod memory_reach;
 mod memory_refusals;
 mod memory_scopes;
@@ -145,6 +146,7 @@ pub use idle_sleep_gate::{
 };
 pub use instructions_files::InstructionsFiles;
 pub use kept_entry_journal::KeptEntryJournal;
+pub use memory_news::MemoryNews;
 pub use memory_reach::MemoryReach;
 pub use memory_refusals::{MemoryRefusals, RefusalRecord};
 pub use memory_scopes::{DeleteTarget, DeleteTurn, EXPECTED_ENTRIES_FIELD, MemoryScopes};

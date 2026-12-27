@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::Arc;
-
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
-use crate::bridges::{DeleteTarget, MemoryScopes};
+use crate::bootstrap::MemoryServices;
+use crate::bridges::DeleteTarget;
 
 const REQUEST_PREFIX: &str = "memory.";
 const QUESTION_OPEN: &str = "memory.delete_question.open";
@@ -16,13 +15,13 @@ const QUESTION_CLOSE: &str = "memory.delete_question.close";
 /// the requests of agents go through `agent_memory` (0100).
 #[derive(Clone)]
 pub struct MemoryGateway {
-    scopes: Arc<MemoryScopes>,
+    memory: MemoryServices,
 }
 
 impl MemoryGateway {
     #[must_use]
-    pub fn new(scopes: Arc<MemoryScopes>) -> Self {
-        Self { scopes }
+    pub fn new(memory: MemoryServices) -> Self {
+        Self { memory }
     }
 
     #[must_use]
@@ -45,12 +44,25 @@ impl MemoryGateway {
         let answered = match request.kind.as_str() {
             QUESTION_OPEN => self.open_question(request),
             QUESTION_CLOSE => self.close_question(request),
-            _ => Err((ErrorCode::NotFound, "unknown memory request".to_owned())),
+            _ => return self.answer_person(request),
         };
         match answered {
             Ok(result) => Response::success(request.id, result),
             Err((code, message)) => Response::failure(request.id, code, message),
         }
+    }
+
+    fn answer_person(&self, request: &Request) -> Response {
+        let handled = self.memory.person_handlers.handle(request);
+        if let Some(failure) = &handled.storage_failure
+            && failure.is_disk_failure
+        {
+            self.memory.alerts.report_disk_failure(&failure.message);
+        }
+        if let Some(scope) = &handled.changed {
+            self.memory.news.changed(scope);
+        }
+        handled.response
     }
 
     /// Keeps the agents out of the memory that a delete would take, while the
@@ -61,10 +73,12 @@ impl MemoryGateway {
             (ErrorCode::Invalid, message.to_owned())
         })?;
         let scopes = self
+            .memory
             .scopes
             .scopes_of(&target)
             .map_err(|error| (ErrorCode::Internal, error))?;
         let question = self
+            .memory
             .scopes
             .deletes()
             .ask(scopes)
@@ -83,7 +97,7 @@ impl MemoryGateway {
             .and_then(Value::as_str)
             .and_then(|id| id.parse().ok())
             .ok_or_else(|| (ErrorCode::Invalid, "question_id is not valid".to_owned()))?;
-        self.scopes.deletes().end_question(id);
+        self.memory.scopes.deletes().end_question(id);
         Ok(json!({}))
     }
 }

@@ -13,7 +13,9 @@ use std::time::Duration;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::archive_office::ok;
-use support::memory_office::{Fixture, added, entry_fields, new_agent, seed};
+use support::memory_office::{
+    Fixture, added, delete_team, deleted_team, entry_fields, new_agent, seed,
+};
 use support::office_client::{Client, Leave, error_text};
 use support::secret_agents::{call, save};
 use tokio::time::timeout;
@@ -36,21 +38,6 @@ async fn opened_question(client: &mut Client, fields: Value) -> (String, u64) {
     let question = ok(client, "memory.delete_question.open", fields).await;
     let id = question["question_id"].as_str().expect("id").to_owned();
     (id, question["entry_count"].as_u64().expect("count"))
-}
-
-fn delete_team(team: &str, entries: u64) -> Value {
-    json!({"team_id": team, "confirm": true, "expected_memory_entries": entries})
-}
-
-/// Deletes a team as the window does: a first answer can name the agents.
-async fn deleted_team(client: &mut Client, team: &str, entries: u64) -> Value {
-    let mut fields = delete_team(team, entries);
-    let first = client.ask("team.delete", fields.clone()).await;
-    let Some(agents) = first["error"]["fields"].get("agent_ids") else {
-        return first;
-    };
-    fields["expected_agent_ids"] = agents.clone();
-    client.ask("team.delete", fields).await
 }
 
 #[tokio::test]

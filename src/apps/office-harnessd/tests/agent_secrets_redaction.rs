@@ -505,6 +505,8 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "memory_proposals.author_kind",
     "memory_proposals.author_id",
     "memory_proposals.state",
+    "memory_scopes.scope_kind",
+    "memory_scopes.scope_id",
     "notification_needs_you.agent_id",
     "notification_needs_you.latest_kind",
     "notification_needs_you.origin",

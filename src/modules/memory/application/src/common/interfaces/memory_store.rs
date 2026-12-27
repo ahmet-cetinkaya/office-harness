@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::Timestamp;
-use memory_domain::{EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal, Scope};
+use memory_domain::{
+    EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews,
+};
 
 use crate::common::errors::MemoryApplicationError;
 
@@ -74,6 +76,18 @@ pub trait MemoryStore: Send + Sync {
 
     /// Removes every entry of the scope with its versions and proposals.
     fn delete_scope(&self, scope: &Scope) -> Result<(), MemoryApplicationError>;
+
+    /// Every entry of the scope in every state.
+    fn listed_entries(&self, scope: &Scope) -> Result<Vec<ListedEntry>, MemoryApplicationError>;
+
+    /// Every change that was proposed in the scope.
+    fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError>;
+
+    fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError>;
+
+    /// Keeps the number of the newest write that the person has seen, never a
+    /// lower one than before.
+    fn mark_seen(&self, scope: &Scope, change: i64) -> Result<(), MemoryApplicationError>;
 
     /// Replaces values in the texts of every entry, version, and proposal in
     /// every state, within the rules of 0100/D10, and says how many changed.

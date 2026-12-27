@@ -7,7 +7,7 @@
 use std::str::FromStr;
 
 use kernel::Timestamp;
-use memory_domain::{Author, Content, EntryVersion, MemoryEntry, Proposal, Scope};
+use memory_domain::{Author, Content, EntryVersion, ListedEntry, MemoryEntry, Proposal, Scope};
 use rusqlite::Row;
 use rusqlite::types::Type;
 
@@ -15,6 +15,10 @@ use rusqlite::types::Type;
 pub(super) const SELECT_ENTRY: &str = "SELECT title, text, kind, source, author_kind, author_id, \
      author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at, \
      last_read_at, pinned_at FROM memory_entries";
+/// As `SELECT_ENTRY`, with the numbers of the writes of agents.
+pub(super) const SELECT_LISTED: &str = "SELECT title, text, kind, source, author_kind, author_id, \
+     author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at, \
+     last_read_at, pinned_at, added_change_number, change_number FROM memory_entries";
 pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id, \
      author_name, number, has_person_word, written_at FROM memory_versions";
 pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
@@ -41,6 +45,14 @@ pub(super) fn read_entry(row: &Row<'_>) -> rusqlite::Result<MemoryEntry> {
         pinned_at: row
             .get::<_, Option<i64>>(15)?
             .map(Timestamp::from_unix_millis),
+    })
+}
+
+pub(super) fn read_listed(row: &Row<'_>) -> rusqlite::Result<ListedEntry> {
+    Ok(ListedEntry {
+        entry: read_entry(row)?,
+        added_change: row.get(16)?,
+        latest_change: row.get(17)?,
     })
 }
 

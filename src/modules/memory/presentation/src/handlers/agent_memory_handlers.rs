@@ -75,6 +75,21 @@ pub struct StorageFailure {
     pub is_disk_failure: bool,
 }
 
+impl StorageFailure {
+    pub(crate) fn of(error: MemoryApplicationError) -> Option<Self> {
+        match error {
+            MemoryApplicationError::Storage {
+                message,
+                is_disk_failure,
+            } => Some(Self {
+                message,
+                is_disk_failure,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// The answer to a memory request, and what it kept.
 pub struct Handled {
     pub response: Response,
@@ -252,13 +267,7 @@ impl Refusal {
 
     fn storage_failure(self) -> Option<StorageFailure> {
         match self {
-            Self::Memory(MemoryApplicationError::Storage {
-                message,
-                is_disk_failure,
-            }) => Some(StorageFailure {
-                message,
-                is_disk_failure,
-            }),
+            Self::Memory(error) => StorageFailure::of(error),
             _ => None,
         }
     }

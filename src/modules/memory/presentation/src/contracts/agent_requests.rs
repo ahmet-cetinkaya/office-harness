@@ -3,7 +3,9 @@
 use memory_domain::{
     ContentDraft, EntryKind, MemoryId, MemoryRule, Query, Scope, ScopeChoice, ScopeKind,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
+
+use super::field_reading::{FieldMap, check_names, optional_text, required_text};
 
 const SCOPE_FORMS: &str =
     "scope must be \"team\", \"project\", {\"team_id\": \"<id>\"}, or {\"project_id\": \"<id>\"}";
@@ -30,8 +32,6 @@ pub(crate) struct ReplaceFields {
     pub version: u32,
     pub draft: ContentDraft,
 }
-
-type FieldMap = Map<String, Value>;
 
 impl SearchFields {
     pub fn read(fields: &FieldMap) -> Result<Self, String> {
@@ -89,17 +89,6 @@ impl ReplaceFields {
     }
 }
 
-fn check_names(fields: &FieldMap, known: &[&str]) -> Result<(), String> {
-    const NAME_MAX_CHARS: usize = 64;
-    match fields.keys().find(|name| !known.contains(&name.as_str())) {
-        Some(name) => {
-            let name: String = name.chars().take(NAME_MAX_CHARS).collect();
-            Err(format!("the request does not take the field {name:?}"))
-        }
-        None => Ok(()),
-    }
-}
-
 fn draft(fields: &FieldMap) -> Result<ContentDraft, String> {
     Ok(ContentDraft {
         title: required_text(fields, "title")?,
@@ -141,16 +130,4 @@ fn named_scope(named: &FieldMap) -> Option<Scope> {
         kind,
         id: id.clone(),
     })
-}
-
-fn required_text(fields: &FieldMap, name: &str) -> Result<String, String> {
-    optional_text(fields, name)?.ok_or_else(|| format!("{name} is required"))
-}
-
-fn optional_text(fields: &FieldMap, name: &str) -> Result<Option<String>, String> {
-    match fields.get(name) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(format!("{name} must be text")),
-    }
 }

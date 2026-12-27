@@ -6,6 +6,7 @@ mod kept_caps;
 mod memory_repository;
 pub mod migrations;
 mod replaced_values;
+mod scope_rows;
 
 pub use memory_repository::{MemoryRepository, SharedHandle};
 pub use migrations::{LEDGER_TABLE, SCRIPTS};

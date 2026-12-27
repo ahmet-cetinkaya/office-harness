@@ -16,6 +16,7 @@ mod memory_rule;
 mod query;
 mod replaced_text;
 mod scope;
+mod scope_news;
 
 pub use access::{Place, PlaceFault, ScopeChoice, WriteWay};
 pub use author::{Author, AuthorKind};
@@ -34,3 +35,4 @@ pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
 pub use query::{QUERY_MAX_CHARS, Query};
 pub use replaced_text::{cut_to, free_title, replaced_content};
 pub use scope::{Scope, ScopeKind};
+pub use scope_news::{ListedEntry, ScopeNews};

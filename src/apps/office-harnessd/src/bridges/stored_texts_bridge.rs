@@ -21,7 +21,7 @@ use kernel::{AgentId, TextRedactor};
 use memory_application::services::ReplaceValues;
 use secret_application::{HeldSecretTexts, SecretRedactor, SecretService, SecretTexts};
 
-use super::{InstructionsFiles, NeedsYouBridge};
+use super::{InstructionsFiles, MemoryNews, NeedsYouBridge};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -43,6 +43,7 @@ pub struct StoredTextsBridge {
     handlers: Arc<AgentHandlers>,
     needs_you: NeedsYouBridge,
     memory: Arc<ReplaceValues>,
+    memory_news: MemoryNews,
     events: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
@@ -55,7 +56,7 @@ impl StoredTextsBridge {
         connection: &SharedConnection,
         agents: Arc<dyn AgentStore>,
         handlers: Arc<AgentHandlers>,
-        (needs_you, memory): (NeedsYouBridge, Arc<ReplaceValues>),
+        (needs_you, memory, memory_news): (NeedsYouBridge, Arc<ReplaceValues>, MemoryNews),
         events: EventHub,
         (alerts, log): (StorageAlerts, ServerLog),
     ) -> Self {
@@ -68,6 +69,7 @@ impl StoredTextsBridge {
             handlers,
             needs_you,
             memory,
+            memory_news,
             events,
             alerts,
             log,
@@ -83,6 +85,9 @@ impl StoredTextsBridge {
             .memory
             .run(redactor)
             .map_err(|error| error.to_string())?;
+        if changed_entries > 0 {
+            self.memory_news.all_changed();
+        }
         let changed = self
             .texts
             .replace_all(&|text| redactor.redact_text(text))

@@ -8,18 +8,21 @@ use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
 use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
-    DeleteScopes, MemoryLock, ReadEntries, ReplaceValues, SaveEntry,
+    DeleteScopes, MemoryLock, PersonView, ReadEntries, ReplaceValues, SaveEntry,
 };
 use memory_infrastructure::persistence::MemoryRepository;
-use memory_presentation::AgentMemoryHandlers;
+use memory_presentation::{AgentMemoryHandlers, PersonMemoryHandlers};
 
 use super::{ServerLog, StorageAlerts};
-use crate::bridges::{MemoryReach, MemoryRefusals, MemoryScopes};
+use crate::bridges::{MemoryNews, MemoryReach, MemoryRefusals, MemoryScopes};
+use crate::server::EventHub;
 
 /// The memory of the projects and the teams (0100).
 #[derive(Clone)]
 pub struct MemoryServices {
     pub handlers: Arc<AgentMemoryHandlers>,
+    pub person_handlers: Arc<PersonMemoryHandlers>,
+    pub news: MemoryNews,
     pub reach: Arc<MemoryReach>,
     pub refusals: Arc<MemoryRefusals>,
     /// Runs before a change of a secret.
@@ -40,15 +43,23 @@ pub fn build_memory_services(
     (tree, agents): (Arc<TreeQuery>, Arc<dyn AgentStore>),
     texts: BriefingTextGate,
     (alerts, log): (StorageAlerts, &ServerLog),
+    events: &EventHub,
 ) -> MemoryServices {
     let store: Arc<dyn MemoryStore> = Arc::new(MemoryRepository::new(connection.handle()));
     let entries = ReadEntries::new(Arc::clone(&store), Arc::clone(texts.redactor()));
     let lock = MemoryLock::default();
+    let view = Arc::new(PersonView::new(
+        Arc::clone(&store),
+        lock.clone(),
+        Arc::clone(texts.redactor()),
+    ));
+    let news = MemoryNews::new(Arc::clone(&view), events.clone(), log.clone());
     let projects: Arc<dyn ProjectStore> = Arc::new(ProjectRepository::new(connection.clone()));
     let scopes = Arc::new(MemoryScopes::new(
         DeleteScopes::new(Arc::clone(&store), lock.clone()),
         Arc::clone(&tree),
         Arc::clone(&projects),
+        news.clone(),
         log.clone(),
     ));
     scopes.sweep();
@@ -57,6 +68,8 @@ pub fn build_memory_services(
             entries,
             SaveEntry::new(Arc::clone(&store), lock.clone()),
         )),
+        person_handlers: Arc::new(PersonMemoryHandlers::new(view)),
+        news,
         reach: Arc::new(MemoryReach::new(tree, agents, projects)),
         refusals: Arc::default(),
         replace_values: Arc::new(ReplaceValues::new(store, lock)),

@@ -6,17 +6,19 @@ use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
 use memory_application::common::interfaces::MemoryStore;
 use memory_domain::{
-    Author, AuthorKind, EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal, Scope, title_key,
+    Author, AuthorKind, EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal,
+    Scope, ScopeNews, title_key,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 
 use super::entry_rows::{
-    SELECT_ENTRY, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_proposal, read_scope,
-    read_version,
+    SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_listed,
+    read_proposal, read_scope, read_version,
 };
 use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
 use super::replaced_values::replace_values;
+use super::scope_rows::{move_every_revision, move_revision, read_news, write_seen};
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
@@ -231,6 +233,7 @@ impl MemoryStore for MemoryRepository {
             )?;
             expect_one(changed)?;
             copy_current_version(transaction, &id)?;
+            move_revision(transaction, &id)?;
             trim_versions(transaction, &id)
         })
     }
@@ -255,6 +258,7 @@ impl MemoryStore for MemoryRepository {
                 params![id, state.as_str(), at.as_unix_millis()],
             )?;
             expect_one(changed)?;
+            move_revision(transaction, &id)?;
             match state {
                 EntryState::Archived => trim_archived(transaction, &id),
                 EntryState::Rejected => trim_rejected(transaction, &id),
@@ -265,7 +269,8 @@ impl MemoryStore for MemoryRepository {
 
     fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError> {
         self.list(
-            "SELECT DISTINCT scope_kind, scope_id FROM memory_entries",
+            "SELECT scope_kind, scope_id FROM memory_entries \
+             UNION SELECT scope_kind, scope_id FROM memory_scopes",
             [],
             read_scope,
         )
@@ -284,6 +289,10 @@ impl MemoryStore for MemoryRepository {
                 "DELETE FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2",
                 params![scope.kind.as_str(), scope.id],
             )?;
+            transaction.execute(
+                "DELETE FROM memory_scopes WHERE scope_kind = ?1 AND scope_id = ?2",
+                params![scope.kind.as_str(), scope.id],
+            )?;
             Ok(())
         })
     }
@@ -292,7 +301,38 @@ impl MemoryStore for MemoryRepository {
         &self,
         replace: &dyn Fn(&str) -> String,
     ) -> Result<usize, MemoryApplicationError> {
-        self.write(|transaction| replace_values(transaction, replace))
+        self.write(|transaction| {
+            let changed = replace_values(transaction, replace)?;
+            if changed > 0 {
+                move_every_revision(transaction)?;
+            }
+            Ok(changed)
+        })
+    }
+
+    fn listed_entries(&self, scope: &Scope) -> Result<Vec<ListedEntry>, MemoryApplicationError> {
+        let query = format!("{SELECT_LISTED} WHERE scope_kind = ?1 AND scope_id = ?2");
+        self.list(&query, params![scope.kind.as_str(), scope.id], read_listed)
+    }
+
+    fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError> {
+        let query = format!(
+            "{SELECT_PROPOSAL} WHERE action = 'change' AND entry_id IN \
+             (SELECT id FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2)"
+        );
+        self.list(
+            &query,
+            params![scope.kind.as_str(), scope.id],
+            read_proposal,
+        )
+    }
+
+    fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError> {
+        read_news(&self.connection(), scope).map_err(|error| storage_failure(&error))
+    }
+
+    fn mark_seen(&self, scope: &Scope, change: i64) -> Result<(), MemoryApplicationError> {
+        write_seen(&self.connection(), scope, change).map_err(|error| storage_failure(&error))
     }
 
     fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
@@ -303,6 +343,7 @@ impl MemoryStore for MemoryRepository {
                 params![id.to_string(), at.as_unix_millis()],
                 |row| row.get(0),
             )?;
+            move_revision(transaction, &entry_id)?;
             trim_rejected(transaction, &entry_id)
         })
     }
@@ -345,7 +386,9 @@ pub(super) fn insert_entry(
             change_number,
         ],
     )?;
-    copy_current_version(transaction, &entry.id.to_string())
+    let id = entry.id.to_string();
+    copy_current_version(transaction, &id)?;
+    move_revision(transaction, &id)
 }
 
 /// Adds a proposed change that waits for the person.
@@ -376,7 +419,7 @@ pub(super) fn insert_change(
             change_number,
         ],
     )?;
-    Ok(())
+    move_revision(transaction, &proposal.entry_id.to_string())
 }
 
 /// Keeps the current words of the entry as the version with its number.
